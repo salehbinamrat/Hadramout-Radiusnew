@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { mkdir, mkdtemp, rm, type FileHandle } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PassThrough } from 'node:stream'
+import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { setTimeout as pause } from 'node:timers/promises'
 import { bounded, checkSpace, maxSqlBytes, readBackup, sink, withScratchFile, writeBackup } from '../crypto/backup-stream.ts'
@@ -87,47 +87,30 @@ export async function dumpDatabase(dir: string, out: FileHandle, encrypted: bool
   // Critical scope (Splynx/MariaDB best practice):
   // 1) Dump schema-only (--no-data) for high-volume log tables (radacct, activity_logs) so tables & indexes exist on restore & drill matches schema 100%.
   // 2) Dump all remaining tables with full data, routines, triggers & events.
-  const combined = new PassThrough()
-  const writePromise = writeBackup(dir, combined, out, encrypted)
-
-  const ddlJob = start('mariadb-dump', [
-    ...db.args, '--single-transaction', '--no-data', '--skip-triggers', db.db, 'radacct', 'activity_logs',
-  ], 60, db.password)
-  ddlJob.child.stdin.end()
-
-  const dataJob = start('mariadb-dump', [
-    ...db.args, '--single-transaction', '--quick', '--hex-blob', '--routines', '--triggers', '--events',
-    `--ignore-table=${db.db}.radacct`, `--ignore-table=${db.db}.activity_logs`, db.db,
-  ], 240, db.password)
-  dataJob.child.stdin.end()
-
-  try {
-    await new Promise<void>((resolve, reject) => {
-      ddlJob.child.stdout.on('error', reject)
-      ddlJob.child.stdout.on('end', () => resolve())
-      ddlJob.child.stdout.pipe(combined, { end: false })
-    })
-    if (!await ddlJob.done) throw Error('تعذّر تصدير بنية جداول السجلات للنسخة الحرجة.')
-
-    combined.write('
-')
-    await new Promise<void>((resolve, reject) => {
-      dataJob.child.stdout.on('error', reject)
-      dataJob.child.stdout.on('end', () => { combined.end(); resolve() })
-      dataJob.child.stdout.pipe(combined, { end: false })
-    })
-    if (!await dataJob.done) throw Error('تعذّر إكمال تصدير النسخة الحرجة لقاعدة البيانات.')
-
-    return await writePromise
-  } catch (err) {
-    combined.destroy(err instanceof Error ? err : new Error(String(err)))
-    await writePromise.catch(() => {})
-    throw err
-  } finally {
-    if (ddlJob.child.exitCode === null) ddlJob.child.kill()
-    if (dataJob.child.exitCode === null) dataJob.child.kill()
-    await Promise.all([ddlJob.done, dataJob.done])
+  // Stream the two parts in order. A failed write must also close the
+  // running dump, and the data export must never start after a failed DDL.
+  async function* part(args: string[], seconds: number, failure: string) {
+    const { child, done } = start('mariadb-dump', args, seconds, db.password)
+    child.stdin.end()
+    try {
+      yield* child.stdout
+      if (!await done) throw Error(failure)
+    } finally {
+      if (child.exitCode === null) child.kill()
+      await done
+    }
   }
+  async function* criticalSql() {
+    yield* part([
+      ...db.args, '--single-transaction', '--no-data', '--skip-triggers', db.db, 'radacct', 'activity_logs',
+    ], 60, 'تعذّر تصدير بنية جداول السجلات للنسخة الحرجة.')
+    yield Buffer.from('\n')
+    yield* part([
+      ...db.args, '--single-transaction', '--quick', '--hex-blob', '--routines', '--triggers', '--events',
+      `--ignore-table=${db.db}.radacct`, `--ignore-table=${db.db}.activity_logs`, db.db,
+    ], 240, 'تعذّر إكمال تصدير النسخة الحرجة لقاعدة البيانات.')
+  }
+  return writeBackup(dir, Readable.from(criticalSql(), { objectMode: false }), out, encrypted)
 }
 
 function query(connection: Connection, sql: string) {

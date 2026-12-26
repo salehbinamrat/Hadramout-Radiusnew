@@ -60,6 +60,7 @@ export default function VoucherVisualEditor({
   onExternalTemplateHandled,
   selectedRouterId = null,
   selectedRouterName = null,
+  canDelete = false,
   defaultOpen = false,
 }: {
   onValidateDesign?: (design: CardDesign) => Promise<void>;
@@ -68,6 +69,7 @@ export default function VoucherVisualEditor({
   onExternalTemplateHandled?: () => void;
   selectedRouterId?: string | null;
   selectedRouterName?: string | null;
+  canDelete?: boolean;
   defaultOpen?: boolean;
 } = {}) {
   const [open, setOpen] = useState(defaultOpen);
@@ -141,9 +143,9 @@ export default function VoucherVisualEditor({
   async function refreshServerData(): Promise<ServerTemplate[]> {
     let loaded: ServerTemplate[] = [];
     try {
-      const tplQuery = selectedRouterId ? `?routerId=${encodeURIComponent(selectedRouterId)}` : '';
+      const templatesUrl = selectedRouterId ? `/api/voucher-templates?routerId=${encodeURIComponent(selectedRouterId)}` : '/api/voucher-templates';
       const [tplRes, profRes] = await Promise.all([
-        fetch(resolveApiUrl(`/api/voucher-templates${tplQuery}`), { credentials: 'include', cache: 'no-store' }),
+        fetch(resolveApiUrl(templatesUrl), { credentials: 'include', cache: 'no-store' }),
         fetch(resolveApiUrl('/api/hotspot/profiles'), { credentials: 'include', cache: 'no-store' }),
       ]);
       if (tplRes.ok) {
@@ -302,7 +304,7 @@ export default function VoucherVisualEditor({
     setIsLegacyHtmlTemplate(legacy);
     setFileNotice(
       legacy
-        ? `تم تحميل القالب التقليدي "${tpl.name}". تنبيه: هذا قالب HTML تقليدي بدون إعدادات مرئية؛ حفظه من المصمم المرئي سيستبدل HTML القديم، أو يمكنك تعديله من محرر HTML في الجدول.`
+        ? `هذا قالب HTML تقليدي. استخدم «نسخ القالب» لحفظ التصميم المرئي مع إبقاء الأصل.`
         : `تم تحميل القالب "${tpl.name}" من الخادم.`,
     );
     setError('');
@@ -333,6 +335,8 @@ export default function VoucherVisualEditor({
 
   async function saveToServer(asDuplicate = false) {
     if (fileLock.current) return;
+    if (editingTemplateId && !asDuplicate && isLegacyHtmlTemplate &&
+        !window.confirm('سيحل التصميم المرئي محل قالب HTML الأصلي. هل تريد استبداله؟')) return;
     fileLock.current = true;
     drag.current = null;
     setFileBusy(true);
@@ -423,7 +427,8 @@ export default function VoucherVisualEditor({
   }
 
   async function deleteCurrentTemplate() {
-    if (!editingTemplateId || fileLock.current) return;
+    if (!canDelete || !editingTemplateId || fileLock.current) return;
+    if (!window.confirm('حذف القالب «' + name + '» من الخادم وفك ارتباطه بالباقات؟')) return;
     fileLock.current = true;
     setFileBusy(true);
     setError('');
@@ -629,6 +634,9 @@ export default function VoucherVisualEditor({
 
       {open && (
         <div className="space-y-4">
+          {selectedRouterName && (
+            <p className="text-sm text-foreground">وجهة الحفظ <strong>{selectedRouterName}</strong></p>
+          )}
           {/* Saved templates bar */}
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 p-3">
             <select
@@ -658,9 +666,9 @@ export default function VoucherVisualEditor({
                 <button type="button" className={button} disabled={fileBusy} onClick={() => void saveToServer(true)}>
                   نسخ القالب
                 </button>
-                <button type="button" className={button} disabled={fileBusy} onClick={() => void deleteCurrentTemplate()}>
+                {canDelete && <button type="button" className={button} disabled={fileBusy} onClick={() => void deleteCurrentTemplate()}>
                   حذف القالب
-                </button>
+                </button>}
               </>
             )}
             <button type="button" className={button} disabled={fileBusy} onClick={printA4Preview}>
@@ -727,7 +735,7 @@ export default function VoucherVisualEditor({
                 </label>
               </div>
 
-              {fileNotice && <p role="status" className="text-sm text-emerald-600">{fileNotice}</p>}
+              {fileNotice && <p role="status" className="text-sm text-foreground">{fileNotice}</p>}
               {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
 
               <div className="grid gap-2 sm:grid-cols-2">

@@ -1,8 +1,9 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { HotspotLoginExport } from '@/components/hotspot/HotspotLoginExport';
 import VoucherVisualEditor from '@/components/hotspot/VoucherVisualEditor';
-import { useAdminPermissions } from '../../admin-context';
+import { useAdminPermissions, useGlobalOperator } from '../../admin-context';
 import { showSuccess, showError, showConfirm } from '@/lib/sweetalert';
 import {
   Router as RouterIcon,
@@ -16,7 +17,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { apiAdmin, ApiError } from '@/lib/api';
-import { useApiQuery, useQueryClient, buildQueryKey } from '@/lib/api/hooks';
+import { useApiQuery, useQueryClient } from '@/lib/api/hooks';
 import {
   SimpleModal,
   ModalHeader,
@@ -52,9 +53,10 @@ interface VoucherTemplate {
 }
 
 export default function VoucherTemplatesPage() {
-  const { hasPermission } = useAdminPermissions();
-  const canManage = hasPermission('hotspot.manage');
-  const canDelete = hasPermission('vouchers.delete');
+  const permissions = useAdminPermissions();
+  const globalOperator = useGlobalOperator();
+  const canManage = permissions.includes('hotspot.manage');
+  const canDelete = permissions.includes('vouchers.delete');
 
   const queryClient = useQueryClient();
   const [selectedRouterId, setSelectedRouterId] = useState<string>('all');
@@ -64,29 +66,20 @@ export default function VoucherTemplatesPage() {
   const [copySource, setCopySource] = useState<VoucherTemplate | null>(null);
   const [copyTargetRouterId, setCopyTargetRouterId] = useState<string>('');
   const [copyName, setCopyName] = useState<string>('');
+  const [presetKey, setPresetKey] = useState('');
+  const [installing, setInstalling] = useState(false);
+  const presets = useApiQuery<{ presets: { key: string; name: string; perA4: number }[] }>(
+    '/api/voucher-templates/presets', { enabled: globalOperator && canManage },
+  );
   const [copyBusy, setCopyBusy] = useState(false);
 
-  const routersQuery = useApiQuery<RouterOption[]>({
-    queryKey: ['admin', 'network', 'routers', 'template-tabs'],
-    url: '/api/network/routers',
-    transform: (raw) => {
-      if (Array.isArray(raw)) return raw;
-      const obj = raw as { routers?: RouterOption[]; data?: RouterOption[] } | null;
-      return Array.isArray(obj?.routers) ? obj.routers : Array.isArray(obj?.data) ? obj.data : [];
-    },
+  const routersQuery = useApiQuery<{ routers: RouterOption[] }>('/api/network/routers', {
+    params: { view: 'picker' },
   });
+  const routers = useMemo(() => routersQuery.data?.routers ?? [], [routersQuery.data]);
 
-  const routers = useMemo(() => routersQuery.data ?? [], [routersQuery.data]);
-
-  const templatesUrl =
-    selectedRouterId === 'all'
-      ? '/api/voucher-templates'
-      : `/api/voucher-templates?routerId=${encodeURIComponent(selectedRouterId)}`;
-
-  const templatesQuery = useApiQuery<VoucherTemplate[]>({
-    queryKey: buildQueryKey('voucher-templates', { routerId: selectedRouterId }),
-    url: templatesUrl,
-    transform: (raw) => (Array.isArray(raw) ? raw : []),
+  const templatesQuery = useApiQuery<VoucherTemplate[]>('/api/voucher-templates', {
+    params: selectedRouterId === 'all' ? undefined : { routerId: selectedRouterId },
   });
 
   const templates = templatesQuery.data ?? [];
@@ -99,9 +92,25 @@ export default function VoucherTemplatesPage() {
   }, [selectedRouterId, routers]);
 
   const invalidateTemplates = () => {
-    void queryClient.invalidateQueries({ queryKey: ['voucher-templates'] });
-    void templatesQuery.refetch();
+    void queryClient.invalidateQueries({ queryKey: ['/api/voucher-templates'] });
+    if (routersQuery.isError) void routersQuery.refetch();
   };
+
+  async function installPreset() {
+    if (!presetKey || installing || !globalOperator || !canManage) return;
+    setInstalling(true);
+    try {
+      const result = await apiAdmin<{ message: string }>('/api/voucher-templates/presets', {
+        method: 'POST', body: JSON.stringify({ keys: [presetKey] }),
+      });
+      invalidateTemplates();
+      await showSuccess(result.message);
+    } catch (error) {
+      await showError(error instanceof ApiError ? error.message : 'تعذّر تثبيت القالب.');
+    } finally {
+      setInstalling(false);
+    }
+  }
 
   const handleOpenCopyModal = (tpl: VoucherTemplate) => {
     const defaultTarget = routers.find((r) => r.id !== tpl.routerId)?.id ?? '';
@@ -111,6 +120,7 @@ export default function VoucherTemplatesPage() {
   };
 
   const handleConfirmCopyToRouter = async () => {
+    if (copyBusy) return;
     if (!copySource || !copyTargetRouterId) {
       await showError('يرجى اختيار الراوتر المستهدف أولاً');
       return;
@@ -175,8 +185,8 @@ export default function VoucherTemplatesPage() {
     }
   };
 
-  const editorRouterIdProp =
-    selectedRouterId === 'all' || selectedRouterId === 'global' ? null : selectedRouterId;
+  const editorScope = selectedRouterId === 'all' ? 'global' : selectedRouterId;
+  const canEditScope = canManage && (globalOperator || editorScope !== 'global');
 
   return (
     <div dir="rtl" className="mx-auto max-w-7xl space-y-5 p-3 sm:p-5">
@@ -260,15 +270,44 @@ export default function VoucherTemplatesPage() {
         </div>
       </div>
 
-      {/* Visual Drag-and-Drop Designer (No Code) */}
-      <VoucherVisualEditor
+      {canManage && <HotspotLoginExport />}
+      {globalOperator && canManage && editorScope === 'global' && (
+        <section className="ao-card flex flex-wrap items-center gap-3 p-4">
+          <label htmlFor="preset" className="font-bold">القوالب الجاهزة</label>
+          {presets.isError ? (
+            <button type="button" onClick={() => void presets.refetch()}>تعذّر تحميل النماذج. إعادة المحاولة</button>
+          ) : (
+            <>
+              <select id="preset" value={presetKey} onChange={e => setPresetKey(e.target.value)}
+                disabled={installing || presets.isLoading} className="max-w-full rounded-lg border p-2 text-sm">
+                <option value="">اختر نموذجًا جاهزًا</option>
+                {presets.data?.presets.map(p => <option key={p.key} value={p.key}>{p.name} · {p.perA4} كرتًا في الورقة</option>)}
+              </select>
+              <button type="button" onClick={installPreset} disabled={installing || !presetKey}
+                className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-60">
+                {installing ? 'جارٍ التثبيت…' : 'تثبيت قالب عام'}
+              </button>
+            </>
+          )}
+        </section>
+      )}
+      {routersQuery.isError && <p role="alert" className="text-destructive">تعذّر تحميل الراوترات. أعد المحاولة من زر تحديث القوالب.</p>}
+      {canEditScope && <VoucherVisualEditor
+        onValidateDesign={async design => {
+          const result = await apiAdmin<{ success: boolean }>('/api/voucher-designs/validate', {
+            method: 'POST', body: JSON.stringify(design),
+          });
+          if (!result.success) throw new Error('تعذر تأكيد صلاحية التصميم.');
+        }}
+        key={editorScope}
+        canDelete={canDelete}
         defaultOpen={true}
-        selectedRouterId={editorRouterIdProp}
-        selectedRouterName={selectedRouterName}
+        selectedRouterId={editorScope}
+        selectedRouterName={editorScope === 'global' ? 'قالب عام (احتياطي)' : selectedRouterName}
         onTemplatesChanged={invalidateTemplates}
         externalTemplateId={editorTemplateId}
         onExternalTemplateHandled={() => setEditorTemplateId(null)}
-      />
+      />}
 
       {/* Saved Visual Templates Gallery */}
       <div className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-sm">
@@ -282,11 +321,13 @@ export default function VoucherTemplatesPage() {
             </p>
           </div>
           <span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold text-foreground">
-            {templates.length} قالب
+            {loading || templatesQuery.isError ? '—' : templates.length} قالب
           </span>
         </div>
 
-        {loading ? (
+        {templatesQuery.isError ? (
+          <p role="alert" className="text-destructive">تعذّر تحميل القوالب. أعد المحاولة من زر تحديث القوالب.</p>
+        ) : loading ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((i) => (
               <div key={i} className="h-44 animate-pulse rounded-xl border border-border bg-muted/40" />
@@ -299,7 +340,7 @@ export default function VoucherTemplatesPage() {
               لا توجد قوالب محفوظة ضمن «{selectedRouterName}» بعد
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
-              ارفع صورة الكرت في المصمم أعلاه واسحب الحقول ثم اضغط «حفظ القالب».
+              {canEditScope ? 'ارفع صورة الكرت في المصمم أعلاه واسحب الحقول ثم اضغط «حفظ القالب».' : canManage ? 'اختر راوترًا لإنشاء قالب خاص به.' : 'يمكنك عرض القوالب بعد إنشائها.'}
             </p>
           </div>
         ) : (
@@ -364,7 +405,7 @@ export default function VoucherTemplatesPage() {
 
                   {/* Actions */}
                   <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-2.5">
-                    {canManage && (
+                    {canManage && (tpl.routerId || globalOperator) && (
                       <button
                         type="button"
                         onClick={() => {
@@ -391,7 +432,7 @@ export default function VoucherTemplatesPage() {
                       </button>
                     )}
 
-                    {canDelete && (
+                    {canDelete && (tpl.routerId || globalOperator) && (
                       <button
                         type="button"
                         onClick={() => void handleDelete(tpl)}

@@ -182,29 +182,29 @@ describe('Phase 6 — Cron Reliability & Timezone Hardening', () => {
     });
   });
 
-  // ─── Cleanup Jobs: Use nowWIB not Date.now ────────────────────────────────
-  describe('Cleanup jobs — use nowWIB not Date.now', () => {
+  // ─── Cleanup Jobs: Use nowAden not Date.now ────────────────────────────────
+  describe('Cleanup jobs — use nowAden not Date.now', () => {
     const cronRoute = readFile('app/api/cron/route.ts');
 
-    it('runActivityLogCleanup must use nowWIB', () => {
+    it('runActivityLogCleanup must use nowAden', () => {
       // Find the function definition, not the switch case
       const defIdx = cronRoute.indexOf('async function runActivityLogCleanup');
       const section = cronRoute.slice(defIdx, defIdx + 200);
-      expect(section).toContain('nowWIB()');
+      expect(section).toContain('nowAden()');
       expect(section).not.toContain('Date.now()');
     });
 
-    it('runWebhookLogCleanup must use nowWIB', () => {
+    it('runWebhookLogCleanup must use nowAden', () => {
       const defIdx = cronRoute.indexOf('async function runWebhookLogCleanup');
       const section = cronRoute.slice(defIdx, defIdx + 200);
-      expect(section).toContain('nowWIB()');
+      expect(section).toContain('nowAden()');
       expect(section).not.toContain('Date.now()');
     });
 
-    it('runCronHistoryCleanup must use nowWIB', () => {
+    it('runCronHistoryCleanup must use nowAden', () => {
       const defIdx = cronRoute.indexOf('async function runCronHistoryCleanup');
       const section = cronRoute.slice(defIdx, defIdx + 200);
-      expect(section).toContain('nowWIB()');
+      expect(section).toContain('nowAden()');
       expect(section).not.toContain('Date.now()');
     });
   });

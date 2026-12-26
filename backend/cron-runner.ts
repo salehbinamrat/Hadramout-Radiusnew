@@ -120,6 +120,7 @@ const CRON_JOB_DEFS: CronJobDef[] = [
   { type: 'tracking_cleanup',      name: 'Tracking Cleanup',      description: 'تنظيف نقاط تتبع الموظفين الأقدم من 90 يوماً', defaultSchedule: '15 4 * * *' },
   { type: 'radpostauth_cleanup',   name: 'RADIUS Auth Log Cleanup', description: 'تنظيف سجلات مصادقة RADIUS الأقدم من 30 يوماً', defaultSchedule: '30 3 * * *' },
   { type: 'olt_poll',                name: 'OLT Poll',                description: 'استعلام حالة أجهزة الشبكة الدورية',        defaultSchedule: '*/5 * * * *' },
+  { type: 'vpn_tunnel_watchdog', name: 'مراقب أنفاق VPN للراوترات', description: 'فحص الأنفاق وتنبيهات الانقطاع والعودة عند التفعيل', defaultEnabled: false, defaultSchedule: '*/3 * * * *' },
   { type: 'acs_alert',               name: 'ACS Alert',               description: 'كشف ضعف إشارة الاستقبال وانقطاع وحدات الشبكة عبر GenieACS',     defaultSchedule: '*/3 * * * *' },
   { type: 'delivery_queue_flush',   name: 'Delivery Queue Flush',         description: 'Drain persisted notification delivery queue with backoff retry', defaultSchedule: '*/2 * * * *' },
   { type: 'network_health_monitor', name: 'Network Health Monitor',       description: 'Evaluate active routers, disk, RADIUS accounting & backups with alert cooldown',  defaultSchedule: '*/5 * * * *' },

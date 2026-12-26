@@ -11,9 +11,23 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Eye, EyeOff, Loader2, Shield, Smartphone, User, Lock, Clock, LogIn, ArrowLeft, KeyRound, Download } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { apiAdmin } from '@/lib/api';
+import { normalizeLatinDigits } from '@/lib/latin-input';
 import { useApkRelease } from '@/hooks/useApkRelease';
 
 type Step = 'credentials' | 'twoFactor';
+
+function adminDestination(callback: string | null) {
+  if (!callback) return '/admin';
+  try {
+    const target = new URL(callback, window.location.origin);
+    if (target.origin === window.location.origin && /^\/admin(?:\/|$)/.test(target.pathname)) {
+      return target.pathname + target.search + target.hash;
+    }
+  } catch {
+    // Invalid or incomplete links fall back to the dashboard.
+  }
+  return '/admin';
+}
 
 function LoginForm() {
   const _router = useRouter();
@@ -112,8 +126,7 @@ function LoginForm() {
         // Use hard reload so the new page gets the session from server-side,
         // preventing AdminClientLayout from briefly seeing 'unauthenticated'
         // and triggering the redirect-loop back to /admin/login.
-        const callbackUrl = searchParams.get('callbackUrl') || '/admin';
-        window.location.href = callbackUrl;
+        window.location.href = adminDestination(searchParams.get('callbackUrl'));
         return; // prevent finally from calling setLoading(false) before navigation
       }
     } catch (err: unknown) {
@@ -146,8 +159,7 @@ function LoginForm() {
         setTfaCode('');
         tfaInputRef.current?.focus();
       } else if (result?.ok) {
-        const callbackUrl = searchParams.get('callbackUrl') || '/admin';
-        window.location.href = callbackUrl;
+        window.location.href = adminDestination(searchParams.get('callbackUrl'));
         return;
       }
     } catch (err: unknown) {
@@ -159,7 +171,7 @@ function LoginForm() {
 
   // Auto-format 2FA code as "000 000"
   const handleTfaCodeChange = (val: string) => {
-    const digits = val.replace(/\D/g, '').slice(0, 6);
+    const digits = normalizeLatinDigits(val).replace(/\D/g, '').slice(0, 6);
     const formatted = digits.length > 3 ? `${digits.slice(0, 3)} ${digits.slice(3)}` : digits;
     setTfaCode(formatted);
   };
@@ -191,13 +203,13 @@ function LoginForm() {
           </p>
           <div className="flex flex-wrap gap-2 mt-4">
             {['سهل الاستخدام', 'بيانات مركزية', 'آمن'].map(f => (
-              <span key={f} className="text-xs font-medium bg-white/20 text-white px-3 py-1 rounded-full">{f}</span>
+              <span key={f} className="text-xs font-medium bg-black/20 text-white px-3 py-1 rounded-full">{f}</span>
             ))}
           </div>
         </div>
       </div>
       {/* ── Left Panel: Login Form ── */}
-      <div className="flex items-start justify-center w-full lg:w-[430px] lg:min-h-dvh bg-card border-e border-border shadow-lg px-4 pt-6 pb-6 sm:px-8 sm:pt-10 lg:pt-14 sm:pb-10 flex-shrink-0">
+      <div className="flex flex-1 lg:flex-none items-start justify-center w-full lg:w-[430px] lg:min-h-dvh bg-card border-e border-border shadow-lg px-4 pt-6 pb-6 sm:px-8 sm:pt-10 lg:pt-14 sm:pb-10 flex-shrink-0">
         <div className="w-full max-w-[320px]">
           <div className="mb-3 flex justify-end"><ThemeSwitcher /></div>
 
@@ -246,7 +258,7 @@ function LoginForm() {
                   onChange={(e) => setFormData({ ...formData, username: e.target.value })}
                   placeholder={t('auth.enterUsername')}
                   disabled={loading}
-                  className="flex-1 px-4 py-3 text-sm bg-card text-foreground placeholder:text-muted-foreground/70 focus:bg-card focus:outline-none transition-colors"
+                  className="min-w-0 flex-1 px-4 py-3 text-sm bg-card text-foreground placeholder:text-muted-foreground/70 focus:bg-card focus:outline-none transition-colors"
                 />
               </div>
 
@@ -265,7 +277,7 @@ function LoginForm() {
                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                     placeholder={t('auth.enterPassword')}
                     disabled={loading}
-                    className="flex-1 px-4 py-3 text-sm bg-transparent text-foreground placeholder:text-muted-foreground/70 focus:outline-none"
+                    className="min-w-0 flex-1 px-4 py-3 text-sm bg-transparent text-foreground placeholder:text-muted-foreground/70 focus:outline-none"
                   />
                   <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'} aria-pressed={showPassword} className="pe-3 text-gray-400 hover:text-gray-600 dark:hover:text-slate-300 transition-colors" disabled={loading}>
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -308,11 +320,13 @@ function LoginForm() {
                   ref={tfaInputRef}
                   type="text"
                   inputMode="numeric"
+                  aria-label="رمز المصادقة"
+                  dir="ltr"
                   autoComplete="one-time-code"
                   required
                   value={tfaCode}
                   onChange={(e) => handleTfaCodeChange(e.target.value)}
-                  className="flex-1 px-4 py-4 text-center text-xl font-mono tracking-widest bg-card text-foreground placeholder:text-muted-foreground/70 focus:bg-card focus:outline-none transition-colors"
+                  className="min-w-0 flex-1 px-4 py-4 text-center text-xl font-mono tracking-widest bg-card text-foreground placeholder:text-muted-foreground/70 focus:bg-card focus:outline-none transition-colors"
                   placeholder="000 000"
                   disabled={loading}
                   maxLength={7}

@@ -6,7 +6,7 @@ import { logInfo, logError } from '@/server/logger';
 
 import type { OltAlertSeverity, OltAlertType, Prisma } from '@prisma/client';
 import { prisma } from '@/server/db/client';
-import { getSystemInfo, type SnmpConfig } from './snmp';
+import { getSystemInfo, type SNMPConfig as SnmpConfig } from './snmp';
 import { evaluateCustomRules, createRuleContext, type RuleCondition, type RuleAction, type RuleSchedule } from './rule-engine';
 
 // Vendor modules

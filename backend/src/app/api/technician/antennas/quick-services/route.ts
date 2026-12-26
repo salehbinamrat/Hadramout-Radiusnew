@@ -204,7 +204,7 @@ export async function POST(request: NextRequest) {
     if (!auth.ok) return auth.response;
 
     const parsed = await parseBody(request, techQuickActionSchema);
-    if (!parsed.ok) return parsed.response;
+    if (parsed.error) return parsed.error;
     const data = parsed.data;
 
     const node = await prisma.antennaNode.findUnique({

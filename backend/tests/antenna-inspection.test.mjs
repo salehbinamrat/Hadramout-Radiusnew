@@ -1,3 +1,4 @@
+import { logger } from '../src/server/logger.ts'
 // Run the real route, service, address policy and worker. No credentials, DNS or device access.
 import { after, before, beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -152,7 +153,7 @@ test('RP-02 no device call, credential read, sample, state or alert on local ins
   assert.deepEqual([unexpected.mock.callCount(), transactions, writes], [0, 0, 0])
 })
 test('RP-02 retry releases only the current lease, preserves a pending backup and logs one redacted cause', async (t) => {
-  const log = t.mock.method(console, 'warn', () => {})
+  const log = t.mock.method(logger, 'warn', () => {})
   const updates = []
   const db = { ...prisma, antennaNode: {
     findMany: async () => [{ id: node.id, revision: node.revision }],

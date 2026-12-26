@@ -251,7 +251,7 @@ async function handleGenericConnection(
   const connectionKey = `${sourceType} → ${targetType}`;
   let defaultTubeCount = 12;
   let defaultCoresPerTube = 12;
-  let cableTypeStr = 'SM_G652';
+  const cableTypeStr = 'SM_G652';
 
   switch (connectionKey) {
     case 'JOINT_CLOSURE → JOINT_CLOSURE':

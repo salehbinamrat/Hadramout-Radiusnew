@@ -1,6 +1,6 @@
 import { getErrorMessage } from '@/lib/error-utils';
 import { logError } from '@/server/logger';
-import { secureRandomAlphaNum } from '@/server/crypto/secure-random';
+import { secureRandomHex } from '@/server/crypto/secure-random';
 import { NextRequest, NextResponse } from 'next/server';
 import { rateLimit, RateLimitPresets } from '@/server/middleware/rate-limit';
 import { prisma } from '@/server/db/client';
@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const token = `DEP-${Date.now()}-${secureRandomAlphaNum(6).toUpperCase()}`;
+    const token = `DEP-${secureRandomHex(32)}`;
     
     const deposit = await prisma.agentDeposit.create({
       data: {

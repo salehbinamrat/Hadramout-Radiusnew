@@ -1,5 +1,5 @@
 'use client';
-import type { CollectorDailySettlementResponse, CollectorInvoiceItem, CollectorRangeSettlementResponse, CollectorSettlementRow, CollectorSettlementSummary } from '../types';
+import type { CollectorDailySettlementResponse, CollectorInvoiceItem, CollectorRangeSettlementResponse, CollectorSettlementRow } from '../types';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { apiAdmin } from '@/lib/api/client';
@@ -13,22 +13,22 @@ import { cn } from '@/lib/utils';
 
 const fmtDate = formatSettlementDay;
 
-function Confirmation({ by, at }: { by?: string; at?: string }) {
+function Confirmation({ by, at }: { by?: string | null; at?: string | null }) {
   return by
     ? <StatusPill tone="green">استلمتها الإدارة{at ? ` ${formatSettlementInstant(at, getCurrentTimezone())}` : ''}</StatusPill>
     : <StatusPill tone="amber">لم تستلمها الإدارة بعد</StatusPill>;
 }
 
-function Summary({ summary }: { summary: CollectorSettlementSummary | undefined }) {
+function Summary({ summary }: { summary: CollectorDailySettlementResponse['summary'] }) {
   const rows = [
-    { label: 'نقدًا', value: summary?.cash_amount },
-    { label: 'تحويل', value: summary?.transfer_amount },
-    { label: 'خصم', value: summary?.discount_amount },
+    { label: 'نقدًا', value: summary.cash_amount },
+    { label: 'تحويل', value: summary.transfer_amount },
+    { label: 'خصم', value: summary.discount_amount },
   ];
   return (
     <div className={cn(ui.card, 'p-4 mb-3 lg:mb-0')}>
-      <p className="text-xs text-muted-foreground">إجمالي التسويات · {summary?.invoice_count || 0} فاتورة</p>
-      <p className="text-2xl font-extrabold tracking-tight text-foreground">{fmtRp(summary?.total_amount)}</p>
+      <p className="text-xs text-muted-foreground">إجمالي التسويات · {summary.invoice_count} فاتورة</p>
+      <p className="text-2xl font-extrabold tracking-tight text-foreground">{fmtRp(summary.total_amount)}</p>
       <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3">
         {rows.map((r) => (
           <div key={r.label}>

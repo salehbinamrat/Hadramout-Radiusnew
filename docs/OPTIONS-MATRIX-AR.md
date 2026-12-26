@@ -162,6 +162,8 @@
 | [`/admin/whatsapp`](../frontend/src/app/admin/whatsapp/page.tsx) | [`/admin/settings/whatsapp`](../frontend/src/app/admin/settings/whatsapp/page.tsx) | تحويل في المتصفح |
 | [`/admin/notifications/push`](../frontend/src/app/admin/notifications/push/page.tsx) | [`/admin/push-notifications`](../frontend/src/app/admin/push-notifications/page.tsx) | إعادة تصدير المكوّن |
 
+أُعيد عدّ مواضع النقر والتغيير والإرسال في ملفات الصفحات للإصدار 24.0.9 ضمن تدقيق المرحلة 52. تبقى أعمدة الطلبات وملحق الفروق سجلًا تاريخيًا.
+
 ## جرد الصفحات
 
 الصفحات مرتبة حسب العمل، ثم حسب المسار داخل القسم. تُحسب صفحة التحويل مرة، ويُنسب تنفيذ الصفحة المستهدفة إلى ملفها الأصلي.
@@ -179,10 +181,10 @@
 | [`/admin/pppoe/profiles`](../frontend/src/app/admin/pppoe/profiles/page.tsx) | باقات الخدمة | 29 | 29 | 1 | 4 | 0 |
 | [`/admin/pppoe/registrations`](../frontend/src/app/admin/pppoe/registrations/page.tsx) | التسجيل الإلكتروني | 15 | 14 | 0 | 7 | 0 |
 | [`/admin/pppoe/stopped`](../frontend/src/app/admin/pppoe/stopped/page.tsx) | المشتركون المتوقفون | 14 | 6 | 0 | 3 | 0 |
-| [`/admin/pppoe/users`](../frontend/src/app/admin/pppoe/users/page.tsx) | بيانات المشتركين | 65 | 34 | 0 | 9 | 3 |
-| [`/admin/pppoe/users/[id]`](../frontend/src/app/admin/pppoe/users/%5Bid%5D/page.tsx) | — | 9 | 0 | 0 | 5 | 0 |
+| [`/admin/pppoe/users`](../frontend/src/app/admin/pppoe/users/page.tsx) | بيانات المشتركين | 42 | 10 | 0 | 9 | 3 |
+| [`/admin/pppoe/users/[id]`](../frontend/src/app/admin/pppoe/users/%5Bid%5D/page.tsx) | — | 10 | 0 | 0 | 5 | 0 |
 | [`/admin/pppoe/users/[id]/balance`](../frontend/src/app/admin/pppoe/users/%5Bid%5D/balance/page.tsx) | — | 5 | 4 | 1 | 3 | 0 |
-| [`/admin/pppoe/users/new`](../frontend/src/app/admin/pppoe/users/new/page.tsx) | — | 13 | 33 | 1 | 0 | 3 |
+| [`/admin/pppoe/users/new`](../frontend/src/app/admin/pppoe/users/new/page.tsx) | — | 13 | 32 | 1 | 0 | 3 |
 | [`/admin/referrals`](../frontend/src/app/admin/referrals/page.tsx) | قائمة الإحالات | 4 | 2 | 0 | 2 | 0 |
 | [`/admin/settings/referral`](../frontend/src/app/admin/settings/referral/page.tsx) | إعدادات الإحالات | 1 | 3 | 0 | 2 | 0 |
 | [`/admin/suspend-requests`](../frontend/src/app/admin/suspend-requests/page.tsx) | طلبات التعليق | 8 | 1 | 0 | 2 | 0 |
@@ -191,23 +193,23 @@
 
 | المسار وملف الصفحة | خيار القائمة | نقر | تغيير | إرسال | مباشر | غير مباشر |
 |---|---|---:|---:|---:|---:|---:|
-| [`/admin/hotspot/agent`](../frontend/src/app/admin/hotspot/agent/page.tsx) | قائمة الموزعين | 28 | 11 | 1 | 8 | 1 |
-| [`/admin/hotspot/agent-report`](../frontend/src/app/admin/hotspot/agent-report/page.tsx) | تقارير الموزعين | 6 | 1 | 0 | 1 | 0 |
+| [`/admin/hotspot/agent`](../frontend/src/app/admin/hotspot/agent/page.tsx) | قائمة الموزعين | 35 | 24 | 1 | 8 | 1 |
+| [`/admin/hotspot/agent-report`](../frontend/src/app/admin/hotspot/agent-report/page.tsx) | تقارير الموزعين | 6 | 2 | 0 | 1 | 0 |
 | [`/admin/hotspot/agent/deposits`](../frontend/src/app/admin/hotspot/agent/deposits/page.tsx) | إيداعات الموزعين | 6 | 0 | 0 | 2 | 0 |
 | [`/admin/hotspot/evoucher`](../frontend/src/app/admin/hotspot/evoucher/page.tsx) | الكروت الإلكترونية | 6 | 5 | 0 | 4 | 0 |
-| [`/admin/hotspot/profile`](../frontend/src/app/admin/hotspot/profile/page.tsx) | باقات Hotspot | 14 | 27 | 1 | 5 | 1 |
+| [`/admin/hotspot/profile`](../frontend/src/app/admin/hotspot/profile/page.tsx) | باقات Hotspot | 12 | 28 | 1 | 5 | 1 |
 | [`/admin/hotspot/rekap-voucher`](../frontend/src/app/admin/hotspot/rekap-voucher/page.tsx) | ملخص الكروت | 18 | 3 | 0 | 2 | 1 |
-| [`/admin/hotspot/template`](../frontend/src/app/admin/hotspot/template/page.tsx) | قوالب الكروت | 17 | 7 | 1 | 7 | 1 |
-| [`/admin/hotspot/voucher`](../frontend/src/app/admin/hotspot/voucher/page.tsx) | كروت الإنترنت | 36 | 17 | 1 | 12 | 5 |
+| [`/admin/hotspot/template`](../frontend/src/app/admin/hotspot/template/page.tsx) | قوالب الكروت | 11 | 3 | 0 | 7 | 1 |
+| [`/admin/hotspot/voucher`](../frontend/src/app/admin/hotspot/voucher/page.tsx) | كروت الإنترنت | 39 | 19 | 1 | 12 | 5 |
 
 ### الحسابات والتحصيل والتقارير · 12
 
 | المسار وملف الصفحة | خيار القائمة | نقر | تغيير | إرسال | مباشر | غير مباشر |
 |---|---|---:|---:|---:|---:|---:|
 | [`/admin/collector-settlements`](../frontend/src/app/admin/collector-settlements/page.tsx) | إيداعات المحصلين | 14 | 11 | 0 | 4 | 0 |
-| [`/admin/invoices`](../frontend/src/app/admin/invoices/page.tsx) | الفواتير | 32 | 13 | 1 | 6 | 2 |
+| [`/admin/invoices`](../frontend/src/app/admin/invoices/page.tsx) | الفواتير | 19 | 8 | 0 | 6 | 2 |
 | [`/admin/invoices/import`](../frontend/src/app/admin/invoices/import/page.tsx) | — | 5 | 1 | 0 | 0 | 1 |
-| [`/admin/keuangan`](../frontend/src/app/admin/keuangan/page.tsx) | سجل المعاملات | 15 | 17 | 2 | 7 | 4 |
+| [`/admin/keuangan`](../frontend/src/app/admin/keuangan/page.tsx) | سجل المعاملات | 18 | 17 | 2 | 7 | 4 |
 | [`/admin/keuangan/kewajiban`](../frontend/src/app/admin/keuangan/kewajiban/page.tsx) | الالتزامات التنظيمية BHP وUSO | 8 | 10 | 3 | 0 | 4 |
 | [`/admin/keuangan/pengeluaran`](../frontend/src/app/admin/keuangan/pengeluaran/page.tsx) | المصروفات التشغيلية | 13 | 8 | 2 | 3 | 3 |
 | [`/admin/laporan`](../frontend/src/app/admin/laporan/page.tsx) | تصدير البيانات | 6 | 4 | 0 | 1 | 0 |
@@ -221,23 +223,23 @@
 
 | المسار وملف الصفحة | خيار القائمة | نقر | تغيير | إرسال | مباشر | غير مباشر |
 |---|---|---:|---:|---:|---:|---:|
-| [`/admin/antennas`](../frontend/src/app/admin/antennas/page.tsx) | إدارة الأنتينات · المختبر | 8 | 0 | 1 | 2 | 0 |
-| [`/admin/freeradius/auth-log`](../frontend/src/app/admin/freeradius/auth-log/page.tsx) | سجل المصادقة | 2 | 2 | 0 | 1 | 0 |
+| [`/admin/antennas`](../frontend/src/app/admin/antennas/page.tsx) | إدارة الأنتينات · المختبر | 9 | 0 | 1 | 2 | 0 |
+| [`/admin/freeradius/auth-log`](../frontend/src/app/admin/freeradius/auth-log/page.tsx) | سجل المصادقة | 3 | 2 | 0 | 1 | 0 |
 | [`/admin/freeradius/backup`](../frontend/src/app/admin/freeradius/backup/page.tsx) | نسخ واستعادة FreeRADIUS | 6 | 1 | 0 | 5 | 0 |
 | [`/admin/freeradius/config`](../frontend/src/app/admin/freeradius/config/page.tsx) | التهيئة | 4 | 1 | 0 | 4 | 0 |
 | [`/admin/freeradius/logs`](../frontend/src/app/admin/freeradius/logs/page.tsx) | السجلات المباشرة | 3 | 1 | 0 | 1 | 0 |
 | [`/admin/freeradius/radcheck`](../frontend/src/app/admin/freeradius/radcheck/page.tsx) | RadCheck | 6 | 5 | 0 | 3 | 0 |
 | [`/admin/freeradius/radtest`](../frontend/src/app/admin/freeradius/radtest/page.tsx) | RadTest | 3 | 5 | 0 | 1 | 0 |
-| [`/admin/freeradius/status`](../frontend/src/app/admin/freeradius/status/page.tsx) | الحالة ومدة التشغيل | 7 | 0 | 0 | 3 | 0 |
+| [`/admin/freeradius/status`](../frontend/src/app/admin/freeradius/status/page.tsx) | الحالة ومدة التشغيل | 7 | 1 | 0 | 3 | 0 |
 | [`/admin/ippool`](../frontend/src/app/admin/ippool/page.tsx) | مجموعة عناوين IP | 13 | 9 | 0 | 0 | 9 |
 | [`/admin/network/customers`](../frontend/src/app/admin/network/customers/page.tsx) | — | 10 | 4 | 1 | 5 | 0 |
 | [`/admin/network/health`](../frontend/src/app/admin/network/health/page.tsx) | التأثير وجودة البيانات | 2 | 0 | 0 | 2 | 0 |
 | [`/admin/network/map`](../frontend/src/app/admin/network/map/page.tsx) | — | 0 | 0 | 0 | 0 | 0 |
-| [`/admin/network/routers`](../frontend/src/app/admin/network/routers/page.tsx) | الراوترات / NAS | 23 | 11 | 1 | 9 | 0 |
-| [`/admin/network/starlink`](../frontend/src/app/admin/network/starlink/page.tsx) | إدارة أجهزة ستارلينك | 9 | 2 | 1 | 0 | 3 |
+| [`/admin/network/routers`](../frontend/src/app/admin/network/routers/page.tsx) | الراوترات / NAS | 25 | 18 | 2 | 9 | 0 |
+| [`/admin/network/starlink`](../frontend/src/app/admin/network/starlink/page.tsx) | إدارة أجهزة ستارلينك | 9 | 5 | 1 | 0 | 3 |
 | [`/admin/network/unified-map`](../frontend/src/app/admin/network/unified-map/page.tsx) | خريطة الشبكة | 7 | 1 | 0 | 3 | 0 |
-| [`/admin/network/vpn-client`](../frontend/src/app/admin/network/vpn-client/page.tsx) | عميل VPN | 29 | 17 | 1 | 16 | 0 |
-| [`/admin/network/vpn-server`](../frontend/src/app/admin/network/vpn-server/page.tsx) | خادم VPN | 56 | 21 | 1 | 16 | 1 |
+| [`/admin/network/vpn-client`](../frontend/src/app/admin/network/vpn-client/page.tsx) | عميل VPN | 22 | 13 | 1 | 16 | 0 |
+| [`/admin/network/vpn-server`](../frontend/src/app/admin/network/vpn-server/page.tsx) | خادم VPN | 36 | 12 | 1 | 16 | 1 |
 | [`/admin/sessions`](../frontend/src/app/admin/sessions/page.tsx) | — | 13 | 9 | 0 | 4 | 2 |
 | [`/admin/sessions/hotspot`](../frontend/src/app/admin/sessions/hotspot/page.tsx) | جلسات Hotspot النشطة | 3 | 5 | 0 | 2 | 0 |
 | [`/admin/sessions/pppoe`](../frontend/src/app/admin/sessions/pppoe/page.tsx) | جلسات PPPoE المتصلة | 2 | 5 | 0 | 2 | 1 |
@@ -248,14 +250,14 @@
 |---|---|---:|---:|---:|---:|---:|
 | [`/admin/notifications`](../frontend/src/app/admin/notifications/page.tsx) | الإشعارات | 8 | 2 | 0 | 6 | 0 |
 | [`/admin/notifications/push`](../frontend/src/app/admin/notifications/push/page.tsx) | الإشعارات الفورية | 0 | 0 | 0 | 0 | 0 |
-| [`/admin/push-notifications`](../frontend/src/app/admin/push-notifications/page.tsx) | — | 6 | 3 | 0 | 4 | 0 |
+| [`/admin/push-notifications`](../frontend/src/app/admin/push-notifications/page.tsx) | — | 7 | 3 | 0 | 4 | 0 |
 | [`/admin/settings/email`](../frontend/src/app/admin/settings/email/page.tsx) | البريد الإلكتروني | 21 | 17 | 0 | 6 | 0 |
 | [`/admin/settings/telegram`](../frontend/src/app/admin/settings/telegram/page.tsx) | نسخ احتياطي تلقائي عبر Telegram | 4 | 8 | 0 | 6 | 0 |
 | [`/admin/settings/telegram-bot`](../frontend/src/app/admin/settings/telegram-bot/page.tsx) | بوت Telegram ثنائي الاتجاه | 9 | 6 | 0 | 4 | 0 |
 | [`/admin/settings/whatsapp`](../frontend/src/app/admin/settings/whatsapp/page.tsx) | خمسة تبويبات | 1 | 0 | 0 | 0 | 0 |
-| [`/admin/tickets`](../frontend/src/app/admin/tickets/page.tsx) | — | 15 | 21 | 0 | 6 | 0 |
-| [`/admin/tickets/[id]`](../frontend/src/app/admin/tickets/%5Bid%5D/page.tsx) | — | 0 | 3 | 1 | 5 | 0 |
-| [`/admin/tickets/categories`](../frontend/src/app/admin/tickets/categories/page.tsx) | — | 5 | 3 | 1 | 2 | 1 |
+| [`/admin/tickets`](../frontend/src/app/admin/tickets/page.tsx) | — | 0 | 0 | 0 | 6 | 0 |
+| [`/admin/tickets/[id]`](../frontend/src/app/admin/tickets/%5Bid%5D/page.tsx) | — | 0 | 0 | 0 | 5 | 0 |
+| [`/admin/tickets/categories`](../frontend/src/app/admin/tickets/categories/page.tsx) | — | 0 | 0 | 0 | 2 | 1 |
 | [`/admin/tickets/system-categories`](../frontend/src/app/admin/tickets/system-categories/page.tsx) | — | 0 | 0 | 0 | 0 | 0 |
 | [`/admin/whatsapp`](../frontend/src/app/admin/whatsapp/page.tsx) | — | 0 | 0 | 0 | 0 | 0 |
 | [`/admin/whatsapp/history`](../frontend/src/app/admin/whatsapp/history/page.tsx) | — | 8 | 1 | 0 | 1 | 0 |
@@ -268,37 +270,37 @@
 
 | المسار وملف الصفحة | خيار القائمة | نقر | تغيير | إرسال | مباشر | غير مباشر |
 |---|---|---:|---:|---:|---:|---:|
-| [`/admin/kepegawaian/absensi`](../frontend/src/app/admin/kepegawaian/absensi/page.tsx) | فرعية · الحضور | 6 | 9 | 0 | 3 | 0 |
+| [`/admin/kepegawaian/absensi`](../frontend/src/app/admin/kepegawaian/absensi/page.tsx) | فرعية · الحضور | 0 | 0 | 0 | 3 | 0 |
 | [`/admin/kepegawaian/gaji`](../frontend/src/app/admin/kepegawaian/gaji/page.tsx) | فرعية · الرواتب | 20 | 6 | 0 | 5 | 1 |
-| [`/admin/kepegawaian/karyawan`](../frontend/src/app/admin/kepegawaian/karyawan/page.tsx) | فرعية · الموظفون | 11 | 12 | 0 | 6 | 0 |
+| [`/admin/kepegawaian/karyawan`](../frontend/src/app/admin/kepegawaian/karyawan/page.tsx) | فرعية · الموظفون | 11 | 11 | 0 | 6 | 0 |
 | [`/admin/kepegawaian/kasbon`](../frontend/src/app/admin/kepegawaian/kasbon/page.tsx) | فرعية · السلف | 11 | 8 | 0 | 2 | 1 |
 | [`/admin/kepegawaian/laporan`](../frontend/src/app/admin/kepegawaian/laporan/page.tsx) | فرعية · التقارير | 1 | 2 | 0 | 1 | 0 |
-| [`/admin/kepegawaian/pelacakan`](../frontend/src/app/admin/kepegawaian/pelacakan/page.tsx) | فرعية · التتبع | 2 | 2 | 0 | 2 | 1 |
-| [`/admin/kepegawaian/shift`](../frontend/src/app/admin/kepegawaian/shift/page.tsx) | فرعية · الورديات والجداول | 1 | 0 | 0 | 0 | 0 |
+| [`/admin/kepegawaian/pelacakan`](../frontend/src/app/admin/kepegawaian/pelacakan/page.tsx) | فرعية · التتبع | 0 | 0 | 0 | 2 | 1 |
+| [`/admin/kepegawaian/shift`](../frontend/src/app/admin/kepegawaian/shift/page.tsx) | فرعية · الورديات والجداول | 0 | 0 | 0 | 0 | 0 |
 
 ### الإدارة والتهيئة والتحديث · 21
 
 | المسار وملف الصفحة | خيار القائمة | نقر | تغيير | إرسال | مباشر | غير مباشر |
 |---|---|---:|---:|---:|---:|---:|
-| [`/admin`](../frontend/src/app/admin/page.tsx) | لوحة التحكم | 7 | 1 | 0 | 6 | 0 |
+| [`/admin`](../frontend/src/app/admin/page.tsx) | لوحة التحكم | 10 | 1 | 0 | 6 | 0 |
 | [`/admin/auth/two-factor`](../frontend/src/app/admin/auth/two-factor/page.tsx) | — | 1 | 1 | 1 | 1 | 0 |
 | [`/admin/collectors`](../frontend/src/app/admin/collectors/page.tsx) | إدارة المحصلين | 11 | 8 | 0 | 7 | 0 |
 | [`/admin/download-apk`](../frontend/src/app/admin/download-apk/page.tsx) | تنزيل تطبيقات Android | 11 | 6 | 0 | 13 | 0 |
 | [`/admin/login`](../frontend/src/app/admin/login/page.tsx) | — | 2 | 3 | 2 | 2 | 0 |
 | [`/admin/logs/activity`](../frontend/src/app/admin/logs/activity/page.tsx) | سجل النشاط | 2 | 2 | 0 | 1 | 0 |
-| [`/admin/management`](../frontend/src/app/admin/management/page.tsx) | الإدارة والأدوار | 7 | 7 | 1 | 7 | 1 |
+| [`/admin/management`](../frontend/src/app/admin/management/page.tsx) | الإدارة والأدوار | 8 | 8 | 1 | 7 | 1 |
 | [`/admin/panduan`](../frontend/src/app/admin/panduan/page.tsx) | مركز الأدلة | 0 | 1 | 0 | 0 | 0 |
-| [`/admin/settings/cloudflare-tunnel`](../frontend/src/app/admin/settings/cloudflare-tunnel/page.tsx) | نفق Cloudflare | 11 | 4 | 0 | 2 | 0 |
+| [`/admin/settings/cloudflare-tunnel`](../frontend/src/app/admin/settings/cloudflare-tunnel/page.tsx) | نفق Cloudflare | 11 | 3 | 0 | 2 | 0 |
 | [`/admin/settings/company`](../frontend/src/app/admin/settings/company/page.tsx) | الشركة | 2 | 11 | 1 | 5 | 0 |
 | [`/admin/settings/cron`](../frontend/src/app/admin/settings/cron/page.tsx) | المهام المجدولة | 16 | 3 | 0 | 6 | 0 |
-| [`/admin/settings/database`](../frontend/src/app/admin/settings/database/page.tsx) | قاعدة البيانات | 13 | 1 | 0 | 6 | 0 |
+| [`/admin/settings/database`](../frontend/src/app/admin/settings/database/page.tsx) | قاعدة البيانات | 15 | 2 | 0 | 6 | 0 |
 | [`/admin/settings/footer`](../frontend/src/app/admin/settings/footer/page.tsx) | تذييل تسجيل الدخول | 0 | 1 | 1 | 3 | 0 |
 | [`/admin/settings/isolation`](../frontend/src/app/admin/settings/isolation/page.tsx) | — | 3 | 12 | 0 | 4 | 0 |
 | [`/admin/settings/isolation/mikrotik`](../frontend/src/app/admin/settings/isolation/mikrotik/page.tsx) | — | 4 | 0 | 0 | 1 | 0 |
 | [`/admin/settings/isolation/templates`](../frontend/src/app/admin/settings/isolation/templates/page.tsx) | قوالب إشعارات العزل (مخفي) | 9 | 4 | 0 | 4 | 0 |
-| [`/admin/settings/mobile-apps`](../frontend/src/app/admin/settings/mobile-apps/page.tsx) | تطبيقات الهاتف والربط بالخادم | 2 | 1 | 0 | 1 | 0 |
+| [`/admin/settings/mobile-apps`](../frontend/src/app/admin/settings/mobile-apps/page.tsx) | تطبيقات الهاتف والربط بالخادم | 2 | 4 | 0 | 1 | 0 |
 | [`/admin/settings/promo-banner`](../frontend/src/app/admin/settings/promo-banner/page.tsx) | لافتة العروض | 5 | 5 | 1 | 4 | 1 |
-| [`/admin/settings/security`](../frontend/src/app/admin/settings/security/page.tsx) | الأمان | 12 | 3 | 0 | 4 | 0 |
+| [`/admin/settings/security`](../frontend/src/app/admin/settings/security/page.tsx) | الأمان | 18 | 6 | 0 | 4 | 0 |
 | [`/admin/system`](../frontend/src/app/admin/system/page.tsx) | تحديث النظام | 1 | 0 | 0 | 1 | 0 |
 | [`/admin/technicians`](../frontend/src/app/admin/technicians/page.tsx) | إدارة الفنيين | 11 | 7 | 0 | 7 | 0 |
 
@@ -328,7 +330,7 @@
 
 | المسار وملف الصفحة | خيار القائمة | نقر | تغيير | إرسال | مباشر | غير مباشر |
 |---|---|---:|---:|---:|---:|---:|
-| [`/agent`](../frontend/src/app/agent/page.tsx) | — | 2 | 2 | 2 | 3 | 0 |
+| [`/agent`](../frontend/src/app/agent/page.tsx) | — | 1 | 3 | 2 | 3 | 0 |
 | [`/agent/dashboard`](../frontend/src/app/agent/dashboard/page.tsx) | لوحة التحكم | 15 | 13 | 0 | 9 | 0 |
 | [`/agent/sessions`](../frontend/src/app/agent/sessions/page.tsx) | الجلسات النشطة | 5 | 1 | 0 | 1 | 0 |
 | [`/agent/tickets`](../frontend/src/app/agent/tickets/page.tsx) | المساعدة | 9 | 6 | 0 | 4 | 0 |
@@ -376,15 +378,15 @@
 | [`/isolated`](../frontend/src/app/isolated/page.tsx) | — | 6 | 0 | 0 | 3 | 0 |
 | [`/login`](../frontend/src/app/login/page.tsx) | — | 0 | 0 | 0 | 0 | 0 |
 | [`/offline`](../frontend/src/app/offline/page.tsx) | — | 1 | 0 | 0 | 0 | 0 |
-| [`/pay-manual`](../frontend/src/app/pay-manual/page.tsx) | — | 1 | 5 | 1 | 3 | 0 |
-| [`/pay-manual/[token]`](../frontend/src/app/pay-manual/%5Btoken%5D/page.tsx) | — | 2 | 5 | 1 | 3 | 1 |
+| [`/pay-manual`](../frontend/src/app/pay-manual/page.tsx) | — | 0 | 0 | 0 | 3 | 0 |
+| [`/pay-manual/[token]`](../frontend/src/app/pay-manual/%5Btoken%5D/page.tsx) | — | 0 | 0 | 0 | 3 | 1 |
 | [`/pay/[token]`](../frontend/src/app/pay/%5Btoken%5D/page.tsx) | — | 3 | 0 | 0 | 3 | 0 |
 | [`/pay/qris/[orderId]`](../frontend/src/app/pay/qris/%5BorderId%5D/page.tsx) | — | 2 | 0 | 0 | 1 | 0 |
 | [`/payment/cancel`](../frontend/src/app/payment/cancel/page.tsx) | — | 0 | 0 | 0 | 0 | 0 |
 | [`/payment/failed`](../frontend/src/app/payment/failed/page.tsx) | — | 2 | 0 | 0 | 1 | 1 |
 | [`/payment/failure`](../frontend/src/app/payment/failure/page.tsx) | — | 0 | 0 | 0 | 0 | 0 |
-| [`/payment/pending`](../frontend/src/app/payment/pending/page.tsx) | — | 3 | 0 | 0 | 0 | 1 |
-| [`/payment/success`](../frontend/src/app/payment/success/page.tsx) | — | 4 | 0 | 0 | 3 | 0 |
+| [`/payment/pending`](../frontend/src/app/payment/pending/page.tsx) | — | 4 | 0 | 0 | 0 | 1 |
+| [`/payment/success`](../frontend/src/app/payment/success/page.tsx) | — | 7 | 0 | 0 | 3 | 0 |
 
 ## فهرس طلبات الصفحات
 
@@ -545,7 +547,7 @@
 
 | المسار وملف الصفحة | خيار القائمة | نقر | تغيير | إرسال |
 |---|---|---:|---:|---:|
-| [`/admin/network/inventory`](../frontend/src/app/admin/network/inventory/page.tsx) | جرد الشبكة | 10 | 6 | 2 |
+| [`/admin/network/inventory`](../frontend/src/app/admin/network/inventory/page.tsx) | جرد الشبكة | 10 | 6 | 2
 
 يتتبّع [فحص الجرد](../frontend/scripts/phase01-census.test.mjs) تعريفات [أوامر الخادم](../backend/src/server/cron/jobs.ts) و[المشغّل المستقل](../backend/cron-runner.ts) و[التسمية العربية](../frontend/src/lib/cron-display-ar.ts) و[فروع المعالجة](../backend/src/app/api/cron/route.ts). يتضمن الجرد 31 أمرًا، ويظل `auto_stop` معطّلًا افتراضيًا. لا يُدرج الفرع القديم `radacct_retention` ضمن أوامر التشغيل أو الجدولة.
 

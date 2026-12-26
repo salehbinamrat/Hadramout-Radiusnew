@@ -15,6 +15,7 @@ export const decideAccessRequest = unsupported, intersectRouterScope = unsupport
 const hooks = registerHooks({
   resolve(name, context, next) {
     if (context.parentURL?.startsWith(services.href)) {
+      if (['@/server/logger', '@/lib/error-utils'].includes(name)) return next(name, context);
       if (doubles.has(name)) return {shortCircuit:true, url:import.meta.url};
       if (name === './cron-lock.service' || name === './monitoring.service' || name === './radius/verified-disconnect')
         return {shortCircuit:true, url:new URL(name + '.ts', services).href};

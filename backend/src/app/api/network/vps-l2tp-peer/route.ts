@@ -39,7 +39,6 @@ function isValidCidr(value: string): boolean {
 
 function generatePassword(len = 16): string {
   const chars = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789'
-  let out = ''
   return secureRandomPassword(len, chars)
 }
 
@@ -127,7 +126,7 @@ export async function GET() {
       .filter(p => p.username)
   } catch { /* ignore */ }
 
-  const canManage = await checkPermission('vpn.manage')
+  const { authorized: canManage } = await checkPermission(authCheck.userId, 'vpn.manage')
   const { ipsecPsk, ...safeInfo } = info
   return NextResponse.json(
     {

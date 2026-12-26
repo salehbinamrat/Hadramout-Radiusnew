@@ -165,9 +165,9 @@ export function StarlinkProfilesPanel({ canEdit, terminals = [] }: StarlinkProfi
     queryOptions: { retry: 0 },
   });
 
-  const profiles = data?.success && Array.isArray(data.profiles) ? data.profiles : [];
+  const profiles = useMemo(() => data?.success && Array.isArray(data.profiles) ? data.profiles : [], [data]);
   const counts = data?.counts ?? { all: 0, paid: 0, overdue: 0, unknown: 0, needsUpdate: 0 };
-  const contacts = data?.contacts ?? [];
+  const contacts = useMemo(() => data?.contacts ?? [], [data?.contacts]);
 
   const filteredProfiles = useMemo(() => {
     const q = searchText.trim().toLowerCase();

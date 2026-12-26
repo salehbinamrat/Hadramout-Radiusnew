@@ -658,21 +658,13 @@ export async function getPushDashboardStats() {
 }
 
 export async function sendTestPushToAdmin(adminId: string) {
-  const subscriptions = await prisma.adminPushSubscription.findMany({
-    where: { adminId, isActive: true },
-    select: { id: true, endpoint: true, p256dh: true, auth: true, expirationTime: true },
+  return sendWebPushToAdmin(adminId, {
+    title: 'اختبار إشعارات حضرموت راديوس',
+    body: 'إشعار تجريبي ناجح! خدمة Web Push تعمل بشكل سليم على جهازك.',
+    url: '/admin/push-notifications',
+    tag: 'hadramout-test-push',
+    data: { type: 'alert' },
   });
-  return deliverWebPushSubscriptions(
-    subscriptions,
-    {
-      title: 'اختبار إشعارات حضرموت راديوس',
-      body: 'إشعار تجريبي ناجح! خدمة Web Push تعمل بشكل سليم على جهازك.',
-      url: '/admin/push-notifications',
-      tag: 'hadramout-test-push',
-      data: { type: 'alert' },
-    },
-    'admin',
-  );
 }
 
 export async function getPushBroadcastHistory(limit = 20, page = 1) {

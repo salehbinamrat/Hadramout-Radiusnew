@@ -27,7 +27,7 @@ export async function dashboardBundle(root = '.') {
     plugins:[{name:'fixture-shell',setup(b){
       const stubs = {
         'next-auth/react': "export const useSession=()=>({data:{user:{role:'SUPER_ADMIN',name:'مدير المختبر'}}});",
-        './admin-context': "export const useAdminPermissions=()=>['sessions.view','customers.view'];",
+        './admin-context': "export const useGlobalOperator=()=>false; export const useAdminPermissions=()=>['sessions.view','customers.view'];",
         'next/link': "export default function Link({href,children,className}){return <a href={href} className={className}>{children}</a>}",
       };
       b.onResolve({filter:/^(next-auth\/react|\.\/admin-context|next\/link)$/},({path})=>({path,namespace:'stub'}));

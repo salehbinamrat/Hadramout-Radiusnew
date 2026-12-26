@@ -1,5 +1,5 @@
 'use client';
-import type { CollectorInvoiceItem, CollectorUserRecord } from '../types';
+import { canCollect, type CollectibleInvoice, type CollectorInvoiceItem, type CollectorUserRecord } from '../types';
 
 import { useState, useEffect, useCallback, useRef, Fragment } from 'react';
 import { ScopeFilter, scopeQuery, type ScopeValue } from '@/components/collector/ScopeFilter';
@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 import { Search, ChevronDown, X, Loader2, Wallet, Upload, Phone, CheckCircle } from 'lucide-react';
 
 const PAGE_SIZE = 50;
-const fmtDate = (d: string | null) => d ? formatWIB(d, 'dd MMM yyyy') : '-';
+const fmtDate = (d?: string | null) => d ? formatWIB(d, 'dd MMM yyyy') : '-';
 
 export default function CollectorIsolirPage() {
   const [users, setUsers] = useState<any[]>([]);
@@ -84,7 +84,7 @@ export default function CollectorIsolirPage() {
                 <p role="status" className="mt-2 text-xs text-muted-foreground md:mt-0">
                   إيصال التحويل قيد المراجعة. لا تُحصّل المبلغ مرة أخرى.
                 </p>
-              ) : !inv.collectionKind && inv.status !== 'PAID' ? (
+              ) : !canCollect(inv, u.id) ? (
                 <StatusPill tone="amber">التحصيل غير متاح</StatusPill>
               ) : (
               <div className="mt-3 md:mt-0 grid grid-cols-2 gap-2 sm:flex sm:items-center sm:justify-end md:shrink-0">
@@ -137,7 +137,7 @@ export default function CollectorIsolirPage() {
     });
   };
 
-  const openPayModal = (inv: CollectorInvoiceItem, customerName: string, method: string) => {
+  const openPayModal = (inv: CollectibleInvoice, customerName: string, method: string) => {
     setPayModal({ invoiceId: inv.id, dueDate: inv.dueDate, kind: inv.collectionKind, label: inv.collectionLabel, userId: inv.userId, invoiceNumber: inv.invoiceNumber, amount: inv.amount, customerName });
     setPaymentMethod(method);
     setProofPreview(null);

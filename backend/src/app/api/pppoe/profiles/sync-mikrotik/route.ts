@@ -10,7 +10,7 @@ const CMD_TIMEOUT = 12_000; // 12 seconds per command
 type RouterOSRecord = Record<string, string | undefined>;
 
 interface RouterOSApiClient {
-  write: (command: string, params?: string[]) => Promise<RouterOSRecord[]>;
+  write: (command: string, params: string[]) => Promise<RouterOSRecord[]>;
 }
 
 interface RouterOSConnectOptions {

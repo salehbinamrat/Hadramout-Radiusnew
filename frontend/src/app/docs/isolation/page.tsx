@@ -18,7 +18,7 @@ export default function IsolationDocsPage() {
 
         {/* Header */}
         <div className="mb-8">
-          <Link href="/admin/settings/isolation" className="text-sm text-blue-600 hover:underline mb-4 inline-block">
+          <Link href="/admin/settings/isolation" className="text-sm text-primary hover:underline mb-4 inline-block">
             ← العودة إلى إعدادات العزل
           </Link>
           <h1 className="text-3xl font-bold text-foreground mb-2">
@@ -38,7 +38,7 @@ export default function IsolationDocsPage() {
         {/* TOC */}
         <div className="bg-card border border-border rounded-xl p-5 mb-8">
           <h2 className="text-sm font-semibold text-muted-foreground mb-3">جدول المحتويات</h2>
-          <ol className="space-y-1 text-sm text-blue-600 dark:text-blue-400">
+          <ol className="space-y-1 text-sm text-primary">
             {[
               'نظرة عامة',
               'سير العمل الكامل',
@@ -53,7 +53,7 @@ export default function IsolationDocsPage() {
               'الفرق بين الحالات: isolated و blocked و stop',
             ].map((item, i) => (
               <li key={i}>
-                <a href={`#section-${i + 1}`} className="hover:underline">
+                <a href={`#section-${i + 1}`} className="block py-2 text-foreground underline-offset-4 hover:underline">
                   {i + 1}. {item}
                 </a>
               </li>
@@ -485,7 +485,7 @@ expiredAt < اليوم
         {/* Footer */}
         <div className="mt-12 pt-6 border-t border-border text-center text-sm text-muted-foreground">
           <p>حضرموت راديوس (Hadramout RADIUS) - توثيق نظام العزل التلقائي</p>
-          <Link href="/admin/settings/isolation" className="text-blue-600 hover:underline mt-1 inline-block">
+          <Link href="/admin/settings/isolation" className="text-primary hover:underline mt-1 inline-block">
             ← العودة إلى إعدادات العزل
           </Link>
         </div>
@@ -526,7 +526,7 @@ function Code({ children }: { children: React.ReactNode }) {
 
 function CodeBlock({ children }: { children: React.ReactNode }) {
   return (
-    <pre className="bg-gray-900 text-gray-100 rounded-lg p-4 overflow-x-auto text-xs font-mono leading-relaxed mt-2 mb-4 whitespace-pre-wrap">
+    <pre className="bg-muted text-foreground rounded-lg p-4 overflow-x-auto text-xs font-mono leading-relaxed mt-2 mb-4 whitespace-pre-wrap">
       {children}
     </pre>
   );

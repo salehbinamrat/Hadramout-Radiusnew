@@ -134,20 +134,20 @@ export default function AgentLoginPage() {
   return (
     <div className="min-h-dvh flex flex-col lg:flex-row bg-background">
       {/* ── Mobile Brand Header (mobile only) ── */}
-      <div className="lg:hidden bg-primary px-6 pt-10 pb-8 relative overflow-hidden flex-shrink-0">
+      <div className="lg:hidden ao-gradient-primary px-6 pt-10 pb-8 relative overflow-hidden flex-shrink-0">
         <div className="absolute top-[-50px] right-[-50px] w-40 h-40 bg-white/10 rounded-full pointer-events-none" />
         <div className="absolute bottom-[-30px] left-[-30px] w-28 h-28 bg-white/5 rounded-full pointer-events-none" />
         <div className="relative z-10">
-          <span className="text-xs font-semibold text-indigo-200">بوابة الموزعين</span>
+          <span className="text-xs font-semibold text-white">بوابة الموزعين</span>
           <h1 className="text-3xl font-extrabold text-white mt-1 leading-tight">
             <HadramoutBrand companyName={companyName} />
           </h1>
-          <p className="text-sm text-indigo-100/80 mt-2 leading-relaxed">
+          <p className="text-sm text-white mt-2 leading-relaxed">
             أدر مبيعات الكروت وتابع العمولات وسجل المشتركين في منطقتك.
           </p>
           <div className="flex flex-wrap gap-2 mt-4">
             {['العمولات المباشرة', 'كروت Hotspot', 'ملخص المبيعات'].map(f => (
-              <span key={f} className="text-xs font-medium bg-white/20 text-white px-3 py-1 rounded-full">{f}</span>
+              <span key={f} className="text-xs font-medium bg-black/20 text-white px-3 py-1 rounded-full">{f}</span>
             ))}
           </div>
         </div>
@@ -185,7 +185,7 @@ export default function AgentLoginPage() {
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="+967 7XX XXX XXX"
                 required
-                className="flex-1 px-4 py-3 text-sm bg-blue-50 dark:bg-slate-900 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-800 focus:outline-none transition-colors"
+                className="min-w-0 flex-1 px-4 py-3 text-sm bg-blue-50 dark:bg-slate-900 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-800 focus:outline-none transition-colors"
               />
             </div>
 
@@ -218,7 +218,7 @@ export default function AgentLoginPage() {
                 required
                 value={otp}
                 onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').substring(0, 6))}
-                className="flex-1 px-4 py-4 text-center text-xl font-mono tracking-widest bg-blue-50 dark:bg-slate-900 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-800 focus:outline-none transition-colors"
+                className="min-w-0 flex-1 px-4 py-4 text-center text-xl font-mono tracking-widest bg-blue-50 dark:bg-slate-900 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-800 focus:outline-none transition-colors"
                 placeholder="000000"
                 maxLength={6}
                 disabled={loading}

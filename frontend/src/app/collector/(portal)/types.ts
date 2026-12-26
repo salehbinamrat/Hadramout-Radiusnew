@@ -6,7 +6,7 @@ export interface CollectorInvoiceItem {
   dueDate?: string | null;
   status: string;
   userId?: string;
-  collectionKind?: string;
+  collectionKind?: string | null;
   collectionLabel?: string;
   transferPending?: boolean;
   additionalFees?: Array<{ name?: string; amount?: number }>;
@@ -52,7 +52,9 @@ export interface CollectorSettlementRow extends CollectorSettlementSummary {
 }
 
 export interface CollectorDailySettlementResponse {
-  summary?: CollectorSettlementSummary;
+  date: string;
+  confirmation: { confirmed_by: string; confirmed_at: string } | null;
+  summary: CollectorSettlementSummary & { discount_amount: number };
   invoices?: CollectorInvoiceItem[];
   [key: string]: unknown;
 }
@@ -69,4 +71,26 @@ export function getErrorMessage(err: unknown, fallback = 'حدث خطأ غير �
     return (err as { message: string }).message;
   }
   return fallback;
+}
+
+export type CollectibleInvoice = CollectorInvoiceItem & {
+  invoiceNumber: string;
+  userId: string;
+  dueDate: string;
+  collectionKind: string;
+  collectionLabel: string;
+};
+
+// The server confirms the same snapshot at payment time. Never fabricate a
+// missing amount, owner or due date to make a partial list row actionable.
+export function canCollect(invoice: CollectorInvoiceItem, userId: string): invoice is CollectibleInvoice {
+  return (invoice.status === 'PENDING' || invoice.status === 'OVERDUE') &&
+    invoice.transferPending === false && invoice.userId === userId &&
+    [userId, invoice.id, invoice.invoiceNumber, invoice.collectionLabel].every(
+      value => typeof value === 'string' && value.trim().length > 0
+    ) &&
+    typeof invoice.collectionKind === 'string' &&
+    ['RENEWAL', 'TOPUP', 'PACKAGE', 'INSTALLATION', 'ADDON'].includes(invoice.collectionKind) &&
+    typeof invoice.dueDate === 'string' && Number.isFinite(Date.parse(invoice.dueDate)) &&
+    Number.isFinite(invoice.amount) && invoice.amount > 0;
 }

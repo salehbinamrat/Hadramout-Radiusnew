@@ -6,6 +6,7 @@ import { registerHooks } from 'node:module';
 export const NextResponse = Response;
 export const decryptSecret = value => value;
 export const generateUniqueReferralCode = async () => 'fixture';
+export const nowAden = () => nowWIB();
 export const nowWIB = () => new Date('2026-01-01T00:00:00Z');
 export const reloadFreeRadius = async () => { reloads++; };
 const superAdmin = { id: 'operator', role: 'SUPER_ADMIN', isActive: true };

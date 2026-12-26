@@ -184,23 +184,23 @@ export function generateRemoteSiteSnippets(input: RemoteSitePlanInput): RemoteSi
       `sudo sysctl -w net.ipv4.ip_forward=1`,
       ``,
       `# 3. قواعد التمرير المقيّدة بين واجهة L2TP (ppp+) وواجهة Dell (${iface}) فقط بدون NAT:`,
-      `sudo iptables -C FORWARD -i ppp+ -o ${iface} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || \`,
+      `sudo iptables -C FORWARD -i ppp+ -o ${iface} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || \\`,
       `  sudo iptables -I FORWARD 1 -i ppp+ -o ${iface} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT`,
-      `sudo iptables -C FORWARD -i ${iface} -o ppp+ -s ${input.dellTunnelIp}/32 -d ${input.tunnelIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT 2>/dev/null || \`,
+      `sudo iptables -C FORWARD -i ${iface} -o ppp+ -s ${input.dellTunnelIp}/32 -d ${input.tunnelIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT 2>/dev/null || \\`,
       `  sudo iptables -I FORWARD 2 -i ${iface} -o ppp+ -s ${input.dellTunnelIp}/32 -d ${input.tunnelIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT`,
     );
     if (input.radiusEnabled) {
       awsLines.push(
         `# قواعد RADIUS (1812/1813/UDP) و CoA (${input.coaPort}/UDP) الاختيارية لهذا الموقع فقط:`,
-        `sudo iptables -C FORWARD -i ppp+ -o ${iface} -s ${input.nasSourceIp}/32 -d ${input.dellTunnelIp}/32 -p udp -m multiport --dports 1812,1813 -j ACCEPT 2>/dev/null || \`,
+        `sudo iptables -C FORWARD -i ppp+ -o ${iface} -s ${input.nasSourceIp}/32 -d ${input.dellTunnelIp}/32 -p udp -m multiport --dports 1812,1813 -j ACCEPT 2>/dev/null || \\`,
         `  sudo iptables -I FORWARD 3 -i ppp+ -o ${iface} -s ${input.nasSourceIp}/32 -d ${input.dellTunnelIp}/32 -p udp -m multiport --dports 1812,1813 -j ACCEPT`,
-        `sudo iptables -C FORWARD -i ${iface} -o ppp+ -s ${input.dellTunnelIp}/32 -d ${input.nasSourceIp}/32 -p udp --dport ${input.coaPort} -j ACCEPT 2>/dev/null || \`,
+        `sudo iptables -C FORWARD -i ${iface} -o ppp+ -s ${input.dellTunnelIp}/32 -d ${input.nasSourceIp}/32 -p udp --dport ${input.coaPort} -j ACCEPT 2>/dev/null || \\`,
         `  sudo iptables -I FORWARD 4 -i ${iface} -o ppp+ -s ${input.dellTunnelIp}/32 -d ${input.nasSourceIp}/32 -p udp --dport ${input.coaPort} -j ACCEPT`,
       );
     }
     awsLines.push(
       `# حظر صريح لأي عبور بين مواقع L2TP وبعضها (ppp+ ↔ ppp+):`,
-      `sudo iptables -C FORWARD -i ppp+ -o ppp+ -j DROP 2>/dev/null || \`,
+      `sudo iptables -C FORWARD -i ppp+ -o ppp+ -j DROP 2>/dev/null || \\`,
       `  sudo iptables -A FORWARD -i ppp+ -o ppp+ -j DROP`,
       `# لحفظ القواعد عبر إعادة التشغيل: sudo netfilter-persistent save`,
     );
@@ -222,23 +222,23 @@ export function generateRemoteSiteSnippets(input: RemoteSitePlanInput): RemoteSi
       `sudo sysctl -w net.ipv4.ip_forward=1`,
       ``,
       `# 4. قواعد التمرير المقيّدة (من الموقع ↔ Dell فقط، بدون NAT، مع حظر صريح للعبور بين المواقع):`,
-      `sudo iptables -C FORWARD -i ${iface} -o ${iface} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || \`,
+      `sudo iptables -C FORWARD -i ${iface} -o ${iface} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || \\`,
       `  sudo iptables -I FORWARD 1 -i ${iface} -o ${iface} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT`,
-      `sudo iptables -C FORWARD -i ${iface} -o ${iface} -s ${input.dellTunnelIp}/32 -d ${input.tunnelIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT 2>/dev/null || \`,
+      `sudo iptables -C FORWARD -i ${iface} -o ${iface} -s ${input.dellTunnelIp}/32 -d ${input.tunnelIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT 2>/dev/null || \\`,
       `  sudo iptables -I FORWARD 2 -i ${iface} -o ${iface} -s ${input.dellTunnelIp}/32 -d ${input.tunnelIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT`,
     );
     if (input.radiusEnabled) {
       awsLines.push(
         `# قواعد RADIUS (1812/1813/UDP) و CoA (${input.coaPort}/UDP) الاختيارية لهذا الموقع فقط (يحافظ على مصدر NAS ${input.nasSourceIp}):`,
-        `sudo iptables -C FORWARD -i ${iface} -o ${iface} -s ${input.nasSourceIp}/32 -d ${input.dellTunnelIp}/32 -p udp -m multiport --dports 1812,1813 -j ACCEPT 2>/dev/null || \`,
+        `sudo iptables -C FORWARD -i ${iface} -o ${iface} -s ${input.nasSourceIp}/32 -d ${input.dellTunnelIp}/32 -p udp -m multiport --dports 1812,1813 -j ACCEPT 2>/dev/null || \\`,
         `  sudo iptables -I FORWARD 3 -i ${iface} -o ${iface} -s ${input.nasSourceIp}/32 -d ${input.dellTunnelIp}/32 -p udp -m multiport --dports 1812,1813 -j ACCEPT`,
-        `sudo iptables -C FORWARD -i ${iface} -o ${iface} -s ${input.dellTunnelIp}/32 -d ${input.nasSourceIp}/32 -p udp --dport ${input.coaPort} -j ACCEPT 2>/dev/null || \`,
+        `sudo iptables -C FORWARD -i ${iface} -o ${iface} -s ${input.dellTunnelIp}/32 -d ${input.nasSourceIp}/32 -p udp --dport ${input.coaPort} -j ACCEPT 2>/dev/null || \\`,
         `  sudo iptables -I FORWARD 4 -i ${iface} -o ${iface} -s ${input.dellTunnelIp}/32 -d ${input.nasSourceIp}/32 -p udp --dport ${input.coaPort} -j ACCEPT`,
       );
     }
     awsLines.push(
       `# حظر صريح لأي عبور بين المواقع البعيدة داخل واجهة ${iface} (حتى لو كانت السياسة الافتراضية ACCEPT):`,
-      `sudo iptables -C FORWARD -i ${iface} -o ${iface} -j DROP 2>/dev/null || \`,
+      `sudo iptables -C FORWARD -i ${iface} -o ${iface} -j DROP 2>/dev/null || \\`,
       `  sudo iptables -A FORWARD -i ${iface} -o ${iface} -j DROP`,
       `# لحفظ القواعد عبر إعادة التشغيل (عند توفر iptables-persistent): sudo netfilter-persistent save`,
     );

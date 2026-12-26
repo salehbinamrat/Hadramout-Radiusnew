@@ -1,3 +1,5 @@
+import * as secureRandom from '../src/server/crypto/secure-random.ts';
+import * as errorUtils from '../src/lib/error-utils.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -13,6 +15,8 @@ function post(path, overrides, env = {}) {
   });
   const handlers = {};
   const dependencies = {
+    '@/server/crypto/secure-random': secureRandom,
+    '@/lib/error-utils': errorUtils,
     'next/server': { NextResponse: Response },
     '@/server/network/health-evaluator': { AlertCooldownTracker: class {} },
     '@/server/middleware/api-auth': { requirePermission: async (key, scope) => {
@@ -24,7 +28,8 @@ function post(path, overrides, env = {}) {
       safeErrorResponse: () => Response.json({success:false},{status:500}),
       unauthorized: () => Response.json({success:false},{status:401}),
     },
-    '@/lib/timezone': { nowWIB: () => new Date() },
+    '@/server/logger': { logInfo() {}, logError() {} },
+    '@/lib/timezone': { nowAden: () => new Date() },
     '@/server/cron/jobs': { CRON_JOB_MAP: { get: name => ({ name }) } },
     ...overrides,
   };

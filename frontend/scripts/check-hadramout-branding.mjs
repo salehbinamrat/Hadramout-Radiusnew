@@ -2202,7 +2202,7 @@ test('RouterOS hotspot export includes selected mode, CHAP and safe transport, t
   const page = read('frontend/src/app/admin/hotspot/template/page.tsx');
   assert.ok(page.includes('<HotspotLoginExport />'));
   const styles = read('frontend/src/app/globals.css');
-  for (const term of ['--color-brand-500: #941538;', '--background: #ffffff;', '--background: #180e13;', '#780c2b', ':root:not(.dark)', '.dark {', '--success: #059669;']) assert.ok(styles.includes(term), term);
+  for (const term of ['--color-brand-500: #0f6b66;', '--background: #ffffff;', '--background: #0a1a19;', '#0a4f4b', ':root:not(.dark)', '.dark {', '--success: #047452;']) assert.ok(styles.includes(term), term);
 });
 
 
@@ -2227,7 +2227,7 @@ test('admin screen regression: Arabic branding and theme while preserving authen
   for (const term of ["mode: 'light', label: 'الوضع النهاري'", "mode: 'dark', label: 'الوضع الليلي'", "mode: 'system', label: 'حسب النظام'", 'setMode(m.mode)']) assert.ok(theme.includes(term), term);
   const root = read('frontend/src/app/layout.tsx');
   assert.ok(root.includes('lang="ar"'));
-  assert.ok(root.includes('themeColor: "#941538"'));
+  assert.ok(root.includes('themeColor: "#0f6b66"'));
 });
 
 
@@ -2381,7 +2381,7 @@ test('Suwayri default tracking location, Arabic admin labels and compatible vouc
  assert.ok(map.includes('center={SUWAYRI_CENTER} zoom={SUWAYRI_ZOOM}'));
  assert.ok(map.includes('<Fit points={fitPoints} />'));
  const track=read('frontend/src/app/admin/kepegawaian/pelacakan/page.tsx');
- assert.ok(track.includes('!window.isSecureContext')); assert.ok(track.includes('تتبع الموظفين'));
+ assert.ok(track.includes('DisabledModuleNotice')); assert.ok(track.includes('moduleKey="liveTracking"')); assert.ok(!track.includes('navigator.geolocation'));
  const voucher=read('frontend/src/app/admin/hotspot/voucher/page.tsx');
  for(const mode of ['username-only','same','different'])assert.ok(voucher.includes('value="'+mode+'"'));
  const service=read('backend/src/server/services/hotspot.service.ts');
@@ -2410,7 +2410,7 @@ test('visual voucher editor physical geometry and bounded local image preview', 
  assert.equal(cardImageDimensionsAllowed(4000,4000),true);
  assert.equal(cardImageDimensionsAllowed(8192,8192),false);
  const page=read('frontend/src/app/admin/hotspot/template/page.tsx');
- assert.ok(page.includes('<VoucherVisualEditor onValidateDesign='));
+ assert.ok(/<VoucherVisualEditor\s+onValidateDesign=/.test(page));
  const editor=read('frontend/src/components/hotspot/VoucherVisualEditor.tsx');
  for(const term of ['URL.createObjectURL(file)','URL.revokeObjectURL','probe.decode()','imageGeneration.current','setPointerCapture','moveCardElement','onPointerCancel','onLostPointerCapture','dir="rtl"','واحفظها مركزيًا على الخادم'])assert.ok(editor.includes(term),term);
  assert.ok(!editor.includes('apiAdmin('));assert.ok(!editor.includes('dangerouslySetInnerHTML'));
@@ -2430,8 +2430,8 @@ test('reference hotspot pages keep existing actions and expose mobile table/card
  const voucher=read('frontend/src/app/admin/hotspot/voucher/page.tsx');
  for(const page of [profile,voucher])for(const term of ["useState<HotspotView>('table')","hidden={view!=='cards'}","hidden={view!=='table'}","<HotspotDisplayMode value={view} onChange={setView}","dir=\"rtl\""])assert.ok(page.includes(term),term);
  for(const term of ['إدارة الباقات ({profiles.length})','/admin/hotspot/template#voucher-visual-editor','handleSyncAll','handleEdit(profile)','formatDuration(profile.usageDuration, profile.usageDurationUnit)'])assert.ok(profile.includes(term),term);
- for(const term of ['إدارة المستخدمين والكروت','إضافة مستخدم واحد','إضافة مجموعة','handleGenerate','handleSelectAll','colSpan={13}','(currentPage-1)*pageSize+index+1',"v.voucherType === 'different'","/admin/sessions/hotspot"])assert.ok(voucher.includes(term),term);
- assert.equal((voucher.match(/<TableHead /g) || []).length,13);
+ for(const term of ['إدارة المستخدمين والكروت','إضافة مستخدم واحد','إضافة مجموعة','handleGenerate','handleSelectAll','colSpan={14}','(currentPage-1)*pageSize+index+1',"v.voucherType === 'different'","/admin/sessions/hotspot"])assert.ok(voucher.includes(term),term);
+ assert.equal((voucher.match(/<TableHead /g) || []).length,14);
  assert.doesNotMatch(voucher,/\bv\.router\.shortname|\bv\.batchCode/);
  assert.ok(voucher.includes('v.router.name') && voucher.includes('createdOn: filterCreatedOn'));
  const editor=read('frontend/src/components/hotspot/VoucherVisualEditor.tsx');assert.ok(editor.includes('id="voucher-visual-editor"'));assert.ok(editor.includes("window.location.hash === '#voucher-visual-editor'"));
@@ -2601,7 +2601,7 @@ test('image design contract is identical in browser and server; validation is no
  assert.doesNotMatch(route,/prisma\.|writeFile|createWriteStream/);
  const page=read('frontend/src/app/admin/hotspot/template/page.tsx');
  assert.ok(page.includes('/api/voucher-designs/validate'));
- assert.ok(page.includes("useAdminPermissions().includes('hotspot.manage')"));
+ assert.ok(page.includes("permissions.includes('hotspot.manage')"));
  const editor=read('frontend/src/components/hotspot/VoucherVisualEditor.tsx');
  assert.ok(editor.includes('تم حفظ القالب على الخادم وربطه بالباقات بنجاح.'));
  assert.ok(editor.includes('/api/voucher-templates')); 

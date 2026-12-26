@@ -1,3 +1,5 @@
+import * as testLogger from '../src/server/logger.ts';
+import * as errorUtils from '../src/lib/error-utils.ts';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -13,6 +15,8 @@ function load(file, deps, log) {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true },
   });
   vm.runInNewContext(outputText, { exports, require: name => {
+    if (name === '@/server/logger') return testLogger;
+    if (name === '@/lib/error-utils') return errorUtils;
     if (!deps[name]) throw new Error('Unexpected import ' + name);
     return deps[name];
   }, console: { error: (...args) => log.push(args.map(String).join(' ')) } });
@@ -52,7 +56,7 @@ async function approve({ password, billed = false, failed = false, assigned = tr
     '@/server/auth/tenant-scope': { canAccessPppoeRecord: () => assigned },
     '@/server/auth/resolve-operator-scope': { resolveSessionOperatorScope: () => ({isGlobal: true}) },
     '@/lib/utils': { genCustomerId: () => 'customer' },
-    '@/lib/timezone': { nowWIB: () => new Date() },
+    '@/lib/timezone': { nowAden: () => new Date() },
     '@/server/middleware/api-auth': { requirePermission: key => ({ authorized: key === 'registrations.approve' }) },
     '@/server/services/referral.service': { generateUniqueReferralCode: () => 'code' },
     '@/server/services/billing/postpaid-isolir.service': { defaultPostpaidIsolirMode: () => 'DUE_DATE' },

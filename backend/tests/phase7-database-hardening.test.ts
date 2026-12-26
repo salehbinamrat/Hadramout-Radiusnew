@@ -168,8 +168,8 @@ describe('Phase 7 — Database & Final Backend Hardening', () => {
       }
     });
 
-    it('logs full error server-side', () => {
-      expect(apiResponse).toMatch(/console\.error.*\[API Error\]/);
+    it('uses the structured server error logger', () => {
+      expect(apiResponse).toMatch(/logError.*\[API Error\]/);
     });
 
     it('cron route uses safeErrorResponse', () => {

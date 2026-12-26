@@ -10,16 +10,13 @@ import { Shield, Server, Plus, Trash2, Eye, Loader2, Users, Copy, CheckCircle, X
 import { PageHeader, ActionButton, StatCard } from '@/components/ao';
 import { apiAdmin } from '@/lib/api';
 import { useApiQuery, useQueryClient, buildQueryKey } from '@/lib/api/hooks';
-import { NumberInput } from '@/components/ui/number-input';
 
 import {
   toSafeIfaceName,
   errMsg,
   type VpnClient,
   type VpnClientSummary,
-  type VpnServer,
   type Credentials,
-  type WgPeerInfo,
   type VpsWgServerInfoResponse,
   type VpsWgPeerMutateResponse,
   type VpsL2tpInfoResponse,

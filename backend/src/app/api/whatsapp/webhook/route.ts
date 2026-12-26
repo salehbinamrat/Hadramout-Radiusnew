@@ -52,7 +52,14 @@ function verifyWebhookAuth(request: NextRequest, rawBody: string): boolean {
 
 // GET - Meta WhatsApp Cloud API Webhook Verification (hub.mode=subscribe & hub.challenge)
 export async function GET(request: NextRequest) {
-  const mode = request.nextUrl.searchParams.get('hub.mode');
+  const params = request.nextUrl.searchParams;
+  if (![...params.keys()].some(key => key.startsWith('hub.'))) {
+    const ping = params.get('challenge');
+    return ping
+      ? new NextResponse(ping, { headers: { 'Content-Type': 'text/plain' } })
+      : NextResponse.json({ status: 'ok', endpoint: '/api/whatsapp/webhook' });
+  }
+  const mode = params.get('hub.mode');
   const token = request.nextUrl.searchParams.get('hub.verify_token') || '';
   const challenge = request.nextUrl.searchParams.get('hub.challenge') || '';
   const expectedToken = (process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || process.env.WHATSAPP_WEBHOOK_SECRET || '').trim();
@@ -78,7 +85,7 @@ export async function POST(request: NextRequest) {
 
     if (!normalized) {
       // Unknown payload — still return 200 so provider doesn't keep retrying
-      logWarn('[WA Webhook] Unknown payload format:', JSON.stringify(body).slice(0, 200));
+      logWarn('[WA Webhook] Unsupported event', { source });
       return NextResponse.json({ received: true });
     }
 
@@ -103,17 +110,6 @@ export async function POST(request: NextRequest) {
     // Always return 200 — prevent provider from disabling webhook due to errors
     return NextResponse.json({ received: true });
   }
-}
-
-// Accept GET for webhook verification (some providers ping GET first)
-export async function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url);
-  // Wablas / Kirimi.id verification
-  const challenge = searchParams.get('challenge') || searchParams.get('hub.challenge');
-  if (challenge) {
-    return new Response(challenge, { status: 200 });
-  }
-  return NextResponse.json({ status: 'ok', endpoint: '/api/whatsapp/webhook' });
 }
 
 type NormalizedMessage = {
@@ -145,7 +141,7 @@ function normalizePayload(source: string, body: any): NormalizedMessage | null {
     if (!msg || !msg.from) return null;
     const text = msg.text?.body || msg.button?.text || '';
     if (!text) return null;
-    return { phone: String(msg.from), message: String(text), pushName: val?.contacts?.[0]?.profile?.name || '' };
+    return { from: String(msg.from), message: String(text), providerType: source, providerName: 'Meta Cloud API' };
   }
   if (source === 'evolution') {
     const d = body?.data;
@@ -155,7 +151,7 @@ function normalizePayload(source: string, body: any): NormalizedMessage | null {
     const phone = jid.split('@')[0];
     const text = d.message?.conversation || d.message?.extendedTextMessage?.text || '';
     if (!text) return null;
-    return { phone, message: String(text), pushName: d.pushName || '' };
+    return { from: phone, message: String(text), providerType: source, providerName: 'Evolution API' };
   }
 
   switch (source) {

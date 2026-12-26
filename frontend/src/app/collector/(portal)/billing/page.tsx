@@ -1,5 +1,5 @@
 'use client';
-import { type CollectorInvoiceItem, type CollectorUserRecord, getErrorMessage } from '../types';
+import { canCollect, type CollectibleInvoice, type CollectorInvoiceItem, type CollectorUserRecord, getErrorMessage } from '../types';
 
 import { useState, useEffect, useCallback, useRef, Fragment } from 'react';
 import { ScopeFilter, scopeQuery, type ScopeValue } from '@/components/collector/ScopeFilter';
@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 import { Users, Search, CheckCircle, Loader2, ChevronDown, X, Upload, Printer, Bluetooth, MessageCircle, FileText, Wallet, MapPin, Phone, CalendarClock, LocateFixed } from 'lucide-react';
 
 type Bill = { id: string; invoiceNumber: string; dueDate: string; amount: number; collectionKind: string };
-type Customer = { id: string; username: string; name: string | null; phone: string | null };
+type Customer = { id: string; username: string; name: string | null; phone?: string | null };
 type Draft = { invoiceId: string; invoiceNumber: string; message: string; phone: string };
 const selection = (user: Customer, bill: Bill) => ({
   userId: user.id, invoiceId: bill.id, expectedAmount: bill.amount, expectedKind: bill.collectionKind,
@@ -22,10 +22,10 @@ const selection = (user: Customer, bill: Bill) => ({
 });
 
 const PAGE_SIZE = 50;
-const fmtDate = (d: string) => d ? formatWIB(d, 'dd MMM yyyy') : '-';
+const fmtDate = (d?: string | null) => d ? formatWIB(d, 'dd MMM yyyy') : '-';
 
 export default function CollectorBillingPage() {
-  const [users, setUsers] = useState<any[]>([]);
+  const [users, setUsers] = useState<CollectorUserRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('unpaid');
@@ -400,7 +400,7 @@ export default function CollectorBillingPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [payModal, promiseModal, draft, promiseLoading]);
 
-  const openPay = (inv: CollectorInvoiceItem, u: CollectorUserRecord, method: 'cash' | 'transfer') => {
+  const openPay = (inv: CollectibleInvoice, u: CollectorUserRecord, method: 'cash' | 'transfer') => {
     setPayModal({ invoiceId: inv.id, dueDate: inv.dueDate, kind: inv.collectionKind, label: inv.collectionLabel, userId: inv.userId, invoiceNumber: inv.invoiceNumber, amount: inv.amount, customerName: u.name });
     setPaymentMethod(method);
     setProofPreview(null);
@@ -448,9 +448,9 @@ export default function CollectorBillingPage() {
                 <p role="status" className="mt-2 text-xs text-muted-foreground md:mt-0">
                   إيصال التحويل قيد المراجعة. لا تُحصّل المبلغ مرة أخرى.
                 </p>
-              ) : !inv.collectionKind && inv.status !== 'PAID' ? (
+              ) : !paid ? !canCollect(inv, u.id) ? (
                 <StatusPill tone="amber">التحصيل غير متاح</StatusPill>
-              ) : !paid ? (
+              ) : (
                 <div className="mt-3 md:mt-0 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end md:max-w-[30rem]">
                   {u.phone && waNumber(u.phone) && <>
                     <button type="button" disabled={!!preparing} onClick={() => openDraft(u, inv, 'reminder')} className={cn(ui.btnSecondary, 'h-11')}>
@@ -498,8 +498,8 @@ export default function CollectorBillingPage() {
                   </div>
                   <button
                     type="button"
-                    onClick={(e) => { e.stopPropagation(); handleSendWhatsApp(inv.id, inv.invoiceNumber, u.name); }}
-                    disabled={actionLoading === `wa-${inv.id}`}
+                    onClick={(e) => { e.stopPropagation(); if (inv.invoiceNumber) handleSendWhatsApp(inv.id, inv.invoiceNumber, u.name); }}
+                    disabled={!inv.invoiceNumber || actionLoading === `wa-${inv.id}`}
                     className={cn(ui.btnSecondary, 'h-[40px]')}
                   >
                     {actionLoading === `wa-${inv.id}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageCircle className="w-4 h-4" />} إرسال إيصال السداد
@@ -518,7 +518,7 @@ export default function CollectorBillingPage() {
   const amountCell = (u: CollectorUserRecord, align: 'left' | 'right' = 'right') => (
     !u.is_paid ? (
       <div className={align === 'right' ? 'text-right' : ''}>
-        <p className={cn('text-sm font-bold', toneText('red'))}>{fmtRp(u.unpaid_amount)}</p>
+        <p className={cn('text-sm font-bold', toneText('red'))}>{u.unpaid_amount == null ? '—' : fmtRp(u.unpaid_amount)}</p>
         <p className="text-xs text-muted-foreground">{u.unpaid_count} فاتورة</p>
       </div>
     ) : u.invoices?.length > 0 ? (
@@ -629,7 +629,7 @@ export default function CollectorBillingPage() {
                           <p className="text-xs text-muted-foreground">{u.customerId || u.username}{u.customerId ? ` · ${u.username}` : ''}</p>
                         </td>
                         <td className="px-3 py-3 hidden lg:table-cell">
-                          {u.profile ? <><p className="text-foreground">{u.profile.name}</p><p className="text-xs text-muted-foreground">{fmtRp(u.profile.price)}/bln</p></> : <span className="text-muted-foreground">-</span>}
+                          {u.profile ? <><p className="text-foreground">{u.profile.name}</p><p className="text-xs text-muted-foreground">{u.profile.price == null ? '—' : fmtRp(u.profile.price)} / شهر</p></> : <span className="text-muted-foreground">-</span>}
                         </td>
                         <td className="px-3 py-3 hidden xl:table-cell">
                           <p className="text-foreground">{u.router?.name || '-'}</p>
@@ -692,7 +692,7 @@ export default function CollectorBillingPage() {
                     <div className="text-right shrink-0">
                       {!u.is_paid ? (
                         <>
-                          <p className={cn('text-sm font-bold', toneText('red'))}>{fmtRp(u.unpaid_amount)}</p>
+                          <p className={cn('text-sm font-bold', toneText('red'))}>{u.unpaid_amount == null ? '—' : fmtRp(u.unpaid_amount)}</p>
                           <p className="text-xs text-muted-foreground">{u.unpaid_count} فاتورة</p>
                         </>
                       ) : u.invoices?.length > 0 ? (
@@ -707,7 +707,7 @@ export default function CollectorBillingPage() {
                   {open && (
                     <div className="border-t border-border px-4 pb-4">
                       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 py-3 text-xs">
-                        {u.profile && (<div><dt className="text-muted-foreground">الباقة</dt><dd className="text-foreground font-medium">{u.profile.name} · {fmtRp(u.profile.price)}</dd></div>)}
+                        {u.profile && (<div><dt className="text-muted-foreground">الباقة</dt><dd className="text-foreground font-medium">{u.profile.name} · {u.profile.price == null ? '—' : fmtRp(u.profile.price)}</dd></div>)}
                         <div><dt className="text-muted-foreground">نشط حتى</dt><dd className="text-foreground font-medium">{fmtDate(u.expiredAt)}</dd></div>
                         <div><dt className="text-muted-foreground">اسم المستخدم</dt><dd className="text-foreground font-medium break-all">{u.username}</dd></div>
                         <div><dt className="text-muted-foreground">النوع</dt><dd className="text-foreground font-medium">{u.subscriptionType === 'POSTPAID' ? 'مفوتر' : 'مسبق الدفع'} · {u.connectionType || 'PPPOE'}</dd></div>

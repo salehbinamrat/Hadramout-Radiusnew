@@ -681,7 +681,7 @@ export async function POST(req: NextRequest) {
       vpnIp,
       clientPrivateKey,
       presharedKey,
-      requireMessageAuth: requireMessageAuthenticator,
+      requireMessageAuth: requireMessageAuthenticator !== 'no',
       failover: failoverConfig,
     })
     const mikrotikScriptCgnat = generateWireGuardMikroTikScript({
@@ -694,7 +694,7 @@ export async function POST(req: NextRequest) {
       vpnIp,
       clientPrivateKey,
       presharedKey,
-      requireMessageAuth: requireMessageAuthenticator,
+      requireMessageAuth: requireMessageAuthenticator !== 'no',
       failover: failoverConfig,
     })
 

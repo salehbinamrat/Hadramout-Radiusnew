@@ -159,7 +159,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const rl = await rateLimit(request, RateLimitPresets.api);
+    const rl = await rateLimit(request, RateLimitPresets.moderate);
     if (rl) return rl;
 
     const auth = await requirePermission('network.edit');
@@ -175,7 +175,7 @@ export async function PATCH(
     }
 
     const parsed = await parseBody(request, patchProfileSchema);
-    if (!parsed.ok) return parsed.response;
+    if (parsed.error) return parsed.error;
     const data = parsed.data;
 
     if (data.action === 'sign_out') {
@@ -363,7 +363,7 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const rl = await rateLimit(request, RateLimitPresets.api);
+    const rl = await rateLimit(request, RateLimitPresets.moderate);
     if (rl) return rl;
 
     const auth = await requirePermission('network.edit');

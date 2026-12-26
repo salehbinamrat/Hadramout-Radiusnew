@@ -210,14 +210,14 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const rl = await rateLimit(request, RateLimitPresets.api);
+    const rl = await rateLimit(request, RateLimitPresets.moderate);
     if (rl) return rl;
 
     const auth = await requirePermission('network.edit');
     if (!auth.authorized) return auth.response;
 
     const parsed = await parseBody(request, createProfileSchema);
-    if (!parsed.ok) return parsed.response;
+    if (parsed.error) return parsed.error;
 
     const { name, phone, syncMode, enterpriseClientId, enterpriseClientSecret, terminalId, notes } =
       parsed.data;

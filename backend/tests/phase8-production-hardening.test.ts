@@ -210,8 +210,21 @@ describe('Phase 8 — Final Production Hardening', () => {
       // a digit before '_' and reverses two same-day historical migrations.
       const qualified = JSON.parse(readFile(path.join(ROOT, '../deploy/migrations-v24.json')));
       expect(Object.keys(qualified).slice(0, 2)).toEqual(['0_init', '20261213_p0_central_radius_and_templates']);
-      expect(Object.keys(qualified)).toHaveLength(25);
-      expect(Object.keys(qualified).slice(-13)).toEqual(['20261220001000_v24_topup_requests', '20261220002000_v24_network_inventory', '20261220003000_v24_voucher_code_history','20261220004000_v24_starlink_links','20261220005000_v24_voucher_pause','20261220006000_v24_topup_retry','20261220007000_agent_distribution','20261220008000_agent_cash','20261220009000_agent_credit','20261220010000_agent_profile_access','20261220011000_agent_settlement','20261220012000_agent_login','20261220013000_airmax_monitoring']);
+      expect(Object.keys(qualified)).toHaveLength(36);
+      expect(Object.keys(qualified).slice(25)).toEqual([
+        '20261226001000_phase24_voucher_composite_indexes',
+        '20261226002000_phase30_radacct_archive',
+        '20261226003000_phase31_remote_sites',
+        '20261226004000_phase32_starlink_profiles',
+        '20261226005000_phase33_starlink_sync_modes',
+        '20261226006000_phase34_antenna_reboot_schedules',
+        '20261226007000_phase35_antenna_watchdog',
+        '20261226008000_phase37_router_voucher_templates',
+        '20261226009000_phase38_enterprise_backup_gdrive',
+        '20261226010000_phase41_router_coa_port',
+        '20261226020000_phase43_admin_2fa_backup_codes',
+      ]);
+      expect(Object.keys(qualified).slice(12, 25)).toEqual(['20261220001000_v24_topup_requests', '20261220002000_v24_network_inventory', '20261220003000_v24_voucher_code_history','20261220004000_v24_starlink_links','20261220005000_v24_voucher_pause','20261220006000_v24_topup_retry','20261220007000_agent_distribution','20261220008000_agent_cash','20261220009000_agent_credit','20261220010000_agent_profile_access','20261220011000_agent_settlement','20261220012000_agent_login','20261220013000_airmax_monitoring']);
       expect(dirs.sort()).toEqual(Object.keys(qualified).sort());
       for (const dir of dirs) {
         const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, dir, 'migration.sql'));
@@ -237,7 +250,7 @@ describe('Phase 8 — Final Production Hardening', () => {
       const entries = fs.readdirSync(MIGRATIONS_DIR, { withFileTypes: true });
       const dirs = entries.filter(e => e.isDirectory()).map(e => e.name);
       expect(dirs).not.toContain('_archive_loose_sql');
-      expect(dirs.every(d => !d.includes('archive'))).toBe(true);
+      expect(dirs.filter(d => d.includes('archive'))).toEqual(['20261226002000_phase30_radacct_archive']);
     });
   });
 

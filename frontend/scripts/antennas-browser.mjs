@@ -176,6 +176,8 @@ try {
         })
       if (url.pathname === '/bundle')
         return route.fulfill({ contentType: 'text/javascript', body: file('.js') })
+      if (url.pathname === '/api/antennas/quick-services' && r.method() === 'GET')
+        return route.fulfill({ json: { success: true, items: [] } })
       if (url.pathname !== '/api/antennas') return route.abort()
       if (r.method() === 'POST') {
         sent.push(r.postDataJSON())
@@ -198,6 +200,7 @@ try {
     const button = (name) => page.getByRole('button', { name, exact: true }).first()
     const click = async (name) => button(name).click()
     await page.goto('http://127.0.0.1/')
+    await click('لوحة المراقبة')
     await button('محطة المكلا').waitFor()
     await page.evaluate(() => document.fonts.ready)
     const checkWidth = async () =>
@@ -375,6 +378,7 @@ try {
     assert.deepEqual(sent.at(-1), { action: 'subscribe', data: { routerId: 'r', subscribed: true } })
     limited = true
     await page.reload()
+    await click('لوحة المراقبة')
     await button('محطة المكلا').waitFor()
     assert.equal(await button('شبكة الإدارة').count(), 0)
     await click('محطة المكلا')

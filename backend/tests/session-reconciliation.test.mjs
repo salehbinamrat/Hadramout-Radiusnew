@@ -1,3 +1,5 @@
+import * as testLogger from '../src/server/logger.ts';
+import * as errorUtils from '../src/lib/error-utils.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -145,6 +147,8 @@ function load(file, deps) {
   });
   const exports = {};
   vm.runInNewContext(outputText, { exports, Date, Error, URLSearchParams, clearInterval, require: key => {
+    if (key === '@/server/logger') return testLogger;
+    if (key === '@/lib/error-utils') return errorUtils;
     assert.ok(Object.hasOwn(deps, key), key);
     return deps[key];
   } });

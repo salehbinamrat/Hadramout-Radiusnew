@@ -20,6 +20,7 @@ export type ActivityModule =
   | 'session'
   | 'transaction'
   | 'system'
+  | 'security'
   | 'network'
   | 'whatsapp'
   | 'genieacs'

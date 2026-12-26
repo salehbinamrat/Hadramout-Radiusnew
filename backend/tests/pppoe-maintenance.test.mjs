@@ -1,3 +1,5 @@
+import * as testLogger from '../src/server/logger.ts';
+import * as errorUtils from '../src/lib/error-utils.ts';
 // No device access. Exercise all three legacy handlers with the real live-scope
 // resolver and synthetic DB, reload and disconnect adapters.
 import { test } from 'node:test';
@@ -76,6 +78,8 @@ function load(path) {
   });
   const exports = {};
   new Function('exports', 'require', outputText)(exports, name => {
+    if (name === '@/server/logger') return testLogger;
+    if (name === '@/lib/error-utils') return errorUtils;
     assert.ok(mocks[name], 'unmocked adapter ' + name);
     return mocks[name];
   });

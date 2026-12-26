@@ -104,7 +104,7 @@ export async function PATCH(
   if (!authCheck.authorized) return authCheck.response;
 
   const parsed = await parseBody(req, patchSchema);
-  if (!parsed.ok) return parsed.response;
+  if (parsed.error) return parsed.error;
 
   const { id } = await context.params;
   const site = await prisma.remoteSite.findUnique({

@@ -438,9 +438,9 @@ async function handleCekRedaman(query: string): Promise<string> {
     const uptime = formatUptime(getParamValue(device, PARAM_PATHS.uptime))
     const ip = getParamValue(device, PARAM_PATHS.pppoeIP)
     const serial = safeString(device._deviceId?._SerialNumber) !== '-'
-      ? safeString(device._deviceId._SerialNumber)
+      ? safeString(device._deviceId?._SerialNumber)
       : getParamValue(device, PARAM_PATHS.serialNumber)
-    const status = getDeviceStatus(device._lastInform)
+    const status = getDeviceStatus(typeof device._lastInform === 'string' ? device._lastInform : null)
 
     // Tentukan kualitas sinyal
     let signalEmoji = '🟢'

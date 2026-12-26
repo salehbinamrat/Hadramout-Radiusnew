@@ -177,6 +177,7 @@ export function CameraPhotoInput({
   const galleryInput = (
     <input
       id={galleryId}
+      aria-label="اختيار صورة من المعرض"
       type="file"
       accept="image/*"
       className="sr-only"
@@ -190,6 +191,7 @@ export function CameraPhotoInput({
     <input
       ref={captureRef}
       id={captureId}
+      aria-label="التقاط صورة بالكاميرا"
       type="file"
       accept="image/*"
       capture="environment"
@@ -334,11 +336,7 @@ export function CameraPhotoInput({
           {/* Gallery - opens file picker */}
           <label
             htmlFor={galleryId}
-            className={`flex flex-col items-center justify-center gap-1 w-full py-3 rounded-xl border-2 border-dashed transition text-[11px] cursor-pointer ${
-              isDark
-                ? 'border-cyber-purple/40 text-cyber-lavender/60 bg-card hover:border-cyber-purple/70 hover:text-cyber-lavender/90'
-                : 'border-border dark:border-cyber-purple/40 text-muted-foreground dark:text-cyber-lavender/60 hover:bg-muted dark:hover:bg-cyber-purple/10'
-            }`}
+            className={`flex flex-col items-center justify-center gap-1 w-full py-3 rounded-xl border-2 border-dashed transition text-[11px] cursor-pointer border-border bg-card text-foreground hover:bg-muted`}
           >
             <ImageIcon className="w-5 h-5" />
             معرض الصور
@@ -347,11 +345,7 @@ export function CameraPhotoInput({
           <button
             type="button"
             onClick={() => startCamera()}
-            className={`flex flex-col items-center justify-center gap-1 w-full py-3 rounded-xl border-2 border-dashed transition text-[11px] cursor-pointer ${
-              isDark
-                ? 'border-cyber-cyan/40 text-cyber-cyan/70 bg-card hover:border-cyber-cyan/70 hover:text-cyber-cyan'
-                : 'border-primary/40 dark:border-cyber-cyan/40 text-primary/70 dark:text-cyber-cyan/70 hover:bg-primary/5 dark:hover:bg-cyber-cyan/10'
-            }`}
+            className={`flex flex-col items-center justify-center gap-1 w-full py-3 rounded-xl border-2 border-dashed transition text-[11px] cursor-pointer border-border bg-card text-foreground hover:bg-muted`}
           >
             <Camera className="w-5 h-5" />
             الكاميرا
@@ -359,7 +353,7 @@ export function CameraPhotoInput({
         </div>
       )}
       {hint && (
-        <p className={`text-[11px] ${isDark ? 'text-cyber-lavender/40' : 'text-muted-foreground'}`}>{hint}</p>
+        <p className="text-xs text-muted-foreground">{hint}</p>
       )}
       {galleryInput}
       {captureInput}

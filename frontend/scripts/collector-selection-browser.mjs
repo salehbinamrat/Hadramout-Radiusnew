@@ -16,7 +16,7 @@ const fixtures = {
   '@/lib/api/client': `
     export class ApiError extends Error {}
     const invoices = [1,2].map(n=>({id:'bill-'+n,userId:'subscriber',invoiceNumber:'LAB-0'+n,amount:4500,
-      dueDate:'2027-01-0'+n+'T00:00:00.000Z',status:'PENDING',collectionLabel:'تجديد',collectionKind:'RENEWAL'}));
+      dueDate:'2027-01-0'+n+'T00:00:00.000Z',status:'PENDING',transferPending:false,collectionLabel:'تجديد',collectionKind:'RENEWAL'}));
     window.calls=[];window.warnings=[];
     export async function apiAdmin(path,options) {
       if (!options) return {users:[{id:'subscriber',name:'مشترك تجريبي',username:'test',phone:'700000000',

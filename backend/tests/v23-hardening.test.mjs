@@ -215,9 +215,10 @@ describe('V23 Extended Hardening — Agent Dashboard, System Release Info & Temp
 
   it('D09 UI: hotspot template designer sends expectedUpdatedAt on template updates', () => {
     const uiSrc = fs.readFileSync(
-      path.join(repoRoot, 'frontend/src/app/admin/hotspot/template/page.tsx'),
+      path.join(repoRoot, 'frontend/src/components/hotspot/VoucherVisualEditor.tsx'),
       'utf8'
     );
-    assert.match(uiSrc, /expectedUpdatedAt:\s*editingTemplate\.updatedAt/);
+    assert.match(uiSrc, /setLoadedVersion\(tpl\.updatedAt\)/);
+    assert.match(uiSrc, /expectedUpdatedAt:\s*editingTemplateId && !asDuplicate \? loadedVersion : undefined/);
   });
 });

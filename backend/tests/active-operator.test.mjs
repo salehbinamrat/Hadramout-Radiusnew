@@ -35,6 +35,7 @@ function fixture(role = 'VIEWER') {
     '@/server/network/health-evaluator':{AlertCooldownTracker:class{}},
     '@/server/cron/jobs':{CRON_JOB_MAP:new Map([['auto_stop',{defaultEnabled:false}]])},
     '@/lib/api-response':{badRequest:()=>new Response(null,{status:400}),safeErrorResponse:()=>new Response(null,{status:500})},
+    '@/server/services/activity-log.service': { logActivity: async () => {} },
     'cron-parser':require('cron-parser'),
   };
   deps['./permission-write'] = load('server/auth/permission-write',deps);

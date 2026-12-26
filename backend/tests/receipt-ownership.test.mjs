@@ -1,3 +1,5 @@
+import * as testLogger from '../src/server/logger.ts';
+import * as errorUtils from '../src/lib/error-utils.ts';
 // Run real billing handlers with synthetic owner changes, no database or outbound calls.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -17,6 +19,8 @@ function load(name, deps) {
   const exports = {};
   cache.get(name).runInNewContext({
     exports, URL, Response, Headers, require: key => {
+      if (key === '@/server/logger') return testLogger;
+      if (key === '@/lib/error-utils') return errorUtils;
       if (!Object.hasOwn(deps, key)) throw new Error('Unexpected dependency ' + key);
       return deps[key];
     },

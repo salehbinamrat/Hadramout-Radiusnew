@@ -1,5 +1,7 @@
 'use client';
 
+import { useToast } from '@/components/cyberpunk/CyberToast';
+
 import React, { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -218,6 +220,7 @@ const TEMPLATE_CONTENT: Record<string, { title: string; body: string }> = {
 };
 
 export default function PushNotificationsPage() {
+  const { addToast } = useToast();
   const { data: session } = useSession();
   const { t } = useTranslation();
   const queryClient = useQueryClient();

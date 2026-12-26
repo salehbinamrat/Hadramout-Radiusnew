@@ -185,7 +185,7 @@ export default function TechnicianCustomersPage() {
     } finally {
       if (mapGate.finish(request)) setMapLoading(false);
     }
-  }, [search, filterStatus]);
+  }, [search, filterStatus, mapGate]);
 
   useEffect(() => {
     if (view === 'map') loadMap();

@@ -142,7 +142,7 @@
 | [`/api/admin/pppoe/repair-auto-stop`](../backend/src/app/api/admin/pppoe/repair-auto-stop/route.ts) | `GET` ويب<br>`POST` ويب |
 | [`/api/admin/pppoe/sync-all-radius`](../backend/src/app/api/admin/pppoe/sync-all-radius/route.ts) | `POST` — |
 | [`/api/admin/pppoe/users/[id]/deposit`](../backend/src/app/api/admin/pppoe/users/%5Bid%5D/deposit/route.ts) | `GET` ويب<br>`POST` ويب، إ |
-| [`/api/admin/profile/2fa`](../backend/src/app/api/admin/profile/2fa/route.ts) | `DELETE` ويب، إ<br>`GET` ويب، إ<br>`POST` ويب، إ |
+| [`/api/admin/profile/2fa`](../backend/src/app/api/admin/profile/2fa/route.ts) | `DELETE` ويب، إ<br>`GET` ويب، إ<br>`POST` ويب، إ<br>`PUT` |
 | [`/api/admin/push-config`](../backend/src/app/api/admin/push-config/route.ts) | `DELETE` ويب<br>`GET` ويب<br>`POST` ويب |
 | [`/api/admin/push-notifications`](../backend/src/app/api/admin/push-notifications/route.ts) | `GET` إ<br>`POST` إ |
 | [`/api/admin/push-token`](../backend/src/app/api/admin/push-token/route.ts) | `DELETE` إ<br>`POST` إ |
@@ -285,7 +285,7 @@
 
 | المسار | الفعل ومصدر الاستدعاء المباشر |
 |---|---|
-| [`/api/company`](../backend/src/app/api/company/route.ts) | `GET` ويب، إ<br>`POST` ويب، إ |
+| [`/api/company`](../backend/src/app/api/company/route.ts) | `GET` ويب، إ<br>`POST` ويب، إ<br>`PATCH` |
 | [`/api/company/info`](../backend/src/app/api/company/info/route.ts) | `GET` ويب، و |
 
 ## `cron` · 4
@@ -815,3 +815,22 @@
 | [`/api/uploads/[...path]`](../backend/src/app/api/uploads/%5B...path%5D/route.ts) | `GET` قراءة المرفقات بعد التحقق من حق الوصول |
 
 بلغ الإجمالي 475 مسارًا و703 أزواج. يتتبّع [اختبار الويب](../frontend/scripts/web-api-surface.test.mjs) مواضع استدعاء المعالجات على نحو مستقل. لا يُستدل من وجود فعل مصدّر على السماح به لكل دور أو نجاحه ميدانيًا.
+
+
+### ملحق تدقيق 24.0.9 · المرحلة 52
+
+يضم الجرد بعد المطابقة 491 مسارًا و732 زوجًا من الفعل والمسار. يستند الملحق إلى التصدير البرمجي، ويحتاج كل مسار إلى اختبار وظيفي مستقل.
+
+| المسار | الأفعال |
+|---|---|
+| [`/api/antennas/quick-services`](../backend/src/app/api/antennas/quick-services/route.ts) | `GET`، `POST` |
+| [`/api/backup/drill`](../backend/src/app/api/backup/drill/route.ts) | `POST` |
+| [`/api/backup/gdrive/test`](../backend/src/app/api/backup/gdrive/test/route.ts) | `POST` |
+| [`/api/backup/gdrive/upload`](../backend/src/app/api/backup/gdrive/upload/route.ts) | `POST` |
+| [`/api/network/remote-sites/[id]`](../backend/src/app/api/network/remote-sites/%5Bid%5D/route.ts) | `DELETE`، `GET`، `PATCH` |
+| [`/api/network/remote-sites/[id]/verify`](../backend/src/app/api/network/remote-sites/%5Bid%5D/verify/route.ts) | `POST` |
+| [`/api/network/remote-sites`](../backend/src/app/api/network/remote-sites/route.ts) | `GET`، `POST` |
+| [`/api/network/starlink/profiles/[id]`](../backend/src/app/api/network/starlink/profiles/%5Bid%5D/route.ts) | `DELETE`، `GET`، `PATCH` |
+| [`/api/network/starlink/profiles`](../backend/src/app/api/network/starlink/profiles/route.ts) | `GET`، `POST` |
+| [`/api/system/features`](../backend/src/app/api/system/features/route.ts) | `GET` |
+| [`/api/technician/antennas/quick-services`](../backend/src/app/api/technician/antennas/quick-services/route.ts) | `GET`، `POST` |

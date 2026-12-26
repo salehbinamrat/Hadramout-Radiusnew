@@ -348,10 +348,33 @@ export function ThemeSwitcher({ compact }: { compact?: boolean }) {
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
 
+  const trigger = React.useRef<HTMLButtonElement>(null);
+  const menu = React.useRef<HTMLDivElement>(null);
+
+  function closeMenu() {
+    setOpen(false);
+    trigger.current?.focus();
+  }
+
+  React.useLayoutEffect(() => {
+    if (!open || !menu.current) return;
+    const position = () => {
+      const panel = menu.current;
+      if (!panel || !trigger.current) return;
+      const { left, right } = trigger.current.getBoundingClientRect();
+      panel.style.left = left < panel.offsetWidth && right + panel.offsetWidth < window.innerWidth ? '0' : 'auto';
+      panel.style.right = panel.style.left === '0px' ? 'auto' : '0';
+    };
+    position();
+    menu.current.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
+    window.addEventListener('resize', position);
+    return () => window.removeEventListener('resize', position);
+  }, [open]);
+
   React.useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') closeMenu(); };
     document.addEventListener('mousedown', close);
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
@@ -359,8 +382,11 @@ export function ThemeSwitcher({ compact }: { compact?: boolean }) {
 
   const current = mode === 'system' ? <Monitor /> : isDark ? <Moon /> : <Sun />;
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative" onBlur={e => {
+      if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+    }}>
       <button
+        ref={trigger}
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
@@ -372,13 +398,23 @@ export function ThemeSwitcher({ compact }: { compact?: boolean }) {
         {React.cloneElement(current, { className: 'h-[18px] w-[18px]' })}
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-full z-50 mt-2 w-40 overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg">
+        <div ref={menu} role="menu" aria-label="وضع العرض" onKeyDown={e => {
+          if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+          e.preventDefault();
+          const items = Array.from(e.currentTarget.querySelectorAll('button'));
+          const index = items.findIndex(item => item === document.activeElement);
+          const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1
+            : (index + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+          items[next]?.focus();
+        }} className="absolute right-0 top-full z-50 mt-2 w-40 overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg">
           {MODES.map((m) => (
             <button
               key={m.mode}
               role="menuitemradio"
+              type="button"
+              tabIndex={-1}
               aria-checked={mode === m.mode}
-              onClick={() => { setMode(m.mode); setOpen(false); }}
+              onClick={() => { setMode(m.mode); closeMenu(); }}
               className={cn(
                 'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors',
                 mode === m.mode ? 'bg-primary/10 font-semibold text-primary dark:text-brand-300' : 'text-foreground hover:bg-muted',

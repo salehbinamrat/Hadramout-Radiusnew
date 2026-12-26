@@ -1,6 +1,8 @@
 import { createRequire } from "module";
 
-const require = createRequire(import.meta.url);
+// pnpm installs the plugins alongside their declaring package.
+const workspaceRequire = createRequire(import.meta.url);
+const require = createRequire(workspaceRequire.resolve("eslint-config-next"));
 
 const tsPlugin = require("@typescript-eslint/eslint-plugin");
 const tsParser = require("@typescript-eslint/parser");

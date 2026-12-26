@@ -13,7 +13,11 @@ for path in pnpm-lock.yaml deploy/check-migration-history.mjs backend/prisma/sch
 export INSTALL_LOG="$lab/output" INSTALL_LOG_INITIALIZED=true APP_DIR="$lab/app" DEPLOY_ENV=vm
 export TRACE="$lab/trace" APP_USER=fixture
 unset RADIUSPLUS_PANEL_SHA RADIUSPLUS_WITH_UPDATES
-: > "$dir/install-tunnel-helper.sh"
+# Exercise the installer call sites without modifying the host.
+for helper in tunnel vpn remote-site; do
+    test -f "$root/frontend/vps-install/install-$helper-helper.sh"
+    echo '[[ $# == 1 && $1 == fixture ]]' > "$dir/install-$helper-helper.sh"
+done
 echo 'install_redis(){ return 0; }' > "$dir/install-redis.sh"
 # Use the actual main -> run_installation -> Debian wrapper under set -e and pipefail.
 cat >> "$dir/common.sh" <<'STUB'

@@ -12,7 +12,7 @@ import { EmailService } from '@/server/services/notifications/email.service';
 interface BroadcastResultDetail {
   invoiceId?: string;
   invoiceNumber?: string;
-  phone?: string;
+  phone?: string | null;
   email?: string;
   customerName?: string;
   success?: boolean;

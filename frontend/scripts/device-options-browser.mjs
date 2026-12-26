@@ -85,7 +85,9 @@ const bundle=await build({
 const dir=path.join(frontend,'.next/static/chunks');
 const styles=(await readdir(dir,{recursive:true})).filter(p=>p.endsWith('.css'));
 assert.ok(styles.length,'Build the frontend to generate CSS first.');
-const css=(await Promise.all(styles.map(p=>readFile(path.join(dir,p),'utf8')))).join('\n');
+// esbuild skips CSS imports in this fixture. Include Leaflet's positioning rules.
+const leafletCss=await readFile(path.join(frontend,'node_modules/leaflet/dist/leaflet.css'),'utf8');
+const css=leafletCss+'\n'+(await Promise.all(styles.map(p=>readFile(path.join(dir,p),'utf8')))).join('\n');
 const server=createServer((req,res)=>{
   if(req.url==='/bundle.js'){res.writeHead(200,{'content-type':'text/javascript'});return res.end(bundle.outputFiles[0].text);}
   if(req.url==='/style.css'){res.writeHead(200,{'content-type':'text/css'});return res.end(css);}

@@ -47,7 +47,7 @@ function parseOnuInfo(output: string, frame: number, slot: number, port: number)
     const match = line.match(/^\s*(\d+)\s+(\S+)\s+(online|offline|dying-gasp)/i);
     if (match) {
       const [, onuId, id, status] = match;
-      onus.push({ frame, slot, port, onuId: parseInt(onuId), serialNumber: id.trim(), status: status.toLowerCase().replace('-', '_') });
+      onus.push({ ponId: `${frame}/${slot}/${port}`, frame, slot, port, onuId: parseInt(onuId), serialNumber: id.trim(), status: status.toLowerCase().replace('-', '_') });
     }
   }
   return onus;

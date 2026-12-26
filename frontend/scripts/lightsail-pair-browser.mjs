@@ -13,6 +13,7 @@ const bundle=await build({
     "createRoot(document.getElementById('root')).render(<CloudGatewayPanel/>)",
   ].join(';'),resolveDir:frontend,loader:'tsx'},
   bundle:true,write:false,jsx:'automatic',platform:'browser',format:'iife',outfile:'panel.js',
+  define:{'process.env':'{}'},
 });
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined});
 const host='8.8.4.4';

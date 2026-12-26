@@ -320,7 +320,7 @@
  --popover: #112625;
  --popover-foreground: #f2faf9;
 
- --primary: #14857d;
+ --primary: #0b6c65;
  --primary-foreground: #ffffff;
 
  --secondary: #183432;
@@ -332,13 +332,13 @@
  --accent: #7fa850;
  --accent-foreground: #0a1a19;
 
- --destructive: #ef4444;
+ --destructive: #bd2031;
  --destructive-foreground: #ffffff;
- --success: #10b981;
+ --success: #047452;
  --success-foreground: #ffffff;
  --warning: #f59e0b;
  --warning-foreground: #0a1a19;
- --info: #0ea5e9;
+ --info: #036793;
  --info-foreground: #ffffff;
 
  --border: #2a524f;
@@ -353,7 +353,7 @@
 
  --sidebar: #0d201f;
  --sidebar-foreground: #d1e8e5;
- --sidebar-primary: #14857d;
+ --sidebar-primary: #0b6c65;
  --sidebar-primary-foreground: #ffffff;
  --sidebar-accent: #183432;
  --sidebar-accent-foreground: #f2faf9;
@@ -380,7 +380,7 @@
  --card-foreground: #f2faf9;
  --popover: #112625;
  --popover-foreground: #f2faf9;
- --primary: #14857d;
+ --primary: #0b6c65;
  --primary-foreground: #ffffff;
  --secondary: #183432;
  --secondary-foreground: #d1e8e5;
@@ -388,13 +388,13 @@
  --muted-foreground: #9bc0bc;
  --accent: #7fa850;
  --accent-foreground: #0a1a19;
- --destructive: #ef4444;
+ --destructive: #bd2031;
  --destructive-foreground: #ffffff;
- --success: #10b981;
+ --success: #047452;
  --success-foreground: #ffffff;
  --warning: #f59e0b;
  --warning-foreground: #0a1a19;
- --info: #0ea5e9;
+ --info: #036793;
  --info-foreground: #ffffff;
  --border: #2a524f;
  --input: #152e2d;
@@ -406,7 +406,7 @@
  --chart-5: #10b981;
  --sidebar: #0d201f;
  --sidebar-foreground: #d1e8e5;
- --sidebar-primary: #14857d;
+ --sidebar-primary: #0b6c65;
  --sidebar-primary-foreground: #ffffff;
  --sidebar-accent: #183432;
  --sidebar-accent-foreground: #f2faf9;
@@ -451,13 +451,13 @@
  --accent: #3f6b35;
  --accent-foreground: #ffffff;
 
- --destructive: #dc2626;
+ --destructive: #bd2031;
  --destructive-foreground: #ffffff;
- --success: #047857;
+ --success: #047452;
  --success-foreground: #ffffff;
  --warning: #b45309;
  --warning-foreground: #ffffff;
- --info: #0284c7;
+ --info: #036793;
  --info-foreground: #ffffff;
 
  --border: #6e9a94;
@@ -804,10 +804,10 @@ html.theme-transitioning *::after {
  border-color: var(--border) !important;
 }
 :root:not(.dark) ::placeholder {
- color: #9ca3af !important;
+ color: #475569 !important;
 }
 :root:not(.dark) [class*="placeholder-gray-"]::placeholder {
- color: #9ca3af !important;
+ color: #475569 !important;
 }
 :root:not(.dark) [class*="divide-white"] > * + * {
  border-color: var(--border) !important;
@@ -1985,13 +1985,13 @@ div[style*="z-index: 9999"].fixed.inset-0 {
   --muted-foreground: #2d5451;
   --accent: #3f6b35;
   --accent-foreground: #ffffff;
-  --destructive: #dc2626;
+  --destructive: #bd2031;
   --destructive-foreground: #ffffff;
-  --success: #047857;
+  --success: #047452;
   --success-foreground: #ffffff;
   --warning: #b45309;
   --warning-foreground: #ffffff;
-  --info: #0284c7;
+  --info: #036793;
   --info-foreground: #ffffff;
   --border: #6e9a94;
   --input: #e6f3f0;
@@ -2336,10 +2336,10 @@ body {
 }
 
 @utility ao-gradient-primary {
- background-image: linear-gradient(155deg, rgb(255 255 255 / 0.20), transparent 42%), linear-gradient(135deg, #a51c43 0%, #780c2b 48%, #450719 100%);
+ background-image: var(--brand-glossy);
 }
 @utility ao-gradient-ocean {
- background-image: linear-gradient(155deg, rgb(255 255 255 / 0.20), transparent 42%), linear-gradient(135deg, #a51c43 0%, #780c2b 48%, #450719 100%);
+ background-image: var(--brand-glossy);
 }
 @utility ao-text-secondary {
  color: var(--ao-text-secondary);
@@ -2362,9 +2362,9 @@ body {
 
 /* Active navigation pill. */
 @utility ao-nav-active {
- background-image: linear-gradient(155deg, rgb(255 255 255 / 0.20), transparent 42%), linear-gradient(135deg, #a51c43 0%, #780c2b 48%, #450719 100%);
+ background-image: var(--brand-glossy);
  color: #ffffff;
- box-shadow: 0 6px 16px -6px rgb(120 12 43 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.24);
+ box-shadow: 0 6px 16px -6px rgb(10 79 75 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.24);
 }
 
 /* Welcome banner with a quiet wave on the right. */
@@ -2458,6 +2458,22 @@ body {
 :root:not(.dark) ::placeholder {
  color: #64748b;
  opacity: 1;
+}
+
+/* Solid fills carry white labels. Standalone text on a dark surface
+   needs a lighter shade of the same hue, including tinted status pills. */
+@layer utilities {
+  .dark .text-primary, .dark .text-brand-500 { color: #78e5d5; }
+  .dark .text-destructive { color: #ffa4ad; }
+  .dark .text-success { color: #6ee7b7; }
+  .dark .text-info { color: #7dd3fc; }
+  .dark .text-muted-foreground\/50,
+  .dark .text-muted-foreground\/60,
+  .dark .text-muted-foreground\/70 { color: var(--muted-foreground); }
+}
+:root.dark :is(input, textarea)::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
 }
 
 /* Azure Ocean: di dalam panel berwarna brand (header biru, hero, tile gradasi),

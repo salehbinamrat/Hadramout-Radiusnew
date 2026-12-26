@@ -236,7 +236,7 @@ export default function EVoucherPage() {
                           value="whatsapp"
                           checked={formData.notificationMethod === 'whatsapp'}
                           onChange={(e) => setFormData({ ...formData, notificationMethod: e.target.value })}
-                          className="w-3.5 h-3.5 text-primary focus:ring-2 focus:ring-brand-500"
+                          className="size-[24px] shrink-0 accent-primary focus:ring-2 focus:ring-brand-500"
                         />
                         <span className="text-xs text-muted-foreground">واتساب فقط</span>
                       </label>
@@ -246,7 +246,7 @@ export default function EVoucherPage() {
                           value="email"
                           checked={formData.notificationMethod === 'email'}
                           onChange={(e) => setFormData({ ...formData, notificationMethod: e.target.value })}
-                          className="w-3.5 h-3.5 text-primary focus:ring-2 focus:ring-brand-500"
+                          className="size-[24px] shrink-0 accent-primary focus:ring-2 focus:ring-brand-500"
                         />
                         <span className="text-xs text-muted-foreground">البريد الإلكتروني فقط</span>
                       </label>
@@ -256,7 +256,7 @@ export default function EVoucherPage() {
                           value="both"
                           checked={formData.notificationMethod === 'both'}
                           onChange={(e) => setFormData({ ...formData, notificationMethod: e.target.value })}
-                          className="w-3.5 h-3.5 text-primary focus:ring-2 focus:ring-brand-500"
+                          className="size-[24px] shrink-0 accent-primary focus:ring-2 focus:ring-brand-500"
                         />
                         <span className="text-xs text-muted-foreground">واتساب والبريد الإلكتروني</span>
                       </label>
@@ -319,7 +319,7 @@ export default function EVoucherPage() {
 
       {/* Footer */}
       <div className="mt-8 py-4 border-t border-primary/30">
-        <p className="text-center text-[11px] text-gray-500">بدعم من {poweredBy}</p>
+        <p className="text-center text-xs text-muted-foreground">بدعم من {poweredBy}</p>
       </div>
     </div>
   );

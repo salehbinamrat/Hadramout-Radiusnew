@@ -1,3 +1,6 @@
+import * as secureRandom from '../src/server/crypto/secure-random.ts';
+import * as testLogger from '../src/server/logger.ts';
+import * as errorUtils from '../src/lib/error-utils.ts';
 // Run the real policy and upload handlers with isolated DB, sessions and disk.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,6 +24,9 @@ function load(name, deps = {}) {
   compiled.get(name).runInNewContext({
     exports, Buffer, Response, URL, crypto, process: { env: { NEXTAUTH_SECRET: 'fixture-key' } },
     require(id) {
+      if (id === '@/server/crypto/secure-random') return secureRandom;
+      if (id === '@/server/logger') return testLogger;
+      if (id === '@/lib/error-utils') return errorUtils;
       if (!Object.hasOwn(deps, id)) throw new Error('Unexpected dependency ' + id);
       return deps[id];
     },
@@ -93,7 +99,7 @@ function fixture() {
     '@/server/services/receipt-upload': receipt,
     '@/lib/upload-dir': { getUploadDir: dir => dir },
     'fs/promises': { writeFile: async (name, data, opts) => state.files.push({ name, data, opts }) },
-    '@/lib/timezone': { nowWIB: () => new Date() },
+    '@/lib/timezone': { nowAden: () => new Date() },
     '@/server/services/notifications/admin-notification.service': { createAdminNotification: async () => {} },
     '@/server/services/agent-notification.service': { createAgentNotificationAndPush: async () => {} },
     '@/server/finance/yemen-payments': { normalizePaymentReference: value => value },

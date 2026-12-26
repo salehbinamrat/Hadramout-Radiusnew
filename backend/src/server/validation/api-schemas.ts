@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 export const firstInvoicePreviewSchema = z.object({
+  installationFee: z.coerce.number().finite().min(0).optional(),
   subscriptionType: z.enum(['PREPAID', 'POSTPAID']).optional(),
   profileId: z.string().trim().min(1, 'معرف الباقة مطلوب'),
   activationDate: z.string().trim().optional(),
@@ -38,7 +39,7 @@ export const networkAutoConnectSchema = z
   });
 
 export const vpnClientCreateSchema = z.object({
-  name: z.string().trim().min(1).max(128).optional(),
+  name: z.string().trim().min(1, 'اسم عميل VPN مطلوب').max(128),
   description: z.string().trim().max(500).optional(),
   vpnServerId: z.string().trim().min(1, 'VPN Server selection is required'),
   vpnType: z.string().trim().optional().default('l2tp'),

@@ -359,7 +359,7 @@ export async function DELETE(request: Request) {
 
     return NextResponse.json({ message: 'Profile deleted successfully' })
   } catch (error: unknown) {
-    if (['P2034','P2003'].includes(getErrorCode(error))) return NextResponse.json({error:staleImpact + ' راجع مزامنة الراوترات المحلية.'}, {status:409})
+    if (['P2034','P2003'].includes(getErrorCode(error) ?? '')) return NextResponse.json({error:staleImpact + ' راجع مزامنة الراوترات المحلية.'}, {status:409})
     logError('Delete profile error:', error)
     if (getErrorCode(error) === 'P2025') {
       return NextResponse.json({ error: 'Profile not found' }, { status: 404 })

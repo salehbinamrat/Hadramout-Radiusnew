@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
  * Router-specific templates appear first, then default, then newest.
  */
 export async function GET(request: NextRequest) {
-  const limited = await rateLimit(request, RateLimitPresets.api);
+  const limited = await rateLimit(request, RateLimitPresets.moderate);
   if (limited) return limited;
   const auth = await requireAgentAuth(request);
   if (!auth.authorized) return auth.response;

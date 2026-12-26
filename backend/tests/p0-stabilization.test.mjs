@@ -1,3 +1,5 @@
+import * as errorUtils from '../src/lib/error-utils.ts';
+import * as testLogger from '../src/server/logger.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -17,6 +19,8 @@ function load(file, dependencies = {}) {
   assert.equal(diagnostics.filter(d => d.category === ts.DiagnosticCategory.Error).length, 0);
   const module = { exports: {} };
   const context = { module, exports: module.exports, require: id => {
+    if (id === '@/server/logger') return testLogger;
+    if (id === '@/lib/error-utils') return errorUtils;
     if (id === 'server-only') return {};
     if (Object.hasOwn(dependencies, id)) return dependencies[id];
     throw new Error(`Unmocked dependency ${id}`);
@@ -50,14 +54,14 @@ test('legacy central voucher mutation functions never connect to a router or upd
 
 test('archive read error propagates instead of silently granting zero historic usage', async () => {
   const service = load('backend/src/server/services/radius/radacct-retention.ts', { '@/server/db/client': { prisma: {} } });
-  await assert.rejects(service.getArchivedUsageForUser('voucher', { $queryRawUnsafe: async () => { throw new Error('database unavailable'); } }), /database unavailable/);
-  const none = await service.getArchivedUsageForUser('voucher', { $queryRawUnsafe: async () => [] });
+  await assert.rejects(service.getArchivedUsageForUser('voucher', { $queryRaw: async () => { throw new Error('database unavailable'); } }), /database unavailable/);
+  const none = await service.getArchivedUsageForUser('voucher', { $queryRaw: async () => [] });
   assert.equal(none.archivedTotalBytes, 0n);
 });
 
 test('live and archive are read inside one RepeatableRead transaction; retention cannot delete', async () => {
   let seen = [];
-  const tx = { radacct: { findMany: async () => { seen.push('live'); return [{ acctuniqueid: 's1' }]; } }, $queryRawUnsafe: async () => { seen.push('archive'); return [{ archived_total_bytes: 15n, archived_input_bytes: 7n, archived_output_bytes: 8n, archived_session_time: 60 }]; } };
+  const tx = { radacct: { findMany: async () => { seen.push('live'); return [{ acctuniqueid: 's1' }]; } }, $queryRaw: async () => { seen.push('archive'); return [{ archived_total_bytes: 15n, archived_input_bytes: 7n, archived_output_bytes: 8n, archived_session_time: 60 }]; } };
   const service = load('backend/src/server/services/radius/radacct-retention.ts', { '@/server/db/client': { prisma: { $transaction: async (fn, opts) => { assert.equal(opts.isolationLevel, 'RepeatableRead'); return fn(tx); } } } });
   const snap = await service.readVoucherUsageSnapshot('voucher');
   assert.equal(snap.archivedUsage.archivedTotalBytes, 15n);
@@ -291,7 +295,7 @@ test('external task ownership prevents reset during processing and stale complet
 test('archive rows reject inconsistent, missing, negative or unsafe persisted counters', async () => {
   const service = load('backend/src/server/services/radius/radacct-retention.ts', { '@/server/db/client': { prisma: {} } });
   const valid = {archived_input_bytes:'9007199254740993',archived_output_bytes:2n,archived_total_bytes:'9007199254740995',archived_session_time:60};
-  const read = rows => service.getArchivedUsageForUser('voucher', { $queryRawUnsafe: async () => rows });
+  const read = rows => service.getArchivedUsageForUser('voucher', { $queryRaw: async () => rows });
   assert.equal((await read([valid])).archivedTotalBytes,9007199254740995n);
   for (const patch of [
     {archived_input_bytes:null}, {archived_input_bytes:-1n},
@@ -307,7 +311,7 @@ test('archive rows reject inconsistent, missing, negative or unsafe persisted co
 test('snapshot rejects ambiguous live session identity and corrupt counters; retains nullable start counters', async () => {
   let rows = [];
   let archive = [];
-  const tx = {radacct:{findMany:async()=>rows},$queryRawUnsafe:async()=>archive};
+  const tx = {radacct:{findMany:async()=>rows},$queryRaw:async()=>archive};
   const service = load('backend/src/server/services/radius/radacct-retention.ts', {'@/server/db/client':{prisma:{$transaction:async(fn)=>fn(tx)}}});
   const read = () => service.readVoucherUsageSnapshot('voucher');
   const valid = {acctuniqueid:'session-a',acctsessionid:'nas-local-1',acctinputoctets:null,acctoutputoctets:0n,acctsessiontime:null};

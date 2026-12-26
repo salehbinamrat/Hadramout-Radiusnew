@@ -224,32 +224,32 @@ function DaftarPageInner() {
 
               {/* Name */}
               <div>
-                <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1.5">
+                <label htmlFor="register-name" className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1.5">
                   <UserPlus className="w-3.5 h-3.5 text-brand-500" />
                   الاسم الكامل <span className="text-pink-500">*</span>
                 </label>
                 <input
                   type="text"
                   placeholder="اسمك الكامل"
-                  value={formData.name}
+                  id="register-name" value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full px-3 py-2.5 text-sm bg-card border border-border rounded-xl text-white placeholder-muted-foreground/40 focus:border-brand-500 focus:ring-1 focus:ring-brand-500/50 focus: transition outline-none"
+                  className="w-full px-3 py-2.5 text-sm bg-card border border-border rounded-xl text-white placeholder-muted-foreground/40 focus:border-brand-500 focus:ring-1 focus:ring-brand-500/50 transition outline-none"
                   required
                 />
               </div>
 
               {/* Phone */}
               <div>
-                <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1.5">
+                <label htmlFor="register-phone" className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1.5">
                   <Phone className="w-3.5 h-3.5 text-brand-500" />
                   رقم واتساب <span className="text-pink-500">*</span>
                 </label>
                 <input
                   type="tel"
                   placeholder="+9677XXXXXXXX"
-                  value={formData.phone}
+                  id="register-phone" value={formData.phone}
                   onChange={(e) => setFormData({ ...formData, phone: normalizeLatinDigits(e.target.value) })}
-                  className="w-full px-3 py-2.5 text-sm bg-card border border-border rounded-xl text-white placeholder-muted-foreground/40 focus:border-brand-500 focus:ring-1 focus:ring-brand-500/50 focus: transition outline-none"
+                  className="w-full px-3 py-2.5 text-sm bg-card border border-border rounded-xl text-white placeholder-muted-foreground/40 focus:border-brand-500 focus:ring-1 focus:ring-brand-500/50 transition outline-none"
                   required
                 />
                 <p className="text-[11px] text-muted-foreground/60 mt-1">للتواصل معك</p>
@@ -257,30 +257,30 @@ function DaftarPageInner() {
 
               {/* Email */}
               <div>
-                <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1.5">
+                <label htmlFor="register-email" className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1.5">
                   <Mail className="w-3.5 h-3.5 text-brand-500" />
                   Email
                 </label>
                 <input
                   type="email"
                   placeholder="email@example.com (اختياري)"
-                  value={formData.email}
+                  id="register-email" value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  className="w-full px-3 py-2.5 text-sm bg-card border border-border rounded-xl text-white placeholder-muted-foreground/40 focus:border-brand-500 focus:ring-1 focus:ring-brand-500/50 focus: transition outline-none"
+                  className="w-full px-3 py-2.5 text-sm bg-card border border-border rounded-xl text-white placeholder-muted-foreground/40 focus:border-brand-500 focus:ring-1 focus:ring-brand-500/50 transition outline-none"
                 />
               </div>
 
               {/* Address */}
               <div>
-                <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1.5">
+                <label htmlFor="register-address" className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1.5">
                   <Home className="w-3.5 h-3.5 text-brand-500" />
                   العنوان الكامل <span className="text-pink-500">*</span>
                 </label>
                 <textarea
                   placeholder="المحافظة، المديرية، المنطقة، الشارع"
-                  value={formData.address}
+                  id="register-address" value={formData.address}
                   onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                  className="w-full px-3 py-2.5 text-sm bg-card border border-border rounded-xl text-white placeholder-muted-foreground/40 focus:border-brand-500 focus:ring-1 focus:ring-brand-500/50 focus: transition outline-none resize-none"
+                  className="w-full px-3 py-2.5 text-sm bg-card border border-border rounded-xl text-white placeholder-muted-foreground/40 focus:border-brand-500 focus:ring-1 focus:ring-brand-500/50 transition outline-none resize-none"
                   rows={2}
                   required
                 />
@@ -289,14 +289,14 @@ function DaftarPageInner() {
               {/* Area */}
               {areas.length > 0 && (
                 <div>
-                  <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1.5">
+                  <label htmlFor="register-areaId" className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1.5">
                     <Map className="w-3.5 h-3.5 text-brand-500" />
                     منطقة الخدمة
                   </label>
                   <select
-                    value={formData.areaId}
+                    id="register-areaId" value={formData.areaId}
                     onChange={(e) => setFormData({ ...formData, areaId: e.target.value })}
-                    className="w-full px-3 py-2.5 text-sm bg-card border border-border rounded-xl text-white focus:border-brand-500 focus:ring-1 focus:ring-brand-500/50 focus: transition outline-none appearance-none cursor-pointer"
+                    className="w-full px-3 py-2.5 text-sm bg-card border border-border rounded-xl text-foreground focus:border-brand-500 focus:ring-1 focus:ring-brand-500/50 transition outline-none appearance-none cursor-pointer"
                   >
                     <option value="" className="bg-card">-- اختر المنطقة (اختياري) --</option>
                     {areas.map((area) => (
@@ -397,14 +397,14 @@ function DaftarPageInner() {
               </p>
 
               <div>
-                <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1.5">
+                <label htmlFor="register-profileId" className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1.5">
                   <Package className="w-3.5 h-3.5 text-brand-500" />
                   باقة الإنترنت <span className="text-pink-500">*</span>
                 </label>
                 <select
-                  value={formData.profileId}
+                  id="register-profileId" value={formData.profileId}
                   onChange={(e) => setFormData({ ...formData, profileId: e.target.value })}
-                  className="w-full px-3 py-2.5 text-sm bg-card border border-border rounded-xl text-white focus:border-brand-500 focus:ring-1 focus:ring-brand-500/50 focus: transition outline-none appearance-none cursor-pointer"
+                  className="w-full px-3 py-2.5 text-sm bg-card border border-border rounded-xl text-foreground focus:border-brand-500 focus:ring-1 focus:ring-brand-500/50 transition outline-none appearance-none cursor-pointer"
                   required
                   disabled={profileLoadError || profiles.length === 0}
                 >
@@ -456,18 +456,18 @@ function DaftarPageInner() {
 
               {/* KTP Number */}
               <div>
-                <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1.5">
+                <label htmlFor="register-idCardNumber" className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1.5">
                   <CreditCard className="w-3.5 h-3.5 text-brand-500" />
                   رقم الهوية <span className="text-pink-500">*</span>
                 </label>
                 <input
                   type="text"
                   placeholder="رقم الهوية"
-                  value={formData.idCardNumber}
+                  id="register-idCardNumber" value={formData.idCardNumber}
                   onChange={(e) => setFormData({ ...formData, idCardNumber: sanitizeIntegerInput(e.target.value).slice(0, 20) })}
                   maxLength={20}
                   required
-                  className="w-full px-3 py-2.5 text-sm bg-card border border-border rounded-xl text-white placeholder-muted-foreground/40 focus:border-brand-500 focus:ring-1 focus:ring-brand-500/50 focus: transition outline-none font-mono tracking-widest"
+                  className="w-full px-3 py-2.5 text-sm bg-card border border-border rounded-xl text-white placeholder-muted-foreground/40 focus:border-brand-500 focus:ring-1 focus:ring-brand-500/50 transition outline-none font-mono tracking-widest"
                 />
               </div>
 
@@ -503,7 +503,7 @@ function DaftarPageInner() {
                     }
                   }}
                   onGpsCapture={(lat, lng) => setFormData(prev => ({ ...prev, latitude: lat, longitude: lng }))}
-                  theme="dark"
+                  theme="light"
                   hint="JPG/PNG/WebP, بحد أقصى 3MB"
                   previewClassName="h-32"
                 />
@@ -512,32 +512,32 @@ function DaftarPageInner() {
 
             {/* Notes */}
             <div>
-              <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1.5">
+              <label htmlFor="register-notes" className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1.5">
                 <FileText className="w-3.5 h-3.5 text-brand-500" />
                 ملاحظات اختيارية
               </label>
               <textarea
                 placeholder="ملاحظات أو طلبات خاصة"
-                value={formData.notes}
+                id="register-notes" value={formData.notes}
                 onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                className="w-full px-3 py-2.5 text-sm bg-card border border-border rounded-xl text-white placeholder-muted-foreground/40 focus:border-brand-500 focus:ring-1 focus:ring-brand-500/50 focus: transition outline-none resize-none"
+                className="w-full px-3 py-2.5 text-sm bg-card border border-border rounded-xl text-white placeholder-muted-foreground/40 focus:border-brand-500 focus:ring-1 focus:ring-brand-500/50 transition outline-none resize-none"
                 rows={2}
               />
             </div>
 
             {/* Referral Code */}
             <div>
-              <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1.5">
+              <label htmlFor="register-referralCode" className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1.5">
                 <Gift className="w-3.5 h-3.5 text-brand-500" />
                 كود الدعوة (اختياري)
               </label>
               <input
                 type="text"
                 placeholder="أدخل رمز الإحالة (إن وجد)"
-                value={formData.referralCode}
+                id="register-referralCode" value={formData.referralCode}
                 onChange={(e) => setFormData({ ...formData, referralCode: e.target.value.toUpperCase() })}
                 maxLength={10}
-                className="w-full px-3 py-2.5 text-sm bg-card border border-border rounded-xl text-white placeholder-muted-foreground/40 focus:border-brand-500 focus:ring-1 focus:ring-brand-500/50 focus: transition outline-none font-mono"
+                className="w-full px-3 py-2.5 text-sm bg-card border border-border rounded-xl text-white placeholder-muted-foreground/40 focus:border-brand-500 focus:ring-1 focus:ring-brand-500/50 transition outline-none font-mono"
               />
               {formData.referralCode && (
                 <p className="text-[11px] text-green-500 mt-1 flex items-center gap-1">
@@ -567,7 +567,7 @@ function DaftarPageInner() {
 
         {/* Footer */}
         <p className="mt-6 text-center text-xs text-muted-foreground/50">
-          Powered by <span className="text-brand-500">{poweredBy}</span>
+          بدعم من <span className="text-brand-500">{poweredBy}</span>
         </p>
       </div>
 

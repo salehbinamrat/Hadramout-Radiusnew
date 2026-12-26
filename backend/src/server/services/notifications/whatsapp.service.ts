@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { getErrorMessage } from '@/lib/error-utils';
 import { yemenMobile } from '@/lib/yemen-phone';
 import { decryptSecretSafe } from '@/server/crypto/secret-vault';
@@ -10,7 +11,7 @@ import { prisma } from '@/server/db/client';
 interface WhatsAppProvider {
   id: string;
   name: string;
-  type: 'fonnte' | 'waha' | 'mpwa' | 'wablas' | 'gowa' | 'wablast' | 'kirimi' | 'baileys';
+  type: 'fonnte' | 'waha' | 'mpwa' | 'wablas' | 'gowa' | 'wablast' | 'kirimi' | 'baileys' | 'meta_cloud' | 'evolution';
   apiKey: string;
   apiUrl: string;
   isActive: boolean;
@@ -284,7 +285,7 @@ export class WhatsAppService {
         results.push({ phone: msg.phone, reference: msg.reference, success: false, error: getErrorMessage(e) });
       }
       if (i < messages.length - 1) {
-        const jitter = isOfficial ? 0 : Math.floor(Math.random() * Math.round(baseDelayMs * 0.75));
+        const jitter = isOfficial ? 0 : randomInt(Math.max(1, Math.round(baseDelayMs * 0.75)));
         await new Promise(resolve => setTimeout(resolve, baseDelayMs + jitter));
       }
     }
@@ -889,7 +890,7 @@ export class WhatsAppService {
       body: JSON.stringify({
         number: phone,
         text: message,
-        delay: 1200 + Math.floor(Math.random() * 1300),
+        delay: 1200 + randomInt(1300),
       }),
       signal: AbortSignal.timeout(25000),
     });

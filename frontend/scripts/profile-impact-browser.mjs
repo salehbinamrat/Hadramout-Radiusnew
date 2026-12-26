@@ -12,7 +12,7 @@ const fixtures={
   '@/hooks/useTranslation':"export const useTranslation=()=>({t:s=>s})",
   '@/lib/api/hooks':`
    export const buildQueryKey=p=>[p];
-   export const useApiQuery=()=>({data:{profiles:[{id:'1',updatedAt:'now',name:'باقة',costPrice:100,sellingPrice:200,resellerFee:100,speed:'2M/2M',validityValue:1,validityUnit:'DAYS',sharedUsers:1,isActive:true,agentAccess:true,eVoucherAccess:true}]}});
+   export const useApiQuery=()=>({data:{profiles:[{id:'1',updatedAt:'now',name:'باقة',costPrice:100,sellingPrice:200,resellerFee:100,commissionBps:5000,speed:'2M/2M',validityValue:1,validityUnit:'DAYS',sharedUsers:1,isActive:true,agentAccess:true,eVoucherAccess:true}]}});
    export const useQueryClient=()=>({invalidateQueries:()=>{}});
   `,
   '@/lib/api':`

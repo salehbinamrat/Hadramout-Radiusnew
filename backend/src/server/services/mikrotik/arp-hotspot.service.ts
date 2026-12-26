@@ -20,9 +20,9 @@ interface RouterOSErrorShape {
 }
 
 async function safePrint(
-  menu: (path: string, args?: string[]) => Promise<RouterOSRow[]>,
+  menu: (path: string, args: string[]) => Promise<RouterOSRow[]>,
   path: string,
-  args?: string[],
+  args: string[],
 ): Promise<RouterOSRow[]> {
   try {
     return await menu(path, args || [])

@@ -28,7 +28,7 @@ export interface PppoeUser {
   balance?: number;
 }
 
-export interface Profile { id: string; name: string; groupName: string; price: number; }
+export interface Profile { isActive: boolean; id: string; name: string; groupName: string; price: number; }
 export interface Router { id: string; name: string; nasname: string; ipAddress: string; }
 export interface Area { id: string; name: string; }
 

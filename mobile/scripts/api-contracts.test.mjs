@@ -17,7 +17,13 @@ for (const {app,paths,files,missing,literalMethods,unsupported} of inventory()) 
     const version = readFileSync(new URL('../../VERSION',import.meta.url),'utf8').trim();
     assert.match(version,/^24\.\d+\.\d+$/);
     assert.equal(read('pubspec.yaml').match(/^version: ([\d.]+)\+[1-9]\d*$/m)?.[1],version);
-    assert.match(read('lib/core/formatters.dart'),/Duration\(hours: 3\)/);
-    assert.match(read('lib/core/formatters.dart'),/ر\.ي/);
+    let formatters = read('lib/core/formatters.dart');
+    if (formatters.includes("export 'package:salfanet_shared_ui/salfanet_shared_ui.dart'")) {
+      assert.match(formatters, /show[\s\S]*formatCurrency[\s\S]*formatDateTime/);
+      assert.ok(read('../shared_ui/lib/salfanet_shared_ui.dart').includes("export 'src/hadramout_formatters.dart'"));
+      formatters = read('../shared_ui/lib/src/hadramout_formatters.dart');
+    }
+    assert.match(formatters,/Duration\(hours: 3\)/);
+    assert.match(formatters,/ر\.ي/);
   });
 }

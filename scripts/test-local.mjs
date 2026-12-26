@@ -23,8 +23,8 @@ function run(label, cwd, ...args) {
     console.error(label, child.error?.message || child.signal || 'exit ' + child.status);
   }
 }
-run('Node','.', '--test', ...files('backend/tests'), ...files('frontend/scripts'), ...files('scripts'), ...files('scripts/phase5a'), ...files('mobile/scripts'));
-run('Branding','.', 'frontend/scripts/check-hadramout-branding.mjs');
+run('Node','.', '--import', './scripts/test-paths.mjs', '--test', ...files('backend/tests'), ...files('frontend/scripts'), ...files('scripts'), ...files('scripts/phase5a'), ...files('mobile/scripts'));
+run('Branding','.', '--import', './scripts/test-paths.mjs', 'frontend/scripts/check-hadramout-branding.mjs');
 run('FreeRADIUS archive lab','backend','--conditions=react-server','--import','tsx','--test','tests/radiusplus-backup.lab.mjs');
 run('TypeScript','backend','--import','tsx','--test',
   ...['starlink-diagnostics','voucher-list-row','voucher-design-validation','radtest-response',

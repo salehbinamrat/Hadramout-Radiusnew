@@ -9,7 +9,9 @@ const mocks = new Set(['next/server','@/server/middleware/api-auth','@/server/db
   './radius/coa.service','@/server/services/radius/coa.service','@/server/crypto/secret-vault',
   '@/server/services/activity-log.service','@/server/services/notifications/dispatcher.service']);
 const hooks = registerHooks({resolve(spec,context,next) {
+  if (['server/logger.ts', 'server/request-context.ts'].some(file => context.parentURL === new URL(file, src).href)) return next(spec, context);
   if (context.parentURL?.startsWith(src.href) && spec!=='node:net') {
+    if (['@/server/logger', '@/lib/error-utils'].includes(spec)) return next(spec, context);
     if (mocks.has(spec)) return {shortCircuit:true,url:import.meta.url};
     if (!['@/server/auth/resolve-operator-scope','@/server/auth/tenant-scope','./tenant-scope',
       '@/server/services/pppoe-bulk-scope','./radius/access-policy','./radius/verified-disconnect',

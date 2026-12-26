@@ -153,7 +153,7 @@ export function generateWireGuardMikroTikScript(params: WireGuardScriptParams): 
     `/interface/wireguard/add name=${iface} mtu=${mtu} private-key="${privKey}" comment="Hadramout-VPN"`,
     `/ip/address/add address=${params.vpnIp}/24 interface=${iface} comment="Hadramout-VPN-IP"`,
     ``,
-    `# [2] إضافة النظير (خادم الـ VPS فقط — Split-Tunnel صارم بدون 0.0.0.0/0)`,
+    `# [2] إضافة النظير (خادم الـ VPS فقط — Split-Tunnel صارم دون مسار افتراضي)`,
     `/interface/wireguard/peers/add interface=${iface} \\`,
     `  public-key="${params.serverPublicKey}" \\`,
     `${pskLine}  endpoint-address=${params.serverPublicIp} \\`,

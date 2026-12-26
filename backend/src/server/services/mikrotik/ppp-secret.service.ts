@@ -358,11 +358,14 @@ export async function listPppSecrets(
       ),
     ])
     const secrets = (await api.write('/ppp/secret/print', ['=.proplist=name,disabled,profile'])) as RouterOSRow[]
-    return secrets.map((s) => ({
-      name: s.name,
-      disabled: s.disabled || 'no',
-      profile: s.profile || '',
-    }))
+    return secrets.map((s) => {
+      if (!s.name) throw Error('Missing account name in router response')
+      return {
+        name: s.name,
+        disabled: s.disabled || 'no',
+        profile: s.profile || '',
+      }
+    })
   } catch {
     if (expected) throw Error('Local profile audit unavailable')
     logError('[PPP_SECRET] Failed to list router accounts')

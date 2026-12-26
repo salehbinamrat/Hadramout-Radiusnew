@@ -1,3 +1,5 @@
+import * as errorUtils from '../src/lib/error-utils.ts';
+import * as testLogger from '../src/server/logger.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -50,6 +52,8 @@ function fixture(isGlobal = true) {
     },
   };
   const deps = {
+    '@/lib/error-utils': errorUtils,
+    '@/server/logger': testLogger,
     'next/server': {NextResponse: Response},
     '@/server/db/client': {prisma},
     '@/server/middleware/api-auth': {requirePermission: async permission => {

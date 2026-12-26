@@ -170,7 +170,7 @@ export default function CustomerLoginPage() {
           </p>
           <div className="flex flex-wrap gap-2 mt-4">
             {['الفواتير الإلكترونية', 'دفع سهل', 'إشعارات واتساب'].map(f => (
-              <span key={f} className="text-xs font-medium bg-white/20 text-white px-3 py-1 rounded-full">{f}</span>
+              <span key={f} className="text-xs font-medium bg-black/20 text-white px-3 py-1 rounded-full">{f}</span>
             ))}
           </div>
         </div>
@@ -213,7 +213,7 @@ export default function CustomerLoginPage() {
                   required
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  className="flex-1 px-4 py-3 text-sm bg-muted text-foreground placeholder:text-muted-foreground focus:bg-input focus:outline-none transition-colors"
+                  className="min-w-0 flex-1 px-4 py-3 text-sm bg-muted text-foreground placeholder:text-muted-foreground focus:bg-input focus:outline-none transition-colors"
                   placeholder={passwordMode ? "اسم مستخدم المشترك" : "+967 7XX XXX XXX أو معرف المشترك"}
                   disabled={loading}
                 />
@@ -249,7 +249,7 @@ export default function CustomerLoginPage() {
                   required
                   value={otp}
                   onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').substring(0, 6))}
-                  className="flex-1 px-4 py-4 text-center text-xl font-mono tracking-widest bg-muted text-foreground placeholder:text-muted-foreground focus:bg-input focus:outline-none transition-colors"
+                  className="min-w-0 flex-1 px-4 py-4 text-center text-xl font-mono tracking-widest bg-muted text-foreground placeholder:text-muted-foreground focus:bg-input focus:outline-none transition-colors"
                   placeholder="000000"
                   maxLength={6}
                   disabled={loading}

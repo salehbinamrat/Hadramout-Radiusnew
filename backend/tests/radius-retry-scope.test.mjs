@@ -94,7 +94,7 @@ const fakes = new Set(['next/server', 'server-only', '@/server/db/client', '@/se
 const hooks = registerHooks({ resolve(name, ctx, next) {
   if (fakes.has(name)) return { shortCircuit: true, url: import.meta.url };
   if (name.startsWith('@/')) return { shortCircuit: true, url: new URL('../src/' + name.slice(2) + '.ts', import.meta.url).href };
-  if (name.startsWith('./') && !name.endsWith('.ts')) return { shortCircuit: true, url: new URL(name + '.ts', ctx.parentURL).href };
+  if (ctx.parentURL?.startsWith(new URL('../src/', import.meta.url).href) && name.startsWith('./') && !name.endsWith('.ts')) return { shortCircuit: true, url: new URL(name + '.ts', ctx.parentURL).href };
   return next(name, ctx);
 } });
 after(() => hooks.deregister());

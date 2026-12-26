@@ -17,7 +17,7 @@ export async function GET(_request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const authCheck = await requirePermission('hotspot.manage');
+  const authCheck = await requirePermission('hotspot.manage', 'global');
   if (!authCheck.authorized) return authCheck.response;
 
   try {
@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
     const wanted = VOUCHER_TEMPLATE_PRESETS.filter((p) => !keys || keys.includes(p.key));
 
     const existing = await prisma.voucherTemplate.findMany({
-      where: { name: { in: wanted.map((p) => p.name) } },
+      where: { routerId: null, name: { in: wanted.map((p) => p.name) } },
       select: { name: true },
     });
     const have = new Set(existing.map((t) => t.name));
@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
 
     // The first install on an empty list also becomes the default, so
     // printing works without another step.
-    const anyDefault = (await prisma.voucherTemplate.count({ where: { isDefault: true } })) > 0;
+    const anyDefault = (await prisma.voucherTemplate.count({ where: { routerId: null, isDefault: true } })) > 0;
 
     for (const [i, p] of toCreate.entries()) {
       await prisma.voucherTemplate.create({

@@ -52,7 +52,9 @@ export function sealStarlinkToken(plaintext: string): string {
   if (!trimmed) {
     throw new Error('الرمز فارغ ولا يمكن تشفيره.');
   }
-  return encryptSecretIfConfigured(trimmed);
+  const stored = encryptSecretIfConfigured(trimmed);
+  if (!stored) throw new Error('تعذّر حفظ رمز ستارلينك.');
+  return stored;
 }
 
 export function unsealStarlinkToken(stored: string | null | undefined): string | null {

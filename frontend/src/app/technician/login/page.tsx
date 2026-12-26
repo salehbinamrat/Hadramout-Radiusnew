@@ -85,7 +85,7 @@ export default function TechnicianLoginPage() {
           </p>
           <div className="flex flex-wrap gap-2 mt-4">
             {['تذاكر العمل', 'الصور الميدانية', 'الوقت الفعلي'].map(f => (
-              <span key={f} className="text-xs font-medium bg-white/20 text-white px-3 py-1 rounded-full">{f}</span>
+              <span key={f} className="text-xs font-medium bg-black/20 text-white px-3 py-1 rounded-full">{f}</span>
             ))}
           </div>
         </div>
@@ -122,7 +122,7 @@ export default function TechnicianLoginPage() {
                 placeholder="أدخل اسم المستخدم"
                 required
                 autoComplete="username"
-                className="flex-1 px-4 py-3 text-sm bg-card text-foreground placeholder:text-muted-foreground/70 focus:bg-card focus:outline-none transition-colors"
+                className="min-w-0 flex-1 px-4 py-3 text-sm bg-card text-foreground placeholder:text-muted-foreground/70 focus:bg-card focus:outline-none transition-colors"
               />
             </div>
 
@@ -137,7 +137,7 @@ export default function TechnicianLoginPage() {
                 placeholder="أدخل كلمة المرور"
                 required
                 autoComplete="current-password"
-                className="flex-1 px-4 py-3 text-sm bg-card text-foreground placeholder:text-muted-foreground/70 focus:bg-card focus:outline-none transition-colors"
+                className="min-w-0 flex-1 px-4 py-3 text-sm bg-card text-foreground placeholder:text-muted-foreground/70 focus:bg-card focus:outline-none transition-colors"
               />
             </div>
 

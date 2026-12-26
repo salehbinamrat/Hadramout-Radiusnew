@@ -1,3 +1,4 @@
+import * as policy from '../src/lib/radius-security-policy.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -17,7 +18,8 @@ function moduleFrom(file, deps) {
   const exports = {};
   compiled.get(file)(exports, key => {
     if (Object.hasOwn(deps, key)) return deps[key];
-    if (['util','crypto','stream','stream/promises','path'].includes(key)) return require(key);
+    if (key === '@/lib/radius-security-policy') return policy;
+    if (['node:net','date-fns-tz','util','crypto','stream','stream/promises','path'].includes(key)) return require(key);
     if (key.startsWith('@/') || ['nanoid','fs'].includes(key)) return {};
     throw new Error('Unexpected dependency ' + key);
   });

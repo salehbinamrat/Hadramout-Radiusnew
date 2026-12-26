@@ -861,7 +861,7 @@ function VoucherList({ cacheScope, operatorId, canManage, canIssue, canReadProfi
           filterRouter={filterRouter}
           currentPage={currentPage}
           totalPages={totalPages}
-          total={total}
+          total={totalVouchers}
           onSearchChange={(val) => { setSearchQuery(val); setCurrentPage(1); }}
           onStatusChange={(val) => { setFilterStatus(val); setCurrentPage(1); }}
           onProfileChange={(val) => { setFilterProfile(val); setCurrentPage(1); }}

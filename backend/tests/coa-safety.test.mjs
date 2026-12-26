@@ -1,3 +1,5 @@
+import * as errorUtils from '../src/lib/error-utils.ts';
+import * as testLogger from '../src/server/logger.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -22,6 +24,8 @@ function fixture(responses=[]) {
     'fs/promises':{mkdtemp:async()=>'/tmp/fixture-private',writeFile:async(...args)=>{writes.push(args)},rm:async(...args)=>{removed.push(args)}}
   };
   vm.runInNewContext(outputText,{module,exports:module.exports,require:id=>{
+    if (id === '@/server/logger') return testLogger;
+    if (id === '@/lib/error-utils') return errorUtils;
     if(Object.hasOwn(deps,id))return deps[id];throw Error('Unmocked '+id);
   },process:{env:{}},console:{log:(...args)=>logs.push(args),warn:(...args)=>logs.push(args),error:(...args)=>logs.push(args)},setTimeout:(fn)=>fn(),Promise,Date,Map,Set});
   return {svc:module.exports,calls,writes,removed,logs};

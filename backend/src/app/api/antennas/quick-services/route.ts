@@ -147,11 +147,11 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const rl = await rateLimit(request, RateLimitPresets.api);
+    const rl = await rateLimit(request, RateLimitPresets.moderate);
     if (rl) return rl;
 
     const parsed = await parseBody(request, quickServiceSchema);
-    if (!parsed.ok) return parsed.response;
+    if (parsed.error) return parsed.error;
     const body = parsed.data;
 
     // 1. One-click Auto-Detect for onboarding a new antenna (requires antennas.create)

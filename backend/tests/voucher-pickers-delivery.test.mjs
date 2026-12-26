@@ -35,7 +35,7 @@ for(const [path,table,permission,fields] of [
   ['network/routers','router','vouchers.view',['id','name','isActive','authMode','shortname']],
   ['hotspot/agents','agent','hotspot.view',['id','name','phone','routerId','allowedProfileIds','router','isActive']],
   ['hotspot/profiles','hotspotProfile','hotspot.view',['id','name','sellingPrice','isActive','agentAccess','voucherTemplate']],
-  ['voucher-templates','voucherTemplate','vouchers.view',['id','name','isActive','isDefault']],
+  ['voucher-templates','voucherTemplate','vouchers.view',['id','name','routerId','isActive','isDefault']],
 ]) {
   test(path+' picker loads only menu metadata after authorization',async()=>{
     const queries=[];
@@ -53,7 +53,7 @@ for(const [path,table,permission,fields] of [
     assert.deepEqual(Object.keys(select).sort(),fields.sort());
     if(table==='router')assert.deepEqual(where,{id:{in:['A']}});
     if(table==='agent')assert.deepEqual(where,{routerId:{in:['A']}});
-    if(table==='voucherTemplate')assert.deepEqual(where,{isActive:true});
+    if(table==='voucherTemplate')assert.deepEqual(where,{isActive:true,OR:[{routerId:null},{routerId:{in:['A']}}]});
   });
 }
 
