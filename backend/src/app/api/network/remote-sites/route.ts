@@ -1,0 +1,299 @@
+import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'node:crypto';
+import { z } from 'zod';
+import { prisma } from '@/server/db/client';
+import { createLogger } from '@/server/logger';
+import { requirePermission } from '@/server/middleware/api-auth';
+import { requireGlobalOperation } from '@/server/middleware/operation-access';
+import { rateLimit, RateLimitPresets } from '@/server/middleware/rate-limit';
+import { parseBody } from '@/lib/parse-body';
+import { getErrorMessage } from '@/lib/error-utils';
+import { logActivity } from '@/server/services/activity-log.service';
+import { encryptSecretIfConfigured } from '@/server/crypto/secret-vault';
+import { invalidateKey, CACHE_KEYS } from '@/server/cache/redis';
+import {
+  generateRemoteSiteSnippets,
+  suggestNextSlot,
+  validateRemoteSitePlan,
+  type RemoteSiteKind,
+} from '@/server/services/network/remote-site-planner';
+import {
+  invokeRemoteSiteHelper,
+  isRemoteSiteHelperInstalled,
+} from '@/server/services/network/remote-site-helper';
+
+const log = createLogger('api:network:remote-sites');
+
+const createRemoteSiteSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  slot: z.coerce.number().int().min(3).max(254),
+  kind: z.enum(['v7', 'v6_l2tp', 'relay']).default('v7'),
+  routerOsVersion: z.enum(['v7.15+', 'v7.0-7.14', 'v6-l2tp', 'v6-relay']).optional(),
+  tunnelIp: z.string().trim().min(7).max(45),
+  nasSourceIp: z.string().trim().min(7).max(45).optional(),
+  wgPublicKey: z.string().trim().max(64).optional().nullable(),
+  existingPeer: z.boolean().default(false),
+  hubPublicIp: z.string().trim().min(7).max(45),
+  hubTunnelIp: z.string().trim().min(7).max(45),
+  dellTunnelIp: z.string().trim().min(7).max(45),
+  wgInterface: z.string().trim().min(1).max(15).default('hrwg'),
+  wgPort: z.coerce.number().int().min(1024).max(65535).default(51820),
+  apiPort: z.coerce.number().int().min(1).max(65535).default(8728),
+  coaPort: z.coerce.number().int().min(1).max(65535).default(3799),
+  apiUsername: z.string().trim().max(120).optional().nullable(),
+  apiPassword: z.string().max(191).optional().nullable(),
+  registerRouter: z.boolean().default(true),
+  notes: z.string().trim().max(1000).optional().nullable(),
+});
+
+export async function GET() {
+  const authCheck = await requireGlobalOperation(requirePermission('routers.view'));
+  if (!authCheck.authorized) return authCheck.response;
+
+  try {
+    const [sites, preflight] = await Promise.all([
+      prisma.remoteSite.findMany({
+        include: {
+          router: {
+            select: {
+              id: true,
+              name: true,
+              shortname: true,
+              nasname: true,
+              ipAddress: true,
+              port: true,
+              authMode: true,
+              isActive: true,
+            },
+          },
+        },
+        orderBy: { slot: 'asc' },
+      }),
+      isRemoteSiteHelperInstalled()
+        ? invokeRemoteSiteHelper({ action: 'preflight', iface: 'hrwg' }, false)
+        : Promise.resolve({
+            ok: false,
+            code: 'HELPER_NOT_INSTALLED',
+            discovered: null,
+            live: null,
+          }),
+    ]);
+
+    const usedSlots = sites.map((s) => s.slot);
+    const nextSlot = suggestNextSlot(usedSlots);
+
+    const enriched = sites.map((site) => {
+      const snippets = generateRemoteSiteSnippets({
+        name: site.name,
+        slot: site.slot,
+        kind: (site.kind === 'relay' ? 'relay' : site.kind === 'v6_l2tp' ? 'v6_l2tp' : 'v7') as RemoteSiteKind,
+        routerOsVersion: site.routerOsVersion,
+        tunnelIp: site.tunnelIp,
+        nasSourceIp: site.nasSourceIp,
+        wgPublicKey: site.wgPublicKey,
+        existingPeer: site.existingPeer,
+        hubPublicIp: site.hubPublicIp,
+        hubTunnelIp: site.hubTunnelIp,
+        dellTunnelIp: site.dellTunnelIp,
+        wgInterface: site.wgInterface,
+        wgPort: site.wgPort,
+        apiPort: site.apiPort,
+        coaPort: site.coaPort,
+        radiusEnabled: site.radiusEnabled,
+      });
+      return {
+        ...site,
+        snippets,
+      };
+    });
+
+    return NextResponse.json(
+      {
+        helperInstalled: isRemoteSiteHelperInstalled(),
+        preflight,
+        nextSuggestedSlot: nextSlot,
+        sites: enriched,
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } },
+    );
+  } catch (err: unknown) {
+    log.error({ err: getErrorMessage(err) }, 'Failed to load remote sites');
+    return NextResponse.json({ error: 'تعذّر تحميل قائمة المواقع البعيدة.' }, { status: 500 });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  const limited = await rateLimit(req, RateLimitPresets.strict);
+  if (limited) return limited;
+
+  const authCheck = await requireGlobalOperation(requirePermission('routers.edit'));
+  if (!authCheck.authorized) return authCheck.response;
+
+  const parsed = await parseBody(req, createRemoteSiteSchema);
+  if (!parsed.ok) return parsed.response;
+  const input = parsed.data;
+
+  try {
+    const existingSites = await prisma.remoteSite.findMany({
+      select: { id: true, slot: true, tunnelIp: true, nasSourceIp: true },
+    });
+
+    const nasSourceIp = input.kind === 'relay' ? (input.nasSourceIp || '').trim() : input.tunnelIp;
+    const resolvedProfile = input.routerOsVersion || (input.kind === 'v6_l2tp' ? 'v6-l2tp' : input.kind === 'relay' ? 'v6-relay' : 'v7.15+');
+    const validationErrors = validateRemoteSitePlan(
+      {
+        name: input.name,
+        slot: input.slot,
+        kind: input.kind,
+        routerOsVersion: resolvedProfile,
+        tunnelIp: input.tunnelIp,
+        nasSourceIp,
+        wgPublicKey: input.wgPublicKey || null,
+        existingPeer: input.existingPeer,
+        hubPublicIp: input.hubPublicIp,
+        hubTunnelIp: input.hubTunnelIp,
+        dellTunnelIp: input.dellTunnelIp,
+        wgInterface: input.wgInterface,
+        wgPort: input.wgPort,
+        apiPort: input.apiPort,
+        coaPort: input.coaPort,
+        radiusEnabled: false, // Management-only onboarding is strictly the default
+      },
+      existingSites,
+    );
+
+    if (validationErrors.length > 0) {
+      return NextResponse.json({ error: validationErrors[0], errors: validationErrors }, { status: 400 });
+    }
+
+    // Check NAS IP conflict in routers table
+    const existingNas = await prisma.router.findFirst({
+      where: { OR: [{ nasname: nasSourceIp }, { ipAddress: input.tunnelIp }] },
+      select: { id: true, name: true },
+    });
+    if (existingNas) {
+      return NextResponse.json(
+        { error: `العنوان مستخدم مسبقاً في وحدة الراوترات/NAS للراوتر "${existingNas.name}". اختر عنواناً فريداً.` },
+        { status: 409 },
+      );
+    }
+
+    // Generate a unique cryptographically strong RADIUS secret (management-only by default; FreeRADIUS reload is deferred until explicit enable_radius)
+    const uniqueRadiusSecret = crypto.randomBytes(24).toString('base64url');
+    const routerId = input.registerRouter ? `remote-site-${input.slot}-${crypto.randomBytes(4).toString('hex')}` : null;
+
+    const created = await prisma.$transaction(async (tx) => {
+      if (routerId) {
+        const shortname = `site${input.slot}`;
+        await tx.router.create({
+          data: {
+            id: routerId,
+            name: input.name,
+            shortname,
+            nasname: nasSourceIp,
+            ipAddress: input.tunnelIp,
+            type: 'mikrotik',
+            authMode: 'local', // Management-only default: never activates RADIUS until explicit authorization
+            port: input.apiPort,
+            ports: 1812,
+            secret: uniqueRadiusSecret,
+            username: input.apiUsername || null,
+            password: input.apiPassword ? encryptSecretIfConfigured(input.apiPassword) : null,
+            description: `Remote Site #${input.slot} (RouterOS ${resolvedProfile})`,
+            isActive: true,
+          },
+        });
+      }
+
+      return tx.remoteSite.create({
+        data: {
+          name: input.name,
+          slot: input.slot,
+          kind: input.kind,
+          tunnelIp: input.tunnelIp,
+          nasSourceIp,
+          wgPublicKey: input.wgPublicKey?.trim() || null,
+          existingPeer: input.existingPeer,
+          hubPublicIp: input.hubPublicIp,
+          hubTunnelIp: input.hubTunnelIp,
+          dellTunnelIp: input.dellTunnelIp,
+          wgInterface: input.wgInterface,
+          wgPort: input.wgPort,
+          routerOsVersion: resolvedProfile,
+          onboardingMode: 'management_only',
+          radiusEnabled: false,
+          apiPort: input.apiPort,
+          coaPort: input.coaPort,
+          routerId,
+          status: 'configured',
+          notes: input.notes || null,
+        },
+        include: {
+          router: {
+            select: {
+              id: true,
+              name: true,
+              shortname: true,
+              nasname: true,
+              ipAddress: true,
+              port: true,
+              authMode: true,
+              isActive: true,
+            },
+          },
+        },
+      });
+    });
+
+    if (routerId) {
+      await invalidateKey(CACHE_KEYS.routers).catch(() => undefined);
+    }
+
+    await logActivity({
+      userId: authCheck.userId,
+      username: authCheck.session?.user?.email || 'admin',
+      action: 'REMOTE_SITE_CREATED',
+      module: 'network',
+      description: `إضافة موقع بعيد #${created.slot} (${created.name}) بوضع الإدارة فقط (${created.tunnelIp})`,
+      metadata: {
+        siteId: created.id,
+        slot: created.slot,
+        kind: created.kind,
+        tunnelIp: created.tunnelIp,
+        nasSourceIp: created.nasSourceIp,
+        onboardingMode: 'management_only',
+        existingPeer: created.existingPeer,
+      },
+    }).catch(() => undefined);
+
+    const snippets = generateRemoteSiteSnippets({
+      name: created.name,
+      slot: created.slot,
+      kind: created.kind as RemoteSiteKind,
+      routerOsVersion: created.routerOsVersion,
+      tunnelIp: created.tunnelIp,
+      nasSourceIp: created.nasSourceIp,
+      wgPublicKey: created.wgPublicKey,
+      existingPeer: created.existingPeer,
+      hubPublicIp: created.hubPublicIp,
+      hubTunnelIp: created.hubTunnelIp,
+      dellTunnelIp: created.dellTunnelIp,
+      wgInterface: created.wgInterface,
+      wgPort: created.wgPort,
+      apiPort: created.apiPort,
+      coaPort: created.coaPort,
+      radiusEnabled: false,
+    });
+
+    return NextResponse.json(
+      {
+        site: { ...created, snippets },
+        message: 'تم حفظ إعدادات الموقع البعيد بوضع الإدارة فقط. انتقل إلى معاينة خادم Dell ثم نسخ أوامر AWS والراوتر.',
+      },
+      { status: 201, headers: { 'Cache-Control': 'private, no-store' } },
+    );
+  } catch (err: unknown) {
+    log.error({ err: getErrorMessage(err) }, 'Failed to create remote site');
+    return NextResponse.json({ error: 'تعذّر حفظ الموقع البعيد. تحقّق من عدم تكرار الرقم أو العنوان.' }, { status: 500 });
+  }
+}

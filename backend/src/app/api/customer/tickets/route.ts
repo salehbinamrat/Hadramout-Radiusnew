@@ -1,0 +1,216 @@
+import { logError } from '@/server/logger';
+import { secureRandomDigits } from '@/server/crypto/secure-random';
+﻿import { encodeAttachments, parseAttachmentInput } from '@/lib/ticket-attachments';
+import { validUploadClaim } from '@/server/services/upload-claim';
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/server/db/client';
+import { createAdminNotification } from '@/server/services/notifications/admin-notification.service';
+
+/**
+ * Helper: get authenticated customer session from Bearer token
+ */
+async function getSession(request: NextRequest) {
+  const token = request.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];
+  if (!token) return null;
+
+  const session = await prisma.customerSession.findFirst({
+    where: {
+      token,
+      verified: true,
+      expiresAt: { gt: new Date() },
+    },
+    select: { userId: true, token: true },
+  });
+  return session?.token === token ? session : null;
+}
+
+/**
+ * GET /api/customer/tickets
+ * List all tickets for the authenticated customer
+ */
+export async function GET(request: NextRequest) {
+  try {
+    const session = await getSession(request);
+
+    if (!session) {
+      return NextResponse.json(
+        { success: false, message: 'Unauthorized' },
+        { status: 401 }
+      );
+    }
+
+    const user = await prisma.pppoeUser.findUnique({
+      where: { id: session.userId },
+      select: {
+        id: true,
+        customerId: true,
+        name: true,
+        phone: true,
+      },
+    });
+
+    if (!user) {
+      return NextResponse.json(
+        { success: false, message: 'User not found' },
+        { status: 404 }
+      );
+    }
+
+    // Phone numbers can be shared or recycled. Require the customer link.
+    const where = { customerId: user.id };
+
+    const tickets = await prisma.ticket.findMany({
+      where,
+      include: {
+        category: {
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            color: true,
+          },
+        },
+        // Replies the customer can see; staff notes are left out of the count.
+        _count: { select: { messages: { where: { isInternal: false } } } },
+      },
+      orderBy: [
+        { createdAt: 'desc' },
+      ],
+    });
+
+    return NextResponse.json(tickets, { headers: { 'Cache-Control': 'private, no-store' } });
+  } catch {
+    logError('Error fetching customer tickets:');
+    return NextResponse.json(
+      { error: 'Failed to fetch tickets' },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * POST /api/customer/tickets
+ * Create a new ticket for the authenticated customer
+ */
+export async function POST(request: NextRequest) {
+  try {
+    const session = await getSession(request);
+
+    if (!session) {
+      return NextResponse.json(
+        { success: false, message: 'Unauthorized' },
+        { status: 401 }
+      );
+    }
+
+    const user = await prisma.pppoeUser.findUnique({
+      where: { id: session.userId },
+      select: {
+        id: true,
+        customerId: true,
+        name: true,
+        phone: true,
+        email: true,
+      },
+    });
+
+    if (!user) {
+      return NextResponse.json(
+        { success: false, message: 'User not found' },
+        { status: 404 }
+      );
+    }
+
+    const body = await request.json();
+    const { subject, description, categoryId, priority, latitude, longitude, locationTag, attachments } = body;
+
+    if (!subject || !description) {
+      return NextResponse.json(
+        { error: 'Subject and description are required' },
+        { status: 400 }
+      );
+    }
+
+    const lat = latitude ? parseFloat(latitude) : null;
+    const lng = longitude ? parseFloat(longitude) : null;
+
+    const files = parseAttachmentInput(attachments);
+    if (files === null || files.some(path => !validUploadClaim(path, 'customer:' + user.id, 'tickets'))) {
+      return NextResponse.json({ error: 'المرفقات غير صالحة.' }, { status: 400 });
+    }
+    const attachmentJson = encodeAttachments(files);
+
+    // Generate unique ticket number
+    function generateTicketNumber() {
+      const date = new Date();
+      const year = date.getFullYear().toString().slice(-2);
+      const month = (date.getMonth() + 1).toString().padStart(2, '0');
+      const random = secureRandomDigits(4);
+      return `TKT${year}${month}${random}`;
+    }
+
+    let ticketNumber = generateTicketNumber();
+    for (let i = 0; i < 10; i++) {
+      const existing = await prisma.ticket.findUnique({ where: { ticketNumber } });
+      if (!existing) break;
+      ticketNumber = generateTicketNumber();
+    }
+
+    const ticket = await prisma.ticket.create({
+      data: {
+        ticketNumber,
+        customerId: user.id,
+        customerName: user.name || 'Customer',
+        customerEmail: user.email || '',
+        customerPhone: user.phone || '',
+        subject,
+        description,
+        categoryId: categoryId || null,
+        priority: priority || 'MEDIUM',
+        status: 'OPEN',
+        latitude: lat,
+        longitude: lng,
+        locationTag: locationTag || null,
+        attachments: attachmentJson,
+      },
+      include: {
+        category: true,
+      },
+    });
+
+    // Admin DB notification (toast in admin panel)
+    try {
+      await createAdminNotification({
+        data: {
+          type: 'new_ticket',
+          title: 'تذكرة جديدة من مشترك',
+          message: `أنشأ ${user.name || 'المشترك'} تذكرة: "${subject}" (#${ticketNumber})`,
+          link: `/admin/tickets/${ticket.id}`,
+        },
+      });
+    } catch (notifErr) {
+      logError('[Ticket] Admin notification error:', notifErr);
+    }
+
+    // Web push to all technicians
+    try {
+      const { sendWebPushToAllTechnicians } = await import('@/server/services/push-notification.service');
+      await sendWebPushToAllTechnicians({
+        title: '🎫 تذكرة جديدة من مشترك',
+        body: `${user.name || 'المشترك'}: "${subject}" (#${ticketNumber})`,
+        url: '/technician/tickets',
+        tag: 'new-ticket',
+      });
+    } catch (pushErr) {
+      logError('[Ticket] Technician push error:', pushErr);
+    }
+
+    return NextResponse.json(ticket, { status: 201, headers: { 'Cache-Control': 'private, no-store' } });
+  } catch {
+    logError('Error creating customer ticket:');
+    return NextResponse.json(
+      { error: 'Failed to create ticket' },
+      { status: 500 }
+    );
+  }
+}

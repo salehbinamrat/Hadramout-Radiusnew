@@ -1,0 +1,167 @@
+import 'server-only'
+import { prisma } from '@/server/db/client';
+import { permissionRows } from './permission-write';
+import { AdminRole } from '@prisma/client';
+import { ensurePermissionsSynced } from '@/server/services/permission-sync.service';
+
+/**
+ * Get all permissions for a user
+ * Logic: Check user's custom permissions first, fallback to role template
+ */
+export async function getUserPermissions(userId: string): Promise<string[]> {
+  return readPermissions(userId, false);
+}
+
+// Only the global directory editor can inspect an inactive account's assignment.
+export async function assignedPermissionsForEditor(userId: string) {
+  return readPermissions(userId, true);
+}
+
+async function readPermissions(userId: string, editing: boolean) {
+  const user = await prisma.adminUser.findUnique({
+    where: { id: userId },
+    select: {
+      isActive: true, role: true,
+      userPermissions: {
+        include: {
+          permission: true,
+        },
+      },
+    },
+  });
+
+  if (!user || (!editing && !user.isActive)) {
+    return [];
+  }
+
+  // Bring the permission tables up to date once per server process, so an
+  // update never needs a manual step (new permissions reach every role).
+  await ensurePermissionsSynced();
+
+  // SUPER_ADMIN always has every active permission.
+  if (user.role === 'SUPER_ADMIN') {
+    const all = await prisma.permission.findMany({ where: { isActive: true }, select: { key: true } });
+    return all.map((p) => p.key);
+  }
+
+  // 2. If user has custom permissions, use those
+  if (user.userPermissions.length > 0) {
+    return user.userPermissions
+      .filter((up) => up.permission.isActive)
+      .map((up) => up.permission.key);
+  }
+
+  // 3. Otherwise, fallback to role template permissions
+  return getRolePermissions(user.role);
+}
+
+/**
+ * Get default permissions for a role (template)
+ */
+export async function getRolePermissions(role: AdminRole): Promise<string[]> {
+  const rolePermissions = await prisma.rolePermission.findMany({
+    where: { role },
+    include: {
+      permission: true,
+    },
+  });
+
+  // Filter active permissions and map to keys
+  return rolePermissions
+    .filter((rp) => rp.permission.isActive)
+    .map((rp) => rp.permission.key);
+}
+
+/**
+ * Check if a user has a specific permission
+ */
+export async function hasPermission(
+  userId: string,
+  permissionKey: string
+): Promise<boolean> {
+  const permissions = await getUserPermissions(userId);
+  return permissions.includes(permissionKey);
+}
+
+/**
+ * Check if a user has ANY of the specified permissions
+ */
+export async function hasAnyPermission(
+  userId: string,
+  permissionKeys: string[]
+): Promise<boolean> {
+  const permissions = await getUserPermissions(userId);
+  return permissionKeys.some((key) => permissions.includes(key));
+}
+
+/**
+ * Check if a user has ALL of the specified permissions
+ */
+export async function hasAllPermissions(
+  userId: string,
+  permissionKeys: string[]
+): Promise<boolean> {
+  const permissions = await getUserPermissions(userId);
+  return permissionKeys.every((key) => permissions.includes(key));
+}
+
+/**
+ * Get all permissions grouped by category
+ */
+export async function getAllPermissionsGrouped() {
+  const permissions = await prisma.permission.findMany({
+    where: { isActive: true },
+    orderBy: [{ category: 'asc' }, { key: 'asc' }],
+  });
+
+  // Group by category
+  const grouped: Record<string, typeof permissions> = {};
+  for (const perm of permissions) {
+    if (!grouped[perm.category]) {
+      grouped[perm.category] = [];
+    }
+    grouped[perm.category].push(perm);
+  }
+
+  return grouped;
+}
+
+/**
+ * Set custom permissions for a user
+ * This replaces all user permissions with the provided list
+ */
+export async function setUserPermissions(
+  userId: string,
+  permissionKeys: string[]
+): Promise<boolean> {
+  const data = await permissionRows(permissionKeys);
+  if (!data) return false;
+  await prisma.adminUser.update({
+    where: { id: userId },
+    data: { userPermissions: { deleteMany: {}, createMany: { data } } },
+    select: { id: true },
+  });
+  return true;
+}
+
+/**
+ * Reset user permissions to role template
+ * Deletes all custom permissions for the user
+ */
+export async function resetUserPermissionsToRole(userId: string): Promise<void> {
+  await prisma.userPermission.deleteMany({
+    where: { userId },
+  });
+}
+
+/**
+ * Check if user is Super Admin (has all permissions)
+ */
+export async function isSuperAdmin(userId: string): Promise<boolean> {
+  const user = await prisma.adminUser.findUnique({
+    where: { id: userId },
+    select: { role: true, isActive: true },
+  });
+
+  return user?.isActive === true && user.role === 'SUPER_ADMIN';
+}

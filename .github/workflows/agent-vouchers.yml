@@ -1,0 +1,128 @@
+name: Agent voucher integration
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - 'mobile/agent_app/**'
+      - 'frontend/src/app/agent/**'
+      - 'frontend/src/components/agent/NotificationDropdown.tsx'
+      - 'frontend/src/hooks/useVisibleRead.ts'
+      - 'frontend/src/lib/api/agent-session.ts'
+      - 'frontend/src/lib/api/client.ts'
+      - 'frontend/scripts/agent-session-browser.mjs'
+      - '.github/workflows/agent-vouchers.yml'
+permissions:
+  contents: read
+jobs:
+  agent-session-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+      - run: pnpm --filter @salfanet/frontend... --filter @salfanet/shared-types... install --frozen-lockfile
+      - name: Exercise distributor login, tab isolation and logout on loopback
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          npm install --prefix "$tmp" --no-audit --no-fund --no-save --package-lock=false esbuild@0.25.12 playwright@1.58.2
+          "$tmp/node_modules/.bin/playwright" install --with-deps chromium
+          cp frontend/scripts/agent-session-browser.mjs "$tmp/test.mjs"
+          node "$tmp/test.mjs" "$PWD"
+  agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - database: phase_radsql
+            lab: panel-repair
+          - database: phase_radsql
+            lab: admin-assignment
+          - database: phase_voucher_import
+            lab: import-stock
+          - database: phase_login_scope
+            lab: radius-login
+          - database: phase_antenna_access
+            lab: antenna-access
+          - database: phase_antenna_retention
+            lab: antenna-retention
+          - database: phase_agent_sessions
+            lab: agent-sessions
+          - database: phase2_login
+            lab: agent-login
+          - database: phase2_agent
+            lab: agent-quote
+          - database: phase5b_b05
+            lab: agent-dashboard
+          - database: phase2_print
+            lab: print-stock
+          - database: phase2_print
+            lab: voucher-access
+          - database: phase2_print
+            lab: profile-impact
+          - database: phase2_issue
+            lab: voucher-issue
+          - database: phase3_job
+            lab: voucher-minute
+          - database: phase4_reconcile
+            lab: audit-finance
+          - database: phase4_stock
+            lab: agent-stock
+          - database: phase4_radius
+            lab: subscriber-holds
+          - database: phase4_radius
+            lab: subscriber-billing-load
+          - database: phase4_audit
+            lab: sector-delivery
+          - database: phase1_admin
+            lab: settlement-admin
+          - database: phase2_collect
+            lab: collector-selection
+          - database: phase5b_b02
+            lab: payment-receipts
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_RANDOM_ROOT_PASSWORD: '1'
+          MARIADB_DATABASE: ${{ matrix.database }}
+          MARIADB_USER: fixture
+          MARIADB_PASSWORD: fixture
+        ports:
+          - 3306:3306
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=10s --health-timeout=5s --health-retries=12
+    env:
+      DATABASE_URL: mysql://fixture:fixture@127.0.0.1:3306/${{ matrix.database }}
+      TEST_DATABASE_URL: mysql://fixture:fixture@127.0.0.1:3306/${{ matrix.database }}
+      V24_DISPOSABLE_DB: 'yes'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @salfanet/backend exec prisma generate
+      - run: pnpm --filter @salfanet/backend exec prisma migrate deploy
+      - working-directory: backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Only expose the static subtest label and source coordinates in annotations.
+          if node --conditions=react-server --import tsx --test --test-reporter=tap tests/${{ matrix.lab }}.lab.cjs | tee "$RUNNER_TEMP/agent.tap"; then
+            exit 0
+          else
+            result=$?
+            sed -nE 's/^[[:space:]]*not ok [0-9]+ - ([a-zA-Z0-9 ,|.-]+)$/::error::\1/p; s/^.*(tests\/[a-z-]+\.lab\.cjs:[0-9]+:[0-9]+).*$/::error::\1/p' "$RUNNER_TEMP/agent.tap" | sort -u
+            exit "$result"
+          fi

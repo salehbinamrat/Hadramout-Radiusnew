@@ -1,0 +1,80 @@
+rest {
+	#
+	#  TLS configuration - disabled for local HTTP connection
+	#
+	tls {
+		check_cert = no
+		check_cert_cn = no
+	}
+
+	#
+	#  Base URI of the Next.js backend API (port 3001)
+	#
+	connect_uri = "http://localhost:3001"
+
+	#
+	#  Fail fast if the app is down/restarting to prevent duplicate-packet floods.
+	#
+	connect_timeout = 4
+
+	#
+	#  Optional shared secret hardening (Defense-in-Depth):
+	#  If RADIUS_REST_SECRET is set in the backend environment, you can uncomment
+	#  `auth = 'basic'`, `username = 'freeradius'`, `password = "$ENV{RADIUS_REST_SECRET}"`
+	#  inside authorize, post-auth, and accounting blocks.
+	#
+
+	#
+	#  Authorize - called BEFORE authentication to verify voucher/user status,
+	#  64-bit data quota, usage duration, and exact password.
+	#
+	authorize {
+		uri = "${..connect_uri}/api/radius/authorize"
+		method = "post"
+		body = "json"
+		data = "{ \"username\": \"%{jsonquote:%{User-Name}}\", \"nasIp\": \"%{Packet-Src-IP-Address}\", \"nasPort\": \"%{NAS-Port}\", \"calledStationId\": \"%{jsonquote:%{Called-Station-Id}}\" }"
+		timeout = 5
+
+		tls = ${..tls}
+	}
+
+	#
+	#  Post-Auth - called AFTER successful authentication to set firstLoginAt / expiresAt.
+	#
+	post-auth {
+		uri = "${..connect_uri}/api/radius/post-auth"
+		method = "post"
+		body = "json"
+		data = "{ \"username\": \"%{jsonquote:%{User-Name}}\", \"reply\": \"Access-Accept\", \"nasIp\": \"%{Packet-Src-IP-Address}\" }"
+		timeout = 5
+
+		tls = ${..tls}
+	}
+
+	#
+	#  Accounting - called for Start/Stop/Interim-Update with full 64-bit Gigawords counters.
+	#
+	accounting {
+		uri = "${..connect_uri}/api/radius/accounting"
+		method = "post"
+		body = "json"
+		data = "{ \"username\": \"%{jsonquote:%{User-Name}}\", \"statusType\": \"%{Acct-Status-Type}\", \"sessionId\": \"%{jsonquote:%{Acct-Session-Id}}\", \"uniqueSessionId\": \"%{jsonquote:%{Acct-Unique-Session-Id}}\", \"nasIp\": \"%{NAS-IP-Address}\", \"framedIp\": \"%{Framed-IP-Address}\", \"callingStationId\": \"%{jsonquote:%{Calling-Station-Id}}\", \"sessionTime\": \"%{Acct-Session-Time}\", \"inputOctets\": \"%{Acct-Input-Octets}\", \"outputOctets\": \"%{Acct-Output-Octets}\", \"inputGigawords\": \"%{Acct-Input-Gigawords}\", \"outputGigawords\": \"%{Acct-Output-Gigawords}\" }"
+		timeout = 4
+
+		tls = ${..tls}
+	}
+
+	#
+	#  Connection pool settings (lazy connections)
+	#
+	pool {
+		start = 0
+		min = 0
+		max = 24
+		spare = 4
+		uses = 0
+		retry_delay = 10
+		lifetime = 0
+		idle_timeout = 60
+	}
+}

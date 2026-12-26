@@ -1,0 +1,769 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { apiAdmin } from '@/lib/api';
+
+interface RemoteSiteSnippets {
+  awsHubSteps: string;
+  remoteDeviceSteps: string;
+  optionalRadiusSteps: string | null;
+  dellSummarySteps: string;
+}
+
+interface RemoteSiteItem {
+  id: string;
+  name: string;
+  slot: number;
+  kind: 'v7' | 'v6_l2tp' | 'relay';
+  tunnelIp: string;
+  nasSourceIp: string;
+  wgPublicKey: string | null;
+  existingPeer: boolean;
+  hubPublicIp: string;
+  hubTunnelIp: string;
+  dellTunnelIp: string;
+  wgInterface: string;
+  wgPort: number;
+  routerOsVersion: string;
+  onboardingMode: string;
+  radiusEnabled: boolean;
+  apiPort: number;
+  coaPort: number;
+  routerId: string | null;
+  dellApplied: boolean;
+  dellAppliedAt: string | null;
+  lastBackupPath: string | null;
+  lastVerifiedAt: string | null;
+  lastHandshakeAgeSec: number | null;
+  lastReturnRouteOk: boolean;
+  lastApiReachable: boolean;
+  lastRadiusValidated: boolean;
+  status: string;
+  notes: string | null;
+  snippets: RemoteSiteSnippets;
+}
+
+interface PreflightData {
+  ok: boolean;
+  code?: string;
+  discovered?: {
+    iface?: string;
+    configExists?: boolean;
+    dellTunnelIp?: string | null;
+    hubEndpoint?: string | null;
+    hubTunnelIp?: string | null;
+    existingAllowedCidrs?: string[];
+  } | null;
+  live?: {
+    interfaceUp?: boolean;
+    localIp?: string | null;
+    handshakeAgeSec?: number | null;
+  } | null;
+}
+
+interface RemoteSitesListResponse {
+  helperInstalled: boolean;
+  preflight: PreflightData;
+  nextSuggestedSlot: number | null;
+  sites: RemoteSiteItem[];
+}
+
+const STATUS_LABELS: Record<string, { label: string; tone: 'good' | 'info' | 'warn' }> = {
+  connected: { label: 'متصل فعلياً', tone: 'good' },
+  dell_applied: { label: 'مطبّق على Dell — بانتظار المصافحة', tone: 'info' },
+  configured: { label: 'تم الحفظ فقط (غير متصل بعد)', tone: 'warn' },
+  degraded: { label: 'اتصال جزئي — راجع API أو المصافحة', tone: 'warn' },
+  disconnected: { label: 'غير متصل', tone: 'warn' },
+};
+
+function derivePrefix(ip: string): string {
+  const parts = ip.trim().split('.');
+  return parts.length === 4 ? `${parts[0]}.${parts[1]}.${parts[2]}.` : '';
+}
+
+export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string }) {
+  const [loading, setLoading] = useState(true);
+  const [helperInstalled, setHelperInstalled] = useState(false);
+  const [preflight, setPreflight] = useState<PreflightData | null>(null);
+  const [sites, setSites] = useState<RemoteSiteItem[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ tone: 'good' | 'warn'; text: string } | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [dellPreview, setDellPreview] = useState<Record<string, unknown> | null>(null);
+  const [authorizeDell, setAuthorizeDell] = useState(false);
+  const [authorizeRadius, setAuthorizeRadius] = useState(false);
+
+  const [form, setForm] = useState({
+    name: '',
+    slot: '3',
+    kind: 'v7' as 'v7' | 'v6_l2tp' | 'relay',
+    routerOsVersion: 'v7.15+' as 'v7.15+' | 'v7.0-7.14' | 'v6-l2tp' | 'v6-relay',
+    hubPublicIp: initialHost,
+    hubTunnelIp: '',
+    dellTunnelIp: '',
+    tunnelIp: '',
+    nasSourceIp: '',
+    wgInterface: 'hrwg',
+    wgPort: '51820',
+    wgPublicKey: '',
+    existingPeer: false,
+    apiPort: '8728',
+    coaPort: '3799',
+    apiUsername: '',
+    apiPassword: '',
+    registerRouter: true,
+    notes: '',
+  });
+
+  const loadSites = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await apiAdmin<RemoteSitesListResponse>('/api/network/remote-sites');
+      setHelperInstalled(Boolean(data.helperInstalled));
+      setPreflight(data.preflight ?? null);
+      setSites(data.sites || []);
+
+      // Auto-populate discovered topology safely without hard-coding example IPs
+      const disc = data.preflight?.discovered;
+      const nextSlot = data.nextSuggestedSlot ?? 3;
+      setForm((prev) => {
+        const endpointParts = (disc?.hubEndpoint || '').split(':');
+        const discoveredHubIp = endpointParts[0] || prev.hubPublicIp;
+        const discoveredPort = endpointParts[1] || prev.wgPort;
+        const discoveredHubTunnel = disc?.hubTunnelIp || prev.hubTunnelIp;
+        const discoveredDellTunnel = disc?.dellTunnelIp || prev.dellTunnelIp;
+        const prefix = derivePrefix(discoveredDellTunnel || discoveredHubTunnel);
+        const suggestedTunnel = prefix ? `${prefix}${nextSlot}` : prev.tunnelIp;
+
+        return {
+          ...prev,
+          slot: String(nextSlot),
+          wgInterface: disc?.iface || prev.wgInterface,
+          hubPublicIp: prev.hubPublicIp || discoveredHubIp,
+          wgPort: discoveredPort || prev.wgPort,
+          hubTunnelIp: prev.hubTunnelIp || discoveredHubTunnel,
+          dellTunnelIp: prev.dellTunnelIp || discoveredDellTunnel,
+          tunnelIp: prev.tunnelIp || suggestedTunnel,
+        };
+      });
+
+      if (data.sites?.length && !selectedId) {
+        setSelectedId(data.sites[0].id);
+      }
+    } catch {
+      setNotice({ tone: 'warn', text: 'تعذّر تحميل بيانات المواقع البعيدة. تحقّق من الاتصال بالخادم.' });
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedId]);
+
+  useEffect(() => {
+    void loadSites();
+  }, [loadSites]);
+
+  const selectedSite = sites.find((s) => s.id === selectedId) ?? null;
+
+  const copyText = async (key: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 2500);
+    } catch {
+      setNotice({ tone: 'warn', text: 'تعذّر النسخ التلقائي. حدّد النص وانسخه يدوياً.' });
+    }
+  };
+
+  const handleSlotChange = (rawSlot: string) => {
+    const clean = rawSlot.replace(/[^\d]/g, '').slice(0, 3);
+    const prefix = derivePrefix(form.dellTunnelIp || form.hubTunnelIp);
+    setForm((prev) => ({
+      ...prev,
+      slot: clean,
+      tunnelIp: prefix && clean ? `${prefix}${clean}` : prev.tunnelIp,
+    }));
+  };
+
+  const handleCreateSite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await apiAdmin<{ site: RemoteSiteItem; message: string }>('/api/network/remote-sites', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: form.name,
+          slot: Number(form.slot),
+          kind: form.kind,
+          routerOsVersion: form.routerOsVersion,
+          tunnelIp: form.tunnelIp,
+          nasSourceIp: form.kind === 'relay' ? form.nasSourceIp : form.tunnelIp,
+          wgPublicKey: form.kind === 'v6_l2tp' ? null : (form.wgPublicKey.trim() || null),
+          existingPeer: form.existingPeer,
+          hubPublicIp: form.hubPublicIp,
+          hubTunnelIp: form.hubTunnelIp,
+          dellTunnelIp: form.dellTunnelIp,
+          wgInterface: form.wgInterface,
+          wgPort: Number(form.wgPort) || 51820,
+          apiPort: Number(form.apiPort) || 8728,
+          coaPort: Number(form.coaPort) || 3799,
+          apiUsername: form.apiUsername.trim() || null,
+          apiPassword: form.apiPassword || null,
+          registerRouter: form.registerRouter,
+          notes: form.notes.trim() || null,
+        }),
+      });
+      setNotice({ tone: 'good', text: res.message || 'تم حفظ الموقع البعيد بنجاح.' });
+      setForm((prev) => ({ ...prev, name: '', wgPublicKey: '', apiPassword: '', notes: '' }));
+      setSelectedId(res.site.id);
+      setDellPreview(null);
+      setAuthorizeDell(false);
+      await loadSites();
+    } catch (err: unknown) {
+      setNotice({
+        tone: 'warn',
+        text: err instanceof Error ? err.message : 'تعذّر حفظ الموقع البعيد.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSiteAction = async (
+    action: 'preview_dell' | 'apply_dell' | 'rollback_dell' | 'enable_radius' | 'disable_radius' | 'reconnect',
+    authorized = false,
+  ) => {
+    if (!selectedSite) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await apiAdmin<{
+        preview?: Record<string, unknown>;
+        message?: string;
+        warning?: string | null;
+      }>(`/api/network/remote-sites/${selectedSite.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ action, authorized }),
+      });
+      if (action === 'preview_dell') {
+        setDellPreview(res.preview ?? null);
+        setNotice({ tone: 'good', text: 'تمت معاينة تعديل خادم Dell دون تنفيذ أي تغيير بعد.' });
+      } else {
+        setNotice({
+          tone: res.warning ? 'warn' : 'good',
+          text: res.warning || res.message || 'تم تنفيذ الإجراء بنجاح.',
+        });
+        setAuthorizeDell(false);
+        setAuthorizeRadius(false);
+        await loadSites();
+      }
+    } catch (err: unknown) {
+      setNotice({
+        tone: 'warn',
+        text: err instanceof Error ? err.message : 'تعذّر تنفيذ الإجراء.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleVerifyLive = async () => {
+    if (!selectedSite) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await apiAdmin<{
+        checks: {
+          actuallyConnected: boolean;
+          wgInterfaceUp: boolean;
+          handshakeFresh: boolean;
+          returnRouteReady: boolean;
+          apiChecked: boolean;
+          apiReachable: boolean;
+        };
+      }>(`/api/network/remote-sites/${selectedSite.id}/verify`, { method: 'POST' });
+
+      const c = res.checks;
+      setNotice({
+        tone: c.actuallyConnected ? 'good' : 'warn',
+        text: c.actuallyConnected
+          ? 'نجح الفحص الحي: واجهة WireGuard نشطة، المصافحة حديثة، ومسار العودة والاتصال جاهزان.'
+          : 'الإعدادات محفوظة لكن الاتصال الفعلي غير مكتمل بعد. راجع مؤشرات المصافحة ومسار العودة أدناه.',
+      });
+      await loadSites();
+    } catch (err: unknown) {
+      setNotice({
+        tone: 'warn',
+        text: err instanceof Error ? err.message : 'تعذّر الفحص الحي للموقع.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRemoveSite = async (removeFromDell: boolean) => {
+    if (!selectedSite) return;
+    if (removeFromDell && !authorizeDell) {
+      setNotice({ tone: 'warn', text: 'فعّل خيار تأكيد التفويض أولاً لإزالة مسارات الموقع من خادم Dell.' });
+      return;
+    }
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await apiAdmin<{ message: string }>(`/api/network/remote-sites/${selectedSite.id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({
+          removeFromDell,
+          removeRouterRecord: false,
+          authorized: removeFromDell ? authorizeDell : false,
+        }),
+      });
+      setNotice({ tone: 'good', text: res.message || 'تمت إزالة الموقع المحدد بأمان.' });
+      setSelectedId(null);
+      setDellPreview(null);
+      setAuthorizeDell(false);
+      await loadSites();
+    } catch (err: unknown) {
+      setNotice({
+        tone: 'warn',
+        text: err instanceof Error ? err.message : 'تعذّرت إزالة الموقع.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const hubDisplay = selectedSite?.hubTunnelIp || form.hubTunnelIp || 'Hub WG';
+  const dellDisplay = selectedSite?.dellTunnelIp || form.dellTunnelIp || 'Dell WG';
+  const siteDisplay = selectedSite?.tunnelIp || form.tunnelIp || 'Site WG';
+
+  return (
+    <div className="hr-remote-wizard" dir="rtl">
+      {/* Live Network Topology Diagram */}
+      <div className="hr-path" dir="ltr" aria-label="مخطط الشبكة البعيدة">
+        <b>
+          Remote Site
+          <small>{siteDisplay}</small>
+        </b>
+        <span>⇄</span>
+        <b>
+          AWS Hub
+          <small>{hubDisplay}</small>
+        </b>
+        <span>⇄</span>
+        <b>
+          Dell RadiusPlus
+          <small>{dellDisplay}</small>
+        </b>
+      </div>
+
+      {/* Dell Local Helper Status */}
+      <div className={helperInstalled ? 'hr-good' : 'hr-warning'} style={{ marginTop: 12 }}>
+        <strong>
+          {helperInstalled
+            ? 'الخدمة المحلية المقيّدة على خادم Dell جاهزة'
+            : 'أداة خادم Dell المحلية غير مثبّتة بعد'}
+        </strong>
+        <p>
+          {helperInstalled
+            ? `واجهة WireGuard المكتشفة: ${preflight?.discovered?.iface || 'hrwg'} · حالة الواجهة: ${
+                preflight?.live?.interfaceUp ? 'نشطة (UP)' : 'غير نشطة'
+              } · جميع عمليات خادم Dell تُدار من هنا دون شاشة طرفية.`
+            : 'يمكنك حفظ المواقع وتوليد أوامر AWS وMikroTik الآن، ولتطبيق مسارات Dell من اللوحة ثبّت install-remote-site-helper.sh مرة واحدة كـ root.'}
+        </p>
+      </div>
+
+      {notice && (
+        <div role="status" className={notice.tone === 'good' ? 'hr-good' : 'hr-warning'} style={{ marginTop: 12 }}>
+          <p>{notice.text}</p>
+        </div>
+      )}
+
+      {/* Step 1: Add Remote Site Form */}
+      <form className="hr-step" onSubmit={handleCreateSite}>
+        <h3>
+          <span>١</span> إضافة موقع بعيد جديد (وضع الإدارة فقط افتراضياً)
+        </h3>
+        <p>
+          لا يغيّر المعالج إعدادات HotSpot أو PPPoE أو Starlink أو NAT أو الراوتر الرئيسي تلقائياً، ولا يطلب أو يخزّن أي مفتاح خاص.
+        </p>
+
+        <div className="hr-grid">
+          <label>
+            اسم الموقع البعيد
+            <input
+              type="text"
+              required
+              placeholder="فرع تريم الشرقي"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+            />
+          </label>
+          <label>
+            إصدار MikroTik وطريقة الربط
+            <select
+              value={form.routerOsVersion}
+              onChange={(e) => {
+                const ver = e.target.value as 'v7.15+' | 'v7.0-7.14' | 'v6-l2tp' | 'v6-relay';
+                const kind = ver === 'v6-l2tp' ? 'v6_l2tp' : ver === 'v6-relay' ? 'relay' : 'v7';
+                setForm({ ...form, routerOsVersion: ver, kind });
+              }}
+            >
+              <option value="v7.15+">RouterOS v7.15+ (WireGuard مباشر + حماية BlastRADIUS)</option>
+              <option value="v7.0-7.14">RouterOS v7.0–7.14 (WireGuard مباشر)</option>
+              <option value="v6-l2tp">RouterOS v6.x (نفق L2TP/IPsec مباشر إلى AWS — بدون وسيط)</option>
+              <option value="v6-relay">RouterOS v6.x (عبر وسيط Linux WireGuard)</option>
+            </select>
+          </label>
+          <label>
+            رقم الموقع الفريد (3–254)
+            <input
+              dir="ltr"
+              inputMode="numeric"
+              required
+              value={form.slot}
+              onChange={(e) => handleSlotChange(e.target.value)}
+            />
+          </label>
+          <label>
+            عنوان نفق الموقع البعيد (/32)
+            <input
+              dir="ltr"
+              required
+              placeholder="10.x.x.3"
+              value={form.tunnelIp}
+              onChange={(e) => setForm({ ...form, tunnelIp: e.target.value })}
+            />
+          </label>
+          {form.kind === 'relay' && (
+            <label>
+              عنوان مصدر NAS لراوتر v6 (LAN IP)
+              <input
+                dir="ltr"
+                required
+                placeholder="192.168.x.1"
+                value={form.nasSourceIp}
+                onChange={(e) => setForm({ ...form, nasSourceIp: e.target.value })}
+              />
+            </label>
+          )}
+          <label>
+            عنوان IPv4 العام لبوابة AWS
+            <input
+              dir="ltr"
+              required
+              placeholder="Public IPv4"
+              value={form.hubPublicIp}
+              onChange={(e) => setForm({ ...form, hubPublicIp: e.target.value })}
+            />
+          </label>
+          <label>
+            عنوان نفق بوابة AWS (Hub)
+            <input
+              dir="ltr"
+              required
+              placeholder="10.x.x.1"
+              value={form.hubTunnelIp}
+              onChange={(e) => setForm({ ...form, hubTunnelIp: e.target.value })}
+            />
+          </label>
+          <label>
+            عنوان نفق خادم Dell (RadiusPlus)
+            <input
+              dir="ltr"
+              required
+              placeholder="10.x.x.2"
+              value={form.dellTunnelIp}
+              onChange={(e) => setForm({ ...form, dellTunnelIp: e.target.value })}
+            />
+          </label>
+          {form.kind !== 'v6_l2tp' && (
+            <label>
+              المفتاح العام لـ WireGuard (اختياري — لا تدخل المفتاح الخاص أبداً)
+              <input
+                dir="ltr"
+                placeholder="Base64 PublicKey (44 chars)"
+                value={form.wgPublicKey}
+                onChange={(e) => setForm({ ...form, wgPublicKey: e.target.value })}
+              />
+            </label>
+          )}
+          <label>
+            منفذ API للراوتر
+            <input
+              dir="ltr"
+              inputMode="numeric"
+              value={form.apiPort}
+              onChange={(e) => setForm({ ...form, apiPort: e.target.value })}
+            />
+          </label>
+          <label>
+            مستخدم إدارة API (اختياري)
+            <input
+              dir="ltr"
+              value={form.apiUsername}
+              onChange={(e) => setForm({ ...form, apiUsername: e.target.value })}
+            />
+          </label>
+          <label>
+            كلمة مرور API (تُشفّر AES-256-GCM)
+            <input
+              type="password"
+              dir="ltr"
+              autoComplete="new-password"
+              value={form.apiPassword}
+              onChange={(e) => setForm({ ...form, apiPassword: e.target.value })}
+            />
+          </label>
+        </div>
+
+        <label className="hr-confirm">
+          <input
+            type="checkbox"
+            checked={form.existingPeer}
+            onChange={(e) => setForm({ ...form, existingPeer: e.target.checked })}
+          />
+          هذا نظير WireGuard قائم ومُعدّ مسبقاً (حافظ على مفاتيحه دون إعادة توليد).
+        </label>
+
+        <label className="hr-confirm">
+          <input
+            type="checkbox"
+            checked={form.registerRouter}
+            onChange={(e) => setForm({ ...form, registerRouter: e.target.checked })}
+          />
+          تسجيل الراوتر تلقائياً في وحدة الراوترات/NAS بسر RADIUS فريد (يبقى بوضع الإدارة فقط حتى تفعيل RADIUS صراحة).
+        </label>
+
+        <div className="hr-actions">
+          <button type="submit" className="hr-primary" disabled={busy}>
+            {busy ? 'جارٍ الحفظ...' : '+ حفظ الموقع البعيد وتوليد الخطوات'}
+          </button>
+        </div>
+      </form>
+
+      {/* Step 2: Saved Remote Sites & Lifecycle */}
+      <div className="hr-step">
+        <h3>
+          <span>٢</span> المواقع البعيدة المسجّلة <small>{sites.length}</small>
+        </h3>
+        {loading ? (
+          <p>جارٍ تحميل المواقع البعيدة...</p>
+        ) : sites.length === 0 ? (
+          <p>لا توجد مواقع بعيدة مسجّلة بعد. أضف أول موقع من النموذج أعلاه.</p>
+        ) : (
+          <div className="hr-remote-list">
+            {sites.map((site) => {
+              const badge = STATUS_LABELS[site.status] || STATUS_LABELS.configured;
+              return (
+                <button
+                  key={site.id}
+                  type="button"
+                  className={`hr-remote-card ${selectedId === site.id ? 'is-selected' : ''}`}
+                  onClick={() => {
+                    setSelectedId(site.id);
+                    setDellPreview(null);
+                    setAuthorizeDell(false);
+                    setAuthorizeRadius(false);
+                  }}
+                >
+                  <div>
+                    <strong>
+                      #{site.slot} · {site.name}
+                    </strong>
+                    <small dir="ltr">
+                      {site.tunnelIp} · RouterOS {site.routerOsVersion}{site.kind === 'relay' ? ` (NAS ${site.nasSourceIp})` : ''}
+                    </small>
+                  </div>
+                  <span className={`hr-pill hr-pill-${badge.tone}`}>{badge.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Step 3: Selected Site Dell Control, Separate AWS/MikroTik Commands & Live Health */}
+      {selectedSite && (
+        <>
+          <div className="hr-step">
+            <h3>
+              <span>٣</span> حالة الاتصال والمؤشرات الحية — {selectedSite.name}
+            </h3>
+            <div className="hr-status-grid">
+              <div className="hr-status-box">
+                <small>حفظ الإعدادات</small>
+                <strong>محفوظ (وضع {selectedSite.radiusEnabled ? 'RADIUS مفعّل' : 'الإدارة فقط'})</strong>
+              </div>
+              <div className="hr-status-box">
+                <small>تطبيق خادم Dell</small>
+                <strong>{selectedSite.dellApplied ? 'مطبّق مع نسخة احتياطية' : 'بانتظار التطبيق'}</strong>
+              </div>
+              <div className="hr-status-box">
+                <small>مصافحة WireGuard</small>
+                <strong>
+                  {selectedSite.lastHandshakeAgeSec !== null
+                    ? `منذ ${selectedSite.lastHandshakeAgeSec} ثانية`
+                    : 'غير معروفة / لا توجد مصافحة'}
+                </strong>
+              </div>
+              <div className="hr-status-box">
+                <small>مسار العودة على Dell</small>
+                <strong>{selectedSite.lastReturnRouteOk ? 'جاهز عبر النفق' : 'غير متحقق'}</strong>
+              </div>
+              <div className="hr-status-box">
+                <small>وصول API للراوتر</small>
+                <strong>{selectedSite.lastApiReachable ? 'متصل' : 'غير متحقق / غير متصل'}</strong>
+              </div>
+              <div className="hr-status-box">
+                <small>تحقق RADIUS الاختياري</small>
+                <strong>
+                  {selectedSite.radiusEnabled
+                    ? selectedSite.lastRadiusValidated
+                      ? 'تم التحقق'
+                      : 'مفعّل — بانتظار جلسة اختبار'
+                    : 'غير مفعّل (إدارة فقط)'}
+                </strong>
+              </div>
+            </div>
+
+            <div className="hr-actions">
+              <button type="button" className="hr-primary" disabled={busy} onClick={handleVerifyLive}>
+                فحص الاتصال الحي الآن
+              </button>
+              <button type="button" disabled={busy} onClick={() => handleSiteAction('preview_dell', false)}>
+                معاينة تعديل Dell (بدون تنفيذ)
+              </button>
+            </div>
+
+            {dellPreview && (
+              <pre dir="ltr">{JSON.stringify(dellPreview, null, 2)}</pre>
+            )}
+
+            <label className="hr-confirm">
+              <input
+                type="checkbox"
+                checked={authorizeDell}
+                onChange={(e) => setAuthorizeDell(e.target.checked)}
+              />
+              أؤكد تفويض خادم Dell لتنفيذ التعديل المحدد للموقع #{selectedSite.slot} ({selectedSite.tunnelIp}) فقط دون تعديل المسار الافتراضي أو نفق AWS–Dell.
+            </label>
+
+            <div className="hr-actions">
+              <button
+                type="button"
+                className="hr-primary"
+                disabled={busy || !authorizeDell}
+                onClick={() => handleSiteAction('apply_dell', true)}
+              >
+                تطبيق على خادم Dell (مع نسخة احتياطية)
+              </button>
+              <button
+                type="button"
+                disabled={busy || !authorizeDell}
+                onClick={() => handleSiteAction('reconnect', true)}
+              >
+                إعادة ربط هذا الموقع على Dell
+              </button>
+              <button
+                type="button"
+                disabled={busy || !authorizeDell}
+                onClick={() => handleSiteAction('rollback_dell', true)}
+              >
+                تراجع لآخر نسخة احتياطية
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleRemoveSite(authorizeDell)}
+              >
+                إزالة هذا الموقع فقط
+              </button>
+            </div>
+          </div>
+
+          <div className="hr-step">
+            <h3>
+              <span>٤</span> أوامر منفصلة وقصيرة للنسخ (AWS من الجوال + الراوتر البعيد)
+            </h3>
+
+            <div className="hr-snippet-card">
+              <div className="hr-snippet-head">
+                <strong>أوامر بوابة AWS (تُنفّذ من الجوال عبر SSH)</strong>
+                <button
+                  type="button"
+                  onClick={() => copyText('aws', selectedSite.snippets.awsHubSteps)}
+                >
+                  {copiedKey === 'aws' ? 'تم النسخ ✓' : 'نسخ أوامر AWS'}
+                </button>
+              </div>
+              <pre dir="ltr">{selectedSite.snippets.awsHubSteps}</pre>
+            </div>
+
+            <div className="hr-snippet-card">
+              <div className="hr-snippet-head">
+                <strong>
+                  {selectedSite.kind === 'v7'
+                    ? `أوامر MikroTik RouterOS ${selectedSite.routerOsVersion} (وضع الإدارة فقط)`
+                    : selectedSite.kind === 'v6_l2tp'
+                      ? 'أوامر MikroTik RouterOS v6 المباشرة (L2TP/IPsec — وضع الإدارة فقط)'
+                      : 'أوامر وسيط Linux وراوتر RouterOS v6'}
+                </strong>
+                <button
+                  type="button"
+                  onClick={() => copyText('router', selectedSite.snippets.remoteDeviceSteps)}
+                >
+                  {copiedKey === 'router' ? 'تم النسخ ✓' : 'نسخ أوامر الموقع'}
+                </button>
+              </div>
+              <pre dir="ltr">{selectedSite.snippets.remoteDeviceSteps}</pre>
+            </div>
+
+            {/* Separate explicit authorization block for RADIUS */}
+            <div className="hr-info">
+              <strong>تفعيل مصادقة RADIUS والمحاسبة و CoA (إجراء اختياري مستقل)</strong>
+              <p>
+                الوضع الافتراضي هو الإدارة فقط. لا يُفعّل RADIUS على هذا الموقع إلا بعد نجاح النفق وتأكيد التفويض المستقل أدناه.
+              </p>
+              <label className="hr-confirm" style={{ marginTop: 8 }}>
+                <input
+                  type="checkbox"
+                  checked={authorizeRadius}
+                  onChange={(e) => setAuthorizeRadius(e.target.checked)}
+                />
+                أؤكد {selectedSite.radiusEnabled ? 'إيقاف' : 'تفعيل'} RADIUS لهذا الموقع فقط ({selectedSite.nasSourceIp}).
+              </label>
+              <div className="hr-actions" style={{ marginTop: 8 }}>
+                <button
+                  type="button"
+                  className="hr-primary"
+                  disabled={busy || !authorizeRadius}
+                  onClick={() =>
+                    handleSiteAction(selectedSite.radiusEnabled ? 'disable_radius' : 'enable_radius', true)
+                  }
+                >
+                  {selectedSite.radiusEnabled ? 'إيقاف RADIUS والعودة لوضع الإدارة فقط' : 'تفعيل RADIUS لهذا الموقع'}
+                </button>
+              </div>
+            </div>
+
+            {selectedSite.snippets.optionalRadiusSteps && (
+              <div className="hr-snippet-card">
+                <div className="hr-snippet-head">
+                  <strong>أوامر RADIUS و CoA الاختيارية للراوتر</strong>
+                  <button
+                    type="button"
+                    onClick={() => copyText('radius', selectedSite.snippets.optionalRadiusSteps || '')}
+                  >
+                    {copiedKey === 'radius' ? 'تم النسخ ✓' : 'نسخ أوامر RADIUS'}
+                  </button>
+                </div>
+                <pre dir="ltr">{selectedSite.snippets.optionalRadiusSteps}</pre>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

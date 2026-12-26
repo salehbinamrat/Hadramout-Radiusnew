@@ -1,0 +1,48 @@
+# syntax=docker/dockerfile:1.7
+# Hadramout-RadiusPlus Frontend — Multi-Stage Non-Root Production Image (Node 22 + pnpm)
+
+FROM node:22-alpine AS base
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN corepack enable && corepack prepare pnpm@11.21.0 --activate
+
+# ── 1. Dependencies stage ────────────────────────────────────────────────────
+FROM base AS deps
+WORKDIR /app
+RUN apk add --no-cache libc6-compat
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/shared-types/package.json ./packages/shared-types/
+COPY frontend/package.json ./frontend/
+RUN pnpm install --frozen-lockfile --filter @salfanet/frontend...
+
+# ── 2. Build stage ───────────────────────────────────────────────────────────
+FROM deps AS builder
+WORKDIR /app
+COPY packages/shared-types ./packages/shared-types
+COPY frontend ./frontend
+RUN pnpm --filter @salfanet/shared-types build \
+  && pnpm --filter @salfanet/frontend build
+
+# ── 3. Minimal standalone runner stage ──────────────────────────────────────
+FROM node:22-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV HOSTNAME=0.0.0.0
+ENV PORT=3000
+ENV TZ=Asia/Aden
+
+RUN apk add --no-cache tzdata wget
+
+COPY --from=builder --chown=node:node /app/frontend/.next/standalone ./
+COPY --from=builder --chown=node:node /app/frontend/.next/static ./frontend/.next/static
+COPY --from=builder --chown=node:node /app/frontend/public ./frontend/public
+
+USER node
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:3000/ || exit 1
+
+CMD ["node", "frontend/server.js"]

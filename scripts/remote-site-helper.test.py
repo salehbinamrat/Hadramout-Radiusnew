@@ -1,0 +1,251 @@
+"""Isolated unit & integration tests for hadramout-remote-site.py.
+
+Uses synthetic keys and RFC1918/TEST-NET lab addresses only.
+Never touches live Dell, AWS, or MikroTik equipment.
+"""
+import fcntl
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+HELPER_PATH = Path(__file__).resolve().parents[1] / "frontend/vps-install/hadramout-remote-site.py"
+spec = importlib.util.spec_from_file_location("remote_site_helper", HELPER_PATH)
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+
+# Synthetic 44-char base64 WireGuard public keys (last char in [AEIMQUYcgkosw048]=)
+SYNTH_HUB_PUB = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+SYNTH_SITE3_PUB = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBE="
+SYNTH_PRIVATE_SENTINEL = "SYNTHETIC_PRIVATE_KEY_NEVER_EXPORT_ME_12345="
+
+BASE_WG_CONF = f"""# Synthetic lab Dell WireGuard config
+[Interface]
+Address = 10.250.99.2/32
+PrivateKey = {SYNTH_PRIVATE_SENTINEL}
+
+[Peer]
+PublicKey = {SYNTH_HUB_PUB}
+Endpoint = 198.51.100.10:51820
+AllowedIPs = 10.250.99.1/32
+PersistentKeepalive = 25
+"""
+
+
+class RemoteSiteHelperTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.wg_dir = self.root / "wireguard"
+        self.wg_dir.mkdir(mode=0o700)
+        self.backup_dir = self.root / "backups"
+        self.lock_file = self.root / "remote-site.lock"
+        self.conf_path = self.wg_dir / "hrwg.conf"
+        self.conf_path.write_text(BASE_WG_CONF, encoding="utf-8")
+        self.conf_path.chmod(0o600)
+
+        patcher = patch.multiple(
+            mod,
+            WG_DIR=self.wg_dir,
+            BACKUP_DIR=self.backup_dir,
+            LOCK_FILE=self.lock_file,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+        # Local sandbox is non-root; root ownership is verified on Debian hardware.
+        trust_patch = patch.object(mod, "trusted")
+        trust_patch.start()
+        self.addCleanup(trust_patch.stop)
+
+        self.calls = []
+        self.routes = [
+            {"dst": "default", "dev": "eth0"},
+            {"dst": "192.168.88.0/24", "dev": "eth0", "table": "main"},
+        ]
+        self.live_allowed = ["10.250.99.1/32"]
+        self.handshake_age_ts = 1777000000 - 45
+        self.fail_verify_route = False
+
+    def fake_run(self, *args, **kwargs):
+        self.calls.append(args)
+        if args[:4] == ("ip", "-j", "-4", "route") and args[4:7] == ("show", "table", "all"):
+            return json.dumps(self.routes)
+        if args[:5] == ("ip", "-j", "-4", "address", "show"):
+            return json.dumps([{"ifname": "hrwg", "flags": ["UP"], "addr_info": [{"local": "10.250.99.2", "prefixlen": 32}]}])
+        if args[:4] == ("wg", "show", "hrwg", "allowed-ips"):
+            return f"{SYNTH_HUB_PUB}\t{' '.join(self.live_allowed)}"
+        if args[:4] == ("wg", "show", "hrwg", "latest-handshakes"):
+            return f"{SYNTH_HUB_PUB}\t{self.handshake_age_ts}"
+        if args[:4] == ("wg", "show", "hrwg", "transfer"):
+            return f"{SYNTH_HUB_PUB}\t1024\t2048"
+        if args[:5] == ("ip", "-j", "-4", "route", "get"):
+            if self.fail_verify_route:
+                return json.dumps([{"dst": args[5], "dev": "eth0"}])
+            return json.dumps([{"dst": args[5], "dev": "hrwg"}])
+        if args[:2] == ("wg", "set") and "allowed-ips" in args:
+            idx = args.index("allowed-ips")
+            self.live_allowed = args[idx + 1].split(",")
+            return ""
+        return ""
+
+    def test_preflight_discovers_topology_and_never_leaks_private_key(self):
+        with patch.object(mod, "run", self.fake_run), patch.object(mod.time, "time", lambda: 1777000000):
+            res = mod.dispatch({"action": "preflight", "iface": "hrwg"})
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["discovered"]["dellTunnelIp"], "10.250.99.2")
+        self.assertEqual(res["discovered"]["hubTunnelIp"], "10.250.99.1")
+        self.assertEqual(res["discovered"]["hubEndpoint"], "198.51.100.10:51820")
+        self.assertEqual(res["live"]["handshakeAgeSec"], 45)
+        self.assertNotIn(SYNTH_PRIVATE_SENTINEL, json.dumps(res))
+
+    def test_onboarding_management_only_preserves_existing_tunnel_and_persists_0600(self):
+        with patch.object(mod, "run", self.fake_run), patch.object(mod.shutil, "which", return_value="/usr/sbin/ufw"):
+            prev = mod.dispatch({
+                "action": "preview",
+                "iface": "hrwg",
+                "tunnelIp": "10.250.99.3",
+                "wgPublicKey": SYNTH_SITE3_PUB,
+                "enableRadius": False,
+            })
+            self.assertTrue(prev["ok"])
+            self.assertEqual(prev["proposedAllowedIps"], ["10.250.99.1/32", "10.250.99.3/32"])
+
+            res = mod.dispatch({
+                "action": "apply_site",
+                "authorized": True,
+                "iface": "hrwg",
+                "tunnelIp": "10.250.99.3",
+                "wgPublicKey": SYNTH_SITE3_PUB,
+                "enableRadius": False,
+            })
+        self.assertTrue(res["ok"])
+        self.assertTrue(res["verified"])
+        self.assertEqual(self.conf_path.stat().st_mode & 0o777, 0o600)
+        persisted = self.conf_path.read_text(encoding="utf-8")
+        self.assertIn(SYNTH_PRIVATE_SENTINEL, persisted)
+        self.assertIn("AllowedIPs = 10.250.99.1/32, 10.250.99.3/32", persisted)
+        # No wg-quick down and no UFW RADIUS rules opened in management-only mode
+        self.assertFalse(any("down" in c for c in self.calls))
+        self.assertEqual(res["firewall"]["rules"], [])
+
+    def test_optional_radius_opens_only_scoped_ufw_ports(self):
+        with patch.object(mod, "run", self.fake_run), patch.object(mod.shutil, "which", return_value="/usr/sbin/ufw"):
+            res = mod.dispatch({
+                "action": "apply_site",
+                "authorized": True,
+                "iface": "hrwg",
+                "tunnelIp": "10.250.99.4",
+                "nasSourceIp": "10.250.99.4",
+                "enableRadius": True,
+            })
+        self.assertTrue(res["ok"])
+        rules = res["firewall"]["rules"]
+        self.assertEqual(len(rules), 2)
+        self.assertTrue(all("on hrwg from 10.250.99.4/32" in r for r in rules))
+
+    def test_route_conflict_rejected_without_mutation(self):
+        with patch.object(mod, "run", self.fake_run):
+            prev = mod.dispatch({"action": "preview", "iface": "hrwg", "tunnelIp": "192.168.88.5"})
+            self.assertFalse(prev["ok"])
+            self.assertEqual(len(prev["routeConflicts"]), 1)
+            with self.assertRaises(ValueError):
+                mod.dispatch({"action": "apply_site", "authorized": True, "iface": "hrwg", "tunnelIp": "192.168.88.5"})
+        self.assertEqual(self.conf_path.read_text(encoding="utf-8"), BASE_WG_CONF)
+
+    def test_unauthorized_and_invalid_inputs_rejected(self):
+        with patch.object(mod, "run", self.fake_run):
+            with self.assertRaises(PermissionError):
+                mod.dispatch({"action": "apply_site", "iface": "hrwg", "tunnelIp": "10.250.99.3"})
+            with self.assertRaises(ValueError):
+                mod.dispatch({"action": "shell", "cmd": "id"})
+            with self.assertRaises(ValueError):
+                mod.dispatch({"action": "preview", "iface": "../bad", "tunnelIp": "10.250.99.3"})
+            with self.assertRaises(ValueError):
+                mod.dispatch({"action": "preview", "iface": "hrwg", "tunnelIp": "10.250.99.3", "wgPublicKey": "not-a-valid-key"})
+
+    def test_automatic_rollback_on_verification_failure_and_explicit_rollback(self):
+        self.fail_verify_route = True
+        with patch.object(mod, "run", self.fake_run), patch.object(mod.shutil, "which", return_value=None):
+            with self.assertRaises(RuntimeError):
+                mod.dispatch({
+                    "action": "apply_site",
+                    "authorized": True,
+                    "iface": "hrwg",
+                    "tunnelIp": "10.250.99.5",
+                })
+        # Config must be restored cleanly to original state
+        self.assertEqual(self.conf_path.read_text(encoding="utf-8"), BASE_WG_CONF)
+        self.assertEqual(self.live_allowed, ["10.250.99.1/32"])
+
+        # Now apply successfully, then run explicit rollback
+        self.fail_verify_route = False
+        with patch.object(mod, "run", self.fake_run), patch.object(mod.shutil, "which", return_value=None):
+            mod.dispatch({"action": "apply_site", "authorized": True, "iface": "hrwg", "tunnelIp": "10.250.99.5"})
+            self.assertIn("10.250.99.5/32", self.conf_path.read_text(encoding="utf-8"))
+            rb = mod.dispatch({"action": "rollback", "authorized": True, "iface": "hrwg"})
+            self.assertTrue(rb["ok"])
+            self.assertNotIn("10.250.99.5/32", self.conf_path.read_text(encoding="utf-8"))
+
+    def test_safe_removal_preserves_hub_anchor_and_blocks_hub_deletion(self):
+        with patch.object(mod, "run", self.fake_run), patch.object(mod.shutil, "which", return_value=None):
+            mod.dispatch({"action": "apply_site", "authorized": True, "iface": "hrwg", "tunnelIp": "10.250.99.3"})
+            mod.dispatch({"action": "apply_site", "authorized": True, "iface": "hrwg", "tunnelIp": "10.250.99.4"})
+            rem = mod.dispatch({"action": "remove_site", "authorized": True, "iface": "hrwg", "tunnelIp": "10.250.99.3"})
+            self.assertTrue(rem["ok"])
+            content = self.conf_path.read_text(encoding="utf-8")
+            self.assertIn("10.250.99.1/32", content)
+            self.assertIn("10.250.99.4/32", content)
+            self.assertNotIn("10.250.99.3/32", content)
+
+            # Removing hub anchor must always be refused
+            with self.assertRaises(ValueError):
+                mod.dispatch({"action": "remove_site", "authorized": True, "iface": "hrwg", "tunnelIp": "10.250.99.1"})
+
+    def test_disconnected_device_detection_and_cli_args_rejection(self):
+        self.handshake_age_ts = 1777000000 - 900  # 15 minutes stale
+        with patch.object(mod, "run", self.fake_run), patch.object(mod.time, "time", lambda: 1777000000):
+            st = mod.dispatch({"action": "status", "iface": "hrwg", "siteIps": ["10.250.99.3"]})
+        self.assertTrue(st["ok"])
+        self.assertEqual(st["live"]["handshakeAgeSec"], 900)
+        self.assertFalse(st["sites"]["10.250.99.3"]["inAllowedIps"])
+
+        # CLI args must be rejected by main()
+        proc = subprocess.run([sys.executable, "-I", str(HELPER_PATH), "extra-arg"], capture_output=True, text=True)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("CLI arguments are forbidden", proc.stdout)
+
+    def test_concurrent_lock_contention(self):
+        with open(self.lock_file, "a+", encoding="utf-8") as fh:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            try:
+                with patch.object(sys, "argv", [str(HELPER_PATH)]), patch.object(sys, "stdin") as mock_in:
+                    mock_in.read.return_value = json.dumps({"action": "preflight"})
+                    rc = mod.main()
+                self.assertEqual(rc, 2)
+            finally:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+
+
+
+    def test_saveconfig_table_off_and_cross_peer_duplicate_rejected(self):
+        self.conf_path.write_text(
+            BASE_WG_CONF.replace("Address = 10.250.99.2/32", "Address = 10.250.99.2/32\nSaveConfig = true\nTable = off")
+            + "\n[Peer]\nPublicKey = CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCE=\nAllowedIPs = 10.250.99.9/32\n",
+            encoding="utf-8",
+        )
+        with patch.object(mod, "run", self.fake_run), patch.object(mod.time, "time", lambda: 1777000000):
+            pf = mod.dispatch({"action": "preflight", "iface": "hrwg"})
+            self.assertTrue(pf["discovered"]["saveConfigEnabled"])
+            self.assertTrue(pf["discovered"]["tableOff"])
+            with self.assertRaises(ValueError):
+                mod.dispatch({"action": "preview", "iface": "hrwg", "tunnelIp": "10.250.99.9"})
+
+
+if __name__ == "__main__":
+    unittest.main()

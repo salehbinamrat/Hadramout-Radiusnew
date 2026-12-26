@@ -1,0 +1,38 @@
+# Dependencies & build artifacts
+node_modules
+**/node_modules
+.next
+**/.next
+dist
+**/dist
+build
+**/build
+coverage
+.turbo
+.pnpm-store
+
+# Git & archives
+.git
+.gitignore
+.github
+*.zip
+*.tar.gz
+*.tgz
+
+# Local env & secrets (never bake into images)
+.env
+.env.*
+**/.env
+**/.env.*
+!backend/.env.example
+!deploy/frontend.env.example
+
+# Non-container workspaces & docs
+mobile
+docs
+scripts/verification*
+*.log
+npm-debug.log*
+pnpm-debug.log*
+tmp
+.DS_Store

@@ -1,0 +1,27 @@
+﻿import { logError } from '@/server/logger';
+import { NextRequest, NextResponse } from 'next/server';
+import { getAllPermissionsGrouped } from '@/server/auth/permissions';
+import { requirePermission } from '@/server/middleware/api-auth';
+
+/**
+ * GET /api/permissions - Get all permissions grouped by category
+ */
+export async function GET(_request: NextRequest) {
+  try {
+    const authCheck = await requirePermission('users.permissions', 'global');
+    if (!authCheck.authorized) return authCheck.response;
+
+    const grouped = await getAllPermissionsGrouped();
+
+    return NextResponse.json({
+      success: true,
+      permissions: grouped,
+    });
+  } catch (error: unknown) {
+    logError('Get permissions error:', error);
+    return NextResponse.json(
+      { success: false, error: 'تعذّر تحميل الصلاحيات.' },
+      { status: 500 }
+    );
+  }
+}

@@ -1,0 +1,404 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Power, RefreshCw, WifiOff, Search } from 'lucide-react';
+import { useTranslation } from '@/hooks/useTranslation';
+import { formatWIB, nowWIB } from '@/lib/timezone';
+import { useApiQuery } from '@/lib/api/hooks';
+import { sessionMissing, activeCount, type Freshness, SessionSyncPanel } from '../_components/SessionSources';
+import { Pagination } from '@/components/Pagination';
+import { canDisconnect } from '../disconnect';
+import { useSessionDisconnect } from '../useSessionDisconnect';
+
+interface Session {
+  id: string;
+  username: string;
+  sessionId: string;
+  type: 'pppoe' | 'hotspot';
+  nasIpAddress: string;
+  framedIpAddress: string;
+  macAddress: string;
+  startTime: string;
+  lastUpdate: string | null;
+  duration: number;
+  durationFormatted: string;
+  uploadFormatted: string;
+  downloadFormatted: string;
+  totalFormatted: string;
+  router: { id: string; name: string } | null;
+  voucher: {
+    id: string;
+    status: string;
+    profile: string;
+    batchCode?: string;
+
+    expiresAt?: string | null;
+    agent?: { id: string; name: string } | null;
+  } | null;
+}
+
+interface Pagination {
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+interface Stats {
+  total: number;
+  pppoe: number;
+  hotspot: number;
+  totalBandwidthFormatted: string;
+  totalUploadFormatted: string;
+  totalDownloadFormatted: string;
+}
+
+interface Router {
+  id: string;
+  name: string;
+}
+
+export default function HotspotSessionsPage() {
+  const { t } = useTranslation();
+  const [now, setNow] = useState(() => nowWIB().getTime());
+
+  // 1-second ticker for live duration
+  useEffect(() => {
+    const ticker = setInterval(() => setNow(nowWIB().getTime()), 1000);
+    return () => clearInterval(ticker);
+  }, []);
+
+  const [routerFilter, setRouterFilter] = useState<string>('');
+  const [searchFilter, setSearchFilter] = useState<string>('');
+  const [pageSize, setPageSize] = useState<number>(25);
+  const [currentPage, setCurrentPage] = useState<number>(1);
+
+  // Sessions query - 10s polling for live bytes from MikroTik API
+  const sessionsParams: Record<string, unknown> = {
+    page: currentPage,
+    limit: pageSize,
+    type: 'hotspot', // Force Hotspot only
+    // live traffic disabled - CPU optimization, only need online/offline status
+  };
+  if (routerFilter) sessionsParams.routerId = routerFilter;
+  if (searchFilter) sessionsParams.search = searchFilter;
+
+  const { data: sessionsData, isError, isPlaceholderData, isLoading, refetch } = useApiQuery<{
+    freshness?: Freshness;
+    sessions?: Session[];
+    stats?: Stats;
+    pagination?: Pagination;
+  }>('/api/sessions', {
+    params: sessionsParams,
+    // 10 detik - live bytes dari MikroTik API
+    refetchInterval: 10000, staleTime: 0,
+    queryOptions: { refetchOnWindowFocus: true },
+  });
+
+  const incomplete = isError || sessionMissing(sessionsData?.freshness);
+  const sessions = isError ? [] : sessionsData?.sessions || [];
+  const stats = isError ? null : sessionsData?.stats ?? null;
+  const pagination = sessionsData?.pagination ?? { total: 0, page: 1, limit: pageSize, totalPages: 1 };
+
+  // Routers query
+  const { data: routersData } = useApiQuery<{ routers?: Router[] }>('/api/network/routers');
+  const routers = routersData?.routers || [];
+
+  const {
+    selected, selectedSessions, allSelected, disconnecting, clearSelection, handleSelectAll, handleSelectSession, handleDisconnect,
+  } = useSessionDisconnect(sessions, isPlaceholderData || isError);
+
+  // Clear selections when changing the scope of the list.
+  useEffect(() => {
+    setCurrentPage(1);
+    clearSelection();
+  }, [routerFilter, searchFilter, pageSize, clearSelection]);
+
+  const formatDateTime = (dateStr: string | null) => {
+    if (!dateStr) return '-';
+    return formatWIB(dateStr, 'dd/MM/yyyy HH:mm');
+  };
+
+  const formatDuration = (seconds: number) => {
+    if (!seconds || seconds < 0) return '0s';
+    const d = Math.floor(seconds / 86400);
+    const h = Math.floor((seconds % 86400) / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = seconds % 60;
+    if (d > 0) return `${d}d ${h}h ${m}m`;
+    if (h > 0) return `${h}h ${m}m ${s}s`;
+    if (m > 0) return `${m}m ${s}s`;
+    return `${s}s`;
+  };
+
+  const liveDuration = (startTimeStr: string | null | undefined) => {
+    if (!startTimeStr) return 0;
+    const startMs = new Date(startTimeStr).getTime();
+    if (isNaN(startMs)) return 0;
+    return Math.max(0, Math.floor((now - startMs) / 1000));
+  };
+
+  // Remaining time countdown from expiresAt
+  const liveCountdown = (expiresAtStr: string | null | undefined) => {
+    if (!expiresAtStr) return 0;
+    return Math.max(0, Math.floor((new Date(expiresAtStr).getTime() - now) / 1000));
+  };
+
+
+  // Disconnecting the last row may remove the current page.
+  if (!isPlaceholderData && sessionsData?.pagination && currentPage > pagination.totalPages && currentPage > 1) {
+    setCurrentPage(Math.max(1, pagination.totalPages));
+  }
+
+  return (
+    <div className="bg-background relative">
+      <div className="relative z-10 space-y-6">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div>
+            <h1 className="text-[1.375rem] sm:text-2xl font-bold text-foreground flex items-center gap-3 tracking-tight">
+              <span aria-hidden className="ao-gradient-primary hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-sm sm:inline-flex"><WifiOff className="h-5 w-5" /></span>
+              {t('sessions.hotspotSessions')}
+            </h1>
+            <p className="text-xs sm:text-sm text-muted-foreground mt-1">{t('sessions.monitorHotspot')}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => handleDisconnect(selectedSessions)}
+              disabled={selectedSessions.length === 0 || disconnecting}
+              className="px-3 py-1.5 text-xs font-medium bg-destructive/100 hover:bg-destructive text-destructive-foreground rounded-lg disabled:opacity-50 flex items-center gap-1.5"
+            >
+              <Power className="w-3.5 h-3.5" />
+              {t('sessions.disconnect')} ({selectedSessions.length})
+            </button>
+          </div>
+        </div>
+
+        <SessionSyncPanel key={routerFilter} type="hotspot" routerId={routerFilter} routers={routers}
+        onRouterChange={id=>{setRouterFilter(id); clearSelection(); setCurrentPage(1);}}
+        freshness={sessionsData?.freshness} error={isError} onRefresh={refetch}/>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3">
+          <div className="ao-card p-2.5 sm:p-4">
+            <p className="text-[13px] font-medium text-muted-foreground">{t('sessions.activeSessions')}</p>
+            <p className="text-lg sm:text-2xl font-bold tabular-nums text-foreground mt-1">{activeCount(stats?.hotspot, incomplete)}</p>
+          </div>
+          <div className="ao-card p-2.5 sm:p-4">
+            <p className="text-[13px] font-medium text-muted-foreground">{t('sessions.router')}</p>
+            <p className="text-lg sm:text-2xl font-bold tabular-nums text-foreground mt-1">{routerFilter ? 1 : routers.length || '-'}</p>
+          </div>
+        </div>
+
+        {/* Filters */}
+        <div className="flex flex-col sm:flex-row gap-2 items-start sm:items-center justify-between">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="text"
+              placeholder={t('sessions.searchPlaceholder')}
+              value={searchFilter}
+              onChange={(e) => setSearchFilter(e.target.value)}
+              className="pl-7 pr-3 py-1.5 text-xs border border-border rounded-lg bg-card w-48"
+            />
+          </div>
+        </div>
+
+        {/* Sessions Table */}
+        <div className="ao-card overflow-hidden">
+          {/* Pagination Header */}
+          <div className="px-3 py-2 border-b border-border flex flex-wrap items-center justify-between gap-2 bg-muted">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span>{t('sessions.show')}</span>
+              <select
+                value={pageSize}
+                onChange={(e) => setPageSize(Number(e.target.value))}
+                className="px-2 py-1 border border-border rounded text-xs bg-card"
+              >
+                <option value={10}>10</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+                <option value={100}>100</option>
+              </select>
+              <span>{t('sessions.entries')}</span>
+            </div>
+            <div className="text-xs text-muted-foreground">
+              {incomplete ? 'النتائج المعروضة جزئية' : <>{t('sessions.showing')} {pagination.total ? ((pagination.page - 1) * pageSize) + 1 : 0} {t('sessions.to')} {Math.min(pagination.page * pageSize, pagination.total)} {t('sessions.of')} {pagination.total} {t('sessions.entries')}</>}
+            </div>
+          </div>
+
+          {/* Mobile Card View */}
+          <div className="block md:hidden divide-y divide-border">
+            {sessions.length === 0 ? (
+              <div className="px-3 py-8 text-center text-muted-foreground text-xs">
+                {isLoading ? <RefreshCw className="w-4 h-4 animate-spin mx-auto" /> : incomplete ? 'تعذّر تحديد العدد حتى تكتمل القراءة' : t('sessions.noData')}
+              </div>
+            ) : (
+              sessions.map((session) => (
+                <div key={session.id} className="p-3 hover:bg-muted">
+                  <div className="flex items-start justify-between gap-2 min-w-0 mb-2">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={selected.has(session.id)}
+                        disabled={disconnecting || !canDisconnect(session)}
+                        aria-label={`تحديد جلسة ${session.username}`}
+                        onChange={(e) => handleSelectSession(session.id, e.target.checked)}
+                        className="rounded border-border w-3.5 h-3.5"
+                      />
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[11px] font-medium bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400">
+                        <WifiOff className="w-2.5 h-2.5" />
+                        HOTSPOT
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => handleDisconnect([session])}
+                      disabled={disconnecting || !canDisconnect(session)}
+                      aria-label={`قطع جلسة ${session.username}`}
+                      className="p-1.5 text-destructive hover:bg-destructive/10 rounded disabled:opacity-50"
+                    >
+                      <Power className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="space-y-1.5 text-[11px]">
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">{t('sessions.username')}:</span>
+                      <span className="font-mono font-medium text-foreground">{session.username}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">{t('sessions.profile')}:</span>
+                      <span className="text-muted-foreground">{session.voucher?.profile || '-'}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">{t('sessions.startTime')}:</span>
+                      <span className="text-muted-foreground">{formatDateTime(session.startTime)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">{t('sessions.duration')}:</span>
+                      <span className="font-medium text-primary dark:text-primary">
+                        {session.voucher?.expiresAt
+                          ? formatDuration(liveCountdown(session.voucher.expiresAt)) + ' left'
+                          : formatDuration(liveDuration(session.startTime))}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">{t('sessions.router')}:</span>
+                      <span className="text-muted-foreground">{session.router?.name || '-'}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">{t('sessions.ipAddress')}:</span>
+                      <span className="font-mono text-muted-foreground">{session.framedIpAddress || '-'}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">{t('sessions.macAddress')}:</span>
+                      <span className="font-mono text-[11px] text-muted-foreground">{session.macAddress || '-'}</span>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Desktop Table View */}
+          <div className="overflow-x-auto hidden md:block">
+            <table className="ao-table w-full">
+              <thead className="hr-sticky bg-muted border-b border-border">
+                <tr>
+                  <th className="px-2 py-2 text-left">
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      disabled={disconnecting || !sessions.some(canDisconnect)}
+                      aria-label="تحديد جلسات الصفحة الحالية"
+                      onChange={(e) => handleSelectAll(e.target.checked)}
+                      className="rounded border-border w-3.5 h-3.5"
+                    />
+                  </th>
+                  <th className="px-2 py-2 text-left text-[11px] font-semibold text-muted-foreground">{t('sessions.username')}</th>
+                  <th className="px-2 py-2 text-left text-[11px] font-semibold text-muted-foreground">{t('sessions.profile')}</th>
+                  <th className="px-2 py-2 text-left text-[11px] font-semibold text-muted-foreground">{t('sessions.agent')}</th>
+                  <th className="px-2 py-2 text-left text-[11px] font-semibold text-muted-foreground">{t('sessions.startTime')}</th>
+                  <th className="px-2 py-2 text-left text-[11px] font-semibold text-muted-foreground">{t('sessions.lastUpdate')}</th>
+                  <th className="px-2 py-2 text-left text-[11px] font-semibold text-muted-foreground">{t('sessions.duration')}</th>
+                  <th className="px-2 py-2 text-left text-[11px] font-semibold text-muted-foreground">{t('sessions.router')}</th>
+                  <th className="px-2 py-2 text-left text-[11px] font-semibold text-muted-foreground">{t('sessions.ipAddress')}</th>
+                  <th className="px-2 py-2 text-left text-[11px] font-semibold text-muted-foreground">{t('sessions.macAddress')}</th>
+                  <th className="px-2 py-2 text-left text-[11px] font-semibold text-muted-foreground"></th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {sessions.length === 0 ? (
+                  <tr>
+                    <td colSpan={11} className="px-3 py-8 text-center text-muted-foreground text-xs">
+                      {isLoading ? <RefreshCw className="w-4 h-4 animate-spin mx-auto" /> : incomplete ? 'تعذّر تحديد العدد حتى تكتمل القراءة' : t('common.noData')}
+                    </td>
+                  </tr>
+                ) : (
+                  sessions.map((session) => (
+                    <tr key={session.id} className="hover:bg-muted">
+                      <td className="px-2 py-2">
+                        <input
+                          type="checkbox"
+                          checked={selected.has(session.id)}
+                          disabled={disconnecting || !canDisconnect(session)}
+                          aria-label={`تحديد جلسة ${session.username}`}
+                          onChange={(e) => handleSelectSession(session.id, e.target.checked)}
+                          className="rounded border-border w-3.5 h-3.5"
+                        />
+                      </td>
+                      <td className="px-2 py-2 font-mono text-[11px] text-foreground">{session.username}</td>
+                      <td className="px-2 py-2 text-[11px]">
+                        {session.voucher?.profile || '-'}
+                      </td>
+                      <td className="px-2 py-2 text-[11px] text-muted-foreground">
+                        {session.voucher?.agent?.name || '-'}
+                      </td>
+                      <td className="px-2 py-2 text-[11px] text-muted-foreground whitespace-nowrap truncate overflow-hidden">
+                        {formatDateTime(session.startTime)}
+                      </td>
+                      <td className="px-2 py-2 text-[11px] text-muted-foreground whitespace-nowrap truncate overflow-hidden">
+                        {formatDateTime(session.lastUpdate)}
+                      </td>
+                      <td className="px-2 py-2 text-[11px] font-medium text-primary dark:text-primary">
+                        {session.voucher?.expiresAt
+                          ? formatDuration(liveCountdown(session.voucher.expiresAt)) + ' left'
+                          : formatDuration(liveDuration(session.startTime))}
+                      </td>
+                      <td className="px-2 py-2 text-[11px] text-muted-foreground">
+                        {session.router?.name || '-'}
+                      </td>
+                      <td className="px-2 py-2 font-mono text-[11px] text-muted-foreground">
+                        {session.framedIpAddress || '-'}
+                      </td>
+                      <td className="px-2 py-2 font-mono text-[11px] text-muted-foreground">
+                        {session.macAddress || '-'}
+                      </td>
+                      <td className="px-2 py-2">
+                        <button
+                          onClick={() => handleDisconnect([session])}
+                          disabled={disconnecting || !canDisconnect(session)}
+                          aria-label={`قطع جلسة ${session.username}`}
+                          className="p-1 text-destructive hover:bg-destructive/10 rounded disabled:opacity-50"
+                          title={t('sessions.disconnect')}
+                        >
+                          <Power className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Pagination Footer */}
+          <Pagination
+            page={pagination.page}
+            totalPages={pagination.totalPages}
+            total={pagination.total}
+            limit={pagination.limit}
+            onPageChange={(p) => setCurrentPage(p)}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

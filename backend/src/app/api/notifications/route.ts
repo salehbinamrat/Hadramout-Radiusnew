@@ -1,0 +1,111 @@
+﻿import { logError } from '@/server/logger';
+import { NextRequest } from 'next/server';
+import { prisma } from '@/server/db/client';
+import { requirePermission } from '@/server/middleware/api-auth';
+import { ok, badRequest, serverError } from '@/lib/api-response';
+
+export async function GET(request: NextRequest) {
+  const authCheck = await requirePermission('notifications.view', 'global');
+  if (!authCheck.authorized) return authCheck.response;
+  try {
+    const { searchParams } = request.nextUrl;
+    const unreadOnly = searchParams.get('unreadOnly') === 'true';
+    const type = searchParams.get('type');
+    const limit = Number(searchParams.get('limit') ?? '10');
+    if (!Number.isInteger(limit) || limit < 1 || limit > 500) return badRequest('Invalid limit');
+    const sinceParam = searchParams.get('since');
+
+    const where: any = {};
+    if (unreadOnly) where.isRead = false;
+    if (type) where.type = type;
+    if (sinceParam) where.createdAt = { gte: new Date(sinceParam) };
+
+    const notifications = await prisma.notification.findMany({
+      where,
+      orderBy: {
+        createdAt: 'desc',
+      },
+      take: limit,
+    });
+
+    const unreadCount = await prisma.notification.count({
+      where: { isRead: false },
+    });
+
+    const allNotifications = await prisma.notification.groupBy({
+      by: ['type'],
+      _count: {
+        id: true,
+      },
+    });
+
+    const categoryCounts: Record<string, number> = {};
+    allNotifications.forEach((item) => {
+      categoryCounts[item.type] = item._count.id;
+    });
+
+    return ok({ success: true, notifications, unreadCount, categoryCounts });
+  } catch (error: unknown) {
+    logError('Get notifications error:', error);
+    return serverError();
+  }
+}
+
+export async function PUT(request: NextRequest) {
+  const authCheck = await requirePermission('notifications.manage', 'global');
+  if (!authCheck.authorized) return authCheck.response;
+  try {
+    const { notificationIds, markAll } = await request.json();
+
+    if (markAll === true) {
+      // Mark all as read
+      await prisma.notification.updateMany({
+        where: { isRead: false },
+        data: { isRead: true },
+      });
+    } else if (notificationIds && Array.isArray(notificationIds)) {
+      // Mark specific notifications as read
+      await prisma.notification.updateMany({
+        where: {
+          id: { in: notificationIds },
+        },
+        data: { isRead: true },
+      });
+    } else {
+      return badRequest('Invalid request: supply notificationIds[] or markAll');
+    }
+
+    return ok({ message: 'Notifications marked as read' });
+  } catch (error: unknown) {
+    logError('Update notifications error:', error);
+    return serverError();
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  const authCheck = await requirePermission('notifications.manage', 'global');
+  if (!authCheck.authorized) return authCheck.response;
+  try {
+    const { searchParams } = request.nextUrl;
+    const id = searchParams.get('id');
+    const ids = searchParams.get('ids');
+
+    // Bulk delete
+    if (ids) {
+      const idArray = [...new Set(ids.split(',').filter(Boolean))];
+      
+      if (idArray.length === 0) return badRequest('No IDs provided');
+
+      const { count } = await prisma.notification.deleteMany({ where: { id: { in: idArray } } });
+      return ok({ message: `${count} notifications deleted`, count });
+    }
+
+    if (!id) return badRequest('Notification ID required');
+
+    await prisma.notification.delete({ where: { id } });
+    return ok({ message: 'Notification deleted' });
+  } catch (error: unknown) {
+    logError('Delete notification error:', error);
+    return serverError();
+  }
+}

@@ -1,0 +1,350 @@
+/**
+ * Pure topology planner and copyable snippet generator for Hadramout RadiusPlus
+ * Remote Site Onboarding (RouterOS v7 direct & RouterOS v6 via Linux relay).
+ *
+ * Security invariants:
+ * - Never hard-codes production IPs; all topology values come from discovery or user input.
+ * - Never handles or generates WireGuard private keys.
+ * - Defaults to management-only onboarding; RADIUS/CoA snippets are opt-in and separate.
+ * - Never emits commands that modify HotSpot, PPPoE, Starlink, NAT, or subscriber profiles.
+ */
+
+export type RemoteSiteKind = 'v7' | 'v6_l2tp' | 'relay';
+export type RouterOsProfile = 'v7.15+' | 'v7.0-7.14' | 'v6-l2tp' | 'v6-relay';
+export type OnboardingMode = 'management_only' | 'radius_enabled';
+
+export interface RemoteSitePlanInput {
+  name: string;
+  slot: number;
+  kind: RemoteSiteKind;
+  routerOsVersion?: RouterOsProfile | string;
+  tunnelIp: string;
+  nasSourceIp: string;
+  wgPublicKey?: string | null;
+  existingPeer?: boolean;
+  hubPublicIp: string;
+  hubTunnelIp: string;
+  dellTunnelIp: string;
+  wgInterface: string;
+  wgPort: number;
+  apiPort: number;
+  coaPort: number;
+  radiusEnabled: boolean;
+  radiusSecretPlaceholder?: string;
+}
+
+export interface RemoteSiteSnippets {
+  awsHubSteps: string;
+  remoteDeviceSteps: string;
+  optionalRadiusSteps: string | null;
+  dellSummarySteps: string;
+}
+
+const WG_KEY_RE = /^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/;
+const IFACE_RE = /^[a-zA-Z][a-zA-Z0-9_-]{0,14}$/;
+
+export function isValidIpv4(value: string): boolean {
+  const parts = value.trim().split('.');
+  if (parts.length !== 4) return false;
+  return parts.every((p) => {
+    if (!/^\d{1,3}$/.test(p)) return false;
+    const n = Number(p);
+    return n >= 0 && n <= 255 && String(n) === p;
+  });
+}
+
+export function isPrivateIpv4(value: string): boolean {
+  if (!isValidIpv4(value)) return false;
+  const [a, b] = value.trim().split('.').map(Number);
+  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+}
+
+export function isPublicIpv4(value: string): boolean {
+  if (!isValidIpv4(value) || isPrivateIpv4(value)) return false;
+  const [a, b, c] = value.trim().split('.').map(Number);
+  if (a === 0 || a === 127 || a >= 224) return false;
+  if (a === 100 && b >= 64 && b <= 127) return false; // CGNAT
+  if (a === 169 && b === 254) return false; // Link-local
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return false;
+  if (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) return false;
+  if (a === 203 && b === 0 && c === 113) return false;
+  return true;
+}
+
+export function isValidWgPublicKey(key: string): boolean {
+  return WG_KEY_RE.test(key.trim());
+}
+
+export function isValidWgInterface(iface: string): boolean {
+  return IFACE_RE.test(iface.trim());
+}
+
+export function deriveSubnetPrefix(tunnelIp: string): string | null {
+  if (!isPrivateIpv4(tunnelIp)) return null;
+  const parts = tunnelIp.trim().split('.');
+  return `${parts[0]}.${parts[1]}.${parts[2]}.`;
+}
+
+export function suggestNextSlot(usedSlots: number[]): number | null {
+  const used = new Set(usedSlots);
+  for (let slot = 3; slot <= 254; slot++) {
+    if (!used.has(slot)) return slot;
+  }
+  return null;
+}
+
+export function validateRemoteSitePlan(
+  input: RemoteSitePlanInput,
+  existingSites: Array<{ id?: string; slot: number; tunnelIp: string; nasSourceIp: string }>,
+  currentId?: string,
+): string[] {
+  const errors: string[] = [];
+
+  if (!input.name || input.name.trim().length < 2) {
+    errors.push('أدخل اسماً واضحاً للموقع البعيد (حرفين على الأقل).');
+  }
+  if (!Number.isInteger(input.slot) || input.slot < 3 || input.slot > 254) {
+    errors.push('رقم الموقع يجب أن يكون بين 3 و 254.');
+  }
+  if (!isPublicIpv4(input.hubPublicIp)) {
+    errors.push('عنوان بوابة AWS يجب أن يكون IPv4 عاماً صالحاً.');
+  }
+  if (!isPrivateIpv4(input.hubTunnelIp) || !isPrivateIpv4(input.dellTunnelIp)) {
+    errors.push('عناوين النفق لبوابة Hub وخادم Dell يجب أن تكون عناوين IPv4 خاصة (RFC1918).');
+  }
+  if (!isPrivateIpv4(input.tunnelIp)) {
+    errors.push('عنوان النفق للموقع البعيد يجب أن يكون عنوان IPv4 خاصاً صالحاً.');
+  }
+  if (input.tunnelIp === input.hubTunnelIp || input.tunnelIp === input.dellTunnelIp) {
+    errors.push('عنوان نفق الموقع يتعارض مع عنوان بوابة AWS أو خادم Dell.');
+  }
+  if (!isPrivateIpv4(input.nasSourceIp)) {
+    errors.push('عنوان مصدر NAS يجب أن يكون عنوان IPv4 خاصاً صالحاً.');
+  }
+  if ((input.kind === 'v7' || input.kind === 'v6_l2tp') && input.nasSourceIp !== input.tunnelIp) {
+    errors.push('في الربط المباشر (v7 WireGuard أو v6 L2TP/IPsec) يجب أن يطابق عنوان مصدر NAS عنوان نفق الراوتر.');
+  }
+  if (input.kind === 'relay' && input.nasSourceIp === input.tunnelIp) {
+    errors.push('في موقع RouterOS v6 عبر وسيط Linux يجب إدخال عنوان مصدر NAS المحلي للراوتر خارج عنوان الوسيط.');
+  }
+  if (!isValidWgInterface(input.wgInterface)) {
+    errors.push('اسم واجهة WireGuard غير صالح.');
+  }
+  if (!Number.isInteger(input.wgPort) || input.wgPort < 1024 || input.wgPort > 65535) {
+    errors.push('منفذ WireGuard يجب أن يكون بين 1024 و 65535.');
+  }
+  if (input.wgPublicKey && !isValidWgPublicKey(input.wgPublicKey)) {
+    errors.push('المفتاح العام لـ WireGuard غير صالح (يجب أن يكون 44 محرف Base64 ينتهي بـ =).');
+  }
+
+  for (const peer of existingSites) {
+    if (currentId && peer.id === currentId) continue;
+    if (peer.slot === input.slot) {
+      errors.push(`رقم الموقع ${input.slot} مستخدم مسبقاً لموقع آخر.`);
+    }
+    if (peer.tunnelIp === input.tunnelIp) {
+      errors.push(`عنوان النفق ${input.tunnelIp} مستخدم مسبقاً لموقع آخر.`);
+    }
+    if (peer.nasSourceIp === input.nasSourceIp) {
+      errors.push(`عنوان مصدر NAS (${input.nasSourceIp}) مستخدم مسبقاً لموقع آخر.`);
+    }
+  }
+
+  return errors;
+}
+
+/**
+ * Generates separate, concise, copyable steps for AWS Hub (phone SSH) and Remote Router/Relay.
+ * Strictly preserves existing peers, source IPs (no NAT), and isolates sites from each other.
+ */
+export function generateRemoteSiteSnippets(input: RemoteSitePlanInput): RemoteSiteSnippets {
+  const peerKey = input.wgPublicKey?.trim() || `<SITE${input.slot}_PUBLIC_KEY>`;
+  const iface = input.wgInterface.trim();
+  const wgName = `hr-wg${input.slot}`;
+  const l2tpName = `hr-l2tp${input.slot}`;
+  const profile = input.routerOsVersion || (input.kind === 'v6_l2tp' ? 'v6-l2tp' : input.kind === 'relay' ? 'v6-relay' : 'v7.15+');
+  const isV7Modern = profile === 'v7.15+';
+  const isV6Direct = input.kind === 'v6_l2tp' || profile === 'v6-l2tp';
+  const isRelay = input.kind === 'relay' || profile === 'v6-relay';
+  const siteAllowed = isRelay ? `${input.tunnelIp}/32,${input.nasSourceIp}/32` : `${input.tunnelIp}/32`;
+
+  const awsLines: string[] = [
+    `# خطوات بوابة AWS (من الجوال عبر SSH) — الموقع #${input.slot}: ${input.name} (${profile})`,
+    `# يحافظ على النظراء الحاليين دون إعادة توليد أي مفاتيح، ويمنع العبور بين المواقع أو استخدام NAT`,
+    ``,
+  ];
+
+  if (isV6Direct) {
+    awsLines.push(
+      `# 1. تعيين عنوان النفق الثابت (${input.tunnelIp}) لمستخدم L2TP/IPsec لهذا الموقع في /etc/ppp/chap-secrets:`,
+      `# "<SITE${input.slot}_L2TP_USER>"  *  "<SITE${input.slot}_L2TP_PASS>"  ${input.tunnelIp}`,
+      `# (تأكد من تفعيل ipsec/xl2tpd على AWS ومنفذ UDP 500/4500/1701 للموقع، وعدم تطبيق NAT بين ppp+ و ${iface})`,
+      ``,
+      `# 2. التأكد من تفعيل تمرير IPv4 على البوابة:`,
+      `sudo sysctl -w net.ipv4.ip_forward=1`,
+      ``,
+      `# 3. قواعد التمرير المقيّدة بين واجهة L2TP (ppp+) وواجهة Dell (${iface}) فقط بدون NAT:`,
+      `sudo iptables -C FORWARD -i ppp+ -o ${iface} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || \`,
+      `  sudo iptables -I FORWARD 1 -i ppp+ -o ${iface} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT`,
+      `sudo iptables -C FORWARD -i ${iface} -o ppp+ -s ${input.dellTunnelIp}/32 -d ${input.tunnelIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT 2>/dev/null || \`,
+      `  sudo iptables -I FORWARD 2 -i ${iface} -o ppp+ -s ${input.dellTunnelIp}/32 -d ${input.tunnelIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT`,
+    );
+    if (input.radiusEnabled) {
+      awsLines.push(
+        `# قواعد RADIUS (1812/1813/UDP) و CoA (${input.coaPort}/UDP) الاختيارية لهذا الموقع فقط:`,
+        `sudo iptables -C FORWARD -i ppp+ -o ${iface} -s ${input.nasSourceIp}/32 -d ${input.dellTunnelIp}/32 -p udp -m multiport --dports 1812,1813 -j ACCEPT 2>/dev/null || \`,
+        `  sudo iptables -I FORWARD 3 -i ppp+ -o ${iface} -s ${input.nasSourceIp}/32 -d ${input.dellTunnelIp}/32 -p udp -m multiport --dports 1812,1813 -j ACCEPT`,
+        `sudo iptables -C FORWARD -i ${iface} -o ppp+ -s ${input.dellTunnelIp}/32 -d ${input.nasSourceIp}/32 -p udp --dport ${input.coaPort} -j ACCEPT 2>/dev/null || \`,
+        `  sudo iptables -I FORWARD 4 -i ${iface} -o ppp+ -s ${input.dellTunnelIp}/32 -d ${input.nasSourceIp}/32 -p udp --dport ${input.coaPort} -j ACCEPT`,
+      );
+    }
+    awsLines.push(
+      `# حظر صريح لأي عبور بين مواقع L2TP وبعضها (ppp+ ↔ ppp+):`,
+      `sudo iptables -C FORWARD -i ppp+ -o ppp+ -j DROP 2>/dev/null || \`,
+      `  sudo iptables -A FORWARD -i ppp+ -o ppp+ -j DROP`,
+      `# لحفظ القواعد عبر إعادة التشغيل: sudo netfilter-persistent save`,
+    );
+  } else {
+    awsLines.push(
+      `# 1. إضافة أو تحديث النظير البعيد على واجهة ${iface} دون فصل نفق Dell:`,
+      `sudo wg set ${iface} peer "${peerKey}" allowed-ips ${siteAllowed}`,
+      `sudo ip -4 route replace ${input.tunnelIp}/32 dev ${iface}`,
+      ...(isRelay ? [`sudo ip -4 route replace ${input.nasSourceIp}/32 dev ${iface}`] : []),
+      ``,
+      `# 2. حفظ النظير في /etc/wireguard/${iface}.conf (بدون استبدال النظراء الحاليين):`,
+      `# أضف كتلة [Peer] التالية فقط إذا لم تكن موجودة مسبقاً:`,
+      `# [Peer]`,
+      `# # ${input.name} (Site #${input.slot})`,
+      `# PublicKey = ${peerKey}`,
+      `# AllowedIPs = ${siteAllowed.replace(',', ', ')}`,
+      ``,
+      `# 3. التأكد من تفعيل تمرير IPv4 على البوابة (ضروري لحركة Hub-and-Spoke):`,
+      `sudo sysctl -w net.ipv4.ip_forward=1`,
+      ``,
+      `# 4. قواعد التمرير المقيّدة (من الموقع ↔ Dell فقط، بدون NAT، مع حظر صريح للعبور بين المواقع):`,
+      `sudo iptables -C FORWARD -i ${iface} -o ${iface} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || \`,
+      `  sudo iptables -I FORWARD 1 -i ${iface} -o ${iface} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT`,
+      `sudo iptables -C FORWARD -i ${iface} -o ${iface} -s ${input.dellTunnelIp}/32 -d ${input.tunnelIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT 2>/dev/null || \`,
+      `  sudo iptables -I FORWARD 2 -i ${iface} -o ${iface} -s ${input.dellTunnelIp}/32 -d ${input.tunnelIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT`,
+    );
+    if (input.radiusEnabled) {
+      awsLines.push(
+        `# قواعد RADIUS (1812/1813/UDP) و CoA (${input.coaPort}/UDP) الاختيارية لهذا الموقع فقط (يحافظ على مصدر NAS ${input.nasSourceIp}):`,
+        `sudo iptables -C FORWARD -i ${iface} -o ${iface} -s ${input.nasSourceIp}/32 -d ${input.dellTunnelIp}/32 -p udp -m multiport --dports 1812,1813 -j ACCEPT 2>/dev/null || \`,
+        `  sudo iptables -I FORWARD 3 -i ${iface} -o ${iface} -s ${input.nasSourceIp}/32 -d ${input.dellTunnelIp}/32 -p udp -m multiport --dports 1812,1813 -j ACCEPT`,
+        `sudo iptables -C FORWARD -i ${iface} -o ${iface} -s ${input.dellTunnelIp}/32 -d ${input.nasSourceIp}/32 -p udp --dport ${input.coaPort} -j ACCEPT 2>/dev/null || \`,
+        `  sudo iptables -I FORWARD 4 -i ${iface} -o ${iface} -s ${input.dellTunnelIp}/32 -d ${input.nasSourceIp}/32 -p udp --dport ${input.coaPort} -j ACCEPT`,
+      );
+    }
+    awsLines.push(
+      `# حظر صريح لأي عبور بين المواقع البعيدة داخل واجهة ${iface} (حتى لو كانت السياسة الافتراضية ACCEPT):`,
+      `sudo iptables -C FORWARD -i ${iface} -o ${iface} -j DROP 2>/dev/null || \`,
+      `  sudo iptables -A FORWARD -i ${iface} -o ${iface} -j DROP`,
+      `# لحفظ القواعد عبر إعادة التشغيل (عند توفر iptables-persistent): sudo netfilter-persistent save`,
+    );
+  }
+
+  let remoteDeviceSteps: string;
+  if (input.kind === 'v7') {
+    const existingNote = input.existingPeer
+      ? `# نظير قائم مسبقاً: لا تُعد إنشاء الواجهة ولا تُبدّل المفتاح الخاص — تحقّق فقط من العنوان والمسار أدناه.`
+      : `# 1. إنشاء واجهة WireGuard جديدة (معطّلة مبدئياً حتى مراجعة المفتاح العام):`;
+    const createCmd = input.existingPeer
+      ? `# /interface/wireguard/print where name=${wgName}`
+      : `/interface/wireguard/add name=${wgName} disabled=yes comment="RadiusPlus-Site-${input.slot}"`;
+
+    remoteDeviceSteps = [
+      `# أوامر MikroTik RouterOS ${profile} — وضع الإدارة فقط (Management-Only)`,
+      `# لا تعدّل هذه الأوامر HotSpot أو PPPoE أو Starlink أو NAT أو ملفات المشتركين أو الراوتر الرئيسي.`,
+      existingNote,
+      createCmd,
+      `/ip/address/add address=${input.tunnelIp}/32 interface=${wgName} comment="RadiusPlus-Site-${input.slot}"`,
+      `/interface/wireguard/peers/add interface=${wgName} public-key="<HUB_PUBLIC_KEY>" endpoint-address=${input.hubPublicIp} endpoint-port=${input.wgPort} allowed-address=${input.hubTunnelIp}/32,${input.dellTunnelIp}/32 persistent-keepalive=25s comment="RadiusPlus-Hub"`,
+      `/ip/route/add dst-address=${input.hubTunnelIp}/32 gateway=${wgName} comment="RadiusPlus-Hub-Route"`,
+      `/ip/route/add dst-address=${input.dellTunnelIp}/32 gateway=${wgName} comment="RadiusPlus-Dell-Route"`,
+      `# عرض المفتاح العام للراوتر لنسخه إلى بوابة AWS (المفتاح الخاص لا يغادر الراوتر أبداً):`,
+      `:put [/interface/wireguard/get [find name="${wgName}"] public-key]`,
+      `# السماح لمنفذ API من خادم Dell فقط داخل النفق (بصيغة RouterOS v7 الرسمية الآمنة حتى لو كانت السلسلة فارغة):`,
+      `:if ([:len [/ip/firewall/filter/find chain=input]] > 0) do={ /ip/firewall/filter/add chain=input in-interface=${wgName} src-address=${input.dellTunnelIp} protocol=tcp dst-port=${input.apiPort} action=accept place-before=([find chain=input]->0) comment="RadiusPlus-Dell-API" } else={ /ip/firewall/filter/add chain=input in-interface=${wgName} src-address=${input.dellTunnelIp} protocol=tcp dst-port=${input.apiPort} action=accept comment="RadiusPlus-Dell-API" }`,
+      `# ملاحظة MTU: إذا كان خط WAN عبر PPPoE (1492) اضبط mtu=1412 على واجهة ${wgName} لتجنّب تقطّع الحزم.`,
+      `# بعد نسخ المفتاح العام إلى بوابة AWS، فعّل الواجهة يدوياً:`,
+      `/interface/wireguard/enable [find name="${wgName}"]`,
+    ].join('\n');
+  } else if (isV6Direct) {
+    remoteDeviceSteps = [
+      `# أوامر MikroTik RouterOS v6 المباشرة (نفق L2TP/IPsec مشفّر بدون وسيط Linux — وضع الإدارة فقط)`,
+      `# لا تعدّل هذه الأوامر HotSpot أو PPPoE أو Starlink أو NAT أو المسار الافتراضي أو الراوتر الرئيسي.`,
+      `/interface l2tp-client add name=${l2tpName} connect-to=${input.hubPublicIp} user="<SITE${input.slot}_L2TP_USER>" password="<SITE${input.slot}_L2TP_PASS>" use-ipsec=yes ipsec-secret="<IPSEC_PSK>" add-default-route=no disabled=yes comment="RadiusPlus-Site-${input.slot}"`,
+      `/ip route add dst-address=${input.dellTunnelIp}/32 gateway=${l2tpName} comment="RadiusPlus-Dell-Route"`,
+      `# السماح لمنفذ API من خادم Dell فقط داخل نفق L2TP (بصيغة RouterOS v6 الآمنة):`,
+      `:local inRules [/ip firewall filter find chain=input]; :if ([:len $inRules] > 0) do={ /ip firewall filter add chain=input in-interface=${l2tpName} src-address=${input.dellTunnelIp} protocol=tcp dst-port=${input.apiPort} action=accept place-before=[:pick $inRules 0] comment="RadiusPlus-Dell-API" } else={ /ip firewall filter add chain=input in-interface=${l2tpName} src-address=${input.dellTunnelIp} protocol=tcp dst-port=${input.apiPort} action=accept comment="RadiusPlus-Dell-API" }`,
+      `# بعد تجهيز الحساب على بوابة AWS، فعّل النفق يدوياً وتحقق من حصوله على العنوان ${input.tunnelIp}:`,
+      `/interface l2tp-client enable [find name="${l2tpName}"]`,
+    ].join('\n');
+  } else {
+    remoteDeviceSteps = [
+      `# أوامر موقع RouterOS v6 عبر وسيط Linux WireGuard (دون الحاجة لترقية الراوتر)`,
+      `# 1. على جهاز Linux الوسيط في الموقع (/etc/wireguard/hrwg.conf — صلاحية 0600):`,
+      `[Interface]`,
+      `Address = ${input.tunnelIp}/32`,
+      `PrivateKey = <LOCAL_RELAY_PRIVATE_KEY>`,
+      ``,
+      `[Peer]`,
+      `PublicKey = <HUB_PUBLIC_KEY>`,
+      `Endpoint = ${input.hubPublicIp}:${input.wgPort}`,
+      `AllowedIPs = ${input.hubTunnelIp}/32, ${input.dellTunnelIp}/32`,
+      `PersistentKeepalive = 25`,
+      ``,
+      `# 2. على راوتر MikroTik v6 (إضافة مسار واحد نحو Dell عبر عنوان الوسيط المحلي + السماح لـ API من Dell فقط):`,
+      `/ip route add dst-address=${input.dellTunnelIp}/32 gateway=<LINUX_RELAY_LAN_IP> comment="RadiusPlus-Dell-via-Relay"`,
+      `:local inRules [/ip firewall filter find chain=input]; :if ([:len $inRules] > 0) do={ /ip firewall filter add chain=input src-address=${input.dellTunnelIp} protocol=tcp dst-port=${input.apiPort} action=accept place-before=[:pick $inRules 0] comment="RadiusPlus-Dell-API" } else={ /ip firewall filter add chain=input src-address=${input.dellTunnelIp} protocol=tcp dst-port=${input.apiPort} action=accept comment="RadiusPlus-Dell-API" }`,
+      `# لا تُعدّل HotSpot أو PPPoE أو NAT. حافظ على عنوان مصدر NAS (${input.nasSourceIp}) دون Masquerade.`,
+    ].join('\n');
+  }
+
+  let optionalRadiusSteps: string | null = null;
+  if (input.radiusEnabled) {
+    const secretVal = input.radiusSecretPlaceholder || '<UNIQUE_RADIUS_SECRET>';
+    if (input.kind === 'v7') {
+      const reqAuth = isV7Modern ? ' require-message-auth=yes' : '';
+      const authNote = isV7Modern
+        ? `# RouterOS 7.15+: يتضمن require-message-auth=yes لحماية BlastRADIUS (CVE-2024-3596)`
+        : `# RouterOS 7.0–7.14: بدون معامل require-message-auth لتوافق الإصدار (النفق مشفّر بالكامل عبر WireGuard)`;
+      optionalRadiusSteps = [
+        `# خطوات تفعيل RADIUS و CoA الاختيارية (تُنفّذ فقط بعد تفعيل RADIUS من لوحة RadiusPlus):`,
+        authNote,
+        `/radius/add address=${input.dellTunnelIp} secret="${secretVal}" service=hotspot,ppp src-address=${input.nasSourceIp} authentication-port=1812 accounting-port=1813 timeout=3s${reqAuth} comment="RadiusPlus-Site-${input.slot}"`,
+        `/radius/incoming/set accept=yes port=${input.coaPort}`,
+        `# السماح لطلبات CoA/Disconnect على منفذ ${input.coaPort}/UDP من خادم Dell فقط داخل النفق:`,
+        `:if ([:len [/ip/firewall/filter/find chain=input]] > 0) do={ /ip/firewall/filter/add chain=input in-interface=${wgName} src-address=${input.dellTunnelIp} protocol=udp dst-port=${input.coaPort} action=accept place-before=([find chain=input]->0) comment="RadiusPlus-Dell-CoA" } else={ /ip/firewall/filter/add chain=input in-interface=${wgName} src-address=${input.dellTunnelIp} protocol=udp dst-port=${input.coaPort} action=accept comment="RadiusPlus-Dell-CoA" }`,
+        `# تفعيل RADIUS لا يعدّل بروفايلات HotSpot أو PPPoE الحالية تلقائياً؛ راجعها يدوياً عند الجاهزية.`,
+      ].join('\n');
+    } else {
+      const inIfaceFilter = isV6Direct ? ` in-interface=${l2tpName}` : '';
+      optionalRadiusSteps = [
+        `# خطوات تفعيل RADIUS و CoA الاختيارية لـ RouterOS v6 (بصيغة v6 الرسمية):`,
+        `/radius add address=${input.dellTunnelIp} secret="${secretVal}" service=hotspot,ppp src-address=${input.nasSourceIp} authentication-port=1812 accounting-port=1813 timeout=3s comment="RadiusPlus-Site-${input.slot}"`,
+        `/radius incoming set accept=yes port=${input.coaPort}`,
+        `# السماح لطلبات CoA/Disconnect على منفذ ${input.coaPort}/UDP من خادم Dell فقط:`,
+        `:local inRules [/ip firewall filter find chain=input]; :if ([:len $inRules] > 0) do={ /ip firewall filter add chain=input${inIfaceFilter} src-address=${input.dellTunnelIp} protocol=udp dst-port=${input.coaPort} action=accept place-before=[:pick $inRules 0] comment="RadiusPlus-Dell-CoA" } else={ /ip firewall filter add chain=input${inIfaceFilter} src-address=${input.dellTunnelIp} protocol=udp dst-port=${input.coaPort} action=accept comment="RadiusPlus-Dell-CoA" }`,
+        `# تفعيل RADIUS لا يعدّل بروفايلات HotSpot أو PPPoE الحالية تلقائياً؛ راجعها يدوياً عند الجاهزية.`,
+      ].join('\n');
+    }
+  }
+
+  const dellSummarySteps = [
+    `تُطبَّق خطوات خادم Dell تلقائياً من لوحة RadiusPlus عبر الخدمة المحلية المقيّدة (/usr/local/sbin/hadramout-remote-site):`,
+    `- إضافة ${siteAllowed} إلى AllowedIPs لنظير بوابة AWS على ${iface} (بدون فصل النفق أو تعديل المسار الافتراضي).`,
+    `- إضافة مسار مضيف ثابت ${input.tunnelIp}/32${isRelay ? ` و ${input.nasSourceIp}/32` : ''} عبر ${iface}.`,
+    input.radiusEnabled
+      ? `- فتح منفذي 1812/UDP و 1813/UDP على واجهة ${iface} حصراً لعنوان المصدر ${input.nasSourceIp}/32.`
+      : `- وضع الإدارة فقط: لا تُفتح منافذ RADIUS واردة حتى التفعيل الصريح.`,
+  ].join('\n');
+
+  return {
+    awsHubSteps: awsLines.join('\n'),
+    remoteDeviceSteps,
+    optionalRadiusSteps,
+    dellSummarySteps,
+  };
+}
