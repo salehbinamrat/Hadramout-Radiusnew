@@ -62,6 +62,8 @@ jobs:
             lab: profile-impact
           - database: phase2_issue
             lab: voucher-issue
+          - database: phase3_export
+            lab: voucher-export
           - database: phase3_job
             lab: voucher-minute
           - database: phase4_reconcile
