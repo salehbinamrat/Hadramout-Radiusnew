@@ -135,7 +135,9 @@ describe('Phase 6 — Cron Reliability & Timezone Hardening', () => {
 
     it('must claim reminder in transaction BEFORE sending WhatsApp', () => {
       // A compare-and-swap update must happen before any external send.
-      const firstTxUpdate = invoiceJobs.indexOf('prisma.invoice.updateMany', invoiceJobs.indexOf('const reminderStore:'));
+      const store = invoiceJobs.indexOf('function reminderStore(');
+      expect(store).toBeGreaterThan(-1);
+      const firstTxUpdate = invoiceJobs.indexOf('prisma.invoice.updateMany', store);
       const sendIdx = invoiceJobs.indexOf('sendInvoiceReminder({');
       expect(firstTxUpdate).toBeGreaterThan(-1);
       expect(sendIdx).toBeGreaterThan(-1);
@@ -144,7 +146,7 @@ describe('Phase 6 — Cron Reliability & Timezone Hardening', () => {
     });
 
     it('must compare the current history and unpaid status before claiming', () => {
-      expect(invoiceJobs).toContain('sentReminders: before');
+      expect(invoiceJobs).toContain('where: { ...match, id, sentReminders: before');
       expect(invoiceJobs).toContain("status: { in: ['PENDING', 'OVERDUE'] }");
       expect(invoiceJobs).toContain('result.count === 1');
       const policy = readFile('lib/invoice-reminder-claim.ts');
@@ -153,9 +155,9 @@ describe('Phase 6 — Cron Reliability & Timezone Hardening', () => {
     });
 
     it('must gate each send on a successful claim', () => {
-      expect(invoiceJobs).toContain('!await claimReminder(inv.id, `w:${day}`, day)');
-      expect(invoiceJobs).toContain('await claimReminder(inv.id, `e:${day}`, day)');
-      expect(invoiceJobs).toContain('await claimReminder(inv.id, `p:${day}`, day)');
+      expect(invoiceJobs).toContain('!await claimReminder(inv, `w:${day}`, day)');
+      expect(invoiceJobs).toContain('await claimReminder(inv, `e:${day}`, day)');
+      expect(invoiceJobs).toContain('await claimReminder(inv, `p:${day}`, day)');
     });
   });
 

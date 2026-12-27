@@ -329,3 +329,84 @@ test('settling the next invoice during WhatsApp pacing prevents a stale reminder
     await db.whatsapp_reminder_settings.deleteMany({ where: { id } });
   }
 });
+
+test.each([
+  ['amount', { amount: 8100 }],
+  ['due date', { dueDate: new Date(Date.now() + 45 * 86_400_000) }],
+  ['owner', { userId: peer }],
+  ['payment link', { paymentLink: 'https://example.invalid/new' }],
+] as const)('changing invoice %s between channels prevents a stale push', async (_, change) => {
+  const { runInvoiceReminder } = await import('@/server/cron/invoice-jobs');
+  const id = crypto.randomUUID();
+  const push = vi.mocked(sendPushToUser).mockResolvedValue({ success: true, sent: 1, failed: 0 });
+  const wa = vi.mocked(sendInvoiceReminder).mockImplementation(async () => {
+    await db.invoice.update({ where: { id }, data: change });
+    return true;
+  });
+  try {
+    await db.whatsapp_providers.create({ data: {
+      id, name: id, type: 'fixture', apiKey: 'fixture', apiUrl: 'https://example.invalid',
+    } });
+    await db.invoice.create({ data: {
+      id, invoiceNumber: id, userId, customerPhone: 'fixture', amount: 9000,
+      invoiceType: 'RENEWAL', dueDate: new Date(),
+    } });
+    const run = () => runInvoiceReminder({ manual: true });
+    expect(await run()).toMatchObject({ sent: 1, errors: [] });
+    expect(push).not.toHaveBeenCalled();
+    const current = await db.invoice.findUniqueOrThrow({ where: { id } });
+    expect(JSON.parse(current.sentReminders!)).toEqual(['w:0']);
+    await run();
+    expect(wa).toHaveBeenCalledTimes(1);
+    if ('dueDate' in change) expect(push).not.toHaveBeenCalled();
+    else {
+      expect(push).toHaveBeenCalledTimes(1);
+      expect(push).toHaveBeenCalledWith(current.userId, 'invoice-reminder',
+        expect.objectContaining({ amount: current.amount, dueDate: current.dueDate }));
+    }
+  } finally {
+    wa.mockReset();
+    push.mockReset();
+    await db.whatsapp_providers.deleteMany({ where: { id } });
+  }
+});
+
+test('a changed subscriber email cannot receive a stale fallback reminder', async () => {
+  const { runInvoiceReminder } = await import('@/server/cron/invoice-jobs');
+  const { EmailService } = await import('@/server/services/notifications/email.service');
+  const id = crypto.randomUUID();
+  const send = vi.mocked(EmailService.sendInvoiceReminder).mockResolvedValue({ success: true });
+  const push = vi.mocked(sendPushToUser).mockResolvedValue({ success: true, sent: 1, failed: 0 });
+  const wa = vi.mocked(sendInvoiceReminder).mockImplementation(async () => {
+    await db.pppoeUser.update({ where: { id: userId }, data: { email: 'next@example.invalid' } });
+    return true;
+  });
+  try {
+    await db.pppoeUser.update({ where: { id: userId }, data: { email: 'old@example.invalid' } });
+    await db.emailSettings.create({ data: {
+      id, enabled: true, notifyInvoice: true, smtpUser: 'fixture', smtpPassword: 'fixture',
+      fromEmail: 'fixture@example.invalid', smtpHost: 'example.invalid',
+    } });
+    await db.whatsapp_providers.create({ data: {
+      id, name: id, type: 'fixture', apiKey: 'fixture', apiUrl: 'https://example.invalid',
+    } });
+    await db.invoice.create({ data: {
+      id, invoiceNumber: id, userId, customerPhone: 'fixture', amount: 9000,
+      invoiceType: 'RENEWAL', dueDate: new Date(),
+    } });
+    const run = () => runInvoiceReminder({ manual: true });
+    expect(await run()).toMatchObject({ sent: 1, errors: [] });
+    expect(send).not.toHaveBeenCalled();
+    expect(await run()).toMatchObject({ sent: 1, errors: [] });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ email: 'next@example.invalid' }));
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(wa).toHaveBeenCalledTimes(1);
+  } finally {
+    send.mockReset();
+    wa.mockReset();
+    push.mockReset();
+    await db.emailSettings.deleteMany({ where: { id } });
+    await db.whatsapp_providers.deleteMany({ where: { id } });
+  }
+});
