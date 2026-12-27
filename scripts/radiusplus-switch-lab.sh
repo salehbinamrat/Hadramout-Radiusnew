@@ -6,15 +6,15 @@ set -Eeuo pipefail
 [ "$(id -u)" = 0 ] && [ -f /etc/debian_version ] && [ "$(ps -p 1 -o comm=)" != systemd ] || exit 2
 [ ! -e /var/www/salfanet-radius ] && [ "$(pwd -P)" = "$(realpath "${GITHUB_WORKSPACE:?}")" ] || exit 2
 readonly phase53=e4dfa5e8396d1f0f69400fbc5e7a6ef0d88a0514
-readonly baseline=3c134317e29842d6448d9060c68fc2276d71710e
+readonly baseline=bbcb8657d079368ee2523fc234d4c560623e2452
 repo_git() { git -c "safe.directory=$GITHUB_WORKSPACE" -C "$GITHUB_WORKSPACE" "$@"; }
 [ "$(repo_git rev-parse HEAD)" = "$GITHUB_SHA" ]
 [ "$GITHUB_SHA" != "$baseline" ] && repo_git merge-base --is-ancestor "$baseline" "$GITHUB_SHA" || exit 1
 [ "$(repo_git rev-parse "$phase53^{tree}")" = 84ef387742603e309f9f2fb6373298916c6b9c30 ]
 repo_git merge-base --is-ancestor "$phase53" "$baseline"
-repo_git diff --exit-code "$phase53" "$baseline" -- backend/prisma/migrations deploy/migrations-v24.json
-# First immutable revision mapping the complete 37-migration schema, including radacct_archive.
-[ "$(repo_git rev-parse "$baseline^{tree}")" = 48d9585854d1dcb78c643e588255c46fbbb00454 ]
+# The only SQL added after phase 53 updates defaults, leaving all earlier files intact.
+[ "$(repo_git diff --name-status "$phase53" "$baseline" -- backend/prisma/migrations)" = $'A\tbackend/prisma/migrations/20261227000200_map_defaults/migration.sql' ]
+[ "$(repo_git rev-parse "$baseline^{tree}")" = f823e290280777e550c51e7ac5aebf0efbd60c13 ]
 # This verifies binary rollback on the same schema only, never authorizes a routine upgrade.
 repo_git diff --exit-code "$baseline" "$GITHUB_SHA" -- backend/prisma/migrations backend/prisma/schema.prisma deploy/migrations-v24.json
 node deploy/check-migration-history.mjs files
