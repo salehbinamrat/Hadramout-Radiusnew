@@ -9,15 +9,28 @@ umask 077
 out="${RUNNER_TEMP:?}/radius2-schema-lab"
 mkdir -p "$out"
 printf '%s\n' "$GITHUB_SHA" >"$out/candidate-commit.txt"
-trap 'rc=$?; if [ "$rc" -ne 0 ]; then printf "FAILED: exit=%s, line=%s\n" "$rc" "$LINENO" >"$out/result.txt"; fi' ERR
+trap 'rc=$?; if [ "$rc" -ne 0 ]; then echo "::error::Schema check failed at line $LINENO (status $rc)"; printf "FAILED: exit=%s, line=%s\n" "$rc" "$LINENO" >"$out/result.txt"; fi' ERR
 sql() { docker exec -i "$SCHEMA_LAB_CONTAINER" mariadb --batch --skip-column-names -ufixture -pfixture hadramout_schema_lab "$@"; }
-diff_schema() { pnpm --filter @salfanet/backend exec prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code; }
+diff_schema() {
+  local rc
+  if pnpm --filter @salfanet/backend exec prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code >"$RUNNER_TEMP/parity.log" 2>&1; then
+    return 0
+  else
+    rc=$?
+  fi
+  # Annotate structural differences only, never the connection or row data.
+  awk '/^(\[.\] |  \[.\] )/ && !/[:@]/ && ++n<=15 {print "::error::Schema parity " substr($0,1,160)}' "$RUNNER_TEMP/parity.log"
+  return "$rc"
+}
 [ "$(sql -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()")" = 0 ]
 pnpm --filter @salfanet/backend exec prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script >"$out/0_init.candidate.sql"
 test -s "$out/0_init.candidate.sql"
 (cd "$out" && sha256sum 0_init.candidate.sql > SHA256SUMS)
 # Reject destructive SQL in the generated fresh baseline before applying it.
-if grep -Eiq '^[[:space:]]*(DROP|TRUNCATE|DELETE|UPDATE)[[:space:]]' "$out/0_init.candidate.sql"; then exit 1; fi
+if grep -Eiq '^[[:space:]]*(DROP|TRUNCATE|DELETE|UPDATE)[[:space:]]' "$out/0_init.candidate.sql"; then
+  echo "::error::Generated baseline contains a destructive statement"
+  exit 1
+fi
 # Test the actual checked-in migration chain from an empty database.
 baseline=backend/prisma/migrations/0_init/migration.sql
 test -s "$baseline"

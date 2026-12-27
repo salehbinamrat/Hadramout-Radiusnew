@@ -14,14 +14,21 @@ RUN apk add --no-cache libc6-compat openssl
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/shared-types/package.json ./packages/shared-types/
 COPY backend/package.json ./backend/
-RUN pnpm install --frozen-lockfile --filter @salfanet/backend...
+# Backend TypeScript contracts import the actual frontend proxy and form helpers.
+COPY frontend/package.json ./frontend/
+RUN pnpm install --frozen-lockfile
 
 # ── 2. Build stage ───────────────────────────────────────────────────────────
 FROM deps AS builder
 WORKDIR /app
 COPY packages/shared-types ./packages/shared-types
 COPY backend ./backend
-RUN pnpm --filter @salfanet/shared-types build \
+COPY frontend/src ./frontend/src
+# Temporary, random build-only value for Next page collection. The running
+# server must still receive its own authentication secret.
+RUN export NEXTAUTH_SECRET="$(node -p 'require("node:crypto").randomBytes(32).toString("hex")')" \
+  && test -n "$NEXTAUTH_SECRET" \
+  && pnpm --filter @salfanet/shared-types build \
   && pnpm --filter @salfanet/backend exec prisma generate \
   && pnpm --filter @salfanet/backend build
 

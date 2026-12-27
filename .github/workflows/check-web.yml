@@ -150,10 +150,11 @@ jobs:
           node-version: '24'
           cache: 'pnpm'
           cache-dependency-path: pnpm-lock.yaml
+      # Branding imports the backend logger and uses both workspace aliases.
+      - name: Install locked test and build dependencies
+        run: pnpm install --frozen-lockfile
       - name: Check display branding and portable voucher design validation
-        run: node --test frontend/scripts/check-hadramout-branding.mjs frontend/scripts/voucher-design-file.test.mjs
-      - name: Install frontend and shared types dependencies
-        run: pnpm --filter @salfanet/frontend... --filter @salfanet/shared-types... install --frozen-lockfile
+        run: node --import ./scripts/test-paths.mjs --test frontend/scripts/check-hadramout-branding.mjs frontend/scripts/voucher-design-file.test.mjs
       - name: Parse frontend TS and TSX before production build
         run: node frontend/scripts/check-source-syntax.mjs
       - run: pnpm --filter @salfanet/shared-types build

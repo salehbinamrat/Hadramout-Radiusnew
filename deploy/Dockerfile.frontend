@@ -21,7 +21,11 @@ FROM deps AS builder
 WORKDIR /app
 COPY packages/shared-types ./packages/shared-types
 COPY frontend ./frontend
-RUN pnpm --filter @salfanet/shared-types build \
+# Temporary, random build-only value for Next page collection. The running
+# server must still receive its own authentication secret.
+RUN export NEXTAUTH_SECRET="$(node -p 'require("node:crypto").randomBytes(32).toString("hex")')" \
+  && test -n "$NEXTAUTH_SECRET" \
+  && pnpm --filter @salfanet/shared-types build \
   && pnpm --filter @salfanet/frontend build
 
 # ── 3. Minimal standalone runner stage ──────────────────────────────────────
