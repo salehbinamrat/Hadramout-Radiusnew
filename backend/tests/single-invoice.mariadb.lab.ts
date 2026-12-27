@@ -375,7 +375,7 @@ test('a changed subscriber email cannot receive a stale fallback reminder', asyn
   const { runInvoiceReminder } = await import('@/server/cron/invoice-jobs');
   const { EmailService } = await import('@/server/services/notifications/email.service');
   const id = crypto.randomUUID();
-  const send = vi.mocked(EmailService.sendInvoiceReminder).mockResolvedValue({ success: true });
+  const send = vi.mocked(EmailService.sendInvoiceReminder).mockResolvedValue({ success: true, messageId: id });
   const push = vi.mocked(sendPushToUser).mockResolvedValue({ success: true, sent: 1, failed: 0 });
   const wa = vi.mocked(sendInvoiceReminder).mockImplementation(async () => {
     await db.pppoeUser.update({ where: { id: userId }, data: { email: 'next@example.invalid' } });
