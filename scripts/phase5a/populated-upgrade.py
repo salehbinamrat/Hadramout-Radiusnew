@@ -16,7 +16,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 BASE = 'ac22c2d4978f88701c34fdebd6c5bf59f0dc26ec'
 BROKEN = '20261227000100_radius_evidence'
-PENDING = [BROKEN, '20261227000200_map_defaults', '20261227000300_preserve_radacct_closure']
+PENDING = [BROKEN, '20261227000200_map_defaults', '20261227000300_preserve_radacct_closure', '20261227000400_radacct_receipt']
 MARK = 'hr_lab_interrupted'
 SPEC = importlib.util.spec_from_file_location('restore', Path(__file__).with_name('database-restore.py'))
 db = importlib.util.module_from_spec(SPEC)
@@ -96,6 +96,12 @@ def business_rows(database):
                        '--skip-extended-insert','--skip-no-autocommit','--single-transaction','--hex-blob',
                        '--ignore-table='+database+'._prisma_migrations',database])
     require(rows.count(b'INSERT INTO ')>=16,'fixture export incomplete')
+    # Migration 40 appends one nullable field. Compare every original field
+    # byte for byte and require no invented receipt on historical rows.
+    if db.query(database, "SHOW COLUMNS FROM radacct LIKE 'receivedAt'"):
+        require(db.query(database, 'SELECT COUNT(*) FROM radacct WHERE receivedAt IS NOT NULL') == ['0'],
+                'invented accounting receipt')
+        rows = re.sub(rb'^(INSERT INTO `radacct` VALUES .*),NULL\);$', rb'\1);', rows, flags=re.M)
     return sorted(rows.splitlines())
 
 
@@ -171,7 +177,7 @@ def rehearse(tmp, local):
                 'incorrect defaults')
     require(db.structure(restored)==db.structure(seed),'recovered structure differs')
     print(json.dumps({
-        'base': BASE, 'sha': sha, 'mode': 'sql-only' if local else 'prisma', 'migrations': [36, 39],
+        'base': BASE, 'sha': sha, 'mode': 'sql-only' if local else 'prisma', 'migrations': [36, 40],
         'preserved': True, 'partialFailureVerified': True, 'prismaRetryBlocked': None if local else True,
         'restored': True, 'fixtureRows': sum(line.startswith(b'INSERT INTO ') for line in before),
     }))

@@ -165,10 +165,13 @@ prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-da
           WHERE TRIGGER_SCHEMA=DATABASE() AND EVENT_OBJECT_TABLE='radacct' AND ACTION_TIMING='BEFORE'
           AND EVENT_MANIPULATION='UPDATE' AND TRIGGER_NAME IN ('hadramout_radacct_counters','hadramout_radacct_closed_start','hadramout_radacct_closed_evidence')") = 3 ]]
 
+[[ $(sql "SELECT COUNT(*) FROM information_schema.TRIGGERS
+          WHERE TRIGGER_SCHEMA=DATABASE() AND EVENT_OBJECT_TABLE='radacct' AND ACTION_TIMING='BEFORE'
+          AND TRIGGER_NAME IN ('hadramout_radacct_received_insert','hadramout_radacct_received_update')") = 2 ]]
 # Replay a delayed Start on the old closed identity. All three accounting triggers must be present.
 sql "UPDATE radacct SET acctstarttime='2026-01-01 11:02:00',acctstoptime=NULL,acctinputoctets=1,acctsessiontime=1,
      acctupdatetime='2026-01-01 11:02:00',acctterminatecause='Late-Stop' WHERE acctuniqueid='maintenance-closed'"
 [[ $(sql "SELECT COUNT(*) FROM radacct WHERE acctuniqueid='maintenance-closed'
           AND acctstarttime='2026-01-01 11:00:00' AND acctstoptime='2026-01-01 11:01:00'
           AND acctinputoctets=7200 AND acctsessiontime=60 AND acctupdatetime IS NULL AND acctterminatecause='User-Request'") = 1 ]]
-echo 'PASS: 24.0.3 maintenance, verified backup and restore, 9 to 39 migrations, schema parity, retained data and all three accounting triggers.'
+echo 'PASS: 24.0.3 maintenance, verified backup and restore, 9 to 40 migrations, schema parity, retained data and all three accounting triggers.'

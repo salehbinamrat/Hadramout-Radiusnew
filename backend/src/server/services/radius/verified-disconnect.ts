@@ -4,6 +4,12 @@ import { prisma } from '@/server/db/client';
 import { decryptSecret } from '@/server/crypto/secret-vault';
 import type { sendDisconnectRequest } from './coa.service';
 
+export type DisconnectEvidence = {
+  transport: 'not-submitted' | 'submitted' | 'ack' | 'rejected' | 'unavailable';
+  accounting: 'unavailable' | 'open' | 'stop' | 'administrative-stop';
+  retry: 'review' | 'check-accounting' | 'none';
+};
+
 const openSessions = (username: string) => ({ username, acctstoptime: null });
 export const sessionFields = {
   radacctid: true, acctuniqueid: true, username: true, nasipaddress: true,
@@ -71,7 +77,7 @@ async function sendForVoucher(
 
 // A positive Disconnect reply proves receipt, not the final counters. Never
 // synthesize a Stop here. SQL accounting may complete before or after the ACK.
-async function hasAdministrativeStop(row: SessionRow) {
+async function hasAdministrativeStop(row: SessionRow, evidence?: DisconnectEvidence) {
   if (!row.acctstarttime) return false;
   const closed = await prisma.radacct.findFirst({
     where: {
@@ -82,12 +88,24 @@ async function hasAdministrativeStop(row: SessionRow) {
     },
     select: { ...sessionFields, acctstoptime: true, acctupdatetime: true, acctterminatecause: true },
   });
-  if (!closed?.acctstoptime || !sameSession(row, closed)) return false;
+  if (!closed?.acctstoptime || !sameSession(row, closed)) {
+    if (evidence) {
+      const open = await prisma.radacct.findFirst({
+        where: {radacctid:row.radacctid, acctstoptime:null}, select:sessionFields,
+      });
+      if (open && sameSession(row,open)) evidence.accounting='open';
+    }
+    return false;
+  }
   const stop = +closed.acctstoptime;
-  return stop >= +row.acctstarttime && stop <= Date.now() &&
+  const valid = stop >= +row.acctstarttime && stop <= Date.now() &&
     (!closed.acctupdatetime || (+closed.acctupdatetime >= +row.acctstarttime && +closed.acctupdatetime <= stop)) &&
-    // A coincident logout, router reboot or local cleanup is not evidence of an administrative disconnect.
-    closed.acctterminatecause === 'Admin-Reset';
+    !['NAS-Reboot','NAS-Reboot-Cleanup','Stale-Session-Cleanup','Session-Timeout-Cron'].includes(closed.acctterminatecause);
+  if (valid && evidence) {
+    evidence.accounting = closed.acctterminatecause === 'Admin-Reset' ? 'administrative-stop' : 'stop';
+    evidence.retry = 'none';
+  }
+  return valid && closed.acctterminatecause === 'Admin-Reset';
 }
 
 function sameSession(row: SessionRow, fresh: SessionRow) {
@@ -100,7 +118,7 @@ function sameSession(row: SessionRow, fresh: SessionRow) {
 // Voucher callers track Stop in the pause state machine and count ACKs here.
 // PPPoE callers count measured closures. Both can request the separate ACK set.
 export async function disconnectSessions(target: DisconnectTarget, send: typeof sendDisconnectRequest, current: () => Promise<boolean>,
-  selected?: SessionRow[], acknowledged?: Set<bigint>) {
+  selected?: SessionRow[], acknowledged?: Set<bigint>, evidence?: DisconnectEvidence) {
   const live = openSessions(target.username);
   const sessions = selected ?? await prisma.radacct.findMany({
     where: live, orderBy: { radacctid: 'asc' }, take: 32, select: sessionFields,
@@ -138,20 +156,34 @@ export async function disconnectSessions(target: DisconnectTarget, send: typeof 
     try {
       const nasSecret = decryptSecret(router.secret);
       if (!nasSecret) continue;
-      const dispatch = () => send({ username: target.username, acctSessionId: row.acctsessionid, nasIpAddress: ip,
-        nasSecret, coaPort: router.coaPort, framedIpAddress: target.voucherId && !isIP(row.framedipaddress) ? undefined : row.framedipaddress || undefined });
-      if (target.voucherId) {
-        // RFC 5176 ACK confirms the NAS decision. Only accounting supplies final usage.
-        if (await sendForVoucher(target.voucherId, router.id, row, dispatch)) {
-          confirmed++;
-          acknowledged?.add(row.radacctid);
+      const dispatch = async () => {
+        // Acquiring the voucher lease can wait. Recheck the immutable row
+        // and the caller's authority after that wait, before sending.
+        if (target.voucherId) {
+          if (!await current()) throw Error('No longer authorized');
+          const latest = await prisma.radacct.findMany({ where:identity, take:2, select:sessionFields });
+          if (latest.length !== 1 || !sameSession(row, latest[0])) throw Error('Session changed');
         }
+        if (evidence) evidence.transport = 'submitted';
+        const reply = await send({ username: target.username, acctSessionId: row.acctsessionid, nasIpAddress: ip,
+          nasSecret, coaPort: router.coaPort, framedIpAddress: target.voucherId && !isIP(row.framedipaddress) ? undefined : row.framedipaddress || undefined });
+        if (evidence) evidence.transport = reply.success ? 'ack' : reply.rejected ? 'rejected' : 'unavailable';
+        return reply;
+      };
+      const ack = target.voucherId ? await sendForVoucher(target.voucherId, router.id, row, dispatch)
+        : (await dispatch()).success;
+      if (!ack) {
+        if (evidence && evidence.transport === 'submitted') evidence.transport = 'unavailable';
         continue;
       }
-      if (!(await dispatch()).success) continue;
       acknowledged?.add(row.radacctid);
-      if (await hasAdministrativeStop(row)) confirmed++;
-    } catch { /* Keep unconfirmed sessions open for a targeted retry. */ }
+      if (evidence) { evidence.transport = 'ack'; evidence.retry = 'check-accounting'; }
+      if (target.voucherId) confirmed++;
+      if (!target.voucherId || evidence) {
+        const stopped = await hasAdministrativeStop(row,evidence);
+        if (!target.voucherId && stopped) confirmed++;
+      }
+    } catch { if (evidence?.transport === 'submitted') evidence.transport = 'unavailable'; }
   }
   return confirmed;
 }
@@ -159,21 +191,21 @@ export async function disconnectSessions(target: DisconnectTarget, send: typeof 
 // Administrative actions report command receipt immediately. They do not
 // block a web request waiting for an asynchronous Accounting-Stop.
 export async function disconnectSelectedPppoe(
-  routerId: string, row: SessionRow, send: typeof sendDisconnectRequest, owned: () => Promise<boolean>,
+  routerId: string, row: SessionRow, send: typeof sendDisconnectRequest, owned: () => Promise<boolean>, evidence?: DisconnectEvidence,
 ) {
   const user = await prisma.pppoeUser.findUnique({
     where: { username: row.username }, select: { username: true, routerId: true, createdAt: true },
   });
   const receipts = new Set<bigint>();
   const closed = user && user.username === row.username && user.routerId === routerId
-    ? await disconnectSessions(user, send, owned, [row], receipts) : 0;
+    ? await disconnectSessions(user, send, owned, [row], receipts, evidence) : 0;
   const disconnectAck = receipts.has(row.radacctid);
   return { success: disconnectAck, disconnectAck, adminStopObserved: closed === 1 };
 }
 
 // Both administrative APIs resolve operator scope before calling this helper.
 // Access to a secondary NAS by itself never grants control over another owner's stock.
-export async function disconnectSelectedVoucher(routerId: string, row: SessionRow, send: typeof sendDisconnectRequest) {
+export async function disconnectSelectedVoucher(routerId: string, row: SessionRow, send: typeof sendDisconnectRequest, evidence?: DisconnectEvidence) {
   const card = await prisma.hotspotVoucher.findUnique({
     where: { code: row.username }, select: { id: true, code: true, routerId: true, createdAt: true, updatedAt: true },
   });
@@ -185,6 +217,6 @@ export async function disconnectSelectedVoucher(routerId: string, row: SessionRo
     return Boolean(await prisma.hotspotVoucher.findFirst({
       where: { id: card.id, routerId, updatedAt: card.updatedAt, code: card.code }, select: { id: true },
     }));
-  }, [row]);
+  }, [row], undefined, evidence);
   return count === 1;
 }

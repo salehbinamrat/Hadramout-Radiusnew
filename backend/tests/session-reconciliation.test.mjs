@@ -291,3 +291,40 @@ test('both web controls distinguish complete, partial, failed and unverified leg
     assert.equal(resets, 5);
   }
 });
+test('a recent server receipt or three unelapsed accounting intervals prevent an apparent timeout even with NAS skew', async () => {
+  const old=new Date(+clock()-800*3600000);
+  const rows=[row(1,{acctstarttime:old,acctupdatetime:old,receivedAt:clock()}),
+    row(2,{acctstarttime:old,acctupdatetime:null,receivedAt:old}),
+    row(3,{acctinterval:600,receivedAt:new Date(+clock()-600000)}),
+    row(4,{acctstarttime:old,acctupdatetime:old,receivedAt:old})];
+  const {db}=fixture(rows);
+  const r=await reconcile(db,[nas],async()=>['u4']);
+  assert.equal(r.closed,1);
+  assert.deepEqual(rows.map(x=>!!x.acctstoptime),[false,true,false,false]);
+  assert.equal(rows[1].acctupdatetime,null);
+  assert.equal(rows[1].acctsessiontime,2700);
+});
+test('a receipt during the second router read prevents closure even with identical counters',async()=>{
+  const rows=[row(1,{receivedAt:new Date(+clock()-800000)})];
+  let n=0;
+  const result=await reconcile(fixture(rows).db,[nas],async()=>{if(++n===2) rows[0].receivedAt=clock();return [];});
+  assert.equal(result.closed,0);
+});
+test('manual cleanup requires two complete PPP and hotspot reads on the owner, including after prolonged outage',async()=>{
+  const {reconcileStaleSessions} = load('../src/server/services/radius/pppoe-session-sync.ts', { './target': target });
+  for (const scenario of ['active','lost','other','absent']) {
+    const start=new Date(+clock()-800*3600000);
+    const rows=[row(1,{username:'voucher',acctstarttime:start,acctupdatetime:null,acctinputoctets:0n,receivedAt:start})];
+    const {db}=fixture(rows);
+    db.pppoeUser.findMany=async()=>[];
+    db.hotspotVoucher.findMany=async()=>[{code:'voucher',routerId:scenario==='other'?'two':'one',createdAt:new Date(0)}];
+    let polls=0;
+    const result=await reconcileStaleSessions(db,async()=>[],async()=>{
+      if(++polls===2 && scenario==='lost')throw Error('timeout');
+      return polls===2 && scenario==='active'?[{username:'voucher'}]:[];
+    },15);
+    assert.equal(result.closed,Number(scenario==='absent'));
+    assert.equal(rows[0].acctupdatetime,null);
+    assert.equal(rows[0].acctinputoctets,0n);
+  }
+});

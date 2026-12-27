@@ -15,19 +15,22 @@ repo_git merge-base --is-ancestor "$phase53" "$baseline"
 # The pinned rollback build adds only the map defaults to phase 53.
 [ "$(repo_git diff --name-status "$phase53" "$baseline" -- backend/prisma/migrations)" = $'A\tbackend/prisma/migrations/20261227000200_map_defaults/migration.sql' ]
 [ "$(repo_git rev-parse "$baseline^{tree}")" = f823e290280777e550c51e7ac5aebf0efbd60c13 ]
-# The binary rollback fixture uses the same Prisma schema for both builds.
-# Pin the one additional trigger and its manifest independently of the PR
+# The old binary may ignore the nullable receipt column during rollback.
+# Pin both additive migrations, the schema and manifest independently of the PR
 # commit: a squash merge does not retain the individual branch commits.
 readonly closure=backend/prisma/migrations/20261227000300_preserve_radacct_closure/migration.sql
+readonly receipt=backend/prisma/migrations/20261227000400_radacct_receipt/migration.sql
 changes=$(repo_git diff --no-renames --name-status "$baseline" "$GITHUB_SHA" -- \
   backend/prisma/migrations backend/prisma/schema.prisma deploy/migrations-v24.json)
-if [[ "$changes" != $'A\t'"$closure"$'\nM\tdeploy/migrations-v24.json' ]]; then
-  echo '::error::Unexpected schema or migration history for the 39-migration switch fixture'
+if [[ "$changes" != $'A\t'"$closure"$'\nA\t'"$receipt"$'\nM\tbackend/prisma/schema.prisma\nM\tdeploy/migrations-v24.json' ]]; then
+  echo '::error::Unexpected schema or migration history for the 40-migration switch fixture'
   exit 1
 fi
 sha256sum --check - <<CHECKSUMS
 32003a9bf8b3dfb29a503c7d17615b8404c2eb20bcfaa98903d9e47e3c95d14c  $closure
-1d6c48f96059d0031d8f169badd9d21bfdb791d23dfaff53d2c7faadee74fd1d  deploy/migrations-v24.json
+61fef7d907179605d1199e73f17c206064b44214899466a6ebd5b36cd925c756  $receipt
+13fc2e50e7d1a95c9d351a548dfbca578fef24c2f2530220c9bc3f78300d2c0d  backend/prisma/schema.prisma
+d9fe277fb8cbb2ade529979e8dc91997f1e8ae3f8a92e1a260618086c3477cd5  deploy/migrations-v24.json
 CHECKSUMS
 node deploy/check-migration-history.mjs files
 source frontend/vps-install/safe-update/debian-runtime-test.sh independent-fresh
@@ -36,7 +39,7 @@ source frontend/vps-install/safe-update/debian-runtime-test.sh independent-fresh
 # Report the failing stage without including command text or connection variables.
 trap 'echo "::error::Switch lab failed at line $LINENO in ${BASH_SOURCE[0]##*/}"' ERR
 
-# Test the import's populated database upgrade separately from same-schema code rollback.
+# Test the import's populated database upgrade separately from backward-compatible code rollback.
 # This cannot run against the service database and never resolves a failed migration.
 python3 -I -B scripts/phase5a/populated-upgrade.py --hosted
 

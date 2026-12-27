@@ -51,7 +51,12 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
         expiresAt:code===cold?null:deadline,voucherType:code===cold?'username_only':'same'}});
       await db.radcheck.create({data:{username:code,attribute:code===cold?'Auth-Type':'Cleartext-Password',value:code===cold?'Accept':code}});
     }
-    await session(user,'s1');await session(user,'s2');
+    const liveRow=await session(user,'s1');
+    assert.ok(liveRow.receivedAt && Math.abs(+liveRow.receivedAt-Date.now()) < 60000);
+    const delayed=await db.radacct.update({where:{radacctid:liveRow.radacctid},
+      data:{acctupdatetime:new Date(when-31*86400000)}});
+    assert.ok(delayed.receivedAt >= liveRow.receivedAt);
+    await session(user,'s2');
     await assert.rejects(changeVoucherAccess({...scope,isGlobal:false,allowedRouterIds:['outside']},request('pause',0),send),{code:'FORBIDDEN'});
     await assert.rejects(changeVoucherAccess(scope,{...request('pause',0),reason:''},send),{code:'VALIDATION'});
     assert.equal(sent.length,0);
@@ -84,6 +89,7 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
     assert.equal((await retry).disconnectState,'confirmed');
     assert.deepEqual(sent,['s1','s2','s2']);
     const recorded = await db.radacct.findMany({where:{username:user}});
+    assert.equal(+recorded.find(s=>s.acctsessionid==='s1').receivedAt,+delayed.receivedAt);
     assert.ok(recorded.every(s=>s.acctstoptime && s.acctsessiontime===300 && s.acctinputoctets===123n && s.acctoutputoctets===456n));
     // Shift both pause timestamps by two days. A frozen deadline in the past remains recoverable.
     const frozen=+deadline-initial.pausedAt.getTime();
