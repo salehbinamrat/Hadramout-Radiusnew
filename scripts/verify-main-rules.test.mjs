@@ -29,6 +29,12 @@ test('a stale, failed, skipped, missing, ambiguous or foreign check cannot quali
 
 function live() {
   return {
+    '': { full_name: 'salehbinamrat/Hadramout-Radiusnew', default_branch: 'main',
+      allow_auto_merge: false, allow_squash_merge: true },
+    'collaborators?affiliation=all&per_page=100&page=1': [
+      { login: 'salehbinamrat', permissions: { push: true } },
+      { login: 'observer', permissions: { push: false } },
+    ],
     'branches/main': { protected: true },
     'rulesets/7': { ...structuredClone(proposal), id: 7 },
     'rules/branches/main': structuredClone(proposal.rules).map(rule =>
@@ -138,4 +144,30 @@ test('GitHub Copilot defaults cannot require an extra review when the minimum is
   review.required_approving_review_count = 0;
   review.require_extra_approval_for_unattributed_changes = 'true';
   assert.throws(() => verifyLive(key => data[key]));
+});
+
+test('single-owner verification checks repository settings and all pages of collaborator permissions', () => {
+  const page = 'collaborators?affiliation=all&per_page=100&page=';
+  const verify = data => verifyLive(key => data[key]);
+  for (const change of [
+    d => { d[''].allow_auto_merge = true; },
+    d => { d[''].allow_squash_merge = false; },
+    d => { d[''].default_branch = 'other'; },
+    d => { d[''].full_name = 'another/repo'; },
+    d => { d[page + 1][0].login = 'other'; },
+    d => { d[page + 1][1].permissions.push = true; },
+    d => { delete d[page + 1][1].permissions; },
+    d => { d[page + 1] = []; },
+  ]) {
+    const data = live();
+    change(data);
+    assert.throws(() => verify(data));
+  }
+  const many = live();
+  for (let i = 2; i < 100; i++) many[page + 1].push({ login: 'reader' + i, permissions: { push: false } });
+  assert.throws(() => verify(many));
+  many[page + 2] = [{ login: 'another', permissions: { push: true } }];
+  assert.throws(() => verify(many));
+  many[page + 2][0].permissions.push = false;
+  assert.equal(verify(many).soleWriter, 'salehbinamrat');
 });

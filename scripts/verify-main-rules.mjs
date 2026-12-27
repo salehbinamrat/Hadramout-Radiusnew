@@ -110,6 +110,31 @@ export function verifyPullRequest(number, get) {
   return { number: Number(number), candidate: sha, successfulRequiredChecks: count };
 }
 
+// Zero independent approvals only fits this repository while its owner
+// remains the only writer. Reject incomplete evidence without changing rules.
+function verifySingleOwner(get) {
+  const repo = get('');
+  assert.equal(repo.full_name, repository);
+  assert.equal(repo.default_branch, 'main');
+  assert.equal(repo.allow_squash_merge, true);
+  assert.equal(repo.allow_auto_merge, false);
+  const seen = new Set();
+  const writers = [];
+  for (let page = 1; ; page++) {
+    const users = get('collaborators?affiliation=all&per_page=100&page=' + page);
+    assert.ok(Array.isArray(users) && users.length <= 100, 'Incomplete collaborators response');
+    for (const account of users) {
+      assert.ok(typeof account.login === 'string' && account.login && !seen.has(account.login));
+      seen.add(account.login);
+      assert.equal(typeof account.permissions?.push, 'boolean', 'Cannot confirm write permissions');
+      if (account.permissions.push) writers.push(account.login);
+    }
+    if (users.length < 100) break;
+  }
+  assert.deepEqual(writers, [repository.split('/')[0]], 'Review the single-owner policy and current writers');
+  return writers[0];
+}
+
 export function verifyLive(get) {
   const branch = get('branches/main');
   assert.equal(branch.protected, true, 'main is unprotected');
@@ -127,13 +152,13 @@ export function verifyLive(get) {
     assert.deepEqual(checkPolicy(policy), checkPolicy(proposal));
     const applied = effective.filter(r => r.ruleset_source === repository && r.ruleset_id === id);
     assert.deepEqual(checkPolicy({ ...policy, rules: applied }), checkPolicy(proposal));
-    return { repository, branch: 'main', ruleset: id, required: checkPolicy(proposal).size };
+    return { repository, branch: 'main', ruleset: id, soleWriter: verifySingleOwner(get), required: checkPolicy(proposal).size };
   }
   throw new Error('The proposed ruleset is not active on main');
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  const get = path => JSON.parse(execFileSync('gh', ['api', '--hostname', 'github.com', 'repos/' + repository + '/' + path],
+  const get = path => JSON.parse(execFileSync('gh', ['api', '--hostname', 'github.com', 'repos/' + repository + (path ? '/' + path : '')],
     { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }));
   try {
     const args = process.argv.slice(2);
