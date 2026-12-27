@@ -1,3 +1,4 @@
+import { categoryHealth, voucherCategoryFilter } from '../../finance/voucher-categories';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { prisma } from '@/server/db/client';
 import { hotspotVoucherGroup } from '@/lib/hotspot-speed';
@@ -41,6 +42,12 @@ export async function importStock(scope: OperatorScope, options: RequestOptions,
     const prior = await tx.voucherIssueBatch.findUnique({ where: { batchCode } });
     if (commit && prior?.fingerprint === fingerprint && prior.issued === prior.total) {
       return { saved: true, replayed: true, batchCode, count: prior.issued };
+    }
+    // Activation books retail income in the same transaction as first use.
+    // Check after the replay branch so a committed retry still returns its receipt.
+    const categories = categoryHealth(await tx.transactionCategory.findMany({ where: voucherCategoryFilter }));
+    if (!categories.some(c => c.id === 'cat-income-hotspot' && c.state === 'ready')) {
+      throw new ImportFormatError('فئة إيراد الهوتسبوت مفقودة أو معطلة. راجع فئات محاسبة الكروت في أدوات التحديث قبل الاستيراد.');
     }
     if (prior || await tx.hotspotVoucher.count({ where: { batchCode } }))
       throw new ImportFormatError('هذه الدفعة محجوزة. ابدأ معاينة جديدة.');
