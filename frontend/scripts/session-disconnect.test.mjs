@@ -57,3 +57,20 @@ test('a 200 response alone, mismatched identifiers, methods or totals cannot con
     assert.equal((await disconnectSessions([row('1')], async () => body)).size, 0);
   }
 });
+
+test('accepted commands do not imply a Stop and rejected commands are never retried', async () => {
+  const outcomes = [];
+  let requests = 0;
+  const accepted = await disconnectSessions(['a','b','c','d'].map(id => row(id)), async () => {
+    requests++;
+    return answer(
+      { ...success('a'), evidence: { transport: 'ack', accounting: 'open' } },
+      { ...success('b'), evidence: { transport: 'ack', accounting: 'stop' } },
+      { ...success('c'), evidence: { transport: 'ack', accounting: 'administrative-stop' } },
+      { sessionId: 'd', success: false, evidence: { transport: 'rejected', accounting: 'open' } },
+    );
+  }, outcome => outcomes.push(outcome));
+  assert.equal(requests, 1);
+  assert.deepEqual([...accepted], ['a','b','c']);
+  assert.deepEqual(outcomes, ['open','stop','administrative-stop','rejected']);
+});
