@@ -239,10 +239,7 @@ class _StarlinkProfilesScreenState extends State<StarlinkProfilesScreen> {
     );
   }
 
-  Future<void> _showSyncDialog(Map<String, dynamic> profile, {bool openPortalImmediately = false}) async {
-    if (openPortalImmediately) {
-      await _openUrl('https://www.starlink.com/account/home');
-    }
+  Future<void> _showSyncDialog(Map<String, dynamic> profile) async {
     if (!mounted) return;
     final pasteCtrl = TextEditingController();
     final balanceCtrl = TextEditingController(
@@ -250,6 +247,7 @@ class _StarlinkProfilesScreenState extends State<StarlinkProfilesScreen> {
     );
     String status = (profile['billingStatus'] ?? 'UNKNOWN').toString();
     bool saving = false;
+    String? saveError;
 
     final updated = await showDialog<bool>(
       context: context,
@@ -295,6 +293,8 @@ class _StarlinkProfilesScreenState extends State<StarlinkProfilesScreen> {
                     border: OutlineInputBorder(),
                   ),
                 ),
+                if (saveError != null)
+                  Text(saveError!, style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
               ],
             ),
           ),
@@ -307,18 +307,34 @@ class _StarlinkProfilesScreenState extends State<StarlinkProfilesScreen> {
                       setDialogState(() => saving = true);
                       try {
                         final hasPaste = pasteCtrl.text.trim().isNotEmpty;
+                        final amount = balanceCtrl.text.trim();
+                        final balance = double.tryParse(amount);
+                        if (!hasPaste && amount.isNotEmpty &&
+                            (balance == null || !balance.isFinite || balance < 0 || balance > 9999999)) {
+                          if (ctx.mounted) {
+                            setDialogState(() {
+                              saving = false;
+                              saveError = 'أدخل مبلغًا صحيحًا بين 0 و9999999.';
+                            });
+                          }
+                          return;
+                        }
                         final payload = hasPaste
                             ? {'action': 'sync_snapshot', 'rawText': pasteCtrl.text}
                             : {
                                 'action': 'update',
                                 'billingStatus': status,
-                                if (balanceCtrl.text.trim().isNotEmpty)
-                                  'balanceDue': double.tryParse(balanceCtrl.text.trim()),
+                                if (amount.isNotEmpty) 'balanceDue': balance,
                               };
                         await ApiClient.instance.patch('$_profilesPath/${profile['id']}', data: payload);
                         if (ctx.mounted) Navigator.pop(ctx, true);
                       } catch (_) {
-                        setDialogState(() => saving = false);
+                        if (ctx.mounted) {
+                          setDialogState(() {
+                            saving = false;
+                            saveError = 'تعذّر حفظ التحديث. راجع البيانات وأعد المحاولة.';
+                          });
+                        }
                       }
                     },
               child: const Text('حفظ'),
@@ -340,8 +356,8 @@ class _StarlinkProfilesScreenState extends State<StarlinkProfilesScreen> {
     showModalBottomSheet<void>(
       context: context,
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        child: ListView(
+          shrinkWrap: true,
           children: [
             if (canEdit)
               ListTile(
@@ -350,6 +366,15 @@ class _StarlinkProfilesScreenState extends State<StarlinkProfilesScreen> {
                 onTap: () {
                   Navigator.pop(ctx);
                   _openInAppPortal(profile, clearCookies: true);
+                },
+              ),
+            if (canEdit && profile['syncMode'] != 'ENTERPRISE_API')
+              ListTile(
+                leading: const Icon(Icons.edit_note_rounded),
+                title: const Text('تحديث بيانات الفوترة يدويًا'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _showSyncDialog(profile);
                 },
               ),
             if (wa != null && wa.isNotEmpty)

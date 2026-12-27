@@ -14,7 +14,7 @@ RUN apk add --no-cache libc6-compat
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/shared-types/package.json ./packages/shared-types/
 COPY frontend/package.json ./frontend/
-RUN pnpm install --frozen-lockfile --filter @salfanet/frontend...
+RUN pnpm install --frozen-lockfile --filter @salfanet/frontend... --filter @salfanet/shared-types...
 
 # ── 2. Build stage ───────────────────────────────────────────────────────────
 FROM deps AS builder
