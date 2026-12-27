@@ -1,6 +1,8 @@
 // Disposable MariaDB only. Every management socket and diagnostic transport is replaced.
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { prisma as db } from '@/server/db/client';
+import { accept } from '@/server/services/starlink-links';
+import { starlinkReadiness } from '@/lib/network/starlink-diagnostics';
 import { buildOperatorScope } from '@/server/auth/tenant-scope';
 import { GET, PATCH, POST, PUT } from '@/app/api/network/starlink/route';
 
@@ -257,4 +259,31 @@ test('a partial reading cannot imply that a different alarm cleared', async () =
   expect(reply.recoveredAlerts).toEqual(['motorsStuck']);
   expect(reply.diagnostics.inactiveAlerts).toBeUndefined();
   expect((await history(a))[0].recoveredAlerts).toEqual(['motorsStuck']);
+});
+
+test('an omitted alarm survives unrelated partial readings and clears exactly once under concurrent checks', async () => {
+  const a = await create();
+  alerts = { obstructed: true, motorsStuck: true };
+  await reading(a);
+  alerts = { motorsStuck: false };
+  expect((await reading(a)).recoveredAlerts).toEqual(['motorsStuck']);
+  for (let i = 0; i < 6; i++) {
+    expect((await reading(a)).recoveredAlerts).toEqual([]);
+  }
+  alerts = { obstructed: false, motorsStuck: false };
+  // Two separate workers can each finish a probe. The HTTP handler itself
+  // already rejects two probes for the same host within one process.
+  const terminal = await db.starlinkTerminal.findUniqueOrThrow({ where: { id: a.id } });
+  const binding = starlinkReadiness().binding(terminal.endpointKey);
+  const finish = () => accept(scope, terminal, binding, {
+    hardwareVersion: 'mock', softwareVersion: null, disablementCode: 'OKAY',
+    activeAlerts: [], inactiveAlerts: ['obstructed', 'motorsStuck'],
+  });
+  const pair = await Promise.all([finish(), finish()]);
+  expect(pair.flatMap(result => result.recoveredAlerts)).toEqual(['obstructed']);
+  expect((await reading(a)).recoveredAlerts).toEqual([]);
+  alerts = { obstructed: true };
+  await reading(a);
+  alerts = { obstructed: false };
+  expect((await reading(a)).recoveredAlerts).toEqual(['obstructed']);
 });

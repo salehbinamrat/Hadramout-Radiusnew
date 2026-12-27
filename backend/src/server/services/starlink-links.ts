@@ -180,15 +180,23 @@ export async function accept(scope: OperatorScope, prior: starlinkTerminal, bind
     const alerts = diagnostics.activeAlerts;
     let recoveredAlerts: string[] | null = null;
     if (alerts !== null && last) {
-      const previous = await tx.starlinkReading.findFirst({
-        where: { ...where, activeAlerts: { not: Prisma.DbNull } }, orderBy: { checkedAt: 'desc' }, select: { activeAlerts: true },
-      });
-      if (Array.isArray(previous?.activeAlerts)) {
-        // A missing flag in a partial device response is not a recovery.
-        const cleared = new Set(diagnostics.inactiveAlerts);
-        recoveredAlerts = previous.activeAlerts.filter((name): name is string =>
-          typeof name === 'string' && cleared.has(name) && !alerts.includes(name));
-      }
+      // Look up the last explicit state of each cleared alarm independently.
+      // Omission in a partial response is not a transition. The terminal row
+      // lock above serializes this check and the insert across workers.
+      const cleared = [...new Set(diagnostics.inactiveAlerts)].filter(name => !alerts.includes(name));
+      const previous = cleared.length ? await tx.$queryRaw<{ alarm: string }[]>`
+        SELECT flags.alarm
+        FROM JSON_TABLE(${JSON.stringify(cleared)}, '$[*]' COLUMNS (alarm VARCHAR(64) PATH '$')) AS flags
+        WHERE (
+          SELECT JSON_CONTAINS(r.activeAlerts, JSON_QUOTE(flags.alarm))
+          FROM starlink_readings r
+          WHERE r.terminalId=${terminal.id} AND r.bindingKey=${key}
+            AND (JSON_CONTAINS(r.activeAlerts, JSON_QUOTE(flags.alarm))
+              OR JSON_CONTAINS(r.recoveredAlerts, JSON_QUOTE(flags.alarm)))
+          ORDER BY r.checkedAt DESC LIMIT 1
+        ) = 1` : [];
+      const open = new Set(previous.map(row => row.alarm));
+      recoveredAlerts = cleared.filter(name => open.has(name));
     }
     await tx.starlinkReading.create({
       data: {
