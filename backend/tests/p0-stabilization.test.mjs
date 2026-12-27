@@ -192,6 +192,7 @@ test('accounting retries expired vouchers, targets exact active session and refu
     '@/server/services/radius/coa.service': { sendDisconnectRequest: async session => { calls.push(session); return { success }; } },
     '@/server/db/client': { prisma: {
       pppoeUser:{findUnique:async()=>null},
+      $transaction:async run=>run(adapters['@/server/db/client'].prisma),
       cronLock:{createMany:async()=>({count:1}),updateMany:async()=>({count:1})},
       radiusAttempt:{updateMany:async()=>({count:1})},
       hotspotVoucher: { findUnique: async () => ({ id: 'v', code: 'v', routerId:owner,createdAt:new Date(0), status, updatedAt:cardVersion, profile: { usageQuota: 100n, updatedAt:profileVersion } }), findFirst: async ({where}) => {

@@ -19,8 +19,8 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
   const root='pa'+randomUUID().slice(0,8);
   const scope={userId:root,username:root,role:'ADMIN',isGlobal:true,isDenied:false,allowedRouterIds:null,allowedAreaId:null};
   const ip='192.0.2.37', user=root+'a', cold=root+'b', other=root+'c', foreign=root+'d';
-  const capped=root+'e';
-  const names=[user,cold,other,foreign,capped];
+  const capped=root+'e', multi=root+'f';
+  const names=[user,cold,other,foreign,capped,multi];
   const when = Date.now(), deadline=new Date(when+3600000), firstLoginAt=new Date(when-7200000);
   const card=id=>db.hotspotVoucher.findUniqueOrThrow({where:{id}});
   const live=username=>db.radacct.count({where:{username,acctstoptime:null}});
@@ -235,6 +235,8 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
       assert.equal(await event(untrusted,peer),'pending','unknown NAS');
       assert.equal(await event(untrusted),'pending','wrong source for SQL session');
       assert.equal(await event(await close('cleanup',ip,'NAS-Reboot-Cleanup')),'pending','a local cleanup is not NAS evidence');
+      assert.equal(await event(await close('future',ip,'User-Request',new Date(when+3600000))),'pending',
+        'a future timestamp cannot prove the last session ended');
       const current=await close('current');
       assert.equal(await event(current,ip,foreign.toUpperCase()),'pending','case mismatch');
       await session(foreign,'s4-more');
@@ -251,6 +253,46 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
       await db.hotspotVoucher.update({where:{id:foreign},data:{disconnectState:'awaiting_stop'}});
       await db.voucherRadiusGrant.create({data:{voucherId:foreign,routerId:root+'peer',ownerId:root}});
       assert.equal(await event(untrusted,peer),'confirmed','explicitly granted secondary NAS');
+    });
+    await t.test('a late worker cannot overwrite the new disconnect result on either NAS', async () => {
+      const { disconnectSessions }=require('../src/server/services/radius/verified-disconnect.ts');
+      const target={voucherId:multi,username:multi,routerId:root,createdAt:(await card(multi)).createdAt};
+      const peer='192.0.2.71';
+      await db.router.create({data:{id:root+'dc',name:root+'dc',shortname:root+'dc',
+        nasname:peer,ipAddress:peer,secret:'test-only',authMode:'radius',isActive:true,coaPort:1700}});
+      await db.voucherRadiusGrant.create({data:{voucherId:multi,routerId:root+'dc',ownerId:root}});
+      const results=[];
+      for(const [host,routerId,retryAck] of [[ip,root,true],[peer,root+'dc',false]]) {
+        const sessionId='shared-dc';
+        const created=await session(multi,routerId===root?'origin-dc':'peer-dc',host);
+        const row=await db.radacct.update({where:{radacctid:created.radacctid},data:{acctsessionid:sessionId}});
+        const id=randomUUID().replaceAll('-','');
+        await db.radiusAttempt.create({data:{id,routerId,sourceIp:host,voucherId:multi,sessionKey:row.acctuniqueid,
+          outcome:'ACCEPT',createdAt:firstLoginAt}});
+        const calls=[];
+        const run=handler=>disconnectSessions(target,async packet=>{
+          calls.push([packet.nasIpAddress,packet.coaPort,packet.acctSessionId]);
+          return handler();
+        },async()=>true,[row]);
+        let retry;
+        const stale=await run(async()=>{
+          // Another worker reclaims the lease while this response is in flight.
+          await db.cronLock.update({where:{jobKey:'card_dc_'+row.radacctid},data:{expiresAt:new Date(0)}});
+          retry=await run(async()=>({success:retryAck}));
+          return {success:!retryAck};
+        });
+        const expected=[host,routerId===root?3799:1700,sessionId];
+        assert.deepEqual(calls,[expected,expected]);
+        assert.equal(retry,Number(retryAck));
+        results.push({id,stale,retryAck});
+      }
+      assert.equal(await live(multi),2,'neither transport outcome closes an accounting row');
+      for(const {id,stale,retryAck} of results) {
+        const receipt=await db.radiusAttempt.findUniqueOrThrow({where:{id}});
+        assert.equal(receipt.disconnectAck,retryAck,'only the active lease can store the result');
+        assert.equal(stale,0,'an obsolete response cannot confirm the new request');
+      }
+      await db.radacct.updateMany({where:{username:multi,acctsessionid:'shared-dc'},data:{acctstoptime:new Date()}});
     });
     await t.test('a cutoff set before first login is absolute, including on a legacy pause', async () => {
       await db.hotspotVoucher.update({where:{id:capped},data:{firstLoginAt:null,status:'WAITING'}});
@@ -316,7 +358,7 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
     });
     console.log('PASS scoped reject, two sessions, partial ACK, pending retry, stale/concurrent resume, freeze, unused credential, independent ban, foreign NAS.');
   } finally {
-    await db.$executeRaw`DELETE FROM radius_attempts WHERE router_id=${root}`;
+    await db.$executeRaw`DELETE FROM radius_attempts WHERE router_id IN (${root},${root+'dc'})`;
     const rows=await db.radacct.findMany({where:{username:{in:names}},select:{radacctid:true}});
     await db.cronLock.deleteMany({where:{jobKey:{in:rows.map(s=>'card_dc_'+s.radacctid)}}});
     for(const model of ['radacct','radcheck']) await db[model].deleteMany({where:{username:{in:names}}});
@@ -326,7 +368,7 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
     await db.hotspotProfile.deleteMany({where:{id:{in:[root,root+'new']}}});
     await db.agentSale.deleteMany({where:{agentId:root}});
     await db.agent.deleteMany({where:{id:root}});
-    await db.router.deleteMany({where:{id:{in:[root,root+'peer']}}});
+    await db.router.deleteMany({where:{id:{in:[root,root+'peer',root+'dc']}}});
     await db.activityLog.deleteMany({where:{userId:root}});
     await db.$disconnect();
   }

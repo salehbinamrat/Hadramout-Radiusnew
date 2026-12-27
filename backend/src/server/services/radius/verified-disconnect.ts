@@ -49,17 +49,24 @@ async function sendForVoucher(
   try {
     acknowledged = (await dispatch()).success;
   } catch { /* No positive response. Leave all accounting counters intact. */ }
-  if (acknowledged) {
-    await prisma.cronLock.updateMany({
-      where: claim, data: { ownerToken: 'ack:' + claim.ownerToken, expiresAt: new Date(Date.now() + 300_000) },
+  // Network I/O stays outside the transaction. Fence both positive and negative
+  // replies: a worker may resume after another request has reclaimed this row.
+  return prisma.$transaction(async tx => {
+    const now = new Date();
+    const retained = await tx.cronLock.updateMany({
+      where: { ...claim, expiresAt: { gt: now } },
+      data: acknowledged
+        ? { ownerToken: 'ack:' + claim.ownerToken, expiresAt: new Date(now.getTime() + 300_000) }
+        : { ownerToken: 'pending:' + claim.ownerToken },
     });
-  }
-  // A Stop can arrive during transport. Do not drop either piece of evidence.
-  await prisma.radiusAttempt.updateMany({
-    where: { voucherId, routerId, sourceIp: row.nasipaddress, sessionKey: row.acctuniqueid, outcome: 'ACCEPT' },
-    data: { disconnectAck: acknowledged },
+    if (retained.count !== 1) return false;
+    // Stop may already have arrived. Only change transport evidence.
+    await tx.radiusAttempt.updateMany({
+      where: { voucherId, routerId, sourceIp: row.nasipaddress, sessionKey: row.acctuniqueid, outcome: 'ACCEPT' },
+      data: { disconnectAck: acknowledged },
+    });
+    return acknowledged;
   });
-  return acknowledged;
 }
 
 export async function disconnectSessions(target: DisconnectTarget, send: typeof sendDisconnectRequest, current: () => Promise<boolean>,
