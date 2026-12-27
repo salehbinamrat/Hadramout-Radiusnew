@@ -135,14 +135,16 @@ test('two dishes, offline path, management time, verified alerts, missing teleme
   alerts = undefined;
   expect(await reading(a)).toMatchObject({ diagnostics: { activeAlerts: null }, recoveredAlerts: null });
   alerts = {};
+  expect(await reading(a)).toMatchObject({ diagnostics: { activeAlerts: null }, recoveredAlerts: null });
+  alerts = { obstructed: false };
   const recovered = await reading(a);
   expect(recovered).toMatchObject({ diagnostics: { activeAlerts: [] }, recoveredAlerts: ['obstructed'] });
   const rows = await history(a);
-  expect(rows).toHaveLength(3);
+  expect(rows).toHaveLength(4);
   expect(rows[0]).toMatchObject({ checkedAt: recovered.checkedAt, recoveredAlerts: ['obstructed'] });
   for (let n = 0; n < 3; n++) await reading(a);
   expect(await history(a)).toHaveLength(5);
-  expect(await db.starlinkReading.count({ where: { terminalId: a.id } })).toBe(6);
+  expect(await db.starlinkReading.count({ where: { terminalId: a.id } })).toBe(7);
   for (const output of [JSON.stringify(first), JSON.stringify(rows), await (await get()).text(), JSON.stringify(await db.starlinkReading.findMany())]) {
     expect(output).not.toMatch(/utTEST_|192\.168\.90\.|synthetic-/);
   }
@@ -244,4 +246,15 @@ test('505 configured terminals keep distinct, ready identities across every scop
   }
   expect(seen.size).toBe(505);
   expect(contacts).toBe(0);
+});
+
+test('a partial reading cannot imply that a different alarm cleared', async () => {
+  const a = await create();
+  alerts = { obstructed: true, motorsStuck: true };
+  await reading(a);
+  alerts = { motorsStuck: false };
+  const reply = await reading(a);
+  expect(reply.recoveredAlerts).toEqual(['motorsStuck']);
+  expect(reply.diagnostics.inactiveAlerts).toBeUndefined();
+  expect((await history(a))[0].recoveredAlerts).toEqual(['motorsStuck']);
 });

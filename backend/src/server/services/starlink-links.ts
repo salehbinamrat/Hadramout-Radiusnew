@@ -28,7 +28,7 @@ const edit = linkSchema.extend({ id: key, updatedAt: version, confirmRelink: z.b
 type Terminal = Prisma.starlinkTerminalGetPayload<{ include: typeof include }>;
 type Binding = { host: string | null; expected: string | null };
 type Diagnostic = {
-  hardwareVersion: string | null; softwareVersion: string | null; disablementCode: string | null; activeAlerts: string[] | null;
+  hardwareVersion: string | null; softwareVersion: string | null; disablementCode: string | null; activeAlerts: string[] | null; inactiveAlerts?: string[];
 };
 
 function areaScope(scope: OperatorScope): Prisma.pppoeAreaWhereInput {
@@ -184,7 +184,10 @@ export async function accept(scope: OperatorScope, prior: starlinkTerminal, bind
         where: { ...where, activeAlerts: { not: Prisma.DbNull } }, orderBy: { checkedAt: 'desc' }, select: { activeAlerts: true },
       });
       if (Array.isArray(previous?.activeAlerts)) {
-        recoveredAlerts = previous.activeAlerts.filter((name): name is string => typeof name === 'string' && !alerts.includes(name));
+        // A missing flag in a partial device response is not a recovery.
+        const cleared = new Set(diagnostics.inactiveAlerts);
+        recoveredAlerts = previous.activeAlerts.filter((name): name is string =>
+          typeof name === 'string' && cleared.has(name) && !alerts.includes(name));
       }
     }
     await tx.starlinkReading.create({

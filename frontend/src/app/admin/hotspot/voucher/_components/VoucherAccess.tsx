@@ -6,12 +6,13 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 
 export type AccessCard = {
   id: string; code: string; status: string; pausedAt?: string | null; pauseRevision?: number
+  expiresAt?: string | null; firstLoginAt?: string | null
   pauseFreeze?: boolean; frozenMs?: number | null; disconnectState?: string | null; pauseLeaseUntil?: string | null
 }
 const labels = { pause: 'تعليق وتجميد المدة', stop: 'إيقاف دون تجميد', resume: 'إعادة التفعيل', retry: 'إعادة محاولة الفصل' }
 type Action = keyof typeof labels
 const explain = {
-  pause: 'سيُمنع الدخول وتُطلب مغادرة جميع الجلسات. تُحفظ المدة المتبقية حتى التفعيل. الكرت غير المستخدم يبقى دون بدء للصلاحية.',
+  pause: 'سيُمنع الدخول وتُطلب مغادرة جميع الجلسات. تُحفظ المدة المتبقية حتى التفعيل. إذا حُدّد تاريخ انتهاء قبل أول استخدام، يبقى ثابتًا.',
   stop: 'سيُمنع الدخول وتُفصل الجلسات مع استمرار احتساب الصلاحية. اختر التعليق إذا أردت حفظ المدة.',
   resume: 'يُسمح بالدخول مجددًا بعد إغلاق الجلسات المعلّقة. يستطيع المشترك إعادة الاتصال بنفس بيانات الكرت. لا يتغير الاستهلاك السابق.',
   retry: 'ستتم محاولة فصل الجلسات التي ما زالت مفتوحة فقط. لن يتغير وقت التعليق.',
@@ -29,6 +30,7 @@ export function VoucherAccess({card, canManage, refresh}: {card: AccessCard; can
   const [notice,setNotice] = useState('')
   const [busy,setBusy] = useState(false)
   const lock = useRef(false)
+  const fixedCutoff = card.pauseFreeze && !card.firstLoginAt && !!card.expiresAt
   const working = card.disconnectState === 'working' && Date.parse(card.pauseLeaseUntil || '') > Date.now()
   const begin = (action: Action) => {
     setReason(''); setError(''); setNotice(''); setChoice({action,revision:card.pauseRevision ?? 0})
@@ -58,8 +60,8 @@ export function VoucherAccess({card, canManage, refresh}: {card: AccessCard; can
   if (!card.pausedAt && card.status === 'EXPIRED') return null
   return <div className="flex flex-wrap items-center gap-2 text-xs">
     {card.pausedAt && <div className="space-y-1">
-      <strong className="text-destructive">{card.pauseFreeze ? 'معلّق · المدة مجمّدة' : 'موقوف · الصلاحية مستمرة'}</strong>
-      {card.pauseFreeze && <p>المتبقي <bdi className="font-mono">{balance(card.frozenMs)}</bdi></p>}
+      <strong className="text-destructive">{fixedCutoff ? 'معلّق · تاريخ الانتهاء ثابت' : card.pauseFreeze ? 'معلّق · المدة مجمّدة' : 'موقوف · الصلاحية مستمرة'}</strong>
+      {card.pauseFreeze && !fixedCutoff && <p>المتبقي <bdi className="font-mono">{balance(card.frozenMs)}</bdi></p>}
       <p>{working ? 'جارٍ التحقق من الفصل' : card.disconnectState === 'confirmed' ? 'تأكد فصل الجلسات' :
         card.disconnectState === 'awaiting_stop' ? 'أكّد الراوتر الفصل · بانتظار المحاسبة النهائية' :
         card.disconnectState === 'idle' ? 'لا جلسات مفتوحة' : 'الفصل غير مؤكد'}</p>

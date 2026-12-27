@@ -28,6 +28,17 @@ function canAccessRouter(scope: OperatorScope, routerId: string | null | undefin
   return scope.allowedRouterIds.includes(routerId);
 }
 
+// Pre-upgrade jobs without a router filter cannot prove their original scope.
+// Preserve them for global review rather than exposing their codes to a reduced scope.
+function coversJob(scope: OperatorScope, job: VoucherPrintJobRecord): boolean {
+  if (scope.isDenied) return false;
+  if (scope.isGlobal) return true;
+  if (job.routerId && !canAccessRouter(scope, job.routerId)) return false;
+  if (job.requiredRouterIds === undefined) return !!job.routerId;
+  return Array.isArray(job.requiredRouterIds) && job.requiredRouterIds.length > 0 &&
+    job.requiredRouterIds.every(id => canAccessRouter(scope, id));
+}
+
 export const MAX_PRINT_JOB_VOUCHERS = 25_000;
 export const DEFAULT_PRINT_CHUNK_SIZE = 500;
 export const MAX_PRINT_CHUNK_SIZE = 500;
@@ -64,6 +75,7 @@ export interface VoucherPrintJobRecord {
   requestFingerprint: string;
   ownerUserId: string;
   ownerIsGlobal: boolean;
+  requiredRouterIds?: (string | null)[];
   routerId: string | null;
   batchCode: string | null;
   templateId: string | null;
@@ -83,7 +95,7 @@ export interface VoucherPrintJobRecord {
   issueProgress?: { issued: number; total: number };
 }
 
-export interface VoucherPrintJobSummary extends Omit<VoucherPrintJobRecord, 'snapshotCodes' | 'stockDigests'> {
+export interface VoucherPrintJobSummary extends Omit<VoucherPrintJobRecord, 'snapshotCodes' | 'stockDigests' | 'requiredRouterIds'> {
   requiresReview: boolean;
   completedChunks: number;
   failedChunks: number;
@@ -95,6 +107,7 @@ export interface CreatePrintJobInput {
   ownerUserId: string;
   operatorScope: OperatorScope;
   voucherCodes: string[];
+  requiredRouterIds?: (string | null)[];
   stockVersions?: ReadonlyMap<string, string>;
   designs?: ReadonlyMap<string, DesignVersion>;
   issueProgress?: { issued: number; total: number };
@@ -271,7 +284,10 @@ export class VoucherPrintJobManager {
     job: VoucherPrintJobSummary;
     reused: boolean;
   } {
-    if (input.operatorScope.isDenied) {
+    const requiredRouterIds = input.requiredRouterIds ??
+      (input.routerId ? [input.routerId] : input.operatorScope.allowedRouterIds ?? []);
+    if (input.operatorScope.isDenied || (!input.operatorScope.isGlobal &&
+        (!requiredRouterIds.length || requiredRouterIds.some(id => !canAccessRouter(input.operatorScope, id))))) {
       throw Object.assign(new Error('ليس لديك صلاحية إنشاء مهمة طباعة كروت.'), { code: 'FORBIDDEN' });
     }
     if (input.routerId && !input.operatorScope.isGlobal && !canAccessRouter(input.operatorScope, input.routerId)) {
@@ -348,7 +364,7 @@ export class VoucherPrintJobManager {
               { code: 'CONFLICT' },
             );
           }
-          return { job: this.toSummary(existing), reused: true };
+          return { job: this.getJob(existing.id, input.ownerUserId, input.operatorScope), reused: true };
         }
       }
     }
@@ -381,6 +397,7 @@ export class VoucherPrintJobManager {
       requestFingerprint,
       ownerUserId: input.ownerUserId,
       ownerIsGlobal: input.operatorScope.isGlobal,
+      requiredRouterIds: [...requiredRouterIds],
       routerId: input.routerId ?? null,
       batchCode: input.batchCode ?? null,
       templateId: input.templateId ?? null,
@@ -417,7 +434,7 @@ export class VoucherPrintJobManager {
         continue;
       }
       if (record.ownerUserId !== actorUserId) continue;
-      if (record.routerId && !canAccessRouter(actorScope, record.routerId)) continue;
+      if (!coversJob(actorScope, record)) continue;
       results.push(this.toSummary(record));
     }
     return results.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -619,7 +636,7 @@ export class VoucherPrintJobManager {
       if (record.ownerUserId !== actorUserId) {
         throw Object.assign(new Error('ليس لديك صلاحية الوصول إلى مهمة طباعة تابعة لمشغل آخر.'), { code: 'FORBIDDEN' });
       }
-      if (record.routerId && !canAccessRouter(actorScope, record.routerId)) {
+      if (!coversJob(actorScope, record)) {
         throw Object.assign(new Error('تم سحب صلاحية الوصول إلى الشبكة المرتبطة بهذه المهمة.'), { code: 'FORBIDDEN' });
       }
     }
@@ -652,7 +669,7 @@ export class VoucherPrintJobManager {
   }
 
   private toSummary(record: VoucherPrintJobRecord): VoucherPrintJobSummary {
-    const { snapshotCodes: _omit, stockDigests: _private, ...rest } = record;
+    const { snapshotCodes: _omit, stockDigests: _private, requiredRouterIds: _routers, ...rest } = record;
     const { completedChunks, failedChunks, pendingChunks } = this.counts(record);
     const progressPercent =
       record.totalChunks > 0 ? Math.floor((completedChunks * 100) / record.totalChunks) : 0;

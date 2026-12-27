@@ -11,13 +11,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
       - run: pnpm --filter @salfanet/frontend... --filter @salfanet/shared-types... install --frozen-lockfile
       - name: Exercise distributor login, tab isolation and logout on loopback
         run: |
@@ -62,6 +62,8 @@ jobs:
             lab: profile-impact
           - database: phase2_issue
             lab: voucher-issue
+          - database: phase3_export
+            lab: voucher-export
           - database: phase3_job
             lab: voucher-minute
           - database: phase4_reconcile
@@ -96,13 +98,13 @@ jobs:
       TEST_DATABASE_URL: mysql://fixture:fixture@127.0.0.1:3306/${{ matrix.database }}
       V24_DISPOSABLE_DB: 'yes'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @salfanet/backend exec prisma generate
       - run: pnpm --filter @salfanet/backend exec prisma migrate deploy

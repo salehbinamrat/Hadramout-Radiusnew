@@ -45,6 +45,8 @@ function state(row: FieldRow, now: Date, duplicate: boolean): keyof typeof label
   if (
     duplicate ||
     !row.accounted ||
+    +row.accounted < +row.time ||
+    +row.accounted > +now ||
     !row.sessionKey ||
     !row.started ||
     +row.started < Math.floor(+row.time / 1000) * 1000 ||
@@ -66,7 +68,8 @@ function state(row: FieldRow, now: Date, duplicate: boolean): keyof typeof label
     return row.closed &&
       row.stopped &&
       +row.closed === +row.stopped &&
-      +row.closed >= +row.started &&
+      !['NAS-Reboot-Cleanup', 'Stale-Session-Cleanup', 'Session-Timeout-Cron'].includes(row.cause ?? '') &&
+      +row.closed >= +(row.updated ?? row.started) &&
       +row.closed <= +now
       ? 'ended'
       : 'mismatch';

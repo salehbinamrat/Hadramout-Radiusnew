@@ -31,3 +31,18 @@ test('cards with router and agent retain associations, never raw aliases or extr
   assert.equal(Object.hasOwn(card,'unexpectedBigint'),false);
   assert.equal(Object.keys(card).some(k=>k.includes('.')),false);
 });
+
+test('the value at pause survives export but only active validity freezes',()=>{
+  const pausedAt = new Date('2026-12-27T10:00:00.000Z');
+  const pauseDeadline = new Date(+pausedAt + 3600000);
+  const raw = {...fixture,pausedAt,pauseDeadline,pauseFreeze:true};
+  const early = mapVoucherListRow(raw);
+  assert.equal(early.remainingAtPauseMs,3600000);
+  assert.equal(early.frozenMs,null);
+  assert.equal(early.expiresAt,pauseDeadline);
+  const active = mapVoucherListRow({...raw,firstLoginAt:new Date(+pausedAt-100000)});
+  assert.equal(active.remainingAtPauseMs,3600000);
+  assert.equal(active.frozenMs,3600000);
+  assert.equal(active.expiresAt,null);
+  assert.equal(mapVoucherListRow({...raw,pauseFreeze:false}).remainingAtPauseMs,null);
+});

@@ -167,6 +167,14 @@ try{
     await page.waitForFunction(()=>JSON.parse(sessionStorage.getItem('access')).pauseRevision===2);
     assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('access')).pausedAt),null);
     console.log('PASS: '+width+'px required reason, stored frozen balance and resume.');
+    await page.evaluate(()=>sessionStorage.setItem('access',JSON.stringify({
+      status:'WAITING',pausedAt:'2026-01-02',expiresAt:'2026-01-03T00:00:00',firstLoginAt:null,
+      pauseFreeze:true,frozenMs:null,remainingAtPauseMs:3600000,disconnectState:'idle'
+    })));
+    await page.reload();
+    await page.getByText('معلّق · تاريخ الانتهاء ثابت',{exact:true}).filter({visible:true}).first().waitFor();
+    assert.equal(await page.getByText('01:00:00',{exact:true}).filter({visible:true}).count(),0);
+    console.log('PASS: '+width+'px pre-activation cutoff remains fixed.');
     assert.deepEqual(errors,[]);
     await page.close();
     console.log('PASS: '+width+'px RTL, lost part 2 acknowledgement, refresh, identical retry, completion and local draft removal.');

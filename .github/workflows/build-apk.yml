@@ -33,8 +33,8 @@ jobs:
       server_url: ${{ steps.policy.outputs.server_url }}
       publish: ${{ steps.policy.outputs.publish }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
       - name: Test server and publication policy
@@ -52,8 +52,8 @@ jobs:
     # Kualitas paket UI bersama: wajib lulus sebelum APK dibuild.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           flutter-version: '3.47.9'
@@ -105,9 +105,9 @@ jobs:
             artifact: hadramout-technician
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: '17'
@@ -137,7 +137,7 @@ jobs:
             "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > "${{ matrix.app_dir }}/android/key.properties"
           keytool -exportcert -keystore "${{ matrix.app_dir }}/android/release.keystore" -alias "$KEY_ALIAS" -storepass:env KEYSTORE_PASSWORD | sha256sum | cut -d ' ' -f 1 > "$RUNNER_TEMP/release-cert.sha256"
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           # Pinned to the stable that built all three apps on 2026-11-09. The unpinned channel moved to
@@ -167,7 +167,7 @@ jobs:
           if grep -rq "textscale" test; then flutter test --tags textscale; fi
 
       - name: حفظ ذاكرة Gradle المؤقتة لتقليل تنزيلات Maven
-        uses: actions/cache@v4
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: |
             ~/.gradle/caches
@@ -267,7 +267,7 @@ jobs:
           sha256sum ${{ matrix.artifact }}-*.apk ${{ matrix.artifact }}-manifest*.json > ${{ matrix.artifact }}-SHA256SUMS.txt
           sha256sum -c ${{ matrix.artifact }}-SHA256SUMS.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: ${{ needs.config.outputs.publish == 'true' && matrix.artifact || format('{0}-preview', matrix.artifact) }}
           path: |
@@ -284,7 +284,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           pattern: hadramout-*
           merge-multiple: true
@@ -304,7 +304,7 @@ jobs:
           done
           cat hadramout-*-SHA256SUMS.txt > SHA256SUMS.txt
       - name: Publish to apk-latest release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: apk-latest
           name: APK Builds

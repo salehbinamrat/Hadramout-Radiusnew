@@ -8,7 +8,7 @@ const run = promisify(execFile);
 const binary = '/usr/local/bin/grpcurl';
 const protoDir = '/etc/hadramout-radius/starlink';
 const alertKeys = ['dishIsHeating','dishThermalThrottle','dishThermalShutdown','powerSupplyThermalThrottle','motorsStuck','mastNotNearVertical','slowEthernetSpeeds','softwareInstallPending','movingTooFastForPolicy','obstructed'] as const;
-type Diagnostics = { id:string; hardwareVersion:string|null; softwareVersion:string|null; disablementCode:string|null; activeAlerts:string[]|null; stowed?:boolean; overageRateLimited?:boolean };
+type Diagnostics = { id:string; hardwareVersion:string|null; softwareVersion:string|null; disablementCode:string|null; activeAlerts:string[]|null; inactiveAlerts?:string[]; stowed?:boolean; overageRateLimited?:boolean };
 type Result = {state:'diagnostics-verified'; diagnostics:Diagnostics} | {state:'identity-unconfigured'|'identity-mismatch'|'diagnostics-unavailable'|'diagnostics-failed'};
 
 export function expectedStarlinkIdentity(key: string | null, raw?: string) {
@@ -61,10 +61,12 @@ export function parseStarlinkDiagnostics(raw:unknown, expected:string):Result {
   const alerts=record(dish.alerts);
   // Absent alerts are unknown, not proof of no alarms.
   const known = new Set<string>(alertKeys);
-  const complete = alerts && Object.entries(alerts).every(([key, value]) =>
+  const complete = alerts && alertKeys.some(key => Object.hasOwn(alerts,key)) && Object.entries(alerts).every(([key, value]) =>
     typeof value === 'boolean' && (!value || known.has(key)));
   const activeAlerts = complete ? alertKeys.filter(key => alerts[key] === true) : null;
+  const inactiveAlerts = complete ? alertKeys.filter(key => alerts[key] === false) : [];
   return {state:'diagnostics-verified',diagnostics:{
+    ...(inactiveAlerts.length ? {inactiveAlerts} : {}),
     id:expected, hardwareVersion:display(dish.hardwareVersion), softwareVersion:display(dish.softwareVersion),
     disablementCode:display(dish.disablementCode), activeAlerts,
     ...(typeof dish.stowed === 'boolean' ? {stowed:dish.stowed} : {}),

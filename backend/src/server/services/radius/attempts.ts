@@ -115,6 +115,8 @@ export async function reserveAdmission(
 // RFC 2865 §5.25. Preserve an existing Class. Only an echoed opaque tag, matching
 // source, voucher and persisted SQL session can prove accounting for this login.
 export async function linkAccounting(db: PrismaClient, body: Record<string, unknown>) {
+  const username = body.username;
+  if (typeof username !== 'string' || !username) return;
   const tag = String(body.tag || '').toLowerCase();
   const key = String(body.uniqueSessionId || '');
   const source = String(body.nasIp || '');
@@ -126,8 +128,13 @@ export async function linkAccounting(db: PrismaClient, body: Record<string, unkn
       UPDATE radius_attempts t JOIN hotspot_vouchers v ON v.id=t.voucher_id
       JOIN radacct r ON r.acctuniqueid=${key} AND BINARY r.username=BINARY v.code AND r.nasipaddress=t.source_ip
       SET t.session_key=r.acctuniqueid, t.accounted_at=COALESCE(t.accounted_at,UTC_TIMESTAMP(3)),
-          t.stopped_at=CASE WHEN ${status}='stop' THEN COALESCE(t.stopped_at,r.acctstoptime) ELSE t.stopped_at END
+          t.stopped_at=CASE WHEN ${status}='stop'
+            AND r.acctstoptime BETWEEN COALESCE(r.acctupdatetime,r.acctstarttime) AND UTC_TIMESTAMP(3)
+            AND r.acctterminatecause NOT IN ('NAS-Reboot-Cleanup','Stale-Session-Cleanup','Session-Timeout-Cron')
+            THEN COALESCE(t.stopped_at,r.acctstoptime) ELSE t.stopped_at END
       WHERE t.id=${tag.slice(4)} AND t.source_ip=${source} AND t.outcome='ACCEPT'
+      AND BINARY v.code=BINARY ${username}
+      AND r.acctstarttime BETWEEN TIMESTAMPADD(MICROSECOND,-MICROSECOND(t.created_at),t.created_at) AND UTC_TIMESTAMP(3)
       AND (t.session_key IS NULL OR t.session_key=r.acctuniqueid)
       AND t.created_at >= UTC_TIMESTAMP(3) - INTERVAL 24 HOUR`;
   } catch {

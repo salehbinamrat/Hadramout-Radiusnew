@@ -14,6 +14,20 @@ const bundle=await build({
   ].join(';'),resolveDir:frontend,loader:'tsx'},
   bundle:true,write:false,jsx:'automatic',platform:'browser',format:'iife',outfile:'panel.js',
   define:{'process.env':'{}'},
+  plugins:[{name:'fixture',setup(builder){
+    builder.onResolve({filter:/^@\/lib\/api$/},()=>({path:'sites',namespace:'fixture'}));
+    builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:`
+      window.siteReads=0;
+      export async function apiAdmin(path,options) {
+        if(path!=='/api/network/remote-sites'||options)throw Error('unexpected action');
+        window.siteReads++;
+        return {sites:[3,4].map(slot=>({
+          id:String(slot),slot,name:'الموقع '+slot,tunnelIp:'10.0.0.'+slot,routerOsVersion:'7',
+          kind:'v7',status:'configured',snippets:{},lastHandshakeAgeSec:0,
+          lastVerifiedAt:slot===3?'2020-01-01T00:00:00Z':null
+        }))};
+      }`}));
+  }}],
 });
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined});
 const host='8.8.4.4';
@@ -85,8 +99,50 @@ try {
     await btn('بوابة ومواقع بعيدة').click();
     assert.equal(await pair.count(),0);
     assert.equal(await btn('+ راوتر v7 مباشر').isVisible(),true);
+    await page.getByLabel('استضافة راديوس').selectOption('aws');
+    await page.getByLabel('عنوان IPv4 العام الثابت').fill('٨.٨.٤.٤');
+    await page.getByLabel('الشبكات الحالية لفحص التداخل').fill('١٧٢.٢٠.٠.٠/١٦');
+    await btn('+ راوتر v7 مباشر').click();
+    await page.getByLabel('اختر الجهاز').selectOption('site3');
+    assert.match(await page.locator('.hr-gateway pre').innerText(),/RADIUS destination 10\.242\.31\.1 via source 10\.242\.31\.3/);
+    const approve=page.getByRole('checkbox',{name:/راجعت الشبكات/});
+    await approve.check();
+    await btn('عرض جدول المواقع').click();
+    await page.getByText(/مصدر NAS/).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+    assert.doesNotMatch((await download('تنزيل قالب الجهاز')).body,/10\.242\.31\.2\b/);
+    await page.getByLabel('استضافة راديوس').selectOption('gateway');
+    assert.equal(await approve.isChecked(),false);
+    assert.equal(await btn('تنزيل قالب الجهاز').isDisabled(),true);
+    assert.match(await page.locator('.hr-gateway pre').innerText(),/MINI_PUBLIC_KEY/);
+    await btn('إضافة موقع بعيد').click();
+    const selected=page.locator('.hr-remote-card.is-selected');
+    await selected.waitFor();
+    const ratios=await selected.evaluate(card=>{
+      function luminance(color){
+        const [r,g,b]=color.match(/\d+/g).map(channel=>{
+          const n=Number(channel)/255;
+          return n<=.04045?n/12.92:((n+.055)/1.055)**2.4;
+        });
+        return .2126*r+.7152*g+.0722*b;
+      }
+      const base=luminance(getComputedStyle(card).backgroundColor);
+      return ['strong','small'].map(tag=>{
+        const ink=luminance(getComputedStyle(card.querySelector(tag)).color);
+        return (Math.max(base,ink)+.05)/(Math.min(base,ink)+.05);
+      });
+    });
+    assert.ok(ratios.every(n=>n>=4.5),JSON.stringify({width,dark,ratios}));
+    await page.getByText(/قراءة قديمة/).waitFor();
+    await page.locator('.hr-remote-card').nth(1).press('Space');
+    await page.getByText(/وقت القياس غير متاح/).waitFor();
+    assert.equal(await selected.getAttribute('aria-pressed'),'true');
+    assert.match(await selected.innerText(),/الموقع 4/);
+    assert.equal(await page.evaluate(()=>window.siteReads),1);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
     assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
-    console.log('PASS Lightsail', width,dark?'dark':'light',scale,'x import, collision, export, side reports, reset, no network');
+    console.log('PASS selected site',width,dark?'dark':'light',ratios.map(n=>n.toFixed(2)));
+    console.log('PASS Lightsail', width,dark?'dark':'light',scale,'x import, collision, export, side reports, AWS-only, reset, no network');
     await page.close();
   }
 }finally{await browser.close();}

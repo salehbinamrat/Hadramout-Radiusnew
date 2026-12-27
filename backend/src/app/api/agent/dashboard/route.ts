@@ -235,7 +235,7 @@ export async function GET(request: NextRequest) {
       },
       stats,
       recentOperations: searchParams.get('recent') === '1' && agent.routerId
-        ? (await agentOperations(agentId, { allowed: true, where: {routerId: agent.routerId} }, 1, 5)).operations.map(({actor,...op})=>op)
+        ? (await agentOperations(agentId, { allowed: true, where: {routerId: agent.routerId} }, 1, 5)).operations.map(({actor: _actor,...op})=>op)
         : [],
       profiles: profiles.map((p) => ({ ...p, usageQuota: p.usageQuota?.toString() ?? null, ...parseSpeed(p.speed) })),
       deposits: deposits.map((d) => ({
@@ -267,7 +267,7 @@ export async function GET(request: NextRequest) {
         online:(online.get(v.code) ?? 0) >= v.createdAt.getTime(), pausedAt:v.pausedAt, pauseRevision:v.pauseRevision,
         pauseFreeze:v.pauseFreeze, disconnectState:v.disconnectState,
         remainingSeconds:v.pauseFreeze && v.pausedAt && v.pauseDeadline
-          ? Math.max(0,Math.floor((v.pauseDeadline.getTime()-v.pausedAt.getTime())/1000))
+          ? Math.max(0,Math.floor((v.pauseDeadline.getTime()-(v.firstLoginAt?v.pausedAt:now).getTime())/1000))
           : v.expiresAt ? Math.max(0,Math.floor((v.expiresAt.getTime()-now.getTime())/1000)) : null,
         profileName: v.profile?.name || 'Unknown',
         sellingPrice: v.snapshotSellingPrice,

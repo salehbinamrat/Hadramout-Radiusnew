@@ -10,7 +10,7 @@ test('one uniquely configured terminal identity per operator route',()=>{
 });
 test('diagnostics from the matching dish only, with optional data kept unknown',()=>{
   const response={dishGetDiagnostics:{id,hardwareVersion:'rev3_proto2',softwareVersion:'example.uterm',disablementCode:'OKAY',alerts:{obstructed:true,motorsStuck:false},location:{enabled:true,latitude:12,longitude:34}}};
-  assert.deepEqual(parseStarlinkDiagnostics(response,id),{state:'diagnostics-verified',diagnostics:{id,hardwareVersion:'rev3_proto2',softwareVersion:'example.uterm',disablementCode:'OKAY',activeAlerts:['obstructed']}});
+  assert.deepEqual(parseStarlinkDiagnostics(response,id),{state:'diagnostics-verified',diagnostics:{id,hardwareVersion:'rev3_proto2',softwareVersion:'example.uterm',disablementCode:'OKAY',activeAlerts:['obstructed'],inactiveAlerts:['motorsStuck']}});
   assert.deepEqual(parseStarlinkDiagnostics(response,other),{state:'identity-mismatch'});
   assert.deepEqual(parseStarlinkDiagnostics({dishGetDiagnostics:{id}},id),{state:'diagnostics-verified',diagnostics:{id,hardwareVersion:null,softwareVersion:null,disablementCode:null,activeAlerts:null}});
   assert.deepEqual(parseStarlinkDiagnostics({dishGetDiagnostics:{id,alerts:{obstructed:'false'}}},id),{state:'diagnostics-verified',diagnostics:{id,hardwareVersion:null,softwareVersion:null,disablementCode:null,activeAlerts:null}});
@@ -29,5 +29,13 @@ test('explicit dish flags survive, absent fields and new alarms cannot imply rec
     assert.equal(parsed.diagnostics.overageRateLimited,true);
     assert.equal(parsed.diagnostics.activeAlerts,null);
     assert.ok(!JSON.stringify(parsed).includes('futureAlarm'));
+  }
+});
+
+test('missing readings and unrecognized flags do not clear previous alarms',()=>{
+  for(const alerts of [{},{futureAlarm:false},{obstructed:0}]){
+    const result=parseStarlinkDiagnostics({dishGetDiagnostics:{id,alerts}},id);
+    assert.equal(result.state,'diagnostics-verified');
+    if(result.state==='diagnostics-verified')assert.equal(result.diagnostics.activeAlerts,null);
   }
 });

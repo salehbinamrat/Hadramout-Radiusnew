@@ -226,3 +226,30 @@ test('A large print job never rounds to 100% before its last part', () => {
   assert.equal(manager.getJob(job.id, 'op-a', ownerA).progressPercent, 99);
   assert.equal(manager.markChunkResult(job.id, 249, {ok: true}).progressPercent, 100);
 });
+
+test('multi-router exports require every original grant after restart and reject stale retries', t => {
+  const storeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'radiusplus-scope-'));
+  t.after(() => fs.rmSync(storeDir, {recursive:true,force:true}));
+  const operatorScope = { ...ownerA, allowedRouterIds:['r-a','r-b','r-c'] };
+  const input = {ownerUserId:'op-a',operatorScope,voucherCodes:['A','B'],format:'csv',
+    requiredRouterIds:['r-a','r-b'],idempotencyKey:'mixed-scope-test'};
+  const manager = new VoucherPrintJobManager({storeDir});
+  const {job} = manager.createJob(input);
+  assert.equal(job.requiredRouterIds,undefined);
+  const fresh = new VoucherPrintJobManager({storeDir});
+  const both = {...ownerA,allowedRouterIds:['r-b','r-a']};
+  assert.deepEqual(fresh.getSnapshotCodes(job.id,'op-a',both).codes,['A','B']);
+  assert.deepEqual(fresh.listJobs('op-a',ownerA),[]);
+  for (const action of ['getJob','getSnapshotCodes','retryJob','cancelJob']) {
+    assert.throws(()=>fresh[action](job.id,'op-a',ownerA),{code:'FORBIDDEN'});
+  }
+  assert.throws(()=>fresh.createJob({...input,operatorScope:ownerA}),{code:'FORBIDDEN'});
+  const file = path.join(storeDir,job.id+'.json');
+  const legacy = JSON.parse(fs.readFileSync(file,'utf8'));
+  delete legacy.requiredRouterIds;
+  fs.writeFileSync(file, JSON.stringify(legacy));
+  const older = new VoucherPrintJobManager({storeDir});
+  assert.deepEqual(older.listJobs('op-a',operatorScope),[]);
+  assert.throws(()=>older.createJob(input),{code:'FORBIDDEN'});
+  assert.equal(older.getJob(job.id,'sa-1',superAdmin).id,job.id);
+});

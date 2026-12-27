@@ -24,6 +24,10 @@ source frontend/vps-install/safe-update/debian-runtime-test.sh independent-fresh
 # Report the failing stage without including command text or connection variables.
 trap 'echo "::error::Switch lab failed at line $LINENO in ${BASH_SOURCE[0]##*/}"' ERR
 
+# Test the import's populated database upgrade separately from same-schema code rollback.
+# This cannot run against the service database and never resolves a failed migration.
+python3 -I -B scripts/phase5a/populated-upgrade.py --hosted
+
 # Exercise the production voucher transaction in a second, migrated database.
 mariadb -uroot <<'SQL'
 CREATE DATABASE hadramout_import_lab;
@@ -34,6 +38,67 @@ SQL
   pnpm --filter @salfanet/backend exec prisma migrate deploy
   pnpm --filter @salfanet/backend exec node --conditions=react-server --import tsx tests/voucher-import-mariadb.lab.ts
   pnpm --filter @salfanet/backend exec tsx tests/payment-concurrency-db.test.ts
+)
+
+# Race two independent pending tickets against one synthetic recovery state.
+mariadb -uroot -e "CREATE DATABASE phase_2fa_lab;
+  GRANT ALL PRIVILEGES ON phase_2fa_lab.* TO 'fixture'@'127.0.0.1';"
+(
+  export DATABASE_URL="${DATABASE_URL%/*}/phase_2fa_lab" V24_DISPOSABLE_DB=yes
+  pnpm --filter @salfanet/backend exec prisma migrate deploy
+  pnpm --filter @salfanet/backend exec node --conditions=react-server --import tsx --test tests/two-factor-consumption.lab.cjs
+)
+
+# Restore both encrypted backup scopes using only synthetic data. Run the real
+# service under an unprivileged OS account, with no inherited runner credentials.
+(
+  export DATABASE_URL="${DATABASE_URL%/*}/phase_audit_restore"
+  mariadb -uroot -e "CREATE DATABASE phase_audit_restore CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    GRANT ALL PRIVILEGES ON phase_audit_restore.* TO 'fixture'@'127.0.0.1';"
+  pnpm --filter @salfanet/backend exec prisma migrate deploy
+  # The minimal bookworm container can default to a latin1 client under LANG=C.
+  mariadb -uroot --default-character-set=utf8mb4 phase_audit_restore < scripts/phase5a/database-fixtures.sql
+  [ "$(mariadb -uroot --default-character-set=utf8mb4 -N -B phase_audit_restore \
+    -e "SELECT COUNT(*) FROM pppoe_users WHERE id='p5-user' AND BINARY name=BINARY 'مشترك تجريبي'")" = 1 ] || exit 1
+  pass=$(openssl rand -hex 24)
+  mariadb -uroot <<SQL
+CREATE USER 'backup_fixture'@'127.0.0.1' IDENTIFIED BY '$pass';
+GRANT SELECT, SHOW VIEW, TRIGGER, EVENT, LOCK TABLES ON phase_audit_restore.* TO 'backup_fixture'@'127.0.0.1';
+SQL
+  lab=$(mktemp -d)
+  trap 'rm -rf -- "$lab"' EXIT
+  install -m 755 "$(command -v node)" "$lab/node"
+  cp --parents backend/src/server/crypto/backup-{stream,crypto}.ts \
+    backend/src/server/services/backup-mariadb.ts backend/tests/backup-recovery.lab.mjs "$lab"
+  chmod -R a+rX "$lab"
+  umask 077
+  cd "$lab"
+  # Keep secrets and SQL assertion payloads out of stdout, including on a failed dump.
+  export DATABASE_URL="mysql://backup_fixture:$pass@127.0.0.1:3306/phase_audit_restore"
+  if runuser -u nobody -- env -i \
+    PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 V24_DISPOSABLE_DB=yes \
+    DATABASE_URL="$DATABASE_URL" ./node --test --test-reporter=tap backend/tests/backup-recovery.lab.mjs \
+    > "$lab/result.tap" 2>&1; then
+    grep -qx '# pass 1' "$lab/result.tap" || exit 1
+    echo 'Full, critical and offline restore verified on the disposable database'
+  else
+    python3 -I -B - "$lab/result.tap" <<'PYTHON'
+import re, sys
+from pathlib import Path
+text = Path(sys.argv[1]).read_text(errors='replace')
+frames = re.findall(r'(backup-(?:recovery\.lab\.mjs|mariadb\.ts|stream\.ts|crypto\.ts)):(\d+):\d+', text)
+detail = ', '.join(dict.fromkeys(f'{name}:{line}' for name,line in frames)) or 'runner startup'
+for pattern,label in [('لم يتطابق مخطط', 'schema mismatch'), ('إثبات عزل','database isolation'),
+                      ('تشغيل فحص MariaDB','MariaDB command'), ('تصدير قاعدة البيانات','source dump'),
+                      ('ERR_ASSERTION','fixture assertion'), ('EACCES','file permissions'),
+                      ('ENOENT','missing file'), ('MODULE_NOT_FOUND','missing module')]:
+    if pattern in text:
+        detail += ' / ' + label
+        break
+print('::error::Encrypted backup verification failed at ' + detail)
+PYTHON
+    exit 1
+  fi
 )
 
 # Validate the image PDF from real generated stock in an isolated print database.

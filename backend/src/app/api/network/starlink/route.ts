@@ -97,11 +97,11 @@ export async function PATCH(request: Request) {
       if (latest.scope.userId !== auth.scope.userId) return fail('تغيّر الحساب أثناء الفحص.', 403);
       const binding = { host, expected };
       if ('diagnostics' in result && result.state === 'diagnostics-verified') {
-        const { id: actual, ...diagnostics } = result.diagnostics;
+        const { id: actual, inactiveAlerts, ...diagnostics } = result.diagnostics;
         if (!expected || actual !== expected) {
           return response({ state: 'identity-mismatch', ...await accept(latest.scope, terminal, binding) });
         }
-        const receipt = await accept(latest.scope, terminal, binding, diagnostics);
+        const receipt = await accept(latest.scope, terminal, binding, { ...diagnostics, inactiveAlerts });
         return response({ state: result.state, diagnostics, ...receipt });
       }
       const receipt = await accept(latest.scope, terminal, binding);

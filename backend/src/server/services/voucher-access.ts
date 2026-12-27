@@ -169,8 +169,16 @@ export async function changeVoucherAccess(scope: OperatorScope, input: unknown, 
     if (action === 'resume') {
       if (!v.pausedAt || v.cancelledAt || v.status === 'EXPIRED') throw conflict('الكرت غير معلّق أو منتهي الصلاحية.');
       if (await tx.radacct.count({ where: openSessions(v.code) })) throw conflict('توجد جلسة لم يتأكد فصلها. أعد محاولة الفصل أولًا.');
-      const expiresAt = v.pauseFreeze && v.pauseDeadline
-        ? new Date(now.getTime() + v.pauseDeadline.getTime() - v.pausedAt.getTime()) : v.expiresAt;
+      // Only an activated card has elapsed calendar validity to freeze. An expiry
+      // set before first login is a hard cutoff, including on older paused rows.
+      if (v.pausedAt > now || (v.pauseFreeze && v.firstLoginAt && !v.pauseDeadline))
+        throw conflict('راجع وقت التعليق والرصيد المحفوظ قبل الاستئناف.');
+      let expiresAt = v.expiresAt;
+      if (v.pauseFreeze && v.pauseDeadline) {
+        const restored = v.firstLoginAt
+          ? new Date(+now + (+v.pauseDeadline - +v.pausedAt)) : v.pauseDeadline;
+        if (!expiresAt || restored < expiresAt) expiresAt = restored;
+      }
       if (expiresAt && expiresAt <= now) throw conflict('انتهت صلاحية الكرت أثناء الإيقاف.');
       await changeReject(tx, v, true);
       const changed = await tx.hotspotVoucher.updateMany({ where, data: {
@@ -198,7 +206,7 @@ export async function changeVoucherAccess(scope: OperatorScope, input: unknown, 
       const changed = await tx.hotspotVoucher.updateMany({ where, data: {
         ...(cancelAmount!==undefined && {cancelledAt:now}),
         pausedAt: now, pauseDeadline: deadline, pauseFreeze: freeze, pauseCheckId, pauseRevision: { increment: 1 },
-        expiresAt: freeze ? null : deadline, ...lease,
+        expiresAt: freeze && v.firstLoginAt ? null : deadline, ...lease,
       } });
       if (!changed.count) throw conflict();
       await audit(tx, scope, id, freeze ? 'VOUCHER_PAUSE' : 'VOUCHER_STOP', reason.trim(),

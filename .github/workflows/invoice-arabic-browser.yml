@@ -11,27 +11,27 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
       - run: pnpm install --frozen-lockfile
       - run: node --import ./scripts/test-paths.mjs --test backend/tests/admin-search.test.mjs
       - run: pnpm --filter @salfanet/shared-types build
       - run: NEXTAUTH_SECRET="$(openssl rand -hex 32)" pnpm --filter @salfanet/frontend build
-      - name: Run actual invoice page in Chromium with synthetic API responses
+      - name: Run Arabic finance, cloud and device journeys in isolated Chromium
         run: |
           set -Eeuo pipefail
           tmp=$(mktemp -d)
           trap 'rm -rf -- "$tmp"' EXIT
-          npm install --prefix "$tmp" --no-audit --no-fund --no-save --package-lock=false esbuild@0.25.12 playwright@1.58.2
-          "$tmp/node_modules/.bin/playwright" install --with-deps chromium
-          cp frontend/scripts/invoice-arabic-browser.mjs "$tmp/test.mjs"
-          node "$tmp/test.mjs" "$GITHUB_WORKSPACE"
-          cp frontend/scripts/invoice-navigation-browser.mjs "$tmp/navigation.mjs"
-          node "$tmp/navigation.mjs" "$GITHUB_WORKSPACE"
-          cp frontend/scripts/ledger-browser.cjs "$tmp/ledger.cjs"
-          node "$tmp/ledger.cjs"
+          pnpm --filter @salfanet/frontend exec playwright install --with-deps chromium
+          node frontend/scripts/invoice-arabic-browser.mjs "$GITHUB_WORKSPACE"
+          node frontend/scripts/invoice-navigation-browser.mjs "$GITHUB_WORKSPACE"
+          node frontend/scripts/ledger-browser.cjs
+          node frontend/scripts/voucher-issuance-browser.mjs "$GITHUB_WORKSPACE"
+          node frontend/scripts/lightsail-pair-browser.mjs "$GITHUB_WORKSPACE"
+          node frontend/scripts/starlink-browser.mjs "$GITHUB_WORKSPACE"
+          node frontend/scripts/antennas-browser.mjs "$GITHUB_WORKSPACE" "$tmp"
