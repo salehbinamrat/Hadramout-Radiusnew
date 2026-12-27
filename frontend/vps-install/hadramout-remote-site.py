@@ -516,9 +516,32 @@ def action_remove_site(payload: dict) -> dict:
     }
 
 
+def ppp_peer_status(target: str, local: str) -> dict:
+    """Prove the local PPP leg, never infer IPsec encryption from a route."""
+    routes = json.loads(run("ip", "-j", "-4", "route", "get", target))
+    route = routes[0] if len(routes) == 1 else {}
+    dev = route.get("dev", "")
+    if (not re.fullmatch(r"ppp[0-9]{1,10}", dev) or route.get("gateway")
+            or route.get("dst") != target or route.get("prefsrc") != local):
+        return {"pppPeerUp": False}
+    links = json.loads(run("ip", "-j", "-4", "address", "show", "dev", dev))
+    link = links[0] if len(links) == 1 else {}
+    up = (link.get("ifname") == dev and {"UP", "POINTOPOINT"} <= set(link.get("flags", []))
+          and any(row.get("local") == local and row.get("peer") == target
+                  and row.get("prefixlen") == 32 for row in link.get("addr_info", [])))
+    return {"pppPeerUp": up}
+
+
 def action_status(payload: dict) -> dict:
     iface = validate_iface(payload.get("iface", "hrwg"))
     targets = [validate_private_ip(raw) for raw in payload.get("siteIps", [])]
+    if payload.get("transport") == "ppp":
+        if len(targets) != 1:
+            raise ValueError("Expected one PPP peer")
+        target = targets[0]
+        live = ppp_peer_status(target, validate_private_ip(payload.get("localIp")))
+        return {"ok": True, "action": "status", "live": live,
+                "sites": {target: {"returnRouteReady": live["pppPeerUp"]}}}
     live = read_live_wg_status(iface, targets)
     site_checks = {}
     for ip in targets:

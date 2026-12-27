@@ -252,6 +252,23 @@ class RemoteSiteHelperTest(unittest.TestCase):
             firewall.assert_not_called()
         self.assertEqual(self.conf_path.read_bytes(), old)
 
+    def test_standalone_ppp_requires_bound_up_point_to_point_and_direct_route(self):
+        peer, local = "10.23.0.9", "10.23.0.1"
+        route = {"dst": peer, "dev": "ppp1", "prefsrc": local}
+        address = {"local": local, "peer": peer, "prefixlen": 32}
+        link = {"ifname": "ppp1", "flags": ["UP", "POINTOPOINT"], "addr_info": [address]}
+        payload = {"action": "status", "transport": "ppp", "siteIps": [peer], "localIp": local}
+        def check(r, dev):
+            with patch.object(mod, "run", side_effect=[json.dumps([r]), json.dumps([dev])]) as call:
+                result = mod.dispatch(payload)
+                self.assertTrue(all(args.args[0] == "ip" for args in call.call_args_list))
+                return result["sites"][peer]["returnRouteReady"]
+        self.assertTrue(check(route, link))
+        for bad in [{"dev": "eth0"}, {"gateway": local}, {"prefsrc": peer}, {"dst": "default"}]:
+            self.assertFalse(check({**route, **bad}, link))
+        for bad in [{"flags": ["UP"]}, {"addr_info": []}, {"addr_info": [{**address, "peer": "10.23.0.7"}]}]:
+            self.assertFalse(check(route, {**link, **bad}))
+
     def test_concurrent_lock_contention(self):
         with open(self.lock_file, "a+", encoding="utf-8") as fh:
             fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)

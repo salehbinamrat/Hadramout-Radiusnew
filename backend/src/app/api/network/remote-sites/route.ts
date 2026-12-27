@@ -53,6 +53,7 @@ export async function GET() {
   if (!authCheck.authorized) return authCheck.response;
 
   try {
+    const awsOnly = process.env.RADIUSPLUS_DEPLOYMENT_MODE === 'aws';
     const [sites, preflight] = await Promise.all([
       prisma.remoteSite.findMany({
         include: {
@@ -71,7 +72,7 @@ export async function GET() {
         },
         orderBy: { slot: 'asc' },
       }),
-      isRemoteSiteHelperInstalled()
+      awsOnly ? Promise.resolve({ ok: false, code: 'AWS_STANDALONE', discovered: null, live: null }) : isRemoteSiteHelperInstalled()
         ? invokeRemoteSiteHelper({ action: 'preflight', iface: 'hrwg' }, false)
         : Promise.resolve({
             ok: false,
@@ -112,6 +113,7 @@ export async function GET() {
 
     return NextResponse.json(
       {
+        awsOnly,
         helperInstalled: isRemoteSiteHelperInstalled(),
         preflight,
         nextSuggestedSlot: nextSlot,
@@ -135,6 +137,10 @@ export async function POST(req: NextRequest) {
   const parsed = await parseBody(req, createRemoteSiteSchema);
   if (parsed.error) return parsed.error;
   const input = parsed.data;
+  if (Boolean(input.apiUsername) !== Boolean(input.apiPassword) ||
+      (!input.registerRouter && (input.apiUsername || input.apiPassword))) {
+    return NextResponse.json({error:'سجّل الراوتر وأدخل بيانات API معًا أو اترك الحقلين فارغين.'},{status:400});
+  }
   // Older rows retain distinct hub and service addresses.
   if (process.env.RADIUSPLUS_DEPLOYMENT_MODE === 'aws' && !input.awsOnly)
     return NextResponse.json({error:'الخادم مضبوط للتشغيل المستقل على AWS فقط.'},{status:409});

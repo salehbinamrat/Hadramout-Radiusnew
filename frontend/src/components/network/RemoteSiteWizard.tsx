@@ -63,6 +63,7 @@ interface PreflightData {
 }
 
 interface RemoteSitesListResponse {
+  awsOnly?: boolean;
   helperInstalled: boolean;
   preflight: PreflightData;
   nextSuggestedSlot: number | null;
@@ -70,6 +71,7 @@ interface RemoteSitesListResponse {
 }
 
 const STATUS_LABELS: Record<string, { label: string; tone: 'good' | 'info' | 'warn' }> = {
+  radius_pending: { label: 'مزامنة RADIUS معلّقة', tone: 'warn' },
   connected: { label: 'متصل فعلياً', tone: 'good' },
   dell_applied: { label: 'مطبّق على Dell — بانتظار المصافحة', tone: 'info' },
   configured: { label: 'تم الحفظ فقط (غير متصل بعد)', tone: 'warn' },
@@ -95,6 +97,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
   const [authorizeDell, setAuthorizeDell] = useState(false);
   const [authorizeRadius, setAuthorizeRadius] = useState(false);
 
+  const [serverAwsOnly, setServerAwsOnly] = useState(false);
   const [awsOnly, setAwsOnly] = useState(true);
   const [form, setForm] = useState({
     name: '',
@@ -123,6 +126,8 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
     setLoading(true);
     try {
       const data = await apiAdmin<RemoteSitesListResponse>('/api/network/remote-sites');
+      setServerAwsOnly(data.awsOnly === true);
+      if (data.awsOnly) setAwsOnly(true);
       setHelperInstalled(Boolean(data.helperInstalled));
       setPreflight(data.preflight ?? null);
       setSites(data.sites || []);
@@ -174,7 +179,9 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
   }, []);
 
   const selectedSite = sites.find((s) => s.id === selectedId) ?? null;
-  const standalone = selectedSite?.onboardingMode?.startsWith('aws_') ?? awsOnly;
+  const standalone = serverAwsOnly || (selectedSite?.onboardingMode?.startsWith('aws_') ?? awsOnly);
+  const directPpp = selectedSite?.kind === 'v6_l2tp' && selectedSite.onboardingMode.startsWith('aws_');
+  const pendingSync = selectedSite?.status === 'radius_pending';
 
   const copyText = async (key: string, text: string) => {
     try {
@@ -243,7 +250,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
   };
 
   const handleSiteAction = async (
-    action: 'preview_dell' | 'apply_dell' | 'rollback_dell' | 'enable_radius' | 'disable_radius' | 'reconnect',
+    action: 'preview_dell' | 'apply_dell' | 'rollback_dell' | 'enable_radius' | 'disable_radius' | 'retry_radius' | 'reconnect',
     authorized = false,
   ) => {
     if (!selectedSite) return;
@@ -289,6 +296,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
         checks: {
           actuallyConnected: boolean;
           transportReady: boolean;
+          pppPeerUp?: boolean;
           wgInterfaceUp: boolean;
           handshakeFresh: boolean;
           returnRouteReady: boolean;
@@ -301,9 +309,9 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
       setNotice({
         tone: c.actuallyConnected ? 'good' : 'warn',
         text: c.actuallyConnected
-          ? c.apiReachable ? 'تأكد النفق ونجح اتصال الإدارة بالراوتر.' : 'تأكد النفق ورُصدت محاسبة حديثة. لم يُختبر اتصال الإدارة.'
+          ? c.pppPeerUp ? 'تأكد مسار PPP. تحقق من حماية IPsec على البوابة بصورة مستقلة.' : c.apiReachable ? 'تأكد النفق ونجح اتصال الإدارة بالراوتر.' : 'تأكد النفق ورُصدت محاسبة حديثة. لم يُختبر اتصال الإدارة.'
           : c.transportReady ? 'النفق متاح. تحقّق من عنوان إدارة الراوتر ومنفذه أو سجّل جلسة محاسبة تجريبية.'
-            : 'تحقّق من مسارات العودة ومصافحة نظير الموقع ومن تحديث أداة الربط على الخادم.',
+            : directPpp ? 'تحقق من عنوان نظير PPP على AWS ومسار العودة وتحديث أداة الربط.' : 'تحقّق من مسارات العودة ومصافحة نظير الموقع ومن تحديث أداة الربط على الخادم.',
       });
       await loadSites();
     } catch (err: unknown) {
@@ -316,9 +324,11 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
     }
   };
 
-  const handleRemoveSite = async (removeFromDell: boolean) => {
+  const handleRemoveSite = async (removeFromDell: boolean, removeRouterRecord = false) => {
     if (!selectedSite) return;
-    if (!window.confirm('هل تؤكد إزالة سجل الموقع المحدد؟')) return;
+    const effect = removeRouterRecord ? 'حذف سجل الموقع والراوتر معًا دون تعديل النفق' :
+      removeFromDell ? 'إزالة المسار من Dell وحذف سجل الموقع مع إبقاء الراوتر' : 'حذف سجل الموقع فقط مع إبقاء الراوتر والمسار';
+    if (!window.confirm(`هل تؤكد ${effect} للموقع ${selectedSite.name}؟`)) return;
     if (removeFromDell && !authorizeDell) {
       setNotice({ tone: 'warn', text: 'فعّل خيار تأكيد التفويض أولاً لإزالة مسارات الموقع من خادم Dell.' });
       return;
@@ -330,7 +340,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
         method: 'DELETE',
         body: JSON.stringify({
           removeFromDell,
-          removeRouterRecord: false,
+          removeRouterRecord,
           authorized: true,
         }),
       });
@@ -407,7 +417,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
         <div className="hr-grid">
           <label>
             استضافة الموقع الجديد
-            <select value={awsOnly?'aws':'hybrid'} onChange={e=>setAwsOnly(e.target.value==='aws')}>
+            <select disabled={serverAwsOnly} value={awsOnly?'aws':'hybrid'} onChange={e=>setAwsOnly(e.target.value==='aws')}>
               <option value="aws">AWS فقط</option>
               <option value="hybrid">بوابة AWS مع Dell</option>
             </select>
@@ -527,7 +537,8 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
             />
           </label>
           <label>
-            مستخدم إدارة API (اختياري)
+            مستخدم إدارة API (اختياري للحفظ)
+            {awsOnly && <small>يتطلب تفعيل RADIUS تسجيل الراوتر ونجاح فحص API خلال خمس دقائق. أدخل بيانات الإدارة معًا عبر اتصال آمن.</small>}
             <input
               dir="ltr"
               value={form.apiUsername}
@@ -625,16 +636,17 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
             <div className="hr-status-grid">
               <div className="hr-status-box">
                 <small>حفظ الإعدادات</small>
-                <strong>محفوظ (وضع {selectedSite.radiusEnabled ? 'RADIUS مفعّل' : 'الإدارة فقط'})</strong>
+                <strong>محفوظ ({pendingSync ? 'مزامنة معلّقة' : selectedSite.radiusEnabled ? 'وضع RADIUS' : 'الإدارة فقط'})</strong>
               </div>
               {!standalone && <div className="hr-status-box">
                 <small>تطبيق خادم Dell</small>
                 <strong>{selectedSite.dellApplied ? 'مطبّق مع نسخة احتياطية' : 'بانتظار التطبيق'}</strong>
               </div>}
               <div className="hr-status-box">
-                <small>مصافحة WireGuard</small>
+                <small>{directPpp ? 'نظير PPP على AWS' : 'مصافحة WireGuard'}</small>
                 <strong>
-                  {typeof selectedSite.lastHandshakeAgeSec === 'number' && Number.isSafeInteger(selectedSite.lastHandshakeAgeSec) && selectedSite.lastHandshakeAgeSec >= 0
+                  {directPpp ? (selectedSite.lastReturnRouteOk ? 'تأكد المسار وقت الفحص، راجع IPsec' : 'لم يتأكد المسار') :
+                    typeof selectedSite.lastHandshakeAgeSec === 'number' && Number.isSafeInteger(selectedSite.lastHandshakeAgeSec) && selectedSite.lastHandshakeAgeSec >= 0
                     ? `قبل الفحص بـ ${selectedSite.lastHandshakeAgeSec} ثانية`
                     : 'غير معروفة / لا توجد مصافحة'}
                 </strong>
@@ -650,7 +662,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
               <div className="hr-status-box">
                 <small>محاسبة RADIUS وقت الفحص</small>
                 <strong>
-                  {selectedSite.radiusEnabled
+                  {pendingSync ? 'لم تتأكد المزامنة' : selectedSite.radiusEnabled
                     ? selectedSite.lastRadiusValidated
                       ? 'رُصدت محاسبة خلال 30 دقيقة'
                       : 'مفعّل — بانتظار جلسة اختبار'
@@ -707,13 +719,14 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
               </button>
             </div></>}
             <div className="hr-actions">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handleRemoveSite(!standalone && authorizeDell)}
-              >
-                إزالة هذا الموقع فقط
-              </button>
+              {selectedSite.radiusEnabled || pendingSync ? <p>أوقف RADIUS وأكمل المزامنة قبل حذف الموقع.</p> : <>
+                <button type="button" disabled={busy} onClick={() => handleRemoveSite(false)}>حذف سجل الموقع فقط</button>
+                {selectedSite.routerId && <button type="button" disabled={busy} onClick={() => handleRemoveSite(false, true)}>
+                  حذف سجل الموقع والراوتر
+                </button>}
+                {!standalone && selectedSite.dellApplied && <button type="button" disabled={busy || !authorizeDell}
+                  onClick={() => handleRemoveSite(true)}>إزالة مسار Dell وسجل الموقع</button>}
+              </>}
             </div>
           </div>
 
@@ -766,7 +779,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
                   checked={authorizeRadius}
                   onChange={(e) => setAuthorizeRadius(e.target.checked)}
                 />
-                أؤكد {selectedSite.radiusEnabled ? 'إيقاف' : 'تفعيل'} RADIUS لهذا الموقع فقط ({selectedSite.nasSourceIp}).
+                أؤكد {pendingSync ? 'إعادة مزامنة وضع ' + (selectedSite.radiusEnabled ? 'تفعيل' : 'إيقاف') : selectedSite.radiusEnabled ? 'إيقاف' : 'تفعيل'} RADIUS لهذا الموقع فقط ({selectedSite.nasSourceIp}).
               </label>
               <div className="hr-actions" style={{ marginTop: 8 }}>
                 <button
@@ -774,15 +787,15 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
                   className="hr-primary"
                   disabled={busy || !authorizeRadius}
                   onClick={() =>
-                    handleSiteAction(selectedSite.radiusEnabled ? 'disable_radius' : 'enable_radius', true)
+                    handleSiteAction(pendingSync ? 'retry_radius' : selectedSite.radiusEnabled ? 'disable_radius' : 'enable_radius', true)
                   }
                 >
-                  {selectedSite.radiusEnabled ? 'إيقاف RADIUS والعودة لوضع الإدارة فقط' : 'تفعيل RADIUS لهذا الموقع'}
+                  {pendingSync ? 'إعادة مزامنة RADIUS' : selectedSite.radiusEnabled ? 'إيقاف RADIUS والعودة لوضع الإدارة فقط' : 'تفعيل RADIUS لهذا الموقع'}
                 </button>
               </div>
             </div>
 
-            {selectedSite.snippets.optionalRadiusSteps && (
+            {!pendingSync && selectedSite.snippets.optionalRadiusSteps && (
               <div className="hr-snippet-card">
                 <div className="hr-snippet-head">
                   <strong>أوامر RADIUS و CoA الاختيارية للراوتر</strong>
