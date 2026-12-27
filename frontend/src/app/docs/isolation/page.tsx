@@ -13,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function IsolationDocsPage() {
   return (
-    <div className="min-h-dvh bg-muted py-8 px-4">
+    <div className="min-h-dvh bg-muted text-foreground py-8 px-4">
       <div className="max-w-4xl mx-auto">
 
         {/* Header */}
@@ -128,7 +128,7 @@ export default function IsolationDocsPage() {
                 <thead className="bg-muted">
                   <tr>
                     {['المكوّن', 'الملف', 'الدور'].map(h => (
-                      <th key={h} className="text-left px-4 py-2 font-semibold text-foreground border border-border">{h}</th>
+                      <th key={h} className="text-start px-4 py-2 font-semibold text-foreground border border-border">{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -145,7 +145,7 @@ export default function IsolationDocsPage() {
                     ['إعدادات الإدارة', 'src/app/admin/settings/isolation/page.tsx', 'صفحة ضبط الإعدادات للمشرف'],
                     ['سكربتات MikroTik', 'src/app/admin/settings/isolation/mikrotik/page.tsx', 'مولد أوامر MikroTik التلقائي'],
                   ].map(([comp, file, role]) => (
-                    <tr key={comp} className="bg-card hover:bg-muted">
+                    <tr key={comp} className="bg-card text-card-foreground hover:bg-muted">
                       <td className="px-4 py-2 font-medium border border-border">{comp}</td>
                       <td className="px-4 py-2 font-mono text-xs text-blue-700 dark:text-blue-300 border border-border">{file}</td>
                       <td className="px-4 py-2 text-muted-foreground border border-border">{role}</td>
@@ -264,7 +264,7 @@ add chain=dstnat src-address=192.168.200.0/24 \\
                 <thead className="bg-muted">
                   <tr>
                     {['الجدول', 'الخاصية (Attribute)', 'القيمة عند العزل'].map(h => (
-                      <th key={h} className="text-left px-4 py-2 font-semibold border border-border">{h}</th>
+                      <th key={h} className="text-start px-4 py-2 font-semibold border border-border">{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -277,7 +277,7 @@ add chain=dstnat src-address=192.168.200.0/24 \\
                     ['radgroupreply', 'Framed-Pool (group isolir)', 'pool-isolir'],
                     ['radreply', 'Framed-IP-Address', 'يُحذف (لاستخدام نطاق العزل)'],
                   ].map(([tabel, attr, val]) => (
-                    <tr key={attr} className="bg-card hover:bg-muted">
+                    <tr key={attr} className="bg-card text-card-foreground hover:bg-muted">
                       <td className="px-4 py-2 font-mono text-xs border border-border">{tabel}</td>
                       <td className="px-4 py-2 font-mono text-xs text-blue-700 dark:text-blue-300 border border-border">{attr}</td>
                       <td className="px-4 py-2 border border-border">{val}</td>
@@ -301,7 +301,7 @@ add chain=dstnat src-address=192.168.200.0/24 \\
                 <thead className="bg-muted">
                   <tr>
                     {['الحالة', 'تسجيل دخول RADIUS', 'الوصول للإنترنت', 'البيان'].map(h => (
-                      <th key={h} className="text-left px-4 py-2 font-semibold border border-border">{h}</th>
+                      <th key={h} className="text-start px-4 py-2 font-semibold border border-border">{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -312,7 +312,7 @@ add chain=dstnat src-address=192.168.200.0/24 \\
                     ['blocked', 'لا', 'لا يوجد', 'محظور يدويًا من الإدارة (Auth-Type:Reject)'],
                     ['stop', 'لا', 'لا يوجد', 'موقوف (فواتير متأخرة، Auth-Type:Reject)'],
                   ].map(([status, login, akses, ket]) => (
-                    <tr key={status} className="bg-card hover:bg-muted">
+                    <tr key={status} className="bg-card text-card-foreground hover:bg-muted">
                       <td className="px-4 py-2 font-mono font-bold border border-border">{status}</td>
                       <td className="px-4 py-2 border border-border">{login}</td>
                       <td className="px-4 py-2 border border-border">{akses}</td>
@@ -365,7 +365,7 @@ https://billing.example.org/isolated`}</CodeBlock>
                 <thead className="bg-muted">
                   <tr>
                     {['الإعداد', 'القيمة الافتراضية', 'البيان'].map(h => (
-                      <th key={h} className="text-left px-4 py-2 font-semibold border border-border">{h}</th>
+                      <th key={h} className="text-start px-4 py-2 font-semibold border border-border">{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -382,7 +382,7 @@ https://billing.example.org/isolated`}</CodeBlock>
                     ['isolationNotifyEmail', 'false', 'إرسال إشعار بريد إلكتروني عند العزل'],
                     ['gracePeriodDays', '0', 'أيام السماح بعد انتهاء الاشتراك قبل تنفيذ العزل'],
                   ].map(([setting, def, ket]) => (
-                    <tr key={setting} className="bg-card hover:bg-muted">
+                    <tr key={setting} className="bg-card text-card-foreground hover:bg-muted">
                       <td className="px-4 py-2 font-mono text-xs text-blue-700 dark:text-blue-300 border border-border">{setting}</td>
                       <td className="px-4 py-2 font-mono text-xs border border-border">{def}</td>
                       <td className="px-4 py-2 text-muted-foreground border border-border">{ket}</td>
