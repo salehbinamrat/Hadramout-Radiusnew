@@ -4,7 +4,25 @@ import { radiusTargets } from './target';
 const PAGE_SIZE = 500;
 const WRITE_SIZE = 50;
 // Allow a full default sync interval after a Start or Interim before closing.
-const GRACE_MS = 5 * 60_000;
+export function pppoeGraceMinutes(value = process.env.RADIUS_STALE_SESSION_MINUTES, fallback = 5) {
+  if (!value?.trim()) return fallback;
+  const minutes = Number(value);
+  return Number.isInteger(minutes) && minutes >= 15 && minutes <= 43200 ? minutes : 10080;
+}
+
+// A candidate is a hint only. Long-lived sessions with fresh server receipts
+// do not count as idle, even when the router reports an old start time.
+export async function openAccountingSummary(db: Pick<PrismaClient, '$queryRaw'>, minutes: number) {
+  const [summary] = await db.$queryRaw<Array<{ opened: bigint; candidates: bigint }>>`
+  SELECT COUNT(*) AS opened, COUNT(CASE WHEN acctstarttime IS NOT NULL AND
+    TIMESTAMPDIFF(SECOND, GREATEST(acctstarttime, COALESCE(acctupdatetime,acctstarttime),
+      COALESCE(receivedAt,acctstarttime)), UTC_TIMESTAMP(3)) >
+      GREATEST(${minutes * 60}, COALESCE(acctinterval,0)*3) THEN 1 END) AS candidates
+  FROM radacct WHERE acctstoptime IS NULL
+  `;
+  return summary;
+}
+
 const MAX_READERS = 4;
 // Scheduling margins include the strict reader's 20s connect, 12s list and
 // 2s close limits, or the transaction's 2s acquisition and 15s execution.
@@ -124,7 +142,7 @@ async function observeRouter(
     const [{observed}] = await db.$queryRaw<{ observed: Date }[]>`
       SELECT UTC_TIMESTAMP(3) AS observed`;
     const includeCards = staleMinutes !== undefined;
-    const grace = Math.max(GRACE_MS, (staleMinutes ?? 0) * 60_000);
+    const grace = (staleMinutes ?? pppoeGraceMinutes()) * 60_000;
     const aliases = [...new Set([router.nasname, router.ipAddress].filter((ip): ip is string => !!ip))];
     const ips = aliases.filter(ip => targets.get(ip)?.id === router.id);
     if (ips.length !== aliases.length || !ips.length) {

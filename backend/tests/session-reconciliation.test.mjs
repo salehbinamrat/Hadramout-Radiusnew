@@ -139,14 +139,14 @@ test('failure in either poll preserves that NAS while a healthy router can compl
   }
 });
 
-function load(file, deps) {
+function load(file, deps, env = {}) {
   const source = readFileSync(new URL(file, import.meta.url), 'utf8');
   const { outputText } = ts.transpileModule(source, {
     fileName: file,
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX },
   });
   const exports = {};
-  vm.runInNewContext(outputText, { exports, Date, Error, URLSearchParams, clearInterval, require: key => {
+  vm.runInNewContext(outputText, { process: {env}, exports, Date, Error, URLSearchParams, clearInterval, require: key => {
     if (key === '@/server/logger') return testLogger;
     if (key === '@/lib/error-utils') return errorUtils;
     assert.ok(Object.hasOwn(deps, key), key);
@@ -327,4 +327,17 @@ test('manual cleanup requires two complete PPP and hotspot reads on the owner, i
     assert.equal(rows[0].acctupdatetime,null);
     assert.equal(rows[0].acctinputoctets,0n);
   }
+});
+
+test('configured server grace protects automatic PPPoE sync without treating vouchers as PPP', async()=>{
+  const {pppoeGraceMinutes,reconcilePppoeSessions:sync}=load('../src/server/services/radius/pppoe-session-sync.ts',{'./target':target}, {RADIUS_STALE_SESSION_MINUTES:'60'});
+  assert.equal(pppoeGraceMinutes(),60);
+  assert.equal(pppoeGraceMinutes(''),5);
+  for(const value of ['0','10.1','43201','invalid']) assert.equal(pppoeGraceMinutes(value),10080);
+  const rows=[row(1,{acctupdatetime:new Date(+clock()-20*60000),acctinterval:300}),
+    row(2,{acctstarttime:new Date(+clock()-7200000),acctupdatetime:new Date(+clock()-61*60000),acctinterval:300})];
+  const {db}=fixture(rows);
+  await sync(db,async()=>[],{routerIds:['one']});
+  assert.equal(rows[0].acctstoptime,null);
+  assert.deepEqual(rows[1].acctstoptime,clock());
 });

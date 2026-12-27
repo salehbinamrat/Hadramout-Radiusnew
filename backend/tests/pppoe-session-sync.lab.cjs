@@ -84,6 +84,17 @@ test('M10 | PPPoE observation boundaries and accounting identity', async t=>{
   const users=Array.from({length:501},(_,i)=>user(i+1));
   await db.pppoeUser.createMany({data:[...users,user('new'),user('newBackdated'),user('other',null),user('hot',a,'HOTSPOT')]});
 
+  if (!baseline) await t.test('monitor ignores a 31-day session with a recent local receipt and respects interim intervals',async()=>{
+    const {openAccountingSummary} = req('@/server/services/radius/pppoe-session-sync');
+    const old = new Date(Date.now()-31*86400000);
+    await db.radacct.create({data:row('recent',unique(1),ips[0],{acctstarttime:old, acctupdatetime:old})});
+    await seedHistory({data:[row('idle',unique(2)),row('slow',unique(3),ips[0],{acctinterval:1800})]});
+    const summary=await openAccountingSummary(db,15);
+    assert.equal(Number(summary.opened),3);
+    assert.equal(Number(summary.candidates),1);
+    await db.radacct.deleteMany({where:{acctuniqueid:{in:['recent','idle','slow'].map(unique)}}});
+  });
+
   await t.test('a new session starts after the observation begins',async()=>{
     const response=await cron(async()=>{
       await delay(8);

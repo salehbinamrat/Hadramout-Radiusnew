@@ -6,6 +6,7 @@ import { readFile } from 'fs/promises';
 import { promisify } from 'util';
 import { requirePermission } from '@/server/middleware/api-auth';
 import { requireGlobalOperation } from '@/server/middleware/operation-access';
+import { openAccountingSummary, pppoeGraceMinutes } from '@/server/services/radius/pppoe-session-sync';
 import { configuredGrace } from '@/server/services/radius/stale-sessions';
 import { prisma } from '@/server/db/client';
 
@@ -180,14 +181,7 @@ export async function GET() {
         try {
             // Never subtract idle users from the open count. Candidates are
             // informational only. Closure requires two live router reads.
-            const grace = configuredGrace() * 60;
-            const [summary] = await prisma.$queryRaw<Array<{ opened: bigint; candidates: bigint }>>`
-                SELECT COUNT(*) AS opened, COUNT(CASE WHEN acctstarttime IS NOT NULL AND
-                  TIMESTAMPDIFF(SECOND, GREATEST(acctstarttime, COALESCE(acctupdatetime,acctstarttime),
-                    COALESCE(receivedAt,acctstarttime)), UTC_TIMESTAMP(3)) >
-                    GREATEST(${grace}, COALESCE(acctinterval,0)*3) THEN 1 END) AS candidates
-                FROM radacct WHERE acctstoptime IS NULL
-            `;
+            const summary = await openAccountingSummary(prisma, configuredGrace());
             activeConnections = Number(summary.opened);
             staleSessions = Number(summary.candidates);
 
@@ -223,6 +217,8 @@ export async function GET() {
                 startTime,
                 activeConnections,
                 staleSessions,
+                manualGraceMinutes: configuredGrace(),
+                pppoeGraceMinutes: pppoeGraceMinutes(),
                 totalAuthRequests,
                 totalAcctRequests,
                 lastRestart: startTime,
