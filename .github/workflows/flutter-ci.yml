@@ -60,3 +60,17 @@ jobs:
         run: |
           flutter pub get
           flutter test test/hadramout_connection_test.dart
+
+  # A skipped dependency by itself can satisfy GitHub's required checks.
+  qualify-flutter-ci:
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+    needs: [analyze-and-test]
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require all applicable jobs to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e 'keys == (["analyze-and-test"] | sort) and all(.[]; .result == "success")' <<< "$RESULTS"

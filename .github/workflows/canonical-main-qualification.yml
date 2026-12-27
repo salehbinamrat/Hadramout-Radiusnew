@@ -62,3 +62,17 @@ jobs:
           node scripts/check-source.mjs --tracked
           node scripts/sync-readme-changelog.mjs --check
           node --test scripts/source-completeness.test.mjs backend/tests/radius2-independence.test.mjs
+
+  # A skipped dependency by itself can satisfy GitHub's required checks.
+  qualify-canonical-main-qualification:
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+    needs: [radiusplus-panel-switch]
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require all applicable jobs to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e 'keys == (["radiusplus-panel-switch"] | sort) and all(.[]; .result == "success")' <<< "$RESULTS"

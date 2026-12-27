@@ -64,3 +64,17 @@ jobs:
           cd mobile/customer_app
           flutter pub get
           bash ../scripts/ci-flutter-test.sh test/customer_backend_lab_test.dart
+
+  # A skipped dependency by itself can satisfy GitHub's required checks.
+  qualify-customer-native-backend-lab:
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+    needs: [customer-backend]
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require all applicable jobs to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e 'keys == (["customer-backend"] | sort) and all(.[]; .result == "success")' <<< "$RESULTS"

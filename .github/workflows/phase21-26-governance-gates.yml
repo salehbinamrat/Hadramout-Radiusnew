@@ -81,3 +81,17 @@ jobs:
               if (++n<=8) print "::error::" substr($0,1,240)
             }' "$log"
           exit "$result"
+
+  # A skipped dependency by itself can satisfy GitHub's required checks.
+  qualify-phase21-26-governance-gates:
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+    needs: [governance-static-gates, docker-production-build]
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require all applicable jobs to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e 'keys == (["governance-static-gates", "docker-production-build"] | sort) and all(.[]; .result == "success")' <<< "$RESULTS"

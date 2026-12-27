@@ -314,3 +314,17 @@ jobs:
             release-apks/SHA256SUMS.txt
           fail_on_unmatched_files: true
           prerelease: true
+
+  # A skipped dependency by itself can satisfy GitHub's required checks.
+  qualify-build-apk:
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+    needs: [config, shared_ui, build]
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require all applicable jobs to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e 'keys == (["config", "shared_ui", "build"] | sort) and all(.[]; .result == "success")' <<< "$RESULTS"

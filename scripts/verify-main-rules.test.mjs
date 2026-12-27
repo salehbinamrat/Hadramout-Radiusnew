@@ -1,16 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkCandidate, checkPolicy, proposal, verifyLive } from './verify-main-rules.mjs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { checkCandidate, checkPolicy, proposal, verifyLive, verifyPullRequest } from './verify-main-rules.mjs';
 
 const sha = '1'.repeat(40);
 const fixture = () => [...checkPolicy(proposal)].map(name =>
   ({ name, head_sha: sha, app: { id: 15368 }, conclusion: 'success' }));
 
-test('main proposal only requires PR checks from GitHub Actions and squash review', () => {
+test('main proposal only requires PR checks from GitHub Actions and a squash-only PR with one maintainer', () => {
   const jobs = fixture();
-  assert.equal(jobs.length, 59);
+  assert.equal(jobs.length, 69);
   assert.equal(checkCandidate(sha, [...jobs, ...['publish', 'sync-readme', 'radiusplus-main']
-    .map(name => ({ ...jobs[0], name, conclusion: 'skipped' }))]), 59);
+    .map(name => ({ ...jobs[0], name, conclusion: name === 'sync-readme' ? 'success' : 'skipped' }))]), 69);
   for (const name of ['agent (phase2_print, voucher-access)', 'invoice-browser', 'Debian 13 offline boot',
     'Flutter (customer_app)', 'radiusplus-summary']) assert.ok(checkPolicy(proposal).has(name));
 });
@@ -36,7 +37,7 @@ function live() {
 }
 test('remote verification requires active, applied rules with no bypass on this repository', () => {
   const verify = data => verifyLive(key => data[key]);
-  assert.equal(verify(live()).required, 59);
+  assert.equal(verify(live()).required, 69);
   for (const change of [
     data => { data['branches/main'].protected = false; },
     data => { data['rulesets/7'].enforcement = 'disabled'; },
@@ -44,13 +45,81 @@ test('remote verification requires active, applied rules with no bypass on this 
     data => { data['rulesets/7'].bypass_actors = [{ actor_id: 1 }]; },
     data => { data['rulesets/7'].conditions.ref_name.include = ['~ALL']; },
     data => { data['rules/branches/main'] = []; },
+    data => { data['rules/branches/main'].push({ type: 'pull_request', ruleset_id: 9,
+      ruleset_source: 'parent', parameters: { required_approving_review_count: 1 } }); },
     data => { data['rules/branches/main'][0].ruleset_source = 'another/repo'; },
     data => { data['rules/branches/main'].find(r => r.type === 'pull_request').parameters.allowed_merge_methods.push('merge'); },
-    data => { data['rules/branches/main'].find(r => r.type === 'pull_request').parameters.required_approving_review_count = 0; },
+    data => { data['rules/branches/main'].find(r => r.type === 'pull_request').parameters.required_approving_review_count = 1; },
+    data => { data['rules/branches/main'].find(r => r.type === 'pull_request').parameters.require_code_owner_review = true; },
+    data => { data['rulesets/7'].rules.find(r => r.type === 'pull_request').parameters.require_last_push_approval = true; },
+    data => { data['rulesets/7'].rules.find(r => r.type === 'pull_request').parameters.required_reviewers = [{ reviewer: 1 }]; },
+    data => { data['rules/branches/main'] = data['rules/branches/main'].filter(r => r.type !== 'pull_request'); },
     data => { data['rules/branches/main'].find(r => r.type === 'required_status_checks').parameters.required_status_checks.pop(); },
   ]) {
     const data = live();
     change(data);
     assert.throws(() => verify(data));
   }
+});
+
+test('a skipped job cannot count as a completed required suite on a main PR', () => {
+  const dir = new URL('../.github/workflows/', import.meta.url);
+  const required = checkPolicy(proposal);
+  const gaps = [];
+  for (const file of readdirSync(dir).filter(name => /\.ya?ml$/.test(name))) {
+    const yaml = readFileSync(new URL(file, dir), 'utf8');
+    const pull = yaml.match(/^  pull_request:\n((?:    .*\n)+)/m)?.[1];
+    assert.ok(pull?.includes('branches: [main]'), file);
+    if (file === 'sync-readme-changelog.yml') {
+      assert.match(pull, /paths:/);
+      assert.ok(!required.has('sync-readme'));
+      continue;
+    }
+    assert.doesNotMatch(pull, /paths|types:|branches-ignore/);
+    const guard = file === 'check-web.yml' ? 'radiusplus-summary' : 'qualify-' + file.split('.')[0];
+    const body = yaml.split('\n  ' + guard + ':\n')[1];
+    if (!body?.includes('if: always()') || !required.has(guard)) {
+      gaps.push(file);
+      continue;
+    }
+    const jobs = yaml.split('\njobs:\n')[1];
+    const names = [...jobs.matchAll(/^  ([\w-]+):$/gm)].map(m => m[1])
+      .filter(k => ![guard, 'radiusplus-main', 'publish'].includes(k)).sort();
+    assert.deepEqual(body.match(/needs: \[([^\]]+)\]/)[1].split(', ').sort(), names, file);
+    if (guard !== 'radiusplus-summary') {
+      assert.match(body, /if: always\(\) && \(github.event_name == 'pull_request' \|\| github.event_name == 'merge_group'\)/);
+      const keys = JSON.parse(body.match(/keys == \((\[.*?\]) \| sort\)/)[1]);
+      assert.deepEqual(keys.sort(), names, file);
+      assert.ok(body.includes('all(.[]; .result == "success")'), file);
+    }
+  }
+  assert.deepEqual(gaps, [], 'Missing always-run qualification for required jobs');
+});
+
+test('only successful checks from this ordinary PR qualify, even if a dispatch used the same commit', () => {
+  const base = '2'.repeat(40);
+  const pr = { number: 8, state: 'open', draft: false, auto_merge: null, head: { sha },
+    base: { ref: 'main', sha: base, repo: { full_name: 'salehbinamrat/Hadramout-Radiusnew' } } };
+  const run = { check_suite_id: 12, event: 'pull_request', head_sha: sha, conclusion: 'success', pull_requests: [pr] };
+  function review(change = () => {}) {
+    const checks = fixture().map(c => ({ ...c, check_suite: { id: 12 } }));
+    const runs = [structuredClone(run), { ...run, event: 'workflow_dispatch', check_suite_id: 13 }];
+    change(checks, runs);
+    const data = {
+      'pulls/8': pr, 'branches/main': { commit: { sha: base } },
+      ['actions/runs?event=pull_request&head_sha=' + sha + '&per_page=100']: { total_count: 2, workflow_runs: runs },
+      ['commits/' + sha + '/check-runs?filter=latest&per_page=100']: { total_count: checks.length, check_runs: checks },
+    };
+    return verifyPullRequest(8, key => data[key]);
+  }
+  assert.equal(review().successfulRequiredChecks, 69);
+  for (const mutate of [
+    checks => { checks[0].check_suite.id = 13; },
+    checks => { checks[0].conclusion = 'neutral'; },
+    checks => { checks.push({ ...checks[0], name: 'sync-readme', conclusion: 'failure' }); },
+    (_, runs) => { runs[0].pull_requests[0].number = 7; },
+    (_, runs) => { runs[0].pull_requests[0].base.sha = '3'.repeat(40); },
+    (_, runs) => { runs[0].conclusion = 'failure'; },
+    (_, runs) => { runs[0].event = 'push'; },
+  ]) assert.throws(() => review(mutate));
 });
