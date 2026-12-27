@@ -56,7 +56,13 @@ test('Phase 1 (CWE-89 / OWASP ASVS V5.3.4): zero $queryRawUnsafe or $executeRawU
   assert.match(retention, /db\.\$queryRaw</);
 
   const stale = fs.readFileSync(path.join(backendSrc, 'server/services/radius/stale-sessions.ts'), 'utf8');
-  assert.match(stale, /prisma\.\$executeRaw`/);
+  assert.doesNotMatch(stale, /\$(?:query|execute)Raw/);
+  assert.match(stale, /return reconcileStaleSessions\(prisma,/);
+  const reconcile = fs.readFileSync(path.join(backendSrc, 'server/services/radius/pppoe-session-sync.ts'), 'utf8');
+  assert.doesNotMatch(reconcile, /\$executeRaw/);
+  assert.match(reconcile, /db\.\$queryRaw<[^>]+>`\s*SELECT UTC_TIMESTAMP\(3\) AS observed`/);
+  assert.match(reconcile, /tx\.radacct\.updateMany\([\s\S]*?acctstoptime: null,\s*OR: group,/);
+  assert.match(reconcile, /receivedAt: true/);
 });
 
 test('Phase 1 (CWE-78 / OWASP ASVS V5.2.4): VPN peer routes use argv-only execFile without shell', () => {

@@ -84,7 +84,7 @@ test('viewers can refresh but only editors can operate the service or clean stal
       assert.equal(html.includes('radius.startService'), edit && !running);
       assert.equal(html.includes('radius.stopService'), edit && running);
       assert.equal(html.includes('radius.restartService'), edit && running);
-      assert.equal(html.includes('تنظيف الجلسات العالقة'), edit);
+      assert.equal(html.includes('مطابقة الجلسات'), edit);
       assert.equal(html.includes('تعليمات التشخيص اليدوي'), edit);
     }
   }
