@@ -1,5 +1,7 @@
 # نقطة الاستئناف بعد فحوص المراحل 53–60
 
+> [نتائج دمج 3203a46 والجولة التالية](docs/qualification/round-2-ar.md) · اجتاز الفرع الرئيسي 12 مسارًا. تغييرات الجولة الثانية محلية، والنشر معلّق. تُقرأ النتائج الأقدم ضمن تاريخها.
+
 ## الاستئناف المعتمد · 27 ديسمبر 2026
 
 العمل محصور في Hadramout-Radiusnew. راجع [خطة التنفيذ](docs/MASTER-DEVELOPMENT-PLAN-AR.md) و[مصفوفة القبول](docs/FEATURE-IMPLEMENTATION-MATRIX-AR.md) و[التقرير](docs/FINAL-VERIFICATION-REPORT-AR.md). تحتفظ [الخطة الأصلية](MASTER-DEVELOPMENT-PLAN.md) بالسجل التاريخي.
