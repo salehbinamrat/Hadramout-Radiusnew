@@ -6,9 +6,8 @@ import { logInfo } from '@/server/logger';
  * Implementasi 4 job yang sebelumnya hanya placeholder "not yet implemented".
  */
 import { prisma } from '@/server/db/client';
-import { nowAden } from '@/lib/timezone';
 import { listPppActiveStrict } from '@/server/services/mikrotik/active-sessions.service';
-import { reconcilePppoeSessions, type PppoeSyncOptions } from '@/server/services/radius/pppoe-session-sync';
+import { openAccountingSummary, pppoeGraceMinutes, reconcilePppoeSessions, type PppoeSyncOptions } from '@/server/services/radius/pppoe-session-sync';
 import { storeSessionObservations } from '@/server/services/session-sync-report';
 export { runHotspotSync, runVoucherStatusSync } from './voucher-minute';
 
@@ -18,15 +17,12 @@ export { runAgentSales } from '../finance/agent-recovery';
 /**
  * Monitor sesi mencurigakan:
  *   - Sesi di radacct dengan acctstoptime IS NULL tapi user sudah isolated/suspended
- *   - Sesi dengan durasi > 30 hari (kemungkinan stale)
+ *   - Accounting candidates using server receipts and interim intervals
  *   - Sesi dengan username yang tidak ada di pppoe_users (orphan)
  *   - Log ke cron_history untuk alert admin
  */
 export async function runSessionMonitor(): Promise<{ suspicious: number; stale: number; orphaned: number; errors: string[] }> {
   const errors: string[] = [];
-  const now = nowAden();
-  const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-
   try {
     // 1. Sesi aktif (acctstoptime IS NULL) dari user yang sudah isolated/suspended
     const suspiciousSessions = await prisma.radacct.findMany({
@@ -43,15 +39,8 @@ export async function runSessionMonitor(): Promise<{ suspicious: number; stale: 
       take: 50,
     });
 
-    // 2. Sesi stale — acctstoptime IS NULL dan acctstarttime > 30 hari
-    const staleSessions = await prisma.radacct.findMany({
-      where: {
-        acctstoptime: null,
-        acctstarttime: { lt: thirtyDaysAgo },
-      },
-      select: { radacctid: true, username: true, acctstarttime: true },
-      take: 50,
-    });
+    // Match the manual review count. Monitoring never fabricates Stops.
+    const staleSessions = Number((await openAccountingSummary(prisma, pppoeGraceMinutes(undefined, 10080))).candidates);
 
     // 3. Sesi orphan — username di radacct tidak ada di pppoe_users maupun hotspot_vouchers
     const activeUsernames = await prisma.radacct.findMany({
@@ -100,8 +89,8 @@ export async function runSessionMonitor(): Promise<{ suspicious: number; stale: 
     if (suspiciousSessions.length > 0) {
       logInfo(`[SESSION_MONITOR] ${suspiciousSessions.length} suspicious sessions (user isolated/suspended but still active)`);
     }
-    if (staleSessions.length > 0) {
-      logInfo(`[SESSION_MONITOR] ${staleSessions.length} stale sessions (>30 days) — review required`);
+    if (staleSessions > 0) {
+      logInfo(`[SESSION_MONITOR] ${staleSessions} idle accounting candidates — review required`);
     }
     if (orphanedSessions.length > 0) {
       logInfo(`[SESSION_MONITOR] ${orphanedSessions.length} orphaned sessions (not registered) — review required`);
@@ -109,7 +98,7 @@ export async function runSessionMonitor(): Promise<{ suspicious: number; stale: 
 
     return {
       suspicious: suspiciousSessions.length,
-      stale: staleSessions.length,
+      stale: staleSessions,
       orphaned: orphanedSessions.length,
       errors,
     };

@@ -145,6 +145,7 @@ def drill():
         'hadramout_radacct_closed_evidence\tphase5@127.0.0.1',
         'hadramout_radacct_closed_start\tphase5@127.0.0.1',
         'hadramout_radacct_counters\tphase5@127.0.0.1',
+        'hadramout_radacct_received_update\tphase5@127.0.0.1',
     ], 'unexpected accounting trigger owner')
     query(TARGET, "GRANT SELECT,UPDATE,TRIGGER ON phase5_restore.radacct TO 'phase5'@'127.0.0.1'")
     REPORT['stage'] = 'radius'

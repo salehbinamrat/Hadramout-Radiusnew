@@ -8,6 +8,9 @@ const here = fileURLToPath(import.meta.url);
 const root = resolve(dirname(here), '..');
 const apps = ['admin', 'agent', 'collector', 'customer', 'technician'];
 const required = [
+  'scripts/field-verification/00-debian13.py', 'scripts/debian13-field.test.mjs',
+  'docs/qualification/field-53-ar.html', 'frontend/scripts/radius-central-browser.mjs',
+  'frontend/scripts/session-sync-browser.mjs',
   'docs/qualification/ci-actions.json', 'scripts/ci-actions.test.mjs',
   'scripts/phase5a/populated-upgrade.py', 'scripts/phase5a/database-restore.py', 'scripts/phase5a/database-fixtures.sql',
   'docs/RADIUSPLUS-CLOUD-GATEWAY-AR.md','scripts/radiusplus-gateway.py','scripts/radiusplus-gateway.test.mjs',

@@ -4,7 +4,7 @@ import { logInfo, logError } from '@/server/logger';
 import { prisma } from '@/server/db/client';
 import { claimTask, deferPaymentNotice, getDueTasks, markTaskSuccess, markTaskFailed, markTaskForReview, recoverStaleDeviceClaims, recoverStalePaymentClaims } from './external-task.service';
 
-import { subscriberRouterEvidence, hasServicePromise } from './radius/access-policy';
+import { subscriberRouterEvidence, hasServicePromise, serviceInvoiceTypes } from './radius/access-policy';
 import { disconnectSessions, sessionFields } from './radius/verified-disconnect';
 
 type ClaimedTask = NonNullable<Awaited<ReturnType<typeof claimTask>>>;
@@ -112,12 +112,14 @@ async function executeTask(task: ClaimedTask): Promise<string | null> {
     const { executePaymentTask } = await import('../finance/payment-tasks');
     return executePaymentTask(task);
   }
+  if (task.entityType !== 'pppoe_user' || !task.payload) throw new ReviewRequired('INVALID_TASK_TARGET');
+  await verifyAuthority(task);
   if (task.operation === 'reload_radius') {
     const { reloadFreeRadius } = await import('./radius/freeradius.service');
+    if (!await ownsClaim(task)) throw new ReviewRequired('CLAIM_CHANGED');
     await reloadFreeRadius();
     return 'RADIUS_RELOAD_REQUEST_PROCESSED';
   }
-  if (task.entityType !== 'pppoe_user' || !task.payload) throw new ReviewRequired('INVALID_TASK_TARGET');
   switch (task.operation) {
     case 'sync_radius':
     case 'sync_mikrotik_create':
@@ -140,7 +142,66 @@ async function executeTask(task: ClaimedTask): Promise<string | null> {
   }
 }
 
+// Re-read grants on every attempt and at the dispatch boundary. A saved scope
+// is only a constraint and never a grant. Automated access transitions have
+// their own revision/ownership checks and do not originate from an admin.
+async function verifyAuthority(task: ClaimedTask) {
+  const auth = task.payload.authority;
+  if (auth === undefined && task.operation !== 'reload_radius') return;
+  const now = Date.now();
+  if (!auth || typeof auth.actorId !== 'string' || !auth.actorId.trim() ||
+      !['customers.edit', 'customers.create', 'customers.delete', 'customers.isolate', 'collector.promise'].includes(auth.permission) ||
+      !Number.isSafeInteger(auth.issuedAt) || auth.issuedAt > now + 5000 || now - auth.issuedAt > 86400000 ||
+      !Array.isArray(auth.targets) || !auth.targets.length || auth.targets.length > 2) {
+    throw new ReviewRequired('AUTHORITY_INVALID_OR_EXPIRED');
+  }
+  const { buildOperatorScope, canAccessPppoeRecord } = await import('../auth/tenant-scope');
+  const { hasPermission } = await import('../auth/permissions');
+  const operator = await prisma.adminUser.findUnique({
+    where: { id: auth.actorId },
+    select: { id: true, role: true, isActive: true, areaId: true, collectorRouterIds: true },
+  });
+  if (!operator?.isActive || operator.id !== auth.actorId) throw new ReviewRequired('ACTOR_INACTIVE');
+  const scope = buildOperatorScope(operator);
+  // DELETE requires the global role in addition to its menu permission.
+  if (auth.permission === 'customers.delete' && !scope.isGlobal) throw new ReviewRequired('GLOBAL_ROLE_REVOKED');
+  for (const target of auth.targets) {
+    if (!target || !canAccessPppoeRecord(scope, target)) throw new ReviewRequired('ACTOR_OUT_OF_SCOPE');
+  }
+  const record = await prisma.pppoeUser.findUnique({
+    where: { id: task.entityId }, select: { routerId: true, areaId: true },
+  });
+  const expected = auth.targets.at(-1);
+  if (auth.permission === 'customers.delete' ? record || task.operation !== 'coa_disconnect' :
+      !record || record.routerId !== expected.routerId || record.areaId !== expected.areaId) {
+    throw new ReviewRequired('AUTHORITY_TARGET_CHANGED');
+  }
+  // A collector may restore only this live promise on its original service
+  // invoice. A paid or withdrawn promise must not dispatch a stale command.
+  if (auth.permission === 'collector.promise') {
+    if (operator.role !== 'COLLECTOR' || auth.targets.length !== 1 || task.payload.accessStatus !== 'active' ||
+        !['sync_mikrotik_update','sync_mikrotik_hotspot_update','coa_disconnect'].includes(task.operation) ||
+        typeof auth.promiseId !== 'string' || !auth.promiseId || typeof auth.invoiceId !== 'string' || !auth.invoiceId ||
+        (task.operation === 'coa_disconnect' ? !task.payload.expected : !task.payload.accessRevision)) {
+      throw new ReviewRequired('COLLECTOR_AUTHORITY_INVALID');
+    }
+    const promise = await prisma.paymentPromise.findFirst({
+      where: { id: auth.promiseId, invoiceId: auth.invoiceId, pppoeUserId: task.entityId,
+        createdByAdminId: operator.id, createdByRole: 'collector', status: 'active', promiseDate: { gt: new Date() } },
+      select: { id: true },
+    });
+    if (!promise || !await prisma.invoice.findFirst({
+      where: { id: auth.invoiceId, userId: task.entityId, status: { in: ['PENDING', 'OVERDUE'] },
+        invoiceType: { in: [...serviceInvoiceTypes] }, paidAt: null },
+      select: { id: true },
+    })) throw new ReviewRequired('COLLECTOR_PROMISE_CHANGED');
+    return;
+  }
+  if (!scope.isGlobal && !await hasPermission(operator.id, auth.permission)) throw new ReviewRequired('GRANT_REVOKED');
+}
+
 async function ownsClaim(task: ClaimedTask) {
+  await verifyAuthority(task);
   return !!await prisma.externalTask.findFirst({
     where: { id: task.id, status: 'PROCESSING', lastAttemptAt: task.claimAt }, select: { id: true },
   });
@@ -209,6 +270,7 @@ async function executeDeviceSync(task: ClaimedTask): Promise<string> {
   const now = new Date();
   const expired = user.status === 'active' && user.autoIsolationEnabled && user.expiredAt && user.expiredAt <= now &&
     !await hasServicePromise(prisma, user.id, now);
+  if (task.payload.authority !== undefined && !await current()) throw new ReviewRequired('DEVICE_TARGET_CHANGED');
   if (arp) {
     if (!user.ipAddress || user.ipAddress !== (payload.ipAddress ?? payload.newIpAddress) ||
         user.status !== 'active' || expired) throw new ReviewRequired('ARP_TARGET_CHANGED');

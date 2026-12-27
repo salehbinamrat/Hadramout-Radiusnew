@@ -437,12 +437,17 @@ module.exports = async function centralLab(db) {
         const { id } = await card();
         const receipt = () => db.radiusAttempt.findUniqueOrThrow({ where: { id: tag.slice(6) } });
         const rows = () => db.radacct.findMany({ where: { username: code, acctsessionid: sid } });
+        const disconnectReading = async () => {
+          const attempts = await recentAttempts(db, owner, ['127.0.0.1']);
+          return attempts.find(a => a.ref === tag.slice(-8))?.disconnectEvidence;
+        };
         const sendAccounting = async (stage) => {
           const result = await call('acct', [
             'User-Name = "' + code + '"',
             'Acct-Session-Id = "' + sid + '"',
             'Acct-Status-Type = ' + stage,
             'Class = ' + tag,
+            ...(stage === 'Stop' ? ['Acct-Terminate-Cause = ' + (ack ? 'Admin-Reset' : 'User-Request')] : []),
             ...(stage === 'Start' ? [] : [
               'Acct-Session-Time = 2', 'Acct-Input-Octets = 456', 'Acct-Output-Octets = 123',
             ]),
@@ -472,6 +477,7 @@ module.exports = async function centralLab(db) {
         assert.ok(heldBalance.frozenSeconds > 0);
         assert.equal((await receipt()).disconnectAck, ack);
         assert.equal((await receipt()).stoppedAt, null);
+        assert.equal(await disconnectReading(), ack ? 'waiting' : 'unconfirmed');
         assert.equal((await rows())[0].acctstoptime, null);
         await assert.rejects(act('resume', 1), { code: 'CONFLICT' });
         await sendAccounting('Stop');
@@ -482,6 +488,7 @@ module.exports = async function centralLab(db) {
         assert.equal(final[0].acctinputoctets, 456n);
         assert.equal(final[0].acctoutputoctets, 123n);
         assert.ok((await receipt()).stoppedAt);
+        assert.equal(await disconnectReading(), ack ? 'admin-stop' : 'unconfirmed');
         assert.equal((await receipt()).disconnectAck, ack);
         assert.equal((await card()).disconnectState, 'confirmed');
         assert.equal((await act('resume', 1)).paused, false);

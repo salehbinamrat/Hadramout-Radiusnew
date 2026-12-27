@@ -308,3 +308,13 @@ test('absent RF evidence, station time and airMAX row boundaries remain explicit
   assert.throws(() => config.parse({ site: 'x', ifIndex: 256 }))
   assert.throws(() => snmpValues('No Such Instance currently exists at this OID\n-95'), /SNMP_INDEX/)
 })
+
+test('malformed cached counters or untrusted sample clocks do not produce rates or abort the polling group',()=>{
+  const a={iface:'ath0',rx:'0',tx:'0',uptime:20,at:1000}
+  const b={...a,rx:'500',uptime:30,at:11000}
+  for (const bad of [{at:NaN},{uptime:undefined},{rx:'-3'},{tx:'bad'},{tx:'18446744073709551616'},{bits:33}]) {
+    const result=rate({...a,...bad}, b, 60)
+    assert.equal(result.rxMbps,null)
+    assert.equal(result.txMbps,null)
+  }
+})

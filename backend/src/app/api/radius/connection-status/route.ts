@@ -195,10 +195,8 @@ export async function GET(request: NextRequest) {
         const coaDisconnect: PlaneStatus = !resolvedSecret || !host
           ? { status: 'unconfigured', labelAr: 'غير مهيأ', detail: 'يتطلب عنوان NAS ومفتاح Secret' }
           : disconnect ? {
-              status:disconnect.disconnectAck && disconnect.stopped?'online':'degraded',
-              labelAr:disconnect.disconnectAck
-                ? (disconnect.stopped?'تأكد انتهاء الجلسة':'أكّد الراوتر طلب الفصل وبانتظار المحاسبة النهائية')
-                : (disconnect.stopped?'انتهت الجلسة دون تأكيد طلب الفصل':'فصل غير مؤكد'),
+              status: disconnect.disconnectEvidence === 'admin-stop' ? 'online' : 'degraded',
+              labelAr: disconnect.disconnectLabel ?? 'فصل غير مؤكد',
               detail:`UDP ${disconnect.source}:${coaPort}`,
             } : {
               status: 'unverified',labelAr:'لم يُختبر',

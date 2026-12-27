@@ -83,7 +83,9 @@ export async function POST(req: NextRequest) {
           where: { id: userId, status: user.status, updatedAt: user.updatedAt }, data: { status: 'active' },
         });
       }
-      const transition = restore ? await recordAccessTransition(tx, userId, 'active') : null;
+      const transition = restore ? await recordAccessTransition(tx, userId, 'active', {
+        collectorId: collector.id, promiseId: promise.id, invoiceId: bill.id,
+      }) : null;
       return { user, promise, invoiceNumber: bill.invoiceNumber, transition };
     }, { isolationLevel: 'ReadCommitted' });
 

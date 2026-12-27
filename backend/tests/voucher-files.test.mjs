@@ -34,7 +34,7 @@ test('mixed User Manager states use only the credentials and selected package', 
 test('reject ambiguous input, malformed files and oversized batches before writing anything', async () => {
   for (const [data,kind] of [
     ['code,username\n001,002'], ['code,password\n004,x\n004,y'], ['user,password\n001,"abc'], ['001\n00\u0000'],
-    ['code\n1.2E+10'], ['code,password'], ['\n'], ['a','xls'], ['a','xlsx'], ['a','pdf'], ['%PDF-corrupt','pdf'],
+    ['code\n1.2E+10'], ['code\n000123456e12345'], ['code,password'], ['\n'], ['a','xls'], ['a','xlsx'], ['a','pdf'], ['%PDF-corrupt','pdf'],
     ['PK\u0003\u0004corrupt','xlsx'], [Buffer.alloc(4*1024*1024+1)], [Array.from({length:2001},(_,i)=>i).join('\n')],
   ]) await assert.rejects(read(data,kind),ImportFormatError);
 });

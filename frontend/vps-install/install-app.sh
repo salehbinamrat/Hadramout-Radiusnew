@@ -82,6 +82,32 @@ verify_critical_files() {
 create_env_file() {
     print_info "Creating .env file..."
     
+    # A fresh installer must not rotate the vault key on an existing system.
+    if [ -e "$APP_DIR/.env" ] || [ -L "$APP_DIR/.env" ]; then
+        print_error "ملف الإعدادات موجود. استخدم مسار الترقية للحفاظ على المفاتيح."
+        return 1
+    fi
+    local mode="${RADIUSPLUS_DEPLOYMENT_MODE:-}" radius_ip="${RADIUS_SERVER_IP:-}" vault_key backup_key
+    case "$mode" in
+        aws)
+            # Require a named HTTPS deployment and a private endpoint, never
+            # infer a RADIUS destination from the public address or VPS_IP.
+            node - "$radius_ip" "${VPS_DOMAIN:-}" <<'VALIDATE' || return 1
+const [ip, domain] = process.argv.slice(2);
+if (!require('node:net').isIPv4(ip) || !/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip) ||
+    !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(domain) ||
+    /(?:^|\.)(localhost|local|internal|home|lan|invalid|test|example)$/i.test(domain)) {
+    console.error('تحتاج استضافة AWS إلى نطاق عام VPS_DOMAIN وعنوان خدمة خاص RADIUS_SERVER_IP.');
+    process.exit(1);
+}
+VALIDATE
+            ;;
+        hybrid|gateway|'') radius_ip="" ;;
+        *) print_error "وضع الاستضافة غير مدعوم"; return 1 ;;
+    esac
+    vault_key=$(openssl rand -hex 32) || return 1
+    backup_key=$(openssl rand -hex 32) || return 1
+
     # Generate NextAuth secret if not set
     if [ -z "$NEXTAUTH_SECRET" ]; then
         export NEXTAUTH_SECRET=$(generate_secret)
@@ -138,8 +164,10 @@ NEXTAUTH_SECRET="${NEXTAUTH_SECRET}"
 NEXTAUTH_URL="${APP_BASE_URL}"
 
 # RADIUS Server IP — used by setup-radius route to generate NAS config
-# Set automatically to detected VPS/server IP during installation
-RADIUS_SERVER_IP="${VPS_IP}"
+RADIUSPLUS_DEPLOYMENT_MODE="${mode}"
+RADIUS_SERVER_IP="${radius_ip:-$VPS_IP}"
+SECRETS_ENCRYPTION_KEY="${vault_key}"
+BACKUP_ENCRYPTION_KEY="${backup_key}"
 
 # Agent Portal JWT
 AGENT_JWT_SECRET="${AGENT_JWT_SECRET}"

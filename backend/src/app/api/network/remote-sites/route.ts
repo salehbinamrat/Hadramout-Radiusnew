@@ -9,7 +9,7 @@ import { rateLimit, RateLimitPresets } from '@/server/middleware/rate-limit';
 import { parseBody } from '@/lib/parse-body';
 import { getErrorMessage } from '@/lib/error-utils';
 import { logActivity } from '@/server/services/activity-log.service';
-import { encryptSecretIfConfigured } from '@/server/crypto/secret-vault';
+import { encryptSecret } from '@/server/crypto/secret-vault';
 import { invalidateKey, CACHE_KEYS } from '@/server/cache/redis';
 import {
   generateRemoteSiteSnippets,
@@ -36,7 +36,8 @@ const createRemoteSiteSchema = z.object({
   existingPeer: z.boolean().default(false),
   hubPublicIp: z.string().trim().min(7).max(45),
   hubTunnelIp: z.string().trim().min(7).max(45),
-  dellTunnelIp: z.string().trim().min(7).max(45),
+  awsOnly: z.boolean().default(false),
+  dellTunnelIp: z.string().trim().max(45).optional(),
   wgInterface: z.string().trim().min(1).max(15).default('hrwg'),
   wgPort: z.coerce.number().int().min(1024).max(65535).default(51820),
   apiPort: z.coerce.number().int().min(1).max(65535).default(8728),
@@ -52,6 +53,7 @@ export async function GET() {
   if (!authCheck.authorized) return authCheck.response;
 
   try {
+    const awsOnly = process.env.RADIUSPLUS_DEPLOYMENT_MODE === 'aws';
     const [sites, preflight] = await Promise.all([
       prisma.remoteSite.findMany({
         include: {
@@ -70,7 +72,7 @@ export async function GET() {
         },
         orderBy: { slot: 'asc' },
       }),
-      isRemoteSiteHelperInstalled()
+      awsOnly ? Promise.resolve({ ok: false, code: 'AWS_STANDALONE', discovered: null, live: null }) : isRemoteSiteHelperInstalled()
         ? invokeRemoteSiteHelper({ action: 'preflight', iface: 'hrwg' }, false)
         : Promise.resolve({
             ok: false,
@@ -95,6 +97,7 @@ export async function GET() {
         existingPeer: site.existingPeer,
         hubPublicIp: site.hubPublicIp,
         hubTunnelIp: site.hubTunnelIp,
+        awsOnly: site.onboardingMode.startsWith('aws_'),
         dellTunnelIp: site.dellTunnelIp,
         wgInterface: site.wgInterface,
         wgPort: site.wgPort,
@@ -110,6 +113,7 @@ export async function GET() {
 
     return NextResponse.json(
       {
+        awsOnly,
         helperInstalled: isRemoteSiteHelperInstalled(),
         preflight,
         nextSuggestedSlot: nextSlot,
@@ -133,6 +137,17 @@ export async function POST(req: NextRequest) {
   const parsed = await parseBody(req, createRemoteSiteSchema);
   if (parsed.error) return parsed.error;
   const input = parsed.data;
+  if (Boolean(input.apiUsername) !== Boolean(input.apiPassword) ||
+      (!input.registerRouter && (input.apiUsername || input.apiPassword))) {
+    return NextResponse.json({error:'سجّل الراوتر وأدخل بيانات API معًا أو اترك الحقلين فارغين.'},{status:400});
+  }
+  // Older rows retain distinct hub and service addresses.
+  if (process.env.RADIUSPLUS_DEPLOYMENT_MODE === 'aws' && !input.awsOnly)
+    return NextResponse.json({error:'الخادم مضبوط للتشغيل المستقل على AWS فقط.'},{status:409});
+  if (input.awsOnly && input.dellTunnelIp && input.dellTunnelIp !== input.hubTunnelIp)
+    return NextResponse.json({error:'لا تضف عنوان خادم آخر عند اختيار AWS فقط.'},{status:400});
+  const dellTunnelIp = input.awsOnly ? input.hubTunnelIp : (input.dellTunnelIp ?? '');
+  const onboardingMode = input.awsOnly ? 'aws_management_only' : 'management_only';
 
   try {
     const existingSites = await prisma.remoteSite.findMany({
@@ -156,7 +171,8 @@ export async function POST(req: NextRequest) {
         existingPeer: input.existingPeer,
         hubPublicIp: input.hubPublicIp,
         hubTunnelIp: input.hubTunnelIp,
-        dellTunnelIp: input.dellTunnelIp,
+        awsOnly: input.awsOnly,
+        dellTunnelIp,
         wgInterface: input.wgInterface,
         wgPort: input.wgPort,
         apiPort: input.apiPort,
@@ -188,6 +204,14 @@ export async function POST(req: NextRequest) {
     const routerId = input.registerRouter ? `remote-site-${input.slot}-${crypto.randomBytes(4).toString('hex')}` : null;
 
     const created = await prisma.$transaction(async (tx) => {
+      const collision = await tx.remoteSite.findFirst({
+        where: { OR: [{tunnelIp:{in:endpoints}}, {nasSourceIp:{in:endpoints}},
+          {hubTunnelIp:{in:endpoints}}, {dellTunnelIp:{in:endpoints}},
+          {tunnelIp:{in:[input.hubTunnelIp,dellTunnelIp]}}, {nasSourceIp:{in:[input.hubTunnelIp,dellTunnelIp]}}] },
+        select:{id:true},
+      });
+      if (collision || await tx.router.findFirst({where:{OR:[{nasname:{in:endpoints}},{ipAddress:{in:endpoints}}]}, select:{id:true}}))
+        return null;
       if (routerId) {
         const shortname = `site${input.slot}`;
         await tx.router.create({
@@ -204,7 +228,7 @@ export async function POST(req: NextRequest) {
             ports: 1812,
             secret: uniqueRadiusSecret,
             username: input.apiUsername || null,
-            password: input.apiPassword ? encryptSecretIfConfigured(input.apiPassword) : null,
+            password: input.apiPassword ? encryptSecret(input.apiPassword) : null,
             description: `Remote Site #${input.slot} (RouterOS ${resolvedProfile})`,
             isActive: true,
           },
@@ -222,11 +246,11 @@ export async function POST(req: NextRequest) {
           existingPeer: input.existingPeer,
           hubPublicIp: input.hubPublicIp,
           hubTunnelIp: input.hubTunnelIp,
-          dellTunnelIp: input.dellTunnelIp,
+          dellTunnelIp,
           wgInterface: input.wgInterface,
           wgPort: input.wgPort,
           routerOsVersion: resolvedProfile,
-          onboardingMode: 'management_only',
+          onboardingMode,
           radiusEnabled: false,
           apiPort: input.apiPort,
           coaPort: input.coaPort,
@@ -249,7 +273,8 @@ export async function POST(req: NextRequest) {
           },
         },
       });
-    });
+    }, {isolationLevel:'Serializable'});
+    if (!created) return NextResponse.json({error:'تعارض عنوان مع موقع أو خادم قائم.'},{status:409});
 
     if (routerId) {
       await invalidateKey(CACHE_KEYS.routers).catch(() => undefined);
@@ -267,7 +292,7 @@ export async function POST(req: NextRequest) {
         kind: created.kind,
         tunnelIp: created.tunnelIp,
         nasSourceIp: created.nasSourceIp,
-        onboardingMode: 'management_only',
+        onboardingMode,
         existingPeer: created.existingPeer,
       },
     }).catch(() => undefined);
@@ -283,6 +308,7 @@ export async function POST(req: NextRequest) {
       existingPeer: created.existingPeer,
       hubPublicIp: created.hubPublicIp,
       hubTunnelIp: created.hubTunnelIp,
+      awsOnly: input.awsOnly,
       dellTunnelIp: created.dellTunnelIp,
       wgInterface: created.wgInterface,
       wgPort: created.wgPort,
@@ -294,7 +320,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         site: { ...created, snippets },
-        message: 'تم حفظ إعدادات الموقع البعيد بوضع الإدارة فقط. انتقل إلى معاينة خادم Dell ثم نسخ أوامر AWS والراوتر.',
+        message: input.awsOnly ? 'حُفظ الموقع على AWS بوضع الإدارة فقط. تحقق من مسار العودة قبل تفعيل RADIUS.' : 'تم حفظ إعدادات الموقع البعيد بوضع الإدارة فقط. انتقل إلى معاينة خادم Dell ثم نسخ أوامر AWS والراوتر.',
       },
       { status: 201, headers: { 'Cache-Control': 'private, no-store' } },
     );

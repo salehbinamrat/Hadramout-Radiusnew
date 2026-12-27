@@ -12,10 +12,13 @@ export interface DisconnectRequest {
   rowIds: string[];
 }
 
+export type SessionOutcome = 'stop' | 'administrative-stop' | 'open' | 'rejected' | 'unknown';
+type Observe = (outcome: SessionOutcome) => void;
+
 export interface DisconnectResponse {
   success: boolean;
   summary: { total: number; successful: number; failed: number };
-  results: { sessionId: string; username?: string; method?: string; success: boolean }[];
+  results: { sessionId: string; username?: string; method?: string; success: boolean; evidence?: { transport?: string; accounting?: string } }[];
 }
 
 export function canDisconnect(row: SessionRow) {
@@ -23,7 +26,7 @@ export function canDisconnect(row: SessionRow) {
   return !!(row.id?.trim() && id?.trim() && id !== 'unknown' && row.sessionId?.trim() && row.username?.trim());
 }
 
-function confirmedRows(rows: SessionRow[], response: DisconnectResponse): string[] {
+function confirmedRows(rows: SessionRow[], response: DisconnectResponse, observe?: Observe): string[] {
   const { summary, results } = response;
   if (!summary || !Array.isArray(results) || results.length !== rows.length) return [];
   const bySession = new Map(results.map(result => [result.sessionId, result]));
@@ -35,13 +38,21 @@ function confirmedRows(rows: SessionRow[], response: DisconnectResponse): string
   return rows.filter(row => {
     const result = bySession.get(row.sessionId);
     const method = row.sessionId.startsWith('local:') ? 'api' : 'coa';
-    return result?.success === true && result.username === row.username && result.method === method;
+    const accepted = result?.success === true && result.username === row.username && result.method === method;
+    const evidence = result?.evidence;
+    const state = evidence?.accounting;
+    if (result?.success === false && evidence?.transport === 'rejected') observe?.('rejected');
+    else if (method === 'coa' && (accepted || result?.success === false) &&
+        (state === 'open' || state === 'stop' || state === 'administrative-stop')) observe?.(state);
+    else observe?.('unknown');
+    return accepted;
   }).map(row => row.id);
 }
 
 export async function disconnectSessions(
   rows: SessionRow[],
   send: (request: DisconnectRequest) => Promise<DisconnectResponse>,
+  observe?: Observe,
 ) {
   const groups = new Map<string, SessionRow[]>();
   for (const row of rows) {
@@ -61,7 +72,7 @@ export async function disconnectSessions(
     const sessionIds = unique.map(row => row.sessionId);
     try {
       const response = await send({ routerId, sessionIds, rowIds: unique.map(row => row.id) });
-      for (const id of confirmedRows(unique, response)) confirmed.add(id);
+      for (const id of confirmedRows(unique, response, observe)) confirmed.add(id);
     } catch {
       // Timeouts leave the affected rows unconfirmed. Never replay a disconnect.
     }

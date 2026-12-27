@@ -38,26 +38,31 @@ export async function POST(
   }
 
   try {
-    // 1. Check Dell WireGuard interface, handshake age, and return route
+    const observedAt = new Date();
+    // Hybrid L2TP terminates at the gateway. The local return leg is
+    // WireGuard there, but a standalone AWS server sees the PPP peer itself.
+    const directPpp = site.kind === 'v6_l2tp' && site.onboardingMode.startsWith('aws_');
     const targets = site.kind === 'relay' ? [site.tunnelIp, site.nasSourceIp] : [site.tunnelIp];
-    const dellStatus = await invokeRemoteSiteHelper(
+    const probe = await invokeRemoteSiteHelper(
       {
         action: 'status',
         iface: site.wgInterface,
         siteIps: targets,
+        ...(directPpp && { transport: 'ppp', localIp: site.hubTunnelIp }),
       },
       false,
     );
 
-    const live = dellStatus.live as { interfaceUp?: boolean; siteHandshakeAgeSec?: number } | undefined;
-    const siteChecks = dellStatus.sites as Record<string, { inAllowedIps?: boolean; returnRouteReady?: boolean }> | undefined;
-    const wgInterfaceUp = dellStatus.ok && live?.interfaceUp === true;
-    const age = live?.siteHandshakeAgeSec;
-    const handshakeAgeSec = dellStatus.ok && typeof age === 'number' && Number.isSafeInteger(age) && age >= 0 && age <= 2147483647 ? age : null;
+    const live = probe.live as { pppPeerUp?: boolean; interfaceUp?: boolean; siteHandshakeAgeSec?: number } | undefined;
+    const siteChecks = probe.sites as Record<string, { inAllowedIps?: boolean; returnRouteReady?: boolean }> | undefined;
+    const wgInterfaceUp = !directPpp && probe.ok && live?.interfaceUp === true;
+    const age = directPpp ? null : live?.siteHandshakeAgeSec;
+    const handshakeAgeSec = probe.ok && typeof age === 'number' && Number.isSafeInteger(age) && age >= 0 && age <= 2147483647 ? age : null;
     const handshakeFresh = handshakeAgeSec !== null && handshakeAgeSec <= 180;
-    const returnRouteReady = dellStatus.ok && targets.every(ip =>
-      siteChecks?.[ip]?.returnRouteReady === true && siteChecks[ip].inAllowedIps === true);
-    const transportReady = wgInterfaceUp && handshakeFresh && returnRouteReady;
+    const pppPeerUp = directPpp && probe.ok && live?.pppPeerUp === true && site.tunnelIp === site.nasSourceIp;
+    const returnRouteReady = probe.ok && targets.every(ip =>
+      siteChecks?.[ip]?.returnRouteReady === true && (directPpp ? pppPeerUp : siteChecks[ip].inAllowedIps === true));
+    const transportReady = returnRouteReady && (directPpp ? pppPeerUp : wgInterfaceUp && handshakeFresh);
 
     // A relay terminates the tunnel, not RouterOS. Never forward credentials
     // to it or to a changed address just because the API port is reachable.
@@ -83,14 +88,14 @@ export async function POST(
     // Accounting is separate evidence. A historical or future timestamp is
     // neither a new authentication nor a validated Disconnect.
     let radiusValidated = false;
-    if (site.radiusEnabled && bound && router?.authMode === 'radius' &&
+    if (site.status !== 'radius_pending' && site.radiusEnabled && bound && router?.authMode === 'radius' &&
         await assignedNasAllowed(prisma, router.id, site.nasSourceIp)) {
       const now = new Date();
       const since = Math.max(now.getTime() - 30 * 60_000, site.createdAt.getTime(), site.dellAppliedAt?.getTime() ?? 0);
       const window = { gte: new Date(since), lte: now };
       const recentAcct = await prisma.radacct.findFirst({
         where: { nasipaddress: site.nasSourceIp,
-          OR: [{ acctstarttime: window }, { acctupdatetime: window }, { acctstoptime: window }] },
+          receivedAt: window },
         select: { radacctid: true },
       });
       radiusValidated = Boolean(recentAcct);
@@ -102,21 +107,22 @@ export async function POST(
       computedStatus = 'configured';
     } else if (transportReady && (apiExpected ? apiReachable : radiusValidated)) {
       computedStatus = 'connected';
-    } else if (wgInterfaceUp && returnRouteReady) {
+    } else if ((pppPeerUp || wgInterfaceUp) && returnRouteReady) {
       computedStatus = 'degraded';
     } else {
       computedStatus = 'disconnected';
     }
 
     const updated = await prisma.remoteSite.update({
-      where: { id, updatedAt: site.updatedAt },
+      where: { id, updatedAt: site.updatedAt, routerId: site.routerId,
+        ...(router && { router: { is: { id: router.id, updatedAt: router.updatedAt } } }) },
       data: {
-        lastVerifiedAt: new Date(),
+        lastVerifiedAt: observedAt,
         lastHandshakeAgeSec: handshakeAgeSec,
         lastReturnRouteOk: returnRouteReady,
         lastApiReachable: apiReachable,
         lastRadiusValidated: radiusValidated,
-        status: computedStatus,
+        status: site.status === 'radius_pending' ? site.status : computedStatus,
       },
     });
 
@@ -126,6 +132,8 @@ export async function POST(
         checks: {
           configurationSaved: true,
           dellApplied: updated.dellApplied,
+          transport: directPpp ? 'ppp' : 'wireguard',
+          pppPeerUp,
           wgInterfaceUp,
           handshakeAgeSec,
           handshakeFresh,
@@ -136,7 +144,7 @@ export async function POST(
           radiusEnabled: updated.radiusEnabled,
           radiusValidated,
           actuallyConnected: computedStatus === 'connected',
-          helperCode: dellStatus.ok ? 'OK' : dellStatus.code || 'UNAVAILABLE',
+          helperCode: probe.ok ? 'OK' : probe.code || 'UNAVAILABLE',
         },
       },
       { headers: { 'Cache-Control': 'private, no-store' } },

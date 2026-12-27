@@ -18,6 +18,8 @@ export async function POST(
     const router = await prisma.router.findUnique({
       where: { id: routerId },
       include: {
+        remoteSites: { select: { onboardingMode:true, radiusEnabled:true, nasSourceIp:true,
+          hubTunnelIp:true, dellTunnelIp:true, status:true } },
         vpnClient: {
           include: {
             vpnServer: true,
@@ -43,6 +45,18 @@ export async function POST(
       return NextResponse.json({error:'حدد خادم الهوتسبوت وملف التعريف بأسماء إنجليزية سليمة، أو أكد إعداد PPP.'},{status:400});
     }
     let radiusServerIp = radiusServerAddress();
+    const aws = process.env.RADIUSPLUS_DEPLOYMENT_MODE === 'aws';
+    const sites = router.remoteSites ?? [];
+    const site = sites[0];
+    if (sites.length > 1 || (site && (!site.radiusEnabled || site.status === 'radius_pending' ||
+        site.nasSourceIp !== router.nasname || (aws && !site.onboardingMode.startsWith('aws_'))))) {
+      return NextResponse.json({error:'راجع ربط الموقع ونمط التشغيل وأكمل مزامنة RADIUS أولًا.'},{status:409});
+    }
+    const serviceIp = site?.onboardingMode.startsWith('aws_') ? site.hubTunnelIp : site?.dellTunnelIp;
+    if (aws && (!radiusServerIp || (serviceIp && serviceIp !== radiusServerIp))) {
+      return NextResponse.json({error:'حدّد عنوان خدمة RADIUS الخاص على واجهة AWS وتحقق من تطابق عنوان الموقع.'},{status:409});
+    }
+    if (serviceIp) radiusServerIp = serviceIp;
     let nasSrcAddress = router.nasname;
     if (router.vpnClientId && !router.vpnClient) {
       return NextResponse.json({ error: 'راجع ربط عميل VPN بهذا الراوتر.' }, { status: 409 });
@@ -51,12 +65,13 @@ export async function POST(
       // Router terhubung via VPN Client
       const vpnType = (router.vpnClient.vpnType || '').toUpperCase()
 
-      if (vpnType === 'WIREGUARD') {
+      // Only legacy VPN records infer a gateway from a subnet or a peer.
+      if (!aws && !site && vpnType === 'WIREGUARD') {
         // WireGuard VPS mode: RADIUS server = VPS gateway IP (x.x.x.1)
         // Derived from the VPN server's subnet (e.g. 10.200.0.0/24 → 10.200.0.1)
         const subnet = router.vpnClient.vpnServer?.subnet || ''
         radiusServerIp = subnet.replace(/\.\d+\/\d+$/, '.1')
-      } else {
+      } else if (!aws && !site) {
         // PPP VPN: RADIUS server = VPN IP of the client marked as isRadiusServer
         const radiusServerVpn = await prisma.vpnClient.findFirst({
           where: { isRadiusServer: true, vpnServerId: router.vpnClient.vpnServerId },
@@ -104,8 +119,10 @@ export async function POST(
     const selector = hotspot ? ` called-id="${server}"` : '';
     const script = [
       '{', ...preconditions,
+      ':local hrSecret ""',
+      ':if ([:len $hrSecret] < 6) do={ :error "Set the NAS secret locally before applying" }',
       `:if ([:len [/radius find where address=${radiusServerIp}]] > 0) do={ :error "Review existing RADIUS destination" }`,
-      `/radius add address=${radiusServerIp} secret=${radiusSecret} src-address=${nasSrcAddress} service=${service}${selector} authentication-port=${radiusAuthPort} accounting-port=${radiusAcctPort} timeout=3s comment="Hadramout ${service}"`,
+      `/radius add address=${radiusServerIp} secret=$hrSecret src-address=${nasSrcAddress} service=${service}${selector} authentication-port=${radiusAuthPort} accounting-port=${radiusAcctPort} timeout=3s comment="Hadramout ${service}"`,
       hotspot ? '/ip hotspot profile set $hrProfile use-radius=yes radius-accounting=yes radius-interim-update=5m'
         : '/ppp aaa set use-radius=yes accounting=yes interim-update=5m',
       '}',
@@ -113,7 +130,7 @@ export async function POST(
 
     return NextResponse.json({
       success: true,
-      message: 'تم توليد سكربت RADIUS بنجاح. انسخه والصقه في طرفية MikroTik.',
+      message: 'أدخل سر NAS محليًا قبل تنفيذ الأوامر.',
       script,
       compatibilityNote,
       scriptRos6:script,

@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
           where: { ...scope.where, ...user },
           data: { status: 'isolated', comment: reason || 'Manual isolation' },
         });
-        return changed.count === 1 ? recordAccessTransition(tx, user.id, 'isolated') : null;
+        return changed.count === 1 ? recordAccessTransition(tx, user.id, 'isolated', authCheck.userId) : null;
       }, { isolationLevel: 'ReadCommitted' });
       if (!transition) return conflict();
       await deliverAccessTransition(transition);

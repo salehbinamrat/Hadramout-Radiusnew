@@ -48,7 +48,13 @@ test('rollback lab pins the reviewed migration and its manifest independently of
   const manifest = 'deploy/migrations-v24.json';
   const migration = '20261227000300_preserve_radacct_closure';
   const file = 'backend/prisma/migrations/' + migration + '/migration.sql';
-  assert.equal(Object.keys(JSON.parse(read(manifest))).at(-1), migration);
+  assert.equal(Object.keys(JSON.parse(read(manifest))).at(-2), migration);
+  const last = Object.keys(JSON.parse(read(manifest))).at(-1);
+  assert.equal(last,'20261227000400_radacct_receipt');
+  const receipt = 'backend/prisma/migrations/' + last + '/migration.sql';
+  assert.ok(lab.includes('readonly receipt=' + receipt));
+  assert.ok(lab.includes(sha256(receipt) + '  $receipt'));
+  assert.ok(lab.includes(sha256('backend/prisma/schema.prisma') + '  backend/prisma/schema.prisma'));
   assert.ok(lab.includes('readonly closure=' + file));
   assert.ok(lab.includes(sha256(file) + '  $closure'));
   assert.ok(lab.includes(sha256(manifest) + '  ' + manifest));

@@ -24,6 +24,8 @@ interface RadiusStatus {
     startTime: string;
     activeConnections: number;
     staleSessions: number;
+    manualGraceMinutes: number;
+    pppoeGraceMinutes: number;
     totalAuthRequests: number;
     totalAcctRequests: number;
     lastRestart: string;
@@ -39,7 +41,7 @@ export default function FreeRADIUSStatusPage() {
     const [refreshing, setRefreshing] = useState(false);
     const [actionLoading, setActionLoading] = useState<string | null>(null);
     const [showDebugInfo, setShowDebugInfo] = useState(false);
-    const [staleMinutes, setStaleMinutes] = useState<number>(10080);
+    const [staleMinutes, setStaleMinutes] = useState<number | undefined>(undefined);
 
     // The shared confirmation dialog can outlive this page or its current operator.
     // A new permissions result invalidates the dialog even for another editor.
@@ -107,12 +109,12 @@ export default function FreeRADIUSStatusPage() {
     };
 
     const handleCleanupStale = async () => {
-        if (!canEdit) return;
+        if (!canEdit || !window.confirm('ستُطابق الجلسات مع الراوترات مرتين. تُغلق السجلات الغائبة المؤهلة فقط. هل تتابع؟')) return;
         setActionLoading('cleanup');
         try {
-            const data = await apiAdmin<{ success: boolean; message?: string; error?: string }>('/api/freeradius/cleanup-stale', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staleMinutes }) });
+            const data = await apiAdmin<{ success: boolean; partial?: boolean; message?: string; error?: string }>('/api/freeradius/cleanup-stale', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staleMinutes }) });
             if (data.success) {
-                addToast({ type: 'success', title: t('common.success'), description: data.message, duration: 3000 });
+                addToast({ type: data.partial ? 'warning' : 'success', title: data.partial ? 'مطابقة جزئية' : t('common.success'), description: data.message, duration: 3000 });
                 setTimeout(() => queryClient.invalidateQueries({ queryKey: statusQueryKey }), 1000);
             } else {
                 throw new Error(data.error || 'تعذر تنظيف الجلسات');
@@ -188,16 +190,21 @@ export default function FreeRADIUSStatusPage() {
 
                         {/* Action Buttons */}
                         {canEdit && <div className="flex items-center gap-2 flex-wrap">
-                            <div className="flex items-center gap-1.5">
+                            <p className="w-full text-xs text-muted-foreground">
+                                يعرض العدّاد مرشحي مهلة الخادم. مهلة مطابقة PPPoE الدورية {status?.pppoeGraceMinutes ?? '…'} دقيقة.
+                                يُطبّق الأطول بين المهلة وثلاثة أضعاف فاصل محاسبة الجلسة، ويشترط الغياب عن قراءتين ناجحتين.
+                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5">
                                 <select
                                     aria-label="مهلة إغلاق الجلسات العالقة"
-                                    value={staleMinutes}
-                                    onChange={(e) => setStaleMinutes(Number(e.target.value))}
+                                    value={staleMinutes ?? ''}
+                                    onChange={(e) => setStaleMinutes(e.target.value ? Number(e.target.value) : undefined)}
                                     disabled={actionLoading !== null}
-                                    title="تُغلق فقط الجلسات التي توقف تحديثها دون حذف أي سجل"
+                                    title="يُشترط الغياب عن قراءتين ناجحتين وتجاوز مهلة المحاسبة"
                                     className="px-2.5 py-2 text-xs sm:text-sm bg-card border border-border rounded-lg text-foreground focus:border-primary focus:outline-none"
                                 >
-                                    <option value={10080}>مهلة: 7 أيام (آمن للجميع)</option>
+                                    <option value="">إعداد الخادم ({status?.manualGraceMinutes ?? '…'} دقيقة)</option>
+                                    <option value={10080}>مهلة: 7 أيام</option>
                                     <option value={60}>مهلة: 60 دقيقة (مع interim-update)</option>
                                     <option value={30}>مهلة: 30 دقيقة (مع interim-update=5m)</option>
                                 </select>
@@ -211,7 +218,7 @@ export default function FreeRADIUSStatusPage() {
                                     ) : (
                                         <AlertTriangle className="w-4 h-4" />
                                     )}
-                                    تنظيف الجلسات العالقة{status?.staleSessions ? ` (${status.staleSessions})` : ''}
+                                    مطابقة الجلسات{status?.staleSessions ? ` (${status.staleSessions})` : ''}
                                 </button>
                             </div>
                             {status?.running ? (
@@ -306,7 +313,7 @@ export default function FreeRADIUSStatusPage() {
                                 {status.staleSessions > 0 && (
                                     <p className="text-xs text-amber-500 mt-1 flex items-center gap-1">
                                         <AlertTriangle className="w-3 h-3" />
-                                        {status.staleSessions} جلسة عالقة
+                                        {status.staleSessions} جلسة تحتاج إلى مطابقة
                                     </p>
                                 )}
                             </div>

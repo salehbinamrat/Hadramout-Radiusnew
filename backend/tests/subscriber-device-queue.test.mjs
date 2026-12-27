@@ -71,6 +71,9 @@ const lab = (operation = 'sync_mikrotik_create', payload = {}) => {
     return { success: state.ack, message: 'private-device-reply' };
   };
   const mocks = {
+    '../auth/permissions': { hasPermission: async () => state.canEdit },
+    '../auth/tenant-scope': load('../auth/tenant-scope', {}),
+    './radius/freeradius.service': { reloadFreeRadius: async () => state.calls.push('reload') },
     'server-only': {}, '@prisma/client': {}, '@/server/db/client': { prisma: db },
     '@/server/crypto/secret-vault': { decryptSecret: s => s },
     './mikrotik/ppp-secret.service': { managePppSecret: device },
@@ -410,4 +413,79 @@ test('a receipt outside the original session snapshot requires review without di
   s.task.payload.acknowledgedIds=['3'];
   assert.equal((await s.run()).failed,1);
   assert.equal(s.calls.length,0);
+});
+
+test('radius reload holds legacy, expired, revoked or moved assignments without touching the NAS', async () => {
+  for (const change of ['legacy', 'expired', 'disabled', 'revoked', 'moved', 'allowed']) {
+    const authority = { actorId: 'staff', permission: 'customers.edit', issuedAt: Date.now(),
+      targets: [{ routerId: 'assigned', areaId: 'a' }] };
+    if (change === 'expired') authority.issuedAt -= 2 * 86400000;
+    const s = lab('reload_radius', change === 'legacy' ? {} : { authority });
+    s.canEdit = change !== 'revoked';
+    if (change === 'moved') s.user.areaId = 'b';
+    s.db.adminUser = { findUnique: () => ({ id: 'staff', role: 'ADMIN', isActive: change !== 'disabled',
+      areaId: 'a', collectorRouterIds: ['assigned'] }) };
+    await s.run();
+    assert.equal(s.calls.length, Number(change === 'allowed'), change);
+    assert.equal(s.task.status, change === 'allowed' ? 'SUCCESS' : 'FAILED', change);
+  }
+});
+
+test('device dispatch rechecks permission after the original claim', async () => {
+  const s = lab('sync_mikrotik_create', { authority: { actorId: 'staff', permission: 'customers.create',
+    issuedAt: Date.now(), targets: [{ routerId: 'assigned', areaId: 'a' }] } });
+  s.db.adminUser = { findUnique: () => ({ id: 'staff', role: 'ADMIN', isActive: true, areaId: 'a', collectorRouterIds: null }) };
+  let calls = 0;
+  Object.defineProperty(s, 'canEdit', { get() { return ++calls === 1; } });
+  await s.run();
+  assert.equal(s.calls.length, 0);
+  assert.equal(s.task.status, 'FAILED');
+});
+
+test('a pending deletion disconnect keeps the original super-admin requirement even with a menu grant', async () => {
+  for (const role of ['ADMIN', 'SUPER_ADMIN']) {
+    const s = await queueDisconnect(true);
+    s.task.payload.authority = { actorId: 'staff', permission: 'customers.delete',
+      issuedAt: Date.now(), targets: [{ routerId: 'assigned', areaId: 'a' }] };
+    s.canEdit = true;
+    s.db.adminUser = { findUnique: () => ({ id: 'staff', role, isActive: true, areaId: 'a', collectorRouterIds: null }) };
+    await s.run();
+    assert.equal(s.calls.length, Number(role === 'SUPER_ADMIN'), role);
+    if (role === 'ADMIN') assert.equal(s.task.status, 'FAILED');
+  }
+});
+
+test('collector promise dispatch revalidates role, assignment, outstanding bill and promise at the NAS boundary', async()=>{
+  for (const change of ['role','area','router','disabled','withdrawn','paid','allowed']) {
+    const s = await queueDisconnect();
+    s.task.payload.accessStatus='active';
+    s.task.payload.authority={actorId:'staff',permission:'collector.promise',issuedAt:Date.now(),
+      promiseId:'promise',invoiceId:'bill',targets:[{routerId:'assigned',areaId:'a'}]};
+    let reads=0;
+    s.db.adminUser={findUnique:()=>{
+      const state=++reads===1?'allowed':change;
+      return {id:'staff',role:state==='role'?'ADMIN':'COLLECTOR',isActive:state!=='disabled',
+        areaId:state==='area'?'elsewhere':'a',collectorRouterIds:[state==='router'?'other':'assigned']};
+    }};
+    s.db.paymentPromise={findFirst:({where})=>{
+      assert.equal(where.id,'promise');
+      assert.equal(where.pppoeUserId,s.user.id);
+      assert.equal(where.createdByAdminId,'staff');
+      assert.equal(where.invoiceId,'bill');
+      assert.equal(where.status,'active');
+      assert.ok(where.promiseDate.gt instanceof Date);
+      return reads>1 && change==='withdrawn'?null:{id:'promise'};
+    }};
+    s.db.invoice={findFirst:({where})=>{
+      assert.equal(where.id,'bill');
+      assert.equal(where.userId,s.user.id);
+      assert.equal(where.paidAt,null);
+      assert.deepEqual(where.status.in,['PENDING','OVERDUE']);
+      return reads>1 && change==='paid'?null:{id:'bill'};
+    }};
+    await s.run();
+    assert.ok(reads>=2,change);
+    assert.equal(s.calls.length,Number(change==='allowed'),change);
+    if(change!=='allowed') assert.equal(s.task.status,'FAILED',change);
+  }
 });

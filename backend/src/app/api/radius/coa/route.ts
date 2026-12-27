@@ -4,7 +4,7 @@ import { prisma } from '@/server/db/client';
 import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scope';
 import { buildPppoeScopeWhere, intersectRouterScope } from '@/server/auth/tenant-scope';
 import { decryptSecret } from '@/server/crypto/secret-vault';
-import { disconnectSelectedPppoe, disconnectSelectedVoucher, sessionFields } from '@/server/services/radius/verified-disconnect';
+import { disconnectSelectedPppoe, disconnectSelectedVoucher, sessionFields, type DisconnectEvidence } from '@/server/services/radius/verified-disconnect';
 import { sessionOwner } from '@/server/services/radius/target';
 import { requirePermission } from '@/server/middleware/api-auth';
 import { sendDisconnectRequest, applyProfileChangeToActiveSessions, testCoAConnection, testLocalCoA, isRadclientAvailable } from '@/server/services/radius/coa.service';
@@ -76,6 +76,11 @@ export async function POST(request: NextRequest) {
       }
 
       case 'disconnect': {
+        if (typeof body.rowId !== 'string' || !/^[1-9][0-9]{0,18}$/.test(body.rowId) ||
+            typeof body.sessionId !== 'string' || !body.sessionId) {
+          return NextResponse.json({error:'حدّث الجلسات وأرسل معرّف السجل والجلسة معًا.'},{status:409});
+        }
+        const evidence: DisconnectEvidence = {transport:'not-submitted',accounting:'unavailable',retry:'review'};
         if (typeof username !== 'string' || !username.trim()) {
           return NextResponse.json({ error: 'username is required' }, { status: 400 });
         }
@@ -90,7 +95,7 @@ export async function POST(request: NextRequest) {
         });
 
         const session = matches.length === 1 ? matches[0] : null;
-        if (!session?.nasipaddress || !session.acctsessionid || session.username !== username ||
+        if (!session?.nasipaddress || String(session.radacctid) !== body.rowId || !session.acctsessionid || session.username !== username ||
             (typeof body.sessionId === 'string' && body.sessionId !== session.acctsessionid)) {
           return NextResponse.json({
             success: false,
@@ -104,16 +109,16 @@ export async function POST(request: NextRequest) {
         const type = await sessionOwner(operator,router.id,username);
         if (!type) return unavailable();
         if (type === 'hotspot') {
-          const success = await disconnectSelectedVoucher(router.id, session, sendDisconnectRequest);
+          const success = await disconnectSelectedVoucher(router.id, session, sendDisconnectRequest, evidence);
           return NextResponse.json({
             success, action: 'disconnect', username, targetNas: session.nasipaddress,
-            result: { success, disconnectAck: success },
+            result: { success, disconnectAck: success, evidence },
           });
         }
         const result = await disconnectSelectedPppoe(router.id, session, sendDisconnectRequest,
-          async () => await sessionOwner(operator, router.id, username) === 'pppoe');
+          async () => await sessionOwner(operator, router.id, username) === 'pppoe', evidence);
         return NextResponse.json({
-          success: result.success, action: 'disconnect', username, targetNas: session.nasipaddress, result,
+          success: result.success, action: 'disconnect', username, targetNas: session.nasipaddress, result:{...result, evidence},
         });
       }
 

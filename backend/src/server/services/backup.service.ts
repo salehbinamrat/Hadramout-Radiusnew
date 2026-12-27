@@ -283,7 +283,7 @@ export async function cleanupOldBackups(
 }
 
 /** Report success only after a real import in a separate socket-only MariaDB. */
-export async function runBackupRestoreDrill() {
+export async function runBackupRestoreDrill(actor?: { userId: string; username: string }) {
   const latest = await prisma.backupHistory.findFirst({
     where: { status: 'success' }, orderBy: { createdAt: 'desc' },
   })
@@ -297,7 +297,7 @@ export async function runBackupRestoreDrill() {
       const proof = await withRestoreWorkspace(dir => verifyCopy(dir, archive, latest.filename, expected))
       const messageAr = 'نجح استيراد النسخة في مثيل MariaDB معزول وتطابق المخطط.'
       await logActivity({
-        username: 'system', action: 'backup_restore_drill', module: 'system', description: messageAr,
+        ...(actor ?? {username:'system'}), action: 'backup_restore_drill', module: 'system', description: messageAr,
         status: 'success', metadata: { filename, ...proof },
       })
       return { success: true, filename, ...proof, messageAr }
@@ -309,7 +309,7 @@ export async function runBackupRestoreDrill() {
       !latest?.filepath ? 'لا توجد نسخة احتياطية ناجحة متاحة للفحص.' :
       'فشل الاستيراد المعزول أو التحقق من النسخة. راجع مخطط القاعدة والمفتاح والمساحة وأدوات MariaDB.'
     await logActivity({
-      username: 'system', action: 'backup_restore_drill', module: 'system', description: messageAr,
+      ...(actor ?? {username:'system'}), action: 'backup_restore_drill', module: 'system', description: messageAr,
       status: 'error', metadata: { filename },
     })
     return { success: false, filename, encrypted: !!filename?.endsWith('.enc'), verifiedBytes: 0, sha256: null, messageAr }

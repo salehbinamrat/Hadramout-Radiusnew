@@ -26,7 +26,7 @@ async function main(){
       id,code,profileId:sample.profileId,agentId:sample.agentId,routerId:sample.routerId,
       voucherType:mode,password,snapshotSellingPrice:500}});
     const payload=mode==='username_only'?v.code:v.code+':'+(password||v.code);
-    const expectedQr=await QRCode.toDataURL(payload,{width:240,margin:2,errorCorrectionLevel:'M'});
+    const expectedQr=await QRCode.toDataURL(payload,{width:240,margin:4,errorCorrectionLevel:'M'});
     const body={codes:[v.code],templateId:id};
     const denied=await printVoucherHtml(body,id);
     assert.notEqual(denied.status,200);

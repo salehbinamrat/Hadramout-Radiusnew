@@ -4,6 +4,7 @@ const { strict: assert } = require('node:assert');
 const { writeFile, mkdir } = require('node:fs/promises');
 const { join } = require('node:path');
 const qr = require('qrcode');
+const {designDigest} = require('../src/lib/print-sheet.ts');
 const { prisma: db } = require('../src/server/db/client.ts');
 const { printVoucherHtml } = require('../src/server/services/voucher-print.service.ts');
 
@@ -54,6 +55,10 @@ async function main() {
       if(paper!=='a4') await db.voucherTemplate.update({where:{id:root},data:{htmlTemplate:sample(true)}});
       const selection = paper==='a4' ? codes : [codes[0]];
       const meta = {jobId:'LAB',routerId:null,startOffset:500,part:2,totalParts:2,copy:1};
+      const template=await db.voucherTemplate.findUniqueOrThrow({where:{id:root},select:{id:true,updatedAt:true}});
+      const stale=await printVoucherHtml({codes:selection,templateId:root,paper},undefined,undefined,{...meta,designVersion:'stale'});
+      assert.equal(stale.status,409);
+      meta.designVersion=designDigest(selection.map(()=>template));
       const res=await printVoucherHtml({codes:selection,templateId:root,paper},undefined,undefined,meta);
       assert.equal(res.status,200);
       const {html,count,printRun}=await res.json();
@@ -62,7 +67,7 @@ async function main() {
       assert.ok(!html.includes('400 ر.ي') && html.includes('200 ر.ي'));
       assert.ok(html.includes('data:font/ttf;base64,') && !html.includes('{{'));
       for(const [i,code] of selection.entries()){
-        const opts = {width:240,margin:2,errorCorrectionLevel:'M'};
+        const opts = {width:240,margin:4,errorCorrectionLevel:'M'};
         assert.ok(html.includes(await qr.toDataURL(code,opts)));
         assert.ok(html.includes('LAB-0'+(i+501)));
         const {data,size}=qr.create(code,opts).modules;

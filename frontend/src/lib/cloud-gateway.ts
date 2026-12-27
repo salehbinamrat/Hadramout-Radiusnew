@@ -108,7 +108,8 @@ export function inspectReport(json:string,devices:Template[],now=Math.floor(Date
   if(json.length>65536)invalid('تجاوز التقرير الحجم المسموح.');
   let d;
   try {d=JSON.parse(json);} catch {return invalid('تعذّر قراءة تقرير JSON.');}
-  const review=d?.version===2;
+  const withRoutes=d?.version===3;
+  const review=d?.version===2||withRoutes;
   fields(d,['version','local','port','at','forward','peers',...(review?['change']:[])]);
   if((d.version!==1&&!review)||typeof d.forward!=='boolean'||!Number.isSafeInteger(d.at)||!Array.isArray(d.peers)||
       !Number.isInteger(d.port)||d.port<1||d.port>65535)invalid('بيانات الفحص غير صالحة.');
@@ -116,10 +117,12 @@ export function inspectReport(json:string,devices:Template[],now=Math.floor(Date
   const found=devices.find(device=>!device.router&&device.ip===d.local);
   if(!found||found.port&&found.port!==d.port)return invalid('عنوان الواجهة أو منفذ البوابة لا يطابق الخطة.');
   const expected=new Set(found.peers.map(list=>[...list].sort().join(',')));
-  let change: {mode:'rotate'|'revoke';allowed:string[];before:number}|undefined;
+  let change: {mode:'rotate'|'revoke';allowed:string[];before:number;routeStatus?:'present'|'unknown'|'clear'}|undefined;
   let changedGroup='';
   if(review){
-    fields(d.change,['mode','allowed','before']);
+    fields(d.change,['mode','allowed','before',...(withRoutes?['routeStatus']:[])]);
+    if(withRoutes&&(d.change.mode!=='revoke'||!['clear','present','unknown'].includes(d.change.routeStatus)))
+      invalid('بيانات مسارات الموقع المسحوب غير صالحة.');
     const {mode,allowed,before}=d.change;
     if((mode!=='rotate'&&mode!=='revoke')||!Number.isSafeInteger(before)||before>=d.at||d.at-before>3600||
         !Array.isArray(allowed)||!allowed.length||!allowed.every((v:unknown)=>typeof v==='string'&&privateIp(v))||
@@ -136,7 +139,9 @@ export function inspectReport(json:string,devices:Template[],now=Math.floor(Date
     changedGroup=[...allowed].sort().join(',');
     if(mode==='rotate'?!expected.has(changedGroup):found.peers.flat().some(addr=>allowed.includes(addr)))
       invalid('التغيير لا يطابق عناوين الخطة. راجع عناوين النظير والمواقع الأخرى.');
-    change={mode,allowed,before};
+    change=mode==='revoke'
+      ? {mode,allowed,before,routeStatus:withRoutes?d.change.routeStatus:'unknown'}
+      : {mode,allowed,before};
   }
   let recent=0,active=0,extra=0;
   let rotated=false;
@@ -166,5 +171,6 @@ export function inspectReport(json:string,devices:Template[],now=Math.floor(Date
   // sites. For an AWS endpoint, require an operator review before showing green.
   const forwardingUnexpected=found.verifyIsolation===true&&d.forward;
   return {name:found.name,change,at:d.at,total:found.peers.length,recent,active,extra,missing:expected.size,forwardingMissing,forwardingUnexpected,
-    healthy:!extra&&!forwardingMissing&&!forwardingUnexpected&&active===found.peers.length};
+    healthy:!extra&&!forwardingMissing&&!forwardingUnexpected&&active===found.peers.length&&
+      (change?.mode!=='revoke'||change.routeStatus==='clear')};
 }

@@ -113,6 +113,41 @@ def wait_for_operator():
     input()
 
 
+def revoked_routes(iface, allowed):
+    """Check route assignments to this interface without returning the routing table."""
+    targets = [ipaddress.IPv4Address(value) for value in allowed]
+    result = "clear"
+    try:
+        routes = json.loads(read("ip", "-j", "-4", "route", "show", "table", "all"))
+        if not isinstance(routes, list) or not routes:
+            return "unknown"
+        for route in routes:
+            dst = route["dst"]
+            if not isinstance(dst, str):
+                return "unknown"
+            network = ipaddress.IPv4Network("0.0.0.0/0" if dst == "default" else dst, strict=False)
+            if not any(target in network for target in targets):
+                continue
+            # A prefix or default route can cover a removed /32. A route in
+            # another table or one leg of a multipath route still matters.
+            if route.get("type") in ("blackhole", "unreachable", "prohibit", "throw"):
+                continue
+            hops = route.get("nexthops", route.get("multipath", [route]))
+            if not isinstance(hops, list) or not hops:
+                return "unknown"
+            for hop in hops:
+                if not isinstance(hop, dict):
+                    return "unknown"
+                if hop.get("dev") == iface:
+                    return "present"
+                if not isinstance(hop.get("dev"), str) or not hop["dev"]:
+                    # Unresolved next-hop identifiers cannot establish removal.
+                    result = "unknown"
+    except (KeyError, OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
+        return "unknown"
+    return result
+
+
 def review(iface, mode, address, wait=wait_for_operator):
     """Compare peer assignments in two local reads. This tool never changes them."""
     address = private_host(address)
@@ -120,6 +155,7 @@ def review(iface, mode, address, wait=wait_for_operator):
     old, = [key for key, row in original.items() if address in row["allowed"]]
     allowed = sorted(original[old]["allowed"])
     wait()
+    routes = revoked_routes(iface, allowed) if mode == "revoke" else None
     after, current = snapshot(iface)
     if (old in current or mode not in ("rotate", "revoke") or
             any(before[k] != after[k] for k in ("local", "port", "forward")) or
@@ -140,7 +176,10 @@ def review(iface, mode, address, wait=wait_for_operator):
             raise ValueError()
     elif added:
         raise ValueError()
-    return {**after, "version": 2, "change": {"mode": mode, "before": before["at"], "allowed": allowed}}
+    change = {"mode": mode, "before": before["at"], "allowed": allowed}
+    if mode == "revoke":
+        return {**after, "version": 3, "change": {**change, "routeStatus": routes}}
+    return {**after, "version": 2, "change": change}
 
 
 def preflight():

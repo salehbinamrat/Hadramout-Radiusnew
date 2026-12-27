@@ -17,8 +17,21 @@ const bundle=await build({
   plugins:[{name:'fixture',setup(builder){
     builder.onResolve({filter:/^@\/lib\/api$/},()=>({path:'sites',namespace:'fixture'}));
     builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:`
-      window.siteReads=0;
+      window.siteReads=0; window.jobs=[];
       export async function apiAdmin(path,options) {
+        if(path==='/api/admin/system/health-center'){
+          if(window.denyRead)return {scope:{isGlobal:false}};
+          return {scope:{isGlobal:true},checkedAt:'2026-12-27T00:00:00Z',
+            cloud:{host:{mode:'aws',publicWeb:true,publicApi:false,certificateDays:4,interfaces:1}},
+            resources:{cpuCores:2,loadAvg1m:0,ramUsedPercent:24,disk:null},
+            services:{database:{status:'healthy',latencyMs:0},freeradius:{status:'degraded',activeSessionsTotal:null},
+              backendApi:{version:'24.0.9'},backup:{filename:'PRIVATE',status:'success'}},routers:[{id:'PRIVATE'}]};
+        }
+        if(options?.method==='POST' && path.startsWith('/api/backup/')){
+          window.jobs.push([path,JSON.parse(options.body)]);
+          if(path==='/api/backup/create')return {success:true,encrypted:true};
+          if(path==='/api/backup/drill')return {success:true,verifiedBytes:42,sha256:window.badProof?null:'a'.repeat(64)};
+        }
         if(path!=='/api/network/remote-sites'||options)throw Error('unexpected action');
         window.siteReads++;
         return {sites:[3,4].map(slot=>({
@@ -129,6 +142,16 @@ try {
     assert.equal(await page.getByText(/رصد الفحص تبديل النظير/).count(),0);
     await input.setInputFiles(change('revoke',['10.242.31.4']));
     await page.getByText(/رصد الفحص إزالة النظير/).waitFor();
+    await page.getByText(/لم تُثبت إزالة المسارات/).waitFor();
+    assert.equal(await page.getByText(/مؤشرات النفق متطابقة/).count(),0);
+    for(const [routeStatus,label] of [['present',/ما زال مسار عبر النفق/],['clear',/لم يُرصد في جداول/]]){
+      await input.setInputFiles(json({...snapshot,version:3,change:{
+        mode:'revoke',allowed:['10.242.31.4'],before:at-10,routeStatus,
+      }}));
+      await page.getByText(label).waitFor();
+      assert.equal(await page.getByText(/مؤشرات النفق متطابقة/).count(),routeStatus==='clear'?1:0);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    }
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
     await page.getByLabel('استضافة راديوس').selectOption('gateway');
     assert.equal(await approve.isChecked(),false);
@@ -138,6 +161,12 @@ try {
     const selected=page.locator('.hr-remote-card.is-selected');
     await selected.waitFor();
     const wizard=page.locator('.hr-remote-wizard');
+    const hosting=wizard.getByLabel('استضافة الموقع الجديد');
+    assert.equal(await hosting.inputValue(),'aws');
+    assert.equal(await wizard.getByLabel(/عنوان نفق خادم Dell/).count(),0);
+    await hosting.selectOption('hybrid');
+    assert.equal(await wizard.getByLabel(/عنوان نفق خادم Dell/).count(),1);
+    await hosting.selectOption('aws');
     const transport=wizard.getByLabel(/إصدار MikroTik وطريقة الربط/);
     await transport.selectOption('any-relay');
     await wizard.getByLabel(/عنوان مصدر NAS للراوتر/).fill('192.168.5.1');
@@ -169,6 +198,35 @@ try {
     assert.equal(await selected.getAttribute('aria-pressed'),'true');
     assert.match(await selected.innerText(),/الموقع 4/);
     assert.equal(await page.evaluate(()=>window.siteReads),1);
+    await btn('مراجعة التشغيل السحابي').click();
+    await btn('فحص الخادم الآن').click();
+    await page.getByText(/راجع التجديد فورًا/).waitFor();
+    const health=await download('تنزيل تقرير منقّح');
+    assert.match(health.body,/0 ms/);
+    assert.doesNotMatch(health.body,/PRIVATE/);
+    assert.match(health.body,/راجع العنوان العام/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+    const backup=btn('إنشاء نسخة مشفّرة'),drill=btn('اختبار آخر نسخة');
+    page.once('dialog',dialog=>dialog.dismiss());
+    await backup.click();
+    assert.deepEqual(await page.evaluate(()=>window.jobs),[]);
+    page.once('dialog',dialog=>dialog.accept());
+    await backup.click();
+    await page.getByText(/تم إنشاء نسخة محلية/).waitFor();
+    page.once('dialog',dialog=>dialog.accept());
+    await drill.click();
+    await page.getByText(/نجح التحقق في قاعدة معزولة/).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.jobs),[
+      ['/api/backup/create',{scope:'full',requireEncryption:true}],['/api/backup/drill',{}]]);
+    await page.evaluate(()=>{window.badProof=true;});
+    page.once('dialog',dialog=>dialog.accept());
+    await drill.click();
+    await page.getByText(/لم يتأكد نجاح الاستيراد/).waitFor();
+    await page.evaluate(()=>{window.denyRead=true;});
+    await btn('فحص الخادم الآن').click();
+    await page.getByRole('alert').waitFor();
+    assert.equal(await btn('تنزيل تقرير منقّح').count(),0);
+    assert.equal(await backup.count()+await drill.count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
     assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
     console.log('PASS selected site',width,dark?'dark':'light',ratios.map(n=>n.toFixed(2)));

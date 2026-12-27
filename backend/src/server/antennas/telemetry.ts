@@ -168,6 +168,11 @@ export function rate(a: Counter | null | undefined, b: Counter | null | undefine
   const none = { rxMbps: null, txMbps: null, rxBytes: null, txBytes: null, seconds: null }
   if (!a || !b || a.iface !== b.iface || a.bits !== b.bits || a.uptime === null || b.uptime === null)
     return none
+  // Cached JSON from an older collector may lack a timestamp or contain
+  // an invalid counter. Treat the interval as unknown, never as zero.
+  if (![a.at, b.at, a.uptime, b.uptime, maxGap].every(v => Number.isFinite(v) && v >= 0) ||
+      (a.bits !== undefined && a.bits !== 32 && a.bits !== 64) ||
+      [a.rx, a.tx, b.rx, b.tx].some(v => stationBytes(v) === null)) return none
   const dt = (b.at - a.at) / 1000
   if (
     dt <= 0 ||

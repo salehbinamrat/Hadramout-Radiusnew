@@ -1,80 +1,34 @@
-import { getErrorMessage } from '@/lib/error-utils';
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/server/db/client';
 import { requirePermission } from '@/server/middleware/api-auth';
 import { requireGlobalOperation } from '@/server/middleware/operation-access';
+import { configuredGrace, inspectStaleSessions } from '@/server/services/radius/stale-sessions';
 
-const DEFAULT_STALE_NO_UPDATE_MINUTES = Number(process.env.RADIUS_STALE_SESSION_MINUTES || 10080); // 7 days default unless configured
-const MIN_STALE_MINUTES = 15;
-const MAX_STALE_MINUTES = 43200; // 30 days
-
-/**
- * POST /api/freeradius/cleanup-stale
- * Close stale radacct sessions:
- *  1) Zero-traffic & zero-duration sessions open > 10 minutes
- *  2) Sessions with no acctupdatetime for >= staleMinutes (optional body param: 15..43200 min,
- *     or env RADIUS_STALE_SESSION_MINUTES; defaults to 7 days for safe backward compatibility).
- */
 export async function POST(request: NextRequest) {
-    const authCheck = await requireGlobalOperation(requirePermission('settings.edit'));
-    if (!authCheck.authorized) return authCheck.response;
-
-    try {
-        let staleMinutes = Number.isFinite(DEFAULT_STALE_NO_UPDATE_MINUTES)
-            ? Math.min(MAX_STALE_MINUTES, Math.max(MIN_STALE_MINUTES, Math.floor(DEFAULT_STALE_NO_UPDATE_MINUTES)))
-            : 10080;
-
-        try {
-            const rawText = await request.text();
-            if (rawText.trim()) {
-                const body = JSON.parse(rawText);
-                if (body?.staleMinutes !== undefined) {
-                    const parsed = Number(body.staleMinutes);
-                    if (!Number.isInteger(parsed) || parsed < MIN_STALE_MINUTES || parsed > MAX_STALE_MINUTES) {
-                        return NextResponse.json(
-                            { error: `مهلة الجلسات العالقة يجب أن تكون بين ${MIN_STALE_MINUTES} و ${MAX_STALE_MINUTES} دقيقة.` },
-                            { status: 400 }
-                        );
-                    }
-                    staleMinutes = parsed;
-                }
-            }
-        } catch {
-            return NextResponse.json({ error: 'صيغة JSON غير صالحة.' }, { status: 400 });
-        }
-
-        // 1. Close zero-traffic ghost sessions (> 10 min)
-        const result = await prisma.$executeRaw`
-            UPDATE radacct
-            SET acctstoptime = NOW(),
-                acctterminatecause = 'Stale-Session-Cleanup'
-            WHERE acctstoptime IS NULL
-              AND (acctsessiontime = 0 OR acctsessiontime IS NULL)
-              AND (acctinputoctets = 0 OR acctinputoctets IS NULL)
-              AND (acctoutputoctets = 0 OR acctoutputoctets IS NULL)
-              AND acctstarttime < DATE_SUB(NOW(), INTERVAL 10 MINUTE)
-        `;
-
-        // 2. Close sessions with no interim-update for >= staleMinutes (e.g. NAS rebooted / lost Acct-Stop)
-        const result2 = await prisma.$executeRaw`
-            UPDATE radacct
-            SET acctstoptime = NOW(),
-                acctterminatecause = 'NAS-Reboot-Cleanup'
-            WHERE acctstoptime IS NULL
-              AND COALESCE(acctupdatetime, acctstarttime) < DATE_SUB(NOW(), INTERVAL ${staleMinutes} MINUTE)
-        `;
-
-        const cleaned = Number(result) + Number(result2);
-
-        return NextResponse.json({
-            success: true,
-            message: `اكتمل التنظيف: تم إغلاق ${cleaned} جلسة عالقة`,
-            cleanedStale: Number(result),
-            cleanedOld: Number(result2),
-            staleMinutes,
-            total: cleaned,
-        });
-    } catch (err: unknown) {
-        return NextResponse.json({ error: getErrorMessage(err) || 'Cleanup failed' }, { status: 500 });
+  const auth = await requireGlobalOperation(requirePermission('settings.edit'));
+  if (!auth.authorized) return auth.response;
+  let staleMinutes = configuredGrace(process.env.RADIUS_STALE_SESSION_MINUTES);
+  try {
+    const text = await request.text();
+    const body = text.trim() ? JSON.parse(text) : {};
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw Error();
+    if (body.staleMinutes !== undefined) {
+      const value = Number(body.staleMinutes);
+      if (!['number','string'].includes(typeof body.staleMinutes) || !Number.isInteger(value) || value < 15 || value > 43200)
+        return NextResponse.json({error:'اختر مهلة بين 15 و43200 دقيقة.'}, {status:400});
+      staleMinutes = value;
     }
+  } catch {
+    return NextResponse.json({error:'صيغة الطلب غير صالحة.'}, {status:400});
+  }
+  try {
+    const result = await inspectStaleSessions(staleMinutes);
+    if (!result.succeeded) return NextResponse.json({error:'تعذّر التحقق من الراوترات. لم تُغلق أي جلسة.'}, {status:503});
+    const partial = result.errors.length > 0;
+    const message = `أُغلق ${result.closed} سجل بعد المطابقة. بقي ${result.skipped} للمراجعة.` +
+      (partial ? ' تعذّر استكمال التحقق من بعض الراوترات.' : '');
+    return NextResponse.json({ success:true, partial, message, staleMinutes, cleanedStale:result.closed,
+      cleanedOld:0, total:result.closed, skipped:result.skipped, failed:result.failed }, {status:partial ? 207 : 200});
+  } catch {
+    return NextResponse.json({error:'تعذّر استكمال المطابقة. راجع الجلسات قبل إعادة المحاولة.'},{status:500});
+  }
 }

@@ -326,6 +326,12 @@ export async function PUT(request: NextRequest) {
     if (!Object.keys(data).length) {
       return NextResponse.json({ success: true, router: sanitizeRouterResponse(currentRouter), changed: false });
     }
+    // Linked sites own their RADIUS mode and endpoint. An ordinary router
+    // form must not sidestep the site's routing checks or pending NAS sync.
+    const changesBinding = ['type','ipAddress','nasname','port','coaPort','authMode','vpnClientId'].some(key => key in data);
+    if (changesBinding && await prisma.remoteSite.findFirst({ where: { routerId:id }, select: { id:true } })) {
+      return NextResponse.json({error:'هذا الراوتر مرتبط بموقع بعيد. عدّل وضع RADIUS من إدارة المواقع وراجع الربط قبل تغيير العنوان.'},{status:409});
+    }
     const settings = { ...currentRouter, ...data };
     if (['nasname', 'secret', 'isActive', 'authMode'].some(key => key in data) && settings.isActive && settings.authMode === 'radius') {
       const invalid = invalidNas(settings.nasname, data.secret || 'unchanged');
@@ -347,7 +353,7 @@ export async function PUT(request: NextRequest) {
     }
 
     const router = await prisma.router.update({
-      where: { id, updatedAt: currentRouter.updatedAt },
+      where: { id, updatedAt: currentRouter.updatedAt, ...(changesBinding && { remoteSites:{none:{}} }) },
       data,
     });
     const { name, ipAddress, nasname: nasIpAddress, authMode, isActive, vpnClientId } = data;
@@ -447,11 +453,12 @@ export async function DELETE(request: NextRequest) {
     const removed=await prisma.$transaction(async tx=>{
       const locked=await tx.$queryRaw<{id:string}[]>`SELECT id FROM nas WHERE id=${id} FOR UPDATE`;
       if (locked.length!==1 || await tx.hotspotVoucher.findFirst({where:{routerId:id},select:{id:true}}) ||
-          await tx.pppoeUser.findFirst({where:{routerId:id},select:{id:true}})) return false;
+          await tx.pppoeUser.findFirst({where:{routerId:id},select:{id:true}}) ||
+          await tx.remoteSite.findFirst({where:{routerId:id},select:{id:true}})) return false;
       await tx.router.delete({where:{id}});
       return true;
     },{isolationLevel:'Serializable'});
-    if(!removed)return NextResponse.json({error:'راجع ارتباط الكروت والمشتركين قبل حذف الراوتر. يمكنك إيقافه مع حفظ نطاقهم.'},{status:409});
+    if(!removed)return NextResponse.json({error:'راجع ارتباط الموقع والكروت والمشتركين قبل حذف الراوتر. يمكنك إيقافه مع حفظ نطاقهم.'},{status:409});
 
     const radiusWarning = await applyNasChanges();
 

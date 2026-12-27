@@ -61,3 +61,21 @@ test('crossed relay and NAS aliases, reserved endpoints and multiline labels are
     assert.ok(validateRemoteSitePlan(viaRelay, [peer]).length);
   }
 });
+
+test('a standalone site needs a single service address and never returns a private RADIUS credential',()=>{
+  for(const kind of ['relay','v7','v6_l2tp']){
+    const input={...viaRelay,kind,awsOnly:true,dellTunnelIp:viaRelay.hubTunnelIp,
+      nasSourceIp:kind==='relay'?viaRelay.nasSourceIp:viaRelay.tunnelIp,radiusEnabled:true,radiusSecretPlaceholder:'must-stay-server-side'};
+    assert.deepEqual(validateRemoteSitePlan(input,[]),[]);
+    const plan=generateRemoteSiteSnippets(input);
+    assert.doesNotMatch(Object.values(plan).join(" "),/must-stay-server-side|Dell|FORWARD|0\.0\.0\.0\/0|ip_forward|10\.71\.0\.1\/32, ?10\.71\.0\.1/i);
+    assert.match(plan.optionalRadiusSteps,/address=10\.71\.0\.1 secret="<UNIQUE_RADIUS_SECRET>"/);
+    assert.ok(validateRemoteSitePlan({...input,awsOnly:false},[]).length);
+    assert.ok(validateRemoteSitePlan({...input,dellTunnelIp:'10.71.0.5'},[]).length);
+  }
+});
+test('hybrid templates also ignore credentials supplied to legacy planner calls',()=>{
+  const plan=generateRemoteSiteSnippets({...viaRelay,radiusEnabled:true,radiusSecretPlaceholder:'must-stay-server-side'});
+  assert.doesNotMatch(JSON.stringify(plan),/must-stay-server-side/);
+  assert.match(plan.awsHubSteps,/FORWARD/);
+});

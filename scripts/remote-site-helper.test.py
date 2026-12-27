@@ -149,6 +149,33 @@ class RemoteSiteHelperTest(unittest.TestCase):
         self.assertEqual(len(rules), 2)
         self.assertTrue(all("on hrwg from 10.250.99.4/32" in r for r in rules))
 
+    def test_explicit_disable_only_removes_manager_rules_for_the_target(self):
+        managed = "ufw allow in on hrwg from 10.23.0.9 to any port 1812 proto udp comment 'hr-remote-10.23.0.9-rad-auth'"
+        other = managed.replace("10.23.0.9", "10.23.0.8")
+        manual = managed.replace("hr-remote-10.23.0.9-rad-auth", "operator")
+        with patch.object(mod.shutil, "which", return_value="/usr/sbin/ufw"), patch.object(
+                mod, "run", side_effect=[managed+"\n"+other, "", other, manual]) as run:
+            result = mod.apply_firewall_rules("10.23.0.9", "hrwg", False, remove=True)
+            self.assertEqual(len(result["rules"]), 1)
+            self.assertEqual(run.call_args_list[1].args, ("ufw", "delete", "allow", "in", "on", "hrwg", "from",
+                                                         "10.23.0.9/32", "to", "any", "port", "1812", "proto", "udp"))
+        with patch.object(mod.shutil, "which", return_value="/usr/sbin/ufw"), patch.object(
+                mod, "run", return_value=managed.replace("hrwg", "eth0")):
+            with self.assertRaises(RuntimeError):
+                mod.apply_firewall_rules("10.23.0.9", "hrwg", False, remove=True)
+
+    def test_unknown_routes_or_covering_network_block_application(self):
+        payload = {"action": "apply_site", "authorized": True, "tunnelIp": "10.23.0.9"}
+        with patch.object(mod, "run", side_effect=OSError()):
+            self.assertFalse(mod.action_preview(payload)["ok"])
+            with self.assertRaises(ValueError):
+                mod.action_apply_site(payload)
+        self.routes.append({"dev": "eth0", "dst": "10.23.0.0/16"})
+        with patch.object(mod, "run", self.fake_run):
+            with self.assertRaises(ValueError):
+                mod.action_apply_site(payload)
+        self.assertFalse(any("replace" in cmd for cmd in self.calls))
+
     def test_route_conflict_rejected_without_mutation(self):
         with patch.object(mod, "run", self.fake_run):
             prev = mod.dispatch({"action": "preview", "iface": "hrwg", "tunnelIp": "192.168.88.5"})
@@ -251,6 +278,23 @@ class RemoteSiteHelperTest(unittest.TestCase):
                               "tunnelIp": "10.250.99.3", "nasSourceIp": "10.24.8.1", "enableRadius": True})
             firewall.assert_not_called()
         self.assertEqual(self.conf_path.read_bytes(), old)
+
+    def test_standalone_ppp_requires_bound_up_point_to_point_and_direct_route(self):
+        peer, local = "10.23.0.9", "10.23.0.1"
+        route = {"dst": peer, "dev": "ppp1", "prefsrc": local}
+        address = {"local": local, "peer": peer, "prefixlen": 32}
+        link = {"ifname": "ppp1", "flags": ["UP", "POINTOPOINT"], "addr_info": [address]}
+        payload = {"action": "status", "transport": "ppp", "siteIps": [peer], "localIp": local}
+        def check(r, dev):
+            with patch.object(mod, "run", side_effect=[json.dumps([r]), json.dumps([dev])]) as call:
+                result = mod.dispatch(payload)
+                self.assertTrue(all(args.args[0] == "ip" for args in call.call_args_list))
+                return result["sites"][peer]["returnRouteReady"]
+        self.assertTrue(check(route, link))
+        for bad in [{"dev": "eth0"}, {"gateway": local}, {"prefsrc": peer}, {"dst": "default"}]:
+            self.assertFalse(check({**route, **bad}, link))
+        for bad in [{"flags": ["UP"]}, {"addr_info": []}, {"addr_info": [{**address, "peer": "10.23.0.7"}]}]:
+            self.assertFalse(check(route, {**link, **bad}))
 
     def test_concurrent_lock_contention(self):
         with open(self.lock_file, "a+", encoding="utf-8") as fh:

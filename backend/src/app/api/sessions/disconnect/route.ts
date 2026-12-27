@@ -4,7 +4,7 @@ import { radiusTargetsForScope } from '@/server/services/radius/access-policy';
 import { prisma } from '@/server/db/client';
 import { RouterOSAPI } from 'node-routeros';
 import { sendDisconnectRequest, isRadclientAvailable } from '@/server/services/radius/coa.service';
-import { disconnectSelectedPppoe, disconnectSelectedVoucher, sessionFields } from '@/server/services/radius/verified-disconnect';
+import { disconnectSelectedPppoe, disconnectSelectedVoucher, sessionFields, type DisconnectEvidence } from '@/server/services/radius/verified-disconnect';
 import { logActivity } from '@/server/services/activity-log.service';
 import { requireAnyPermission } from '@/server/middleware/api-auth';
 import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scope';
@@ -53,8 +53,7 @@ export async function POST(request: NextRequest) {
         input.some(s=>typeof s!=='string'||!s||s.length>1024) || (byId && usernames?.length)) {
       return NextResponse.json({error:'حدّد من 1 إلى 500 جلسة.'},{status:400});
     }
-    // New clients bind each NAS id to the immutable row selected on screen.
-    // Older clients only sent sessionIds. Keep their existing uniqueness checks.
+    // The router can reuse both a username and an Acct-Session-Id.
     const rowIds = body.rowIds;
     if (rowIds !== undefined && (!byId || !Array.isArray(rowIds) || rowIds.length !== input.length ||
         new Set(input).size !== input.length || rowIds.some(id => typeof id !== 'string' || !id || id.length > 1024))) {
@@ -89,6 +88,7 @@ export async function POST(request: NextRequest) {
     const results = [];
     for (const inputId of new Set<string>(input)) {
       const key = byId ? {sessionId:inputId} : {username:inputId};
+      const evidence: DisconnectEvidence = { transport:'not-submitted', accounting:'unavailable', retry:'review' };
       try {
         if (byId && inputId.startsWith('local:')) {
           const [rid,kind,id,name] = inputId.slice(6).split(':').map(decodeURIComponent);
@@ -102,31 +102,34 @@ export async function POST(request: NextRequest) {
           results.push({...key, username:name, type:kind, router:local.name, method:'api', success:true});
           continue;
         }
+        if (!byId || !rowIds) {
+          results.push({...key, success:false, error:'حدّث القائمة وحدّد سجل الجلسة قبل الفصل.'});
+          continue;
+        }
         const matches = await prisma.radacct.findMany({
-          where:{...(byId ? {acctsessionid:inputId} : {username:inputId}),
+          where:{acctsessionid:inputId,
             acctstoptime:null,nasipaddress:{in:allowedNasIps}},
           take:2,
           select:sessionFields,
         });
         if (matches.length!==1 || !coaAvailable) throw Error();
         const s = matches[0];
-        if ((byId ? s.acctsessionid : s.username) !== inputId ||
-            (rowIds && selected.get(inputId) !== String(s.radacctid))) throw Error();
+        if (s.acctsessionid !== inputId || selected.get(inputId) !== String(s.radacctid)) throw Error();
         const router = targets.get(s.nasipaddress);
         if (!router?.secret || !s.acctsessionid || /^(hs-sync-|mt-sync-)/.test(s.acctsessionid)) throw Error();
         const type = await sessionOwner(operatorScope,router.id,s.username);
         if (!type) throw Error();
         if (type === 'hotspot') {
-          if (!await disconnectSelectedVoucher(router.id, s, sendDisconnectRequest)) throw Error();
-          results.push({...key,username:s.username,type,router:router.name,method:'coa',success:true,disconnectAck:true});
+          const success = await disconnectSelectedVoucher(router.id, s, sendDisconnectRequest, evidence);
+          results.push({...key,username:s.username,type,router:router.name,method:'coa',success,disconnectAck:success,evidence});
           continue;
         }
         const result = await disconnectSelectedPppoe(router.id, s, sendDisconnectRequest,
-          async () => await sessionOwner(operatorScope, router.id, s.username) === 'pppoe');
+          async () => await sessionOwner(operatorScope, router.id, s.username) === 'pppoe', evidence);
         if (!result.success) throw Error();
-        results.push({...key, username:s.username,type,router:router.name,method:'coa',...result});
+        results.push({...key, username:s.username,type,router:router.name,method:'coa',evidence,...result});
       } catch {
-        results.push({...key,success:false,error:'تعذر تأكيد الفصل. تحقق من الجلسة والراوتر المحدد.'});
+        results.push({...key,success:false,evidence,error:'تعذر تأكيد الفصل. تحقق من الجلسة والراوتر المحدد.'});
       }
     }
 

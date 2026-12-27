@@ -381,7 +381,7 @@ export default function RouterPage() {
                   <div>{t('network.authAcct')}: <b className="text-foreground">{scriptModalData.config.authPort}/{scriptModalData.config.acctPort}</b></div>
                   <div>{t('network.coa')}: <b className="text-foreground">{scriptModalData.config.coaPort}</b></div>
                   <div>مصدر NAS في MikroTik ‏(Src. Address) <b dir="ltr" className="text-foreground">{scriptModalData.config.nasSrcAddress}</b></div>
-                  <p className="text-foreground">احفظ إعدادات الخدمة السابقة وراجع ترتيب خوادم RADIUS قبل التنفيذ. لا تغيّر المعاينة الجدار الناري أو CoA. تحتوي على مفتاح سري فلا تشاركها.</p>
+                  <p className="text-foreground">احفظ إعدادات الخدمة السابقة وراجع ترتيب خوادم RADIUS قبل التنفيذ. لا تغيّر المعاينة الجدار الناري أو CoA. أدخل سر NAS عبر قناة التجهيز الآمنة على الجهاز في المتغيّر <bdi dir="ltr">hrSecret</bdi>. تتوقف الأوامر عند تركه فارغًا.</p>
                 </div>
               </div>
             </div>
@@ -431,7 +431,7 @@ export default function RouterPage() {
                       { step: 1, icon: <Wifi className="w-4 h-4 text-primary" />, color: 'border-border bg-primary/10', title: 'الاتصال بشبكة VPN', desc: 'تأكد من اتصال الراوتر/NAS بشبكة VPN (L2TP أو WireGuard أو SSTP) عبر قائمة عملاء VPN.', link: canViewVpn ? '/admin/network/vpn-client' : null, linkLabel: '← قائمة عملاء VPN' },
                       { step: 2, icon: <Plus className="w-4 h-4 text-brand-600 dark:text-brand-400" />, color: 'border-brand-500/40 bg-brand-500/5', title: 'إضافة NAS/Router', desc: 'اضغط "+ إضافة راوتر/NAS"، وأدخل الاسم وعنوان IP لـ VPN (مثال: 10.20.30.10) وبيانات دخول Winbox/API.', link: null, linkLabel: null },
                       { step: 3, icon: <CheckCircle className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />, color: 'border-green-500/40 bg-green-500/5', title: 'اختبار وحفظ', desc: 'اضغط "اختبار الاتصال" للتحقق من إمكانية الوصول إلى واجهة MikroTik API ثم احفظ لتسجيل الجهاز كعميل RADIUS.', link: null, linkLabel: null },
-                      { step: 4, icon: <Shield className="w-4 h-4 text-amber-700 dark:text-amber-400" />, color: 'border-amber-500/40 bg-amber-500/5', title: 'توليد سكربت RADIUS', desc: 'اضغط "سكربت RADIUS" في بطاقة NAS، وانسخ سكربت RouterOS والصقه في طرفية MikroTik/WinBox.', link: null, linkLabel: null },
+                      { step: 4, icon: <Shield className="w-4 h-4 text-amber-700 dark:text-amber-400" />, color: 'border-amber-500/40 bg-amber-500/5', title: 'توليد سكربت RADIUS', desc: 'اضغط "سكربت RADIUS" في بطاقة NAS، وراجع الأوامر وأدخل سر NAS على الجهاز قبل التنفيذ.', link: null, linkLabel: null },
                     ].map(item => (
                       <div key={item.step} className={`rounded-xl border ${item.color} p-4`}>
                         <div className="flex items-center gap-2 mb-2">
@@ -457,7 +457,7 @@ export default function RouterPage() {
                     <ol className="text-xs text-muted-foreground space-y-1.5 list-decimal list-inside">
                       <li>تأكد من وجود جهاز NAS الصحيح في قائمة الراوترات وراجع بياناته قبل أي تعديل.</li>
                       <li>تحقق من أن عنوان IP في عمود <span className="text-foreground font-medium">IP NAS</span> يطابق العنوان الذي يرسله الراوتر إلى FreeRADIUS (سواء IP VPN أو IP LAN).</li>
-                      <li>انقر على <span className="text-amber-400 font-medium">RADIUS Script</span> ← انسخ السكربت ← الصقه في طرفية MikroTik NAS، وتأكد من أن <code className="bg-slate-800 px-1 rounded text-green-600 dark:text-green-400">src-address</code> في السكربت يطابق عنوان IP المسجل لجهاز NAS.</li>
+                      <li>انقر على <span className="text-amber-400 font-medium">RADIUS Script</span> ← انسخ السكربت وأدخل السر محليًا على MikroTik NAS قبل التنفيذ، وتأكد من أن <code className="bg-slate-800 px-1 rounded text-green-600 dark:text-green-400">src-address</code> في السكربت يطابق عنوان IP المسجل لجهاز NAS.</li>
                       {canViewRadius && (
                         <li>راجع <a href="/admin/freeradius/logs" className="text-brand-500 underline">السجل المباشر لخادم FreeRADIUS</a> وطابق عنوان المرسِل مع عنوان جهاز NAS المسجّل.</li>
                       )}

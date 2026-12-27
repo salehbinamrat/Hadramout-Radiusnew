@@ -232,7 +232,9 @@ test('preparing a script on an assigned router cannot create global RADIUS defau
   assert.equal(response.headers.get('cache-control'),'private, no-store');
   const prepared = await response.json();
   for (const script of [prepared.scriptRos6, prepared.scriptRos7]) {
-    assert.match(script,/address=10\.0\.3\.39 secret="synthetic" src-address=192\.0\.2\.10 /);
+    assert.doesNotMatch(JSON.stringify(prepared),/synthetic/);
+    assert.match(script,/:local hrSecret ""[\s\S]*:error "Set the NAS secret locally/);
+    assert.match(script,/address=10\.0\.3\.39 secret=\$hrSecret src-address=192\.0\.2\.10 /);
     assert.doesNotMatch(script,/require-message-auth=no/);
     assert.match(script,/use-radius=yes radius-accounting=yes/);
   }
@@ -299,8 +301,8 @@ test('remote verification requires the correct relay peer, both routes and a uni
   db.router.findFirst = async () => conflict ? {id:'B'} : null;
   db.radacct = {findFirst: async ({where}) => {
     assert.equal(where.nasipaddress, nas);
-    assert.deepEqual(where.OR.map(row => Object.keys(row)[0]), ['acctstarttime','acctupdatetime','acctstoptime']);
-    const range = where.OR[1].acctupdatetime;
+    assert.equal(where.OR, undefined); // NAS wall clocks are not local packet receipt evidence.
+    const range = where.receivedAt;
     assert.equal(range.lte - range.gte, 1800000);
     return timestamp >= range.gte && timestamp <= range.lte ? {radacctid:1} : null;
   }};
@@ -369,7 +371,7 @@ test('onboarding a relay stores the NAS as the API target and keeps the chosen C
   const body = { name:'site', slot:7, kind:'relay', routerOsVersion:'5.26', nasSourceIp:'10.2.0.1', tunnelIp:'10.44.0.7',
     hubTunnelIp:'10.44.0.1', dellTunnelIp:'10.44.0.2', hubPublicIp:'1.1.1.1', coaPort:1700 };
   let stored, conflict = false;
-  db.remoteSite = {findMany:async () => [], create:async ({data}) => ({...data, id:'site'})};
+  db.remoteSite = {findFirst:async()=>null,findMany:async () => [], create:async ({data}) => ({...data, id:'site'})};
   db.router.findFirst = async ({where}) => {
     assert.deepEqual(where.OR, [{nasname:{in:[body.nasSourceIp,body.tunnelIp]}},{ipAddress:{in:[body.nasSourceIp,body.tunnelIp]}}]);
     return conflict ? {name:'other'} : null;
@@ -388,10 +390,174 @@ test('onboarding a relay stores the NAS as the API target and keeps the chosen C
   assert.equal(stored.coaPort,1700);
   assert.equal(stored.authMode,'local');
   assert.equal(JSON.stringify(data).includes(stored.secret),false);
+  body.awsOnly=true;
+  assert.equal((await create()).status,400);
+  delete body.dellTunnelIp;
+  const standalone=await (await create()).json();
+  assert.equal(standalone.site.onboardingMode,'aws_management_only');
+  assert.equal(standalone.site.dellTunnelIp,body.hubTunnelIp);
+  assert.doesNotMatch(standalone.site.snippets.awsHubSteps,/Dell|FORWARD/);
+  assert.equal(stored.authMode,'local');
+  assert.equal(JSON.stringify(standalone).includes(stored.secret),false);
+  db.remoteSite.findFirst=async()=>({id:'another'});
+  assert.equal((await create()).status,409);
+  db.remoteSite.findFirst=async()=>null;
   stored = null;
   conflict = true;
   assert.equal((await create()).status,409);
   body.kind = 'v7';
   assert.equal((await create()).status,400);
   assert.equal(stored,null);
+});
+
+function remoteFixture() {
+  const f = fixture();
+  f.actor.role = f.session.user.role = 'SUPER_ADMIN';
+  const db = f.deps['@/server/db/client'].prisma;
+  const nas = '10.23.0.9';
+  const router = {id:'A', name:'test', isActive:true, authMode:'local', ipAddress:nas, nasname:nas,
+    port:8728, username:'test', password:'test', updatedAt:new Date(Date.now()-10000)};
+  const site = {id:'site', routerId:router.id, router, apiPort:8728, nasSourceIp:nas, tunnelIp:nas,
+    onboardingMode:'aws_management_only', kind:'v6_l2tp', hubTunnelIp:'10.23.0.1', radiusEnabled:false,
+    status:'configured', updatedAt:new Date(), lastVerifiedAt:new Date(), lastReturnRouteOk:true, lastApiReachable:true};
+  const history = [];
+  Object.assign(f.deps, {
+    zod:require('zod'), '@/lib/error-utils':{getErrorMessage:()=> 'fixture'},
+    '@/lib/parse-body':{parseBody:async (request,schema) => ({data:schema.parse(await request.json())})},
+    '@/server/middleware/rate-limit':{rateLimit:async()=>null,RateLimitPresets:{}},
+    '@/server/logger':{createLogger:()=>({error(){}})},
+    '@/server/cache/redis':{invalidateKey:async()=>{},CACHE_KEYS:{}},
+    '@/server/services/activity-log.service':{logActivity:async row=>history.push(row.action)},
+    '@/server/services/network/remote-site-planner':{generateRemoteSiteSnippets:()=>({})},
+    '@/server/services/radius/freeradius.service':{reloadFreeRadius:async()=>history.push(router.authMode)},
+    '@/server/services/router-settings':{verifyRouterApi:async()=>{history.push('api'); return true;}},
+  });
+  db.$transaction = async fn => {
+    const copy = {removed:site.removed,...site};
+    try { return await fn(db); } catch (e) { Object.assign(site,copy); throw e; }
+  };
+  db.$queryRaw = async()=>[{authMode:router.authMode}];
+  db.pppoeUser = db.hotspotVoucher = {findFirst:async()=>null};
+  db.remoteSite = {
+    findUnique:async()=>({...site}), findFirst:async()=>null,
+    delete:async()=>{site.removed=true;},
+    update:async({data,where})=>{
+      assert.equal(where.updatedAt, site.updatedAt);
+      if (where.status) assert.equal(where.status, site.status);
+      Object.assign(site,data,{updatedAt:new Date()});
+      return {...site};
+    },
+  };
+  db.router.findFirst = async()=>null;
+  db.router.update = async({data,where})=>{assert.equal(where.updatedAt,router.updatedAt); Object.assign(router,data);};
+  const call = (method,body) => f.route('network/remote-sites/[id]')[method]({json:async()=>body},target('site'));
+  return {f,db,site,router,history,patch:action=>call('PATCH',{action,authorized:true}),
+    remove:(both=true)=>call('DELETE',{authorized:true,removeRouterRecord:both})};
+}
+
+test('remote NAS syncs both ways, preserves pending failure and retries only the saved state', async()=>{
+  const {f,site,history,patch,remove} = remoteFixture();
+  assert.equal((await patch('retry_radius')).status,409);
+  assert.equal((await patch('enable_radius')).status,200);
+  assert.equal((await remove(false)).status,409);
+  const service = f.deps['@/server/services/radius/freeradius.service'];
+  const reload = service.reloadFreeRadius;
+  service.reloadFreeRadius = async()=>{throw Error('timeout');};
+  const failed = await patch('disable_radius');
+  assert.equal(failed.status,202);
+  assert.equal((await failed.json()).syncPending,true);
+  assert.equal(site.status,'radius_pending');
+  assert.equal((await remove()).status,409);
+  service.reloadFreeRadius = reload;
+  assert.equal((await patch('retry_radius')).status,200);
+  assert.equal(site.status,'configured');
+  assert.equal(site.radiusEnabled,false);
+  assert.deepEqual(history,['radius','REMOTE_SITE_RADIUS_ENABLED','REMOTE_SITE_RADIUS_PENDING','local','REMOTE_SITE_RADIUS_DISABLED']);
+});
+
+test('newer router settings, ambiguous NAS and expired or future checks prevent activation',async()=>{
+  const {db,site,router,history,patch}=remoteFixture();
+  for(const time of [null,new Date(Date.now()+60000),new Date(Date.now()-301000)]) {
+    site.lastVerifiedAt=time;
+    assert.equal((await patch('enable_radius')).status,409);
+  }
+  site.lastVerifiedAt=new Date();
+  router.updatedAt=new Date(Date.now()+1000);
+  assert.equal((await patch('enable_radius')).status,409);
+  router.updatedAt=site.lastVerifiedAt;
+  db.router.findFirst=async()=>({id:'other'});
+  assert.equal((await patch('enable_radius')).status,409);
+  assert.deepEqual(history,[]);
+});
+
+test('remote site delete preserves voucher scope, propagates router conflicts and distinguishes record-only removal',async()=>{
+  const {site,db,history,remove}=remoteFixture();
+  db.hotspotVoucher={findFirst:async()=>({id:'bound'})};
+  assert.equal((await remove()).status,409);
+  assert.equal(site.removed,undefined);
+  db.hotspotVoucher.findFirst=async()=>null;
+  db.router.delete=async()=>{throw {code:'P2003'};};
+  assert.equal((await remove()).status,409);
+  assert.equal(site.removed,undefined);
+  assert.deepEqual(history,[]);
+  assert.equal((await remove(false)).status,200);
+  assert.equal(site.removed,true);
+});
+
+test('AWS direct PPP needs the exact peer, hybrid uses WG and old helpers never authorize PPP probes',async()=>{
+  const {f,site,history}=remoteFixture();
+  let ppp=true, direct=true;
+  f.deps['@/server/services/network/remote-site-helper']={invokeRemoteSiteHelper:async payload=>{
+    assert.equal(payload.transport,direct?'ppp':undefined);
+    if(direct) assert.equal(payload.localIp,site.hubTunnelIp);
+    return {ok:true,live:{pppPeerUp:ppp, interfaceUp:true,siteHandshakeAgeSec:2},
+      sites:{[site.nasSourceIp]:{returnRouteReady:true,inAllowedIps:true}}};
+  }};
+  const verify=async()=> (await (await f.route('network/remote-sites/[id]/verify').POST(f.request,target('site'))).json()).checks;
+  assert.equal((await verify()).pppPeerUp,true);
+  ppp=false;
+  assert.equal((await verify()).transportReady,false);
+  site.onboardingMode='management_only';
+  direct=false;
+  assert.equal((await verify()).wgInterfaceUp,true);
+  assert.deepEqual(history,['api','api']);
+});
+
+test('manual cloud backup refuses unencrypted fallback and isolated drill records its actual operator',async()=>{
+  const f=fixture();
+  const calls=[];
+  let configured=false;
+  Object.assign(f.deps,{
+    '@/server/logger':{logInfo(){},logError(){}},
+    '@/server/crypto/backup-crypto':{isDedicatedBackupKeyConfigured:()=>configured},
+    '@/server/services/backup.service':{
+      createBackup:async(type,scope)=>{
+        calls.push([type,scope]);
+        return {backup:{id:'test',filename:'fixture.sql.gz.enc',filesize:42,createdAt:new Date()}};
+      },
+      runBackupRestoreDrill:async(actor)=>{calls.push(actor.userId); return {success:true};},
+    },
+    '@/server/services/activity-log.service':{logActivity:async()=>{}},
+    '@/server/runtime/workload-guard':{workloadGuard:{acquire:()=>({acquired:true,release(){}})}},
+  });
+  const backup=f.route('backup/create').POST;
+  const drill=f.route('backup/drill').POST;
+  const request={json:async()=>({scope:'full',requireEncryption:true})};
+  assert.equal((await drill(request)).status,403);
+  f.actor.role=f.session.user.role='SUPER_ADMIN';
+  assert.equal((await backup(request)).status,409);
+  assert.deepEqual(calls,[]);
+  configured=true;
+  const prior=process.env.BACKUP_ENCRYPTION_ENABLED;
+  try {
+    process.env.BACKUP_ENCRYPTION_ENABLED='false';
+    assert.equal((await backup(request)).status,409);
+    process.env.BACKUP_ENCRYPTION_ENABLED='true';
+    assert.equal((await (await backup(request)).json()).encrypted,true);
+    assert.equal((await drill(request)).status,200);
+    assert.deepEqual(calls,[['manual','full'],'staff']);
+  } finally {
+    if(prior===undefined)delete process.env.BACKUP_ENCRYPTION_ENABLED;
+    else process.env.BACKUP_ENCRYPTION_ENABLED=prior;
+  }
 });

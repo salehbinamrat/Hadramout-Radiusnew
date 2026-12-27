@@ -16,7 +16,9 @@ async function run() {
   const routerId = 'loopback-lab';
   const scope = {userId:'fixture',username:'fixture',role:'SUPER_ADMIN',isGlobal:true,isDenied:false};
   const id = 'wire' + randomBytes(5).toString('hex');
-  const code = '000' + randomBytes(6).toString('hex');
+  // A hex suffix may be all digits except one 'e', indistinguishable
+  // from a spreadsheet exponent. Keep leading zeroes and the original length.
+  const code = '000a' + randomBytes(6).toString('hex').slice(1);
   const router = await prisma.router.findUniqueOrThrow({where:{id:routerId}});
   assert.equal(router.ipAddress,'127.0.0.1');
   await prisma.hotspotProfile.create({data:{id,name:id,sellingPrice:100,costPrice:50,speed:'',validityValue:1,validityUnit:'DAYS'}});

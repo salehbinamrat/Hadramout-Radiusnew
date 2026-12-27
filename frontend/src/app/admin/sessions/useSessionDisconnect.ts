@@ -45,9 +45,10 @@ export function useSessionDisconnect(sessions: SessionRow[], stale: boolean) {
 
     setDisconnecting(true);
     try {
+      const evidence = { stop: 0, 'administrative-stop': 0, open: 0, rejected: 0, unknown: 0 };
       const confirmed = await disconnectSessions(rows, body => apiAdmin<DisconnectResponse>('/api/sessions/disconnect', {
         method: 'POST', body: JSON.stringify(body),
-      }));
+      }), outcome => { evidence[outcome]++; });
       setSelected(previous => {
         const next = new Set(previous);
         for (const row of rows) {
@@ -58,11 +59,16 @@ export function useSessionDisconnect(sessions: SessionRow[], stale: boolean) {
       });
       const complete = confirmed.size === rows.length;
       addToast({
-        type: complete ? 'success' : confirmed.size ? 'warning' : 'error',
+        type: complete && evidence.stop === rows.length ? 'success' : confirmed.size ? 'warning' : 'error',
         title: `طلبات الفصل المقبولة ${confirmed.size} من ${rows.length}`,
-        description: complete
-          ? 'تحقق من اختفاء الجلسة ومن محاسبة النهاية قبل اعتماد الفصل.'
-          : 'راجع الجلسات والمحاسبة قبل إعادة المحاولة.',
+        description: [
+          `سجل نهاية من الشبكة ${evidence.stop}`,
+          `إغلاق إداري ${evidence['administrative-stop']}`,
+          `سجل مفتوح ${evidence.open}`,
+          `رفض ${evidence.rejected}`,
+          `دون تأكيد ${rows.length - evidence.stop - evidence['administrative-stop'] - evidence.open - evidence.rejected}`,
+          'راجع الجلسات والمحاسبة قبل إعادة المحاولة.',
+        ].join(' · '),
       });
       await queryClient.invalidateQueries({ queryKey: buildQueryKey('/api/sessions') });
     } finally {

@@ -1,24 +1,15 @@
 import type { PrismaClient } from '@prisma/client';
 import { isIP } from 'node:net';
 import { outcomes } from './attempts.ts';
+import { accountingState, type AccountingEvidence, disconnectEvidence, disconnectLabels, readAck, type StoredAck } from './accounting-evidence.ts';
 
-type FieldRow = {
+type FieldRow = AccountingEvidence & {
   id: string;
   source: string;
   declared: string | null;
-  time: Date;
   outcome: string;
   card: bigint | number;
-  accounted: Date | null;
-  stopped: Date | null;
-  ack: number | bigint | null;
-  sessionKey: string | null;
-  started: Date | null;
-  updated: Date | null;
-  closed: Date | null;
-  cause: string | null;
-  inputBytes: bigint | null;
-  outputBytes: bigint | null;
+  ack: StoredAck;
 };
 const labels = {
   pending: 'لم يتأكد قرار الدخول',
@@ -38,42 +29,7 @@ function state(row: FieldRow, now: Date, duplicate: boolean): keyof typeof label
   if (row.outcome === 'PENDING') return 'pending';
   if (row.outcome !== 'ACCEPT') return Object.hasOwn(outcomes, row.outcome) ? 'rejected' : 'pending';
   if (!row.card) return 'other';
-  if (!row.accounted && !row.sessionKey && !row.stopped)
-    return +now - +row.time < 15_000 ? 'waiting' : 'missing';
-  // FreeRADIUS accounting timestamps have second precision. A SQL close alone
-  // (e.g. manual stale-session cleanup) is not evidence of an echoed Stop.
-  if (
-    duplicate ||
-    !row.accounted ||
-    +row.accounted < +row.time ||
-    +row.accounted > +now ||
-    !row.sessionKey ||
-    !row.started ||
-    +row.started < Math.floor(+row.time / 1000) * 1000 ||
-    +row.started > +now ||
-    (row.updated && (+row.updated < +row.started || +row.updated > +now)) ||
-    (row.inputBytes !== null && row.inputBytes < 0n) ||
-    (row.outputBytes !== null && row.outputBytes < 0n)
-  )
-    return 'mismatch';
-  if (
-    row.closed &&
-    !row.stopped &&
-    row.cause === 'NAS-Reboot' &&
-    +row.closed >= +(row.updated ?? row.started) &&
-    +row.closed <= +now
-  )
-    return 'reboot';
-  if (row.closed || row.stopped)
-    return row.closed &&
-      row.stopped &&
-      +row.closed === +row.stopped &&
-      !['NAS-Reboot-Cleanup', 'Stale-Session-Cleanup', 'Session-Timeout-Cron'].includes(row.cause ?? '') &&
-      +row.closed >= +(row.updated ?? row.started) &&
-      +row.closed <= +now
-      ? 'ended'
-      : 'mismatch';
-  return +now - +(row.updated ?? row.started) >= 900_000 ? 'stale' : 'active';
+  return accountingState(row, now, duplicate);
 }
 
 // Read-only, bounded by the router/time index. Match persisted evidence before
@@ -99,7 +55,11 @@ export async function fieldCheck(
       t.voucher_id IS NOT NULL AS card,t.accounted_at AS accounted,t.stopped_at AS stopped,
       t.disconnect_ack AS ack,t.session_key AS sessionKey,
       r.acctstarttime AS started,r.acctupdatetime AS updated,r.acctstoptime AS closed,r.acctterminatecause AS cause,
-      r.acctinputoctets AS inputBytes,r.acctoutputoctets AS outputBytes
+      r.acctinputoctets AS inputBytes,r.acctoutputoctets AS outputBytes,
+    EXISTS(SELECT 1 FROM radius_attempts other
+      WHERE other.voucher_id=t.voucher_id AND other.source_ip=t.source_ip
+        AND other.session_key=t.session_key AND other.id<>t.id
+        AND other.created_at>=UTC_TIMESTAMP(3) - INTERVAL 24 HOUR) AS duplicateLink
     FROM (
       SELECT id,source_ip,declared_ip,created_at,outcome,voucher_id,accounted_at,stopped_at,disconnect_ack,session_key
       FROM radius_attempts WHERE router_id=${routerId} AND source_ip IN (${primary},${secondary})
@@ -115,6 +75,8 @@ export async function fieldCheck(
     const duplicate =
       !!row.sessionKey && scoped.some((other) => other !== row && other.sessionKey === row.sessionKey);
     const status = state(row, now, duplicate);
+    const ack = readAck(row.ack);
+    const evidence = status === 'ended' && ack ? disconnectEvidence(row, ack, now, duplicate) : null;
     const linked = status === 'active' || status === 'ended' || status === 'stale';
     return {
       ref: row.id.slice(-8),
@@ -123,8 +85,8 @@ export async function fieldCheck(
       differentAddress: row.declared ? row.declared !== row.source : null,
       decision: Object.hasOwn(outcomes, row.outcome) ? outcomes[row.outcome] : labels.pending,
       status,
-      label: labels[status],
-      ack: row.ack === null ? null : Boolean(row.ack),
+      label: evidence ? disconnectLabels[evidence] : labels[status],
+      ack,
       inputBytes: linked ? (row.inputBytes?.toString() ?? null) : null,
       outputBytes: linked ? (row.outputBytes?.toString() ?? null) : null,
       lastReading: linked ? (row.closed ?? row.updated ?? row.started) : null,

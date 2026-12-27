@@ -32,6 +32,8 @@ jobs:
           node frontend/scripts/invoice-navigation-browser.mjs "$GITHUB_WORKSPACE"
           node frontend/scripts/ledger-browser.cjs
           node frontend/scripts/voucher-issuance-browser.mjs "$GITHUB_WORKSPACE"
+          node frontend/scripts/radius-central-browser.mjs "$GITHUB_WORKSPACE"
+          node frontend/scripts/session-sync-browser.mjs
           node frontend/scripts/lightsail-pair-browser.mjs "$GITHUB_WORKSPACE"
           node frontend/scripts/starlink-browser.mjs "$GITHUB_WORKSPACE"
           node frontend/scripts/antennas-browser.mjs "$GITHUB_WORKSPACE" "$tmp"

@@ -222,3 +222,48 @@ test('field rounds require the current scope and a unique registered NAS and nev
   assert.equal(sockets,0);
   assert.equal(logReads,0);
 });
+
+test('CoA distinguishes a matched administrative Stop from another cause, lost counters and a pending ACK', async () => {
+  grant = 'network.view';
+  const since = n => new Date(Date.now()-n);
+  const sample = {
+    id:'b'.repeat(32), routerId:'west',source:west.nasname,declared:west.nasname,
+    time:since(9000), outcome:'ACCEPT',card:1n,elapsed:7,disconnectAck:1n,sessionKey:'c'.repeat(32),
+    started:since(8700),updated:since(2000),accounted:since(8000),observedAt:new Date(),
+    closed:since(1000),cause:'Admin-Reset',inputBytes:0n,outputBytes:9007199254740993n,
+  };
+  sample.stopped=sample.closed;
+  for (const [change,expected] of [
+    [{cause:'User-Request'},'other-stop'],
+    [{cause:'NAS-Reboot'},'other-stop'],
+    [{cause:null},'other-stop'],
+    [{cause:'Stale-Session-Cleanup'},'mismatch'],
+    [{stopped:null,closed:null},'waiting'],
+    [{stopped:null},'mismatch'],
+    [{closed:since(500)},'mismatch'],
+    [{updated:since(500)},'mismatch'],
+    [{started:null},'mismatch'],
+    [{accounted:null},'mismatch'],
+    [{sessionKey:null},'mismatch'],
+    [{duplicateLink:1n},'mismatch'],
+    [{disconnectAck:2n},'unconfirmed'],
+    [{outputBytes:null},'missing-counters'],
+    [{inputBytes:-1n},'mismatch'],
+    [{outcome:'AUTH'},'mismatch'],
+    [{disconnectAck:0n},'unconfirmed'],
+    [{},'admin-stop'],
+  ]) {
+    evidence=[{...sample,...change}];
+    const [result]=(await (await status(request)).json()).routers;
+    const plane=result.planes.coaDisconnect;
+    assert.equal(plane.status,expected==='admin-stop'?'online':'degraded',String(change.cause));
+    assert.equal(result.attempts[0].disconnectEvidence,expected);
+    assert.equal(plane.labelAr,result.attempts[0].disconnectLabel);
+    assert.doesNotMatch(JSON.stringify(result),/c{32}|b{32}|9007199254740993|User-Request|Admin-Reset/);
+  }
+  evidence=[sample,{...sample,id:'d'.repeat(32)}];
+  const [conflict]=(await (await status(request)).json()).routers;
+  assert.equal(conflict.planes.coaDisconnect.status,'degraded');
+  assert.ok(conflict.attempts.every(a=>a.disconnectEvidence==='mismatch'));
+  assert.equal(sockets,0);
+});

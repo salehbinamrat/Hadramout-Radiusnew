@@ -817,6 +817,7 @@ model radacctArchive {
 }
 
 model radacct {
+  receivedAt          DateTime? @db.DateTime(3)
   @@index([nasipaddress, acctupdatetime], map: "radius_acct_recent")
   radacctid           BigInt    @id @default(autoincrement())
   acctsessionid       String    @db.VarChar(64)

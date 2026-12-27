@@ -84,3 +84,23 @@ test('AWS hosts AAA directly without a Dell peer and notices a removed site stil
   assert.equal(status(reduced).healthy,false);
   assert.equal(status(reduced,{...doc,peers:doc.peers.slice(0,1)}).healthy,true);
 });
+
+test('peer removal is not evidence that Linux has removed routes through the tunnel',()=>{
+  const reduced=plan({hosting:'aws',sites:[v7]});
+  const hub=reduced[0];
+  const data={version:2,at:12345,local:hub.ip,port:51820,forward:false,
+    peers:hub.peers.map(allowed=>({allowed,age:2,rx:true,tx:true})),
+    change:{mode:'revoke',before:12320,allowed:['10.242.31.17','192.168.7.1']}};
+  const read=doc=>inspectReport(JSON.stringify(doc),reduced,12346);
+  assert.equal(read(data).healthy,false,'legacy revocation has no routing evidence');
+  assert.equal(read(data).change.routeStatus,'unknown');
+  const updated=routeStatus=>({...data,version:3,change:{...data.change,routeStatus}});
+  for(const state of ['present','unknown','clear']){
+    const result=read(updated(state));
+    assert.equal(result.healthy,state==='clear');
+    assert.equal(result.change.routeStatus,state);
+  }
+  for(const state of ['invalid',false,null,undefined,['clear']])assert.throws(()=>read(updated(state)));
+  assert.throws(()=>read({...updated('clear'),version:2}));
+  assert.throws(()=>read({...updated('clear'),change:{...updated('clear').change,mode:'rotate',allowed:hub.peers[0]}}));
+});

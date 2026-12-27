@@ -62,7 +62,7 @@ export function VoucherAccess({card, canManage, refresh}: {card: AccessCard; can
     {card.pausedAt && <div className="space-y-1">
       <strong className="text-destructive">{fixedCutoff ? 'معلّق · تاريخ الانتهاء ثابت' : card.pauseFreeze ? 'معلّق · المدة مجمّدة' : 'موقوف · الصلاحية مستمرة'}</strong>
       {card.pauseFreeze && !fixedCutoff && <p>المتبقي <bdi className="font-mono">{balance(card.frozenMs)}</bdi></p>}
-      <p>{working ? 'جارٍ التحقق من الفصل' : card.disconnectState === 'confirmed' ? 'تأكد فصل الجلسات' :
+      <p>{working ? 'جارٍ التحقق من الفصل' : card.disconnectState === 'confirmed' ? 'أُغلقت سجلات الجلسات. راجع سبب النهاية في المحاسبة.' :
         card.disconnectState === 'awaiting_stop' ? 'أكّد الراوتر طلب الفصل · بانتظار المحاسبة النهائية' :
         card.disconnectState === 'idle' ? 'لا جلسات مفتوحة' : 'الفصل غير مؤكد'}</p>
     </div>}

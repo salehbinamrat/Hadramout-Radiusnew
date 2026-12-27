@@ -637,6 +637,7 @@ test('the session endpoint rejects a recycled NAS id before sending a command an
   const action = (rowIds, sessionIds=['same']) => POST({json: async()=>({routerId:'west',sessionIds,rowIds})});
   for (const invalid of [[],[null],[1],[''],['1','2'],null]) assert.equal((await action(invalid)).status,400);
   assert.equal((await action(['1','2'],['same','same'])).status,400);
+  assert.equal((await action(undefined)).body.success,false);
   assert.equal((await action(['9007199254740992'])).body.success,false);
   assert.equal((await action([String(row.radacctid)],['SAME'])).body.success,false);
   assert.equal(commands,0);
@@ -683,4 +684,35 @@ test('selected PPPoE commands recheck owner, source and session and never substi
   closed={...row,acctstoptime:new Date(7000),acctterminatecause:'Admin-Reset'};
   assert.deepEqual({...await run()},{success:true,disconnectAck:true,adminStopObserved:true});
   assert.deepEqual(sent,[1700,1700,1700]);
+});
+
+test('selected session exposes transport rejection, missing reply, pending Stop and a measured close independently', async () => {
+  const row={radacctid:7n,acctsessionid:'s',acctuniqueid:'u',username:'client',nasipaddress:'192.0.2.1',framedipaddress:'',acctstarttime:new Date(10000)};
+  const router={id:'r',isActive:true,authMode:'radius',secret:'test'};
+  let stop=null;
+  const {disconnectSelectedPppoe}=load('backend/src/server/services/radius/verified-disconnect.ts',{
+    'node:net':require('node:net'),
+    '@/server/crypto/secret-vault':{decryptSecret:v=>v},
+    '@/server/db/client':{prisma:{
+      pppoeUser:{findUnique:async()=>({username:'client',routerId:'r',createdAt:new Date(0)})},
+      router:{findMany:async()=>[router]},
+      radacct:{findMany:async()=>[row],findFirst:async({where})=>where.acctstoptime===null ? row : stop},
+    }},
+  });
+  for(const [reply,transport,accounting,retry,cause] of [
+    [{success:false,rejected:true},'rejected','unavailable','review'],
+    [{success:false},'unavailable','unavailable','review'],
+    [{success:true},'ack','open','check-accounting'],
+    [{success:true},'ack','stop','none','User-Request'],
+    [{success:true},'ack','administrative-stop','none','Admin-Reset'],
+  ]){
+    stop=cause?{...row,acctstoptime:new Date(12000),acctterminatecause:cause}:null;
+    const evidence={transport:'not-submitted',accounting:'unavailable',retry:'review'};
+    const result=await disconnectSelectedPppoe('r',row,async()=>{
+      assert.equal(evidence.transport,'submitted');
+      return reply;
+    },async()=>true,evidence);
+    assert.deepEqual(evidence,{transport,accounting,retry});
+    assert.equal(result.adminStopObserved, cause==='Admin-Reset');
+  }
 });

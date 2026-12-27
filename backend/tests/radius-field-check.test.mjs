@@ -91,3 +91,19 @@ test('card evidence distinguishes missing, rejected, stale and administrative cl
   const duplicates = (await read(sample, { ...sample, id: 'c'.repeat(32) })).samples;
   assert.ok(duplicates.every((r) => r.status === 'mismatch' && r.inputBytes === null));
 });
+
+test('field labels distinguish unrelated closures and incomplete administrative stops without exposing the raw cause', async () => {
+  const ended = { ...sample, stopped:ago(2000), closed:ago(2000), ack:1n, cause:'Admin-Reset' };
+  for (const [attrs,label] of [
+    [{}, /نهاية إدارية بالعدادات/],
+    [{inputBytes:null}, /العدادات النهائية غير مكتملة/],
+    [{cause:'User-Request'}, /دون إثبات/],
+    [{duplicateLink:1n}, /مطابقة الجلسة/],
+  ]) {
+    const [row] = (await read({...ended,...attrs})).samples;
+    assert.match(row.label,label);
+    assert.equal(row.ack,true);
+    assert.equal(row.status,attrs.duplicateLink?'mismatch':'ended');
+    assert.doesNotMatch(JSON.stringify(row),/User-Request|Admin-Reset|b{32}/);
+  }
+});

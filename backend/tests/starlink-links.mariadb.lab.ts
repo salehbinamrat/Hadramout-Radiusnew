@@ -327,3 +327,14 @@ test('a long partial history keeps the last explicit alarm of this binding only'
   expect((await reading(a)).recoveredAlerts).toEqual([]);
   console.info('Starlink recovery ms, sparse/dense', Math.round(elapsed), Math.round(denseElapsed));
 }, 30_000);
+
+test('future timestamps after a clock correction cannot create imaginary recovery or advance the next reading',async()=>{
+  const ref=await create();
+  await reading(ref);
+  const where={terminalId:ref.id};
+  await db.starlinkReading.updateMany({where,data:{checkedAt:new Date(Date.now()+86400000)}});
+  alerts={obstructed:false};
+  expect((await verify(ref)).status).toBe(409);
+  expect(await db.starlinkReading.count({where})).toBe(1);
+  expect(await history(ref)).toEqual([]);
+});

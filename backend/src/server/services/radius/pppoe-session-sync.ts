@@ -4,7 +4,25 @@ import { radiusTargets } from './target';
 const PAGE_SIZE = 500;
 const WRITE_SIZE = 50;
 // Allow a full default sync interval after a Start or Interim before closing.
-const GRACE_MS = 5 * 60_000;
+export function pppoeGraceMinutes(value = process.env.RADIUS_STALE_SESSION_MINUTES, fallback = 5) {
+  if (!value?.trim()) return fallback;
+  const minutes = Number(value);
+  return Number.isInteger(minutes) && minutes >= 15 && minutes <= 43200 ? minutes : 10080;
+}
+
+// A candidate is a hint only. Long-lived sessions with fresh server receipts
+// do not count as idle, even when the router reports an old start time.
+export async function openAccountingSummary(db: Pick<PrismaClient, '$queryRaw'>, minutes: number) {
+  const [summary] = await db.$queryRaw<Array<{ opened: bigint; candidates: bigint }>>`
+  SELECT COUNT(*) AS opened, COUNT(CASE WHEN acctstarttime IS NOT NULL AND
+    TIMESTAMPDIFF(SECOND, GREATEST(acctstarttime, COALESCE(acctupdatetime,acctstarttime),
+      COALESCE(receivedAt,acctstarttime)), UTC_TIMESTAMP(3)) >
+      GREATEST(${minutes * 60}, COALESCE(acctinterval,0)*3) THEN 1 END) AS candidates
+  FROM radacct WHERE acctstoptime IS NULL
+  `;
+  return summary;
+}
+
 const MAX_READERS = 4;
 // Scheduling margins include the strict reader's 20s connect, 12s list and
 // 2s close limits, or the transaction's 2s acquisition and 15s execution.
@@ -17,7 +35,7 @@ const routerFields = {
 } as const;
 const sessionFields = {
   radacctid: true, acctuniqueid: true, acctsessionid: true, username: true,
-  nasipaddress: true, acctstarttime: true, acctupdatetime: true,
+  nasipaddress: true, acctstarttime: true, acctupdatetime: true, receivedAt: true, acctinterval: true,
   acctinputoctets: true, acctoutputoctets: true, acctsessiontime: true, framedprotocol: true,
   framedipaddress: true, callingstationid: true,
 } as const;
@@ -33,7 +51,7 @@ export type PppoeRouterObservation = {
 const normalize = (name: string) => name.trim().toLowerCase();
 
 async function classify(
-  tx: Pick<PrismaClient, 'pppoeUser' | 'hotspotVoucher'>, router: Nas, page: Session[], observed: Date,
+  tx: Pick<PrismaClient, 'pppoeUser' | 'hotspotVoucher'>, router: Nas, page: Session[], observed: Date, includeCards: boolean,
 ) {
   const keys = [...new Set(page.map(row => row.username))];
   const users = await tx.pppoeUser.findMany({
@@ -41,19 +59,24 @@ async function classify(
     select: { username: true, routerId: true, connectionType: true },
   });
   const cards = await tx.hotspotVoucher.findMany({
-    where: { code: { in: keys } }, select: { code: true },
+    where: { code: { in: keys } }, select: { code: true, routerId: true, createdAt: true },
   });
   const customers = new Map(users.map(u => [normalize(u.username), u]));
-  const vouchers = new Set(cards.map(v => normalize(v.code)));
+  const vouchers = new Map(cards.map(v => [normalize(v.code), v]));
   let orphaned = 0;
   const eligible = page.filter(row => {
     const key = normalize(row.username);
     const customer = customers.get(key);
-    // A PPP snapshot says nothing about hotspot or unknown identities.
-    if (vouchers.has(key)) return false;
-    if (!customer) { orphaned++; return false; }
-    if (customer.connectionType !== 'PPPOE' || customer.routerId !== router.id ||
-        (row.framedprotocol && row.framedprotocol.toUpperCase() !== 'PPP') ||
+    // The manual reader covers both active lists. A PPP-only observation
+    // cannot close a card. Ambiguous or roaming ownership stays under review.
+    const voucher = vouchers.get(key);
+    if (!customer && !voucher) { orphaned++; return false; }
+    if (voucher) {
+      if (!includeCards || customer || voucher.code !== row.username || voucher.routerId !== router.id ||
+          !row.acctstarttime || row.acctstarttime < voucher.createdAt || row.framedprotocol?.toUpperCase() === 'PPP') return false;
+    } else if (!customer || customer.username !== row.username || customer.connectionType !== 'PPPOE' ||
+        customer.routerId !== router.id || (row.framedprotocol && row.framedprotocol.toUpperCase() !== 'PPP')) return false;
+    if (
         !key || !row.acctsessionid.trim() || !row.acctuniqueid.trim() ||
         /^(?:mt|hs)-sync-/i.test(row.acctsessionid) ||
         !row.acctstarttime || row.acctstarttime >= observed ||
@@ -64,7 +87,7 @@ async function classify(
 }
 
 async function reconcilePage(
-  db: PrismaClient, router: Nas, ips: string[], page: Session[], observed: Date,
+  db: PrismaClient, router: Nas, ips: string[], page: Session[], observed: Date, includeCards: boolean,
 ) {
   return db.$transaction(async tx => {
     // Revalidate the router assignment and classify identities under the
@@ -79,7 +102,7 @@ async function reconcilePage(
       return !owner?.isActive || owner.id !== router.id || +owner.updatedAt !== +router.updatedAt;
     })) throw new Error('NAS assignment changed');
 
-    const { eligible: absent } = await classify(tx, router, page, observed);
+    const { eligible: absent } = await classify(tx, router, page, observed, includeCards);
     let closed = 0;
     for (let i = 0; i < absent.length; i += WRITE_SIZE) {
       const group = absent.slice(i, i + WRITE_SIZE);
@@ -91,8 +114,8 @@ async function reconcilePage(
           OR: group,
         },
         data: {
-          acctstoptime: observed, acctupdatetime: observed,
-          acctterminatecause: 'Session-Timeout-Cron',
+          acctstoptime: observed,
+          acctterminatecause: includeCards ? 'Stale-Session-Cleanup' : 'Session-Timeout-Cron',
         },
       });
       closed += update.count;
@@ -105,20 +128,21 @@ async function reconcilePage(
  * also excludes backdated starts inserted while an earlier NAS is polled. */
 async function observeRouter(
   db: PrismaClient, router: Nas, targets: ReadonlyMap<string, Nas>, readActive: ReadActive,
-  deadlineMs: number, ceiling: bigint,
+  deadlineMs: number, ceiling: bigint, staleMinutes?: number,
 ) {
   const sample: PppoeRouterObservation = {
     id: router.id, name: router.name, ok: false, readAt: null, active: null,
     total: 0, synced: 0, closed: 0, skipped: 0, orphaned: 0,
   };
-  if (deadlineMs - Date.now() < READ_MARGIN) {
+  if (deadlineMs - Date.now() < READ_MARGIN * (staleMinutes ? 2 : 1)) {
     sample.issue = 'لم يتبقّ وقت كافٍ لقراءة الجهاز. بقيت السجلات دون إغلاق.';
     return sample;
   }
   try {
     const [{observed}] = await db.$queryRaw<{ observed: Date }[]>`
       SELECT UTC_TIMESTAMP(3) AS observed`;
-    const staleBefore = new Date(+observed - GRACE_MS);
+    const includeCards = staleMinutes !== undefined;
+    const grace = (staleMinutes ?? pppoeGraceMinutes()) * 60_000;
     const aliases = [...new Set([router.nasname, router.ipAddress].filter((ip): ip is string => !!ip))];
     const ips = aliases.filter(ip => targets.get(ip)?.id === router.id);
     if (ips.length !== aliases.length || !ips.length) {
@@ -129,7 +153,7 @@ async function observeRouter(
 
     let cursor = 0n;
     while (ips.length && cursor < ceiling) {
-      if (deadlineMs - Date.now() < READ_MARGIN) {
+      if (deadlineMs - Date.now() < READ_MARGIN * (staleMinutes ? 2 : 1)) {
         sample.issue = 'انتهت مهلة المطابقة. بقيت الصفحات غير المفحوصة دون تغيير.';
         return sample;
       }
@@ -142,7 +166,7 @@ async function observeRouter(
       });
       if (!page.length) break;
       cursor = page[page.length - 1].radacctid;
-      const { eligible, orphaned } = await classify(db, router, page, observed);
+      const { eligible, orphaned } = await classify(db, router, page, observed, includeCards);
       inspected += page.length;
       unknown += orphaned;
       candidates.push(...eligible);
@@ -150,7 +174,7 @@ async function observeRouter(
     }
 
     async function poll() {
-      if (deadlineMs - Date.now() < READ_MARGIN) throw new Error('No time for a complete poll');
+      if (deadlineMs - Date.now() < READ_MARGIN * (staleMinutes ? 2 : 1)) throw new Error('No time for a complete poll');
       const rows = await readActive(router.id);
       if (!Array.isArray(rows) || !rows.every(s => typeof s?.username === 'string' && s.username.trim())) {
         throw new Error('Invalid router observation');
@@ -160,11 +184,16 @@ async function observeRouter(
 
     // RouterOS .id is unrelated to Acct-Session-Id. Preserve every matching
     // identity seen on either read. A failed confirmation prevents all writes.
+    if (includeCards && !candidates.length) { sample.total = inspected; sample.orphaned = unknown; sample.ok = true; return sample; }
     const active = await poll();
     const names = new Set(active.map(s => normalize(s.username)));
     const missing = candidates.filter(row => {
       if (names.has(normalize(row.username))) return false;
-      return row.acctstarttime && row.acctstarttime < staleBefore && (!row.acctupdatetime || row.acctupdatetime < staleBefore);
+      // A local UTC receipt protects backdated packets. An older installation
+      // may lack it. Even then, age only selects candidates for two NAS reads.
+      const interval = Math.max(0, row.acctinterval ?? 0);
+      const last = Math.max(+(row.receivedAt ?? 0), +(row.acctupdatetime ?? 0), +(row.acctstarttime ?? 0));
+      return last > 0 && +observed - last > Math.max(grace, interval * 3_000);
     });
     if (missing.length) {
       const confirmed = await poll();
@@ -183,7 +212,7 @@ async function observeRouter(
         sample.issue = 'انتهت مهلة المطابقة. بقيت الصفحات غير المفحوصة دون تغيير.';
         break;
       }
-      sample.closed += await reconcilePage(db, router, ips, absent.slice(i, i + PAGE_SIZE), observed);
+      sample.closed += await reconcilePage(db, router, ips, absent.slice(i, i + PAGE_SIZE), observed, includeCards);
     }
   } catch {
     sample.issue = sample.ok ? 'تعذّر استكمال مطابقة الجلسات. راجع سجل الجلسات قبل إعادة المحاولة.'
@@ -197,8 +226,22 @@ async function observeRouter(
 
 /** Read independently with bounded concurrency. Preserve router order in
  * summaries even when devices respond in a different order. */
-export async function reconcilePppoeSessions(
-  db: PrismaClient, readActive: ReadActive, options?: PppoeSyncOptions,
+export function reconcilePppoeSessions(db: PrismaClient, readActive: ReadActive, options?: PppoeSyncOptions) {
+  return reconcile(db, readActive, options);
+}
+
+export function reconcileStaleSessions(db: PrismaClient, ppp: ReadActive, hotspot: ReadActive, staleMinutes: number) {
+  if (!Number.isInteger(staleMinutes) || staleMinutes < 15 || staleMinutes > 43200) throw Error('Invalid grace period');
+  return reconcile(db, async id => {
+    const users = await ppp(id);
+    const cards = await hotspot(id);
+    if (!Array.isArray(users) || !Array.isArray(cards)) throw Error('Missing observations');
+    return [...users, ...cards];
+  }, undefined, staleMinutes);
+}
+
+async function reconcile(
+  db: PrismaClient, readActive: ReadActive, options?: PppoeSyncOptions, staleMinutes?: number,
 ) {
   const deadlineMs = options?.deadlineMs ?? Date.now() + 170_000;
   const errors: string[] = [];
@@ -230,7 +273,7 @@ export async function reconcilePppoeSessions(
   await Promise.all(Array.from({ length: Math.min(MAX_READERS, devices.length) }, async () => {
     while (next < devices.length) {
       const index = next++;
-      routers[index] = await observeRouter(db, devices[index], targets, readActive, deadlineMs, last?.radacctid ?? 0n);
+      routers[index] = await observeRouter(db, devices[index], targets, readActive, deadlineMs, last?.radacctid ?? 0n, staleMinutes);
     }
   }));
   for (const sample of routers) {
