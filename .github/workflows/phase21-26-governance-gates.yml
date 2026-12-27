@@ -39,6 +39,10 @@ jobs:
     name: Verify Production Dockerfiles (Node 22 + pnpm)
     runs-on: ubuntu-latest
     needs: governance-static-gates
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [backend, frontend]
     timeout-minutes: 25
     steps:
       - name: Checkout repository
@@ -57,22 +61,23 @@ jobs:
           cp deploy/frontend.env.example frontend/.env
           docker compose -f deploy/docker-compose.prod.yml config -q
 
-      - name: Build backend runner image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: deploy/Dockerfile.backend
-          target: runner
-          push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build frontend runner image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: deploy/Dockerfile.frontend
-          target: runner
-          push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+      - name: Build ${{ matrix.app }} runner image without publication
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/docker-$APP.log"
+          if docker buildx build --progress=plain --target runner --output=type=cacheonly \
+            -f "deploy/Dockerfile.$APP" . 2>&1 | tee "$log"; then
+            exit 0
+          else
+            result=$?
+          fi
+          # Never forward environment dumps, raw source code or URLs.
+          awk '
+            /[Ee]rror:|[Ee]rror [A-Z]+[0-9]+|[Mm]odule not found|ERR_PNPM|Killed|Cannot find|failed to compile/ &&
+            !/[:][/][/]|[Tt]oken|[Pp]assword|[Ss]ecret|[Aa]uthorization|[Kk]ey=|^.*RUN / {
+              gsub(/%/,"%25")
+              if (++n<=8) print "::error::" substr($0,1,240)
+            }' "$log"
+          exit "$result"

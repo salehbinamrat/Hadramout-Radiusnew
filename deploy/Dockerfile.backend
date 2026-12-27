@@ -30,7 +30,9 @@ RUN export NEXTAUTH_SECRET="$(node -p 'require("node:crypto").randomBytes(32).to
   && test -n "$NEXTAUTH_SECRET" \
   && pnpm --filter @salfanet/shared-types build \
   && pnpm --filter @salfanet/backend exec prisma generate \
-  && pnpm --filter @salfanet/backend build
+  && DATABASE_URL=mysql://build:build@127.0.0.1:1/build \
+     CRON_SECRET="$(node -p 'require("node:crypto").randomBytes(32).toString("hex")')" \
+     pnpm --filter @salfanet/backend build
 
 # ── 3. Worker stage (cron-runner & wa-service) ──────────────────────────────
 FROM base AS worker
