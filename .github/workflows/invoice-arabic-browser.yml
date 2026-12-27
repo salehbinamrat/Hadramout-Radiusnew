@@ -35,3 +35,17 @@ jobs:
           node frontend/scripts/lightsail-pair-browser.mjs "$GITHUB_WORKSPACE"
           node frontend/scripts/starlink-browser.mjs "$GITHUB_WORKSPACE"
           node frontend/scripts/antennas-browser.mjs "$GITHUB_WORKSPACE" "$tmp"
+
+  # A skipped dependency by itself can satisfy GitHub's required checks.
+  qualify-invoice-arabic-browser:
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+    needs: [invoice-browser]
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require all applicable jobs to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e 'keys == (["invoice-browser"] | sort) and all(.[]; .result == "success")' <<< "$RESULTS"

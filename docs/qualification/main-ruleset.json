@@ -1,5 +1,5 @@
 {
-  "name": "Hadramout main review and checks",
+  "name": "Radiusnew main - single owner PR checks",
   "target": "branch",
   "enforcement": "active",
   "bypass_actors": [],
@@ -236,6 +236,46 @@
           },
           {
             "context": "p0-hardening-suite",
+            "integration_id": 15368
+          },
+          {
+            "context": "qualify-agent-vouchers",
+            "integration_id": 15368
+          },
+          {
+            "context": "qualify-build-apk",
+            "integration_id": 15368
+          },
+          {
+            "context": "qualify-canonical-main-qualification",
+            "integration_id": 15368
+          },
+          {
+            "context": "qualify-ci-workflow-validation",
+            "integration_id": 15368
+          },
+          {
+            "context": "qualify-customer-native-backend-lab",
+            "integration_id": 15368
+          },
+          {
+            "context": "qualify-flutter-ci",
+            "integration_id": 15368
+          },
+          {
+            "context": "qualify-invoice-arabic-browser",
+            "integration_id": 15368
+          },
+          {
+            "context": "qualify-phase21-26-governance-gates",
+            "integration_id": 15368
+          },
+          {
+            "context": "qualify-phase5a",
+            "integration_id": 15368
+          },
+          {
+            "context": "qualify-radius-p0-checks",
             "integration_id": 15368
           },
           {

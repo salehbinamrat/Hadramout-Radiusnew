@@ -30,3 +30,17 @@ jobs:
         run: node --import ./scripts/test-paths.mjs --test backend/tests/v242-nas.test.mjs backend/tests/radius-login-policy.test.mjs backend/tests/antenna-retention.test.mjs
       - name: Run Update Source Policy Tests
         run: node --import ./scripts/test-paths.mjs --test backend/tests/hadramout-update-source.test.mjs backend/tests/radius2-independence.test.mjs backend/tests/radius2-isolation-privacy.test.mjs
+
+  # A skipped dependency by itself can satisfy GitHub's required checks.
+  qualify-radius-p0-checks:
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+    needs: [p0-hardening-suite]
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require all applicable jobs to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e 'keys == (["p0-hardening-suite"] | sort) and all(.[]; .result == "success")' <<< "$RESULTS"

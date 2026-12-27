@@ -59,3 +59,17 @@ jobs:
           path: ${{ runner.temp }}/phase5a-report.json
           if-no-files-found: error
           retention-days: 30
+
+  # A skipped dependency by itself can satisfy GitHub's required checks.
+  qualify-phase5a:
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+    needs: [boot]
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require all applicable jobs to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e 'keys == (["boot"] | sort) and all(.[]; .result == "success")' <<< "$RESULTS"

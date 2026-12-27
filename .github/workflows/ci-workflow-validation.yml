@@ -59,3 +59,17 @@ jobs:
           bash frontend/vps-install/safe-update/lab-independent-upgrade-chain-test.sh
       - name: Check application source and migration integrity
         run: node scripts/check-source.mjs --tracked
+
+  # A skipped dependency by itself can satisfy GitHub's required checks.
+  qualify-ci-workflow-validation:
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+    needs: [validate-workflows]
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require all applicable jobs to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e 'keys == (["validate-workflows"] | sort) and all(.[]; .result == "success")' <<< "$RESULTS"
