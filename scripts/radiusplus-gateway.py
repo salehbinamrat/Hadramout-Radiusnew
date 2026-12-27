@@ -61,7 +61,7 @@ def peer_rows(data, now):
     return peers
 
 
-def check(iface):
+def snapshot(iface):
     if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]{0,14}", iface):
         raise ValueError()
     devices = json.loads(read("ip", "-j", "-4", "address", "show", "dev", iface))
@@ -77,8 +77,58 @@ def check(iface):
         raise ValueError()
     data = {name: read("wg", "show", iface, name) for name in ("allowed-ips", "latest-handshakes", "transfer")}
     now = int(time.time())
-    return {"version": 1, "at": now, "local": local, "port": port,
-            "forward": forwarding(), "peers": peer_rows(data, now)}
+    # peer_rows preserves the allowed-ips order. Keep identifiers only in
+    # process memory so a reassigned address cannot mask the old peer.
+    peers = peer_rows(data, now)
+    names = [line.split()[0] for line in data["allowed-ips"].splitlines()]
+    addresses = [addr for peer in peers for addr in peer["allowed"]]
+    if len(set(addresses)) != len(addresses) or local in addresses:
+        raise ValueError()
+    report = {"version": 1, "at": now, "local": local, "port": port,
+              "forward": forwarding(), "peers": peers}
+    return report, dict(zip(names, peers, strict=True))
+
+
+def check(iface):
+    return snapshot(iface)[0]
+
+
+def wait_for_operator():
+    if not sys.stdin.isatty():
+        raise ValueError()
+    print("حُفظت القراءة الأولى في الذاكرة. بعد التغيير المأذون واختبار الاتصال، اضغط إدخال لقراءة الحالة مجددًا.",
+          file=sys.stderr, flush=True)
+    input()
+
+
+def review(iface, mode, address, wait=wait_for_operator):
+    """Compare peer assignments in two local reads. This tool never changes them."""
+    address = private_host(address)
+    before, original = snapshot(iface)
+    old, = [key for key, row in original.items() if address in row["allowed"]]
+    allowed = sorted(original[old]["allowed"])
+    wait()
+    after, current = snapshot(iface)
+    if (old in current or mode not in ("rotate", "revoke") or
+            any(before[k] != after[k] for k in ("local", "port", "forward")) or
+            not 0 < after["at"]-before["at"] <= 3600):
+        raise ValueError()
+    for key, peer in original.items():
+        if key == old:
+            continue
+        if key not in current or sorted(current[key]["allowed"]) != sorted(peer["allowed"]):
+            raise ValueError()
+    added = current.keys()-original.keys()
+    if mode == "rotate":
+        new, = added
+        replacement = current[new]
+        age = replacement["age"]
+        if (sorted(replacement["allowed"]) != allowed or age is None or age > 180 or
+                after["at"]-age <= before["at"] or not replacement["rx"] or not replacement["tx"]):
+            raise ValueError()
+    elif added:
+        raise ValueError()
+    return {**after, "version": 2, "change": {"mode": mode, "before": before["at"], "allowed": allowed}}
 
 
 def preflight():
@@ -115,16 +165,26 @@ def main():
     commands.add_parser("preflight")
     commands.add_parser("check").add_argument("iface")
     commands.add_parser("routes").add_argument("subnet")
+    peer = commands.add_parser("review", help="مقارنة محلية قبل تبديل مفتاح نظير أو سحبه وبعده")
+    peer.add_argument("iface")
+    peer.add_argument("action", choices=("rotate", "revoke"))
+    peer.add_argument("address")
     args = parser.parse_args()
     try:
         if args.mode == "preflight":
             result = preflight()
         elif args.mode == "routes":
             result = route_check(args.subnet)
+        elif args.mode == "review":
+            result = review(args.iface, args.action, args.address)
         else:
             result = check(args.iface)
         print(json.dumps(result, separators=(",", ":")))
-    except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError):
+    except (EOFError, OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError):
+        if args.mode == "review":
+            print("لم يُثبت التغيير. راجع عنوان النظير وثبات بقية المسارات والمصافحة والعدادات بعد التبديل.",
+                  file=sys.stderr)
+            return 1
         print("تعذّر الفحص. تحقق من الأدوات والصلاحيات وواجهة WireGuard النشطة وعناوين IPv4 الخاصة /32 والساعة.",
               file=sys.stderr)
         return 1

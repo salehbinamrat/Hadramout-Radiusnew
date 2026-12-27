@@ -44,7 +44,13 @@ function Report({devices,side}:{devices:Template[];side?:string}){
   return <div className="hr-step">
     {side?<h4>{side}</h4>:<h3><span>٤</span> قراءة تقرير Linux</h3>}
     {!side&&<><p>شغّل الفحص محليًا بعد إعداد النفق. استورد التقرير خلال خمس دقائق. لا تُدخل ملف الإعداد أو المفاتيح.</p>
-    <code dir="ltr">sudo python3 -I radiusplus-gateway.py check hrwg &gt; report.json</code></>}
+    <code dir="ltr">sudo python3 -I radiusplus-gateway.py check hrwg &gt; report.json</code>
+    <details>
+      <summary>كيف أراجع تبديل مفتاح موقع أو سحبه؟</summary>
+      <p>شغّل المقارنة على البوابة قبل التغيير المأذون. استبدل العنوان بعنوان النظير. استخدم rotate للتبديل أو revoke للسحب. الأداة تقرأ الحالة فقط.</p>
+      <code dir="ltr">sudo python3 -I radiusplus-gateway.py review hrwg rotate 10.242.31.3 &gt; change.json</code>
+      <p>بعد التغيير اختبر الاتصال من مسار مستقل ثم اضغط إدخال في الطرفية. استورد التقرير مع الخطة المحدّثة خلال خمس دقائق.</p>
+    </details></>}
     <label className="hr-button hr-import">اختيار تقرير JSON
       <input type="file" aria-label={side?'تقرير '+side:undefined} accept=".json,application/json" onChange={e=>{void open(e.target.files?.[0]);e.target.value='';}}/>
     </label>
@@ -53,6 +59,10 @@ function Report({devices,side}:{devices:Template[];side?:string}){
       <strong>{report.name} · {report.healthy?'مؤشرات النفق متطابقة':'تحتاج المؤشرات إلى مراجعة'}</strong>
       <p>وقت التقرير {new Date(report.at*1000).toLocaleTimeString('ar-YE',{timeZone:'Asia/Aden'})} · مصافحة خلال ٣ دقائق {report.recent} من {report.total} · بيانات بالاتجاهين في العدادات {report.active} من {report.total}</p>
       <p>مجموعات عناوين ناقصة {report.missing} · إضافية أو مختلفة {report.extra}</p>
+      {report.change&&<>
+        <p>{report.change.mode==='rotate'?'رصد الفحص تبديل النظير ومصافحة جديدة':'رصد الفحص إزالة النظير ومساراته'} · <bdi dir="ltr">{report.change.allowed.join(', ')}</bdi></p>
+        <p>بقيت تعيينات بقية النظراء ثابتة في القراءتين. التقرير محلي غير موقّع. تحقّق بصورة مستقلة من هوية المفتاح المصرّح ومن رفض المفتاح السابق.</p>
+      </>}
       {report.forwardingMissing&&<p>التمرير بين الواجهات متوقف. راجع سياسة العبور للمواقع البعيدة قبل تفعيله.</p>}
       <p>هذه لقطة لحالة النفق. يلزم اختبار المصادقة والمحاسبة والفصل بصورة مستقلة.</p>
     </div>:!problem&&<p>لم يُستورد تقرير. حالة الربط غير معروفة.</p>}

@@ -26,7 +26,7 @@ check.__globals__.update(read=read,forwarding=lambda:True)
 check.__globals__["time"].time=lambda:1777000000
 print(json.dumps(check("hrwg")))
 assert len(calls)==5
-for field,value in [("allowed-ips","row-one 0.0.0.0/0\nrow-two 10.1.1.1/32"),("transfer","row-one 0 0"),("latest-handshakes","row-one 1\nrow-two 1777000001")]:
+for field,value in [("allowed-ips","row-one 0.0.0.0/0\nrow-two 10.1.1.1/32"),("allowed-ips","row-one 10.242.31.2/32\nrow-two 10.242.31.2/32"),("transfer","row-one 0 0"),("latest-handshakes","row-one 1\nrow-two 1777000001")]:
     old=samples[field]
     samples[field]=value
     try: check("hrwg")
@@ -74,4 +74,69 @@ else: raise AssertionError()
 `,tool);
   assert.equal(child.status,0,child.stderr);
   assert.equal(child.stdout,'');
+});
+
+test('a local peer review detects key reuse, route changes and missing post-change traffic without exporting identifiers',()=>{
+  const output=run('-c',String.raw`
+import sys,runpy,json
+review=runpy.run_path(sys.argv[1])["review"]
+def sample(rows,at=2000):
+    mapping={}
+    for key,addrs in rows.items():
+        mapping[key]={"allowed":addrs,"age":3,"rx":True,"tx":True}
+    return {"version":1,"local":"10.242.31.1","port":51820,"forward":False,
+            "peers":list(mapping.values()),"at":at},mapping
+site=["10.242.31.3"]
+relay=["10.242.31.4","192.168.71.1"]
+first=sample({"old-peer":relay,"other-peer":site},1900)
+rotated={"other-peer":site,"new-peer":relay[::-1]}
+def check(mode,after):
+    snapshots=iter([first,after])
+    review.__globals__["snapshot"]=lambda iface:next(snapshots)
+    return review("hrwg",mode,relay[0],lambda:None)
+print(json.dumps([check("rotate",sample(rotated)),check("revoke",sample({"other-peer":site}))]))
+def reject(mode,after):
+    try: check(mode,after)
+    except ValueError: return
+    raise AssertionError("unsafe review")
+for bad in [
+    {"other-peer":site,"old-peer":relay},
+    {"other-peer":site,"old-peer":["10.242.31.6"],"new-peer":relay},
+    {"other-peer":site,"new-peer":[relay[0]]},
+    {"new-peer":relay,"different-peer":site},
+    {"new-peer":relay,"other-peer":site+["10.242.31.6"]},
+    {"new-peer":relay,"other-peer":site,"third-peer":["10.242.31.6"]},
+]:
+    reject("rotate",sample(bad))
+reject("rotate",sample(rotated,1899))
+reject("revoke",sample(rotated))
+reject("revoke",sample({"other-peer":site+relay}))
+for k,val in [("age",None),("age",100),("rx",False),("tx",False)]:
+    after=sample(rotated)
+    after[1]["new-peer"][k]=val
+    reject("rotate",after)
+for k,val in [("port",51000),("local","10.242.31.9"),("forward",True)]:
+    after=sample(rotated)
+    after[0][k]=val
+    reject("rotate",after)
+`,tool);
+  assert.equal(output.status,0,output.stderr);
+  assert.doesNotMatch(output.stdout,/old-peer|new-peer|other-peer|key|endpoint/i);
+  const [rotated,revoked]=JSON.parse(output.stdout);
+  const site={kind:'v7',slot:'3',nas:''};
+  const plan=sites=>planGateway({...defaults,hosting:'aws',existing:'192.168.71.0/24',host:'9.9.9.9',sites});
+  const original=plan([site,{kind:'relay',slot:'4',nas:'192.168.71.1'}]);
+  const reduced=plan([site]);
+  const read=(report,devices)=>inspectReport(JSON.stringify(report),devices,2002);
+  assert.equal(read(rotated,original).change.mode,'rotate');
+  assert.equal(read(rotated,original).healthy,true);
+  assert.equal(read(revoked,reduced).change.mode,'revoke');
+  assert.equal(read(revoked,reduced).healthy,true);
+  assert.throws(()=>read(rotated,reduced));
+  assert.throws(()=>read(revoked,original));
+  assert.throws(()=>read({...rotated,change:{...rotated.change,before:1999}},original));
+  assert.throws(()=>read({...rotated,change:{...rotated.change,other:'secret'}},original));
+  assert.throws(()=>read({...revoked,change:{...revoked.change,allowed:['10.242.31.3']}},reduced));
+  assert.throws(()=>read({...revoked,change:{...revoked.change,mode:'invalid'}},reduced));
+  assert.throws(()=>read({...revoked,version:1},reduced));
 });
