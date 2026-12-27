@@ -183,16 +183,12 @@ function toWebPushSubscription(subscription: StoredSubscription) {
   };
 }
 
-function isExpiredSubscriptionError(error: unknown) {
-  if (!error || typeof error !== 'object') {
-    return false;
-  }
-
-  const maybeError = error as { statusCode?: number; status?: number; body?: string; message?: string };
-  const status = maybeError.statusCode || maybeError.status;
-  const message = `${maybeError.body || ''} ${maybeError.message || ''}`;
-
-  return status === 404 || status === 410 || /expired|unregistered|not found|gone/i.test(message);
+// A provider outage or expired VAPID token does not invalidate the browser subscription.
+export function isExpiredSubscriptionError(error: unknown) {
+  if (!error || typeof error !== 'object') return false;
+  const response = error as { statusCode?: unknown; status?: unknown };
+  const status = response.statusCode ?? response.status;
+  return status === 404 || status === 410;
 }
 
 async function deactivateSubscriptions(ids: string[]) {

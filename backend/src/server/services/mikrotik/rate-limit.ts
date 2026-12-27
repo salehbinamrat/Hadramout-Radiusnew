@@ -30,6 +30,7 @@ export interface RouterConfig {
   username: string | null;
   password: string | null;
   secret?: string;
+  coaPort?: number | null;
 }
 
 export interface RateLimitChangeResult {
@@ -149,12 +150,13 @@ export async function changePPPoERateLimit(
     allowDisconnect?: boolean; // Fall back to disconnect if CoA fails (default: false)
   }
 ): Promise<RateLimitChangeResult> {
+  let rejected = false;
   const allowDisconnect = options?.allowDisconnect ?? false;
   const coaHost = router.ipAddress; // MikroTik IP (reachable via VPN tunnel)
   logInfo(`[RateLimit] Changing rate limit for ${username} to ${newRateLimit} (target: ${coaHost})`);
 
   // ── Method 1: RADIUS CoA (Mikrotik-Rate-Limit attribute) ─────────────────
-  // Send CoA-Request with Mikrotik-Rate-Limit to NAS port 3799.
+  // Send CoA-Request with Mikrotik-Rate-Limit to the configured NAS port.
   // MikroTik immediately applies the rate-limit to the matching active session.
   const coaAvailable = await isRadclientAvailable();
   if (coaAvailable) {
@@ -162,7 +164,7 @@ export async function changePPPoERateLimit(
       const session = {
         username,
         acctSessionId: sessionInfo?.acctSessionId,
-        nasIpAddress: coaHost,
+        nasIpAddress: coaHost, coaPort: router.coaPort,
         framedIpAddress: sessionInfo?.framedIpAddress,
       };
       const coaResult = await sendCoARequest(
@@ -171,6 +173,7 @@ export async function changePPPoERateLimit(
         { host: coaHost, secret: router.secret }
       );
 
+      rejected = coaResult.rejected === true;
       if (coaResult.success) {
         logInfo(`[RateLimit] CoA-ACK received — rate limit changed to ${newRateLimit} for ${username}`);
         return {
@@ -198,13 +201,13 @@ export async function changePPPoERateLimit(
   }
 
   // ── Method 4: Fallback — disconnect (user reconnects with new rate) ───────
-  if (allowDisconnect) {
+  if (allowDisconnect && rejected && sessionInfo?.acctSessionId) {
     logInfo(`[RateLimit] All non-disruptive methods failed. Disconnecting user ${username}...`);
     const disconnectResult = await sendDisconnectRequest(
       {
         username,
         acctSessionId: sessionInfo?.acctSessionId,
-        nasIpAddress: coaHost,
+        nasIpAddress: coaHost, coaPort: router.coaPort,
         framedIpAddress: sessionInfo?.framedIpAddress,
       },
       { host: coaHost, secret: router.secret }

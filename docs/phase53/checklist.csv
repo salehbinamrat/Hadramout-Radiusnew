@@ -1,0 +1,1215 @@
+﻿المجال المقترح,النوع,المسار,الطريقة أو نقر / تغيير / إرسال,مراجع للمراجعة,الملف
+الانتينات,صفحة,/admin/antennas,9 / 0 / 1,UBNT-MIB UBNT QUEUE,frontend/src/app/admin/antennas/page.tsx
+المشتركون والحسابات,صفحة,/admin/auth/two-factor,1 / 1 / 1,PRISMA FR-CLIENT WAI,frontend/src/app/admin/auth/two-factor/page.tsx
+المالية,صفحة,/admin/collector-settlements,14 / 11 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/admin/collector-settlements/page.tsx
+المالية,صفحة,/admin/collectors,11 / 8 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/admin/collectors/page.tsx
+بقية الوحدات,صفحة,/admin/download-apk,11 / 6 / 0,PRISMA WAI WCAG,frontend/src/app/admin/download-apk/page.tsx
+المحاسبة والفصل,صفحة,/admin/freeradius/auth-log,3 / 2 / 0,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,frontend/src/app/admin/freeradius/auth-log/page.tsx
+المحاسبة والفصل,صفحة,/admin/freeradius/backup,6 / 1 / 0,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,frontend/src/app/admin/freeradius/backup/page.tsx
+المحاسبة والفصل,صفحة,/admin/freeradius/config,4 / 1 / 0,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,frontend/src/app/admin/freeradius/config/page.tsx
+المحاسبة والفصل,صفحة,/admin/freeradius/logs,3 / 1 / 0,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,frontend/src/app/admin/freeradius/logs/page.tsx
+المحاسبة والفصل,صفحة,/admin/freeradius/radcheck,6 / 5 / 0,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,frontend/src/app/admin/freeradius/radcheck/page.tsx
+المحاسبة والفصل,صفحة,/admin/freeradius/radtest,3 / 5 / 0,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,frontend/src/app/admin/freeradius/radtest/page.tsx
+المحاسبة والفصل,صفحة,/admin/freeradius/status,7 / 1 / 0,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,frontend/src/app/admin/freeradius/status/page.tsx
+الكروت والموزعون,صفحة,/admin/hotspot/agent-report,6 / 2 / 0,FR-SQL FR-MT QUEUE PRISMA,frontend/src/app/admin/hotspot/agent-report/page.tsx
+الكروت والموزعون,صفحة,/admin/hotspot/agent/deposits,6 / 0 / 0,FR-SQL FR-MT QUEUE PRISMA,frontend/src/app/admin/hotspot/agent/deposits/page.tsx
+الكروت والموزعون,صفحة,/admin/hotspot/agent,35 / 24 / 1,FR-SQL FR-MT QUEUE PRISMA,frontend/src/app/admin/hotspot/agent/page.tsx
+الكروت والموزعون,صفحة,/admin/hotspot/evoucher,6 / 5 / 0,FR-SQL FR-MT QUEUE PRISMA,frontend/src/app/admin/hotspot/evoucher/page.tsx
+الكروت والموزعون,صفحة,/admin/hotspot/profile,12 / 28 / 1,FR-SQL FR-MT QUEUE PRISMA,frontend/src/app/admin/hotspot/profile/page.tsx
+الكروت والموزعون,صفحة,/admin/hotspot/rekap-voucher,18 / 3 / 0,FR-SQL FR-MT QUEUE PRISMA,frontend/src/app/admin/hotspot/rekap-voucher/page.tsx
+القوالب والطباعة,صفحة,/admin/hotspot/template,11 / 3 / 0,PDF MDN-PRINT WCAG,frontend/src/app/admin/hotspot/template/page.tsx
+الكروت والموزعون,صفحة,/admin/hotspot/voucher,39 / 19 / 1,FR-SQL FR-MT QUEUE PRISMA,frontend/src/app/admin/hotspot/voucher/page.tsx
+المالية,صفحة,/admin/invoices/import,5 / 1 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/admin/invoices/import/page.tsx
+المالية,صفحة,/admin/invoices,19 / 8 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/admin/invoices/page.tsx
+بقية الوحدات,صفحة,/admin/ippool,13 / 9 / 0,PRISMA WAI WCAG,frontend/src/app/admin/ippool/page.tsx
+المشتركون والحسابات,صفحة,/admin/isolated-users,6 / 1 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/admin/isolated-users/page.tsx
+بقية الوحدات,صفحة,/admin/kepegawaian/absensi,0 / 0 / 0,PRISMA WAI WCAG,frontend/src/app/admin/kepegawaian/absensi/page.tsx
+بقية الوحدات,صفحة,/admin/kepegawaian/gaji,20 / 6 / 0,PRISMA WAI WCAG,frontend/src/app/admin/kepegawaian/gaji/page.tsx
+بقية الوحدات,صفحة,/admin/kepegawaian/karyawan,11 / 11 / 0,PRISMA WAI WCAG,frontend/src/app/admin/kepegawaian/karyawan/page.tsx
+بقية الوحدات,صفحة,/admin/kepegawaian/kasbon,11 / 8 / 0,PRISMA WAI WCAG,frontend/src/app/admin/kepegawaian/kasbon/page.tsx
+المالية,صفحة,/admin/kepegawaian/laporan,1 / 2 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/admin/kepegawaian/laporan/page.tsx
+بقية الوحدات,صفحة,/admin/kepegawaian/pelacakan,0 / 0 / 0,PRISMA WAI WCAG,frontend/src/app/admin/kepegawaian/pelacakan/page.tsx
+بقية الوحدات,صفحة,/admin/kepegawaian/shift,0 / 0 / 0,PRISMA WAI WCAG,frontend/src/app/admin/kepegawaian/shift/page.tsx
+المالية,صفحة,/admin/keuangan/kewajiban,8 / 10 / 3,MARIA PRISMA MONEY QUEUE,frontend/src/app/admin/keuangan/kewajiban/page.tsx
+المالية,صفحة,/admin/keuangan,18 / 17 / 2,MARIA PRISMA MONEY QUEUE,frontend/src/app/admin/keuangan/page.tsx
+المالية,صفحة,/admin/keuangan/pengeluaran,13 / 8 / 2,MARIA PRISMA MONEY QUEUE,frontend/src/app/admin/keuangan/pengeluaran/page.tsx
+المالية,صفحة,/admin/laporan,6 / 4 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/admin/laporan/page.tsx
+المشتركون والحسابات,صفحة,/admin/login,2 / 3 / 2,PRISMA FR-CLIENT WAI,frontend/src/app/admin/login/page.tsx
+الجدولة والتشغيل,صفحة,/admin/logs/activity,2 / 2 / 0,QUEUE MARIA PRISMA,frontend/src/app/admin/logs/activity/page.tsx
+بقية الوحدات,صفحة,/admin/management,8 / 8 / 1,PRISMA WAI WCAG,frontend/src/app/admin/management/page.tsx
+المالية,صفحة,/admin/manual-payments,14 / 2 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/admin/manual-payments/page.tsx
+المشتركون والحسابات,صفحة,/admin/network/customers,10 / 4 / 1,PRISMA FR-CLIENT WAI,frontend/src/app/admin/network/customers/page.tsx
+الشبكات والمواقع,صفحة,/admin/network/health,2 / 0 / 0,ROUTER-API UBNT-MIB,frontend/src/app/admin/network/health/page.tsx
+الشبكات والمواقع,صفحة,/admin/network/inventory,10 / 6 / 2,ROUTER-API UBNT-MIB,frontend/src/app/admin/network/inventory/page.tsx
+الشبكات والمواقع,صفحة,/admin/network/map,0 / 0 / 0,ROUTER-API UBNT-MIB,frontend/src/app/admin/network/map/page.tsx
+الموجّهات,صفحة,/admin/network/routers,25 / 18 / 2,FR-CLIENT FR-MT MT-DICT ROUTER-API,frontend/src/app/admin/network/routers/page.tsx
+ستارلينك,صفحة,/admin/network/starlink,9 / 5 / 1,SL-DEVICE SL-PROTO SL-API,frontend/src/app/admin/network/starlink/page.tsx
+الشبكات والمواقع,صفحة,/admin/network/unified-map,7 / 1 / 0,ROUTER-API UBNT-MIB,frontend/src/app/admin/network/unified-map/page.tsx
+السحابة والأنفاق,صفحة,/admin/network/vpn-client,22 / 13 / 1,VPN CLOUD CLOUD-AWS MT-DICT,frontend/src/app/admin/network/vpn-client/page.tsx
+السحابة والأنفاق,صفحة,/admin/network/vpn-server,36 / 12 / 1,VPN CLOUD CLOUD-AWS MT-DICT,frontend/src/app/admin/network/vpn-server/page.tsx
+الإشعارات,صفحة,/admin/notifications,8 / 2 / 0,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,frontend/src/app/admin/notifications/page.tsx
+الإشعارات,صفحة,/admin/notifications/push,0 / 0 / 0,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,frontend/src/app/admin/notifications/push/page.tsx
+بقية الوحدات,صفحة,/admin,10 / 1 / 0,PRISMA WAI WCAG,frontend/src/app/admin/page.tsx
+بقية الوحدات,صفحة,/admin/panduan,0 / 1 / 0,PRISMA WAI WCAG,frontend/src/app/admin/panduan/page.tsx
+المالية,صفحة,/admin/payment-gateway,1 / 0 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/admin/payment-gateway/page.tsx
+المالية,صفحة,/admin/payment-proofs,13 / 2 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/admin/payment-proofs/page.tsx
+المالية,صفحة,/admin/payment/bank-accounts,3 / 3 / 1,MARIA PRISMA MONEY QUEUE,frontend/src/app/admin/payment/bank-accounts/page.tsx
+الباقات,صفحة,/admin/pppoe/addons,11 / 4 / 0,FR-MT PRISMA MT-DICT,frontend/src/app/admin/pppoe/addons/page.tsx
+المشتركون والحسابات,صفحة,/admin/pppoe/approvals,7 / 1 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/admin/pppoe/approvals/page.tsx
+المشتركون والحسابات,صفحة,/admin/pppoe/areas,9 / 4 / 1,PRISMA FR-CLIENT WAI,frontend/src/app/admin/pppoe/areas/page.tsx
+المشتركون والحسابات,صفحة,/admin/pppoe/customers,0 / 0 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/admin/pppoe/customers/page.tsx
+المشتركون والحسابات,صفحة,/admin/pppoe/installers,6 / 3 / 1,PRISMA FR-CLIENT WAI,frontend/src/app/admin/pppoe/installers/page.tsx
+الباقات,صفحة,/admin/pppoe/profiles,29 / 29 / 1,FR-MT PRISMA MT-DICT,frontend/src/app/admin/pppoe/profiles/page.tsx
+المشتركون والحسابات,صفحة,/admin/pppoe/registrations,15 / 14 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/admin/pppoe/registrations/page.tsx
+المشتركون والحسابات,صفحة,/admin/pppoe/stopped,14 / 6 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/admin/pppoe/stopped/page.tsx
+المشتركون والحسابات,صفحة,/admin/pppoe/users/[id]/balance,5 / 4 / 1,PRISMA FR-CLIENT WAI,frontend/src/app/admin/pppoe/users/[id]/balance/page.tsx
+المشتركون والحسابات,صفحة,/admin/pppoe/users/[id],10 / 0 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/admin/pppoe/users/[id]/page.tsx
+المشتركون والحسابات,صفحة,/admin/pppoe/users/new,13 / 32 / 1,PRISMA FR-CLIENT WAI,frontend/src/app/admin/pppoe/users/new/page.tsx
+المشتركون والحسابات,صفحة,/admin/pppoe/users,42 / 10 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/admin/pppoe/users/page.tsx
+الإشعارات,صفحة,/admin/push-notifications,7 / 3 / 0,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,frontend/src/app/admin/push-notifications/page.tsx
+بقية الوحدات,صفحة,/admin/referrals,4 / 2 / 0,PRISMA WAI WCAG,frontend/src/app/admin/referrals/page.tsx
+الكروت والموزعون,صفحة,/admin/sessions/hotspot,3 / 5 / 0,FR-SQL FR-MT QUEUE PRISMA,frontend/src/app/admin/sessions/hotspot/page.tsx
+المحاسبة والفصل,صفحة,/admin/sessions,13 / 9 / 0,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,frontend/src/app/admin/sessions/page.tsx
+المحاسبة والفصل,صفحة,/admin/sessions/pppoe,2 / 5 / 0,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,frontend/src/app/admin/sessions/pppoe/page.tsx
+السحابة والأنفاق,صفحة,/admin/settings/cloudflare-tunnel,11 / 3 / 0,VPN CLOUD CLOUD-AWS MT-DICT,frontend/src/app/admin/settings/cloudflare-tunnel/page.tsx
+بقية الوحدات,صفحة,/admin/settings/company,2 / 11 / 1,PRISMA WAI WCAG,frontend/src/app/admin/settings/company/page.tsx
+الجدولة والتشغيل,صفحة,/admin/settings/cron,16 / 3 / 0,QUEUE MARIA PRISMA,frontend/src/app/admin/settings/cron/page.tsx
+بقية الوحدات,صفحة,/admin/settings/database,15 / 2 / 0,PRISMA WAI WCAG,frontend/src/app/admin/settings/database/page.tsx
+الإشعارات,صفحة,/admin/settings/email,21 / 17 / 0,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,frontend/src/app/admin/settings/email/page.tsx
+بقية الوحدات,صفحة,/admin/settings/footer,0 / 1 / 1,PRISMA WAI WCAG,frontend/src/app/admin/settings/footer/page.tsx
+الموجّهات,صفحة,/admin/settings/isolation/mikrotik,4 / 0 / 0,FR-CLIENT FR-MT MT-DICT ROUTER-API,frontend/src/app/admin/settings/isolation/mikrotik/page.tsx
+بقية الوحدات,صفحة,/admin/settings/isolation,3 / 12 / 0,PRISMA WAI WCAG,frontend/src/app/admin/settings/isolation/page.tsx
+القوالب والطباعة,صفحة,/admin/settings/isolation/templates,9 / 4 / 0,PDF MDN-PRINT WCAG,frontend/src/app/admin/settings/isolation/templates/page.tsx
+بقية الوحدات,صفحة,/admin/settings/mobile-apps,2 / 4 / 0,PRISMA WAI WCAG,frontend/src/app/admin/settings/mobile-apps/page.tsx
+بقية الوحدات,صفحة,/admin/settings/promo-banner,5 / 5 / 1,PRISMA WAI WCAG,frontend/src/app/admin/settings/promo-banner/page.tsx
+بقية الوحدات,صفحة,/admin/settings/referral,1 / 3 / 0,PRISMA WAI WCAG,frontend/src/app/admin/settings/referral/page.tsx
+بقية الوحدات,صفحة,/admin/settings/security,18 / 6 / 0,PRISMA WAI WCAG,frontend/src/app/admin/settings/security/page.tsx
+الإشعارات,صفحة,/admin/settings/telegram-bot,9 / 6 / 0,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,frontend/src/app/admin/settings/telegram-bot/page.tsx
+الإشعارات,صفحة,/admin/settings/telegram,4 / 8 / 0,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,frontend/src/app/admin/settings/telegram/page.tsx
+الإشعارات,صفحة,/admin/settings/whatsapp,1 / 0 / 0,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,frontend/src/app/admin/settings/whatsapp/page.tsx
+بقية الوحدات,صفحة,/admin/suspend-requests,8 / 1 / 0,PRISMA WAI WCAG,frontend/src/app/admin/suspend-requests/page.tsx
+بقية الوحدات,صفحة,/admin/system,1 / 0 / 0,PRISMA WAI WCAG,frontend/src/app/admin/system/page.tsx
+المشتركون والحسابات,صفحة,/admin/technicians,11 / 7 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/admin/technicians/page.tsx
+بقية الوحدات,صفحة,/admin/tickets/[id],0 / 0 / 0,PRISMA WAI WCAG,frontend/src/app/admin/tickets/[id]/page.tsx
+بقية الوحدات,صفحة,/admin/tickets/categories,0 / 0 / 0,PRISMA WAI WCAG,frontend/src/app/admin/tickets/categories/page.tsx
+بقية الوحدات,صفحة,/admin/tickets,0 / 0 / 0,PRISMA WAI WCAG,frontend/src/app/admin/tickets/page.tsx
+بقية الوحدات,صفحة,/admin/tickets/system-categories,0 / 0 / 0,PRISMA WAI WCAG,frontend/src/app/admin/tickets/system-categories/page.tsx
+المالية,صفحة,/admin/topup-requests,9 / 0 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/admin/topup-requests/page.tsx
+الإشعارات,صفحة,/admin/whatsapp/history,8 / 1 / 0,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,frontend/src/app/admin/whatsapp/history/page.tsx
+الإشعارات,صفحة,/admin/whatsapp/notifications,3 / 8 / 0,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,frontend/src/app/admin/whatsapp/notifications/page.tsx
+الإشعارات,صفحة,/admin/whatsapp,0 / 0 / 0,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,frontend/src/app/admin/whatsapp/page.tsx
+الإشعارات,صفحة,/admin/whatsapp/providers,13 / 8 / 1,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,frontend/src/app/admin/whatsapp/providers/page.tsx
+الإشعارات,صفحة,/admin/whatsapp/send,4 / 12 / 1,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,frontend/src/app/admin/whatsapp/send/page.tsx
+الإشعارات,صفحة,/admin/whatsapp/templates,4 / 1 / 0,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,frontend/src/app/admin/whatsapp/templates/page.tsx
+الكروت والموزعون,صفحة,/agent/dashboard,15 / 13 / 0,FR-SQL FR-MT QUEUE PRISMA,frontend/src/app/agent/dashboard/page.tsx
+الكروت والموزعون,صفحة,/agent,1 / 3 / 2,FR-SQL FR-MT QUEUE PRISMA,frontend/src/app/agent/page.tsx
+الكروت والموزعون,صفحة,/agent/sessions,5 / 1 / 0,FR-SQL FR-MT QUEUE PRISMA,frontend/src/app/agent/sessions/page.tsx
+الكروت والموزعون,صفحة,/agent/tickets,9 / 6 / 0,FR-SQL FR-MT QUEUE PRISMA,frontend/src/app/agent/tickets/page.tsx
+الكروت والموزعون,صفحة,/agent/vouchers,7 / 7 / 0,FR-SQL FR-MT QUEUE PRISMA,frontend/src/app/agent/vouchers/page.tsx
+المالية,صفحة,/collector/billing,31 / 5 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/collector/(portal)/billing/page.tsx
+المالية,صفحة,/collector/customers,8 / 3 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/collector/(portal)/customers/page.tsx
+المالية,صفحة,/collector/dashboard,3 / 1 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/collector/(portal)/dashboard/page.tsx
+المالية,صفحة,/collector/isolir,12 / 3 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/collector/(portal)/isolir/page.tsx
+المالية,صفحة,/collector/my-collections,0 / 0 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/collector/(portal)/my-collections/page.tsx
+المالية,صفحة,/collector/proofs,5 / 1 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/collector/(portal)/proofs/page.tsx
+المالية,صفحة,/collector/settlements,4 / 3 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/collector/(portal)/settlements/page.tsx
+المالية,صفحة,/collector/login,1 / 2 / 1,MARIA PRISMA MONEY QUEUE,frontend/src/app/collector/login/page.tsx
+المالية,صفحة,/collector,0 / 0 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/collector/page.tsx
+المشتركون والحسابات,صفحة,/customer/history,29 / 5 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/customer/history/page.tsx
+المالية,صفحة,/customer/invoices,13 / 4 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/customer/invoices/page.tsx
+المشتركون والحسابات,صفحة,/customer/login,5 / 4 / 2,PRISMA FR-CLIENT WAI,frontend/src/app/customer/login/page.tsx
+المشتركون والحسابات,صفحة,/customer/offline,2 / 0 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/customer/offline/page.tsx
+المشتركون والحسابات,صفحة,/customer,19 / 6 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/customer/page.tsx
+الباقات,صفحة,/customer/profile,1 / 0 / 0,FR-MT PRISMA MT-DICT,frontend/src/app/customer/profile/page.tsx
+المشتركون والحسابات,صفحة,/customer/referral,6 / 0 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/customer/referral/page.tsx
+المالية,صفحة,/customer/renewal,16 / 4 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/customer/renewal/page.tsx
+المشتركون والحسابات,صفحة,/customer/speedtest,1 / 0 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/customer/speedtest/page.tsx
+المشتركون والحسابات,صفحة,/customer/suspend,2 / 3 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/customer/suspend/page.tsx
+المشتركون والحسابات,صفحة,/customer/tickets/[id],0 / 0 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/customer/tickets/[id]/page.tsx
+المشتركون والحسابات,صفحة,/customer/tickets/create,3 / 10 / 1,PRISMA FR-CLIENT WAI,frontend/src/app/customer/tickets/create/page.tsx
+المشتركون والحسابات,صفحة,/customer/tickets,2 / 0 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/customer/tickets/page.tsx
+المالية,صفحة,/customer/topup-direct,8 / 1 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/customer/topup-direct/page.tsx
+المالية,صفحة,/customer/topup-request,5 / 3 / 1,MARIA PRISMA MONEY QUEUE,frontend/src/app/customer/topup-request/page.tsx
+الباقات,صفحة,/customer/upgrade,4 / 0 / 0,FR-MT PRISMA MT-DICT,frontend/src/app/customer/upgrade/page.tsx
+المشتركون والحسابات,صفحة,/customer/wifi,7 / 2 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/customer/wifi/page.tsx
+بقية الوحدات,صفحة,/daftar,4 / 9 / 1,PRISMA WAI WCAG,frontend/src/app/daftar/page.tsx
+بقية الوحدات,صفحة,/docs/isolation,0 / 0 / 0,PRISMA WAI WCAG,frontend/src/app/docs/isolation/page.tsx
+الكروت والموزعون,صفحة,/evoucher,1 / 6 / 1,FR-SQL FR-MT QUEUE PRISMA,frontend/src/app/evoucher/page.tsx
+الكروت والموزعون,صفحة,/evoucher/pay/[token],3 / 0 / 0,FR-SQL FR-MT QUEUE PRISMA,frontend/src/app/evoucher/pay/[token]/page.tsx
+بقية الوحدات,صفحة,/isolated,6 / 0 / 0,PRISMA WAI WCAG,frontend/src/app/isolated/page.tsx
+المشتركون والحسابات,صفحة,/login,0 / 0 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/login/page.tsx
+بقية الوحدات,صفحة,/offline,1 / 0 / 0,PRISMA WAI WCAG,frontend/src/app/offline/page.tsx
+بقية الوحدات,صفحة,/,0 / 0 / 0,PRISMA WAI WCAG,frontend/src/app/page.tsx
+بقية الوحدات,صفحة,/pay-manual/[token],0 / 0 / 0,PRISMA WAI WCAG,frontend/src/app/pay-manual/[token]/page.tsx
+بقية الوحدات,صفحة,/pay-manual,0 / 0 / 0,PRISMA WAI WCAG,frontend/src/app/pay-manual/page.tsx
+بقية الوحدات,صفحة,/pay/[token],3 / 0 / 0,PRISMA WAI WCAG,frontend/src/app/pay/[token]/page.tsx
+بقية الوحدات,صفحة,/pay/qris/[orderId],2 / 0 / 0,PRISMA WAI WCAG,frontend/src/app/pay/qris/[orderId]/page.tsx
+المالية,صفحة,/payment/cancel,0 / 0 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/payment/cancel/page.tsx
+المالية,صفحة,/payment/failed,2 / 0 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/payment/failed/page.tsx
+المالية,صفحة,/payment/failure,0 / 0 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/payment/failure/page.tsx
+المالية,صفحة,/payment/pending,4 / 0 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/payment/pending/page.tsx
+المالية,صفحة,/payment/success,7 / 0 / 0,MARIA PRISMA MONEY QUEUE,frontend/src/app/payment/success/page.tsx
+المشتركون والحسابات,صفحة,/technician/customers,9 / 2 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/technician/(portal)/customers/page.tsx
+المشتركون والحسابات,صفحة,/technician/dashboard,3 / 3 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/technician/(portal)/dashboard/page.tsx
+المشتركون والحسابات,صفحة,/technician/isolated,6 / 1 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/technician/(portal)/isolated/page.tsx
+المشتركون والحسابات,صفحة,/technician/monitor,4 / 1 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/technician/(portal)/monitor/page.tsx
+المشتركون والحسابات,صفحة,/technician/offline,5 / 1 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/technician/(portal)/offline/page.tsx
+المشتركون والحسابات,صفحة,/technician/online,4 / 3 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/technician/(portal)/online/page.tsx
+الباقات,صفحة,/technician/profile,4 / 6 / 0,FR-MT PRISMA MT-DICT,frontend/src/app/technician/(portal)/profile/page.tsx
+المشتركون والحسابات,صفحة,/technician/register,6 / 19 / 1,PRISMA FR-CLIENT WAI,frontend/src/app/technician/(portal)/register/page.tsx
+المشتركون والحسابات,صفحة,/technician/tickets,10 / 3 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/technician/(portal)/tickets/page.tsx
+المشتركون والحسابات,صفحة,/technician/login,0 / 2 / 1,PRISMA FR-CLIENT WAI,frontend/src/app/technician/login/page.tsx
+المشتركون والحسابات,صفحة,/technician,0 / 0 / 0,PRISMA FR-CLIENT WAI,frontend/src/app/technician/page.tsx
+الباقات,HTTP,/api/addon-types/[id],DELETE,FR-MT PRISMA MT-DICT,backend/src/app/api/addon-types/[id]/route.ts
+الباقات,HTTP,/api/addon-types/[id],PUT,FR-MT PRISMA MT-DICT,backend/src/app/api/addon-types/[id]/route.ts
+الباقات,HTTP,/api/addon-types,GET,FR-MT PRISMA MT-DICT,backend/src/app/api/addon-types/route.ts
+الباقات,HTTP,/api/addon-types,POST,FR-MT PRISMA MT-DICT,backend/src/app/api/addon-types/route.ts
+الجدولة والتشغيل,HTTP,/api/admin/activity-logs,GET,QUEUE MARIA PRISMA,backend/src/app/api/admin/activity-logs/route.ts
+الكروت والموزعون,HTTP,/api/admin/agent-deposits,GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/admin/agent-deposits/route.ts
+الكروت والموزعون,HTTP,/api/admin/agent-deposits,PATCH,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/admin/agent-deposits/route.ts
+بقية الوحدات,HTTP,/api/admin/apk/file,GET,PRISMA WAI WCAG,backend/src/app/api/admin/apk/file/route.ts
+بقية الوحدات,HTTP,/api/admin/apk/release,GET,PRISMA WAI WCAG,backend/src/app/api/admin/apk/release/route.ts
+بقية الوحدات,HTTP,/api/admin/apk/release,POST,PRISMA WAI WCAG,backend/src/app/api/admin/apk/release/route.ts
+بقية الوحدات,HTTP,/api/admin/apk/source,GET,PRISMA WAI WCAG,backend/src/app/api/admin/apk/source/route.ts
+بقية الوحدات,HTTP,/api/admin/apk/source,PUT,PRISMA WAI WCAG,backend/src/app/api/admin/apk/source/route.ts
+بقية الوحدات,HTTP,/api/admin/apk/status,GET,PRISMA WAI WCAG,backend/src/app/api/admin/apk/status/route.ts
+بقية الوحدات,HTTP,/api/admin/apk/trigger,GET,PRISMA WAI WCAG,backend/src/app/api/admin/apk/trigger/route.ts
+بقية الوحدات,HTTP,/api/admin/apk/trigger,POST,PRISMA WAI WCAG,backend/src/app/api/admin/apk/trigger/route.ts
+بقية الوحدات,HTTP,/api/admin/attendance/[id],PATCH,PRISMA WAI WCAG,backend/src/app/api/admin/attendance/[id]/route.ts
+بقية الوحدات,HTTP,/api/admin/attendance/report,GET,PRISMA WAI WCAG,backend/src/app/api/admin/attendance/report/route.ts
+بقية الوحدات,HTTP,/api/admin/attendance,DELETE,PRISMA WAI WCAG,backend/src/app/api/admin/attendance/route.ts
+بقية الوحدات,HTTP,/api/admin/attendance,GET,PRISMA WAI WCAG,backend/src/app/api/admin/attendance/route.ts
+بقية الوحدات,HTTP,/api/admin/attendance,POST,PRISMA WAI WCAG,backend/src/app/api/admin/attendance/route.ts
+بقية الوحدات,HTTP,/api/admin/attendance,PUT,PRISMA WAI WCAG,backend/src/app/api/admin/attendance/route.ts
+المشتركون والحسابات,HTTP,/api/admin/auth/logout-log,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/admin/auth/logout-log/route.ts
+المشتركون والحسابات,HTTP,/api/admin/auth/pre-login,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/admin/auth/pre-login/route.ts
+المشتركون والحسابات,HTTP,/api/admin/auth/verify-2fa,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/admin/auth/verify-2fa/route.ts
+المشتركون والحسابات,HTTP,/api/admin/auth/verify,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/admin/auth/verify/route.ts
+المالية,HTTP,/api/admin/cash-advances/[id]/cancel,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/admin/cash-advances/[id]/cancel/route.ts
+المالية,HTTP,/api/admin/cash-advances/[id]/decide,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/admin/cash-advances/[id]/decide/route.ts
+المالية,HTTP,/api/admin/cash-advances/[id]/disburse,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/admin/cash-advances/[id]/disburse/route.ts
+المالية,HTTP,/api/admin/cash-advances/[id]/repay,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/admin/cash-advances/[id]/repay/route.ts
+المالية,HTTP,/api/admin/cash-advances,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/admin/cash-advances/route.ts
+المالية,HTTP,/api/admin/cash-advances,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/admin/cash-advances/route.ts
+السحابة والأنفاق,HTTP,/api/admin/cloudflare-tunnel,GET,VPN CLOUD CLOUD-AWS MT-DICT,backend/src/app/api/admin/cloudflare-tunnel/route.ts
+السحابة والأنفاق,HTTP,/api/admin/cloudflare-tunnel,POST,VPN CLOUD CLOUD-AWS MT-DICT,backend/src/app/api/admin/cloudflare-tunnel/route.ts
+بقية الوحدات,HTTP,/api/admin/download-apk,GET,PRISMA WAI WCAG,backend/src/app/api/admin/download-apk/route.ts
+بقية الوحدات,HTTP,/api/admin/employees/[id]/face,DELETE,PRISMA WAI WCAG,backend/src/app/api/admin/employees/[id]/face/route.ts
+بقية الوحدات,HTTP,/api/admin/employees/[id],PATCH,PRISMA WAI WCAG,backend/src/app/api/admin/employees/[id]/route.ts
+بقية الوحدات,HTTP,/api/admin/employees,GET,PRISMA WAI WCAG,backend/src/app/api/admin/employees/route.ts
+بقية الوحدات,HTTP,/api/admin/employees,POST,PRISMA WAI WCAG,backend/src/app/api/admin/employees/route.ts
+الكروت والموزعون,HTTP,/api/admin/evoucher/orders/[id]/cancel,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/admin/evoucher/orders/[id]/cancel/route.ts
+الكروت والموزعون,HTTP,/api/admin/evoucher/orders/[id]/resend,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/admin/evoucher/orders/[id]/resend/route.ts
+الكروت والموزعون,HTTP,/api/admin/evoucher/orders/bulk-delete,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/admin/evoucher/orders/bulk-delete/route.ts
+الكروت والموزعون,HTTP,/api/admin/evoucher/orders,GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/admin/evoucher/orders/route.ts
+الجدولة والتشغيل,HTTP,/api/admin/external-tasks/failed,GET,QUEUE MARIA PRISMA,backend/src/app/api/admin/external-tasks/failed/route.ts
+الجدولة والتشغيل,HTTP,/api/admin/external-tasks/retry,POST,QUEUE MARIA PRISMA,backend/src/app/api/admin/external-tasks/retry/route.ts
+الجدولة والتشغيل,HTTP,/api/admin/external-tasks/stats,GET,QUEUE MARIA PRISMA,backend/src/app/api/admin/external-tasks/stats/route.ts
+المالية,HTTP,/api/admin/invoices/import,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/admin/invoices/import/route.ts
+المالية,HTTP,/api/admin/invoices/import,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/admin/invoices/import/route.ts
+بقية الوحدات,HTTP,/api/admin/ippool/[...path],DELETE,PRISMA WAI WCAG,backend/src/app/api/admin/ippool/[...path]/route.ts
+بقية الوحدات,HTTP,/api/admin/ippool/[...path],GET,PRISMA WAI WCAG,backend/src/app/api/admin/ippool/[...path]/route.ts
+بقية الوحدات,HTTP,/api/admin/ippool/[...path],POST,PRISMA WAI WCAG,backend/src/app/api/admin/ippool/[...path]/route.ts
+بقية الوحدات,HTTP,/api/admin/ippool/[...path],PUT,PRISMA WAI WCAG,backend/src/app/api/admin/ippool/[...path]/route.ts
+بقية الوحدات,HTTP,/api/admin/ippool,DELETE,PRISMA WAI WCAG,backend/src/app/api/admin/ippool/route.ts
+بقية الوحدات,HTTP,/api/admin/ippool,GET,PRISMA WAI WCAG,backend/src/app/api/admin/ippool/route.ts
+بقية الوحدات,HTTP,/api/admin/ippool,POST,PRISMA WAI WCAG,backend/src/app/api/admin/ippool/route.ts
+المشتركون والحسابات,HTTP,/api/admin/isolate-user,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/admin/isolate-user/route.ts
+المشتركون والحسابات,HTTP,/api/admin/isolated-users,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/admin/isolated-users/route.ts
+المالية,HTTP,/api/admin/laporan,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/admin/laporan/route.ts
+بقية الوحدات,HTTP,/api/admin/mobile-connection,POST,PRISMA WAI WCAG,backend/src/app/api/admin/mobile-connection/route.ts
+المالية,HTTP,/api/admin/payment-proofs/[id]/verify,PUT,MARIA PRISMA MONEY QUEUE,backend/src/app/api/admin/payment-proofs/[id]/verify/route.ts
+المالية,HTTP,/api/admin/payment-proofs,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/admin/payment-proofs/route.ts
+بقية الوحدات,HTTP,/api/admin/payroll/payslips/[id],DELETE,PRISMA WAI WCAG,backend/src/app/api/admin/payroll/payslips/[id]/route.ts
+بقية الوحدات,HTTP,/api/admin/payroll/payslips/[id],POST,PRISMA WAI WCAG,backend/src/app/api/admin/payroll/payslips/[id]/route.ts
+بقية الوحدات,HTTP,/api/admin/payroll/periods/[id]/approve,POST,PRISMA WAI WCAG,backend/src/app/api/admin/payroll/periods/[id]/approve/route.ts
+بقية الوحدات,HTTP,/api/admin/payroll/periods/[id]/generate,POST,PRISMA WAI WCAG,backend/src/app/api/admin/payroll/periods/[id]/generate/route.ts
+بقية الوحدات,HTTP,/api/admin/payroll/periods/[id]/pay,POST,PRISMA WAI WCAG,backend/src/app/api/admin/payroll/periods/[id]/pay/route.ts
+بقية الوحدات,HTTP,/api/admin/payroll/periods/[id],DELETE,PRISMA WAI WCAG,backend/src/app/api/admin/payroll/periods/[id]/route.ts
+بقية الوحدات,HTTP,/api/admin/payroll/periods/[id],GET,PRISMA WAI WCAG,backend/src/app/api/admin/payroll/periods/[id]/route.ts
+بقية الوحدات,HTTP,/api/admin/payroll/periods,GET,PRISMA WAI WCAG,backend/src/app/api/admin/payroll/periods/route.ts
+بقية الوحدات,HTTP,/api/admin/payroll/periods,POST,PRISMA WAI WCAG,backend/src/app/api/admin/payroll/periods/route.ts
+الباقات,HTTP,/api/admin/payroll/profiles/[employeeId],PUT,FR-MT PRISMA MT-DICT,backend/src/app/api/admin/payroll/profiles/[employeeId]/route.ts
+الباقات,HTTP,/api/admin/payroll/profiles,GET,FR-MT PRISMA MT-DICT,backend/src/app/api/admin/payroll/profiles/route.ts
+المشتركون والحسابات,HTTP,/api/admin/permissions/sync,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/admin/permissions/sync/route.ts
+المحاسبة والفصل,HTTP,/api/admin/pppoe/radius-sync,GET,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/admin/pppoe/radius-sync/route.ts
+المحاسبة والفصل,HTTP,/api/admin/pppoe/radius-sync,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/admin/pppoe/radius-sync/route.ts
+المشتركون والحسابات,HTTP,/api/admin/pppoe/repair-auto-stop,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/admin/pppoe/repair-auto-stop/route.ts
+المشتركون والحسابات,HTTP,/api/admin/pppoe/repair-auto-stop,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/admin/pppoe/repair-auto-stop/route.ts
+المحاسبة والفصل,HTTP,/api/admin/pppoe/sync-all-radius,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/admin/pppoe/sync-all-radius/route.ts
+المالية,HTTP,/api/admin/pppoe/users/[id]/deposit,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/admin/pppoe/users/[id]/deposit/route.ts
+المالية,HTTP,/api/admin/pppoe/users/[id]/deposit,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/admin/pppoe/users/[id]/deposit/route.ts
+الباقات,HTTP,/api/admin/profile/2fa,DELETE,FR-MT PRISMA MT-DICT,backend/src/app/api/admin/profile/2fa/route.ts
+الباقات,HTTP,/api/admin/profile/2fa,GET,FR-MT PRISMA MT-DICT,backend/src/app/api/admin/profile/2fa/route.ts
+الباقات,HTTP,/api/admin/profile/2fa,POST,FR-MT PRISMA MT-DICT,backend/src/app/api/admin/profile/2fa/route.ts
+الباقات,HTTP,/api/admin/profile/2fa,PUT,FR-MT PRISMA MT-DICT,backend/src/app/api/admin/profile/2fa/route.ts
+الإشعارات,HTTP,/api/admin/push-config,DELETE,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/admin/push-config/route.ts
+الإشعارات,HTTP,/api/admin/push-config,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/admin/push-config/route.ts
+الإشعارات,HTTP,/api/admin/push-config,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/admin/push-config/route.ts
+الإشعارات,HTTP,/api/admin/push-notifications,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/admin/push-notifications/route.ts
+الإشعارات,HTTP,/api/admin/push-notifications,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/admin/push-notifications/route.ts
+الإشعارات,HTTP,/api/admin/push-token,DELETE,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/admin/push-token/route.ts
+الإشعارات,HTTP,/api/admin/push-token,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/admin/push-token/route.ts
+بقية الوحدات,HTTP,/api/admin/referrals/[id],POST,PRISMA WAI WCAG,backend/src/app/api/admin/referrals/[id]/route.ts
+بقية الوحدات,HTTP,/api/admin/referrals/config,GET,PRISMA WAI WCAG,backend/src/app/api/admin/referrals/config/route.ts
+بقية الوحدات,HTTP,/api/admin/referrals/config,PUT,PRISMA WAI WCAG,backend/src/app/api/admin/referrals/config/route.ts
+بقية الوحدات,HTTP,/api/admin/referrals,GET,PRISMA WAI WCAG,backend/src/app/api/admin/referrals/route.ts
+بقية الوحدات,HTTP,/api/admin/registrations/[id]/approve,POST,PRISMA WAI WCAG,backend/src/app/api/admin/registrations/[id]/approve/route.ts
+بقية الوحدات,HTTP,/api/admin/registrations/[id]/mark-installed,POST,PRISMA WAI WCAG,backend/src/app/api/admin/registrations/[id]/mark-installed/route.ts
+بقية الوحدات,HTTP,/api/admin/registrations/[id]/reject,POST,PRISMA WAI WCAG,backend/src/app/api/admin/registrations/[id]/reject/route.ts
+بقية الوحدات,HTTP,/api/admin/registrations/[id],DELETE,PRISMA WAI WCAG,backend/src/app/api/admin/registrations/[id]/route.ts
+بقية الوحدات,HTTP,/api/admin/registrations,GET,PRISMA WAI WCAG,backend/src/app/api/admin/registrations/route.ts
+بقية الوحدات,HTTP,/api/admin/search,GET,PRISMA WAI WCAG,backend/src/app/api/admin/search/route.ts
+الموجّهات,HTTP,/api/admin/settings/isolation/mikrotik-script,GET,FR-CLIENT FR-MT MT-DICT ROUTER-API,backend/src/app/api/admin/settings/isolation/mikrotik-script/route.ts
+بقية الوحدات,HTTP,/api/admin/settings/isolation,GET,PRISMA WAI WCAG,backend/src/app/api/admin/settings/isolation/route.ts
+بقية الوحدات,HTTP,/api/admin/settings/isolation,PUT,PRISMA WAI WCAG,backend/src/app/api/admin/settings/isolation/route.ts
+بقية الوحدات,HTTP,/api/admin/shift-roster,GET,PRISMA WAI WCAG,backend/src/app/api/admin/shift-roster/route.ts
+بقية الوحدات,HTTP,/api/admin/shift-roster,POST,PRISMA WAI WCAG,backend/src/app/api/admin/shift-roster/route.ts
+بقية الوحدات,HTTP,/api/admin/shifts/[id],DELETE,PRISMA WAI WCAG,backend/src/app/api/admin/shifts/[id]/route.ts
+بقية الوحدات,HTTP,/api/admin/shifts/[id],PATCH,PRISMA WAI WCAG,backend/src/app/api/admin/shifts/[id]/route.ts
+بقية الوحدات,HTTP,/api/admin/shifts,GET,PRISMA WAI WCAG,backend/src/app/api/admin/shifts/route.ts
+بقية الوحدات,HTTP,/api/admin/shifts,POST,PRISMA WAI WCAG,backend/src/app/api/admin/shifts/route.ts
+بقية الوحدات,HTTP,/api/admin/suspend-requests/[id],PUT,PRISMA WAI WCAG,backend/src/app/api/admin/suspend-requests/[id]/route.ts
+بقية الوحدات,HTTP,/api/admin/suspend-requests,GET,PRISMA WAI WCAG,backend/src/app/api/admin/suspend-requests/route.ts
+الجدولة والتشغيل,HTTP,/api/admin/system/changelog,GET,QUEUE MARIA PRISMA,backend/src/app/api/admin/system/changelog/route.ts
+الجدولة والتشغيل,HTTP,/api/admin/system/changelog,POST,QUEUE MARIA PRISMA,backend/src/app/api/admin/system/changelog/route.ts
+المحاسبة والفصل,HTTP,/api/admin/system/freeradius-backup/download,GET,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/admin/system/freeradius-backup/download/route.ts
+المحاسبة والفصل,HTTP,/api/admin/system/freeradius-backup/restore,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/admin/system/freeradius-backup/restore/route.ts
+المحاسبة والفصل,HTTP,/api/admin/system/freeradius-backup,GET,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/admin/system/freeradius-backup/route.ts
+المحاسبة والفصل,HTTP,/api/admin/system/freeradius-backup,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/admin/system/freeradius-backup/route.ts
+المحاسبة والفصل,HTTP,/api/admin/system/freeradius-backup/upload,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/admin/system/freeradius-backup/upload/route.ts
+الجدولة والتشغيل,HTTP,/api/admin/system/health-center,GET,QUEUE MARIA PRISMA,backend/src/app/api/admin/system/health-center/route.ts
+بقية الوحدات,HTTP,/api/admin/system/info,GET,PRISMA WAI WCAG,backend/src/app/api/admin/system/info/route.ts
+المشتركون والحسابات,HTTP,/api/admin/technicians/[id]/areas,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/admin/technicians/[id]/areas/route.ts
+المشتركون والحسابات,HTTP,/api/admin/technicians/[id]/areas,PUT,PRISMA FR-CLIENT WAI,backend/src/app/api/admin/technicians/[id]/areas/route.ts
+المشتركون والحسابات,HTTP,/api/admin/technicians/[id],DELETE,PRISMA FR-CLIENT WAI,backend/src/app/api/admin/technicians/[id]/route.ts
+المشتركون والحسابات,HTTP,/api/admin/technicians/[id],PATCH,PRISMA FR-CLIENT WAI,backend/src/app/api/admin/technicians/[id]/route.ts
+المشتركون والحسابات,HTTP,/api/admin/technicians,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/admin/technicians/route.ts
+المشتركون والحسابات,HTTP,/api/admin/technicians,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/admin/technicians/route.ts
+المالية,HTTP,/api/admin/topup-requests/[id]/approve,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/admin/topup-requests/[id]/approve/route.ts
+المالية,HTTP,/api/admin/topup-requests/[id]/reject,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/admin/topup-requests/[id]/reject/route.ts
+المالية,HTTP,/api/admin/topup-requests,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/admin/topup-requests/route.ts
+بقية الوحدات,HTTP,/api/admin/tracking/live,GET,PRISMA WAI WCAG,backend/src/app/api/admin/tracking/live/route.ts
+بقية الوحدات,HTTP,/api/admin/tracking/live,POST,PRISMA WAI WCAG,backend/src/app/api/admin/tracking/live/route.ts
+بقية الوحدات,HTTP,/api/admin/tracking/trail,GET,PRISMA WAI WCAG,backend/src/app/api/admin/tracking/trail/route.ts
+المشتركون والحسابات,HTTP,/api/admin/users/[id]/permissions,DELETE,PRISMA FR-CLIENT WAI,backend/src/app/api/admin/users/[id]/permissions/route.ts
+المشتركون والحسابات,HTTP,/api/admin/users/[id]/permissions,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/admin/users/[id]/permissions/route.ts
+المشتركون والحسابات,HTTP,/api/admin/users/[id]/permissions,PUT,PRISMA FR-CLIENT WAI,backend/src/app/api/admin/users/[id]/permissions/route.ts
+المالية,HTTP,/api/admin/users/[id]/renewal,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/admin/users/[id]/renewal/route.ts
+المالية,HTTP,/api/admin/users/[id]/renewal,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/admin/users/[id]/renewal/route.ts
+المشتركون والحسابات,HTTP,/api/admin/users/[id],DELETE,PRISMA FR-CLIENT WAI,backend/src/app/api/admin/users/[id]/route.ts
+المشتركون والحسابات,HTTP,/api/admin/users/[id],PUT,PRISMA FR-CLIENT WAI,backend/src/app/api/admin/users/[id]/route.ts
+المشتركون والحسابات,HTTP,/api/admin/users,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/admin/users/route.ts
+المشتركون والحسابات,HTTP,/api/admin/users,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/admin/users/route.ts
+بقية الوحدات,HTTP,/api/admin/work-locations/[id],DELETE,PRISMA WAI WCAG,backend/src/app/api/admin/work-locations/[id]/route.ts
+بقية الوحدات,HTTP,/api/admin/work-locations/[id],PATCH,PRISMA WAI WCAG,backend/src/app/api/admin/work-locations/[id]/route.ts
+بقية الوحدات,HTTP,/api/admin/work-locations,GET,PRISMA WAI WCAG,backend/src/app/api/admin/work-locations/route.ts
+بقية الوحدات,HTTP,/api/admin/work-locations,POST,PRISMA WAI WCAG,backend/src/app/api/admin/work-locations/route.ts
+الكروت والموزعون,HTTP,/api/agent/dashboard,GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/agent/dashboard/route.ts
+الكروت والموزعون,HTTP,/api/agent/deposit/check,GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/agent/deposit/check/route.ts
+الكروت والموزعون,HTTP,/api/agent/deposit/create,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/agent/deposit/create/route.ts
+الكروت والموزعون,HTTP,/api/agent/deposit/manual-request,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/agent/deposit/manual-request/route.ts
+الكروت والموزعون,HTTP,/api/agent/deposit/payment-methods,GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/agent/deposit/payment-methods/route.ts
+الكروت والموزعون,HTTP,/api/agent/deposit/webhook,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/agent/deposit/webhook/route.ts
+الكروت والموزعون,HTTP,/api/agent/generate-voucher,GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/agent/generate-voucher/route.ts
+الكروت والموزعون,HTTP,/api/agent/generate-voucher,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/agent/generate-voucher/route.ts
+الكروت والموزعون,HTTP,/api/agent/login,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/agent/login/route.ts
+الكروت والموزعون,HTTP,/api/agent/logout,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/agent/logout/route.ts
+الإشعارات,HTTP,/api/agent/notifications,DELETE,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/agent/notifications/route.ts
+الإشعارات,HTTP,/api/agent/notifications,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/agent/notifications/route.ts
+الإشعارات,HTTP,/api/agent/notifications,PUT,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/agent/notifications/route.ts
+الإشعارات,HTTP,/api/agent/push-token,DELETE,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/agent/push-token/route.ts
+الإشعارات,HTTP,/api/agent/push-token,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/agent/push-token/route.ts
+الكروت والموزعون,HTTP,/api/agent/record-sales,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/agent/record-sales/route.ts
+الكروت والموزعون,HTTP,/api/agent/sessions,GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/agent/sessions/route.ts
+الكروت والموزعون,HTTP,/api/agent/sessions,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/agent/sessions/route.ts
+الكروت والموزعون,HTTP,/api/agent/tickets/[id],GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/agent/tickets/[id]/route.ts
+الكروت والموزعون,HTTP,/api/agent/tickets/[id],POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/agent/tickets/[id]/route.ts
+الكروت والموزعون,HTTP,/api/agent/tickets,GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/agent/tickets/route.ts
+الكروت والموزعون,HTTP,/api/agent/tickets,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/agent/tickets/route.ts
+الكروت والموزعون,HTTP,/api/agent/tickets/upload,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/agent/tickets/upload/route.ts
+الكروت والموزعون,HTTP,/api/agent/verify-otp,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/agent/verify-otp/route.ts
+الكروت والموزعون,HTTP,/api/agent/voucher-batches,GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/agent/voucher-batches/route.ts
+القوالب والطباعة,HTTP,/api/agent/voucher-templates,GET,PDF MDN-PRINT WCAG,backend/src/app/api/agent/voucher-templates/route.ts
+الكروت والموزعون,HTTP,/api/agent/vouchers/access,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/agent/vouchers/access/route.ts
+القوالب والطباعة,HTTP,/api/agent/vouchers/print-html,POST,PDF MDN-PRINT WCAG,backend/src/app/api/agent/vouchers/print-html/route.ts
+الكروت والموزعون,HTTP,/api/agent/vouchers/sell,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/agent/vouchers/sell/route.ts
+الانتينات,HTTP,/api/antennas/quick-services,GET,UBNT-MIB UBNT QUEUE,backend/src/app/api/antennas/quick-services/route.ts
+الانتينات,HTTP,/api/antennas/quick-services,POST,UBNT-MIB UBNT QUEUE,backend/src/app/api/antennas/quick-services/route.ts
+الانتينات,HTTP,/api/antennas,GET,UBNT-MIB UBNT QUEUE,backend/src/app/api/antennas/route.ts
+الانتينات,HTTP,/api/antennas,POST,UBNT-MIB UBNT QUEUE,backend/src/app/api/antennas/route.ts
+بقية الوحدات,HTTP,/api/attendance/me/check-in,POST,PRISMA WAI WCAG,backend/src/app/api/attendance/me/check-in/route.ts
+بقية الوحدات,HTTP,/api/attendance/me/check-out,POST,PRISMA WAI WCAG,backend/src/app/api/attendance/me/check-out/route.ts
+بقية الوحدات,HTTP,/api/attendance/me/face,POST,PRISMA WAI WCAG,backend/src/app/api/attendance/me/face/route.ts
+بقية الوحدات,HTTP,/api/attendance/me,GET,PRISMA WAI WCAG,backend/src/app/api/attendance/me/route.ts
+الجدولة والتشغيل,HTTP,/api/backup/create,POST,QUEUE MARIA PRISMA,backend/src/app/api/backup/create/route.ts
+الجدولة والتشغيل,HTTP,/api/backup/delete/[id],DELETE,QUEUE MARIA PRISMA,backend/src/app/api/backup/delete/[id]/route.ts
+الجدولة والتشغيل,HTTP,/api/backup/download/[id],GET,QUEUE MARIA PRISMA,backend/src/app/api/backup/download/[id]/route.ts
+الجدولة والتشغيل,HTTP,/api/backup/drill,POST,QUEUE MARIA PRISMA,backend/src/app/api/backup/drill/route.ts
+الجدولة والتشغيل,HTTP,/api/backup/gdrive/test,POST,QUEUE MARIA PRISMA,backend/src/app/api/backup/gdrive/test/route.ts
+الجدولة والتشغيل,HTTP,/api/backup/gdrive/upload,POST,QUEUE MARIA PRISMA,backend/src/app/api/backup/gdrive/upload/route.ts
+الجدولة والتشغيل,HTTP,/api/backup/health,GET,QUEUE MARIA PRISMA,backend/src/app/api/backup/health/route.ts
+الجدولة والتشغيل,HTTP,/api/backup/history,GET,QUEUE MARIA PRISMA,backend/src/app/api/backup/history/route.ts
+الجدولة والتشغيل,HTTP,/api/backup/restore,POST,QUEUE MARIA PRISMA,backend/src/app/api/backup/restore/route.ts
+الجدولة والتشغيل,HTTP,/api/backup,GET,QUEUE MARIA PRISMA,backend/src/app/api/backup/route.ts
+الجدولة والتشغيل,HTTP,/api/backup,POST,QUEUE MARIA PRISMA,backend/src/app/api/backup/route.ts
+الإشعارات,HTTP,/api/backup/telegram/settings,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/backup/telegram/settings/route.ts
+الإشعارات,HTTP,/api/backup/telegram/settings,PUT,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/backup/telegram/settings/route.ts
+الإشعارات,HTTP,/api/backup/telegram/test,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/backup/telegram/test/route.ts
+المالية,HTTP,/api/billing/first-invoice-preview,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/billing/first-invoice-preview/route.ts
+المالية,HTTP,/api/cash-advance/me,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/cash-advance/me/route.ts
+المالية,HTTP,/api/cash-advance/me,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/cash-advance/me/route.ts
+المالية,HTTP,/api/collector/auth/login,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/collector/auth/login/route.ts
+المالية,HTTP,/api/collector/auth/logout,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/collector/auth/logout/route.ts
+المحاسبة والفصل,HTTP,/api/collector/auth/session,GET,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/collector/auth/session/route.ts
+المالية,HTTP,/api/collector/confirm-settlement,DELETE,MARIA PRISMA MONEY QUEUE,backend/src/app/api/collector/confirm-settlement/route.ts
+المالية,HTTP,/api/collector/confirm-settlement,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/collector/confirm-settlement/route.ts
+المالية,HTTP,/api/collector/dashboard,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/collector/dashboard/route.ts
+المالية,HTTP,/api/collector/history,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/collector/history/route.ts
+المالية,HTTP,/api/collector/invoice-draft,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/collector/invoice-draft/route.ts
+المالية,HTTP,/api/collector/isolir,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/collector/isolir/route.ts
+المالية,HTTP,/api/collector/list,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/collector/list/route.ts
+المالية,HTTP,/api/collector/mark-paid,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/collector/mark-paid/route.ts
+المالية,HTTP,/api/collector/my-collections,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/collector/my-collections/route.ts
+المالية,HTTP,/api/collector/my-settlements/range,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/collector/my-settlements/range/route.ts
+المالية,HTTP,/api/collector/my-settlements,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/collector/my-settlements/route.ts
+الإشعارات,HTTP,/api/collector/notifications,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/collector/notifications/route.ts
+الإشعارات,HTTP,/api/collector/notifications,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/collector/notifications/route.ts
+المالية,HTTP,/api/collector/promise,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/collector/promise/route.ts
+المالية,HTTP,/api/collector/proofs,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/collector/proofs/route.ts
+الإشعارات,HTTP,/api/collector/push-token,DELETE,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/collector/push-token/route.ts
+الإشعارات,HTTP,/api/collector/push-token,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/collector/push-token/route.ts
+المالية,HTTP,/api/collector/send-invoice,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/collector/send-invoice/route.ts
+المالية,HTTP,/api/collector/setoran/collectors,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/collector/setoran/collectors/route.ts
+المالية,HTTP,/api/collector/setoran/confirm,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/collector/setoran/confirm/route.ts
+المالية,HTTP,/api/collector/setoran,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/collector/setoran/route.ts
+المالية,HTTP,/api/collector/setoran/unassigned,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/collector/setoran/unassigned/route.ts
+المالية,HTTP,/api/collector/setoran/unassigned,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/collector/setoran/unassigned/route.ts
+المالية,HTTP,/api/collector/users,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/collector/users/route.ts
+بقية الوحدات,HTTP,/api/company/info,GET,PRISMA WAI WCAG,backend/src/app/api/company/info/route.ts
+بقية الوحدات,HTTP,/api/company,GET,PRISMA WAI WCAG,backend/src/app/api/company/route.ts
+بقية الوحدات,HTTP,/api/company,PATCH,PRISMA WAI WCAG,backend/src/app/api/company/route.ts
+بقية الوحدات,HTTP,/api/company,POST,PRISMA WAI WCAG,backend/src/app/api/company/route.ts
+الجدولة والتشغيل,HTTP,/api/cron,GET,QUEUE MARIA PRISMA,backend/src/app/api/cron/route.ts
+الجدولة والتشغيل,HTTP,/api/cron,POST,QUEUE MARIA PRISMA,backend/src/app/api/cron/route.ts
+الجدولة والتشغيل,HTTP,/api/cron/schedules,DELETE,QUEUE MARIA PRISMA,backend/src/app/api/cron/schedules/route.ts
+الجدولة والتشغيل,HTTP,/api/cron/schedules,GET,QUEUE MARIA PRISMA,backend/src/app/api/cron/schedules/route.ts
+الجدولة والتشغيل,HTTP,/api/cron/schedules,PUT,QUEUE MARIA PRISMA,backend/src/app/api/cron/schedules/route.ts
+الجدولة والتشغيل,HTTP,/api/cron/status,GET,QUEUE MARIA PRISMA,backend/src/app/api/cron/status/route.ts
+الإشعارات,HTTP,/api/cron/telegram,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/cron/telegram/route.ts
+الإشعارات,HTTP,/api/cron/telegram,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/cron/telegram/route.ts
+الباقات,HTTP,/api/customer-addons/[id],DELETE,FR-MT PRISMA MT-DICT,backend/src/app/api/customer-addons/[id]/route.ts
+الإشعارات,HTTP,/api/customer/app-notices,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/customer/app-notices/route.ts
+المشتركون والحسابات,HTTP,/api/customer/auth/bypass-login,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/customer/auth/bypass-login/route.ts
+المشتركون والحسابات,HTTP,/api/customer/auth/login,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/customer/auth/login/route.ts
+المشتركون والحسابات,HTTP,/api/customer/auth/logout,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/customer/auth/logout/route.ts
+المشتركون والحسابات,HTTP,/api/customer/auth/send-otp,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/customer/auth/send-otp/route.ts
+المشتركون والحسابات,HTTP,/api/customer/auth/verify-otp,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/customer/auth/verify-otp/route.ts
+المالية,HTTP,/api/customer/auto-renewal,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/customer/auto-renewal/route.ts
+المشتركون والحسابات,HTTP,/api/customer/dashboard,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/customer/dashboard/route.ts
+المالية,HTTP,/api/customer/invoice/regenerate-payment,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/customer/invoice/regenerate-payment/route.ts
+المالية,HTTP,/api/customer/invoices/[id]/manual-payment,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/customer/invoices/[id]/manual-payment/route.ts
+المالية,HTTP,/api/customer/invoices/payment,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/customer/invoices/payment/route.ts
+المالية,HTTP,/api/customer/invoices,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/customer/invoices/route.ts
+المشتركون والحسابات,HTTP,/api/customer/login,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/customer/login/route.ts
+المشتركون والحسابات,HTTP,/api/customer/me,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/customer/me/route.ts
+الإشعارات,HTTP,/api/customer/notifications/[id]/read,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/customer/notifications/[id]/read/route.ts
+الإشعارات,HTTP,/api/customer/notifications,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/customer/notifications/route.ts
+الإشعارات,HTTP,/api/customer/notifications,PATCH,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/customer/notifications/route.ts
+الباقات,HTTP,/api/customer/packages,GET,FR-MT PRISMA MT-DICT,backend/src/app/api/customer/packages/route.ts
+المالية,HTTP,/api/customer/payment-history,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/customer/payment-history/route.ts
+المالية,HTTP,/api/customer/payment-methods,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/customer/payment-methods/route.ts
+المالية,HTTP,/api/customer/payments/[id]/proof,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/customer/payments/[id]/proof/route.ts
+المالية,HTTP,/api/customer/payments,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/customer/payments/route.ts
+المالية,HTTP,/api/customer/payments,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/customer/payments/route.ts
+الباقات,HTTP,/api/customer/profile,GET,FR-MT PRISMA MT-DICT,backend/src/app/api/customer/profile/route.ts
+الباقات,HTTP,/api/customer/profile,PATCH,FR-MT PRISMA MT-DICT,backend/src/app/api/customer/profile/route.ts
+الإشعارات,HTTP,/api/customer/push-token,DELETE,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/customer/push-token/route.ts
+الإشعارات,HTTP,/api/customer/push-token,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/customer/push-token/route.ts
+المشتركون والحسابات,HTTP,/api/customer/referral/rewards,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/customer/referral/rewards/route.ts
+المشتركون والحسابات,HTTP,/api/customer/referral,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/customer/referral/route.ts
+المشتركون والحسابات,HTTP,/api/customer/referral,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/customer/referral/route.ts
+المالية,HTTP,/api/customer/renewal,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/customer/renewal/route.ts
+المالية,HTTP,/api/customer/renewal,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/customer/renewal/route.ts
+المشتركون والحسابات,HTTP,/api/customer/suspend-request,DELETE,PRISMA FR-CLIENT WAI,backend/src/app/api/customer/suspend-request/route.ts
+المشتركون والحسابات,HTTP,/api/customer/suspend-request,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/customer/suspend-request/route.ts
+المشتركون والحسابات,HTTP,/api/customer/suspend-request,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/customer/suspend-request/route.ts
+المشتركون والحسابات,HTTP,/api/customer/tickets,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/customer/tickets/route.ts
+المشتركون والحسابات,HTTP,/api/customer/tickets,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/customer/tickets/route.ts
+المشتركون والحسابات,HTTP,/api/customer/tickets/upload,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/customer/tickets/upload/route.ts
+المالية,HTTP,/api/customer/topup-direct,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/customer/topup-direct/route.ts
+المالية,HTTP,/api/customer/topup-request,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/customer/topup-request/route.ts
+الباقات,HTTP,/api/customer/upgrade-package,POST,FR-MT PRISMA MT-DICT,backend/src/app/api/customer/upgrade-package/route.ts
+الباقات,HTTP,/api/customer/upgrade,POST,FR-MT PRISMA MT-DICT,backend/src/app/api/customer/upgrade/route.ts
+المشتركون والحسابات,HTTP,/api/customer/usage,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/customer/usage/route.ts
+الكروت والموزعون,HTTP,/api/customer/voucher-status,GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/customer/voucher-status/route.ts
+المشتركون والحسابات,HTTP,/api/customer/wifi,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/customer/wifi/route.ts
+المشتركون والحسابات,HTTP,/api/customer/wifi,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/customer/wifi/route.ts
+المشتركون والحسابات,HTTP,/api/customers/with-location,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/customers/with-location/route.ts
+بقية الوحدات,HTTP,/api/dashboard/analytics,GET,PRISMA WAI WCAG,backend/src/app/api/dashboard/analytics/route.ts
+المشتركون والحسابات,HTTP,/api/dashboard/new-customers,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/dashboard/new-customers/route.ts
+المالية,HTTP,/api/dashboard/payment-activity,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/dashboard/payment-activity/route.ts
+المالية,HTTP,/api/dashboard/revenue-trend,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/dashboard/revenue-trend/route.ts
+بقية الوحدات,HTTP,/api/dashboard/stats,GET,PRISMA WAI WCAG,backend/src/app/api/dashboard/stats/route.ts
+بقية الوحدات,HTTP,/api/dashboard/traffic,GET,PRISMA WAI WCAG,backend/src/app/api/dashboard/traffic/route.ts
+الإشعارات,HTTP,/api/email/history,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/email/history/route.ts
+الكروت والموزعون,HTTP,/api/evoucher/order/[token],GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/evoucher/order/[token]/route.ts
+الكروت والموزعون,HTTP,/api/evoucher/profiles,GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/evoucher/profiles/route.ts
+الكروت والموزعون,HTTP,/api/evoucher/purchase,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/evoucher/purchase/route.ts
+المحاسبة والفصل,HTTP,/api/freeradius/auth-log,GET,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/freeradius/auth-log/route.ts
+المحاسبة والفصل,HTTP,/api/freeradius/cleanup-stale,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/freeradius/cleanup-stale/route.ts
+المحاسبة والفصل,HTTP,/api/freeradius/config/list,GET,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/freeradius/config/list/route.ts
+المحاسبة والفصل,HTTP,/api/freeradius/config/read,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/freeradius/config/read/route.ts
+المحاسبة والفصل,HTTP,/api/freeradius/config/save,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/freeradius/config/save/route.ts
+المحاسبة والفصل,HTTP,/api/freeradius/logs,GET,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/freeradius/logs/route.ts
+المحاسبة والفصل,HTTP,/api/freeradius/radcheck,DELETE,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/freeradius/radcheck/route.ts
+المحاسبة والفصل,HTTP,/api/freeradius/radcheck,GET,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/freeradius/radcheck/route.ts
+المحاسبة والفصل,HTTP,/api/freeradius/radcheck,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/freeradius/radcheck/route.ts
+المحاسبة والفصل,HTTP,/api/freeradius/radtest,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/freeradius/radtest/route.ts
+المحاسبة والفصل,HTTP,/api/freeradius/restart,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/freeradius/restart/route.ts
+المحاسبة والفصل,HTTP,/api/freeradius/start,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/freeradius/start/route.ts
+المحاسبة والفصل,HTTP,/api/freeradius/status,GET,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/freeradius/status/route.ts
+المحاسبة والفصل,HTTP,/api/freeradius/stop,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/freeradius/stop/route.ts
+الجدولة والتشغيل,HTTP,/api/health/health,GET,QUEUE MARIA PRISMA,backend/src/app/api/health/health/route.ts
+الجدولة والتشغيل,HTTP,/api/health,GET,QUEUE MARIA PRISMA,backend/src/app/api/health/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/agent-report,GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/agent-report/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/agents/[id]/history,GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/agents/[id]/history/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/agents/balance,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/agents/balance/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/agents,DELETE,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/agents/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/agents,GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/agents/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/agents,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/agents/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/agents,PUT,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/agents/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/profiles/impact,GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/profiles/impact/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/profiles,DELETE,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/profiles/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/profiles,GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/profiles/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/profiles,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/profiles/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/profiles,PUT,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/profiles/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/profiles/sync,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/profiles/sync/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/rekap-voucher/export,GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/rekap-voucher/export/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/rekap-voucher,GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/rekap-voucher/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/voucher/[id],DELETE,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/voucher/[id]/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/voucher/[id],POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/voucher/[id]/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/voucher/access,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/voucher/access/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/voucher/bulk-delete,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/voucher/bulk-delete/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/voucher/bulk,GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/voucher/bulk/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/voucher/bulk,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/voucher/bulk/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/voucher/cleanup-mikrotik,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/voucher/cleanup-mikrotik/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/voucher/delete-expired,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/voucher/delete-expired/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/voucher/delete-expired/scoped,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/voucher/delete-expired/scoped/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/voucher/delete-multiple,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/voucher/delete-multiple/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/voucher/export,GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/voucher/export/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/voucher/import,GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/voucher/import/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/voucher/import,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/voucher/import/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/voucher/issue/part,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/voucher/issue/part/route.ts
+القوالب والطباعة,HTTP,/api/hotspot/voucher/issue/pdf,POST,PDF MDN-PRINT WCAG,backend/src/app/api/hotspot/voucher/issue/pdf/route.ts
+القوالب والطباعة,HTTP,/api/hotspot/voucher/print-html,POST,PDF MDN-PRINT WCAG,backend/src/app/api/hotspot/voucher/print-html/route.ts
+القوالب والطباعة,HTTP,/api/hotspot/voucher/print-jobs/[id],GET,PDF MDN-PRINT WCAG,backend/src/app/api/hotspot/voucher/print-jobs/[id]/route.ts
+القوالب والطباعة,HTTP,/api/hotspot/voucher/print-jobs/[id],PATCH,PDF MDN-PRINT WCAG,backend/src/app/api/hotspot/voucher/print-jobs/[id]/route.ts
+القوالب والطباعة,HTTP,/api/hotspot/voucher/print-jobs,GET,PDF MDN-PRINT WCAG,backend/src/app/api/hotspot/voucher/print-jobs/route.ts
+القوالب والطباعة,HTTP,/api/hotspot/voucher/print-jobs,POST,PDF MDN-PRINT WCAG,backend/src/app/api/hotspot/voucher/print-jobs/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/voucher/resync,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/voucher/resync/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/voucher,DELETE,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/voucher/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/voucher,GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/voucher/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/voucher,PATCH,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/voucher/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/voucher,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/voucher/route.ts
+الإشعارات,HTTP,/api/hotspot/voucher/send-whatsapp,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/hotspot/voucher/send-whatsapp/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/voucher/sync-status,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/voucher/sync-status/route.ts
+الكروت والموزعون,HTTP,/api/hotspot/vouchers/validate,POST,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/hotspot/vouchers/validate/route.ts
+القوالب والطباعة,HTTP,/api/invoices/[id]/pdf,GET,PDF MDN-PRINT WCAG,backend/src/app/api/invoices/[id]/pdf/route.ts
+المالية,HTTP,/api/invoices/by-token/[token],GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/invoices/by-token/[token]/route.ts
+المالية,HTTP,/api/invoices/check,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/invoices/check/route.ts
+المالية,HTTP,/api/invoices/counts,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/invoices/counts/route.ts
+المالية,HTTP,/api/invoices/export,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/invoices/export/route.ts
+المالية,HTTP,/api/invoices/generate,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/invoices/generate/route.ts
+المالية,HTTP,/api/invoices/reverse-cash-topup,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/invoices/reverse-cash-topup/route.ts
+المالية,HTTP,/api/invoices,DELETE,MARIA PRISMA MONEY QUEUE,backend/src/app/api/invoices/route.ts
+المالية,HTTP,/api/invoices,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/invoices/route.ts
+المالية,HTTP,/api/invoices,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/invoices/route.ts
+المالية,HTTP,/api/invoices,PUT,MARIA PRISMA MONEY QUEUE,backend/src/app/api/invoices/route.ts
+الإشعارات,HTTP,/api/invoices/send-reminder,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/invoices/send-reminder/route.ts
+الإشعارات,HTTP,/api/invoices/send-reminders-bulk,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/invoices/send-reminders-bulk/route.ts
+المالية,HTTP,/api/keuangan/categories,DELETE,MARIA PRISMA MONEY QUEUE,backend/src/app/api/keuangan/categories/route.ts
+المالية,HTTP,/api/keuangan/categories,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/keuangan/categories/route.ts
+المالية,HTTP,/api/keuangan/categories,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/keuangan/categories/route.ts
+المالية,HTTP,/api/keuangan/categories,PUT,MARIA PRISMA MONEY QUEUE,backend/src/app/api/keuangan/categories/route.ts
+المالية,HTTP,/api/keuangan/expenses/repeat,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/keuangan/expenses/repeat/route.ts
+المالية,HTTP,/api/keuangan/expenses,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/keuangan/expenses/route.ts
+المالية,HTTP,/api/keuangan/expenses,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/keuangan/expenses/route.ts
+المالية,HTTP,/api/keuangan/export,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/keuangan/export/route.ts
+المالية,HTTP,/api/keuangan/kewajiban/adjustments,DELETE,MARIA PRISMA MONEY QUEUE,backend/src/app/api/keuangan/kewajiban/adjustments/route.ts
+المالية,HTTP,/api/keuangan/kewajiban/adjustments,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/keuangan/kewajiban/adjustments/route.ts
+المالية,HTTP,/api/keuangan/kewajiban,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/keuangan/kewajiban/route.ts
+المالية,HTTP,/api/keuangan/kewajiban/settings,PUT,MARIA PRISMA MONEY QUEUE,backend/src/app/api/keuangan/kewajiban/settings/route.ts
+المالية,HTTP,/api/keuangan/transactions,DELETE,MARIA PRISMA MONEY QUEUE,backend/src/app/api/keuangan/transactions/route.ts
+المالية,HTTP,/api/keuangan/transactions,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/keuangan/transactions/route.ts
+المالية,HTTP,/api/keuangan/transactions,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/keuangan/transactions/route.ts
+المالية,HTTP,/api/keuangan/transactions,PUT,MARIA PRISMA MONEY QUEUE,backend/src/app/api/keuangan/transactions/route.ts
+المالية,HTTP,/api/manual-payments/[id],DELETE,MARIA PRISMA MONEY QUEUE,backend/src/app/api/manual-payments/[id]/route.ts
+المالية,HTTP,/api/manual-payments/[id],GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/manual-payments/[id]/route.ts
+المالية,HTTP,/api/manual-payments/[id],PATCH,MARIA PRISMA MONEY QUEUE,backend/src/app/api/manual-payments/[id]/route.ts
+المالية,HTTP,/api/manual-payments,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/manual-payments/route.ts
+المالية,HTTP,/api/manual-payments,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/manual-payments/route.ts
+الشبكات والمواقع,HTTP,/api/network/auto-connect,POST,ROUTER-API UBNT-MIB,backend/src/app/api/network/auto-connect/route.ts
+الشبكات والمواقع,HTTP,/api/network/cables/[id],DELETE,ROUTER-API UBNT-MIB,backend/src/app/api/network/cables/[id]/route.ts
+الشبكات والمواقع,HTTP,/api/network/cables/[id],GET,ROUTER-API UBNT-MIB,backend/src/app/api/network/cables/[id]/route.ts
+الشبكات والمواقع,HTTP,/api/network/cables/[id],PUT,ROUTER-API UBNT-MIB,backend/src/app/api/network/cables/[id]/route.ts
+الشبكات والمواقع,HTTP,/api/network/cables,GET,ROUTER-API UBNT-MIB,backend/src/app/api/network/cables/route.ts
+الشبكات والمواقع,HTTP,/api/network/cables,POST,ROUTER-API UBNT-MIB,backend/src/app/api/network/cables/route.ts
+الشبكات والمواقع,HTTP,/api/network/connections,DELETE,ROUTER-API UBNT-MIB,backend/src/app/api/network/connections/route.ts
+الشبكات والمواقع,HTTP,/api/network/connections,GET,ROUTER-API UBNT-MIB,backend/src/app/api/network/connections/route.ts
+الشبكات والمواقع,HTTP,/api/network/cores,GET,ROUTER-API UBNT-MIB,backend/src/app/api/network/cores/route.ts
+الشبكات والمواقع,HTTP,/api/network/cores,POST,ROUTER-API UBNT-MIB,backend/src/app/api/network/cores/route.ts
+المشتركون والحسابات,HTTP,/api/network/customers/assign,DELETE,PRISMA FR-CLIENT WAI,backend/src/app/api/network/customers/assign/route.ts
+المشتركون والحسابات,HTTP,/api/network/customers/assign,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/network/customers/assign/route.ts
+المشتركون والحسابات,HTTP,/api/network/customers/assign,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/network/customers/assign/route.ts
+المشتركون والحسابات,HTTP,/api/network/customers/assign,PUT,PRISMA FR-CLIENT WAI,backend/src/app/api/network/customers/assign/route.ts
+الشبكات والمواقع,HTTP,/api/network/impact,GET,ROUTER-API UBNT-MIB,backend/src/app/api/network/impact/route.ts
+الشبكات والمواقع,HTTP,/api/network/inventory,GET,ROUTER-API UBNT-MIB,backend/src/app/api/network/inventory/route.ts
+الشبكات والمواقع,HTTP,/api/network/inventory,PATCH,ROUTER-API UBNT-MIB,backend/src/app/api/network/inventory/route.ts
+الشبكات والمواقع,HTTP,/api/network/inventory,POST,ROUTER-API UBNT-MIB,backend/src/app/api/network/inventory/route.ts
+الشبكات والمواقع,HTTP,/api/network/inventory,PUT,ROUTER-API UBNT-MIB,backend/src/app/api/network/inventory/route.ts
+الشبكات والمواقع,HTTP,/api/network/nodes/[id],DELETE,ROUTER-API UBNT-MIB,backend/src/app/api/network/nodes/[id]/route.ts
+الشبكات والمواقع,HTTP,/api/network/nodes/[id],GET,ROUTER-API UBNT-MIB,backend/src/app/api/network/nodes/[id]/route.ts
+الشبكات والمواقع,HTTP,/api/network/nodes/[id],PUT,ROUTER-API UBNT-MIB,backend/src/app/api/network/nodes/[id]/route.ts
+الشبكات والمواقع,HTTP,/api/network/nodes,GET,ROUTER-API UBNT-MIB,backend/src/app/api/network/nodes/route.ts
+الشبكات والمواقع,HTTP,/api/network/nodes,POST,ROUTER-API UBNT-MIB,backend/src/app/api/network/nodes/route.ts
+الشبكات والمواقع,HTTP,/api/network/quality,GET,ROUTER-API UBNT-MIB,backend/src/app/api/network/quality/route.ts
+الشبكات والمواقع,HTTP,/api/network/remote-sites/[id],DELETE,ROUTER-API UBNT-MIB,backend/src/app/api/network/remote-sites/[id]/route.ts
+الشبكات والمواقع,HTTP,/api/network/remote-sites/[id],GET,ROUTER-API UBNT-MIB,backend/src/app/api/network/remote-sites/[id]/route.ts
+الشبكات والمواقع,HTTP,/api/network/remote-sites/[id],PATCH,ROUTER-API UBNT-MIB,backend/src/app/api/network/remote-sites/[id]/route.ts
+الشبكات والمواقع,HTTP,/api/network/remote-sites/[id]/verify,POST,ROUTER-API UBNT-MIB,backend/src/app/api/network/remote-sites/[id]/verify/route.ts
+الشبكات والمواقع,HTTP,/api/network/remote-sites,GET,ROUTER-API UBNT-MIB,backend/src/app/api/network/remote-sites/route.ts
+الشبكات والمواقع,HTTP,/api/network/remote-sites,POST,ROUTER-API UBNT-MIB,backend/src/app/api/network/remote-sites/route.ts
+الموجّهات,HTTP,/api/network/routers/[id]/detect-public-ip,POST,FR-CLIENT FR-MT MT-DICT ROUTER-API,backend/src/app/api/network/routers/[id]/detect-public-ip/route.ts
+الموجّهات,HTTP,/api/network/routers/[id]/diagnostics,GET,FR-CLIENT FR-MT MT-DICT ROUTER-API,backend/src/app/api/network/routers/[id]/diagnostics/route.ts
+الموجّهات,HTTP,/api/network/routers/[id]/interfaces,GET,FR-CLIENT FR-MT MT-DICT ROUTER-API,backend/src/app/api/network/routers/[id]/interfaces/route.ts
+الموجّهات,HTTP,/api/network/routers/[id]/setup-isolir,POST,FR-CLIENT FR-MT MT-DICT ROUTER-API,backend/src/app/api/network/routers/[id]/setup-isolir/route.ts
+المحاسبة والفصل,HTTP,/api/network/routers/[id]/setup-radius,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/network/routers/[id]/setup-radius/route.ts
+الموجّهات,HTTP,/api/network/routers/[id]/uplinks,DELETE,FR-CLIENT FR-MT MT-DICT ROUTER-API,backend/src/app/api/network/routers/[id]/uplinks/route.ts
+الموجّهات,HTTP,/api/network/routers/[id]/uplinks,GET,FR-CLIENT FR-MT MT-DICT ROUTER-API,backend/src/app/api/network/routers/[id]/uplinks/route.ts
+الموجّهات,HTTP,/api/network/routers/[id]/uplinks,POST,FR-CLIENT FR-MT MT-DICT ROUTER-API,backend/src/app/api/network/routers/[id]/uplinks/route.ts
+الموجّهات,HTTP,/api/network/routers/[id]/uplinks,PUT,FR-CLIENT FR-MT MT-DICT ROUTER-API,backend/src/app/api/network/routers/[id]/uplinks/route.ts
+الموجّهات,HTTP,/api/network/routers,DELETE,FR-CLIENT FR-MT MT-DICT ROUTER-API,backend/src/app/api/network/routers/route.ts
+الموجّهات,HTTP,/api/network/routers,GET,FR-CLIENT FR-MT MT-DICT ROUTER-API,backend/src/app/api/network/routers/route.ts
+الموجّهات,HTTP,/api/network/routers,POST,FR-CLIENT FR-MT MT-DICT ROUTER-API,backend/src/app/api/network/routers/route.ts
+الموجّهات,HTTP,/api/network/routers,PUT,FR-CLIENT FR-MT MT-DICT ROUTER-API,backend/src/app/api/network/routers/route.ts
+الموجّهات,HTTP,/api/network/routers/status,POST,FR-CLIENT FR-MT MT-DICT ROUTER-API,backend/src/app/api/network/routers/status/route.ts
+الموجّهات,HTTP,/api/network/routers/test-gateway,POST,FR-CLIENT FR-MT MT-DICT ROUTER-API,backend/src/app/api/network/routers/test-gateway/route.ts
+الموجّهات,HTTP,/api/network/routers/test,POST,FR-CLIENT FR-MT MT-DICT ROUTER-API,backend/src/app/api/network/routers/test/route.ts
+الشبكات والمواقع,HTTP,/api/network/servers,DELETE,ROUTER-API UBNT-MIB,backend/src/app/api/network/servers/route.ts
+الشبكات والمواقع,HTTP,/api/network/servers,GET,ROUTER-API UBNT-MIB,backend/src/app/api/network/servers/route.ts
+الشبكات والمواقع,HTTP,/api/network/servers,POST,ROUTER-API UBNT-MIB,backend/src/app/api/network/servers/route.ts
+الشبكات والمواقع,HTTP,/api/network/servers,PUT,ROUTER-API UBNT-MIB,backend/src/app/api/network/servers/route.ts
+الشبكات والمواقع,HTTP,/api/network/splices/[id],DELETE,ROUTER-API UBNT-MIB,backend/src/app/api/network/splices/[id]/route.ts
+الشبكات والمواقع,HTTP,/api/network/splices/[id],GET,ROUTER-API UBNT-MIB,backend/src/app/api/network/splices/[id]/route.ts
+الشبكات والمواقع,HTTP,/api/network/splices,DELETE,ROUTER-API UBNT-MIB,backend/src/app/api/network/splices/route.ts
+الشبكات والمواقع,HTTP,/api/network/splices,GET,ROUTER-API UBNT-MIB,backend/src/app/api/network/splices/route.ts
+الشبكات والمواقع,HTTP,/api/network/splices,POST,ROUTER-API UBNT-MIB,backend/src/app/api/network/splices/route.ts
+الشبكات والمواقع,HTTP,/api/network/splices,PUT,ROUTER-API UBNT-MIB,backend/src/app/api/network/splices/route.ts
+ستارلينك,HTTP,/api/network/starlink/profiles/[id],DELETE,SL-DEVICE SL-PROTO SL-API,backend/src/app/api/network/starlink/profiles/[id]/route.ts
+ستارلينك,HTTP,/api/network/starlink/profiles/[id],GET,SL-DEVICE SL-PROTO SL-API,backend/src/app/api/network/starlink/profiles/[id]/route.ts
+ستارلينك,HTTP,/api/network/starlink/profiles/[id],PATCH,SL-DEVICE SL-PROTO SL-API,backend/src/app/api/network/starlink/profiles/[id]/route.ts
+ستارلينك,HTTP,/api/network/starlink/profiles,GET,SL-DEVICE SL-PROTO SL-API,backend/src/app/api/network/starlink/profiles/route.ts
+ستارلينك,HTTP,/api/network/starlink/profiles,POST,SL-DEVICE SL-PROTO SL-API,backend/src/app/api/network/starlink/profiles/route.ts
+ستارلينك,HTTP,/api/network/starlink,GET,SL-DEVICE SL-PROTO SL-API,backend/src/app/api/network/starlink/route.ts
+ستارلينك,HTTP,/api/network/starlink,PATCH,SL-DEVICE SL-PROTO SL-API,backend/src/app/api/network/starlink/route.ts
+ستارلينك,HTTP,/api/network/starlink,POST,SL-DEVICE SL-PROTO SL-API,backend/src/app/api/network/starlink/route.ts
+ستارلينك,HTTP,/api/network/starlink,PUT,SL-DEVICE SL-PROTO SL-API,backend/src/app/api/network/starlink/route.ts
+الشبكات والمواقع,HTTP,/api/network/trace,GET,ROUTER-API UBNT-MIB,backend/src/app/api/network/trace/route.ts
+السحابة والأنفاق,HTTP,/api/network/vpn-client,DELETE,VPN CLOUD CLOUD-AWS MT-DICT,backend/src/app/api/network/vpn-client/route.ts
+السحابة والأنفاق,HTTP,/api/network/vpn-client,GET,VPN CLOUD CLOUD-AWS MT-DICT,backend/src/app/api/network/vpn-client/route.ts
+السحابة والأنفاق,HTTP,/api/network/vpn-client,PATCH,VPN CLOUD CLOUD-AWS MT-DICT,backend/src/app/api/network/vpn-client/route.ts
+السحابة والأنفاق,HTTP,/api/network/vpn-client,POST,VPN CLOUD CLOUD-AWS MT-DICT,backend/src/app/api/network/vpn-client/route.ts
+السحابة والأنفاق,HTTP,/api/network/vpn-client,PUT,VPN CLOUD CLOUD-AWS MT-DICT,backend/src/app/api/network/vpn-client/route.ts
+السحابة والأنفاق,HTTP,/api/network/vpn-routing,POST,VPN CLOUD CLOUD-AWS MT-DICT,backend/src/app/api/network/vpn-routing/route.ts
+السحابة والأنفاق,HTTP,/api/network/vpn-server/l2tp-control,POST,VPN CLOUD CLOUD-AWS MT-DICT,backend/src/app/api/network/vpn-server/l2tp-control/route.ts
+السحابة والأنفاق,HTTP,/api/network/vpn-server/pptp-control,POST,VPN CLOUD CLOUD-AWS MT-DICT,backend/src/app/api/network/vpn-server/pptp-control/route.ts
+السحابة والأنفاق,HTTP,/api/network/vpn-server,DELETE,VPN CLOUD CLOUD-AWS MT-DICT,backend/src/app/api/network/vpn-server/route.ts
+السحابة والأنفاق,HTTP,/api/network/vpn-server,GET,VPN CLOUD CLOUD-AWS MT-DICT,backend/src/app/api/network/vpn-server/route.ts
+السحابة والأنفاق,HTTP,/api/network/vpn-server,POST,VPN CLOUD CLOUD-AWS MT-DICT,backend/src/app/api/network/vpn-server/route.ts
+السحابة والأنفاق,HTTP,/api/network/vpn-server,PUT,VPN CLOUD CLOUD-AWS MT-DICT,backend/src/app/api/network/vpn-server/route.ts
+السحابة والأنفاق,HTTP,/api/network/vpn-server/setup,POST,VPN CLOUD CLOUD-AWS MT-DICT,backend/src/app/api/network/vpn-server/setup/route.ts
+السحابة والأنفاق,HTTP,/api/network/vpn-server/sstp-control,POST,VPN CLOUD CLOUD-AWS MT-DICT,backend/src/app/api/network/vpn-server/sstp-control/route.ts
+السحابة والأنفاق,HTTP,/api/network/vpn-server/test,POST,VPN CLOUD CLOUD-AWS MT-DICT,backend/src/app/api/network/vpn-server/test/route.ts
+الشبكات والمواقع,HTTP,/api/network/vps-info,GET,ROUTER-API UBNT-MIB,backend/src/app/api/network/vps-info/route.ts
+الشبكات والمواقع,HTTP,/api/network/vps-l2tp-info,GET,ROUTER-API UBNT-MIB,backend/src/app/api/network/vps-l2tp-info/route.ts
+الشبكات والمواقع,HTTP,/api/network/vps-l2tp-peer,GET,ROUTER-API UBNT-MIB,backend/src/app/api/network/vps-l2tp-peer/route.ts
+الشبكات والمواقع,HTTP,/api/network/vps-l2tp-peer,PATCH,ROUTER-API UBNT-MIB,backend/src/app/api/network/vps-l2tp-peer/route.ts
+الشبكات والمواقع,HTTP,/api/network/vps-l2tp-peer,POST,ROUTER-API UBNT-MIB,backend/src/app/api/network/vps-l2tp-peer/route.ts
+السحابة والأنفاق,HTTP,/api/network/vps-wg-peer,GET,VPN CLOUD CLOUD-AWS MT-DICT,backend/src/app/api/network/vps-wg-peer/route.ts
+السحابة والأنفاق,HTTP,/api/network/vps-wg-peer,PATCH,VPN CLOUD CLOUD-AWS MT-DICT,backend/src/app/api/network/vps-wg-peer/route.ts
+السحابة والأنفاق,HTTP,/api/network/vps-wg-peer,POST,VPN CLOUD CLOUD-AWS MT-DICT,backend/src/app/api/network/vps-wg-peer/route.ts
+الإشعارات,HTTP,/api/notifications/generate,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/notifications/generate/route.ts
+الإشعارات,HTTP,/api/notifications,DELETE,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/notifications/route.ts
+الإشعارات,HTTP,/api/notifications,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/notifications/route.ts
+الإشعارات,HTTP,/api/notifications,PUT,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/notifications/route.ts
+بقية الوحدات,HTTP,/api/pay/[token],GET,PRISMA WAI WCAG,backend/src/app/api/pay/[token]/route.ts
+بقية الوحدات,HTTP,/api/pay/manual,GET,PRISMA WAI WCAG,backend/src/app/api/pay/manual/route.ts
+المالية,HTTP,/api/payment-gateway/config,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/payment-gateway/config/route.ts
+المالية,HTTP,/api/payment-gateway/config,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/payment-gateway/config/route.ts
+المالية,HTTP,/api/payment-gateway/qris-mandiri,DELETE,MARIA PRISMA MONEY QUEUE,backend/src/app/api/payment-gateway/qris-mandiri/route.ts
+المالية,HTTP,/api/payment-gateway/qris-mandiri,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/payment-gateway/qris-mandiri/route.ts
+المالية,HTTP,/api/payment-gateway/qris-mandiri,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/payment-gateway/qris-mandiri/route.ts
+المالية,HTTP,/api/payment-gateway/qris-mandiri,PUT,MARIA PRISMA MONEY QUEUE,backend/src/app/api/payment-gateway/qris-mandiri/route.ts
+المالية,HTTP,/api/payment-gateway/qris-mandiri/unmatched/[id],POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/payment-gateway/qris-mandiri/unmatched/[id]/route.ts
+المالية,HTTP,/api/payment-gateway/qris-mandiri/unmatched,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/payment-gateway/qris-mandiri/unmatched/route.ts
+المالية,HTTP,/api/payment-gateway/webhook-logs,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/payment-gateway/webhook-logs/route.ts
+المالية,HTTP,/api/payment/check-order,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/payment/check-order/route.ts
+المالية,HTTP,/api/payment/create,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/payment/create/route.ts
+المالية,HTTP,/api/payment/create,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/payment/create/route.ts
+المالية,HTTP,/api/payment/duitku-methods,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/payment/duitku-methods/route.ts
+المالية,HTTP,/api/payment/duitku-methods,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/payment/duitku-methods/route.ts
+الإشعارات,HTTP,/api/payment/qris-notify,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/payment/qris-notify/route.ts
+الإشعارات,HTTP,/api/payment/qris-notify,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/payment/qris-notify/route.ts
+المالية,HTTP,/api/payment/qris-status,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/payment/qris-status/route.ts
+المالية,HTTP,/api/payment/qris-test,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/payment/qris-test/route.ts
+المالية,HTTP,/api/payment/webhook,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/payment/webhook/route.ts
+المالية,HTTP,/api/payment/webhook,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/payment/webhook/route.ts
+القوالب والطباعة,HTTP,/api/permissions/role-templates,GET,PDF MDN-PRINT WCAG,backend/src/app/api/permissions/role-templates/route.ts
+المشتركون والحسابات,HTTP,/api/permissions/role/[role],GET,PRISMA FR-CLIENT WAI,backend/src/app/api/permissions/role/[role]/route.ts
+المشتركون والحسابات,HTTP,/api/permissions,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/permissions/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/approvals,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/approvals/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/approvals,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/approvals/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/areas,DELETE,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/areas/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/areas,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/areas/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/areas,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/areas/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/areas,PUT,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/areas/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/customers/bulk,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/customers/bulk/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/customers/bulk,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/customers/bulk/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/customers/export,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/customers/export/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/customers,DELETE,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/customers/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/customers,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/customers/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/customers,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/customers/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/customers,PUT,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/customers/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/installers/[id],PATCH,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/installers/[id]/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/installers/import-technicians,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/installers/import-technicians/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/installers/import-technicians,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/installers/import-technicians/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/installers,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/installers/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/installers,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/installers/route.ts
+الباقات,HTTP,/api/pppoe/profiles,DELETE,FR-MT PRISMA MT-DICT,backend/src/app/api/pppoe/profiles/route.ts
+الباقات,HTTP,/api/pppoe/profiles,GET,FR-MT PRISMA MT-DICT,backend/src/app/api/pppoe/profiles/route.ts
+الباقات,HTTP,/api/pppoe/profiles,POST,FR-MT PRISMA MT-DICT,backend/src/app/api/pppoe/profiles/route.ts
+الباقات,HTTP,/api/pppoe/profiles,PUT,FR-MT PRISMA MT-DICT,backend/src/app/api/pppoe/profiles/route.ts
+الباقات,HTTP,/api/pppoe/profiles/sync-mikrotik,GET,FR-MT PRISMA MT-DICT,backend/src/app/api/pppoe/profiles/sync-mikrotik/route.ts
+الباقات,HTTP,/api/pppoe/profiles/sync-mikrotik,POST,FR-MT PRISMA MT-DICT,backend/src/app/api/pppoe/profiles/sync-mikrotik/route.ts
+الباقات,HTTP,/api/pppoe/profiles/sync-mikrotik,PUT,FR-MT PRISMA MT-DICT,backend/src/app/api/pppoe/profiles/sync-mikrotik/route.ts
+الباقات,HTTP,/api/pppoe/profiles/sync-radius,POST,FR-MT PRISMA MT-DICT,backend/src/app/api/pppoe/profiles/sync-radius/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users/[id]/activity,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/[id]/activity/route.ts
+الباقات,HTTP,/api/pppoe/users/[id]/addons,GET,FR-MT PRISMA MT-DICT,backend/src/app/api/pppoe/users/[id]/addons/route.ts
+الباقات,HTTP,/api/pppoe/users/[id]/addons,POST,FR-MT PRISMA MT-DICT,backend/src/app/api/pppoe/users/[id]/addons/route.ts
+المالية,HTTP,/api/pppoe/users/[id]/billing,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/pppoe/users/[id]/billing/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users/[id]/extend,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/[id]/extend/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users/[id]/mark-paid,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/[id]/mark-paid/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users/[id]/password,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/[id]/password/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users/[id]/promise,DELETE,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/[id]/promise/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users/[id]/promise,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/[id]/promise/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users/[id]/promise,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/[id]/promise/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users/[id],GET,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/[id]/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users/[id],PUT,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/[id]/route.ts
+المحاسبة والفصل,HTTP,/api/pppoe/users/[id]/sync-radius,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/pppoe/users/[id]/sync-radius/route.ts
+المحاسبة والفصل,HTTP,/api/pppoe/users/bulk-migrate-radius,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/pppoe/users/bulk-migrate-radius/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users/bulk-status,PUT,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/bulk-status/route.ts
+المحاسبة والفصل,HTTP,/api/pppoe/users/bulk-sync-radius,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/pppoe/users/bulk-sync-radius/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users/bulk-update,PUT,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/bulk-update/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users/bulk,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/bulk/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users/bulk,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/bulk/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users/check-contact,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/check-contact/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users/check-isolation,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/check-isolation/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users/export,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/export/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users/migrate-local-auth,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/migrate-local-auth/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users/online-status,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/online-status/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users,DELETE,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users,PUT,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/route.ts
+الإشعارات,HTTP,/api/pppoe/users/send-notification,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/pppoe/users/send-notification/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users/status,PUT,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/status/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users/sync-audit,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/sync-audit/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users/sync-audit,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/sync-audit/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users/sync-check,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/sync-check/route.ts
+المشتركون والحسابات,HTTP,/api/pppoe/users/sync-check,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/pppoe/users/sync-check/route.ts
+الموجّهات,HTTP,/api/pppoe/users/sync-mikrotik,GET,FR-CLIENT FR-MT MT-DICT ROUTER-API,backend/src/app/api/pppoe/users/sync-mikrotik/route.ts
+الموجّهات,HTTP,/api/pppoe/users/sync-mikrotik,POST,FR-CLIENT FR-MT MT-DICT ROUTER-API,backend/src/app/api/pppoe/users/sync-mikrotik/route.ts
+بقية الوحدات,HTTP,/api/public/apk-releases,GET,PRISMA WAI WCAG,backend/src/app/api/public/apk-releases/route.ts
+الشبكات والمواقع,HTTP,/api/public/areas,GET,ROUTER-API UBNT-MIB,backend/src/app/api/public/areas/route.ts
+بقية الوحدات,HTTP,/api/public/company,GET,PRISMA WAI WCAG,backend/src/app/api/public/company/route.ts
+بقية الوحدات,HTTP,/api/public/mobile-connection,GET,PRISMA WAI WCAG,backend/src/app/api/public/mobile-connection/route.ts
+المالية,HTTP,/api/public/payment-gateways,GET,MARIA PRISMA MONEY QUEUE,backend/src/app/api/public/payment-gateways/route.ts
+الباقات,HTTP,/api/public/profiles,GET,FR-MT PRISMA MT-DICT,backend/src/app/api/public/profiles/route.ts
+بقية الوحدات,HTTP,/api/public/promo-banners,GET,PRISMA WAI WCAG,backend/src/app/api/public/promo-banners/route.ts
+الإشعارات,HTTP,/api/public/push-config,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/public/push-config/route.ts
+بقية الوحدات,HTTP,/api/public/stats,GET,PRISMA WAI WCAG,backend/src/app/api/public/stats/route.ts
+بقية الوحدات,HTTP,/api/public/upload-registration,POST,PRISMA WAI WCAG,backend/src/app/api/public/upload-registration/route.ts
+الإشعارات,HTTP,/api/push/admin-subscribe,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/push/admin-subscribe/route.ts
+الإشعارات,HTTP,/api/push/admin-unsubscribe,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/push/admin-unsubscribe/route.ts
+الإشعارات,HTTP,/api/push/agent-subscribe,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/push/agent-subscribe/route.ts
+الإشعارات,HTTP,/api/push/agent-unsubscribe,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/push/agent-unsubscribe/route.ts
+الإشعارات,HTTP,/api/push/collector-subscribe,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/push/collector-subscribe/route.ts
+الإشعارات,HTTP,/api/push/collector-unsubscribe,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/push/collector-unsubscribe/route.ts
+الإشعارات,HTTP,/api/push/send,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/push/send/route.ts
+الإشعارات,HTTP,/api/push/send,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/push/send/route.ts
+الإشعارات,HTTP,/api/push/subscribe,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/push/subscribe/route.ts
+الإشعارات,HTTP,/api/push/technician-subscribe,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/push/technician-subscribe/route.ts
+الإشعارات,HTTP,/api/push/technician-unsubscribe,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/push/technician-unsubscribe/route.ts
+الإشعارات,HTTP,/api/push/unsubscribe,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/push/unsubscribe/route.ts
+الإشعارات,HTTP,/api/push/vapid-public-key,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/push/vapid-public-key/route.ts
+بقية الوحدات,HTTP,/api/pwa/icon,GET,PRISMA WAI WCAG,backend/src/app/api/pwa/icon/route.ts
+المحاسبة والفصل,HTTP,/api/radius/accounting,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/radius/accounting/route.ts
+المحاسبة والفصل,HTTP,/api/radius/authorize,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/radius/authorize/route.ts
+المحاسبة والفصل,HTTP,/api/radius/coa,GET,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/radius/coa/route.ts
+المحاسبة والفصل,HTTP,/api/radius/coa,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/radius/coa/route.ts
+المحاسبة والفصل,HTTP,/api/radius/connection-status,GET,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/radius/connection-status/route.ts
+المحاسبة والفصل,HTTP,/api/radius/post-auth,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/radius/post-auth/route.ts
+بقية الوحدات,HTTP,/api/registrations,POST,PRISMA WAI WCAG,backend/src/app/api/registrations/route.ts
+المحاسبة والفصل,HTTP,/api/sessions/disconnect,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/sessions/disconnect/route.ts
+المحاسبة والفصل,HTTP,/api/sessions/export,GET,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/sessions/export/route.ts
+المحاسبة والفصل,HTTP,/api/sessions/realtime,GET,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/sessions/realtime/route.ts
+المحاسبة والفصل,HTTP,/api/sessions,GET,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/sessions/route.ts
+المحاسبة والفصل,HTTP,/api/sessions/sync,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/sessions/sync/route.ts
+بقية الوحدات,HTTP,/api/settings/company,GET,PRISMA WAI WCAG,backend/src/app/api/settings/company/route.ts
+الإشعارات,HTTP,/api/settings/email,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/settings/email/route.ts
+الإشعارات,HTTP,/api/settings/email,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/settings/email/route.ts
+الإشعارات,HTTP,/api/settings/email/templates/[id],DELETE,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/settings/email/templates/[id]/route.ts
+الإشعارات,HTTP,/api/settings/email/templates/[id],PUT,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/settings/email/templates/[id]/route.ts
+الإشعارات,HTTP,/api/settings/email/templates,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/settings/email/templates/route.ts
+الإشعارات,HTTP,/api/settings/email/templates,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/settings/email/templates/route.ts
+الإشعارات,HTTP,/api/settings/email/test,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/settings/email/test/route.ts
+بقية الوحدات,HTTP,/api/settings/isolation/postpaid-mode,GET,PRISMA WAI WCAG,backend/src/app/api/settings/isolation/postpaid-mode/route.ts
+بقية الوحدات,HTTP,/api/settings/isolation/postpaid-mode,POST,PRISMA WAI WCAG,backend/src/app/api/settings/isolation/postpaid-mode/route.ts
+بقية الوحدات,HTTP,/api/settings/isolation,GET,PRISMA WAI WCAG,backend/src/app/api/settings/isolation/route.ts
+بقية الوحدات,HTTP,/api/settings/isolation,PUT,PRISMA WAI WCAG,backend/src/app/api/settings/isolation/route.ts
+القوالب والطباعة,HTTP,/api/settings/isolation/templates/[id],DELETE,PDF MDN-PRINT WCAG,backend/src/app/api/settings/isolation/templates/[id]/route.ts
+القوالب والطباعة,HTTP,/api/settings/isolation/templates/[id],GET,PDF MDN-PRINT WCAG,backend/src/app/api/settings/isolation/templates/[id]/route.ts
+القوالب والطباعة,HTTP,/api/settings/isolation/templates/[id],PUT,PDF MDN-PRINT WCAG,backend/src/app/api/settings/isolation/templates/[id]/route.ts
+القوالب والطباعة,HTTP,/api/settings/isolation/templates,GET,PDF MDN-PRINT WCAG,backend/src/app/api/settings/isolation/templates/route.ts
+القوالب والطباعة,HTTP,/api/settings/isolation/templates,POST,PDF MDN-PRINT WCAG,backend/src/app/api/settings/isolation/templates/route.ts
+الشبكات والمواقع,HTTP,/api/settings/map,GET,ROUTER-API UBNT-MIB,backend/src/app/api/settings/map/route.ts
+الشبكات والمواقع,HTTP,/api/settings/map,PUT,ROUTER-API UBNT-MIB,backend/src/app/api/settings/map/route.ts
+بقية الوحدات,HTTP,/api/settings/promo-banners,DELETE,PRISMA WAI WCAG,backend/src/app/api/settings/promo-banners/route.ts
+بقية الوحدات,HTTP,/api/settings/promo-banners,GET,PRISMA WAI WCAG,backend/src/app/api/settings/promo-banners/route.ts
+بقية الوحدات,HTTP,/api/settings/promo-banners,POST,PRISMA WAI WCAG,backend/src/app/api/settings/promo-banners/route.ts
+بقية الوحدات,HTTP,/api/settings/promo-banners,PUT,PRISMA WAI WCAG,backend/src/app/api/settings/promo-banners/route.ts
+بقية الوحدات,HTTP,/api/settings/restart-services,GET,PRISMA WAI WCAG,backend/src/app/api/settings/restart-services/route.ts
+بقية الوحدات,HTTP,/api/settings/restart-services,POST,PRISMA WAI WCAG,backend/src/app/api/settings/restart-services/route.ts
+بقية الوحدات,HTTP,/api/settings/timezone,POST,PRISMA WAI WCAG,backend/src/app/api/settings/timezone/route.ts
+الكروت والموزعون,HTTP,/api/sse/voucher-updates,GET,FR-SQL FR-MT QUEUE PRISMA,backend/src/app/api/sse/voucher-updates/route.ts
+بقية الوحدات,HTTP,/api/system/features,GET,PRISMA WAI WCAG,backend/src/app/api/system/features/route.ts
+المحاسبة والفصل,HTTP,/api/system/radius,GET,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/system/radius/route.ts
+المحاسبة والفصل,HTTP,/api/system/radius,POST,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/system/radius/route.ts
+الانتينات,HTTP,/api/technician/antennas/quick-services,GET,UBNT-MIB UBNT QUEUE,backend/src/app/api/technician/antennas/quick-services/route.ts
+الانتينات,HTTP,/api/technician/antennas/quick-services,POST,UBNT-MIB UBNT QUEUE,backend/src/app/api/technician/antennas/quick-services/route.ts
+المشتركون والحسابات,HTTP,/api/technician/auth/login,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/technician/auth/login/route.ts
+المشتركون والحسابات,HTTP,/api/technician/auth/logout,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/technician/auth/logout/route.ts
+المحاسبة والفصل,HTTP,/api/technician/auth/session,GET,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/technician/auth/session/route.ts
+المشتركون والحسابات,HTTP,/api/technician/customers/[id]/location,PATCH,PRISMA FR-CLIENT WAI,backend/src/app/api/technician/customers/[id]/location/route.ts
+المشتركون والحسابات,HTTP,/api/technician/customers/create,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/technician/customers/create/route.ts
+المشتركون والحسابات,HTTP,/api/technician/customers,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/technician/customers/route.ts
+المشتركون والحسابات,HTTP,/api/technician/form-data,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/technician/form-data/route.ts
+المشتركون والحسابات,HTTP,/api/technician/isolated,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/technician/isolated/route.ts
+المشتركون والحسابات,HTTP,/api/technician/monitor,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/technician/monitor/route.ts
+الإشعارات,HTTP,/api/technician/notifications,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/technician/notifications/route.ts
+المشتركون والحسابات,HTTP,/api/technician/offline,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/technician/offline/route.ts
+الباقات,HTTP,/api/technician/profile,GET,FR-MT PRISMA MT-DICT,backend/src/app/api/technician/profile/route.ts
+الباقات,HTTP,/api/technician/profile,PUT,FR-MT PRISMA MT-DICT,backend/src/app/api/technician/profile/route.ts
+الإشعارات,HTTP,/api/technician/push-token,DELETE,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/technician/push-token/route.ts
+الإشعارات,HTTP,/api/technician/push-token,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/technician/push-token/route.ts
+المحاسبة والفصل,HTTP,/api/technician/sessions,GET,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,backend/src/app/api/technician/sessions/route.ts
+المشتركون والحسابات,HTTP,/api/technician/tickets,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/technician/tickets/route.ts
+المشتركون والحسابات,HTTP,/api/technician/tickets,PATCH,PRISMA FR-CLIENT WAI,backend/src/app/api/technician/tickets/route.ts
+المشتركون والحسابات,HTTP,/api/technician/upload,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/technician/upload/route.ts
+الإشعارات,HTTP,/api/telegram/backup-status,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/telegram/backup-status/route.ts
+الإشعارات,HTTP,/api/telegram/bot-settings,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/telegram/bot-settings/route.ts
+الإشعارات,HTTP,/api/telegram/bot-settings,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/telegram/bot-settings/route.ts
+الإشعارات,HTTP,/api/telegram/bot-settings,PUT,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/telegram/bot-settings/route.ts
+الإشعارات,HTTP,/api/telegram/send-backup,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/telegram/send-backup/route.ts
+الإشعارات,HTTP,/api/telegram/send-health,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/telegram/send-health/route.ts
+الإشعارات,HTTP,/api/telegram/settings,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/telegram/settings/route.ts
+الإشعارات,HTTP,/api/telegram/settings,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/telegram/settings/route.ts
+الإشعارات,HTTP,/api/telegram/test-backup,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/telegram/test-backup/route.ts
+الإشعارات,HTTP,/api/telegram/test,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/telegram/test/route.ts
+الإشعارات,HTTP,/api/telegram/webhook,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/telegram/webhook/route.ts
+الإشعارات,HTTP,/api/telegram/webhook,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/telegram/webhook/route.ts
+بقية الوحدات,HTTP,/api/tickets/categories,DELETE,PRISMA WAI WCAG,backend/src/app/api/tickets/categories/route.ts
+بقية الوحدات,HTTP,/api/tickets/categories,GET,PRISMA WAI WCAG,backend/src/app/api/tickets/categories/route.ts
+بقية الوحدات,HTTP,/api/tickets/categories,POST,PRISMA WAI WCAG,backend/src/app/api/tickets/categories/route.ts
+بقية الوحدات,HTTP,/api/tickets/categories,PUT,PRISMA WAI WCAG,backend/src/app/api/tickets/categories/route.ts
+بقية الوحدات,HTTP,/api/tickets/dispatch-data,GET,PRISMA WAI WCAG,backend/src/app/api/tickets/dispatch-data/route.ts
+بقية الوحدات,HTTP,/api/tickets/dispatch,DELETE,PRISMA WAI WCAG,backend/src/app/api/tickets/dispatch/route.ts
+بقية الوحدات,HTTP,/api/tickets/dispatch,GET,PRISMA WAI WCAG,backend/src/app/api/tickets/dispatch/route.ts
+بقية الوحدات,HTTP,/api/tickets/dispatch,POST,PRISMA WAI WCAG,backend/src/app/api/tickets/dispatch/route.ts
+بقية الوحدات,HTTP,/api/tickets/dispatch,PUT,PRISMA WAI WCAG,backend/src/app/api/tickets/dispatch/route.ts
+الإشعارات,HTTP,/api/tickets/messages,DELETE,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/tickets/messages/route.ts
+الإشعارات,HTTP,/api/tickets/messages,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/tickets/messages/route.ts
+الإشعارات,HTTP,/api/tickets/messages,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/tickets/messages/route.ts
+بقية الوحدات,HTTP,/api/tickets,DELETE,PRISMA WAI WCAG,backend/src/app/api/tickets/route.ts
+بقية الوحدات,HTTP,/api/tickets,GET,PRISMA WAI WCAG,backend/src/app/api/tickets/route.ts
+بقية الوحدات,HTTP,/api/tickets,POST,PRISMA WAI WCAG,backend/src/app/api/tickets/route.ts
+بقية الوحدات,HTTP,/api/tickets,PUT,PRISMA WAI WCAG,backend/src/app/api/tickets/route.ts
+بقية الوحدات,HTTP,/api/tickets/stats,GET,PRISMA WAI WCAG,backend/src/app/api/tickets/stats/route.ts
+بقية الوحدات,HTTP,/api/tickets/upload,POST,PRISMA WAI WCAG,backend/src/app/api/tickets/upload/route.ts
+بقية الوحدات,HTTP,/api/tracking/break,POST,PRISMA WAI WCAG,backend/src/app/api/tracking/break/route.ts
+بقية الوحدات,HTTP,/api/tracking/consent,DELETE,PRISMA WAI WCAG,backend/src/app/api/tracking/consent/route.ts
+بقية الوحدات,HTTP,/api/tracking/consent,POST,PRISMA WAI WCAG,backend/src/app/api/tracking/consent/route.ts
+بقية الوحدات,HTTP,/api/tracking/ping,POST,PRISMA WAI WCAG,backend/src/app/api/tracking/ping/route.ts
+بقية الوحدات,HTTP,/api/tracking/status,GET,PRISMA WAI WCAG,backend/src/app/api/tracking/status/route.ts
+بقية الوحدات,HTTP,/api/upload/banner,POST,PRISMA WAI WCAG,backend/src/app/api/upload/banner/route.ts
+الجدولة والتشغيل,HTTP,/api/upload/logo,POST,QUEUE MARIA PRISMA,backend/src/app/api/upload/logo/route.ts
+المالية,HTTP,/api/upload/payment-proof,POST,MARIA PRISMA MONEY QUEUE,backend/src/app/api/upload/payment-proof/route.ts
+المشتركون والحسابات,HTTP,/api/upload/pppoe-customer,POST,PRISMA FR-CLIENT WAI,backend/src/app/api/upload/pppoe-customer/route.ts
+بقية الوحدات,HTTP,/api/uploads/[...path],GET,PRISMA WAI WCAG,backend/src/app/api/uploads/[...path]/route.ts
+بقية الوحدات,HTTP,/api/uploads/banners/[filename],GET,PRISMA WAI WCAG,backend/src/app/api/uploads/banners/[filename]/route.ts
+الجدولة والتشغيل,HTTP,/api/uploads/logos/[filename],GET,QUEUE MARIA PRISMA,backend/src/app/api/uploads/logos/[filename]/route.ts
+المشتركون والحسابات,HTTP,/api/users/list,GET,PRISMA FR-CLIENT WAI,backend/src/app/api/users/list/route.ts
+القوالب والطباعة,HTTP,/api/voucher-designs/validate,POST,PDF MDN-PRINT WCAG,backend/src/app/api/voucher-designs/validate/route.ts
+القوالب والطباعة,HTTP,/api/voucher-templates/[id],DELETE,PDF MDN-PRINT WCAG,backend/src/app/api/voucher-templates/[id]/route.ts
+القوالب والطباعة,HTTP,/api/voucher-templates/[id],GET,PDF MDN-PRINT WCAG,backend/src/app/api/voucher-templates/[id]/route.ts
+القوالب والطباعة,HTTP,/api/voucher-templates/[id],PUT,PDF MDN-PRINT WCAG,backend/src/app/api/voucher-templates/[id]/route.ts
+القوالب والطباعة,HTTP,/api/voucher-templates/presets,GET,PDF MDN-PRINT WCAG,backend/src/app/api/voucher-templates/presets/route.ts
+القوالب والطباعة,HTTP,/api/voucher-templates/presets,POST,PDF MDN-PRINT WCAG,backend/src/app/api/voucher-templates/presets/route.ts
+القوالب والطباعة,HTTP,/api/voucher-templates,GET,PDF MDN-PRINT WCAG,backend/src/app/api/voucher-templates/route.ts
+القوالب والطباعة,HTTP,/api/voucher-templates,POST,PDF MDN-PRINT WCAG,backend/src/app/api/voucher-templates/route.ts
+الإشعارات,HTTP,/api/whatsapp/broadcast-invoice,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/whatsapp/broadcast-invoice/route.ts
+الإشعارات,HTTP,/api/whatsapp/broadcast,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/whatsapp/broadcast/route.ts
+الإشعارات,HTTP,/api/whatsapp/history,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/whatsapp/history/route.ts
+الإشعارات,HTTP,/api/whatsapp/providers/[id]/qr,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/whatsapp/providers/[id]/qr/route.ts
+الإشعارات,HTTP,/api/whatsapp/providers/[id]/restart,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/whatsapp/providers/[id]/restart/route.ts
+الإشعارات,HTTP,/api/whatsapp/providers/[id],DELETE,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/whatsapp/providers/[id]/route.ts
+الإشعارات,HTTP,/api/whatsapp/providers/[id],PUT,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/whatsapp/providers/[id]/route.ts
+الإشعارات,HTTP,/api/whatsapp/providers/[id]/status,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/whatsapp/providers/[id]/status/route.ts
+الإشعارات,HTTP,/api/whatsapp/providers/[id]/test,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/whatsapp/providers/[id]/test/route.ts
+الإشعارات,HTTP,/api/whatsapp/providers,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/whatsapp/providers/route.ts
+الإشعارات,HTTP,/api/whatsapp/providers,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/whatsapp/providers/route.ts
+الإشعارات,HTTP,/api/whatsapp/reminder-settings,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/whatsapp/reminder-settings/route.ts
+الإشعارات,HTTP,/api/whatsapp/reminder-settings,PUT,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/whatsapp/reminder-settings/route.ts
+الإشعارات,HTTP,/api/whatsapp/send,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/whatsapp/send/route.ts
+الإشعارات,HTTP,/api/whatsapp/templates/[id],DELETE,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/whatsapp/templates/[id]/route.ts
+الإشعارات,HTTP,/api/whatsapp/templates/[id],PUT,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/whatsapp/templates/[id]/route.ts
+الإشعارات,HTTP,/api/whatsapp/templates,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/whatsapp/templates/route.ts
+الإشعارات,HTTP,/api/whatsapp/templates,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/whatsapp/templates/route.ts
+الإشعارات,HTTP,/api/whatsapp/webhook,GET,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/whatsapp/webhook/route.ts
+الإشعارات,HTTP,/api/whatsapp/webhook,POST,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,backend/src/app/api/whatsapp/webhook/route.ts
+المشتركون والحسابات,HTTP,/api/auth/[...nextauth],GET,PRISMA FR-CLIENT WAI,frontend/src/app/api/auth/[...nextauth]/route.ts
+المشتركون والحسابات,HTTP,/api/auth/[...nextauth],POST,PRISMA FR-CLIENT WAI,frontend/src/app/api/auth/[...nextauth]/route.ts
+المشتركون والحسابات,HTTP,/api/auth/logout-log,POST,PRISMA FR-CLIENT WAI,frontend/src/app/api/auth/logout-log/route.ts
+الجدولة والتشغيل,HTTP,/api/hadramout-health,GET,QUEUE MARIA PRISMA,frontend/src/app/api/hadramout-health/route.ts
+بقية الوحدات,Dart,mobile/admin_app/lib/core/api/api_client.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/core/api/api_client.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/core/branding/company_brand.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/core/branding/company_brand.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/core/crud/crud_list_screen.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/core/crud/crud_list_screen.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/core/crud/lookups.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/core/crud/lookups.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/core/crud/paging.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/core/crud/paging.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/core/files.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/core/files.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/core/formatters.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/core/formatters.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/core/forms/field_spec.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/core/forms/field_spec.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/core/forms/form_screen.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/core/forms/form_screen.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/core/guides/guides.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/core/guides/guides.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/core/location/route_launcher.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/core/location/route_launcher.dart
+المشتركون والحسابات,Dart,mobile/admin_app/lib/core/permissions/permission_guide.dart,,PRISMA FR-CLIENT WAI,mobile/admin_app/lib/core/permissions/permission_guide.dart
+الإشعارات,Dart,mobile/admin_app/lib/core/push/push_service.dart,,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,mobile/admin_app/lib/core/push/push_service.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/core/storage/app_storage.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/core/storage/app_storage.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/core/theme/app_theme.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/core/theme/app_theme.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/core/theme/theme_controller.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/core/theme/theme_controller.dart
+الجدولة والتشغيل,Dart,mobile/admin_app/lib/core/update/app_updater.dart,,QUEUE MARIA PRISMA,mobile/admin_app/lib/core/update/app_updater.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/core/widgets/detail.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/core/widgets/detail.dart
+الجدولة والتشغيل,Dart,mobile/admin_app/lib/core/widgets/dialogs.dart,,QUEUE MARIA PRISMA,mobile/admin_app/lib/core/widgets/dialogs.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/core/widgets/entity_tile.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/core/widgets/entity_tile.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/core/widgets/result_screen.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/core/widgets/result_screen.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/core/widgets/state_views.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/core/widgets/state_views.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/core/widgets/trend_card.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/core/widgets/trend_card.dart
+الجدولة والتشغيل,Dart,mobile/admin_app/lib/features/activity_log/activity_log_screen.dart,,QUEUE MARIA PRISMA,mobile/admin_app/lib/features/activity_log/activity_log_screen.dart
+الكروت والموزعون,Dart,mobile/admin_app/lib/features/agents/agent_deposit_list_screen.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/admin_app/lib/features/agents/agent_deposit_list_screen.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/features/approvals/approval_list_screen.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/features/approvals/approval_list_screen.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/features/approvals/approval_provider.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/features/approvals/approval_provider.dart
+المشتركون والحسابات,Dart,mobile/admin_app/lib/features/auth/auth_provider.dart,,PRISMA FR-CLIENT WAI,mobile/admin_app/lib/features/auth/auth_provider.dart
+المشتركون والحسابات,Dart,mobile/admin_app/lib/features/auth/login_screen.dart,,PRISMA FR-CLIENT WAI,mobile/admin_app/lib/features/auth/login_screen.dart
+المشتركون والحسابات,Dart,mobile/admin_app/lib/features/auth/server_settings_screen.dart,,PRISMA FR-CLIENT WAI,mobile/admin_app/lib/features/auth/server_settings_screen.dart
+المشتركون والحسابات,Dart,mobile/admin_app/lib/features/auth/two_factor_screen.dart,,PRISMA FR-CLIENT WAI,mobile/admin_app/lib/features/auth/two_factor_screen.dart
+المالية,Dart,mobile/admin_app/lib/features/collector_settlements/collector_settlement_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/admin_app/lib/features/collector_settlements/collector_settlement_screen.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/features/dashboard/dashboard_provider.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/features/dashboard/dashboard_provider.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/features/dashboard/dashboard_screen.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/features/dashboard/dashboard_screen.dart
+المالية,Dart,mobile/admin_app/lib/features/invoices/invoice_detail_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/admin_app/lib/features/invoices/invoice_detail_screen.dart
+المالية,Dart,mobile/admin_app/lib/features/invoices/invoice_list_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/admin_app/lib/features/invoices/invoice_list_screen.dart
+المالية,Dart,mobile/admin_app/lib/features/invoices/invoice_provider.dart,,MARIA PRISMA MONEY QUEUE,mobile/admin_app/lib/features/invoices/invoice_provider.dart
+المالية,Dart,mobile/admin_app/lib/features/invoices/invoice_tools.dart,,MARIA PRISMA MONEY QUEUE,mobile/admin_app/lib/features/invoices/invoice_tools.dart
+المالية,Dart,mobile/admin_app/lib/features/keuangan/biaya_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/admin_app/lib/features/keuangan/biaya_screen.dart
+المالية,Dart,mobile/admin_app/lib/features/keuangan/expense_month.dart,,MARIA PRISMA MONEY QUEUE,mobile/admin_app/lib/features/keuangan/expense_month.dart
+المالية,Dart,mobile/admin_app/lib/features/keuangan/keuangan_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/admin_app/lib/features/keuangan/keuangan_screen.dart
+المالية,Dart,mobile/admin_app/lib/features/manual_payments/manual_payment_detail_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/admin_app/lib/features/manual_payments/manual_payment_detail_screen.dart
+المالية,Dart,mobile/admin_app/lib/features/manual_payments/manual_payment_list_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/admin_app/lib/features/manual_payments/manual_payment_list_screen.dart
+المالية,Dart,mobile/admin_app/lib/features/manual_payments/manual_payment_provider.dart,,MARIA PRISMA MONEY QUEUE,mobile/admin_app/lib/features/manual_payments/manual_payment_provider.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/features/more/more_menu_screen.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/features/more/more_menu_screen.dart
+الانتينات,Dart,mobile/admin_app/lib/features/network_hub/antenna_quick_services_screen.dart,,UBNT-MIB UBNT QUEUE,mobile/admin_app/lib/features/network_hub/antenna_quick_services_screen.dart
+الشبكات والمواقع,Dart,mobile/admin_app/lib/features/network_hub/network_hub_screen.dart,,ROUTER-API UBNT-MIB,mobile/admin_app/lib/features/network_hub/network_hub_screen.dart
+الشبكات والمواقع,Dart,mobile/admin_app/lib/features/network_hub/network_inventory_screen.dart,,ROUTER-API UBNT-MIB,mobile/admin_app/lib/features/network_hub/network_inventory_screen.dart
+ستارلينك,Dart,mobile/admin_app/lib/features/network_hub/starlink_portal_webview_screen.dart,,SL-DEVICE SL-PROTO SL-API,mobile/admin_app/lib/features/network_hub/starlink_portal_webview_screen.dart
+ستارلينك,Dart,mobile/admin_app/lib/features/network_hub/starlink_profiles_screen.dart,,SL-DEVICE SL-PROTO SL-API,mobile/admin_app/lib/features/network_hub/starlink_profiles_screen.dart
+ستارلينك,Dart,mobile/admin_app/lib/features/network_hub/starlink_readings.dart,,SL-DEVICE SL-PROTO SL-API,mobile/admin_app/lib/features/network_hub/starlink_readings.dart
+ستارلينك,Dart,mobile/admin_app/lib/features/network_hub/starlink_screen.dart,,SL-DEVICE SL-PROTO SL-API,mobile/admin_app/lib/features/network_hub/starlink_screen.dart
+الشبكات والمواقع,Dart,mobile/admin_app/lib/features/network_map/network_map_data.dart,,ROUTER-API UBNT-MIB,mobile/admin_app/lib/features/network_map/network_map_data.dart
+الشبكات والمواقع,Dart,mobile/admin_app/lib/features/network_map/network_map_screen.dart,,ROUTER-API UBNT-MIB,mobile/admin_app/lib/features/network_map/network_map_screen.dart
+الإشعارات,Dart,mobile/admin_app/lib/features/notifications/notifications_provider.dart,,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,mobile/admin_app/lib/features/notifications/notifications_provider.dart
+الإشعارات,Dart,mobile/admin_app/lib/features/notifications/notifications_screen.dart,,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,mobile/admin_app/lib/features/notifications/notifications_screen.dart
+المالية,Dart,mobile/admin_app/lib/features/payment_proofs/payment_proof_list_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/admin_app/lib/features/payment_proofs/payment_proof_list_screen.dart
+الإشعارات,Dart,mobile/admin_app/lib/features/pppoe/customer_notice.dart,,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,mobile/admin_app/lib/features/pppoe/customer_notice.dart
+المشتركون والحسابات,Dart,mobile/admin_app/lib/features/pppoe/online_status.dart,,PRISMA FR-CLIENT WAI,mobile/admin_app/lib/features/pppoe/online_status.dart
+المشتركون والحسابات,Dart,mobile/admin_app/lib/features/pppoe/pppoe_bulk.dart,,PRISMA FR-CLIENT WAI,mobile/admin_app/lib/features/pppoe/pppoe_bulk.dart
+المشتركون والحسابات,Dart,mobile/admin_app/lib/features/pppoe/pppoe_detail_screen.dart,,PRISMA FR-CLIENT WAI,mobile/admin_app/lib/features/pppoe/pppoe_detail_screen.dart
+المشتركون والحسابات,Dart,mobile/admin_app/lib/features/pppoe/pppoe_list_screen.dart,,PRISMA FR-CLIENT WAI,mobile/admin_app/lib/features/pppoe/pppoe_list_screen.dart
+المشتركون والحسابات,Dart,mobile/admin_app/lib/features/pppoe/pppoe_provider.dart,,PRISMA FR-CLIENT WAI,mobile/admin_app/lib/features/pppoe/pppoe_provider.dart
+المشتركون والحسابات,Dart,mobile/admin_app/lib/features/pppoe/pppoe_user_form.dart,,PRISMA FR-CLIENT WAI,mobile/admin_app/lib/features/pppoe/pppoe_user_form.dart
+المالية,Dart,mobile/admin_app/lib/features/pppoe/subscriber_billing.dart,,MARIA PRISMA MONEY QUEUE,mobile/admin_app/lib/features/pppoe/subscriber_billing.dart
+المشتركون والحسابات,Dart,mobile/admin_app/lib/features/pppoe/subscriber_password.dart,,PRISMA FR-CLIENT WAI,mobile/admin_app/lib/features/pppoe/subscriber_password.dart
+القوالب والطباعة,Dart,mobile/admin_app/lib/features/print/voucher_print.dart,,PDF MDN-PRINT WCAG,mobile/admin_app/lib/features/print/voucher_print.dart
+الباقات,Dart,mobile/admin_app/lib/features/profile/profile_screen.dart,,FR-MT PRISMA MT-DICT,mobile/admin_app/lib/features/profile/profile_screen.dart
+الإشعارات,Dart,mobile/admin_app/lib/features/push_broadcast/push_broadcast_screen.dart,,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,mobile/admin_app/lib/features/push_broadcast/push_broadcast_screen.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/features/referrals/referral_list_screen.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/features/referrals/referral_list_screen.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/features/registrations/registration_detail_screen.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/features/registrations/registration_detail_screen.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/features/registrations/registration_list_screen.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/features/registrations/registration_list_screen.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/features/registrations/registration_provider.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/features/registrations/registration_provider.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/features/reports/report_files.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/features/reports/report_files.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/features/reports/report_screens.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/features/reports/report_screens.dart
+الكروت والموزعون,Dart,mobile/admin_app/lib/features/resources/hotspot_resources.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/admin_app/lib/features/resources/hotspot_resources.dart
+الإشعارات,Dart,mobile/admin_app/lib/features/resources/messaging_resources.dart,,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,mobile/admin_app/lib/features/resources/messaging_resources.dart
+الشبكات والمواقع,Dart,mobile/admin_app/lib/features/resources/network_resources.dart,,ROUTER-API UBNT-MIB,mobile/admin_app/lib/features/resources/network_resources.dart
+المشتركون والحسابات,Dart,mobile/admin_app/lib/features/resources/pppoe_resources.dart,,PRISMA FR-CLIENT WAI,mobile/admin_app/lib/features/resources/pppoe_resources.dart
+المحاسبة والفصل,Dart,mobile/admin_app/lib/features/resources/radius_resources.dart,,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,mobile/admin_app/lib/features/resources/radius_resources.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/features/resources/settings_resources.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/features/resources/settings_resources.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/features/resources/team_resources.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/features/resources/team_resources.dart
+المحاسبة والفصل,Dart,mobile/admin_app/lib/features/sessions/session_actions.dart,,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,mobile/admin_app/lib/features/sessions/session_actions.dart
+المحاسبة والفصل,Dart,mobile/admin_app/lib/features/sessions/session_list_screen.dart,,FR-SQL FR-ACCT FR-UNIQUE FR-REST FR-CLIENT MT-DICT,mobile/admin_app/lib/features/sessions/session_list_screen.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/features/shell/main_shell.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/features/shell/main_shell.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/features/splash/splash_screen.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/features/splash/splash_screen.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/features/suspend_requests/suspend_request_list_screen.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/features/suspend_requests/suspend_request_list_screen.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/features/suspend_requests/suspend_request_provider.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/features/suspend_requests/suspend_request_provider.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/features/tickets/ticket_attachments.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/features/tickets/ticket_attachments.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/features/tickets/ticket_detail_screen.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/features/tickets/ticket_detail_screen.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/features/tickets/ticket_list_screen.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/features/tickets/ticket_list_screen.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/features/tickets/ticket_provider.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/features/tickets/ticket_provider.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/features/tickets/ticket_thread.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/features/tickets/ticket_thread.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/features/tickets/ticket_tools.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/features/tickets/ticket_tools.dart
+المالية,Dart,mobile/admin_app/lib/features/topup_requests/topup_request_list_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/admin_app/lib/features/topup_requests/topup_request_list_screen.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/main.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/main.dart
+المشتركون والحسابات,Dart,mobile/admin_app/lib/models/admin_user.dart,,PRISMA FR-CLIENT WAI,mobile/admin_app/lib/models/admin_user.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/models/dashboard_stats.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/models/dashboard_stats.dart
+المالية,Dart,mobile/admin_app/lib/models/invoice.dart,,MARIA PRISMA MONEY QUEUE,mobile/admin_app/lib/models/invoice.dart
+المالية,Dart,mobile/admin_app/lib/models/manual_payment.dart,,MARIA PRISMA MONEY QUEUE,mobile/admin_app/lib/models/manual_payment.dart
+المشتركون والحسابات,Dart,mobile/admin_app/lib/models/pppoe_user.dart,,PRISMA FR-CLIENT WAI,mobile/admin_app/lib/models/pppoe_user.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/models/registration.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/models/registration.dart
+بقية الوحدات,Dart,mobile/admin_app/lib/models/ticket.dart,,PRISMA WAI WCAG,mobile/admin_app/lib/models/ticket.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/core/api/api_client.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/core/api/api_client.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/core/branding/company_brand.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/core/branding/company_brand.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/core/formatters.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/core/formatters.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/core/permissions/permission_guide.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/core/permissions/permission_guide.dart
+الإشعارات,Dart,mobile/agent_app/lib/core/push/push_service.dart,,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,mobile/agent_app/lib/core/push/push_service.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/core/storage/app_storage.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/core/storage/app_storage.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/core/theme/app_theme.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/core/theme/app_theme.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/core/theme/theme_controller.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/core/theme/theme_controller.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/core/update/app_updater.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/core/update/app_updater.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/core/widgets/detail.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/core/widgets/detail.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/core/widgets/dialogs.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/core/widgets/dialogs.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/core/widgets/entity_tile.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/core/widgets/entity_tile.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/core/widgets/filter_grid.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/core/widgets/filter_grid.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/core/widgets/result_screen.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/core/widgets/result_screen.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/core/widgets/state_views.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/core/widgets/state_views.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/core/widgets/underline_tabs.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/core/widgets/underline_tabs.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/features/auth/auth_provider.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/features/auth/auth_provider.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/features/auth/login_screen.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/features/auth/login_screen.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/features/auth/server_settings_screen.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/features/auth/server_settings_screen.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/features/balance/balance_screen.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/features/balance/balance_screen.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/features/dashboard/dashboard_screen.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/features/dashboard/dashboard_screen.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/features/dashboard/period_summary.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/features/dashboard/period_summary.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/features/dashboard/promo_carousel.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/features/dashboard/promo_carousel.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/features/dashboard/statement.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/features/dashboard/statement.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/features/deposit/deposit_screen.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/features/deposit/deposit_screen.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/features/more/more_screen.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/features/more/more_screen.dart
+الإشعارات,Dart,mobile/agent_app/lib/features/notifications/notifications_screen.dart,,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,mobile/agent_app/lib/features/notifications/notifications_screen.dart
+القوالب والطباعة,Dart,mobile/agent_app/lib/features/print/local_printer.dart,,PDF MDN-PRINT WCAG,mobile/agent_app/lib/features/print/local_printer.dart
+القوالب والطباعة,Dart,mobile/agent_app/lib/features/print/print_receipts.dart,,PDF MDN-PRINT WCAG,mobile/agent_app/lib/features/print/print_receipts.dart
+القوالب والطباعة,Dart,mobile/agent_app/lib/features/print/private_pdf.dart,,PDF MDN-PRINT WCAG,mobile/agent_app/lib/features/print/private_pdf.dart
+القوالب والطباعة,Dart,mobile/agent_app/lib/features/print/thermal_delivery.dart,,PDF MDN-PRINT WCAG,mobile/agent_app/lib/features/print/thermal_delivery.dart
+القوالب والطباعة,Dart,mobile/agent_app/lib/features/print/voucher_print.dart,,PDF MDN-PRINT WCAG,mobile/agent_app/lib/features/print/voucher_print.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/features/sessions/session_page.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/features/sessions/session_page.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/features/sessions/sessions_screen.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/features/sessions/sessions_screen.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/features/shell/main_shell.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/features/shell/main_shell.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/features/splash/splash_screen.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/features/splash/splash_screen.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/features/tickets/create_ticket_screen.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/features/tickets/create_ticket_screen.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/features/tickets/ticket_attachments.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/features/tickets/ticket_attachments.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/features/tickets/tickets_screen.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/features/tickets/tickets_screen.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/features/vouchers/agent_quote.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/features/vouchers/agent_quote.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/features/vouchers/batch_history.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/features/vouchers/batch_history.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/features/vouchers/vouchers_screen.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/features/vouchers/vouchers_screen.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/main.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/main.dart
+الكروت والموزعون,Dart,mobile/agent_app/lib/models/agent_user.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/agent_app/lib/models/agent_user.dart
+المالية,Dart,mobile/collector_app/lib/core/api/api_client.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/core/api/api_client.dart
+المالية,Dart,mobile/collector_app/lib/core/branding/company_brand.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/core/branding/company_brand.dart
+المالية,Dart,mobile/collector_app/lib/core/crud/lookups.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/core/crud/lookups.dart
+المالية,Dart,mobile/collector_app/lib/core/crud/paging.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/core/crud/paging.dart
+المالية,Dart,mobile/collector_app/lib/core/formatters.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/core/formatters.dart
+المالية,Dart,mobile/collector_app/lib/core/forms/field_spec.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/core/forms/field_spec.dart
+المالية,Dart,mobile/collector_app/lib/core/forms/form_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/core/forms/form_screen.dart
+المالية,Dart,mobile/collector_app/lib/core/location/route_launcher.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/core/location/route_launcher.dart
+المالية,Dart,mobile/collector_app/lib/core/location/tracking_controller.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/core/location/tracking_controller.dart
+المالية,Dart,mobile/collector_app/lib/core/permissions/permission_guide.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/core/permissions/permission_guide.dart
+الإشعارات,Dart,mobile/collector_app/lib/core/push/push_service.dart,,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,mobile/collector_app/lib/core/push/push_service.dart
+المالية,Dart,mobile/collector_app/lib/core/storage/app_storage.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/core/storage/app_storage.dart
+المالية,Dart,mobile/collector_app/lib/core/theme/app_theme.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/core/theme/app_theme.dart
+المالية,Dart,mobile/collector_app/lib/core/theme/theme_controller.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/core/theme/theme_controller.dart
+المالية,Dart,mobile/collector_app/lib/core/update/app_updater.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/core/update/app_updater.dart
+المالية,Dart,mobile/collector_app/lib/core/widgets/detail.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/core/widgets/detail.dart
+المالية,Dart,mobile/collector_app/lib/core/widgets/dialogs.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/core/widgets/dialogs.dart
+المالية,Dart,mobile/collector_app/lib/core/widgets/entity_tile.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/core/widgets/entity_tile.dart
+المالية,Dart,mobile/collector_app/lib/core/widgets/result_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/core/widgets/result_screen.dart
+المالية,Dart,mobile/collector_app/lib/core/widgets/state_views.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/core/widgets/state_views.dart
+المالية,Dart,mobile/collector_app/lib/core/widgets/trend_card.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/core/widgets/trend_card.dart
+المالية,Dart,mobile/collector_app/lib/features/attendance/attendance_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/features/attendance/attendance_screen.dart
+المالية,Dart,mobile/collector_app/lib/features/attendance/attendance_work_location.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/features/attendance/attendance_work_location.dart
+المالية,Dart,mobile/collector_app/lib/features/auth/auth_provider.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/features/auth/auth_provider.dart
+المالية,Dart,mobile/collector_app/lib/features/auth/login_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/features/auth/login_screen.dart
+المالية,Dart,mobile/collector_app/lib/features/auth/server_settings_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/features/auth/server_settings_screen.dart
+المالية,Dart,mobile/collector_app/lib/features/billing/billing_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/features/billing/billing_screen.dart
+المالية,Dart,mobile/collector_app/lib/features/collections/collections_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/features/collections/collections_screen.dart
+المالية,Dart,mobile/collector_app/lib/features/customers/customers_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/features/customers/customers_screen.dart
+المالية,Dart,mobile/collector_app/lib/features/dashboard/dashboard_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/features/dashboard/dashboard_screen.dart
+المالية,Dart,mobile/collector_app/lib/features/isolir/isolir_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/features/isolir/isolir_screen.dart
+المالية,Dart,mobile/collector_app/lib/features/more/more_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/features/more/more_screen.dart
+الإشعارات,Dart,mobile/collector_app/lib/features/notifications/notifications_provider.dart,,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,mobile/collector_app/lib/features/notifications/notifications_provider.dart
+الإشعارات,Dart,mobile/collector_app/lib/features/notifications/notifications_screen.dart,,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,mobile/collector_app/lib/features/notifications/notifications_screen.dart
+القوالب والطباعة,Dart,mobile/collector_app/lib/features/print/receipt_print.dart,,PDF MDN-PRINT WCAG,mobile/collector_app/lib/features/print/receipt_print.dart
+المالية,Dart,mobile/collector_app/lib/features/proofs/proofs_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/features/proofs/proofs_screen.dart
+المالية,Dart,mobile/collector_app/lib/features/settlements/settlements_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/features/settlements/settlements_screen.dart
+المالية,Dart,mobile/collector_app/lib/features/shell/main_shell.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/features/shell/main_shell.dart
+المالية,Dart,mobile/collector_app/lib/features/splash/splash_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/features/splash/splash_screen.dart
+المالية,Dart,mobile/collector_app/lib/main.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/main.dart
+المالية,Dart,mobile/collector_app/lib/models/collector_user.dart,,MARIA PRISMA MONEY QUEUE,mobile/collector_app/lib/models/collector_user.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/core/api/api_client.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/core/api/api_client.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/core/company/company_logo.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/core/company/company_logo.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/core/company/company_provider.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/core/company/company_provider.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/core/formatters.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/core/formatters.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/core/media_url.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/core/media_url.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/core/permissions/permission_guide.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/core/permissions/permission_guide.dart
+الإشعارات,Dart,mobile/customer_app/lib/core/push/push_service.dart,,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,mobile/customer_app/lib/core/push/push_service.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/core/storage/secure_storage.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/core/storage/secure_storage.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/core/theme/app_theme.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/core/theme/app_theme.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/core/theme/feature_colors.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/core/theme/feature_colors.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/core/theme/theme_controller.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/core/theme/theme_controller.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/core/update/app_updater.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/core/update/app_updater.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/core/widgets/state_views.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/core/widgets/state_views.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/auth/auth_provider.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/auth/auth_provider.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/auth/login_screen.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/auth/login_screen.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/auth/otp_screen.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/auth/otp_screen.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/auth/server_settings_screen.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/auth/server_settings_screen.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/dashboard/dashboard_provider.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/dashboard/dashboard_provider.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/dashboard/dashboard_screen.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/dashboard/dashboard_screen.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/dashboard/promo_carousel.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/dashboard/promo_carousel.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/dashboard/promo_provider.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/dashboard/promo_provider.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/dashboard/usage_history_screen.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/dashboard/usage_history_screen.dart
+الكروت والموزعون,Dart,mobile/customer_app/lib/features/dashboard/voucher_status_service.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/customer_app/lib/features/dashboard/voucher_status_service.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/hub/hub_screens.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/hub/hub_screens.dart
+المالية,Dart,mobile/customer_app/lib/features/invoices/invoice_detail_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/customer_app/lib/features/invoices/invoice_detail_screen.dart
+القوالب والطباعة,Dart,mobile/customer_app/lib/features/invoices/invoice_pdf.dart,,PDF MDN-PRINT WCAG,mobile/customer_app/lib/features/invoices/invoice_pdf.dart
+المالية,Dart,mobile/customer_app/lib/features/invoices/invoice_provider.dart,,MARIA PRISMA MONEY QUEUE,mobile/customer_app/lib/features/invoices/invoice_provider.dart
+المالية,Dart,mobile/customer_app/lib/features/invoices/invoices_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/customer_app/lib/features/invoices/invoices_screen.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/more/guide_screen.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/more/guide_screen.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/more/more_screen.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/more/more_screen.dart
+الباقات,Dart,mobile/customer_app/lib/features/more/profile_screen.dart,,FR-MT PRISMA MT-DICT,mobile/customer_app/lib/features/more/profile_screen.dart
+الإشعارات,Dart,mobile/customer_app/lib/features/notifications/notifications_provider.dart,,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,mobile/customer_app/lib/features/notifications/notifications_provider.dart
+الإشعارات,Dart,mobile/customer_app/lib/features/notifications/notifications_screen.dart,,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,mobile/customer_app/lib/features/notifications/notifications_screen.dart
+المالية,Dart,mobile/customer_app/lib/features/payment/manual_transfer_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/customer_app/lib/features/payment/manual_transfer_screen.dart
+المالية,Dart,mobile/customer_app/lib/features/payment/payment_flow.dart,,MARIA PRISMA MONEY QUEUE,mobile/customer_app/lib/features/payment/payment_flow.dart
+المالية,Dart,mobile/customer_app/lib/features/payment/payment_webview_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/customer_app/lib/features/payment/payment_webview_screen.dart
+المالية,Dart,mobile/customer_app/lib/features/payment/qris_pay_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/customer_app/lib/features/payment/qris_pay_screen.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/referral/referral_provider.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/referral/referral_provider.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/referral/referral_screen.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/referral/referral_screen.dart
+المالية,Dart,mobile/customer_app/lib/features/renewal/renewal_provider.dart,,MARIA PRISMA MONEY QUEUE,mobile/customer_app/lib/features/renewal/renewal_provider.dart
+المالية,Dart,mobile/customer_app/lib/features/renewal/renewal_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/customer_app/lib/features/renewal/renewal_screen.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/shell/main_shell.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/shell/main_shell.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/speedtest/speedtest_screen.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/speedtest/speedtest_screen.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/splash/splash_screen.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/splash/splash_screen.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/suspend/suspend_provider.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/suspend/suspend_provider.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/suspend/suspend_screen.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/suspend/suspend_screen.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/tickets/create_ticket_screen.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/tickets/create_ticket_screen.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/tickets/ticket_attachments.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/tickets/ticket_attachments.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/tickets/ticket_detail_screen.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/tickets/ticket_detail_screen.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/tickets/ticket_provider.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/tickets/ticket_provider.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/tickets/ticket_thread.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/tickets/ticket_thread.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/tickets/tickets_screen.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/tickets/tickets_screen.dart
+المالية,Dart,mobile/customer_app/lib/features/topup/manual_topup.dart,,MARIA PRISMA MONEY QUEUE,mobile/customer_app/lib/features/topup/manual_topup.dart
+المالية,Dart,mobile/customer_app/lib/features/topup/topup_provider.dart,,MARIA PRISMA MONEY QUEUE,mobile/customer_app/lib/features/topup/topup_provider.dart
+المالية,Dart,mobile/customer_app/lib/features/topup/topup_screen.dart,,MARIA PRISMA MONEY QUEUE,mobile/customer_app/lib/features/topup/topup_screen.dart
+الباقات,Dart,mobile/customer_app/lib/features/upgrade/upgrade_provider.dart,,FR-MT PRISMA MT-DICT,mobile/customer_app/lib/features/upgrade/upgrade_provider.dart
+الباقات,Dart,mobile/customer_app/lib/features/upgrade/upgrade_screen.dart,,FR-MT PRISMA MT-DICT,mobile/customer_app/lib/features/upgrade/upgrade_screen.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/wifi/wifi_edit_sheet.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/wifi/wifi_edit_sheet.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/wifi/wifi_provider.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/wifi/wifi_provider.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/features/wifi/wifi_screen.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/features/wifi/wifi_screen.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/main.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/main.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/models/company_info.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/models/company_info.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/models/customer.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/models/customer.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/models/dashboard_data.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/models/dashboard_data.dart
+المالية,Dart,mobile/customer_app/lib/models/invoice.dart,,MARIA PRISMA MONEY QUEUE,mobile/customer_app/lib/models/invoice.dart
+المالية,Dart,mobile/customer_app/lib/models/invoice_detail.dart,,MARIA PRISMA MONEY QUEUE,mobile/customer_app/lib/models/invoice_detail.dart
+الإشعارات,Dart,mobile/customer_app/lib/models/notification_event.dart,,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,mobile/customer_app/lib/models/notification_event.dart
+الباقات,Dart,mobile/customer_app/lib/models/package_option.dart,,FR-MT PRISMA MT-DICT,mobile/customer_app/lib/models/package_option.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/models/promo_banner.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/models/promo_banner.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/models/referral.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/models/referral.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/models/suspend_request.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/models/suspend_request.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/models/ticket.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/models/ticket.dart
+المشتركون والحسابات,Dart,mobile/customer_app/lib/models/wifi_device.dart,,PRISMA FR-CLIENT WAI,mobile/customer_app/lib/models/wifi_device.dart
+بقية الوحدات,Dart,mobile/shared_ui/lib/salfanet_shared_ui.dart,,PRISMA WAI WCAG,mobile/shared_ui/lib/salfanet_shared_ui.dart
+بقية الوحدات,Dart,mobile/shared_ui/lib/src/adaptive_nav.dart,,PRISMA WAI WCAG,mobile/shared_ui/lib/src/adaptive_nav.dart
+المشتركون والحسابات,Dart,mobile/shared_ui/lib/src/hadramout_auth.dart,,PRISMA FR-CLIENT WAI,mobile/shared_ui/lib/src/hadramout_auth.dart
+بقية الوحدات,Dart,mobile/shared_ui/lib/src/hadramout_connection.dart,,PRISMA WAI WCAG,mobile/shared_ui/lib/src/hadramout_connection.dart
+بقية الوحدات,Dart,mobile/shared_ui/lib/src/hadramout_formatters.dart,,PRISMA WAI WCAG,mobile/shared_ui/lib/src/hadramout_formatters.dart
+بقية الوحدات,Dart,mobile/shared_ui/lib/src/hadramout_locale.dart,,PRISMA WAI WCAG,mobile/shared_ui/lib/src/hadramout_locale.dart
+الإشعارات,Dart,mobile/shared_ui/lib/src/hadramout_messages.dart,,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,mobile/shared_ui/lib/src/hadramout_messages.dart
+بقية الوحدات,Dart,mobile/shared_ui/lib/src/hadramout_qr_scanner.dart,,PRISMA WAI WCAG,mobile/shared_ui/lib/src/hadramout_qr_scanner.dart
+بقية الوحدات,Dart,mobile/shared_ui/lib/src/hadramout_storage.dart,,PRISMA WAI WCAG,mobile/shared_ui/lib/src/hadramout_storage.dart
+بقية الوحدات,Dart,mobile/shared_ui/lib/src/hadramout_theme.dart,,PRISMA WAI WCAG,mobile/shared_ui/lib/src/hadramout_theme.dart
+بقية الوحدات,Dart,mobile/shared_ui/lib/src/hadramout_theme_controller.dart,,PRISMA WAI WCAG,mobile/shared_ui/lib/src/hadramout_theme_controller.dart
+بقية الوحدات,Dart,mobile/shared_ui/lib/src/lazy_indexed_stack.dart,,PRISMA WAI WCAG,mobile/shared_ui/lib/src/lazy_indexed_stack.dart
+بقية الوحدات,Dart,mobile/shared_ui/lib/src/list_detail_layout.dart,,PRISMA WAI WCAG,mobile/shared_ui/lib/src/list_detail_layout.dart
+المشتركون والحسابات,Dart,mobile/shared_ui/lib/src/permission_guide.dart,,PRISMA FR-CLIENT WAI,mobile/shared_ui/lib/src/permission_guide.dart
+بقية الوحدات,Dart,mobile/shared_ui/lib/src/private_upload.dart,,PRISMA WAI WCAG,mobile/shared_ui/lib/src/private_upload.dart
+بقية الوحدات,Dart,mobile/shared_ui/lib/src/responsive_container.dart,,PRISMA WAI WCAG,mobile/shared_ui/lib/src/responsive_container.dart
+المشتركون والحسابات,Dart,mobile/shared_ui/lib/src/role_icon_tile.dart,,PRISMA FR-CLIENT WAI,mobile/shared_ui/lib/src/role_icon_tile.dart
+بقية الوحدات,Dart,mobile/shared_ui/lib/src/section_header.dart,,PRISMA WAI WCAG,mobile/shared_ui/lib/src/section_header.dart
+بقية الوحدات,Dart,mobile/shared_ui/lib/src/skeleton.dart,,PRISMA WAI WCAG,mobile/shared_ui/lib/src/skeleton.dart
+بقية الوحدات,Dart,mobile/shared_ui/lib/src/tokens.dart,,PRISMA WAI WCAG,mobile/shared_ui/lib/src/tokens.dart
+الكروت والموزعون,Dart,mobile/shared_ui/lib/src/voucher_print.dart,,FR-SQL FR-MT QUEUE PRISMA,mobile/shared_ui/lib/src/voucher_print.dart
+بقية الوحدات,Dart,mobile/shared_ui/lib/src/yemen_phone.dart,,PRISMA WAI WCAG,mobile/shared_ui/lib/src/yemen_phone.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/core/api/api_client.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/core/api/api_client.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/core/branding/company_brand.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/core/branding/company_brand.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/core/formatters.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/core/formatters.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/core/location/gps.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/core/location/gps.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/core/location/tracking_controller.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/core/location/tracking_controller.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/core/media/photos.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/core/media/photos.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/core/permissions/permission_guide.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/core/permissions/permission_guide.dart
+الإشعارات,Dart,mobile/technician_app/lib/core/push/push_service.dart,,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,mobile/technician_app/lib/core/push/push_service.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/core/storage/app_storage.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/core/storage/app_storage.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/core/theme/app_theme.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/core/theme/app_theme.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/core/theme/theme_controller.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/core/theme/theme_controller.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/core/ui/helpers.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/core/ui/helpers.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/core/update/app_updater.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/core/update/app_updater.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/core/widgets/azure.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/core/widgets/azure.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/core/widgets/dialogs.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/core/widgets/dialogs.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/core/widgets/state_views.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/core/widgets/state_views.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/features/account/account_screen.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/features/account/account_screen.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/features/advance/advance_screen.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/features/advance/advance_screen.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/features/attendance/attendance_screen.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/features/attendance/attendance_screen.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/features/attendance/attendance_work_location.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/features/attendance/attendance_work_location.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/features/auth/auth_provider.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/features/auth/auth_provider.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/features/auth/login_screen.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/features/auth/login_screen.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/features/auth/server_settings_screen.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/features/auth/server_settings_screen.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/features/customers/customers_screen.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/features/customers/customers_screen.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/features/history/history_screen.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/features/history/history_screen.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/features/home/home_screen.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/features/home/home_screen.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/features/menu/menu_screen.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/features/menu/menu_screen.dart
+الانتينات,Dart,mobile/technician_app/lib/features/network/antenna_quick_services_screen.dart,,UBNT-MIB UBNT QUEUE,mobile/technician_app/lib/features/network/antenna_quick_services_screen.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/features/network/network_screen.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/features/network/network_screen.dart
+الإشعارات,Dart,mobile/technician_app/lib/features/notifications/notification_bell.dart,,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,mobile/technician_app/lib/features/notifications/notification_bell.dart
+الإشعارات,Dart,mobile/technician_app/lib/features/notifications/notifications_screen.dart,,PUSH-LIB PUSH-SPEC FCM APP SMTP TG WA QUEUE,mobile/technician_app/lib/features/notifications/notifications_screen.dart
+الباقات,Dart,mobile/technician_app/lib/features/profile/profile_screen.dart,,FR-MT PRISMA MT-DICT,mobile/technician_app/lib/features/profile/profile_screen.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/features/register/register_screen.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/features/register/register_screen.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/features/shell/main_shell.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/features/shell/main_shell.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/features/splash/splash_screen.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/features/splash/splash_screen.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/features/tickets/tickets_screen.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/features/tickets/tickets_screen.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/main.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/main.dart
+المشتركون والحسابات,Dart,mobile/technician_app/lib/models/technician_user.dart,,PRISMA FR-CLIENT WAI,mobile/technician_app/lib/models/technician_user.dart

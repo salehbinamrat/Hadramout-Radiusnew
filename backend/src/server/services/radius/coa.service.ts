@@ -35,9 +35,11 @@ interface CoAResult {
   error?: string;
   response?: string;
   targetHost?: string;
+  rejected?: boolean;
 }
 
 interface SessionInfo {
+  coaPort?: number | null;
   username?: string;
   sessionId?: string;
   nasIpAddress?: string;  // THIS IS THE TARGET - MikroTik IP where to send CoA
@@ -107,7 +109,7 @@ async function executeRadclient(
     const packetFile = dir + '/packet';
     const secretFile = dir + '/secret';
     await writeFile(packetFile, attributes + '\n', { mode: 0o600, flag: 'wx' });
-    await writeFile(secretFile, secret + '\n', { mode: 0o600, flag: 'wx' });
+    await writeFile(secretFile, resolvedSecret + '\n', { mode: 0o600, flag: 'wx' });
     const args = ['-x', '-d', '/usr/share/freeradius', '-t', '3', '-r', '1',
       '-f', packetFile, '-S', secretFile, safeHost + ':' + safePort, type];
     const label = type === 'coa' ? 'CoA' : 'Disconnect';
@@ -127,7 +129,7 @@ async function executeRadclient(
       // Never log or return the raw command, packet attributes, or error text.
       if (kind === 'ack') return { success: true, message: label + '-ACK received',
         response: 'Received ' + label + '-ACK', targetHost: safeHost };
-      if (kind === 'nak') return { success: false, error: label + '-NAK received - NAS rejected the request',
+      if (kind === 'nak') return { success: false, rejected: true, error: label + '-NAK received - NAS rejected the request',
         response: 'Received ' + label + '-NAK', targetHost: safeHost };
       if (kind === 'timeout' && attempt < 2) {
         await new Promise(r => setTimeout(r, 400));
@@ -164,7 +166,7 @@ export async function sendDisconnectRequest(
 ): Promise<CoAResult> {
   // Target is the NAS IP (MikroTik) - NOT FreeRADIUS!
   const host = options?.host || session.nasIpAddress;
-  const port = options?.port || DEFAULT_COA_PORT;
+  const port = options?.port ?? String(session.coaPort ?? DEFAULT_COA_PORT);
   const secret = options?.secret ?? session.nasSecret ?? DEFAULT_COA_SECRET;
   
   if (!host) {
@@ -176,7 +178,7 @@ export async function sendDisconnectRequest(
   
   // A NAS address alone is not a session selector. Reject unsafe text before
   // constructing any packet, even if another selector is valid.
-  if ((!session.username && !session.acctSessionId) ||
+  if ((!session.username && !session.acctSessionId) || /^(hs-sync-|mt-sync-)/.test(session.acctSessionId ?? '') ||
       [session.username, session.acctSessionId, session.framedIpAddress].some(v => v != null && v !== '' && !safeText(v))) {
     return { success: false, error: 'Missing or invalid session identifiers' };
   }
@@ -237,7 +239,7 @@ export async function sendCoARequest(
 ): Promise<CoAResult> {
   // Target is the NAS IP (MikroTik) - NOT FreeRADIUS!
   const host = options?.host || session.nasIpAddress;
-  const port = options?.port || DEFAULT_COA_PORT;
+  const port = options?.port ?? String(session.coaPort ?? DEFAULT_COA_PORT);
   const secret = options?.secret ?? session.nasSecret ?? DEFAULT_COA_SECRET;
   
   if (!host) {
@@ -249,7 +251,7 @@ export async function sendCoARequest(
   
   // A NAS address alone is not a session selector. Reject unsafe text before
   // constructing any packet, even if another selector is valid.
-  if ((!session.username && !session.acctSessionId) ||
+  if ((!session.username && !session.acctSessionId) || /^(hs-sync-|mt-sync-)/.test(session.acctSessionId ?? '') ||
       [session.username, session.acctSessionId, session.framedIpAddress].some(v => v != null && v !== '' && !safeText(v))) {
     return { success: false, error: 'Missing or invalid session identifiers' };
   }
@@ -389,9 +391,9 @@ export async function applyProfileChangeToActiveSessions(
     });
   }
   
-  // If CoA failed and fallback is enabled, disconnect instead
-  // User will reconnect and get new attributes
-  if (!anySuccess && options?.fallbackToDisconnect && sessions.length > 0) {
+  // Invalid input, an execution error or a lost reply must never trigger a disconnect.
+  if (!anySuccess && options?.fallbackToDisconnect && sessions.length > 0 &&
+      sessions.every(s => !!s.acctSessionId) && results.every(r => r.rejected === true)) {
     logInfo(`[CoA] CoA failed, falling back to disconnect for user: ${username}`);
     
     const disconnectResults = await disconnectUserSessions(username, sessions, options);

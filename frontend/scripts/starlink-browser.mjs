@@ -86,7 +86,7 @@ try {
         return json({ ...common, state: 'diagnostics-verified', diagnostics: { softwareVersion: 'stale-result' } });
       }
       const diagnostics = {
-        id: 'PRIVATE-UT', activeAlerts: mode === 'ok' ? ['obstructed'] : [],
+        id: 'PRIVATE-UT', stowed: false, overageRateLimited: true, activeAlerts: mode === 'ok' ? ['obstructed'] : [],
         softwareVersion: 'lab-' + dish.id, disablementCode: 'NO_ACTIVE_ACCOUNT',
       };
       dish.history.unshift({ checkedAt: common.checkedAt, diagnostics,
@@ -114,6 +114,8 @@ try {
     await diagnose();
     await show('عوائق أمام الصحن');
     await show('لا يوجد اشتراك نشط');
+    await show('وضع التخزين · غير مفعّل');
+    await show('تقييد السرعة بعد استهلاك الباقة · نعم');
     await show('زمن فتح المنفذ 17');
     assert.doesNotMatch(await second.innerText(), /عوائق أمام الصحن/);
     mode = 'recovery';

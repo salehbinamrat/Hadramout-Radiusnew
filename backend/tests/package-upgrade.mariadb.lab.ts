@@ -15,14 +15,14 @@ import { GET as checkout } from '@/app/api/invoices/by-token/[token]/route';
 import { GET as print } from '@/app/api/invoices/[id]/pdf/route';
 import { POST as manualPayment } from '@/app/api/customer/invoices/[id]/manual-payment/route';
 import { GET as history } from '@/app/api/customer/invoices/route';
-import { PUT as edit } from '@/app/api/pppoe/profiles/route';
+import { POST as addProfile, DELETE as deleteProfile, PUT as edit } from '@/app/api/pppoe/profiles/route';
 import { packagePrice, profileTaxRate } from '@/server/finance/package-price';
 
 const pushed = vi.hoisted(() => vi.fn(async () => ({ sent: 1, failed: 0 })));
 vi.mock('server-only', () => ({}));
 vi.mock('@/server/middleware/rate-limit', () => ({ rateLimit: () => null, RateLimitPresets: { strict: {} } }));
 vi.mock('@/server/middleware/api-auth', () => ({
-  requirePermission: (key: string) => ({ authorized: key === 'customers.edit' }),
+  requirePermission: (key: string) => ({ authorized: key === 'customers.edit' || key === 'customers.delete' }),
 }));
 vi.mock('@/server/auth/collector-auth', () => ({ verifyCollector: () => null }));
 vi.mock('@/server/services/mikrotik/rate-limit', () => ({}));
@@ -178,4 +178,44 @@ test('manual transfer accepts the invoice total only and leaves approval pending
   expect((await submit('5500')).status).toBe(409);
   expect(await db.manualPayment.count({ where: { invoiceId: invoice.id, amount: 5500, status: 'PENDING' } })).toBe(1);
   expect((await db.pppoeUser.findUniqueOrThrow({ where: { id: userId } })).profileId).toBe(profileId);
+});
+
+test('profile and RADIUS rules commit together and preserve custom policy on rename', async () => {
+  const first = crypto.randomUUID(), second = crypto.randomUUID();
+  const groupname = { in: [first, second] };
+  const input = { name: first, groupName: first, downloadSpeed: 10, uploadSpeed: 5,
+    rateLimit: '10M/5M 12M/7M', price: 100, validityValue: 1, validityUnit: 'MONTHS' };
+  try {
+    const response = await addProfile(request(input));
+    expect(response.status).toBe(201);
+    const { profile } = await response.json();
+    const id = profile.id;
+    expect(profile.syncedToRadius).toBe(true);
+    expect(await db.radgroupreply.count({ where: { groupname: first } })).toBe(2);
+    expect((await addProfile(request({ ...input, name: second }))).status).toBe(409);
+    await db.radgroupreply.create({ data: { groupname: first, attribute: 'Filter-Id', value: 'custom' } });
+    await db.radusergroup.create({ data: { username: first, groupname: first } });
+    // A foreign membership causes a rollback after changing the group in the transaction.
+    expect((await edit(request({ id, groupName: second }))).status).toBe(409);
+    expect(await db.pppoeProfile.findUnique({ where: { id } })).toMatchObject({ groupName: first });
+    expect(await db.radgroupreply.count({ where: { groupname: first } })).toBe(3);
+    await db.radusergroup.deleteMany({ where: { username: first } });
+    expect((await edit(request({ id, groupName: second, sharedUser: false }))).status).toBe(200);
+    expect(await db.radgroupreply.findMany({ where: { groupname: second } })).toEqual(expect.arrayContaining([
+      expect.objectContaining({ attribute: 'Filter-Id', value: 'custom' }),
+      expect.objectContaining({ attribute: 'Mikrotik-Rate-Limit', value: input.rateLimit }),
+    ]));
+    expect(await db.radgroupcheck.count({ where: { groupname } })).toBe(0);
+    expect((await edit(request({ id, uploadSpeed: 8, sharedUser: true }))).status).toBe(200);
+    expect(await db.radgroupreply.findFirst({ where: { groupname: second, attribute: 'Mikrotik-Rate-Limit' } }))
+      .toMatchObject({ value: '10M/8M' });
+    expect((await deleteProfile(new NextRequest('http://localhost/?id=' + id, { headers }))).status).toBe(200);
+    expect(await db.radgroupcheck.count({ where: { groupname } })).toBe(0);
+    expect(await db.radgroupreply.count({ where: { groupname } })).toBe(1);
+  } finally {
+    await db.radusergroup.deleteMany({ where: { username: first } });
+    await db.radgroupreply.deleteMany({ where: { groupname } });
+    await db.radgroupcheck.deleteMany({ where: { groupname } });
+    await db.pppoeProfile.deleteMany({ where: { name: first } });
+  }
 });

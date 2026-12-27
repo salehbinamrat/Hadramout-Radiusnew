@@ -103,7 +103,7 @@ interface RouterDiagnosticsResult {
   routerName: string | null;
   coaPort: number;
   apiPort: number;
-  activeSessions: number;
+  activeSessions: number | null;
   stages: DiagnosticStage[];
 }
 

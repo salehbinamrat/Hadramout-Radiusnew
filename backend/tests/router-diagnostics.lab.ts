@@ -155,3 +155,10 @@ test('unreachable, unsupported and out-of-scope devices never receive commands',
   expect(mocks.login).not.toHaveBeenCalled();
   expect(mocks.command).not.toHaveBeenCalled();
 });
+
+test('a different incoming port is a warning even with radclient installed', async () => {
+  mocks.router.mockResolvedValue({ ...device, coaPort: 1700 });
+  const data = await run(true);
+  expect(data.coa.state).toBe('untested');
+  expect(check(data, 'coa_readiness')).toMatchObject({ status: 'warn', detailAr: expect.stringMatching(/3799.*1700/) });
+});

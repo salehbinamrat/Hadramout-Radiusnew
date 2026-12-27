@@ -1,0 +1,22 @@
+FreeRADIUS 3.2.7 + MariaDB 11.8.9 + REST, loopback, synthetic subscriber
+Accounting: input octets -> persisted input octets / closed flag
+User-Password Access-Accept
+CHAP-Password Access-Accept
+User-Password Access-Reject
+CHAP-Password Access-Reject
+User-Password Access-Accept
+PASS five redacted post-auth decisions
+Start 0 -> 0	0
+Interim-Update 100 -> 100	0
+Interim-Update 150 -> 150	0
+Interim-Update 150 -> 150	0
+Stop 180 -> 180	1
+Stop 180 -> 180	1
+Interim-Update 110 -> 180	1
+Start 0 -> 180	1
+Start 0 -> 0	0
+Stop 42 (+1 gigaword) -> 4294967338	1
+PASS real FreeRADIUS + SQL + app loopback
+
+Second run of the updated shell accounting sequence using the local fixture ports and username
+Accounting verified for repeated and delayed packets and a 64-bit input counter

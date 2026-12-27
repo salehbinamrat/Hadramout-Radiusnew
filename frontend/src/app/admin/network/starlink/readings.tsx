@@ -1,4 +1,4 @@
-type Diagnostics = {hardwareVersion:string|null;softwareVersion:string|null;disablementCode:string|null;activeAlerts:string[]|null};
+type Diagnostics = {hardwareVersion:string|null;softwareVersion:string|null;disablementCode:string|null;activeAlerts:string[]|null;stowed?:boolean;overageRateLimited?:boolean};
 export type Action = 'diagnostics'|'reachability';
 export type Probe = { id:string; updatedAt:string;latencyMs?:number|null;success:boolean; state:'unconfigured'|'port-reachable'|'port-unreachable'|'identity-unconfigured'|'identity-mismatch'|'diagnostics-unavailable'|'diagnostics-failed'|'diagnostics-verified'; checkedAt:string; diagnostics?:Diagnostics };
 export const labels:Record<Probe['state'],string>={unconfigured:'لم يُهيّأ مسار الوصول', 'port-reachable':'منفذ الإدارة قابل للوصول', 'port-unreachable':'تعذر الوصول إلى منفذ الإدارة', 'identity-unconfigured':'لم يضبط معرّف الصحن المتوقع', 'identity-mismatch':'معرّف الصحن لا يطابق الإعداد — لم تُعتمد القراءة', 'diagnostics-unavailable':'أداة التشخيص غير مجهزة على الخادم', 'diagnostics-failed':'تعذرت قراءة تشخيص الصحن', 'diagnostics-verified':'تمت قراءة التشخيص ومطابقة معرّف الصحن'};
@@ -45,6 +45,10 @@ export function Reading({ result }: { result: Probe }) {
       <p>إصدار البرنامج <bdi className="break-all">{diagnostics.softwareVersion || 'غير متاح'}</bdi></p>
       <p>قيود الخدمة · {diagnostics.disablementCode
         ? restrictions.get(diagnostics.disablementCode) ?? 'رمز غير معروف' : 'غير متاح'}</p>
+      <p>وضع التخزين · {diagnostics.stowed === true ? 'مفعّل' : diagnostics.stowed === false ? 'غير مفعّل' : 'غير متاح'}</p>
+      <p className={diagnostics.overageRateLimited ? 'font-semibold text-amber-800 dark:text-amber-200' : ''}>
+        تقييد السرعة بعد استهلاك الباقة · {diagnostics.overageRateLimited === true ? 'نعم' : diagnostics.overageRateLimited === false ? 'لا' : 'غير متاح'}
+      </p>
       <p>التنبيهات · {alertList(diagnostics.activeAlerts)}</p>
     </>}
   </div>;

@@ -90,7 +90,7 @@ export async function GET(
       port: true,
       username: true,
       password: true,
-      secret: true,
+      secret: true, coaPort: true,
       authMode: true,
     },
   });
@@ -156,7 +156,8 @@ export async function GET(
   const packetTime = lastAccountingPacketAt?.toLocaleString('ar-YE-u-nu-latn', { timeZone: 'Asia/Aden' });
   const incoming = routerOsInspection?.incomingCoaEnabled;
   const coaPort = routerOsInspection?.incomingCoaPort;
-  const coaConfigured = radclientReady && incoming === true && coaPort != null;
+  const expectedPort = router.coaPort ?? 3799;
+  const coaConfigured = radclientReady && incoming === true && coaPort === expectedPort;
   const checks: DiagnosticCheckItem[] = [
     {
       id: 'api_tcp',
@@ -200,6 +201,7 @@ export async function GET(
         : incoming === false ? 'الاستقبال معطّل على الجهاز.'
         : incoming == null ? 'أداة radclient متوفرة. لم يتأكد استقبال الأوامر على الجهاز.'
         : !coaPort ? 'الاستقبال مفعّل دون رقم منفذ مؤكّد.'
+        : coaPort !== expectedPort ? `منفذ الاستقبال في الراوتر ${coaPort} يختلف عن المنفذ المسجّل في النظام ${expectedPort}.`
         : `الاستقبال مفعّل على المنفذ ${coaPort}. لم يُرسل أمر فصل.`,
     },
     {

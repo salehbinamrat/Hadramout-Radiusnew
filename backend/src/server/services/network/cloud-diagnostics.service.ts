@@ -20,11 +20,10 @@ export interface RouterCloudDiagnosticsResult {
   routerName: string | null;
   coaPort: number;
   apiPort: number;
-  activeSessions: number;
+  activeSessions: number | null;
   stages: DiagnosticStage[];
 }
 
-const IPV4_RE = /^(\d{1,3}\.){3}\d{1,3}$/;
 const ACCOUNTING_LAG_MINUTES = 15;
 
 function probeTcpPort(host: string, port: number, timeoutMs = 2500): Promise<{ open: boolean; latencyMs: number | null }> {
@@ -54,7 +53,7 @@ export async function runRouterCloudDiagnostics(params: {
   const vpnIp = String(params.vpnIp || '').trim();
   const checkedAt = new Date().toISOString();
 
-  if (!IPV4_RE.test(vpnIp)) {
+  if (!net.isIPv4(vpnIp)) {
     throw new Error('عنوان IP للنفق غير صالح للفحص التشخيصي.');
   }
 
@@ -131,46 +130,33 @@ export async function runRouterCloudDiagnostics(params: {
   }
 
   // Stage 3: FreeRADIUS listener + NAS DB match + silent accounting lag check
-  const routerRecord = await prisma.router
-    .findFirst({
-      where: {
-        OR: [{ nasname: vpnIp }, { ipAddress: vpnIp }],
-      },
-      select: {
-        id: true,
-        name: true,
-        nasname: true,
-        ipAddress: true,
-        port: true,
-        coaPort: true,
-        isActive: true,
-      },
-    })
-    .catch(() => null);
-
-  let activeSessions = 0;
+  const matches = await prisma.router.findMany({
+    where: { OR: [{ nasname: vpnIp }, { ipAddress: vpnIp }] }, take: 2,
+    select: { id: true, name: true, nasname: true, ipAddress: true, port: true, coaPort: true, isActive: true },
+  }).catch(() => null);
+  const routerRecord = matches?.length === 1 ? matches[0] : null;
+  let activeSessions: number | null = null;
   let lastAcctUpdate: Date | null = null;
-  if (routerRecord) {
-    const [countRes, latestSession] = await Promise.all([
-      prisma.radacct
-        .count({ where: { nasipaddress: routerRecord.nasname, acctstoptime: null } })
-        .catch(() => 0),
-      prisma.radacct
-        .findFirst({
-          where: { nasipaddress: routerRecord.nasname, acctstoptime: null },
-          orderBy: { acctupdatetime: 'desc' },
-          select: { acctupdatetime: true, acctstarttime: true },
-        })
-        .catch(() => null),
-    ]);
-    activeSessions = countRes;
-    lastAcctUpdate = latestSession?.acctupdatetime || latestSession?.acctstarttime || null;
+  if (routerRecord?.isActive) {
+    const where = { nasipaddress: { in: [routerRecord.nasname, vpnIp] }, acctstoptime: null };
+    const snapshot = await prisma.radacct.aggregate({
+      where, _count: { _all: true }, _max: { acctupdatetime: true, acctstarttime: true },
+    }).catch(() => null);
+    if (snapshot) {
+      activeSessions = snapshot._count._all;
+      const { acctupdatetime, acctstarttime } = snapshot._max;
+      const latest = Math.max(acctupdatetime?.getTime() ?? 0, acctstarttime?.getTime() ?? 0);
+      if (latest > 0) lastAcctUpdate = new Date(latest);
+    }
   }
 
-  const radiusListening = Boolean(healthData?.radiusListening);
+  const radiusListening = healthData?.radiusListening;
   const lagMinutes = lastAcctUpdate ? Math.floor((Date.now() - lastAcctUpdate.getTime()) / 60_000) : null;
 
-  if (!radiusListening) {
+  if (typeof radiusListening !== 'boolean') {
+    stages.push({ id: 'radius', label: 'خدمة FreeRADIUS والمحاسبة', status: 'warn',
+      detail: 'تعذّر التحقق من استماع خدمة FreeRADIUS.' });
+  } else if (!radiusListening) {
     stages.push({
       id: 'radius',
       label: 'خدمة FreeRADIUS والمحاسبة',
@@ -178,6 +164,9 @@ export async function runRouterCloudDiagnostics(params: {
       detail: 'خدمة FreeRADIUS لا تستمع على منافذ 1812/1813',
       hint: 'تحقق من خدمة freeradius على السيرفر (systemctl status freeradius).',
     });
+  } else if (!matches || matches.length > 1) {
+    stages.push({ id: 'radius', label: 'خدمة FreeRADIUS والمحاسبة', status: 'warn',
+      detail: !matches ? 'تعذّرت قراءة سجلات NAS.' : 'عنوان النفق يطابق أكثر من سجل NAS. راجع الربط قبل اتخاذ أي إجراء.' });
   } else if (!routerRecord) {
     stages.push({
       id: 'radius',
@@ -186,6 +175,10 @@ export async function runRouterCloudDiagnostics(params: {
       detail: 'FreeRADIUS يعمل، لكن لم يُربط هذا IP بسجل NAS في صفحة الراوترات بعد',
       hint: `أضف راوتراً بعنوان NAS IP = ${vpnIp} ليقبل FreeRADIUS طلبات المصادقة منه.`,
     });
+  } else if (!routerRecord.isActive || activeSessions === null ||
+      (activeSessions > 0 && (lagMinutes === null || lagMinutes < 0))) {
+    stages.push({ id: 'radius', label: 'خدمة FreeRADIUS والمحاسبة', status: 'warn',
+      detail: !routerRecord.isActive ? 'سجل NAS معطّل.' : 'تعذّر تأكيد بيانات المحاسبة أو توقيت آخر جلسة.' });
   } else if (activeSessions > 0 && lagMinutes !== null && lagMinutes >= ACCOUNTING_LAG_MINUTES) {
     stages.push({
       id: 'radius',
@@ -199,34 +192,37 @@ export async function runRouterCloudDiagnostics(params: {
       id: 'radius',
       label: 'خدمة FreeRADIUS والمحاسبة',
       status: 'pass',
-      detail: `FreeRADIUS جاهز • NAS: ${routerRecord.name} • الجلسات النشطة: ${activeSessions}`,
+      detail: `الخدمة تستمع • NAS: ${routerRecord.name} • الجلسات النشطة: ${activeSessions}`,
     });
   }
 
   // Stage 4: CoA 3799 config + RouterOS API TCP reachability
   const coaPort = routerRecord?.coaPort || 3799;
   const apiPort = routerRecord?.port || 8728;
-  const apiProbe = pingReachable ? await probeTcpPort(vpnIp, apiPort, 2500) : { open: false, latencyMs: null };
+  const apiProbe = pingReachable && routerRecord?.isActive ? await probeTcpPort(vpnIp, apiPort, 2500) : { open: false, latencyMs: null };
 
-  if (apiProbe.open) {
+  if (!routerRecord?.isActive) {
+    stages.push({ id: 'coa_api', label: 'واجهة الراوتر والفصل الفوري', status: 'warn',
+      detail: 'لم يُفحص المنفذ لعدم وجود سجل NAS نشط ومحدّد.' });
+  } else if (apiProbe.open) {
     stages.push({
       id: 'coa_api',
-      label: `منفذ CoA (${coaPort}) وواجهة API (${apiPort})`,
+      label: `اتصال واجهة الراوتر (TCP ${apiPort})`,
       status: 'pass',
-      detail: `منفذ MikroTik API (${apiPort}) مفتوح (${apiProbe.latencyMs ?? 0} ms) • CoA مضبوط على ${coaPort}/UDP`,
+      detail: `منفذ MikroTik API (${apiPort}) مفتوح (${apiProbe.latencyMs ?? 0} ms) • منفذ CoA المسجّل ${coaPort}/UDP لم يُختبر`,
     });
   } else if (pingReachable) {
     stages.push({
       id: 'coa_api',
-      label: `منفذ CoA (${coaPort}) وواجهة API (${apiPort})`,
+      label: `اتصال واجهة الراوتر (TCP ${apiPort})`,
       status: 'warn',
-      detail: `النفق متصل لكن منفذ API (${apiPort}) غير مستجيب • CoA مضبوط على ${coaPort}/UDP`,
+      detail: `النفق متصل لكن منفذ API (${apiPort}) غير مستجيب • منفذ CoA المسجّل ${coaPort}/UDP لم يُختبر`,
       hint: `تأكد من تفعيل /ip/service/enable api ومن قاعدة Firewall للسماح بمنفذ ${apiPort} و${coaPort} من بوابة النفق.`,
     });
   } else {
     stages.push({
       id: 'coa_api',
-      label: `منفذ CoA (${coaPort}) وواجهة API (${apiPort})`,
+      label: `اتصال واجهة الراوتر (TCP ${apiPort})`,
       status: 'fail',
       detail: 'تعذر فحص API/CoA لأن النفق غير متاح',
       hint: 'أصلح اتصال نفق WireGuard أولاً ثم أعد التشخيص.',

@@ -152,6 +152,7 @@ test('admin and agent print rendering use independent profile templates and loca
 });
 
 test('accounting retries expired vouchers, targets exact active session and refuses ambiguous NAS', async () => {
+  let owner = 'r';
   let calls = [], updates = 0, ambiguous = false, success = true, stale = false, status = 'EXPIRED';
   const cardVersion = new Date('2026-12-13T00:00:00Z');
   const profileVersion = new Date('2026-12-12T00:00:00Z');
@@ -163,11 +164,16 @@ test('accounting retries expired vouchers, targets exact active session and refu
     '@/server/crypto/secret-vault': { decryptSecret: (v) => v },
     '@/server/services/radius/radacct-retention': { readVoucherUsageSnapshot: async () => ({ radacctRows: [{ acctuniqueid: 's', acctinputoctets: 100n, acctoutputoctets: 0n }], archivedUsage: { archivedTotalBytes: 0n, archivedSessionTime: 0 } }) },
     '@/server/services/radius/coa.service': { sendDisconnectRequest: async session => { calls.push(session); return { success }; } },
-    '@/server/db/client': { prisma: { hotspotVoucher: { findUnique: async () => ({ id: 'v', code: 'v', status, updatedAt:cardVersion, profile: { usageQuota: 100n, updatedAt:profileVersion } }), findFirst: async ({where}) => { checkVersion(where); return stale ? null : {id:'v'}; }, updateMany: async ({where,data}) => { updates++; checkVersion(where); assert.equal(data.status,'EXPIRED'); return { count: stale ? 0 : 1 }; } }, radacct: { findMany: async () => [{ nasipaddress: '10.0.0.1', acctsessionid: 'session-1', framedipaddress: '' }] }, router: { findMany: async () => [{ nasname: '10.0.0.1', secret: 'test-secret' }, ...(ambiguous ? [{ nasname: '10.0.0.1', secret: 'other' }] : [])] } } },
+    '@/server/db/client': { prisma: { hotspotVoucher: { findUnique: async () => ({ id: 'v', code: 'v', routerId: owner, status, updatedAt:cardVersion, profile: { usageQuota: 100n, updatedAt:profileVersion } }), findFirst: async ({where}) => { checkVersion(where); return stale ? null : {id:'v'}; }, updateMany: async ({where,data}) => { updates++; checkVersion(where); assert.equal(data.status,'EXPIRED'); return { count: stale ? 0 : 1 }; } }, radacct: { findMany: async () => [{ nasipaddress: '10.0.0.1', acctsessionid: 'session-1', framedipaddress: '' }] }, router: { findMany: async () => [{ id: 'r', coaPort: 1700, nasname: '10.0.0.1', secret: 'test-secret' }, ...(ambiguous ? [{ nasname: '10.0.0.1', secret: 'other' }] : [])] } } },
   });
   const request = { json: async () => ({ username: 'v', statusType: 'Interim-Update' }) };
   assert.equal((await route.POST(request)).status, 204);
   assert.equal(calls.length, 1); assert.equal(calls[0].acctSessionId, 'session-1'); assert.equal(calls[0].nasSecret, 'test-secret');
+  assert.equal(calls[0].coaPort, 1700);
+  owner = 'another';
+  assert.equal((await route.POST(request)).status, 503);
+  assert.equal(calls.length, 1);
+  owner = 'r';
   success = false;
   assert.equal((await route.POST(request)).status, 503);
   ambiguous = true;
@@ -384,4 +390,97 @@ test('agent splits conserve the package fee or configured percentage in integer 
     assert.equal(terms.costPrice,1000-p*10);
   }
   assert.throws(()=>allocateCommission({...pos,parentShareBps:10001},50));
+});
+
+test('provider and authentication failures keep browser subscriptions active', () => {
+  const { isExpiredSubscriptionError } = load('backend/src/server/services/push-notification.service.ts', {
+    'web-push': {}, '@/server/auth/agent-push-policy': {}, '@/server/auth/agent-devices': {},
+    '@/server/db/client': {}, './fcm-push.service': {},
+  });
+  for (const statusCode of [401, 403, 429, 500, 503, undefined]) {
+    assert.equal(isExpiredSubscriptionError({ statusCode, message: 'VAPID expired, upstream not found' }), false);
+  }
+  assert.equal(isExpiredSubscriptionError({ statusCode: 410 }), true);
+  assert.equal(isExpiredSubscriptionError({ status: 404 }), true);
+});
+
+test('only a fresh, verified radio reading can request a watchdog restart', async () => {
+  const service = load('backend/src/server/antennas/reboot-service.ts', {
+    'node:net': {}, ssh2: {}, './policy': {}, './store': {}, './transport': {},
+  });
+  const now = new Date();
+  const latest = { collectedAt: +now, ssh: true, ccq: 64, signal: -50 };
+  const node = { state: 'ONLINE', lastSeen: now, latest };
+  const read = (overrides, measurements) => service.watchdogReading({ ...node, ...overrides, latest: { ...latest, ...measurements } }, now);
+  assert.equal(read({}).ccq, 64);
+  assert.equal(read({}, { ccq: 65, signal: -83 }).signal, -83);
+  for (const change of [{ ccq: 65 }, { ccq: -1, signal: -200 }, { issue: 'SSH' }, { ssh: false },
+    { collectedAt: +now - 901000 }, { collectedAt: +now + 1000 }]) assert.equal(read({}, change), null);
+  for (const change of [{ state: 'BLOCKED' }, { state: 'UNREACHABLE' }, { lastSeen: null },
+    { maintenanceFrom: new Date(+now - 1), maintenanceTo: new Date(+now + 90000) }]) assert.equal(read(change), null);
+  assert.equal(service.computeAntennaHealth({ state: 'UNREACHABLE' }).level, 'offline');
+  assert.equal(service.computeAntennaHealth({ state: 'ONLINE', signal: null, ccq: null }).level, 'warning');
+  let reads = 0, claims = 0;
+  const db = { antennaRebootSchedule: {
+    findMany: async () => ++reads === 1 ? Array.from({ length: 50 }, (_, id) => ({ id: String(id), node: { ...node, latest: {} } })) : [{ id: 'z', node }],
+    updateMany: async ({ where }) => { claims++; assert.equal(where.watchdogEnabled, true); assert.equal(where.id, 'z'); return { count: 0 }; },
+  } };
+  assert.equal(await service.runAntennaWatchdogReboots(db), 0);
+  assert.equal(claims, 1);
+});
+
+test('cloud diagnostics distinguish unknown data, duplicate NAS, idle and stale accounting', async () => {
+  const router = { name:'lab', nasname:'192.0.2.1', isActive:true, coaPort:1700 };
+  let routers = [router], reading = null, probes = 0;
+  const { runRouterCloudDiagnostics } = load('backend/src/server/services/network/cloud-diagnostics.service.ts', {
+    'node:net': { isIPv4: v=>v===router.nasname, createConnection: () => {
+      probes++;
+      return { setTimeout:noop, destroy:noop, once:(key,cb)=>{ if(key==='connect') cb(); } };
+    } },
+    './vpn-ctl.service': { runVpnCtl: async()=>({ ok:true, data:{ wgPeer:{online:true}, pingReachable:true, radiusListening:true } }) },
+    '@/server/db/client': { prisma: {
+      router:{findMany:async()=>routers},
+      radacct:{aggregate:async()=>{ if(!reading) throw Error('unavailable'); return reading; }},
+    } },
+  });
+  const run = () => runRouterCloudDiagnostics({ vpnIp:router.nasname });
+  const initial = await run();
+  assert.equal(initial.overall,'degraded');
+  assert.equal(initial.activeSessions,null);
+  assert.match(initial.stages[3].detail,/1700.*لم يُختبر/);
+  reading = { _count:{_all:0}, _max:{} };
+  assert.equal((await run()).activeSessions,0);
+  reading = { _count:{_all:1}, _max:{acctupdatetime:new Date(Date.now()-3600000)} };
+  assert.equal((await run()).stages[2].status,'warn');
+  routers = [router, router];
+  assert.equal((await run()).routerName,null);
+  assert.equal(probes,3);
+  await assert.rejects(runRouterCloudDiagnostics({ vpnIp:'999.0.0.1' }));
+});
+
+test('verified disconnect counts only ACK with a completed accounting update', async () => {
+  const row = { radacctid:1, acctuniqueid:'one', username:'u', nasipaddress:'192.0.2.2', acctsessionid:'one', framedipaddress:'', acctstarttime:new Date() };
+  const router = { id:'r', isActive:true, authMode:'radius', coaPort:1700, secret:'test' };
+  let broken = true;
+  const {disconnectSessions} = load('backend/src/server/services/radius/verified-disconnect.ts', {
+    '@/server/crypto/secret-vault':{decryptSecret:v=>v},
+    '@/server/db/client':{prisma:{router:{findMany:async()=>[router]},radacct:{
+      findMany: async()=>[row], updateMany:async()=>{ if(broken)throw Error('offline');return {count:1}; }
+    }}},
+  });
+  const send = async packet => ({success:packet.coaPort===1700});
+  const run = () => disconnectSessions({username:'u',routerId:'r',createdAt:new Date(0)},send,async()=>true);
+  assert.equal(await run(),0);
+  broken = false;
+  assert.equal(await run(),1);
+});
+
+test('MariaDB adapter maps only the admin email index to an email conflict', () => {
+  const { isDuplicateAdminEmail } = load('backend/src/server/services/account-email.ts', { zod: require('zod') });
+  const duplicate = index => ({ code: 'P2002', meta: { driverAdapterError: { cause: {
+    kind: 'UniqueConstraintViolation', constraint: { index },
+  } } } });
+  assert.equal(isDuplicateAdminEmail(duplicate('admin_users_email_key')), true);
+  assert.equal(isDuplicateAdminEmail(duplicate('admin_users_username_key')), false);
+  assert.equal(isDuplicateAdminEmail({ code: 'P2002', meta: { target: ['email'] } }), true);
 });

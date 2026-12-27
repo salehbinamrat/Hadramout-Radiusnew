@@ -73,7 +73,7 @@ async function run() {
     const accepted = [['authorize', 204], ['post-auth', 204]];
     assert.deepEqual(outcomes, [
       ...accepted, ...accepted, ['authorize', 200], ['authorize', 200], ...accepted,
-      ...Array.from({length:4}, () => ['accounting', 204]),
+      ...Array.from({length:9}, () => ['accounting', 204]),
     ]);
     process.stdout.write(stdout);
     if (process.env.ANTENNA_LAB_SHARED === 'yes') {

@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
         username: true,
         password: true,
         port: true,
-        secret: true, authMode:true,
+        secret: true, coaPort: true, authMode:true,
       },
     });
 
@@ -100,13 +100,13 @@ export async function POST(request: NextRequest) {
         if (matches.length!==1 || !coaAvailable) throw Error();
         const s = matches[0];
         const router = targets.get(s.nasipaddress);
-        if (!router?.secret || !s.acctsessionid) throw Error();
+        if (!router?.secret || !s.acctsessionid || /^(hs-sync-|mt-sync-)/.test(s.acctsessionid)) throw Error();
         const type = await sessionOwner(operatorScope,router.id,s.username);
         if (!type) throw Error();
         const nasSecret = decryptSecret(router.secret);
         if (!nasSecret) throw Error();
         const result = await sendDisconnectRequest({username:s.username,acctSessionId:s.acctsessionid,
-          nasIpAddress:s.nasipaddress,framedIpAddress:s.framedipaddress || undefined,nasSecret});
+          nasIpAddress:s.nasipaddress,coaPort:router.coaPort,framedIpAddress:s.framedipaddress || undefined,nasSecret});
         if (!result.success) throw Error();
         await prisma.radacct.updateMany({
           where:{radacctid:s.radacctid,acctstoptime:null},

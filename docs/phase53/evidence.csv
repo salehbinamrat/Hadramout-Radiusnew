@@ -1,0 +1,83 @@
+﻿فئة الفحص,الوحدة أو الاختبار,العدد,النتيجة,نطاق الدليل
+MariaDB · Vitest,settlement.mariadb.lab.ts,14,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Vitest,starlink-links.mariadb.lab.ts,5,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Vitest,router-observations.mariadb.lab.ts,5,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Vitest,subscriber-notice.mariadb.lab.ts,8,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Vitest,package-upgrade.mariadb.lab.ts,10,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Vitest,subscriber-payment.mariadb.lab.ts,1,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Vitest,expense-repeat.mariadb.lab.ts,5,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Vitest,topup-request.mariadb.lab.ts,14,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Vitest,network-inventory.mariadb.lab.ts,4,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Vitest,subscriber-register.mariadb.lab.ts,27,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Vitest,map-pages.mariadb.lab.ts,2,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Vitest,single-invoice.mariadb.lab.ts,11,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Vitest,optional-email.mariadb.lab.ts,1,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · برنامج تحقق,collector-receipt-mariadb.lab.ts,—,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Node,evoucher-number.lab.cjs,1,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Node,audit-finance.lab.cjs,5,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Node,gateway-invoice-mariadb.lab.ts,7,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · برنامج تحقق,radius-retry.mariadb.lab.mjs,—,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Node,voucher-access.lab.cjs,1,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · برنامج تحقق,voucher-export.lab.cjs,—,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · برنامج تحقق,voucher-import-mariadb.lab.ts,—,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Node,voucher-issue.lab.cjs,1,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · برنامج تحقق,voucher-minute.lab.cjs,—,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Node,voucher-pdf.lab.cjs,1,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Node,agent-stock.lab.cjs,8,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Node,antenna-retention.lab.cjs,1,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Node,pppoe-session-sync.lab.cjs,13,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · برنامج تحقق,print-stock.lab.cjs,—,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Node,profile-impact.lab.cjs,1,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Node,radius-login.lab.cjs,5,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Node,sector-delivery.lab.cjs,6,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · Node,settlement-admin.lab.cjs,10,نجح,بيانات اصطناعية وقاعدة مستقلة
+MariaDB · برنامج تحقق,session-scope.lab.cjs,—,نجح,بيانات اصطناعية وقاعدة مستقلة
+اختبار محلي,Node,777,نجح,scripts/test-local.mjs
+اختبار محلي,Branding,115,نجح,scripts/test-local.mjs
+اختبار محلي,FreeRADIUS archive lab,1,نجح,scripts/test-local.mjs
+اختبار محلي,TypeScript,34,نجح,scripts/test-local.mjs
+اختبار محلي,Vitest,228,نجح,scripts/test-local.mjs
+FreeRADIUS 3.2.7,PAP وCHAP ووقف الحساب واستعادته,5,نجح,طلبات شبكة عبر loopback مع MariaDB وREST
+FreeRADIUS 3.2.7,تكرار وترتيب حزم المحاسبة وتجاوز 32 بت,10,نجح,حزمتا بدء وإيقاف للجلسة الثانية ضمن العشر
+تشخيص NAS,router-diagnostics.lab.ts,7,نجح,RouterOS محاكى. لا أوامر تغيير على جهاز
+المظهر,الصفحات العامة والدفع,132,نجح,Chromium بعروض 360 و768 و1440. ردود محاكية
+المظهر,لوحة الانتينات,20,نجح,خمس شاشات بمظهرين وحجمين ضمن اختبار المتصفح
+فحص برمجي,scripts/phase*gate.sh,30,نجح,فحوص نصية وبنيوية
+ترحيلات,backend/prisma/migrations,36,نجح,تنفيذ SQL بالتسلسل على قاعدة فارغة. تجب تجربة ترقية نسخة قائمة
+متصفح · محاكاة,agent-quote-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,antennas-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,area-access-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,collector-selection-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,customer-debt-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,deferred-tasks-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,device-options-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,display-observation-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,evoucher-purchase-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,invoice-navigation-browser.mjs,—,محجوب,تعذّر بناء نسخة مستقلة. تعذر تحميل xlsx في وضع التطوير
+متصفح · محاكاة,lightsail-pair-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,management-email-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,map-pages-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,network-health-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,network-inventory-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,package-upgrade-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,portal-links-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,portal-readiness-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,print-resume-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,profile-impact-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,router-diagnostics-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,router-settings-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,router-status-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,session-sync-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,starlink-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,stopped-subscribers-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,subscriber-invoice-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,subscriber-register-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,subscriber-selection-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,technician-monitor-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,tunnel-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+متصفح · محاكاة,voucher-issuance-browser.mjs,—,جزئي,اختبار من نسخة مختبر تستبعد Excel فقط
+متصفح · محاكاة,voucher-editor-browser.mjs,—,نجح,تفاعل بمكوّنات حقيقية وبيانات محاكاة
+ESLint,الخلفية,1193,لا أخطاء,30 تحذيرات. استُبعدت الملفات المولّدة وأدوات المختبر
+TypeScript,الخلفية,—,محجوب,xlsx ورسائل الأنواع التابعة لها
+ESLint,الواجهة,542,لا أخطاء,10 تحذيرات. استُبعدت الملفات المولّدة وأدوات المختبر
+TypeScript,الواجهة,—,محجوب,xlsx ورسائل الأنواع التابعة لها

@@ -1,4 +1,6 @@
 ﻿import { logError } from '@/server/logger';
+import type { Prisma } from '@prisma/client';
+import { checkGroup, clearManagedRules, ProfileGroupConflict, syncProfile } from '@/server/services/radius/profile-sync';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/server/db/client';
 import { profileTaxRate } from '@/server/finance/package-price';
@@ -100,8 +102,10 @@ export async function POST(request: NextRequest) {
     const finalMikrotikProfileName = finalGroupName;
     const finalIpPoolName = typeof ipPoolName === 'string' ? ipPoolName.trim() || null : null;
 
-    const profile = await prisma.pppoeProfile.create({
-      data: {
+    const profile = await prisma.$transaction(async tx => {
+      await checkGroup(tx, finalGroupName);
+      const created = await tx.pppoeProfile.create({ data: {
+        syncedToRadius: true, lastSyncAt: new Date(),
         id: crypto.randomUUID(),
         name,
         description: description || null,
@@ -121,46 +125,23 @@ export async function POST(request: NextRequest) {
         ppnActive: ppnActive === true,
         hiddenFromPublic: hiddenFromPublic === true,
         ppnRate: taxRate,
-      },
-    });
-
-    // Sync to FreeRADIUS in background — don't block the HTTP response
-    void (async () => {
-      try {
-        const finalRateLimit = rateLimit || `${downloadSpeed}M/${uploadSpeed}M`;
-        const existingGroup = await prisma.radgroupreply.findFirst({
-          where: { groupname: finalGroupName, attribute: 'Mikrotik-Group' },
-        });
-        if (!existingGroup) {
-          await prisma.radgroupreply.createMany({
-            data: [
-              { groupname: finalGroupName, attribute: 'Mikrotik-Group', op: ':=', value: finalMikrotikProfileName },
-              { groupname: finalGroupName, attribute: 'Mikrotik-Rate-Limit', op: ':=', value: finalRateLimit },
-            ],
-          });
-          if (sharedUser !== false) {
-            await prisma.radgroupcheck.create({
-              data: { groupname: finalGroupName, attribute: 'Simultaneous-Use', op: ':=', value: '1' },
-            });
-          }
-        }
-        await prisma.pppoeProfile.update({
-          where: { id: profile.id },
-          data: { syncedToRadius: true, lastSyncAt: new Date() },
-        });
-      } catch (e) {
-        logError('[BG] RADIUS sync error (create):', e);
-      }
-    })();
+      } });
+      await syncProfile(tx, created);
+      return created;
+    }, { isolationLevel: 'Serializable' });
 
     // Invalidate profiles cache
     await invalidateKey(CACHE_KEYS.profiles);
 
     return NextResponse.json({
       success: true,
-      profile: { ...profile, syncedToRadius: true },
+      profile,
     }, { status: 201 });
   } catch (error) {
+    if (error instanceof ProfileGroupConflict || (error && typeof error === 'object' && 'code' in error &&
+        ['P2002', 'P2025', 'P2034'].includes(String(error.code)))) {
+      return NextResponse.json({ error: 'تعارض في الباقة أو مجموعة RADIUS. تحقّق من الاسم والارتباطات وأعد تحميل البيانات.' }, { status: 409 });
+    }
     logError('Create PPPoE profile error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
@@ -212,7 +193,6 @@ export async function PUT(request: NextRequest) {
     // Only parse rateLimit if explicit speeds were NOT provided by client
     let downloadSpeed = rawDownloadSpeed;
     let uploadSpeed = rawUploadSpeed;
-    let parsedFromRateLimit = false;
 
     // Only extract speeds from rateLimit if downloadSpeed or uploadSpeed not provided
     if (bodyRateLimit && (!rawDownloadSpeed || !rawUploadSpeed)) {
@@ -227,12 +207,10 @@ export async function PUT(request: NextRequest) {
           uploadSpeed = parseInt(ul.replace(/[^0-9]/g, '')) || 0;
           if (ul.toLowerCase().includes('k')) uploadSpeed = Math.ceil(uploadSpeed / 1000);
         }
-        parsedFromRateLimit = true;
       }
     }
 
     const normalizedGroupName = typeof groupName === 'string' ? groupName.trim() : undefined;
-    const normalizedMikrotikProfileName = undefined;
     const normalizedIpPoolName = typeof ipPoolName === 'string'
       ? ipPoolName.trim() || null
       : undefined;
@@ -251,7 +229,7 @@ export async function PUT(request: NextRequest) {
     }
 
     // Prepare update data
-    const updateData: any = {};
+    const updateData: Prisma.pppoeProfileUpdateInput = {};
     if (name) updateData.name = name;
     if (description !== undefined) updateData.description = description;
     if (normalizedGroupName) updateData.groupName = normalizedGroupName;
@@ -271,79 +249,30 @@ export async function PUT(request: NextRequest) {
     if (ppnActive !== undefined) updateData.ppnActive = ppnActive === true;
     if (ppnRate !== undefined) updateData.ppnRate = taxRate;
 
-    const profile = await prisma.pppoeProfile.update({
-      where: { id },
-      data: updateData,
-    });
+    const speedChanged = downloadSpeed !== undefined || uploadSpeed !== undefined;
+    if (speedChanged && !bodyRateLimit) {
+      updateData.rateLimit = `${updateData.downloadSpeed ?? currentProfile.downloadSpeed}M/${updateData.uploadSpeed ?? currentProfile.uploadSpeed}M`;
+    }
+    const changeRate = speedChanged || bodyRateLimit !== undefined;
+    const sync = !!normalizedGroupName || changeRate || sharedUser !== undefined;
+    const profile = await prisma.$transaction(async tx => {
+      if (sync) {
+        await checkGroup(tx, currentProfile.groupName, id);
+        if (normalizedGroupName && normalizedGroupName !== currentProfile.groupName) await checkGroup(tx, normalizedGroupName);
+        updateData.syncedToRadius = true;
+        updateData.lastSyncAt = new Date();
+      }
+      const updated = await tx.pppoeProfile.update({
+        where: { id, updatedAt: currentProfile.updatedAt }, data: updateData,
+      });
+      if (sync) await syncProfile(tx, updated, currentProfile.groupName);
+      return updated;
+    }, { isolationLevel: 'Serializable' });
 
-    // Return immediately — RADIUS re-sync + MikroTik CoA run in background
-    if (normalizedGroupName || normalizedMikrotikProfileName !== undefined || parsedFromRateLimit || bodyRateLimit || sharedUser !== undefined) {
-      void (async () => {
-        try {
-          const oldGroupName = currentProfile.groupName;
-          const newGroupName = normalizedGroupName || currentProfile.groupName;
-          const newMikrotikProfileName = newGroupName;
-          const newDownload = downloadSpeed !== undefined ? downloadSpeed : currentProfile.downloadSpeed;
-          const newUpload = uploadSpeed !== undefined ? uploadSpeed : currentProfile.uploadSpeed;
-          const rateLimit = bodyRateLimit || `${newDownload}M/${newUpload}M`;
-
-          await prisma.radgroupreply.deleteMany({ where: { groupname: oldGroupName } });
-          await prisma.radgroupcheck.deleteMany({ where: { groupname: oldGroupName, attribute: 'Simultaneous-Use' } });
-          await prisma.radgroupreply.createMany({
-            data: [
-              { groupname: newGroupName, attribute: 'Mikrotik-Group', op: ':=', value: newMikrotikProfileName },
-              { groupname: newGroupName, attribute: 'Mikrotik-Rate-Limit', op: ':=', value: rateLimit },
-            ],
-          });
-          const finalSharedUser = sharedUser !== undefined ? sharedUser : currentProfile.sharedUser;
-          if (finalSharedUser) {
-            await prisma.radgroupcheck.create({
-              data: { groupname: newGroupName, attribute: 'Simultaneous-Use', op: ':=', value: '1' },
-            });
-          }
-          await prisma.pppoeProfile.update({
-            where: { id },
-            data: { syncedToRadius: true, lastSyncAt: new Date() },
-          });
-
-          // Apply rate limit change to active sessions
-          if (parsedFromRateLimit || bodyRateLimit) {
-            const usersWithProfile = await prisma.pppoeUser.findMany({
-              where: { profileId: id },
-              select: { username: true },
-            });
-            for (const user of usersWithProfile) {
-              try {
-                const activeSession = await prisma.radacct.findFirst({
-                  where: { username: user.username, acctstoptime: null },
-                  select: { acctsessionid: true, nasipaddress: true, framedipaddress: true },
-                });
-                if (!activeSession) continue;
-                const routerRow = await prisma.router.findFirst({
-                  where: { OR: [{ nasname: activeSession.nasipaddress ?? '' }, { ipAddress: activeSession.nasipaddress ?? '' }] },
-                  select: { ipAddress: true, nasname: true, port: true, username: true, password: true, secret: true },
-                }) || await prisma.router.findFirst({
-                  where: { isActive: true },
-                  select: { ipAddress: true, nasname: true, port: true, username: true, password: true, secret: true },
-                });
-                if (routerRow) {
-                  await changePPPoERateLimit(
-                    { ipAddress: routerRow.ipAddress, nasname: routerRow.nasname, port: routerRow.port, username: routerRow.username || '', password: routerRow.password || '', secret: routerRow.secret },
-                    user.username,
-                    rateLimit,
-                    { acctSessionId: activeSession.acctsessionid || undefined, nasIpAddress: routerRow.ipAddress, framedIpAddress: activeSession.framedipaddress || undefined },
-                    { allowDisconnect: true }
-                  );
-                }
-              } catch (coaErr) {
-                logError(`[BG] CoA error for user ${user.username}:`, coaErr);
-              }
-            }
-          }
-        } catch (syncError) {
-          logError('[BG] RADIUS re-sync error (update):', syncError);
-        }
-      })();
+    // Network I/O is best effort and starts only after committing SQL policy.
+    if (changeRate) {
+      const rate = profile.rateLimit || `${profile.downloadSpeed}M/${profile.uploadSpeed}M`;
+      void applyLiveRate(id, profile.updatedAt, rate).catch(() => logError('تعذّر تحديث سرعات الجلسات النشطة'));
     }
 
     // Invalidate profiles cache
@@ -351,6 +280,10 @@ export async function PUT(request: NextRequest) {
 
     return NextResponse.json({ success: true, profile });
   } catch (error) {
+    if (error instanceof ProfileGroupConflict || (error && typeof error === 'object' && 'code' in error &&
+        ['P2002', 'P2025', 'P2034'].includes(String(error.code)))) {
+      return NextResponse.json({ error: 'تعارض في الباقة أو مجموعة RADIUS. تحقّق من الاسم والارتباطات وأعد تحميل البيانات.' }, { status: 409 });
+    }
     logError('Update PPPoE profile error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
@@ -397,15 +330,12 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    try {
-      await prisma.radgroupreply.deleteMany({
-        where: { groupname: profile.groupName },
-      });
-    } catch (syncError) {
-      logError('RADIUS cleanup error:', syncError);
-    }
-
-    await prisma.pppoeProfile.delete({ where: { id } });
+    await prisma.$transaction(async tx => {
+      await checkGroup(tx, profile.groupName, id);
+      if (await tx.radusergroup.findFirst({ where: { groupname: profile.groupName } })) throw new ProfileGroupConflict();
+      await clearManagedRules(tx, profile.groupName);
+      await tx.pppoeProfile.delete({ where: { id, updatedAt: profile.updatedAt } });
+    }, { isolationLevel: 'Serializable' });
 
     // Invalidate profiles cache
     await invalidateKey(CACHE_KEYS.profiles);
@@ -415,7 +345,46 @@ export async function DELETE(request: NextRequest) {
       message: 'Profile deleted successfully',
     });
   } catch (error) {
+    if (error instanceof ProfileGroupConflict || (error && typeof error === 'object' && 'code' in error &&
+        ['P2002', 'P2025', 'P2034'].includes(String(error.code)))) {
+      return NextResponse.json({ error: 'تعارض في الباقة أو مجموعة RADIUS. تحقّق من الاسم والارتباطات وأعد تحميل البيانات.' }, { status: 409 });
+    }
     logError('Delete PPPoE profile error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}
+
+async function applyLiveRate(profileId: string, updatedAt: Date, rate: string) {
+  const users = await prisma.pppoeUser.findMany({
+    where: { profileId, status: 'active', profile: { updatedAt } },
+    select: { username: true, routerId: true, createdAt: true, updatedAt: true, id: true },
+  });
+  for (const user of users) {
+    try {
+      const sessions = await prisma.radacct.findMany({
+        where: { username: user.username, acctstoptime: null }, take: 2,
+        select: { username: true, acctsessionid: true, nasipaddress: true, framedipaddress: true, acctstarttime: true },
+      });
+      const session = sessions[0];
+      if (sessions.length !== 1 || session.username !== user.username || !session.acctsessionid ||
+          /^(hs-sync-|mt-sync-)/.test(session.acctsessionid) || !session.acctstarttime || session.acctstarttime < user.createdAt) continue;
+      const ip = session.nasipaddress;
+      if (!ip) continue;
+      const routers = await prisma.router.findMany({
+        where: { OR: [{ nasname: ip }, { ipAddress: ip }] }, take: 2,
+        select: { id: true, isActive: true, authMode: true, ipAddress: true, nasname: true, port: true,
+          username: true, password: true, secret: true, coaPort: true },
+      });
+      const router = routers[0];
+      if (routers.length !== 1 || !router.isActive || router.authMode !== 'radius' || !router.secret ||
+          (user.routerId && user.routerId !== router.id)) continue;
+      if (!await prisma.pppoeUser.findFirst({ where: { id: user.id, updatedAt: user.updatedAt,
+        profileId, profile: { updatedAt } }, select: { id: true } })) continue;
+      await changePPPoERateLimit({ ...router, ipAddress: router.ipAddress || ip }, user.username, rate,
+        { acctSessionId: session.acctsessionid, nasIpAddress: ip, framedIpAddress: session.framedipaddress || undefined },
+        { allowDisconnect: true });
+    } catch {
+      logError('تعذّر تطبيق سرعة الباقة على جلسة نشطة');
+    }
   }
 }

@@ -98,8 +98,13 @@ export function computeAntennaHealth(params: {
   ccq: number | null;
   latencyMs: number | null;
 }): AntennaHealthSummary {
-  if (params.state === 'OFFLINE') {
+  if (['OFFLINE', 'UNREACHABLE'].includes(params.state)) {
     return { level: 'offline', label: 'منقطع', reasons: ['الأنتينا لا تستجيب حاليًا'] };
+  }
+
+  if (params.state === 'BLOCKED') return { level: 'warning', label: 'الفحص محظور', reasons: ['راجع سياسة الاتصال وهوية الجهاز'] };
+  if (params.ccq === null && params.signal === null) {
+    return { level: 'warning', label: 'القياسات غير متاحة', reasons: ['لا توجد قراءة لاسلكية كافية لتقييم الجودة'] };
   }
 
   const reasons: string[] = [];
@@ -441,7 +446,7 @@ export async function runDueAntennaReboots(db: PrismaClient): Promise<number> {
     where: {
       enabled: true,
       nextRebootAt: { lte: now },
-      node: { state: { not: 'ARCHIVED' } },
+      node: { state: { notIn: ['ARCHIVED', 'BLOCKED'] } },
     },
     include: { node: true },
     take: 5,
@@ -451,7 +456,8 @@ export async function runDueAntennaReboots(db: PrismaClient): Promise<number> {
   for (const sched of due) {
     const nextRun = computeNextRebootAt(sched.intervalDays, sched.preferredHour, now);
     const claimed = await db.antennaRebootSchedule.updateMany({
-      where: { id: sched.id, nextRebootAt: sched.nextRebootAt },
+      where: { id: sched.id, enabled: true, updatedAt: sched.updatedAt, nextRebootAt: sched.nextRebootAt,
+        node: { revision: sched.node.revision, state: { notIn: ['ARCHIVED', 'BLOCKED'] } } },
       data: { nextRebootAt: nextRun },
     });
     if (claimed.count === 0) continue;
@@ -502,6 +508,20 @@ export async function runDueAntennaReboots(db: PrismaClient): Promise<number> {
   return executed;
 }
 
+const MAX_READING_AGE = 15 * 60 * 1000;
+
+export function watchdogReading(node: Pick<antennaNode, 'state' | 'maintenanceFrom' | 'maintenanceTo' | 'latest' | 'lastSeen'>, now: Date) {
+  if (node.state !== 'ONLINE' || !node.lastSeen || !node.latest ||
+      (node.maintenanceFrom && node.maintenanceFrom <= now && node.maintenanceTo && node.maintenanceTo > now)) return null;
+  const { ccq, signal, collectedAt, ssh, issue } = node.latest as Record<string, unknown>;
+  if (ssh !== true || issue || typeof collectedAt !== 'number' || !Number.isFinite(collectedAt) ||
+      [collectedAt, +node.lastSeen].some(t => t > +now || +now - t > MAX_READING_AGE)) return null;
+  const quality = typeof ccq === 'number' && ccq >= 0 && ccq <= 100 ? ccq : null;
+  const power = typeof signal === 'number' && signal >= -130 && signal < 0 ? signal : null;
+  return (quality !== null && quality < 65) || (power !== null && power < -82)
+    ? { ccq: quality, signal: power } : null;
+}
+
 /**
  * Smart Watchdog Auto-Reboot (The Dude inspired):
  * Automatically reboots an antenna when watchdogEnabled=true AND the radio shows severe freeze/degradation
@@ -511,32 +531,36 @@ export async function runAntennaWatchdogReboots(db: PrismaClient): Promise<numbe
   const now = new Date();
   const cooldownCutoff = new Date(now.getTime() - WATCHDOG_COOLDOWN_MS);
 
-  const candidates = await db.antennaRebootSchedule.findMany({
-    where: {
-      watchdogEnabled: true,
-      node: { state: { not: 'ARCHIVED' } },
-      OR: [{ lastWatchdogRebootAt: null }, { lastWatchdogRebootAt: { lte: cooldownCutoff } }],
-    },
-    include: { node: true },
-    take: 5,
-  });
+  const candidates: { id: string; nodeId: string; deviceOs: string; updatedAt: Date; node: antennaNode }[] = [];
+  // Page past healthy nodes so the first five schedules cannot starve the rest.
+  let after: string | undefined;
+  do {
+    const batch = await db.antennaRebootSchedule.findMany({
+      where: {
+        watchdogEnabled: true, ...(after ? { id: { gt: after } } : {}),
+        node: { state: 'ONLINE', lastSeen: { gte: new Date(+now - MAX_READING_AGE) } },
+        OR: [{ lastWatchdogRebootAt: null }, { lastWatchdogRebootAt: { lte: cooldownCutoff } }],
+      },
+      orderBy: { id: 'asc' }, include: { node: true }, take: 50,
+    });
+    for (const row of batch) {
+      if (watchdogReading(row.node, now)) candidates.push(row);
+      if (candidates.length === 5) break;
+    }
+    after = batch.length === 50 ? batch[49].id : undefined;
+  } while (after && candidates.length < 5);
 
   let executed = 0;
   for (const sched of candidates) {
-    const latest = (sched.node.latest ?? {}) as Record<string, unknown>;
-    const ccq = typeof latest.ccq === 'number' ? latest.ccq : null;
-    const signal = typeof latest.signal === 'number' ? latest.signal : null;
-    const severeFreeze =
-      sched.node.state === 'OFFLINE' ||
-      (ccq !== null && ccq < 65) ||
-      (signal !== null && signal < -82);
-
-    if (!severeFreeze) continue;
+    const reading = watchdogReading(sched.node, new Date());
+    if (!reading) continue;
+    const { ccq, signal } = reading;
 
     // Atomically claim the 24h watchdog cooldown BEFORE executing SSH
     const claimed = await db.antennaRebootSchedule.updateMany({
       where: {
-        id: sched.id,
+        id: sched.id, updatedAt: sched.updatedAt, watchdogEnabled: true,
+        node: { revision: sched.node.revision, updatedAt: sched.node.updatedAt, state: 'ONLINE' },
         OR: [{ lastWatchdogRebootAt: null }, { lastWatchdogRebootAt: { lte: cooldownCutoff } }],
       },
       data: { lastWatchdogRebootAt: now },

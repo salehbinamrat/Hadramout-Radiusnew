@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
         const targetRouter = targets.get(host);
         const secret = decryptSecret(targetRouter?.secret || '');
         if (!secret) return unavailable();
-        const coaPort = String(targetRouter?.coaPort || process.env.RADIUS_COA_PORT || 3799);
+        const coaPort = String(targetRouter?.coaPort ?? process.env.RADIUS_COA_PORT ?? 3799);
         
         const result = await testCoAConnection({ 
           host, 
@@ -86,14 +86,15 @@ export async function POST(request: NextRequest) {
           },
           select: {
             radacctid: true,
-            acctsessionid: true,
+            acctsessionid: true, username: true,
             nasipaddress: true,
             framedipaddress: true,
           },
         });
 
         const session = matches.length === 1 ? matches[0] : null;
-        if (!session?.nasipaddress) {
+        if (!session?.nasipaddress || !session.acctsessionid || session.username !== username ||
+            (typeof body.sessionId === 'string' && body.sessionId !== session.acctsessionid)) {
           return NextResponse.json({
             success: false,
             error: 'No active session found or NAS IP unknown',
@@ -106,7 +107,7 @@ export async function POST(request: NextRequest) {
         const secret = decryptSecret(router.secret);
         if (!secret) return unavailable();
 
-        const coaPort = String(router.coaPort || process.env.RADIUS_COA_PORT || 3799);
+        const coaPort = String(router.coaPort ?? process.env.RADIUS_COA_PORT ?? 3799);
         const result = await sendDisconnectRequest({
           username,
           acctSessionId: session.acctsessionid || undefined,
@@ -151,14 +152,15 @@ export async function POST(request: NextRequest) {
             acctstoptime: null,
           },
           select: {
-            acctsessionid: true,
+            acctsessionid: true, username: true,
             nasipaddress: true,
             framedipaddress: true,
           },
         });
 
         const session = matches.length === 1 ? matches[0] : null;
-        if (!session?.nasipaddress) {
+        if (!session?.nasipaddress || !session.acctsessionid || session.username !== username ||
+            (typeof body.sessionId === 'string' && body.sessionId !== session.acctsessionid)) {
           return NextResponse.json({
             success: false,
             error: 'No active session found or NAS IP unknown',
@@ -187,7 +189,7 @@ export async function POST(request: NextRequest) {
           },
           { 
             fallbackToDisconnect: fallbackToDisconnect !== false,
-            port: String(router.coaPort || process.env.RADIUS_COA_PORT || 3799),
+            port: String(router.coaPort ?? process.env.RADIUS_COA_PORT ?? 3799),
             secret: secret || undefined,
           }
         );
@@ -233,7 +235,7 @@ export async function POST(request: NextRequest) {
         if (sessions.length>500) return tooMany();
         const results: Array<{ username: string; targetNas?: string; success: boolean; action?: string }> = [];
         const eligibleSessions = sessions.filter((session) => {
-          if (!session.nasipaddress) return false;
+          if (!session.nasipaddress || !session.acctsessionid || /^(hs-sync-|mt-sync-)/.test(session.acctsessionid)) return false;
           const router = targets.get(session.nasipaddress);
           return Boolean(router && owners.get(session.username) === router.id);
         });
@@ -260,11 +262,12 @@ export async function POST(request: NextRequest) {
                 {
                   downloadSpeed: profile.downloadSpeed,
                   uploadSpeed: profile.uploadSpeed,
+                  rateLimit: profile.rateLimit || undefined,
                   groupName: profile.groupName,
                 },
                 {
                   fallbackToDisconnect: true,
-                  port: String(router?.coaPort || process.env.RADIUS_COA_PORT || 3799),
+                  port: String(router?.coaPort ?? process.env.RADIUS_COA_PORT ?? 3799),
                   secret: secret || undefined,
                 }
               );
@@ -280,7 +283,8 @@ export async function POST(request: NextRequest) {
         }
 
         return NextResponse.json({
-          success: results.every(r=>r.success),
+          success: results.length === sessions.length && results.every(r=>r.success),
+          skippedSessions: sessions.length - results.length,
           action: 'sync-profile',
           profileId,
           profileName: profile.name,

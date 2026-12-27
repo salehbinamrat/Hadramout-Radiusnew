@@ -1,0 +1,676 @@
+﻿الرموز,النطاق,الرابط الأساسي,حالة هذه الجولة,الوثائق
+,google.com,http://google.com/,رابط سابق,docs/isolation/ISOLATION_TESTING_GUIDE.md | docs/isolation/QUICK_START_ISOLATION.md | docs/mikrotik/FIREWALL_PAYMENT_INTEGRATION.md
+,www.apple.com,http://www.apple.com/library/test/success.html,رابط سابق,docs/isolation/MIKROTIK_ISOLIR_CONFIG.md
+,api.dart.dev,https://api.dart.dev/dart-core/Uri-class.html,رابط سابق,docs/radius2-evidence/mobile-shared-connection-readiness-20261217.md
+,api.flutter.dev,https://api.flutter.dev/flutter/material/AlertDialog/scrollable.html,رابط سابق,docs/radius2-evidence/mobile-shared-connection-readiness-20261217.md
+,api.fonnte.com,https://api.fonnte.com/docs,رابط سابق,docs/notifications/NOTIFICATION_SETUP_GUIDE.md
+,api.fonnte.com,https://api.fonnte.com/send,رابط سابق,docs/notifications/NOTIFICATION_SETUP_GUIDE.md
+,api.fonnte.com,https://api.fonnte.com/validate,رابط سابق,docs/notifications/NOTIFICATION_SETUP_GUIDE.md
+R209,api.github.com,https://api.github.com/repos/librenms/librenms/contents/mibs/cdata,رابط سابق,docs/reference-v24.0.2/reference-register.csv | docs/reference-v24.0.2/source-lock.json
+R210,api.github.com,https://api.github.com/repos/librenms/librenms/contents/mibs/vsolution,رابط سابق,docs/reference-v24.0.2/reference-register.csv | docs/reference-v24.0.2/source-lock.json
+,api.kirimi.id,https://api.kirimi.id/,رابط سابق,docs/notifications/NOTIFICATION_SETUP_GUIDE.md
+,app.midtrans.com,https://app.midtrans.com/snap/v2/,رابط سابق,docs/billing/CUSTOMER_PAYMENT_SELF_SERVICE.md | docs/customer-portal/CUSTOMER_WIFI_SELFSERVICE.md
+,app.midtrans.com,https://app.midtrans.com/snap/v3/,رابط سابق,docs/isolation/ISOLATION_TESTING_GUIDE.md | docs/mikrotik/FIREWALL_PAYMENT_INTEGRATION.md
+R001,app.notion.com,https://app.notion.com/p/4237d0c3ee9881749acae6b0020daf3e,رابط سابق,docs/archive/root-reports/RADIUS2_REFERENCE_REPORT_AR.md | docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/archive/root-reports/STABILIZATION_REPORT_AR.md | docs/directives/RadiusPlus-Unified-Executive-Directive-EN.md | docs/radius2-evidence/p0-account-validity-guards-20261214.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,cheatsheetseries.owasp.org,https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html,رابط سابق,docs/archive/root-reports/REFERENCE-TRACEABILITY.md
+,console.firebase.google.com,https://console.firebase.google.com/,رابط سابق,docs/BUILD-APK.md | mobile/customer_app/FIREBASE_SETUP.md
+,console.wablas.com,https://console.wablas.com/,رابط سابق,docs/notifications/NOTIFICATION_SETUP_GUIDE.md
+,curl.se,https://curl.se/docs/,رابط سابق,docs/getting-started/API_TESTING_GUIDE.md
+,dash.cloudflare.com,https://dash.cloudflare.com/argotunnel,رابط سابق,docs/setup/CLOUDFLARE_TUNNEL_SETUP.md
+,dashboard.ngrok.com,https://dashboard.ngrok.com/,رابط سابق,docs/mobile-app/MOBILE_TESTING_NGROK.md
+,dashboard.ngrok.com,https://dashboard.ngrok.com/get-started/your-authtoken,رابط سابق,docs/mobile-app/MOBILE_TESTING_NGROK.md
+,dashboard.ngrok.com,https://dashboard.ngrok.com/signup,رابط سابق,docs/mobile-app/MOBILE_TESTING_NGROK.md
+R043,developer.android.com,https://developer.android.com/,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+V02,developer.android.com,https://developer.android.com/develop/connectivity/bluetooth/bt-permissions,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+V03,developer.android.com,https://developer.android.com/develop/connectivity/usb/host,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+,developer.android.com,https://developer.android.com/training/printing/html-docs,رابط سابق,docs/archive/root-reports/REFERENCE-TRACEABILITY.md
+R053,developers.cloudflare.com,https://developers.cloudflare.com/cloudflare-one/,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,developers.cloudflare.com,https://developers.cloudflare.com/tunnel/observability/,رابط سابق,docs/RADIUSPLUS-PROGRESS-AR.md
+,developers.xendit.co,https://developers.xendit.co/api-reference/,رابط سابق,docs/billing/CUSTOMER_PAYMENT_SELF_SERVICE.md
+,dl.google.com,https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip,رابط سابق,CHANGELOG.md | docs/BUILD-APK.md
+A03,dl.ubnt.com,https://dl.ubnt.com/guides/airOS/airOS_8_UG_V02.pdf,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+,docs.aws.amazon.com,https://docs.aws.amazon.com/lightsail/,رابط سابق,docs/RADIUSPLUS-CLOUD-GATEWAY-AR.md
+R042 V01,docs.flutter.dev,https://docs.flutter.dev/,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,docs.flutter.dev,https://docs.flutter.dev/testing/integration-tests,رابط سابق,docs/AGENT-VOUCHER-QUOTE-AR.md | docs/DEVELOPMENT-REFERENCES-AR.md | docs/PHASE-02-AR.md
+,docs.fonnte.com,https://docs.fonnte.com/api-send-message,رابط سابق,docs/HADRAMOUT-DEVELOPMENT.md
+,docs.genieacs.com,https://docs.genieacs.com/,رابط سابق,docs/features/GENIEACS-GUIDE.md
+R047,docs.github.com,https://docs.github.com/en/actions,رابط سابق,docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,docs.github.com,https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions,رابط سابق,docs/RADIUSPLUS-FINAL-PLAN-AR.md
+,docs.github.com,https://docs.github.com/en/actions/reference/workflows-and-actions/contexts,رابط سابق,docs/R01-R05-A-CI-VALIDATION-AR.md
+,docs.github.com,https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching,رابط سابق,docs/R01-R05-A-IMPLEMENTATION-AR.md
+,docs.github.com,https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax,رابط سابق,docs/RADIUSPLUS-PROGRESS-AR.md
+,docs.midtrans.com,https://docs.midtrans.com/,رابط سابق,docs/billing/CUSTOMER_PAYMENT_SELF_SERVICE.md | docs/customer-portal/CUSTOMER_WIFI_SELFSERVICE.md
+V04,download4.epson.biz,https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+,fonnte.com,https://fonnte.com/,رابط سابق,docs/notifications/NOTIFICATION_SETUP_GUIDE.md
+,fonnte.com,https://fonnte.com/dashboard,رابط سابق,docs/notifications/NOTIFICATION_SETUP_GUIDE.md
+,genieacs.com,https://genieacs.com/docs/,رابط سابق,docs/customer-portal/CUSTOMER_WIFI_SELFSERVICE.md
+,geokeo.com,https://geokeo.com/database/town/ye/6/,رابط سابق,docs/AR14A-LOCALIZATION.md
+R204,git-scm.com,https://git-scm.com/docs/git-archive,رابط سابق,docs/reference-v24.0.2/reference-register.csv | docs/reference-v24.0.2/source-lock.json
+R048,git-scm.com,https://git-scm.com/docs/git-bundle,رابط سابق,docs/archive/root-reports/RADIUS2_REFERENCE_REPORT_AR.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R049,git-scm.com,https://git-scm.com/docs/git-config,رابط سابق,docs/archive/root-reports/RADIUS2_REFERENCE_REPORT_AR.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,git-scm.com,https://git-scm.com/docs/git-ls-files,رابط سابق,docs/RADIUSPLUS-FINAL-PLAN-AR.md
+R010,gitee.com,https://gitee.com/panweilei/ruoyi-radius,رابط سابق,docs/archive/root-reports/RADIUS2_REFERENCE_REPORT_AR.md | docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/archive/root-reports/STABILIZATION_REPORT_AR.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R176,github.com,https://github.com/123wifi/vouchermkt,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R015,github.com,https://github.com/2GT-Media-Group-LLC/mikrotik-manager,رابط سابق,docs/RADIUS2-REFERENCE-AND-AUDIT-AR.md | docs/archive/root-reports/RADIUS2_REFERENCE_REPORT_AR.md | docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/archive/root-reports/STABILIZATION_REPORT_AR.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R189,github.com,https://github.com/AccessManager/access-manager,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R155,github.com,https://github.com/Canol001/radius,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R147,github.com,https://github.com/CodePagol/ISP-Mikrotik-Billing,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R115,github.com,https://github.com/DavBfr/dart_pdf,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R064,github.com,https://github.com/EvilFreelancer/routeros-api-php,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R058,github.com,https://github.com/FOSSBilling/FOSSBilling,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R179,github.com,https://github.com/FamiiPamungkas/janathan,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R003,github.com,https://github.com/FreeRADIUS/freeradius-server,رابط سابق,docs/RADIUS2-REFERENCE-AND-AUDIT-AR.md | docs/archive/root-reports/REFERENCE-TRACEABILITY.md | docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/FreeRADIUS/freeradius-server/blob/105b19e4746c1af2e2278b9751a0d5acfa4caf4a/raddb/mods-config/sql/main/mysql/schema.sql,رابط سابق,docs/archive/root-reports/REFERENCE-TRACEABILITY.md
+Q08 V05,github.com,https://github.com/FreeRADIUS/freeradius-server/blob/master/raddb/mods-config/sql/main/mysql/queries.conf,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+,github.com,https://github.com/FreeRADIUS/freeradius-server/blob/release_3_2_7/src/main/radtest.in,رابط سابق,docs/radius2-evidence/radtest-destination-field.md
+,github.com,https://github.com/FreeRADIUS/freeradius-server/blob/v3.2.x/raddb/mods-config/sql/main/mysql/queries.conf,رابط سابق,docs/antennas/RADIUS-SQL-AR.md
+A05,github.com,https://github.com/GeiserX/services-isp/tree/40cab338c23d5d234cc8d77dba493096ff1df0df,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+R093,github.com,https://github.com/Hopding/pdf-lib,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R177,github.com,https://github.com/Hussamobeed/mikrotik-card-printer,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R014,github.com,https://github.com/ITConnectGE/netfleet,رابط سابق,docs/RADIUS2-REFERENCE-AND-AUDIT-AR.md | docs/archive/root-reports/RADIUS2_REFERENCE_REPORT_AR.md | docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/archive/root-reports/STABILIZATION_REPORT_AR.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+A20,github.com,https://github.com/ITJamie/UBNT-AirOS/tree/8d2d4584118467bcae930621dfe6fac69b200883,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+R152,github.com,https://github.com/Jobkizz/isp-hotspot-billing,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R160,github.com,https://github.com/KCTech-Lab/KC.Tik4Net,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+A21,github.com,https://github.com/Kalarumeth/Monitoring-AirOs/tree/9a8f4ec8c58cfd87f3e33c4110fc3be0e2215d00,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+R019,github.com,https://github.com/Kim-puL/OLT_MGMT,رابط سابق,docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/features/OLT-SNMP-REFERENCE.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R106,github.com,https://github.com/Leaflet/Leaflet,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R165,github.com,https://github.com/LibreQoE/LibreQoS,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/MariaDB/mariadb-docs/blob/884eb34627ac4942c18e3612c937300365557efd/server/reference/sql-statements/data-definition/create/create-table.md,رابط سابق,docs/antennas/REFERENCES.md
+,github.com,https://github.com/MariaDB/mariadb-docs/blob/main/server/ha-and-performance/optimization-and-tuning/system-variables/server-status-variables.md,رابط سابق,docs/antennas/RADIUS-SQL-AR.md
+Q07 V08,github.com,https://github.com/MariaDB/mariadb-docs/blob/main/server/reference/sql-statements/administrative-sql-statements/analyze-and-explain-statements/explain.md,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+R127,github.com,https://github.com/MariaDB/server,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R020,github.com,https://github.com/Masamune21-dev/KusumaVisionNMS,رابط سابق,docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/features/OLT-SNMP-REFERENCE.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R171,github.com,https://github.com/MikrotikExe/ispadmin,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/OAI/OpenAPI-Specification/blob/main/LICENSE,رابط سابق,docs/archive/root-reports/REFERENCE-TRACEABILITY.md
+V10,github.com,https://github.com/OWASP/API-Security/blob/master/README.md,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+R116,github.com,https://github.com/OWASP/ASVS,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+A25,github.com,https://github.com/OWASP/ASVS/tree/55c2dab2cbfc9b80c8e838c114febf3b9dea733d,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+R117,github.com,https://github.com/OWASP/CheatSheetSeries,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+X18,github.com,https://github.com/OWASP/CheatSheetSeries/blob/9b44ea2c3c0cda4ae91bfb46874151cdf60c2dd0/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.md,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+X19,github.com,https://github.com/OWASP/CheatSheetSeries/blob/9b44ea2c3c0cda4ae91bfb46874151cdf60c2dd0/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+X17,github.com,https://github.com/OWASP/CheatSheetSeries/blob/9b44ea2c3c0cda4ae91bfb46874151cdf60c2dd0/cheatsheets/Session_Management_Cheat_Sheet.md,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+X14,github.com,https://github.com/OWASP/CheatSheetSeries/blob/e87325e273ef8f1b602b3ad3faddb14d33b8c392/cheatsheets/Authorization_Cheat_Sheet.md,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+A24,github.com,https://github.com/OWASP/CheatSheetSeries/blob/e87325e273ef8f1b602b3ad3faddb14d33b8c392/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+,github.com,https://github.com/OWASP/CheatSheetSeries/blob/master/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md,رابط سابق,docs/antennas/REFERENCES.md
+V09,github.com,https://github.com/OWASP/masvs/blob/master/README.md,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+,github.com,https://github.com/OWASP/masvs/blob/master/controls/MASVS-NETWORK-1.md,رابط سابق,docs/PORTAL-REVIEW-24.0.7-AR.md
+R149,github.com,https://github.com/Pingomni/radiusone,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R006,github.com,https://github.com/RADIUSdesk/rdcore,رابط سابق,docs/RADIUS2-REFERENCE-AND-AUDIT-AR.md | docs/archive/root-reports/RADIUS2_REFERENCE_REPORT_AR.md | docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/SpaceExplorationTechnologies/enterprise-api/blob/master/device-api/device.proto,رابط سابق,docs/RADIUSPLUS-STARLINK-AUDIT-AR.md
+,github.com,https://github.com/SpaceExplorationTechnologies/enterprise-api/tree/master/device-api,رابط سابق,MASTER-DEVELOPMENT-PLAN.md | docs/RADIUSPLUS-STARLINK-AUDIT-AR.md | docs/STARLINK-INTEGRATION-AR.md
+A06,github.com,https://github.com/Szymon-Kozak/fyp-signal-monitor/tree/924992965c564d835d36d01096d1c35db2162e09,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+R102,github.com,https://github.com/TanStack/query,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+X01,github.com,https://github.com/TanStack/query/blob/main/docs/framework/react/guides/infinite-queries.md,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+Q02,github.com,https://github.com/TanStack/query/blob/main/docs/framework/react/guides/query-cancellation.md,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+Q01,github.com,https://github.com/TanStack/query/blob/main/docs/framework/react/guides/query-invalidation.md,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+R101,github.com,https://github.com/TanStack/table,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R134,github.com,https://github.com/Unitech/pm2,رابط سابق,docs/archive/root-reports/REFERENCE-TRACEABILITY.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R013,github.com,https://github.com/Uszkido/wirespot,رابط سابق,docs/archive/root-reports/RADIUS2_REFERENCE_REPORT_AR.md | docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R154,github.com,https://github.com/Vavooon/Nuance,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R090,github.com,https://github.com/VictoriaMetrics/VictoriaMetrics,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R120,github.com,https://github.com/WireGuard/wireguard-tools,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R156,github.com,https://github.com/Zilleali/Isp-Toolkit,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/advisories/GHSA-mrhx-c7xc-m3w5,رابط سابق,docs/antennas/REFERENCES.md
+R162,github.com,https://github.com/akpw/mktxp,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R163,github.com,https://github.com/akpw/mktxp-stack,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R166,github.com,https://github.com/akvorado/akvorado,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/alijayanet/gembok-bill,رابط سابق,docs/customer-portal/CUSTOMER_WIFI_SELFSERVICE.md
+R066,github.com,https://github.com/aluisiora/node-routeros,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R065,github.com,https://github.com/aluisiora/routeros-client,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R181,github.com,https://github.com/andresilva-cc/voucher-printer,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/android/connectivity-samples/blob/main/README.md,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+R161,github.com,https://github.com/ansible-collections/community.routeros,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R133,github.com,https://github.com/ansible/ansible,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R103,github.com,https://github.com/apache/echarts,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R016,github.com,https://github.com/apache/hertzbeat,رابط سابق,docs/archive/root-reports/RADIUS2_REFERENCE_REPORT_AR.md | docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R124,github.com,https://github.com/aquasecurity/trivy,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R175,github.com,https://github.com/ashrafeldawody/mikrotik-voucher-manager,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+X13,github.com,https://github.com/aws-samples/transactional-outbox-pattern/blob/6c2a614c13e0e2a155294ef3756c947461530ec1/README.md,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+R136,github.com,https://github.com/borgbackup/borg,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R017,github.com,https://github.com/ccfos/nightingale,رابط سابق,docs/archive/root-reports/RADIUS2_REFERENCE_REPORT_AR.md | docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R112,github.com,https://github.com/cfug/dio,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R172,github.com,https://github.com/cholkany/billing-system,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R018,github.com,https://github.com/clarkzjw/starlink_exporter,رابط سابق,docs/archive/root-reports/RADIUS2_REFERENCE_REPORT_AR.md | docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/clarkzjw/starlink_exporter/tree/d8363a4f84109f9c1f2382dc2011f2b92965916d,رابط سابق,docs/RADIUSPLUS-STARLINK-AUDIT-AR.md
+R121,github.com,https://github.com/cloudflare/cloudflared,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64,رابط سابق,docs/setup/PROXMOX_LXC_SETUP.md
+,github.com,https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb,رابط سابق,docs/setup/CLOUDFLARE_TUNNEL_SETUP.md
+,github.com,https://github.com/cloudflare/cloudflared/releases/tag/2026.12.2,رابط سابق,docs/FIRST-PANEL-UPDATE-AR.md
+R170,github.com,https://github.com/cloudflare/ebpf_exporter,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R169,github.com,https://github.com/cloudflare/flow-pipeline,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R168,github.com,https://github.com/cloudflare/goflow,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R122,github.com,https://github.com/crowdsecurity/crowdsec,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R186,github.com,https://github.com/danielmeza/CrossEscPosEmulator,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R159,github.com,https://github.com/danikf/tik4net,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+A12,github.com,https://github.com/dannielperez/pyubiquiti/tree/a32c45d9e7fea86c63fa8842f15ef7d216220663,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+R188,github.com,https://github.com/danopstech/starlink,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/dart-lang/sdk/blob/main/sdk/lib/core/uri.dart,رابط سابق,docs/PORTAL-REVIEW-24.0.7-AR.md
+R012 X15,github.com,https://github.com/digino/pikro,رابط سابق,docs/RADIUS2-REFERENCE-AND-AUDIT-AR.md | docs/SYSTEM-REFERENCES-AR.md | docs/archive/root-reports/RADIUS2_REFERENCE_REPORT_AR.md | docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/archive/root-reports/STABILIZATION_REPORT_AR.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/digino/pikro/blob/d77611a044b9d813759e30efd591c3b0b0d94bd8/LICENSE,رابط سابق,docs/DEVELOPMENT-REFERENCES-AR.md
+,github.com,https://github.com/digino/pikro/blob/d77611a044b9d813759e30efd591c3b0b0d94bd8/README.md,رابط سابق,docs/DEVELOPMENT-REFERENCES-AR.md | docs/PHASE-02-AR.md
+A18,github.com,https://github.com/emibcn/pywisp/tree/623c59d4e2ee0bf1f3d1012f2ca53ecb0f97ab8f,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+A19,github.com,https://github.com/euphdk/airos-config/tree/291dcef02a4bf6dc55f94c4ee29e9ca71bf7fbfd,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+R091,github.com,https://github.com/fabricjs/fabric.js,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/facebook/react,رابط سابق,docs/archive/root-reports/REFERENCE-TRACEABILITY.md
+R123,github.com,https://github.com/fail2ban/fail2ban,رابط سابق,docs/archive/root-reports/REFERENCE-TRACEABILITY.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R111,github.com,https://github.com/felangel/bloc,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R108,github.com,https://github.com/flutter/flutter,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/flutter/flutter.git,رابط سابق,docs/verification-v24.0.2/test-excerpts.txt
+Q04 V01,github.com,https://github.com/flutter/flutter/blob/master/packages/flutter/lib/src/widgets/framework.dart,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+R109,github.com,https://github.com/flutter/samples,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/flutter/website/blob/main/sites/docs/src/content/release/breaking-changes/network-policy-ios-android.md,رابط سابق,docs/PORTAL-REVIEW-24.0.7-AR.md
+R094,github.com,https://github.com/foliojs/pdfkit,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R061,github.com,https://github.com/frappe/erpnext,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R148,github.com,https://github.com/freeside/Freeside,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/fullstorydev/grpcurl,رابط سابق,docs/RADIUSPLUS-STARLINK-AUDIT-AR.md
+R075,github.com,https://github.com/genieacs/genieacs,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/genieacs/genieacs/wiki/Virtual-Parameters,رابط سابق,docs/billing/CUSTOMER_PAYMENT_SELF_SERVICE.md
+R060,github.com,https://github.com/getlago/lago,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R146,github.com,https://github.com/giorgioladu/Rabind,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R125,github.com,https://github.com/gitleaks/gitleaks,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R084,github.com,https://github.com/grafana/grafana,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/grafana/grafana/blob/245bff35ca89776c537c1ed55b659210c4298789/docs/sources/alerting/fundamentals/notifications/group-alert-notifications.md,رابط سابق,docs/antennas/REFERENCES.md
+A16,github.com,https://github.com/grafana/grafana/tree/245bff35ca89776c537c1ed55b659210c4298789,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+R131 X04,github.com,https://github.com/grafana/k6,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R085,github.com,https://github.com/grafana/loki,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R158,github.com,https://github.com/henriqesl/argos-network-manager,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R183,github.com,https://github.com/hollandar/webefinity-escpos,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R007 V13,github.com,https://github.com/hotspotbilling/phpnuxbill,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/archive/root-reports/RADIUS2_REFERENCE_REPORT_AR.md | docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/billing/PREPAID_POSTPAID_WORKFLOW_V3.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+V13,github.com,https://github.com/hotspotbilling/phpnuxbill/blob/master/README.md,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+Q06,github.com,https://github.com/httpwg/http-core/blob/main/rfc9110.xml,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+R062,github.com,https://github.com/invoiceninja/invoiceninja,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R009,github.com,https://github.com/ispgrid/ispgrid,رابط سابق,docs/DEVELOPMENT-REFERENCES-AR.md | docs/RADIUS2-REFERENCE-AND-AUDIT-AR.md | docs/archive/root-reports/RADIUS2_REFERENCE_REPORT_AR.md | docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/archive/root-reports/STABILIZATION_REPORT_AR.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R118,github.com,https://github.com/juanfont/headscale,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R114,github.com,https://github.com/juliansteenbakker/flutter_secure_storage,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R113,github.com,https://github.com/juliansteenbakker/mobile_scanner,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R178,github.com,https://github.com/kacalayar/Mikhmon-Next,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R182,github.com,https://github.com/kaggwe-marvin/Voucher-Manager,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R173,github.com,https://github.com/kenweill/mikhmon-ce,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R059,github.com,https://github.com/killbill/killbill,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R092,github.com,https://github.com/konvajs/konva,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R150,github.com,https://github.com/krusherdom/tinkernet-tikspot,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R070,github.com,https://github.com/ktbyers/netmiko,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R011 V11,github.com,https://github.com/laksa19/mikhmonv3,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/archive/root-reports/RADIUS2_REFERENCE_REPORT_AR.md | docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+V11,github.com,https://github.com/laksa19/mikhmonv3/blob/master/README.md,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+R077,github.com,https://github.com/lextudio/pysnmp,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R056,github.com,https://github.com/librenms/librenms,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+X10,github.com,https://github.com/librenms/librenms/blob/712f53415fc87a8a83ea44480ef5d1bf86558985/mibs/IF-MIB,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+X11,github.com,https://github.com/librenms/librenms/blob/712f53415fc87a8a83ea44480ef5d1bf86558985/mibs/SNMPv2-MIB,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+A10,github.com,https://github.com/librenms/librenms/blob/712f53415fc87a8a83ea44480ef5d1bf86558985/mibs/ubnt/UBNT-AirMAX-MIB,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+,github.com,https://github.com/librenms/librenms/blob/master/mibs/ubnt/UBNT-AirMAX-MIB,رابط سابق,docs/antennas/REFERENCES.md
+A09,github.com,https://github.com/librenms/librenms/tree/712f53415fc87a8a83ea44480ef5d1bf86558985,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+R023,github.com,https://github.com/librenms/librenms/tree/master/mibs/cdata,رابط سابق,docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/features/OLT-SNMP-REFERENCE.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R024,github.com,https://github.com/librenms/librenms/tree/master/mibs/vsolution,رابط سابق,docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/features/OLT-SNMP-REFERENCE.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R097,github.com,https://github.com/lindell/JsBarcode,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R008 V14,github.com,https://github.com/lirantal/daloradius,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/archive/root-reports/RADIUS2_REFERENCE_REPORT_AR.md | docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+V14,github.com,https://github.com/lirantal/daloradius/blob/master/README.md,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+,github.com,https://github.com/lirantal/daloradius/blob/master/app/operators/library/accounting_pages_pdo.php,رابط سابق,docs/ACCOUNTING-EXPORT-REFERENCE-01.md
+,github.com,https://github.com/lirantal/daloradius/blob/master/app/operators/library/report_export_accounting.php,رابط سابق,docs/ACCOUNTING-EXPORT-REFERENCE-01.md
+R088,github.com,https://github.com/louislam/uptime-kuma,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R098,github.com,https://github.com/lovell/sharp,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R184,github.com,https://github.com/lukevp/ESC-POS-.NET,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R068,github.com,https://github.com/luqasz/librouteros,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R107,github.com,https://github.com/maplibre/maplibre-gl-js,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R132,github.com,https://github.com/mcollina/autocannon,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R002 V12,github.com,https://github.com/mikrotikscript/salfanet-radius,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/archive/root-reports/RADIUS2_REFERENCE_REPORT_AR.md | docs/archive/root-reports/REFERENCE-TRACEABILITY.md | docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+V12,github.com,https://github.com/mikrotikscript/salfanet-radius/blob/master/README.md,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+,github.com,https://github.com/mscdex/ssh2/blob/5b50c54565fd3363d7f62a00a94107b0fd234dea/README.md,رابط سابق,docs/antennas/REFERENCES.md
+X09,github.com,https://github.com/mscdex/ssh2/tree/5b50c54565fd3363d7f62a00a94107b0fd234dea,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+R185,github.com,https://github.com/mtmsuhail/ESC-POS-USB-NET,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R071,github.com,https://github.com/napalm-automation/napalm,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R076,github.com,https://github.com/net-snmp/net-snmp,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R119,github.com,https://github.com/netbirdio/netbird,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R082,github.com,https://github.com/netbox-community/netbox,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R087,github.com,https://github.com/netdata/netdata,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R167,github.com,https://github.com/netsampler/goflow2,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R164,github.com,https://github.com/netxms/netxms,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+A07,github.com,https://github.com/ocolin/uisp-extended/tree/097953d35613f1115375f37a6f781d4d7166fabc,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+R080,github.com,https://github.com/oetiker/SmokePing,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R089,github.com,https://github.com/open-telemetry/opentelemetry-js,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R074,github.com,https://github.com/opencord/omci-lib-go,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R072,github.com,https://github.com/opencord/openolt,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R073,github.com,https://github.com/opencord/voltha,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R063,github.com,https://github.com/openmeterio/openmeter,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R005,github.com,https://github.com/openwisp/openwisp-radius,رابط سابق,docs/RADIUS2-REFERENCE-AND-AUDIT-AR.md | docs/archive/root-reports/RADIUS2_REFERENCE_REPORT_AR.md | docs/archive/root-reports/REFERENCE-TRACEABILITY.md | docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R095,github.com,https://github.com/parallax/jsPDF,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+A22,github.com,https://github.com/paramiko/paramiko/tree/e93073265bd7d3347ccf9f04fc1d37708edf5ea2,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+R187,github.com,https://github.com/pgadient/TikMan,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+A23,github.com,https://github.com/phpseclib/phpseclib/tree/a9f92733e9dcaa901df0ab9c243c92017677b491,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+,github.com,https://github.com/prisma/docs/blob/9286fc3b792e895c91985340dfd87c0502b467eb/apps/docs/content/docs/orm/v6/prisma-client/queries/transactions.mdx,رابط سابق,docs/antennas/REFERENCES.md
+X08,github.com,https://github.com/prisma/docs/blob/9286fc3b792e895c91985340dfd87c0502b467eb/apps/docs/content/docs/orm/v6/prisma-migrate/workflows/development-and-production.mdx,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+,github.com,https://github.com/prisma/docs/blob/main/apps/docs/content/docs/orm/v6/prisma-client/queries/select-fields.mdx,رابط سابق,docs/PORTAL-REVIEW-24.0.7-AR.md
+R126,github.com,https://github.com/prisma/prisma,رابط سابق,docs/archive/root-reports/REFERENCE-TRACEABILITY.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+Q03,github.com,https://github.com/prisma/web/blob/main/apps/docs/content/docs/orm/v6/prisma-client/queries/pagination.mdx,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+V07,github.com,https://github.com/prisma/web/blob/main/apps/docs/content/docs/orm/v6/prisma-client/queries/transactions.mdx,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/RADIUS-SQL-AR.md
+,github.com,https://github.com/prisma/web/blob/main/apps/docs/content/docs/orm/v6/reference/prisma-client-reference.mdx,رابط سابق,docs/antennas/RADIUS-SQL-AR.md
+,github.com,https://github.com/prometheus/alertmanager/blob/448acfea2e7a9ac15e4b2d678a7e5e6e552e1700/docs/configuration.md,رابط سابق,docs/antennas/REFERENCES.md
+A15,github.com,https://github.com/prometheus/alertmanager/tree/448acfea2e7a9ac15e4b2d678a7e5e6e552e1700,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+R081,github.com,https://github.com/prometheus/blackbox_exporter,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/prometheus/docs/blob/2397028e2a89442aa38efd02d61b3c7cdff32b96/docs/practices/alerting.md,رابط سابق,docs/antennas/REFERENCES.md
+R083,github.com,https://github.com/prometheus/prometheus,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/prometheus/prometheus/blob/032e10b20723050d460ef9c273c4321e5af207b5/docs/querying/functions.md,رابط سابق,docs/antennas/REFERENCES.md
+A13,github.com,https://github.com/prometheus/prometheus/tree/032e10b20723050d460ef9c273c4321e5af207b5,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+R055,github.com,https://github.com/prometheus/snmp_exporter,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+A14,github.com,https://github.com/prometheus/snmp_exporter/tree/c2ae9f7ce91e7e3b0c5127ec6f4eddf142c9833d,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+R100,github.com,https://github.com/radix-ui/primitives,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R105,github.com,https://github.com/react-hook-form/react-hook-form,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R104,github.com,https://github.com/recharts/recharts,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R128,github.com,https://github.com/redis/redis,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R153,github.com,https://github.com/renomureza/mikmoni,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R140,github.com,https://github.com/renovatebot/renovate,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R135,github.com,https://github.com/restic/restic,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/rhysd/actionlint,رابط سابق,docs/R01-R05-A-CI-VALIDATION-AR.md
+R110,github.com,https://github.com/rrousselGit/riverpod,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R021,github.com,https://github.com/s4lfanet/nms-ztec320,رابط سابق,docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/features/OLT-SNMP-REFERENCE.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/s4lfanet/salfanet-radius,رابط سابق,docs/HADRAMOUT-BRANDING.md | docs/HADRAMOUT-DEVELOPMENT.md
+,github.com,https://github.com/s4lfanet/salfanet-radius.git,رابط سابق,docs/DEVELOPMENT.md | docs/getting-started/CHANGELOG.md
+R157,github.com,https://github.com/salehbinamrat/Hadramout-MikroTik,تاريخ المشروع,docs/reference-v24.0.2/reference-register.csv
+R028,github.com,https://github.com/salehbinamrat/Hadramout-RADUIS,تاريخ المشروع,docs/HADRAMOUT-DEVELOPMENT.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/salehbinamrat/Hadramout-RADUIS/actions/runs/47647120052,تاريخ المشروع,docs/HADRAMOUT-DEVELOPMENT.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RADUIS/actions/runs/47651569997,تاريخ المشروع,docs/HADRAMOUT-DEVELOPMENT.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RADUIS/actions/runs/47654069206,تاريخ المشروع,docs/HADRAMOUT-DEVELOPMENT.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RADUIS/actions/runs/47655661564,تاريخ المشروع,docs/HADRAMOUT-DEVELOPMENT.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RADUIS/blob/2c24ca2490471ad76e6a59f80472c0f14aaafd84/frontend/src/components/admin/ServerUpdatePanel.tsx,تاريخ المشروع,docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RADUIS/blob/44e86965c5b95971086913b28f897bf9bc97226d/frontend/vps-install/safe-update/debian-vm-service-guest.sh,تاريخ المشروع,docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RADUIS/blob/6a8104a611262669222a7cf8bb647d1cf0716038/frontend/src/app/customer/wifi/page.tsx,تاريخ المشروع,docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RADUIS/blob/c1c75d94aa2f25acd2f2414c9eb381040a3c5414/frontend/src/components/invoices/InvoiceLoadFailure.tsx,تاريخ المشروع,docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RADUIS/blob/f60bb83f51360eeedb711c43bfbec4a3f885ae9f/mobile/customer_app/lib/features/auth/auth_provider.dart,تاريخ المشروع,docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RADUIS/pull/1,تاريخ المشروع,docs/HADRAMOUT-DEVELOPMENT.md
+R190,github.com,https://github.com/salehbinamrat/Hadramout-Radius2,تاريخ المشروع,docs/archive/root-reports/RADIUS2_DEVELOPMENT_REPORT_AR.md | docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/salehbinamrat/Hadramout-Radius2.git,تاريخ المشروع,docs/RADIUS2-MASTER-EXECUTION-AR.md | docs/RADIUS2-REFERENCE-AND-AUDIT-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-Radius2/actions/runs/47850121977,تاريخ المشروع,docs/SAFE-SERVER-UPDATE.md
+,github.com,https://github.com/salehbinamrat/Hadramout-Radius2/actions/runs/47850121977/artifacts/16080268649,تاريخ المشروع,docs/SAFE-SERVER-UPDATE.md
+,github.com,https://github.com/salehbinamrat/Hadramout-Radius2/actions/runs/48775092766,تاريخ المشروع,docs/SAFE-UPDATE-HOST-READINESS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-Radius2/actions/runs/49091158291,تاريخ المشروع,docs/R01-R02-CI-REPAIR-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-Radius2/actions/runs/49091158384,تاريخ المشروع,docs/R01-R02-CI-REPAIR-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-Radius2/actions/runs/49097435305,تاريخ المشروع,docs/A03-SECURITY-LOCK-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-Radius2/actions/runs/49104905143,تاريخ المشروع,docs/R01-R05-A-BASELINE-ADOPTION-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-Radius2/actions/runs/49105963999,تاريخ المشروع,docs/R01-R05-A-INDEPENDENT-SWITCH-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-Radius2/actions/runs/49107527391,تاريخ المشروع,docs/R01-R05-A-INDEPENDENT-REBOOT-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-Radius2/actions/runs/49110127263,تاريخ المشروع,docs/archive/root-reports/RADIUS2_REFERENCE_REPORT_AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-Radius2/actions/runs/49152413981,تاريخ المشروع,docs/TEST01-DELL-QUALIFICATION-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-Radius2/actions/runs/49152413981/artifacts/16698456795,تاريخ المشروع,docs/TEST01-DELL-QUALIFICATION-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-Radius2/actions/runs/49167594486,تاريخ المشروع,docs/TEST01-DELL-QUALIFICATION-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-Radius2/tree/07dd7fa6fb091f3643c10170a68d4f28f4d7aeac,تاريخ المشروع,docs/FIRST-PANEL-UPDATE-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus,تاريخ المشروع,UPGRADE_GUIDE.md | docs/directives/RadiusPlus-Unified-Executive-Directive-EN.md | frontend/vps-install/README.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus.git,تاريخ المشروع,INSTALLATION_GUIDE.md | README.md | docs/FIRST-PANEL-UPDATE-AR.md | docs/RADIUSPLUS-FIRST-INSTALL-AR.md | docs/RADIUSPLUS-MINI-PC-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/50416028253,تاريخ المشروع,docs/RADIUSPLUS-PROGRESS-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/50417298972,تاريخ المشروع,docs/RADIUSPLUS-PROGRESS-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/50417298972/job/155558482822,تاريخ المشروع,docs/RADIUSPLUS-PROGRESS-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/50540389968,تاريخ المشروع,docs/FUNCTIONAL-AUDIT-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/50594263877/job/156114677636,تاريخ المشروع,TEST-RESULTS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/50594985302,تاريخ المشروع,docs/archive/root-reports/DEVELOPMENT-PROGRESS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/50604818922,تاريخ المشروع,TEST-RESULTS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/50605278932/job/156149211611,تاريخ المشروع,docs/archive/root-reports/ISSUES-REGISTER.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/50609611881/job/156162753190,تاريخ المشروع,TEST-RESULTS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/50616253483/job/156184086864,تاريخ المشروع,TEST-RESULTS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/50616253502/job/156183647735,تاريخ المشروع,TEST-RESULTS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/50616887118/job/156185568784,تاريخ المشروع,docs/archive/root-reports/DEVELOPMENT-PROGRESS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/50616887118/job/156185568849,تاريخ المشروع,docs/archive/root-reports/DEVELOPMENT-PROGRESS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/50620742267/job/156197591291,تاريخ المشروع,TEST-RESULTS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/50626798293/job/156216443090,تاريخ المشروع,TEST-RESULTS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/50628805264/job/156222674746,تاريخ المشروع,TEST-RESULTS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/50628805264/job/156222674986,تاريخ المشروع,TEST-RESULTS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/50629055202,تاريخ المشروع,TEST-RESULTS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/50708727569,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-EVIDENCE-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/50708727574,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-EVIDENCE-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/50708727655,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-EVIDENCE-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/50723897350,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-EVIDENCE-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/50728566709/job/156536936677,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-EVIDENCE-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/51003544048,تاريخ المشروع,TEST-RESULTS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/51005345535,تاريخ المشروع,TEST-RESULTS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/51005345631,تاريخ المشروع,TEST-RESULTS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/51005345634,تاريخ المشروع,TEST-RESULTS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/51129633833/job/157896646616,تاريخ المشروع,TEST-RESULTS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/51131002362,تاريخ المشروع,docs/RP-04-RECOVERY-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/51131002362/job/157901676667,تاريخ المشروع,docs/RP-04-RECOVERY-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/51131002362/job/157901677493,تاريخ المشروع,docs/RP-04-RECOVERY-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/51153370686,تاريخ المشروع,TEST-RESULTS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/runs/51153378377,تاريخ المشروع,TEST-RESULTS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/actions/workflows/phase5a.yml,تاريخ المشروع,docs/GITHUB-INTEGRATION-AR.md | docs/PHASE-05A-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/backend/prisma/schema.prisma,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/backend/prisma/seeds/seed-all.ts,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/backend/src/app/api/agent/notifications/route.ts,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/backend/src/app/api/collector/dashboard/route.ts,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/backend/src/app/api/collector/history/route.ts,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/backend/src/app/api/dashboard/analytics/route.ts,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/backend/src/app/api/dashboard/new-customers/route.ts,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/backend/src/app/api/dashboard/stats/route.ts,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/backend/src/app/api/dashboard/traffic/route.ts,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/backend/src/app/api/invoices/export/route.ts,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/backend/src/app/api/invoices/route.ts,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/backend/src/app/api/keuangan/export/route.ts,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/backend/src/app/api/keuangan/transactions/route.ts,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/backend/src/app/api/manual-payments/route.ts,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/backend/src/server/cron/financial-reconciliation.ts,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/backend/src/server/finance/manual-receipt-list.ts,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/backend/src/server/services/billing/invoice-filter.service.ts,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/backend/src/server/services/billing/transaction-customer.service.ts,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/backend/src/server/services/billing/transaction-filter.service.ts,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/backend/src/server/services/installer.service.ts,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/backend/src/server/services/pppoe.service.ts,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/backend/src/server/services/radius/session-page.ts,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/docs/reference-v24.0.2/reference-register.csv,تاريخ المشروع,docs/SYSTEM-REFERENCES-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/frontend/src/app/admin/invoices/page.tsx,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/frontend/src/app/admin/kepegawaian/gaji/page.tsx,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/frontend/src/app/admin/keuangan/page.tsx,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/frontend/src/app/admin/network/vpn-client/page.tsx,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/frontend/src/app/admin/page.tsx,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/frontend/src/app/admin/pppoe/users/page.tsx,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/frontend/src/lib/api/hooks.ts,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/frontend/src/lib/timezone.ts,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/mobile/admin_app/lib/features/dashboard/dashboard_provider.dart,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/mobile/admin_app/lib/features/dashboard/dashboard_screen.dart,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/mobile/admin_app/lib/features/reports/report_screens.dart,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/mobile/agent_app/lib/features/dashboard/dashboard_screen.dart,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/mobile/agent_app/lib/features/notifications/notifications_screen.dart,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/mobile/collector_app/lib/features/dashboard/dashboard_screen.dart,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/3c563487d90ec9156cc88a8edff5c1337253f24b/mobile/technician_app/lib/features/network/network_screen.dart,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/backend/src/app/api/admin/laporan/route.ts,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/backend/src/app/api/collector/mark-paid/route.ts,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/backend/src/app/api/collector/users/route.ts,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/backend/src/app/api/evoucher/purchase/route.ts,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/backend/src/app/api/hotspot/voucher/print-jobs/route.ts,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/backend/src/app/api/invoices/route.ts,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/backend/src/app/api/technician/monitor/route.ts,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/backend/src/server/cron/additional-jobs.ts,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/backend/src/server/cron/jobs.ts,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/backend/src/server/finance/historical-pricing.ts,تاريخ المشروع,docs/DEVELOPMENT-REFERENCES-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/backend/tests/v24-mariadb-live.ts,تاريخ المشروع,docs/DEVELOPMENT-REFERENCES-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/backend/tests/v24-print-browser.cjs,تاريخ المشروع,docs/DEVELOPMENT-REFERENCES-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/backend/tests/v24-query-benchmark.ts,تاريخ المشروع,docs/DEVELOPMENT-REFERENCES-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/docs/RADIUSPLUS-APPROVAL-AR.md,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/docs/RADIUSPLUS-FINAL-PLAN-AR.md,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/docs/RADIUSPLUS-PROGRESS-AR.md,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/docs/reference-v24.0.2/reference-register.csv,تاريخ المشروع,docs/DEVELOPMENT-REFERENCES-AR.md | docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/frontend/scripts/invoice-arabic-browser.mjs,تاريخ المشروع,docs/DEVELOPMENT-REFERENCES-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/frontend/src/app/admin/hotspot/evoucher/page.tsx,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/frontend/src/app/admin/hotspot/voucher/page.tsx,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/frontend/src/app/admin/invoices/page.tsx,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/frontend/src/app/admin/laporan/page.tsx,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/frontend/src/app/admin/page.tsx,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/frontend/src/app/admin/pppoe/stopped/page.tsx,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/frontend/src/app/admin/sessions/pppoe/page.tsx,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/frontend/src/app/customer/renewal/page.tsx,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/frontend/src/components/ao/GlobalSearch.tsx,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/mobile/agent_app/lib/features/vouchers/vouchers_screen.dart,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/mobile/collector_app/lib/features/customers/customers_screen.dart,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/mobile/customer_app/lib/features/invoices/invoice_provider.dart,تاريخ المشروع,docs/DEVELOPMENT-ROADMAP-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/6e020175745d6e065f0ccd51840e87af4c937513/mobile/scripts/api-contracts.mjs,تاريخ المشروع,docs/DEVELOPMENT-REFERENCES-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/main/ROLLBACK_GUIDE.md,تاريخ المشروع,docs/FIRST-PANEL-UPDATE-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/main/docs/RADIUSPLUS-APPROVAL-AR.md,تاريخ المشروع,docs/FIRST-PANEL-UPDATE-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/0b02618da7809fa7c40f0677acbb4aaae026761c,تاريخ المشروع,TEST-RESULTS.md | docs/archive/root-reports/DEVELOPMENT-PROGRESS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/0e08a884d29fdf87f492c210e5dea646eae9c610,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-EVIDENCE-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/1b0ec1d6a00553352ed635baf91b41e148bf3871,تاريخ المشروع,docs/antennas/RADIUS-SQL-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/1d89c8c363ad74987cdb184a970810d9ebb31fa3,تاريخ المشروع,TEST-RESULTS.md | docs/archive/root-reports/DEVELOPMENT-PROGRESS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/26e4975f233adefdff273c9576e81705d06975ac,تاريخ المشروع,docs/FUNCTIONAL-AUDIT-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/2b42219a8a132b4508a38e2ce9918ed984b102e4,تاريخ المشروع,docs/antennas/RADIUS-SQL-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/2b8a0d03fea6c6ad5e7751a862cc68edd550a5e7,تاريخ المشروع,docs/antennas/RADIUS-SQL-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/33802f2bfc202e794a9ff4008aba0ba6ee609614,تاريخ المشروع,docs/GITHUB-INTEGRATION-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/33880839bdaaa3144c09924cfe820e3e25c78df1,تاريخ المشروع,docs/archive/root-reports/DEVELOPMENT-PROGRESS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/3c186f4d4075a062acfb9b1f7e935c93e89d8aa9,تاريخ المشروع,NEXT-TASK.md | TEST-RESULTS.md | docs/RP-01-INSTALLER-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/3c563487d90ec9156cc88a8edff5c1337253f24b,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/4df0b0d,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-EVIDENCE-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/4e25360a57532979826f33e56599697a869ffccb,تاريخ المشروع,TEST-RESULTS.md | docs/archive/root-reports/DEVELOPMENT-PROGRESS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/57ec5ca6f291d4685145e469ad978552e2fc0cba,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-EVIDENCE-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/66b3cd5973d6998d79f9724c1975bc4d288a25e4,تاريخ المشروع,docs/GITHUB-INTEGRATION-AR.md | docs/PHASE-01-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/681bdb52c8c25b48c4f5a11495189cb210217569,تاريخ المشروع,docs/PHASE-05B1-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/6e020175745d6e065f0ccd51840e87af4c937513,تاريخ المشروع,docs/GITHUB-INTEGRATION-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/78d6daa887b8090c6356b57a42590b3aff2f21db,تاريخ المشروع,docs/GITHUB-INTEGRATION-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/9039326e2a0b96be5f6a1c2fe30ec3b658583da5,تاريخ المشروع,docs/directives/RadiusPlus-Unified-Executive-Directive-EN.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/9331dea6e26001bb3432496c3be5b3fbdbfaa6ad,تاريخ المشروع,TEST-RESULTS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/9a37e7d,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-EVIDENCE-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/9dae4a6/checks,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-EVIDENCE-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/a1ccac8,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-EVIDENCE-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/a7dcfbcdebe100afc7f4a6c1c4ebe6176c401921,تاريخ المشروع,docs/RADIUSPLUS-FINAL-PLAN-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/b83567bf4304f46fa8607708fc57c303e961163e/checks,تاريخ المشروع,docs/AGENT-DISTRIBUTION-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/cd97786ef302254be73853d4260b1dc983e67b03,تاريخ المشروع,TEST-RESULTS.md | docs/archive/root-reports/DEVELOPMENT-PROGRESS.md | docs/archive/root-reports/PERFORMANCE-REPORT.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/d2be8bdd991988592dbe2d60f2495e73df95bc92,تاريخ المشروع,docs/archive/root-reports/DEVELOPMENT-PROGRESS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/d95d67ac2c9d03457f6c2c40e0e10ed8245001bd,تاريخ المشروع,docs/archive/root-reports/DEVELOPMENT-PROGRESS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/e005b0a,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-EVIDENCE-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/e2ce054b99e6954fd057d2b6307a51a45c438097,تاريخ المشروع,TEST-RESULTS.md | docs/archive/root-reports/DEVELOPMENT-PROGRESS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/e494d47,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-EVIDENCE-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/e80906c50374fca4519e82378fcd73c4059a95be,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-EVIDENCE-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/ec9c1a74bfb5a3c9e72560ab4b80047035ba3cb9,تاريخ المشروع,TEST-RESULTS.md | docs/archive/root-reports/DEVELOPMENT-PROGRESS.md | docs/archive/root-reports/PERFORMANCE-REPORT.md | docs/archive/root-reports/REFERENCE-TRACEABILITY.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/ef09c3c9f7e133da970ae5fdc3b346667c92d9aa,تاريخ المشروع,TEST-RESULTS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/f27eb9a,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-EVIDENCE-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/f3f0f0c941b6427db6c03a76fa365a48d7b3ceaa,تاريخ المشروع,TEST-RESULTS.md | docs/archive/root-reports/DEVELOPMENT-PROGRESS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/fdef30a,تاريخ المشروع,docs/antennas/TESTS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/commit/ff9b077,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-EVIDENCE-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/compare/b1bcfcf23168a390ccb68dda8ad1a0102798dabc...9039326e2a0b96be5f6a1c2fe30ec3b658583da5,تاريخ المشروع,docs/RP-04-RECOVERY-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/1,تاريخ المشروع,docs/RADIUSPLUS-PROGRESS-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/12,تاريخ المشروع,MASTER-DEVELOPMENT-PLAN.md | docs/DEVELOPMENT-ROADMAP-AR.md | docs/FUNCTIONAL-AUDIT-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/13,تاريخ المشروع,MASTER-DEVELOPMENT-PLAN.md | docs/FUNCTIONAL-AUDIT-AR.md | docs/PHASE-05B2-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/14,تاريخ المشروع,MASTER-DEVELOPMENT-PLAN.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/15,تاريخ المشروع,MASTER-DEVELOPMENT-PLAN.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/16,تاريخ المشروع,MASTER-DEVELOPMENT-PLAN.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/17,تاريخ المشروع,MASTER-DEVELOPMENT-PLAN.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/18,تاريخ المشروع,MASTER-DEVELOPMENT-PLAN.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/19,تاريخ المشروع,MASTER-DEVELOPMENT-PLAN.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/2,تاريخ المشروع,docs/RADIUSPLUS-PROGRESS-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/20,تاريخ المشروع,MASTER-DEVELOPMENT-PLAN.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/21,تاريخ المشروع,MASTER-DEVELOPMENT-PLAN.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/22,تاريخ المشروع,MASTER-DEVELOPMENT-PLAN.md | NEXT-TASK.md | TEST-RESULTS.md | docs/API-MATRIX-AR.md | docs/OPTIONS-MATRIX-AR.md | docs/archive/root-reports/DEVELOPMENT-PROGRESS.md | docs/archive/root-reports/PERFORMANCE-REPORT.md | docs/archive/root-reports/REFERENCE-TRACEABILITY.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/22/checks,تاريخ المشروع,MASTER-DEVELOPMENT-PLAN.md | NEXT-TASK.md | TEST-RESULTS.md | docs/archive/root-reports/DEVELOPMENT-PROGRESS.md | docs/archive/root-reports/PERFORMANCE-REPORT.md | docs/archive/root-reports/REFERENCE-TRACEABILITY.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/23,تاريخ المشروع,docs/AGENT-DISTRIBUTION-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/24,تاريخ المشروع,docs/AGENT-DISTRIBUTION-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/25,تاريخ المشروع,docs/AGENT-DISTRIBUTION-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/26,تاريخ المشروع,docs/AGENT-DISTRIBUTION-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/27,تاريخ المشروع,docs/AGENT-DISTRIBUTION-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/28,تاريخ المشروع,docs/AGENT-DISTRIBUTION-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/29,تاريخ المشروع,docs/AGENT-DISTRIBUTION-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/3,تاريخ المشروع,docs/RADIUSPLUS-PROGRESS-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/30,تاريخ المشروع,docs/AGENT-DISTRIBUTION-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/31,تاريخ المشروع,docs/AGENT-DISTRIBUTION-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/32,تاريخ المشروع,docs/AGENT-DISTRIBUTION-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/33,تاريخ المشروع,docs/AGENT-DISTRIBUTION-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/4,تاريخ المشروع,docs/RADIUSPLUS-PROGRESS-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/46,تاريخ المشروع,docs/SYSTEM-DEVELOPMENT-EVIDENCE-AR.md | docs/SYSTEM-DEVELOPMENT-PLAN-AR.md | docs/SYSTEM-REPAIR-AR.md | docs/antennas/README.md | docs/antennas/REVIEW-46.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/46/checks,تاريخ المشروع,docs/antennas/REVIEW-46.md | docs/antennas/TESTS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/52,تاريخ المشروع,TEST-RESULTS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/53,تاريخ المشروع,TEST-RESULTS.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/54,تاريخ المشروع,TEST-RESULTS.md | docs/archive/root-reports/ISSUES-REGISTER.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/55,تاريخ المشروع,TEST-RESULTS.md | docs/archive/root-reports/ISSUES-REGISTER.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/67,تاريخ المشروع,docs/SAFE-SERVER-UPDATE.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/pull/9,تاريخ المشروع,docs/GITHUB-INTEGRATION-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/releases,تاريخ المشروع,docs/RADIUSPLUS-APPROVAL-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/tree/6e020175745d6e065f0ccd51840e87af4c937513,تاريخ المشروع,docs/DEVELOPMENT-REFERENCES-AR.md | docs/DEVELOPMENT-ROADMAP-AR.md | docs/PHASE-02-AR.md | docs/PHASE-03-AR.md | docs/PHASE-04-INDIRECT-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/tree/6e020175745d6e065f0ccd51840e87af4c937513/frontend/src,تاريخ المشروع,docs/PHASE-04-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/tree/7af37ac42dec972eb66fa8a0628c9a02380fdf9f,تاريخ المشروع,docs/PHASE-04-INDIRECT-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/tree/81ed71b5fe1f15b4398808bbd902d707e08b771b,تاريخ المشروع,docs/PHASE-04-INDIRECT-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/tree/970f4535297cb9b0158792abeb4bdf4e58328e89,تاريخ المشروع,docs/API-MATRIX-AR.md | docs/FUNCTIONAL-AUDIT-AR.md | docs/OPTIONS-MATRIX-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/tree/f9600efdceb975cc9da0b6a6aecb8d8cfa957cae,تاريخ المشروع,docs/PHASE-04-AR.md
+,github.com,https://github.com/salehbinamrat/Hadramout-RadiusPlus/tree/main,تاريخ المشروع,MASTER-DEVELOPMENT-PLAN.md | docs/RADIUSPLUS-APPROVAL-AR.md | docs/RADIUSPLUS-PROGRESS-AR.md | docs/SAFE-UPDATE-HOST-READINESS.md
+,github.com,https://github.com/salehbinamrat/R1,تاريخ المشروع,docs/HADRAMOUT-DEVELOPMENT.md
+,github.com,https://github.com/salehbinamrat/R2,تاريخ المشروع,docs/HADRAMOUT-DEVELOPMENT.md
+,github.com,https://github.com/salehbinamrat/R3,تاريخ المشروع,docs/HADRAMOUT-DEVELOPMENT.md
+,github.com,https://github.com/salehbinamrat/R4,تاريخ المشروع,docs/HADRAMOUT-DEVELOPMENT.md
+,github.com,https://github.com/salehbinamrat/R5,تاريخ المشروع,docs/HADRAMOUT-DEVELOPMENT.md
+R145,github.com,https://github.com/salehbinamrat/Radius,تاريخ المشروع,docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/salehbinamrat/salfanet-radius/pull/1,تاريخ المشروع,docs/HADRAMOUT-DEVELOPMENT.md
+R139,github.com,https://github.com/semantic-release/semantic-release,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R099,github.com,https://github.com/shadcn-ui/ui,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R180,github.com,https://github.com/sibyperiyar/Easy-HotSpot,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R138,github.com,https://github.com/sigstore/cosign,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R067,github.com,https://github.com/socialwifi/RouterOS-api,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R096,github.com,https://github.com/soldair/node-qrcode,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R078,github.com,https://github.com/sparky8512/starlink-grpc-tools,رابط سابق,docs/RADIUSPLUS-STARLINK-AUDIT-AR.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R130,github.com,https://github.com/sysown/proxysql,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R004 X16,github.com,https://github.com/talkincode/toughradius,رابط سابق,docs/RADIUS2-REFERENCE-AND-AUDIT-AR.md | docs/SYSTEM-REFERENCES-AR.md | docs/archive/root-reports/RADIUS2_REFERENCE_REPORT_AR.md | docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/archive/root-reports/STABILIZATION_REPORT_AR.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/talkincode/toughradius/blob/c883d64f537d9e60460ecedfb69cc942aac812e0/LICENSE,رابط سابق,docs/DEVELOPMENT-REFERENCES-AR.md
+,github.com,https://github.com/talkincode/toughradius/blob/c883d64f537d9e60460ecedfb69cc942aac812e0/README.md,رابط سابق,docs/DEVELOPMENT-REFERENCES-AR.md
+,github.com,https://github.com/talkincode/toughradius/blob/main/internal/radiusd/plugins/accounting/handlers/update_handler.go,رابط سابق,docs/ACCOUNTING-EXPORT-REFERENCE-01.md
+R129,github.com,https://github.com/taskforcesh/bullmq,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R137,github.com,https://github.com/theupdateframework/python-tuf,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R022,github.com,https://github.com/ukhin101/olt-redaman-api,رابط سابق,docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/features/OLT-SNMP-REFERENCE.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R079,github.com,https://github.com/unpoller/unpoller,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+Q05,github.com,https://github.com/w3c/wcag/blob/main/understanding/22/target-size-minimum.html,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+X12,github.com,https://github.com/web-push-libs/web-push/blob/5cecd530ab2a0fc1ac45210232392c8c6877b01f/README.md,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+R151,github.com,https://github.com/wilndotcom/ispms,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+R174,github.com,https://github.com/xbanana29/mikumon,رابط سابق,docs/reference-v24.0.2/reference-register.csv
+,github.com,https://github.com/xelerance/xl2tpd,رابط سابق,docs/setup/PROXMOX_L2TP_SETUP.md
+R069,github.com,https://github.com/ytti/oxidized,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+A11,github.com,https://github.com/ytti/oxidized/tree/2b961f1d2b469c2e66c944cd7e7fa1bbb1bda7c7,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+R086,github.com,https://github.com/zabbix/zabbix,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+A08,github.com,https://github.com/zabbix/zabbix/blob/bb5adc46383e147f6d13825873ff6d2874e67c5d/templates/net/ubiquiti_airos_snmp/template_net_ubiquiti_airos_snmp.yaml,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/antennas/REFERENCES.md
+,github.com,https://github.com/zabbix/zabbix/tree/master/templates/net/ubiquiti_airos_snmp,رابط سابق,docs/antennas/REFERENCES.md
+,grafana.com,https://grafana.com/docs/k6/latest/using-k6/thresholds/,رابط سابق,docs/DEVELOPMENT-REFERENCES-AR.md | docs/PHASE-03-AR.md
+R029,help.mikrotik.com,https://help.mikrotik.com/docs/,تعذر الوصول في المختبر,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R208 V06,help.mikrotik.com,https://help.mikrotik.com/docs/spaces/ROS/pages/328097/RADIUS,تعذر الوصول في المختبر,docs/HADRAMOUT-DEVELOPMENT.md | docs/R01-R05-A-IMPLEMENTATION-AR.md | docs/SYSTEM-REFERENCES-AR.md | docs/reference-v24.0.2/reference-register.csv | docs/reference-v24.0.2/source-lock.json
+,help.mikrotik.com,https://help.mikrotik.com/docs/spaces/ROS/pages/56459266/HotSpot%20-%20Captive%20portal,تعذر الوصول في المختبر,docs/HADRAMOUT-DEVELOPMENT.md
+,help.mikrotik.com,https://help.mikrotik.com/docs/spaces/ROS/pages/69664792/WireGuard,تعذر الوصول في المختبر,docs/RADIUSPLUS-CLOUD-GATEWAY-AR.md
+,help.mikrotik.com,https://help.mikrotik.com/docs/spaces/ROS/pages/87162881/Hotspot%20customisation,تعذر الوصول في المختبر,docs/HADRAMOUT-DEVELOPMENT.md
+A02,help.uisp.com,https://help.uisp.com/,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+,hub.docker.com,https://hub.docker.com/_/debian,رابط سابق,docs/DEVELOPMENT-REFERENCES-AR.md
+R025,jira.observium.org,https://jira.observium.org/browse/OBS-4553,رابط سابق,docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/features/OLT-SNMP-REFERENCE.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,keepachangelog.com,https://keepachangelog.com/en/1.0.0/,رابط سابق,CHANGELOG.md
+,kirimi.id,https://kirimi.id/,رابط سابق,docs/notifications/NOTIFICATION_SETUP_GUIDE.md
+,manpages.debian.org,https://manpages.debian.org/bookworm/openssh-server/sshd.8.en.html,رابط سابق,docs/archive/root-reports/REFERENCE-TRACEABILITY.md
+,manual.mikrotik.com,https://manual.mikrotik.com/,رابط سابق,MASTER-DEVELOPMENT-PLAN.md
+,manual.mikrotik.com,https://manual.mikrotik.com/docs/authentication-authorization-accounting/radius/,رابط سابق,docs/DEVELOPMENT-REFERENCES-AR.md | docs/PHASE-03-AR.md
+R206 X07,mariadb.com,https://mariadb.com/docs/server/clients-and-utilities/backup-restore-and-import-clients/mariadb-dump,رابط سابق,docs/DEVELOPMENT-REFERENCES-AR.md | docs/SYSTEM-REFERENCES-AR.md | docs/reference-v24.0.2/reference-register.csv | docs/reference-v24.0.2/source-lock.json
+,mariadb.com,https://mariadb.com/docs/server/reference/sql-statements/administrative-sql-statements/analyze-and-explain-statements/analyze-statement,رابط سابق,docs/DEVELOPMENT-REFERENCES-AR.md | docs/PHASE-03-AR.md
+,mariadb.com,https://mariadb.com/docs/server/reference/sql-statements/data-manipulation/inserting-loading-data/insert-on-duplicate-key-update,رابط سابق,docs/PHASE-02-AR.md
+R037 V08,mariadb.com,https://mariadb.com/kb/en/,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,marketplace.visualstudio.com,https://marketplace.visualstudio.com/items,رابط سابق,docs/getting-started/API_TESTING_GUIDE.md
+V09,mas.owasp.org,https://mas.owasp.org/MASVS/,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+R026,mibs.observium.org,https://mibs.observium.org/mib/FD-ONU-MIB/,رابط سابق,docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/features/OLT-SNMP-REFERENCE.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R027,mibs.observium.org,https://mibs.observium.org/mib/NSCRTV-EPON-ONU-MIB/tables,رابط سابق,docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/features/OLT-SNMP-REFERENCE.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,networkradius.com,https://networkradius.com/doc/3.0.10/raddb/sites-available/coa.html,رابط سابق,docs/mikrotik/MIKROTIK_RADIUS_COA_COMPLETE_SETUP.md
+R038 X06,nextjs.org,https://nextjs.org/docs,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,nextjs.org,https://nextjs.org/docs/advanced-features/preview-mode,رابط سابق,docs/mobile-app/MOBILE_TESTING_NGROK.md
+,nextjs.org,https://nextjs.org/docs/app/api-reference/functions/use-search-params,رابط سابق,docs/DEVELOPMENT-REFERENCES-AR.md
+R045,nginx.org,https://nginx.org/en/docs/,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,nginx.org,https://nginx.org/en/docs/http/ngx_http_proxy_module.html,رابط سابق,docs/archive/root-reports/REFERENCE-TRACEABILITY.md
+,ngrok.com,https://ngrok.com/docs,رابط سابق,docs/mobile-app/MOBILE_TESTING_NGROK.md
+R203,nodejs.org,https://nodejs.org/docs/latest-v24.x/api/crypto.html,رابط سابق,docs/reference-v24.0.2/reference-register.csv | docs/reference-v24.0.2/source-lock.json
+,nodejs.org,https://nodejs.org/docs/latest-v24.x/api/fs.html,رابط سابق,docs/RADIUSPLUS-FINAL-PLAN-AR.md
+R144,nodejs.org,https://nodejs.org/docs/latest/api/,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,nodejs.org,https://nodejs.org/download/release/v24.22.3/docs/api/os.json,رابط سابق,docs/archive/root-reports/REFERENCE-TRACEABILITY.md
+,nodemailer.com,https://nodemailer.com/,رابط سابق,docs/notifications/NOTIFICATION_SETUP_GUIDE.md
+,one.dash.cloudflare.com,https://one.dash.cloudflare.com/,رابط سابق,docs/setup/CLOUDFLARE_TUNNEL_SETUP.md
+A24,owasp.org,https://owasp.org/,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+,owasp.org,https://owasp.org/API-Security/editions/2023/en/0xa3-broken-object-property-level-authorization/,رابط سابق,docs/archive/root-reports/REFERENCE-TRACEABILITY.md
+R051 V10,owasp.org,https://owasp.org/www-project-api-security/,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R050,owasp.org,https://owasp.org/www-project-application-security-verification-standard/,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R046,pm2.keymetrics.io,https://pm2.keymetrics.io/docs/usage/quick-start/,رابط سابق,docs/archive/root-reports/REFERENCE-TRACEABILITY.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,pub.dev,https://pub.dev/documentation/printing/latest/printing/Printing/convertHtml.html,رابط سابق,docs/archive/root-reports/REFERENCE-TRACEABILITY.md
+,pve.proxmox.com,https://pve.proxmox.com/wiki/OpenVPN_in_LXC,رابط سابق,docs/setup/PROXMOX_L2TP_SETUP.md
+FR-CLIENT,raw.githubusercontent.com,https://raw.githubusercontent.com/FreeRADIUS/freeradius-server/694a97dddbdd26423504afe7c530e8e1502b7354/raddb/clients.conf,تم حفظ البصمة,docs/phase53/sources.csv
+FR-REST,raw.githubusercontent.com,https://raw.githubusercontent.com/FreeRADIUS/freeradius-server/694a97dddbdd26423504afe7c530e8e1502b7354/raddb/mods-available/rest,تم حفظ البصمة,docs/phase53/sources.csv
+FR-SQL,raw.githubusercontent.com,https://raw.githubusercontent.com/FreeRADIUS/freeradius-server/694a97dddbdd26423504afe7c530e8e1502b7354/raddb/mods-config/sql/main/mysql/queries.conf,تم حفظ البصمة,docs/phase53/sources.csv
+FR-ACCT,raw.githubusercontent.com,https://raw.githubusercontent.com/FreeRADIUS/freeradius-server/694a97dddbdd26423504afe7c530e8e1502b7354/raddb/mods-config/sql/main/mysql/schema.sql,تم حفظ البصمة,docs/phase53/sources.csv
+FR-UNIQUE,raw.githubusercontent.com,https://raw.githubusercontent.com/FreeRADIUS/freeradius-server/694a97dddbdd26423504afe7c530e8e1502b7354/raddb/policy.d/accounting,تم حفظ البصمة,docs/phase53/sources.csv
+FR-MT,raw.githubusercontent.com,https://raw.githubusercontent.com/FreeRADIUS/freeradius-server/694a97dddbdd26423504afe7c530e8e1502b7354/share/dictionary.mikrotik,تم حفظ البصمة,docs/phase53/sources.csv
+MT-DICT,raw.githubusercontent.com,https://raw.githubusercontent.com/FreeRADIUS/freeradius-server/694a97dddbdd26423504afe7c530e8e1502b7354/share/dictionary.rfc5176,تم حفظ البصمة,docs/phase53/sources.csv
+PDF,raw.githubusercontent.com,https://raw.githubusercontent.com/Hopding/pdf-lib/master/README.md,تم حفظ البصمة,docs/phase53/sources.csv
+MARIA,raw.githubusercontent.com,https://raw.githubusercontent.com/MariaDB/mariadb-docs/main/server/reference/sql-statements/data-manipulation/selecting-data/for-update.md,تم حفظ البصمة,docs/phase53/sources.csv
+SL-API,raw.githubusercontent.com,https://raw.githubusercontent.com/SpaceExplorationTechnologies/enterprise-api/master/README.md,تم حفظ البصمة,docs/phase53/sources.csv
+SL-DEVICE,raw.githubusercontent.com,https://raw.githubusercontent.com/SpaceExplorationTechnologies/enterprise-api/master/device-api/README.md,تم حفظ البصمة,docs/phase53/sources.csv
+SL-PROTO,raw.githubusercontent.com,https://raw.githubusercontent.com/SpaceExplorationTechnologies/enterprise-api/master/device-api/device.proto,تم حفظ البصمة,docs/phase53/sources.csv
+WA,raw.githubusercontent.com,https://raw.githubusercontent.com/WhatsApp/WhatsApp-Nodejs-SDK/main/README.md,تم حفظ البصمة,docs/phase53/sources.csv
+VPN,raw.githubusercontent.com,https://raw.githubusercontent.com/WireGuard/wireguard-tools/master/src/man/wg.8,تم حفظ البصمة,docs/phase53/sources.csv
+CLOUD-AWS,raw.githubusercontent.com,https://raw.githubusercontent.com/aws/aws-sdk-js-v3/main/clients/client-lightsail/README.md,تم حفظ البصمة,docs/phase53/sources.csv
+R211,raw.githubusercontent.com,https://raw.githubusercontent.com/clarkzjw/starlink_exporter/d8363a4f84109f9c1f2382dc2011f2b92965916d/README.md,رابط سابق,docs/reference-v24.0.2/reference-register.csv | docs/reference-v24.0.2/source-lock.json
+CLOUD,raw.githubusercontent.com,https://raw.githubusercontent.com/cloudflare/cloudflared/master/README.md,تم حفظ البصمة,docs/phase53/sources.csv
+AXE,raw.githubusercontent.com,https://raw.githubusercontent.com/dequelabs/axe-core/develop/doc/rule-descriptions.md,تم حفظ البصمة,docs/phase53/sources.csv
+MONEY,raw.githubusercontent.com,https://raw.githubusercontent.com/dinerojs/dinero.js/main/README.md,تم حفظ البصمة,docs/phase53/sources.csv
+FCM,raw.githubusercontent.com,https://raw.githubusercontent.com/firebase/firebase-admin-node/master/src/messaging/messaging-errors-internal.ts,تم حفظ البصمة,docs/phase53/sources.csv
+APP,raw.githubusercontent.com,https://raw.githubusercontent.com/firebase/firebase-admin-node/master/src/messaging/messaging.ts,تم حفظ البصمة,docs/phase53/sources.csv
+FCM-ERROR,raw.githubusercontent.com,https://raw.githubusercontent.com/firebase/firebase-admin-node/master/src/utils/error.ts,تم حفظ البصمة,docs/phase53/sources.csv
+ROUTER,raw.githubusercontent.com,https://raw.githubusercontent.com/go-routeros/routeros/master/README.md,تم حفظ البصمة,docs/phase53/sources.csv
+R213,raw.githubusercontent.com,https://raw.githubusercontent.com/librenms/librenms/a830932fc5001f54375978f0c92f049e19c05c1c/mibs/cdata/CDATA-GPON-MIB,رابط سابق,docs/reference-v24.0.2/reference-register.csv | docs/reference-v24.0.2/source-lock.json
+R212,raw.githubusercontent.com,https://raw.githubusercontent.com/librenms/librenms/a830932fc5001f54375978f0c92f049e19c05c1c/mibs/cdata/FD-ONU-MIB,رابط سابق,docs/reference-v24.0.2/reference-register.csv | docs/reference-v24.0.2/source-lock.json
+UBNT,raw.githubusercontent.com,https://raw.githubusercontent.com/librenms/librenms/master/mibs/ubnt/UBNT-AirFIBER-MIB,تم حفظ البصمة,docs/phase53/sources.csv
+UBNT-MIB,raw.githubusercontent.com,https://raw.githubusercontent.com/librenms/librenms/master/mibs/ubnt/UBNT-AirMAX-MIB,تم حفظ البصمة,docs/phase53/sources.csv
+MDN,raw.githubusercontent.com,https://raw.githubusercontent.com/mdn/content/main/files/en-us/web/api/notification/requestpermission_static/index.md,تم حفظ البصمة,docs/phase53/sources.csv
+MDN-PRINT,raw.githubusercontent.com,https://raw.githubusercontent.com/mdn/content/main/files/en-us/web/css/guides/media_queries/printing/index.md,تم حفظ البصمة,docs/phase53/sources.csv
+SMTP,raw.githubusercontent.com,https://raw.githubusercontent.com/nodemailer/nodemailer/master/README.md,تم حفظ البصمة,docs/phase53/sources.csv
+PRISMA,raw.githubusercontent.com,https://raw.githubusercontent.com/prisma/web/main/apps/docs/content/docs/orm/v6/prisma-client/queries/transactions.mdx,تم حفظ البصمة,docs/phase53/sources.csv
+R193,raw.githubusercontent.com,https://raw.githubusercontent.com/salehbinamrat/Hadramout-RADUIS/2c24ca2490471ad76e6a59f80472c0f14aaafd84/frontend/src/components/admin/ServerUpdatePanel.tsx,رابط سابق,docs/reference-v24.0.2/reference-register.csv | docs/reference-v24.0.2/source-lock.json
+R192,raw.githubusercontent.com,https://raw.githubusercontent.com/salehbinamrat/Hadramout-RADUIS/44e86965c5b95971086913b28f897bf9bc97226d/frontend/vps-install/safe-update/debian-vm-service-guest.sh,رابط سابق,docs/reference-v24.0.2/reference-register.csv | docs/reference-v24.0.2/source-lock.json
+R191,raw.githubusercontent.com,https://raw.githubusercontent.com/salehbinamrat/Hadramout-RADUIS/6a8104a611262669222a7cf8bb647d1cf0716038/frontend/src/app/customer/wifi/page.tsx,رابط سابق,docs/reference-v24.0.2/reference-register.csv | docs/reference-v24.0.2/source-lock.json
+R194,raw.githubusercontent.com,https://raw.githubusercontent.com/salehbinamrat/Hadramout-RADUIS/c1c75d94aa2f25acd2f2414c9eb381040a3c5414/frontend/src/components/invoices/InvoiceLoadFailure.tsx,رابط سابق,docs/reference-v24.0.2/reference-register.csv | docs/reference-v24.0.2/source-lock.json
+R195,raw.githubusercontent.com,https://raw.githubusercontent.com/salehbinamrat/Hadramout-RADUIS/f60bb83f51360eeedb711c43bfbec4a3f885ae9f/mobile/customer_app/lib/features/auth/auth_provider.dart,رابط سابق,docs/reference-v24.0.2/reference-register.csv | docs/reference-v24.0.2/source-lock.json
+ROUTER-API,raw.githubusercontent.com,https://raw.githubusercontent.com/socialwifi/RouterOS-api/master/README.md,تم حفظ البصمة,docs/phase53/sources.csv
+QUEUE,raw.githubusercontent.com,https://raw.githubusercontent.com/taskforcesh/bullmq/master/docs/gitbook/patterns/idempotent-jobs.md,تم حفظ البصمة,docs/phase53/sources.csv
+TG,raw.githubusercontent.com,https://raw.githubusercontent.com/tdlib/telegram-bot-api/master/README.md,تم حفظ البصمة,docs/phase53/sources.csv
+,raw.githubusercontent.com,https://raw.githubusercontent.com/username/repo/main/ssh-persist-fix.sh,رابط سابق,docs/getting-started/CHANGELOG.md
+WAI,raw.githubusercontent.com,https://raw.githubusercontent.com/w3c/aria-practices/main/content/patterns/dialog-modal/dialog-modal-pattern.html,تم حفظ البصمة,docs/phase53/sources.csv
+PUSH-SPEC,raw.githubusercontent.com,https://raw.githubusercontent.com/w3c/push-api/gh-pages/index.html,تم حفظ البصمة,docs/phase53/sources.csv
+WCAG,raw.githubusercontent.com,https://raw.githubusercontent.com/w3c/wcag/main/understanding/20/contrast-minimum.html,تم حفظ البصمة,docs/phase53/sources.csv
+WCAG-TS,raw.githubusercontent.com,https://raw.githubusercontent.com/w3c/wcag/main/understanding/22/target-size-minimum.html,تم حفظ البصمة,docs/phase53/sources.csv
+PUSH,raw.githubusercontent.com,https://raw.githubusercontent.com/web-push-libs/web-push/master/README.md,تم حفظ البصمة,docs/phase53/sources.csv
+PUSH-LIB,raw.githubusercontent.com,https://raw.githubusercontent.com/web-push-libs/web-push/master/src/web-push-lib.js,تم حفظ البصمة,docs/phase53/sources.csv
+,react-hook-form.com,https://react-hook-form.com/,رابط سابق,docs/features/TOAST_NOTIFICATIONS_GUIDE.md
+R039,react.dev,https://react.dev/,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,react.dev,https://react.dev/blog/2025/12/03/critical-security-vulnerability-in-react-server-components,رابط سابق,docs/getting-started/CHANGELOG.md
+,react.dev,https://react.dev/reference/react/useEffect,رابط سابق,docs/PORTAL-REVIEW-24.0.7-AR.md | docs/archive/root-reports/REFERENCE-TRACEABILITY.md
+R041,redis.io,https://redis.io/docs/latest/,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,registry.npmjs.org,https://registry.npmjs.org/pm2/-/pm2-6.0.8.tgz,رابط سابق,docs/archive/root-reports/REFERENCE-TRACEABILITY.md
+,semver.org,https://semver.org/spec/v2.0.0.html,رابط سابق,CHANGELOG.md
+,sources.debian.org,https://sources.debian.org/src/ufw/,رابط سابق,docs/archive/root-reports/REFERENCE-TRACEABILITY.md
+R143 X05,spec.openapis.org,https://spec.openapis.org/oas/latest.html,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,spec.openapis.org,https://spec.openapis.org/oas/v3.1.0.html,رابط سابق,docs/archive/root-reports/REFERENCE-TRACEABILITY.md
+,spec.openapis.org,https://spec.openapis.org/oas/v3.2.1.html,رابط سابق,docs/AGENT-VOUCHER-QUOTE-AR.md | docs/DEVELOPMENT-REFERENCES-AR.md | docs/PHASE-02-AR.md | docs/PHASE-03-AR.md | docs/archive/root-reports/REFERENCE-TRACEABILITY.md
+,starlink.com,https://starlink.com/api/public/v2,رابط سابق,docs/PHASE-33-STARLINK-AUTOSYNC-WEBVIEW-ENTERPRISE-AR.md
+,support.huawei.com,https://support.huawei.com/,رابط سابق,docs/features/GENIEACS-GUIDE.md
+,tanstack.com,https://tanstack.com/query/latest/docs/framework/react/guides/query-cancellation,رابط سابق,docs/PORTAL-REVIEW-24.0.7-AR.md
+,tanstack.com,https://tanstack.com/query/latest/docs/framework/react/guides/query-keys,رابط سابق,docs/PORTAL-REVIEW-24.0.7-AR.md
+,tools.ietf.org,https://tools.ietf.org/html/rfc5176,رابط سابق,docs/mikrotik/MIKROTIK_RADIUS_COA_COMPLETE_SETUP.md
+,ui.shadcn.com,https://ui.shadcn.com/docs/components/toast,رابط سابق,docs/features/TOAST_NOTIFICATIONS_GUIDE.md
+A01,uisp.com,https://uisp.com/,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+,vitest.dev,https://vitest.dev/,رابط سابق,docs/getting-started/API_TESTING_GUIDE.md
+,vitest.dev,https://vitest.dev/guide/,رابط سابق,docs/R01-R05-A-IMPLEMENTATION-AR.md
+,wablas.com,https://wablas.com/documentation,رابط سابق,docs/notifications/NOTIFICATION_SETUP_GUIDE.md
+,waha.devlike.pro,https://waha.devlike.pro/,رابط سابق,docs/notifications/NOTIFICATION_SETUP_GUIDE.md
+,waha.devlike.pro,https://waha.devlike.pro/docs,رابط سابق,docs/notifications/NOTIFICATION_SETUP_GUIDE.md
+R030,wiki.mikrotik.com,https://wiki.mikrotik.com/,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,wiki.mikrotik.com,https://wiki.mikrotik.com/wiki/Manual:RADIUS_Client,رابط سابق,docs/mikrotik/MIKROTIK_RADIUS_COA_COMPLETE_SETUP.md
+A17,wiki.splynx.com,https://wiki.splynx.com/5.2/networking/hardware,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+,www.broadband-forum.org,https://www.broadband-forum.org/technical/download/TR-069.pdf,رابط سابق,docs/features/GENIEACS-GUIDE.md
+R044,www.debian.org,https://www.debian.org/doc/,رابط سابق,docs/archive/root-reports/REFERENCE-TRACEABILITY.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R031 V05,www.freeradius.org,https://www.freeradius.org/documentation/,رابط سابق,docs/SYSTEM-REFERENCES-AR.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R205,www.freeradius.org,https://www.freeradius.org/documentation/freeradius-server/3.2.8/,رابط سابق,docs/reference-v24.0.2/reference-register.csv | docs/reference-v24.0.2/source-lock.json
+,www.freeradius.org,https://www.freeradius.org/documentation/freeradius-server/4.0.0/howto/protocols/radius/using_coa.html,رابط سابق,docs/archive/root-reports/REFERENCE-TRACEABILITY.md
+,www.freeradius.org,https://www.freeradius.org/radiusd/man/radclient.html,رابط سابق,docs/R01-R05-A-IMPLEMENTATION-AR.md | docs/R15-PARALLEL-COA-SAFETY-AR.md
+,www.freeradius.org,https://www.freeradius.org/radiusd/man/radtest.html,رابط سابق,docs/radius2-evidence/radtest-destination-field.md
+,www.kernel.org,https://www.kernel.org/doc/html/latest/networking/ppp_generic.html,رابط سابق,docs/setup/PROXMOX_L2TP_SETUP.md
+,www.npmjs.com,https://www.npmjs.com/package/vitest,رابط سابق,docs/R01-R05-A-IMPLEMENTATION-AR.md
+,www.postman.com,https://www.postman.com/,رابط سابق,docs/getting-started/API_TESTING_GUIDE.md
+R036,www.prisma.io,https://www.prisma.io/docs,رابط سابق,docs/getting-started/DATABASE_MIGRATION_GUIDE.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,www.prisma.io,https://www.prisma.io/docs/concepts/components/prisma-client,رابط سابق,docs/billing/CUSTOMER_PAYMENT_SELF_SERVICE.md
+,www.prisma.io,https://www.prisma.io/docs/orm/prisma-client/queries/filtering-and-sorting,رابط سابق,docs/radius2-evidence/public-registration-field-20261215.md
+,www.prisma.io,https://www.prisma.io/docs/orm/prisma-client/queries/pagination,رابط سابق,docs/RADIUSPLUS-STARLINK-AUDIT-AR.md
+,www.prisma.io,https://www.prisma.io/docs/orm/prisma-client/queries/select-fields,رابط سابق,docs/RADIUSPLUS-PROGRESS-AR.md
+R207 V07,www.prisma.io,https://www.prisma.io/docs/orm/prisma-client/queries/transactions,رابط سابق,docs/RADIUSPLUS-FINAL-PLAN-AR.md | docs/RADIUSPLUS-PROGRESS-AR.md | docs/SYSTEM-REFERENCES-AR.md | docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/archive/root-reports/V24.0.3-REPORT-AR.md | docs/reference-v24.0.2/reference-register.csv | docs/reference-v24.0.2/source-lock.json
+,www.prisma.io,https://www.prisma.io/docs/orm/prisma-migrate/workflows/seeding,رابط سابق,docs/RADIUSPLUS-FINAL-PLAN-AR.md
+,www.prisma.io,https://www.prisma.io/docs/orm/reference/prisma-cli-reference,رابط سابق,docs/RADIUSPLUS-FINAL-PLAN-AR.md
+,www.prisma.io,https://www.prisma.io/docs/orm/v6/prisma-client/queries/select-fields,رابط سابق,docs/archive/root-reports/REFERENCE-TRACEABILITY.md
+,www.prisma.io,https://www.prisma.io/docs/orm/v6/prisma-client/queries/transactions,رابط سابق,docs/DEVELOPMENT-REFERENCES-AR.md | docs/PHASE-02-AR.md | docs/archive/root-reports/REFERENCE-TRACEABILITY.md
+R032,www.rfc-editor.org,https://www.rfc-editor.org/rfc/rfc2865,تعذر الوصول في المختبر,docs/RADIUSPLUS-FINAL-PLAN-AR.md | docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/archive/root-reports/V24.0.3-REPORT-AR.md | docs/radius2-evidence/first-login-calendar-limit-20261215.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R196,www.rfc-editor.org,https://www.rfc-editor.org/rfc/rfc2865.txt,تعذر الوصول في المختبر,docs/reference-v24.0.2/reference-register.csv | docs/reference-v24.0.2/source-lock.json
+R033 X02,www.rfc-editor.org,https://www.rfc-editor.org/rfc/rfc2866,تعذر الوصول في المختبر,docs/SYSTEM-REFERENCES-AR.md | docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/archive/root-reports/V24.0.3-REPORT-AR.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,www.rfc-editor.org,https://www.rfc-editor.org/rfc/rfc2866.html,تعذر الوصول في المختبر,docs/DEVELOPMENT-REFERENCES-AR.md | docs/PHASE-03-AR.md | docs/archive/root-reports/REFERENCE-TRACEABILITY.md
+R197,www.rfc-editor.org,https://www.rfc-editor.org/rfc/rfc2866.txt,تعذر الوصول في المختبر,docs/reference-v24.0.2/reference-register.csv | docs/reference-v24.0.2/source-lock.json
+R141,www.rfc-editor.org,https://www.rfc-editor.org/rfc/rfc2869,تعذر الوصول في المختبر,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R200,www.rfc-editor.org,https://www.rfc-editor.org/rfc/rfc2869.txt,تعذر الوصول في المختبر,docs/reference-v24.0.2/reference-register.csv | docs/reference-v24.0.2/source-lock.json
+R035,www.rfc-editor.org,https://www.rfc-editor.org/rfc/rfc5080,تعذر الوصول في المختبر,docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R199,www.rfc-editor.org,https://www.rfc-editor.org/rfc/rfc5080.txt,تعذر الوصول في المختبر,docs/reference-v24.0.2/reference-register.csv | docs/reference-v24.0.2/source-lock.json
+R034 X03,www.rfc-editor.org,https://www.rfc-editor.org/rfc/rfc5176,تعذر الوصول في المختبر,docs/SYSTEM-REFERENCES-AR.md | docs/archive/root-reports/REFERENCE_IMPLEMENTATION_REPORT.md | docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,www.rfc-editor.org,https://www.rfc-editor.org/rfc/rfc5176.html,تعذر الوصول في المختبر,docs/DEVELOPMENT-REFERENCES-AR.md
+R198,www.rfc-editor.org,https://www.rfc-editor.org/rfc/rfc5176.txt,تعذر الوصول في المختبر,docs/reference-v24.0.2/reference-register.csv | docs/reference-v24.0.2/source-lock.json
+R142,www.rfc-editor.org,https://www.rfc-editor.org/rfc/rfc6614,تعذر الوصول في المختبر,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R201,www.rfc-editor.org,https://www.rfc-editor.org/rfc/rfc6614.txt,تعذر الوصول في المختبر,docs/reference-v24.0.2/reference-register.csv | docs/reference-v24.0.2/source-lock.json
+R202,www.rfc-editor.org,https://www.rfc-editor.org/rfc/rfc8032.txt,تعذر الوصول في المختبر,docs/reference-v24.0.2/reference-register.csv | docs/reference-v24.0.2/source-lock.json
+,www.starlink.com,https://www.starlink.com/account/home,رابط سابق,docs/PHASE-33-STARLINK-AUTOSYNC-WEBVIEW-ENTERPRISE-AR.md
+R054,www.starlink.com,https://www.starlink.com/support,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+R040,www.typescriptlang.org,https://www.typescriptlang.org/docs/,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+A04,www.ui.com,https://www.ui.com/download/airmax-ac,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+,www.w3.org,https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html,رابط سابق,docs/DEVELOPMENT-REFERENCES-AR.md
+R057,www.w3.org,https://www.w3.org/WAI/standards-guidelines/wcag/,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,www.w3.org,https://www.w3.org/WAI/tutorials/images/complex/,رابط سابق,docs/DEVELOPMENT-REFERENCES-AR.md
+R052,www.wireguard.com,https://www.wireguard.com/,رابط سابق,docs/reference-v24.0.2/Hadramout-Radius2-v24.0.1-Astra-Local-Reference-Directive-EN.txt | docs/reference-v24.0.2/reference-register.csv
+,www.wireguard.com,https://www.wireguard.com/quickstart/,رابط سابق,docs/RADIUSPLUS-CLOUD-GATEWAY-AR.md
+A08,www.zabbix.com,https://www.zabbix.com/integrations/ubiquiti,رابط سابق,docs/SYSTEM-REFERENCES-AR.md
+,youtube.com,https://youtube.com/,رابط سابق,docs/isolation/ISOLATION_TESTING_GUIDE.md

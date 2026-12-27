@@ -2709,3 +2709,33 @@ thead.hr-sticky th {
   z-index: 10;
   backdrop-filter: blur(6px);
 }
+
+/* Antenna controls keep semantic text/background pairs in both themes. */
+.antenna-quick {
+  --aq-success: #065f46;
+  --aq-success-bg: #ecfdf5;
+  --aq-success-border: #86d8b2;
+  --aq-warn: #85400e;
+  --aq-warn-bg: #fffbeb;
+  --aq-warn-border: #eac66e;
+  --aq-error: #991b1b;
+  --aq-error-bg: #fef2f2;
+  --aq-error-border: #fca5a5;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.dark .antenna-quick {
+  --aq-success: #a7f3d0;
+  --aq-success-bg: #07382f;
+  --aq-success-border: #208b73;
+  --aq-warn: #fde68a;
+  --aq-warn-bg: #412909;
+  --aq-warn-border: #a86b23;
+  --aq-error: #fecaca;
+  --aq-error-bg: #481c25;
+  --aq-error-border: #a24c5b;
+}
+.antenna-quick :where(div, button, label, input, select) { min-inline-size: 0; max-inline-size: 100%; }
+.antenna-quick :where(button, select, input:not([type="checkbox"])) { min-block-size: 44px; }
+.antenna-quick :where(button, select, input):focus-visible { outline: 2px solid var(--foreground); outline-offset: 3px; }
+.antenna-quick input::placeholder { color: var(--muted-foreground); opacity: 1; }

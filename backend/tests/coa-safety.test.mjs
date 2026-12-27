@@ -24,6 +24,7 @@ function fixture(responses=[]) {
     'fs/promises':{mkdtemp:async()=>'/tmp/fixture-private',writeFile:async(...args)=>{writes.push(args)},rm:async(...args)=>{removed.push(args)}}
   };
   vm.runInNewContext(outputText,{module,exports:module.exports,require:id=>{
+    if (id === '@/server/crypto/secret-vault') return {decryptSecretSafe:value=>value==='enc:v1:fixture'?'fixture-secret':null};
     if (id === '@/server/logger') return testLogger;
     if (id === '@/lib/error-utils') return errorUtils;
     if(Object.hasOwn(deps,id))return deps[id];throw Error('Unmocked '+id);
@@ -89,4 +90,35 @@ test('all sessions are disconnected independently, and partial profile success i
 test('timeout retry is bounded and never turns a missing reply into success',async()=>{
   const f=fixture([{stdout:'No reply from server',stderr:''},{stdout:'No reply from server',stderr:''}]);
   assert.equal((await f.svc.sendDisconnectRequest(session)).success,false);assert.equal(f.calls.length,2);assert.equal(f.removed.length,1);
+});
+test('custom NAS port and resolved secrets reach radclient only after validation',async()=>{
+  const f=fixture();
+  const target={...session,coaPort:1700,nasSecret:'enc:v1:fixture'};
+  assert.equal((await f.svc.sendDisconnectRequest(target)).success,true);
+  assert.ok(f.calls[0][1].includes('192.0.2.1:1700'));
+  assert.equal(f.writes[1][1],session.nasSecret+'\n');
+  assert.doesNotMatch(JSON.stringify([f.calls,f.logs]),/fixture-secret|enc:v1:/);
+  for(const changes of [{nasSecret:'enc:v1:unknown'},{coaPort:0},{coaPort:65536}]){
+    assert.equal((await f.svc.sendDisconnectRequest({...target,...changes})).success,false);
+  }
+  assert.equal(f.calls.length,1);
+});
+
+test('profile fallback needs an explicit rejection and an actual accounting session', async () => {
+  const fallback = {fallbackToDisconnect:true};
+  for (const [row,profile] of [[session,{}],[{...session,acctSessionId:'hs-sync-1'},{rateLimit:'1M/1M'}],
+    [{...session,acctSessionId:'mt-sync-1'},{rateLimit:'1M/1M'}]]) {
+    const f=fixture();
+    assert.equal((await f.svc.applyProfileChangeToActiveSessions(row.username,[row],profile,fallback)).success,false);
+    assert.equal(f.calls.length,0);
+  }
+  const timeout=fixture([{stdout:'No reply',stderr:''},{stdout:'No reply',stderr:''}]);
+  const pending=await timeout.svc.applyProfileChangeToActiveSessions(session.username,[session],{rateLimit:'1M/1M'},fallback);
+  assert.equal(pending.action,'none');
+  assert.equal(timeout.calls.length,2);
+  const nak=fixture([{stdout:'Received CoA-NAK Id 1',stderr:''}]);
+  const result=await nak.svc.applyProfileChangeToActiveSessions(session.username,[session],{rateLimit:'1M/1M'},fallback);
+  assert.equal(result.success,true);
+  assert.equal(result.action,'disconnect');
+  assert.equal(nak.calls.length,2);
 });

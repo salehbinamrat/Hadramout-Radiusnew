@@ -92,10 +92,10 @@ const HOURS = Array.from({ length: 24 }, (_, h) => ({
 }));
 
 const HEALTH_STYLE: Record<HealthLevel, { bg: string; fg: string; dot: string; border: string }> = {
-  healthy: { bg: '#ecfdf5', fg: '#047857', dot: '#10b981', border: '#a7f3d0' },
-  warning: { bg: '#fffbeb', fg: '#b45309', dot: '#f59e0b', border: '#fde68a' },
-  critical: { bg: '#fef2f2', fg: '#b91c1c', dot: '#ef4444', border: '#fecaca' },
-  offline: { bg: '#f1f5f9', fg: '#475569', dot: '#94a3b8', border: '#cbd5e1' },
+  healthy: { bg: 'var(--aq-success-bg)', fg: 'var(--aq-success)', dot: '#10b981', border: 'var(--aq-success-border)' },
+  warning: { bg: 'var(--aq-warn-bg)', fg: 'var(--aq-warn)', dot: '#f59e0b', border: 'var(--aq-warn-border)' },
+  critical: { bg: 'var(--aq-error-bg)', fg: 'var(--aq-error)', dot: '#ef4444', border: 'var(--aq-error-border)' },
+  offline: { bg: 'var(--muted)', fg: 'var(--muted-foreground)', dot: 'var(--muted-foreground)', border: 'var(--border)' },
 };
 
 function formatDateTime(iso: string | null): string {
@@ -136,9 +136,9 @@ const btnBase: React.CSSProperties = {
   borderRadius: '10px',
   fontSize: '12px',
   fontWeight: 600,
-  border: '1px solid #e2e8f0',
-  background: '#ffffff',
-  color: '#1e293b',
+  border: '1px solid var(--border)',
+  background: 'var(--card)',
+  color: 'var(--foreground)',
   cursor: 'pointer',
   transition: 'background 0.15s ease',
 };
@@ -147,24 +147,24 @@ const btnBlue: React.CSSProperties = {
   ...btnBase,
   background: '#2563eb',
   borderColor: '#2563eb',
-  color: '#ffffff',
+  color: '#fff',
 };
 
 const btnDangerOutline: React.CSSProperties = {
   ...btnBase,
-  background: '#fff5f5',
-  borderColor: '#fca5a5',
-  color: '#dc2626',
+  background: 'var(--aq-error-bg)',
+  borderColor: 'var(--aq-error-border)',
+  color: 'var(--aq-error)',
 };
 
 const inputStyle: React.CSSProperties = {
   width: '100%',
   padding: '8px 10px',
   borderRadius: '10px',
-  border: '1px solid #cbd5e1',
-  background: '#ffffff',
+  border: '1px solid var(--border)',
+  background: 'var(--card)',
   fontSize: '13px',
-  color: '#0f172a',
+  color: 'var(--foreground)',
 };
 
 export function AntennaQuickServicesPanel({
@@ -364,14 +364,15 @@ export function AntennaQuickServicesPanel({
 
   return (
     <section
+      className="antenna-quick"
       dir="rtl"
       style={{
         display: 'grid',
         gap: '16px',
-        padding: '18px',
+        padding: 'clamp(6px, 4vw, 18px)',
         borderRadius: '18px',
-        background: '#f8fafc',
-        border: '1px solid #e2e8f0',
+        background: 'var(--muted)',
+        border: '1px solid var(--border)',
       }}
     >
       {/* Top Bar */}
@@ -390,8 +391,8 @@ export function AntennaQuickServicesPanel({
               width: '40px',
               height: '40px',
               borderRadius: '12px',
-              background: '#ecfdf5',
-              color: '#059669',
+              background: 'var(--aq-success-bg)',
+              color: 'var(--aq-success)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -400,10 +401,10 @@ export function AntennaQuickServicesPanel({
             <Radio size={22} />
           </div>
           <div>
-            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: '#0f172a' }}>
+            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: 'var(--foreground)' }}>
               الخدمات السريعة ومؤقت إعادة تشغيل الأنتينات
             </h2>
-            <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#64748b' }}>
+            <p style={{ margin: '2px 0 0', fontSize: '12px', color: 'var(--muted-foreground)' }}>
               لوحة التحكم السريعة لإدارة الأنتينات وجدولة إعادة التشغيل
             </p>
           </div>
@@ -433,8 +434,8 @@ export function AntennaQuickServicesPanel({
           style={{
             padding: '14px 16px',
             borderRadius: '14px',
-            border: '1px solid #e2e8f0',
-            background: '#ffffff',
+            border: '1px solid var(--border)',
+            background: 'var(--card)',
             boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
             display: 'grid',
             gap: '10px',
@@ -443,12 +444,12 @@ export function AntennaQuickServicesPanel({
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))',
               gap: '10px',
               alignItems: 'end',
             }}
           >
-            <label style={{ display: 'grid', gap: '4px', fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+            <label style={{ display: 'grid', gap: '4px', fontSize: '12px', fontWeight: 600, color: 'var(--foreground)' }}>
               عنوان IP
               <input
                 type="text"
@@ -459,7 +460,7 @@ export function AntennaQuickServicesPanel({
                 style={inputStyle}
               />
             </label>
-            <label style={{ display: 'grid', gap: '4px', fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+            <label style={{ display: 'grid', gap: '4px', fontSize: '12px', fontWeight: 600, color: 'var(--foreground)' }}>
               المنفذ
               <input
                 type="text"
@@ -470,7 +471,7 @@ export function AntennaQuickServicesPanel({
                 style={inputStyle}
               />
             </label>
-            <label style={{ display: 'grid', gap: '4px', fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+            <label style={{ display: 'grid', gap: '4px', fontSize: '12px', fontWeight: 600, color: 'var(--foreground)' }}>
               اسم المستخدم
               <input
                 type="text"
@@ -481,7 +482,7 @@ export function AntennaQuickServicesPanel({
                 style={inputStyle}
               />
             </label>
-            <label style={{ display: 'grid', gap: '4px', fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+            <label style={{ display: 'grid', gap: '4px', fontSize: '12px', fontWeight: 600, color: 'var(--foreground)' }}>
               كلمة المرور
               <input
                 type="password"
@@ -493,7 +494,7 @@ export function AntennaQuickServicesPanel({
             </label>
             <button
               type="button"
-              style={{ ...btnBase, height: '36px', borderColor: '#cbd5e1', background: '#f8fafc' }}
+              style={{ ...btnBase, height: '36px', borderColor: 'var(--border)', background: 'var(--muted)' }}
               disabled={detecting || !detectForm.host.trim() || !detectForm.password}
               onClick={() => void runAutoDetect()}
             >
@@ -507,9 +508,9 @@ export function AntennaQuickServicesPanel({
               style={{
                 padding: '10px 12px',
                 borderRadius: '10px',
-                background: '#ecfdf5',
-                border: '1px solid #bbf7d0',
-                color: '#065f46',
+                background: 'var(--aq-success-bg)',
+                border: '1px solid var(--aq-success-border)',
+                color: 'var(--aq-success)',
                 fontSize: '12px',
                 display: 'flex',
                 flexWrap: 'wrap',
@@ -523,7 +524,7 @@ export function AntennaQuickServicesPanel({
                 {detected.mac ? <> · MAC: <b dir="ltr">{detected.mac}</b></> : null}
               </span>
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
-                <code dir="ltr" style={{ fontSize: '11px', background: '#d1fae5', padding: '2px 6px', borderRadius: '6px' }}>
+                <code dir="ltr" style={{ fontSize: '11px', background: 'var(--aq-success-bg)', padding: '2px 6px', borderRadius: '6px' }}>
                   {detected.fingerprint}
                 </code>
                 <button
@@ -547,27 +548,27 @@ export function AntennaQuickServicesPanel({
       )}
 
       {notice && (
-        <div role="status" style={{ padding: '10px 14px', borderRadius: '10px', background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', fontSize: '13px' }}>
+        <div role="status" style={{ padding: '10px 14px', borderRadius: '10px', background: 'var(--aq-success-bg)', border: '1px solid var(--aq-success-border)', color: 'var(--aq-success)', fontSize: '13px' }}>
           {notice}
         </div>
       )}
       {error && (
-        <div role="alert" style={{ padding: '10px 14px', borderRadius: '10px', background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: '13px' }}>
+        <div role="alert" style={{ padding: '10px 14px', borderRadius: '10px', background: 'var(--aq-error-bg)', border: '1px solid var(--aq-error-border)', color: 'var(--aq-error)', fontSize: '13px' }}>
           {error}
         </div>
       )}
 
       {loading ? (
-        <p style={{ fontSize: '13px', color: '#64748b' }}>جارٍ تحميل الأنتينات المربوطة...</p>
+        <p style={{ fontSize: '13px', color: 'var(--muted-foreground)' }}>جارٍ تحميل الأنتينات المربوطة...</p>
       ) : items.length === 0 ? (
-        <div style={{ padding: '28px', borderRadius: '14px', border: '1px dashed #cbd5e1', background: '#ffffff', textAlign: 'center' }}>
-          <p style={{ marginBottom: '12px', color: '#475569' }}>لا توجد أنتينات مربوطة بالنظام بعد.</p>
+        <div style={{ padding: '28px', borderRadius: '14px', border: '1px dashed var(--border)', background: 'var(--card)', textAlign: 'center' }}>
+          <p style={{ marginBottom: '12px', color: 'var(--muted-foreground)' }}>لا توجد أنتينات مربوطة بالنظام بعد.</p>
           <button type="button" style={btnBlue} onClick={() => onNavigate('new')}>
             ابدأ بربط أول أنتينا بالنظام
           </button>
         </div>
       ) : (
-        <div style={{ display: 'grid', gap: '16px', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))' }}>
+        <div style={{ display: 'grid', gap: '16px', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))' }}>
           {items.map((item) => {
             const d = drafts[item.id] ?? {
               enabled: item.schedule.enabled,
@@ -584,22 +585,22 @@ export function AntennaQuickServicesPanel({
               <div
                 key={item.id}
                 style={{
-                  border: '1px solid #e2e8f0',
+                  border: '1px solid var(--border)',
                   borderRadius: '16px',
-                  padding: '16px',
+                  padding: 'clamp(6px, 4vw, 16px)',
                   display: 'grid',
                   gap: '12px',
-                  background: '#ffffff',
+                  background: 'var(--card)',
                   boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)',
                 }}
               >
                 {/* Card Header */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <Radio size={18} style={{ color: '#475569', flexShrink: 0 }} />
+                    <Radio size={18} style={{ color: 'var(--muted-foreground)', flexShrink: 0 }} />
                     <div>
-                      <div style={{ fontWeight: 700, fontSize: '15px', color: '#0f172a' }}>{item.name}</div>
-                      <div style={{ fontSize: '12px', color: '#64748b' }} dir="ltr">
+                      <div style={{ fontWeight: 700, fontSize: '15px', color: 'var(--foreground)' }}>{item.name}</div>
+                      <div style={{ fontSize: '12px', color: 'var(--muted-foreground)' }} dir="ltr">
                         IP: {item.address} · {item.routerName}
                       </div>
                     </div>
@@ -616,7 +617,7 @@ export function AntennaQuickServicesPanel({
                       background: badge.bg,
                       color: badge.fg,
                       border: `1px solid ${badge.border}`,
-                      whiteSpace: 'nowrap',
+                      whiteSpace: 'normal', maxWidth: '100%',
                     }}
                   >
                     {level === 'warning' || level === 'critical' ? (
@@ -634,9 +635,9 @@ export function AntennaQuickServicesPanel({
                     style={{
                       padding: '8px 10px',
                       borderRadius: '10px',
-                      background: '#fffbeb',
-                      border: '1px solid #fde68a',
-                      color: '#b45309',
+                      background: 'var(--aq-warn-bg)',
+                      border: '1px solid var(--aq-warn-border)',
+                      color: 'var(--aq-warn)',
                       fontSize: '12px',
                       fontWeight: 600,
                       display: 'flex',
@@ -657,10 +658,10 @@ export function AntennaQuickServicesPanel({
                     gap: '10px',
                     padding: '9px 12px',
                     borderRadius: '10px',
-                    background: '#f8fafc',
-                    border: '1px solid #f1f5f9',
+                    background: 'var(--muted)',
+                    border: '1px solid var(--muted)',
                     fontSize: '12px',
-                    color: '#334155',
+                    color: 'var(--foreground)',
                   }}
                 >
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
@@ -673,7 +674,7 @@ export function AntennaQuickServicesPanel({
                   </span>
                   <span>·</span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                    <Users size={13} style={{ color: '#64748b' }} />
+                    <Users size={13} style={{ color: 'var(--muted-foreground)' }} />
                     المتصلين: <b>{item.clientsCount !== null ? item.clientsCount : '—'}</b>
                   </span>
                   <span>·</span>
@@ -710,7 +711,7 @@ export function AntennaQuickServicesPanel({
                         type="button"
                         disabled={isBusy}
                         onClick={() => void runAction(item, 'wireless_reset')}
-                        style={{ ...btnBase, background: '#d97706', borderColor: '#d97706', color: '#ffffff' }}
+                        style={{ ...btnBase, background: '#92400e', borderColor: '#92400e', color: '#fff' }}
                       >
                         تأكيد إنعاش البث
                       </button>
@@ -731,7 +732,7 @@ export function AntennaQuickServicesPanel({
                         type="button"
                         disabled={isBusy}
                         onClick={() => void runAction(item, 'reboot_now')}
-                        style={{ ...btnBase, background: '#dc2626', borderColor: '#dc2626', color: '#ffffff' }}
+                        style={{ ...btnBase, background: '#b42323', borderColor: '#b42323', color: '#fff' }}
                       >
                         تأكيد إعادة التشغيل الآن
                       </button>
@@ -752,15 +753,15 @@ export function AntennaQuickServicesPanel({
                 {/* Scheduled Reboot Timer + Smart Watchdog */}
                 <div
                   style={{
-                    borderTop: '1px solid #f1f5f9',
+                    borderTop: '1px solid var(--muted)',
                     paddingTop: '12px',
                     display: 'grid',
                     gap: '9px',
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                      <Clock size={14} style={{ color: '#2563eb' }} />
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--foreground)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                      <Clock size={14} style={{ color: 'var(--muted-foreground)' }} />
                       مؤقت إعادة التشغيل التلقائي
                     </span>
                     <button
@@ -773,7 +774,7 @@ export function AntennaQuickServicesPanel({
                     </button>
                   </div>
 
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12px', color: '#1e293b' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12px', color: 'var(--foreground)' }}>
                     <input
                       type="checkbox"
                       disabled={!canReboot || isBusy}
@@ -783,18 +784,18 @@ export function AntennaQuickServicesPanel({
                     مؤقت إعادة التشغيل التلقائي
                   </label>
 
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12px', color: '#334155' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12px', color: 'var(--foreground)' }}>
                     <input
                       type="checkbox"
                       disabled={!canReboot || isBusy}
                       checked={d.watchdogEnabled}
                       onChange={(e) => updateDraft(item.id, { watchdogEnabled: e.target.checked })}
                     />
-                    إعادة تشغيل تلقائية عند التجمّد (حارس ذكي — بحد أقصى مرة كل 24 ساعة)
+                    حارس ذكي لإعادة التشغيل عند ضعف شديد في قراءة موثوقة خلال آخر 15 دقيقة، بحد أقصى مرة كل 24 ساعة وخارج فترة الصيانة
                   </label>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                    <select
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 162px), 1fr))', gap: '8px' }}>
+                    <select aria-label={`فترة إعادة التشغيل بالأيام · ${item.name}`}
                       disabled={!canReboot || isBusy}
                       value={d.intervalDays}
                       onChange={(e) => updateDraft(item.id, { intervalDays: Number(e.target.value) })}
@@ -807,7 +808,7 @@ export function AntennaQuickServicesPanel({
                       ))}
                     </select>
 
-                    <select
+                    <select aria-label={`ساعة إعادة التشغيل بتوقيت عدن · ${item.name}`}
                       disabled={!canReboot || isBusy}
                       value={d.preferredHour}
                       onChange={(e) => updateDraft(item.id, { preferredHour: Number(e.target.value) })}
@@ -822,17 +823,17 @@ export function AntennaQuickServicesPanel({
                   </div>
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <select
+                    <select aria-label={`نظام تشغيل الجهاز · ${item.name}`}
                       disabled={!canReboot || isBusy}
                       value={d.deviceOs}
                       onChange={(e) => updateDraft(item.id, { deviceOs: e.target.value as DeviceOs })}
                       style={{
                         padding: '6px 10px',
                         borderRadius: '8px',
-                        border: '1px solid #e2e8f0',
-                        background: '#f8fafc',
+                        border: '1px solid var(--border)',
+                        background: 'var(--muted)',
                         fontSize: '12px',
-                        color: '#475569',
+                        color: 'var(--muted-foreground)',
                       }}
                     >
                       <option value="airos">Ubiquiti airOS</option>
@@ -851,10 +852,10 @@ export function AntennaQuickServicesPanel({
                     )}
                   </div>
 
-                  <div style={{ fontSize: '11px', color: '#64748b', display: 'grid', gap: '2px' }}>
+                  <div style={{ fontSize: '11px', color: 'var(--muted-foreground)', display: 'grid', gap: '2px' }}>
                     <span>
                       الموعد القادم:{' '}
-                      <b style={{ color: '#0f172a' }}>{item.schedule.enabled ? formatDateTime(item.schedule.nextRebootAt) : 'متوقف'}</b>
+                      <b style={{ color: 'var(--foreground)' }}>{item.schedule.enabled ? formatDateTime(item.schedule.nextRebootAt) : 'متوقف'}</b>
                     </span>
                     {item.schedule.lastRebootAt && (
                       <span>
@@ -864,18 +865,18 @@ export function AntennaQuickServicesPanel({
                       </span>
                     )}
                     {item.schedule.lastRebootError && (
-                      <span style={{ color: '#b91c1c' }}>السبب: {item.schedule.lastRebootError}</span>
+                      <span style={{ color: 'var(--aq-error)' }}>السبب: {item.schedule.lastRebootError}</span>
                     )}
                   </div>
 
                   {showSnippetId === item.id && (
-                    <div style={{ background: '#0f172a', color: '#e2e8f0', borderRadius: '10px', padding: '10px', fontSize: '11px' }}>
+                    <div style={{ background: '#101b30', color: '#f1f6ff', borderRadius: '10px', padding: '10px', fontSize: '11px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
                         <span>أمر الجدولة المعتمد</span>
                         <button
                           type="button"
                           onClick={() => void copyText(item.schedule.snippet, 'تم نسخ الأمر بنجاح.')}
-                          style={{ fontSize: '11px', padding: '2px 8px', background: '#1e293b', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer' }}
+                          style={{ fontSize: '11px', padding: '2px 8px', background: '#243854', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer' }}
                         >
                           <Copy size={11} style={{ display: 'inline', marginLeft: '3px' }} />
                           نسخ
@@ -888,11 +889,11 @@ export function AntennaQuickServicesPanel({
                   )}
 
                   {liveOutput[item.id] && (
-                    <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '10px', padding: '10px', fontSize: '11px' }}>
-                      <div style={{ fontWeight: 600, marginBottom: '4px', color: '#0f172a' }} dir="ltr">
+                    <div style={{ background: 'var(--muted)', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px', fontSize: '11px' }}>
+                      <div style={{ fontWeight: 600, marginBottom: '4px', color: 'var(--foreground)' }} dir="ltr">
                         $ {liveOutput[item.id].command}
                       </div>
-                      <pre dir="ltr" style={{ margin: 0, maxHeight: '110px', overflow: 'auto', whiteSpace: 'pre-wrap', color: '#334155' }}>
+                      <pre dir="ltr" style={{ margin: 0, maxHeight: '110px', overflow: 'auto', whiteSpace: 'pre-wrap', color: 'var(--foreground)' }}>
                         {liveOutput[item.id].output}
                       </pre>
                     </div>

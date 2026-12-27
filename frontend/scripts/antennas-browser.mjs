@@ -14,6 +14,12 @@ const touchTargets = readFileSync(path.join(frontend, 'src/app/globals.css'), 'u
 assert.ok(touchTargets, 'Missing touch target rules')
 // Reduce the CSS viewport for reflow checks. This does not simulate a device
 // or an assistive technology. Keep the guide's two screenshot sizes stable.
+const themeStyles = readFileSync(path.join(frontend, 'src/app/globals.css'), 'utf8')
+  .match(/^(?::root(?::not\(\.dark\))?|\.dark) \{[^{}]+\}/gm)?.join('\n')
+assert.ok(themeStyles?.includes('--card:'), 'Missing theme palette')
+const quickStyles = readFileSync(path.join(frontend, 'src/app/globals.css'), 'utf8')
+  .match(/(?:^|\n)(?:\.dark )?\.antenna-quick[^{}]+\{[^}]*\}/g)?.join('\n')
+assert.ok(quickStyles, 'Missing antenna styles')
 const matrix = process.env.ANTENNA_VIEWPORT_MATRIX === 'yes'
 const layouts = matrix
   ? [360, 390, 768, 1280, 1440].flatMap((size) =>
@@ -165,6 +171,8 @@ try {
             '<!doctype html><html dir="rtl" lang="ar"><meta charset="utf-8"><style>@font-face{font-family:Cairo;src:url(/font)}body{margin:12px;font:14px Cairo,sans-serif;background:' +
             (dark ? '#14232f;color:#eef3fa' : '#fff;color:#182939') +
             '}' +
+            '*, *::before, *::after {box-sizing:border-box}' +
+            themeStyles + quickStyles +
             touchTargets +
             file('.css') +
             '</style><body>بيانات مختبر · عينة مصطنعة لدليل الاستخدام<div id="root"></div><script src="/bundle"></script></body></html>',
@@ -177,7 +185,13 @@ try {
       if (url.pathname === '/bundle')
         return route.fulfill({ contentType: 'text/javascript', body: file('.js') })
       if (url.pathname === '/api/antennas/quick-services' && r.method() === 'GET')
-        return route.fulfill({ json: { success: true, items: [] } })
+        return route.fulfill({ json: { success: true, items: [{
+          id: 'lab', name: 'أنتينا الخدمة الرئيسية', address: '192.0.2.10', state: 'ONLINE',
+          routerName: 'راوتر الفرع', signal: -86, ccq: 55, clientsCount: 10, latencyMs: 7, uptimeSec: 3600,
+          health: { level: 'critical', label: 'إشارة أو جودة ضعيفة', reasons: ['جودة الربط منخفضة جدًا'] },
+          schedule: { enabled: false, watchdogEnabled: false, deviceOs: 'airos', intervalDays: 7,
+            preferredHour: 4, rebootCount: 0, snippet: '' },
+        }] } })
       if (url.pathname !== '/api/antennas') return route.abort()
       if (r.method() === 'POST') {
         sent.push(r.postDataJSON())
@@ -200,6 +214,14 @@ try {
     const button = (name) => page.getByRole('button', { name, exact: true }).first()
     const click = async (name) => button(name).click()
     await page.goto('http://127.0.0.1/')
+    await page.evaluate((dark) => document.documentElement.classList.toggle('dark', dark), dark)
+    const panel = page.locator('.antenna-quick')
+    await panel.getByText('أنتينا الخدمة الرئيسية').waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'quick services width ' + width)
+    if (shots && zoom === 1 && (size === 360 || size === 1280)) {
+      await panel.screenshot({ path: path.join(shots, 'quick-' + size + '-' + (dark ? 'dark' : 'light') + '.png') })
+    }
     await click('لوحة المراقبة')
     await button('محطة المكلا').waitFor()
     await page.evaluate(() => document.fonts.ready)

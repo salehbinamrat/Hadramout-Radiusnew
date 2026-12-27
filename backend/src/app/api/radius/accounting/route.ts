@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
         where: { code: username },
         select: {
           id: true,
-          code: true,
+          code: true, routerId: true,
           status: true, pausedAt: true,
           updatedAt: true,
           profile: {
@@ -106,7 +106,6 @@ export async function POST(request: NextRequest) {
             durationLimit !== null && durationLimit > 0 && cumulativeDuration >= durationLimit;
 
           if (quotaExhausted || durationExhausted) {
-            const reason = quotaExhausted ? 'DATA_QUOTA_EXCEEDED' : 'USAGE_DURATION_EXCEEDED';
             // Compare the card and profile versions used by the usage decision.
             // A concurrent renewal must not be overwritten by stale accounting.
             const expiryWhere = { id: voucher.id, status: voucher.status, updatedAt: voucher.updatedAt,
@@ -129,15 +128,18 @@ export async function POST(request: NextRequest) {
                 where: { username: voucher.code, acctstoptime: null },
                 select: { nasipaddress: true, acctsessionid: true, framedipaddress: true },
               });
+              const ips = [...new Set(sessions.map(s => s.nasipaddress))];
               const routers = await prisma.router.findMany({
-                where: { nasname: { in: [...new Set(sessions.map(s => s.nasipaddress))] }, isActive: true, authMode: 'radius' },
-                select: { nasname: true, secret: true },
+                where: { OR: [{ nasname: { in: ips } }, { ipAddress: { in: ips } }], isActive: true, authMode: 'radius' },
+                select: { id: true, nasname: true, ipAddress: true, secret: true, coaPort: true },
               });
               // Never use default secrets, ambiguous NAS identities or unvalidated RADIUS attributes.
               let unconfirmed = 0;
               for (const session of sessions) {
-                const matching = routers.filter(r => r.nasname === session.nasipaddress);
-                if (matching.length !== 1 || !matching[0].secret || !isIP(session.nasipaddress) ||
+                const matching = routers.filter(r => r.nasname === session.nasipaddress || r.ipAddress === session.nasipaddress);
+                if (matching.length !== 1 || !matching[0].secret ||
+                    (voucher.routerId && matching[0].id !== voucher.routerId) ||
+                    /^(hs-sync-|mt-sync-)/.test(session.acctsessionid) || !isIP(session.nasipaddress) ||
                     !/^[a-zA-Z0-9_.@+-]{1,64}$/.test(voucher.code) ||
                     !/^[a-zA-Z0-9_.:+-]{1,64}$/.test(session.acctsessionid)) {
                   unconfirmed++;
@@ -147,7 +149,7 @@ export async function POST(request: NextRequest) {
                   username: voucher.code, nasIpAddress: session.nasipaddress,
                   acctSessionId: session.acctsessionid,
                   framedIpAddress: isIP(session.framedipaddress) ? session.framedipaddress : undefined,
-                  nasSecret: decryptSecret(matching[0].secret),
+                  nasSecret: decryptSecret(matching[0].secret), coaPort: matching[0].coaPort,
                 });
                 if (!result.success) unconfirmed++;
               }
@@ -162,7 +164,7 @@ export async function POST(request: NextRequest) {
     }
 
     return new NextResponse(null, { status: 204 });
-  } catch (error: unknown) {
+  } catch {
     logError('[ACCOUNTING] تعذر التحقق من الاستهلاك');
     return NextResponse.json({ error: "Accounting verification unavailable" }, { status: 503 });
   }

@@ -23,7 +23,7 @@ export async function disconnectSessions(target: DisconnectTarget, send: typeof 
     const ip = row.nasipaddress;
     const routers = await prisma.router.findMany({
       where: { OR: [{ nasname: ip }, { ipAddress: ip }] }, take: 2,
-      select: { id: true, authMode: true, isActive: true, secret: true },
+      select: { id: true, authMode: true, isActive: true, secret: true, coaPort: true },
     });
     const router = routers[0];
     if (routers.length !== 1 || !router?.secret || !router.isActive || router.authMode !== 'radius' ||
@@ -40,11 +40,11 @@ export async function disconnectSessions(target: DisconnectTarget, send: typeof 
       const nasSecret = decryptSecret(router.secret);
       if (!nasSecret) continue;
       const result = await send({ username: target.username, acctSessionId: row.acctsessionid, nasIpAddress: ip,
-        nasSecret, framedIpAddress: row.framedipaddress || undefined });
+        nasSecret, coaPort: router.coaPort, framedIpAddress: row.framedipaddress || undefined });
       if (!result.success) continue;
-      confirmed++;
       await prisma.radacct.updateMany({ where: { ...identity, radacctid: row.radacctid, acctuniqueid: row.acctuniqueid },
         data: { acctstoptime: new Date(), acctterminatecause: 'Admin-Reset' } });
+      confirmed++;
     } catch { /* Keep unconfirmed sessions open for a targeted retry. */ }
   }
   return confirmed;

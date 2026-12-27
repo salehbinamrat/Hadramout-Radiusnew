@@ -50,12 +50,9 @@ check_auth User-Password Access-Accept
 echo 'PAP and CHAP, hold and recovery: five decisions, five rows, zero password bytes'
 
 session="offline-$(cat /proc/sys/kernel/random/uuid)"
-for stage in Start Interim-Update Stop Stop; do
-  case "$stage" in
-    Start) n=0; closed=0 ;;
-    Interim-Update) n=1; closed=0 ;;
-    Stop) n=2; closed=1 ;;
-  esac
+# Compare the high-water marks after every packet, including retransmissions.
+check_accounting() {
+  local stage=$1 n=$2 expected=$3 closed=$4 high=${5:-0}
   radclient -S /run/radius-lab-key -r 1 -t 5 127.0.0.1 acct >/dev/null 2>&1 <<PACKET
 User-Name = "phase5a"
 NAS-IP-Address = 127.0.0.1
@@ -64,11 +61,22 @@ Acct-Session-Id = "$session"
 Acct-Status-Type = $stage
 Acct-Session-Time = $((60*n))
 Acct-Input-Octets = $((1000*n))
+Acct-Input-Gigawords = $high
 Acct-Output-Octets = $((500*n))
 Framed-IP-Address = 192.0.2.10
 Framed-Protocol = PPP
 PACKET
   [[ $(db "SELECT COUNT(*) FROM radacct WHERE acctsessionid='$session'") == 1 ]]
-  [[ $(db "SELECT COUNT(*) FROM radacct WHERE acctsessionid='$session' AND username='phase5a' AND COALESCE(acctsessiontime,0)=$((60*n)) AND COALESCE(acctinputoctets,0)=$((1000*n)) AND COALESCE(acctoutputoctets,0)=$((500*n)) AND (acctstoptime IS NOT NULL)=$closed") == 1 ]]
-done
-echo 'Accounting: one session after Start, Interim, Stop and repeated Stop'
+  [[ $(db "SELECT COUNT(*) FROM radacct WHERE acctsessionid='$session' AND username='phase5a' AND COALESCE(acctsessiontime,0)=$((60*expected)) AND COALESCE(acctinputoctets,0)=$((1000*expected + 4294967296*high)) AND COALESCE(acctoutputoctets,0)=$((500*expected)) AND (acctstoptime IS NOT NULL)=$closed") == 1 ]]
+}
+check_accounting Start 0 0 0
+check_accounting Interim-Update 1 1 0
+check_accounting Interim-Update 1 1 0
+check_accounting Stop 2 2 1
+check_accounting Stop 2 2 1
+check_accounting Interim-Update 1 2 1
+check_accounting Start 0 2 1
+session="overflow-$(cat /proc/sys/kernel/random/uuid)"
+check_accounting Start 0 0 0
+check_accounting Stop 1 1 1 1
+echo 'Accounting verified for repeated and delayed packets and a 64-bit input counter'

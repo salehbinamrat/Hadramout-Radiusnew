@@ -20,3 +20,14 @@ test('invalid identity or non-private address fails before starting an external 
   assert.deepEqual(await readStarlinkDiagnostics('192.168.100.1',null),{state:'identity-unconfigured'});
   for(const host of ['127.0.0.1','example.test','8.8.8.8','169.254.169.254'])assert.deepEqual(await readStarlinkDiagnostics(host,id),{state:'diagnostics-failed'});
 });
+
+test('explicit dish flags survive, absent fields and new alarms cannot imply recovery',()=>{
+  const parsed=parseStarlinkDiagnostics({dishGetDiagnostics:{id,stowed:false,overageRateLimited:true,alerts:{futureAlarm:true}}},id);
+  assert.equal(parsed.state,'diagnostics-verified');
+  if(parsed.state==='diagnostics-verified'){
+    assert.equal(parsed.diagnostics.stowed,false);
+    assert.equal(parsed.diagnostics.overageRateLimited,true);
+    assert.equal(parsed.diagnostics.activeAlerts,null);
+    assert.ok(!JSON.stringify(parsed).includes('futureAlarm'));
+  }
+});

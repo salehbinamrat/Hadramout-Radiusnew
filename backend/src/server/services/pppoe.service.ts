@@ -194,9 +194,6 @@ export async function listPppoeUsers(params: ListPppoeUsersParams) {
         router: { select: { ...onlineRouterSelect, name: true, shortname: true } },
         area: true,
         odpAssignment: { include: { odp: true } },
-        pppoeCustomer: { select: { id: true, customerId: true, name: true, phone: true, email: true } },
-        registeredByTechnician: { select: { id: true, name: true } },
-        installer: { select: { id: true, name: true, isActive: true } },
       },
       orderBy: [...orderBy],
       skip: sessionMatches ? 0 : skip,
@@ -213,6 +210,25 @@ export async function listPppoeUsers(params: ListPppoeUsersParams) {
     prisma.invoice.count({ where: { user: operator, status: 'PAID', invoiceType: 'RENEWAL', paidAt: thisMonth } }),
   ]);
 
+  // Avoid empty relation queries for unassigned subscribers. Read only keys
+  // from the scoped page and retain the original nullable response shape.
+  const ids = (values: (string | null)[]) => [...new Set(values.filter((v): v is string => v != null))];
+  const customers = ids(users.map(u => u.pppoeCustomerId));
+  const technicians = ids(users.map(u => u.registeredByTechnicianId));
+  const installers = ids(users.map(u => u.installerId));
+  const [customerRows, technicianRows, installerRows] = await Promise.all([
+    customers.length ? prisma.pppoeCustomer.findMany({ where: { id: { in: customers } },
+      select: { id: true, customerId: true, name: true, phone: true, email: true } }) : [],
+    technicians.length ? prisma.technician.findMany({ where: { id: { in: technicians } },
+      select: { id: true, name: true } }) : [],
+    installers.length ? prisma.installer.findMany({ where: { id: { in: installers } },
+      select: { id: true, name: true, isActive: true } }) : [],
+  ]);
+  const byId = <T extends { id: string }>(items: T[]) => new Map(items.map(item => [item.id, item]));
+  const customerMap = byId(customerRows);
+  const technicianMap = byId(technicianRows);
+  const installerMap = byId(installerRows);
+
   // Same online rule as the online-status endpoint and the detail view
   // (radius/online-status.service). Stopped users can't be online, so they
   // are left out of the MikroTik polling.
@@ -220,7 +236,11 @@ export async function listPppoeUsers(params: ListPppoeUsersParams) {
   const invoiceCounts: Record<string, number> = {};
   const mappedUsers = users.map(({ _count, ...user }) => {
     if (_count?.invoices) invoiceCounts[user.id] = _count.invoices;
-    return { ...user, sessionUnknown: params.session === 'unknown', isOnline: onlineSet ? onlineSet.has(user.username) : params.session === 'online' };
+    return { ...user,
+      pppoeCustomer: customerMap.get(user.pppoeCustomerId ?? '') ?? null,
+      registeredByTechnician: technicianMap.get(user.registeredByTechnicianId ?? '') ?? null,
+      installer: installerMap.get(user.installerId ?? '') ?? null,
+      sessionUnknown: params.session === 'unknown', isOnline: onlineSet ? onlineSet.has(user.username) : params.session === 'online' };
   });
 
   const countOf = (st: string) => statusGroups.find(g => g.status === st)?._count._all ?? 0;

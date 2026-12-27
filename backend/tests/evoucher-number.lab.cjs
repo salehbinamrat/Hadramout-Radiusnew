@@ -28,6 +28,9 @@ test('M13 | independent daily numbering, cleanup, concurrency and retry', async 
   const notify = [];
   const source = readFileSync('src/app/api/evoucher/purchase/route.ts','utf8');
   const deps = {
+    zod: require('zod'), '@/lib/parse-body': require('../src/lib/parse-body.ts'),
+    '@/server/middleware/rate-limit': {rateLimit: async () => null, RateLimitPresets: {strict: {}}},
+    '@/server/logger': { logWarn() {}, logError() {} },
     'next/server': {NextResponse: Response}, '@/server/db/client': {prisma:db},
     '@/server/services/evoucher-order': {...service, createVoucherOrder:(db,data) => createVoucherOrder(db,data,base,next)},
     '@/server/services/notifications/voucher-order-notify.service': {
@@ -36,7 +39,7 @@ test('M13 | independent daily numbering, cleanup, concurrency and retry', async 
   const mod = {};
   new Function('exports','require',ts.transpileModule(source,{compilerOptions:{
     target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText)(mod,key => deps[key]);
-  const post = data => mod.POST({json:async () => ({...data,notificationMethod:'whatsapp'})});
+  const post = data => mod.POST({json:async () => ({...data,customerEmail:'',notificationMethod:'whatsapp'})});
   let seeded = false;
   try {
     assert.equal(await db.voucherOrder.count(),0);
