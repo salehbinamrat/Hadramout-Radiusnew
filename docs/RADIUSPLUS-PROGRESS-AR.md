@@ -5,6 +5,10 @@
 
 [الاستئناف المعتمد](../NEXT-TASK.md) · [الترتيب والقبول](../MASTER-DEVELOPMENT-PLAN.md) · [أدلة الاختبارات](../TEST-RESULTS.md)
 
+## متابعة الدمج والتحقق
+
+أذن المالك بدمج التحديثات المختبرة. أصبح رأس الفرع الرئيسي عند الدمج [f7f2738](https://github.com/salehbinamrat/Hadramout-Radiusnew/commit/f7f2738ffce27ce5bbfb8233d8b7bfa2f4695f6d). يتتبع [سجل المتابعة](qualification/post-merge-ar.md) إصلاح تأكيد الفصل وتجربة ترقية القاعدة المأهولة وتحديث إجراءات الاختبار على فرع مستقل. الموافقة على الدمج لا تمنح موافقة على النشر.
+
 ## المراحل 53–60 · 27 ديسمبر 2026
 
 [نتائج التحقق](FINAL-VERIFICATION-REPORT-AR.md) · [المصفوفة](FEATURE-IMPLEMENTATION-MATRIX-AR.md) · [المراجع المجمّعة](qualification/combined-references.csv) · [دليل التشغيل](FIELD-QUALIFICATION-AR.md)
