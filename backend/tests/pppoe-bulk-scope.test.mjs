@@ -52,7 +52,7 @@ const dest = {...source,id:'r2',ipAddress:'192.0.2.2',nasname:'192.0.2.2'};
 const actor = {id:'a',role:'ADMIN',isActive:true,areaId:'north',collectorRouterIds:['r1','r2']};
 const subscriber = {id:'u',approvalStatus:null,areaId:'north',username:'subscriber-private',password:'password-private',routerId:'r1',
   createdAt:new Date(1000),updatedAt:new Date(2000),router:source,status:'active',connectionType:'PPPOE'};
-function setup({operator=actor,users=[subscriber],routers=[source,dest],count=users.length,ack=true}={}) {
+function setup({operator=actor,users=[subscriber],routers=[source,dest],count=users.length,ack=true,closed=1}={}) {
   state = {writes:[],sql:[],sent:[],audit:[],deletes:[],devices:[],stops:[],billing:[],ack,lookups:0};
   const session = {username:subscriber.username,acctsessionid:'s',acctuniqueid:'key',radacctid:1n,
     acctstarttime:new Date(3000),nasipaddress:source.nasname};
@@ -78,7 +78,7 @@ function setup({operator=actor,users=[subscriber],routers=[source,dest],count=us
     },
     radcheck:{deleteMany:async ({where})=>state.deletes.push(where)},
     radreply:{deleteMany:async ({where})=>state.deletes.push(where)},
-    radacct:{findMany:async ()=>[session],updateMany:async args=>state.stops.push(args)},
+    radacct:{findMany:async ()=>[session],updateMany:async args=>{state.stops.push(args);return {count:closed};}},
     $transaction:async callback=>callback(prisma),
     $executeRaw:async (strings,...args)=>state.sql.push([strings.join('?'),...args]),
   };
@@ -187,12 +187,12 @@ test('single and bulk changes cannot bypass pending or rejected registration',as
 });
 
 test('single status checks the assignment and current revision before verified disconnect',async ()=>{
-  for (const ack of [true,false]) {
-    const s=setup({users:[{...subscriber,approvalStatus:'approved'}],ack});
+  for (const [ack,closed] of [[true,1],[false,0],[true,0]]) {
+    const s=setup({users:[{...subscriber,approvalStatus:'approved'}],ack,closed});
     const result=await call(single,{userId:'u',...blocked});
     assert.equal(result.status,200);
     const body=await result.json();
-    assert.deepEqual(body.coa,{success:ack});
+    assert.deepEqual(body.coa,{success:ack && closed===1});
     assert.deepEqual(s.writes[0].select,{id:true,username:true,status:true,updatedAt:true});
     assert.equal(s.writes[0].where.approvalStatus,'approved');
     assert.equal(s.recheck.approvalStatus,'approved');

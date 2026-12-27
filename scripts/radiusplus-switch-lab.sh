@@ -141,6 +141,25 @@ for scenario in b01 b02 b03 b04 b05 b07 b08 b09 subscriber_payment; do
   )
 done
 
+# A queue worker can claim any pending item. Isolate it from financial races
+# and the live build-pair fixture, with a separate migrated database for each.
+for name in radiusplus_settlement_lab phase1_qa; do
+  mariadb -uroot -e "CREATE DATABASE ${name} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    GRANT ALL PRIVILEGES ON ${name}.* TO 'fixture'@'127.0.0.1';"
+  (
+    export DATABASE_URL="${DATABASE_URL%/*}/$name" V24_DISPOSABLE_DB=yes
+    export TEST_DATABASE_URL="$DATABASE_URL"
+    pnpm --filter @salfanet/backend exec prisma migrate deploy
+    cd backend
+    case "$name" in
+      radiusplus_settlement_lab)
+        RADIUSPLUS_SETTLEMENT_LAB=1 node node_modules/vitest/vitest.mjs run --config tests/settlement.lab.config.ts ;;
+      phase1_qa)
+        node --conditions=react-server --import tsx --test tests/payment-worker-db.ts ;;
+    esac
+  )
+done
+
 # RP-02: repeat the real Debian interface lookup and fail-closed fixtures.
 # The SSH fixture is loopback-only. The inspection tests do not use a database.
 node --import ./scripts/test-paths.mjs --test backend/tests/antenna-{monitor,inspection,scheduling}.test.mjs

@@ -42,6 +42,7 @@ function fixture(rows) {
   const claims = new Map(), recorded = [];
   let owner;
   const db = prisma = {
+    $transaction:async run=>run(db),
     cronLock:{
       deleteMany:async ({where})=>{
         if (owner && where.ownerToken === owner.ownerToken) owner = null;
@@ -57,7 +58,9 @@ function fixture(rows) {
       },
       updateMany:async ({where,data})=>{
         const old=claims.get(where.jobKey);
-        if (!old || (where.expiresAt ? old.expiresAt > where.expiresAt.lte : old.ownerToken!==where.ownerToken))
+        if (!old || (where.ownerToken && old.ownerToken!==where.ownerToken) ||
+            (where.expiresAt?.lte && old.expiresAt>where.expiresAt.lte) ||
+            (where.expiresAt?.gt && old.expiresAt<=where.expiresAt.gt))
           return {count:0};
         Object.assign(old,data);
         return {count:1};
@@ -149,6 +152,21 @@ test('repeat scans respect both cooldowns without ever manufacturing Stop', asyn
   assert.equal((await scan(send)).disconnected,2);
   assert.deepEqual(attempts,['s1','s2','s2']);
   assert.deepEqual(stops,[]);
+});
+
+test('a response after lease expiry cannot record a result or start an ACK cooldown', async ()=>{
+  for (const success of [true,false]) {
+    const {claims,recorded,send} = fixture([row(1)]);
+    const expired = await scan(async ()=>{
+      claims.get('card_dc_1').expiresAt=new Date(0);
+      return {success};
+    });
+    assert.equal(expired.disconnected,0);
+    assert.deepEqual(recorded,[]);
+    assert.equal((await scan(send)).disconnected,1);
+    assert.equal(recorded.length,1);
+    assert.equal(recorded[0].data.disconnectAck,true);
+  }
 });
 
 test('overlapping scans cannot send twice, and errors release the lease for a retry', async ()=>{

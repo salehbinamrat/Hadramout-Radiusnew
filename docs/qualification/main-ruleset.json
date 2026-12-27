@@ -1,0 +1,282 @@
+{
+  "name": "Hadramout main review and checks",
+  "target": "branch",
+  "enforcement": "active",
+  "bypass_actors": [],
+  "conditions": {
+    "ref_name": {
+      "include": [
+        "refs/heads/main"
+      ],
+      "exclude": []
+    }
+  },
+  "rules": [
+    {
+      "type": "deletion"
+    },
+    {
+      "type": "non_fast_forward"
+    },
+    {
+      "type": "required_linear_history"
+    },
+    {
+      "type": "pull_request",
+      "parameters": {
+        "required_approving_review_count": 1,
+        "dismiss_stale_reviews_on_push": true,
+        "require_code_owner_review": false,
+        "require_last_push_approval": false,
+        "required_review_thread_resolution": true,
+        "allowed_merge_methods": [
+          "squash"
+        ]
+      }
+    },
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "required_status_checks": [
+          {
+            "context": "Debian 12 offline boot",
+            "integration_id": 15368
+          },
+          {
+            "context": "Debian 13 offline boot",
+            "integration_id": 15368
+          },
+          {
+            "context": "Flutter (admin_app)",
+            "integration_id": 15368
+          },
+          {
+            "context": "Flutter (agent_app)",
+            "integration_id": 15368
+          },
+          {
+            "context": "Flutter (collector_app)",
+            "integration_id": 15368
+          },
+          {
+            "context": "Flutter (customer_app)",
+            "integration_id": 15368
+          },
+          {
+            "context": "Flutter (technician_app)",
+            "integration_id": 15368
+          },
+          {
+            "context": "Phases 21-26 Static & Migration Gates",
+            "integration_id": 15368
+          },
+          {
+            "context": "Verify Production Dockerfiles (Node 22 + pnpm) (backend)",
+            "integration_id": 15368
+          },
+          {
+            "context": "Verify Production Dockerfiles (Node 22 + pnpm) (frontend)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase1_admin, settlement-admin)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase2_agent, agent-quote)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase2_collect, collector-selection)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase2_issue, voucher-issue)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase2_login, agent-login)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase2_print, print-stock)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase2_print, profile-impact)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase2_print, voucher-access)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase3_export, voucher-export)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase3_job, voucher-minute)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase4_audit, sector-delivery)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase4_radius, subscriber-billing-load)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase4_radius, subscriber-holds)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase4_reconcile, audit-finance)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase4_stock, agent-stock)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase5b_b02, payment-receipts)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase5b_b05, agent-dashboard)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase_agent_sessions, agent-sessions)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase_antenna_access, antenna-access)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase_antenna_retention, antenna-retention)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase_login_scope, radius-login)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase_radsql, admin-assignment)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase_radsql, panel-repair)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent (phase_voucher_import, import-stock)",
+            "integration_id": 15368
+          },
+          {
+            "context": "agent-session-browser",
+            "integration_id": 15368
+          },
+          {
+            "context": "backend-build",
+            "integration_id": 15368
+          },
+          {
+            "context": "build",
+            "integration_id": 15368
+          },
+          {
+            "context": "build (mobile/admin_app, hadramout-admin)",
+            "integration_id": 15368
+          },
+          {
+            "context": "build (mobile/agent_app, hadramout-agent)",
+            "integration_id": 15368
+          },
+          {
+            "context": "build (mobile/collector_app, hadramout-collector)",
+            "integration_id": 15368
+          },
+          {
+            "context": "build (mobile/customer_app, hadramout-customer)",
+            "integration_id": 15368
+          },
+          {
+            "context": "build (mobile/technician_app, hadramout-technician)",
+            "integration_id": 15368
+          },
+          {
+            "context": "config",
+            "integration_id": 15368
+          },
+          {
+            "context": "customer-backend",
+            "integration_id": 15368
+          },
+          {
+            "context": "debian-independent-runtime-lab",
+            "integration_id": 15368
+          },
+          {
+            "context": "debian-runtime-lab",
+            "integration_id": 15368
+          },
+          {
+            "context": "debian-update-lab",
+            "integration_id": 15368
+          },
+          {
+            "context": "invoice-browser",
+            "integration_id": 15368
+          },
+          {
+            "context": "local-regressions",
+            "integration_id": 15368
+          },
+          {
+            "context": "p0-hardening-suite",
+            "integration_id": 15368
+          },
+          {
+            "context": "radiusplus-panel-switch",
+            "integration_id": 15368
+          },
+          {
+            "context": "radiusplus-summary",
+            "integration_id": 15368
+          },
+          {
+            "context": "schema-baseline-lab",
+            "integration_id": 15368
+          },
+          {
+            "context": "security-contracts",
+            "integration_id": 15368
+          },
+          {
+            "context": "shared_ui",
+            "integration_id": 15368
+          },
+          {
+            "context": "systemd-request-lab",
+            "integration_id": 15368
+          },
+          {
+            "context": "update-panel-browser",
+            "integration_id": 15368
+          },
+          {
+            "context": "update-source",
+            "integration_id": 15368
+          },
+          {
+            "context": "validate-workflows",
+            "integration_id": 15368
+          }
+        ],
+        "strict_required_status_checks_policy": true
+      }
+    }
+  ]
+}

@@ -111,6 +111,20 @@ try {
     await page.getByText(/مصدر NAS/).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
     assert.doesNotMatch((await download('تنزيل قالب الجهاز')).body,/10\.242\.31\.2\b/);
+    const at=Math.floor(Date.now()/1000);
+    const input=page.locator('.hr-gateway input[type=file]');
+    const group=['10.242.31.3'];
+    const snapshot={version:2,at,local:'10.242.31.1',port:51820,forward:false,
+      peers:[{allowed:group,age:3,rx:true,tx:true}]};
+    const change=(mode,allowed,before=at-10)=>json({...snapshot,change:{mode,allowed,before}});
+    await input.setInputFiles(change('rotate',group));
+    await page.getByText(/رصد الفحص تبديل النظير/).waitFor();
+    await input.setInputFiles(change('rotate',group,at-2));
+    await page.getByText(/لا توجد مصافحة حديثة/).waitFor();
+    assert.equal(await page.getByText(/رصد الفحص تبديل النظير/).count(),0);
+    await input.setInputFiles(change('revoke',['10.242.31.4']));
+    await page.getByText(/رصد الفحص إزالة النظير/).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
     await page.getByLabel('استضافة راديوس').selectOption('gateway');
     assert.equal(await approve.isChecked(),false);
     assert.equal(await btn('تنزيل قالب الجهاز').isDisabled(),true);
@@ -142,7 +156,7 @@ try {
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
     assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
     console.log('PASS selected site',width,dark?'dark':'light',ratios.map(n=>n.toFixed(2)));
-    console.log('PASS Lightsail', width,dark?'dark':'light',scale,'x import, collision, export, side reports, AWS-only, reset, no network');
+    console.log('PASS Lightsail', width,dark?'dark':'light',scale,'x import, collision, export, side reports, AWS-only, rotation, revocation, reset, no network');
     await page.close();
   }
 }finally{await browser.close();}

@@ -1,6 +1,8 @@
 // Disposable MariaDB only. Every management socket and diagnostic transport is replaced.
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { prisma as db } from '@/server/db/client';
+import { accept } from '@/server/services/starlink-links';
+import { starlinkReadiness } from '@/lib/network/starlink-diagnostics';
 import { buildOperatorScope } from '@/server/auth/tenant-scope';
 import { GET, PATCH, POST, PUT } from '@/app/api/network/starlink/route';
 
@@ -258,3 +260,70 @@ test('a partial reading cannot imply that a different alarm cleared', async () =
   expect(reply.diagnostics.inactiveAlerts).toBeUndefined();
   expect((await history(a))[0].recoveredAlerts).toEqual(['motorsStuck']);
 });
+
+test('an omitted alarm survives unrelated partial readings and clears exactly once under concurrent checks', async () => {
+  const a = await create();
+  alerts = { obstructed: true, motorsStuck: true };
+  await reading(a);
+  alerts = { motorsStuck: false };
+  expect((await reading(a)).recoveredAlerts).toEqual(['motorsStuck']);
+  for (let i = 0; i < 6; i++) {
+    expect((await reading(a)).recoveredAlerts).toEqual([]);
+  }
+  alerts = { obstructed: false, motorsStuck: false };
+  // Two separate workers can each finish a probe. The HTTP handler itself
+  // already rejects two probes for the same host within one process.
+  const terminal = await db.starlinkTerminal.findUniqueOrThrow({ where: { id: a.id } });
+  const binding = starlinkReadiness().binding(terminal.endpointKey);
+  const finish = () => accept(scope, terminal, binding, {
+    hardwareVersion: 'mock', softwareVersion: null, disablementCode: 'OKAY',
+    activeAlerts: [], inactiveAlerts: ['obstructed', 'motorsStuck'],
+  });
+  const pair = await Promise.all([finish(), finish()]);
+  expect(pair.flatMap(result => result.recoveredAlerts)).toEqual(['obstructed']);
+  expect((await reading(a)).recoveredAlerts).toEqual([]);
+  alerts = { obstructed: true };
+  await reading(a);
+  alerts = { obstructed: false };
+  expect((await reading(a)).recoveredAlerts).toEqual(['obstructed']);
+});
+
+test('a long partial history keeps the last explicit alarm of this binding only', async () => {
+  const a = await create();
+  await reading(a);
+  const where = { terminalId: a.id };
+  const first = await db.starlinkReading.findFirstOrThrow({ where });
+  // MariaDB's sequence engine keeps the fixture local and avoids 10,000 HTTP calls.
+  const start = new Date(Date.now() - 20_000_000);
+  await db.starlinkReading.update({ where: { id: first.id }, data: { checkedAt: start } });
+  const inserted = await db.$executeRaw`
+    INSERT INTO starlink_readings (id, terminalId, bindingKey, recordedBy, checkedAt, activeAlerts, recoveredAlerts)
+    SELECT UUID(), ${a.id}, ${first.bindingKey}, ${actor}, TIMESTAMPADD(SECOND, seq, ${start}), '[]', '[]'
+    FROM seq_1_to_10000`;
+  expect(inserted).toBe(10_000);
+  await db.starlinkReading.create({ data: {
+    terminalId: a.id, bindingKey: 'x'.repeat(64), recordedBy: actor,
+    activeAlerts: ['motorsStuck'], recoveredAlerts: ['obstructed'],
+  } });
+  alerts = {
+    dishIsHeating: false, dishThermalThrottle: false, dishThermalShutdown: false,
+    powerSupplyThermalThrottle: false, motorsStuck: false, mastNotNearVertical: false,
+    slowEthernetSpeeds: false, softwareInstallPending: false, movingTooFastForPolicy: false, obstructed: false,
+  };
+  const began = performance.now();
+  expect((await reading(a)).recoveredAlerts).toEqual(['obstructed']);
+  const elapsed = performance.now() - began;
+  expect((await reading(a)).recoveredAlerts).toEqual([]);
+  // A dense history has the opposite distribution. Its most recent explicit
+  // states take precedence, even when the previous recovery is in the same second.
+  const active = Object.keys(alerts);
+  const dense = await db.starlinkReading.updateMany({
+    where: { ...where, bindingKey: first.bindingKey }, data: { activeAlerts: active, recoveredAlerts: [] },
+  });
+  expect(dense.count).toBe(10_003);
+  const again = performance.now();
+  expect((await reading(a)).recoveredAlerts.sort()).toEqual([...active].sort());
+  const denseElapsed = performance.now() - again;
+  expect((await reading(a)).recoveredAlerts).toEqual([]);
+  console.info('Starlink recovery ms, sparse/dense', Math.round(elapsed), Math.round(denseElapsed));
+}, 30_000);

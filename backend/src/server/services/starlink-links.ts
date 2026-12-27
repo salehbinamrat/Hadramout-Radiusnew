@@ -175,20 +175,36 @@ export async function accept(scope: OperatorScope, prior: starlinkTerminal, bind
     if (!diagnostics) return { checkedAt: new Date() };
     if (!binding.expected || !binding.host) throw changed();
     const where = { terminalId: terminal.id, bindingKey: key };
-    const last = await tx.starlinkReading.findFirst({ where, orderBy: { checkedAt: 'desc' }, select: { checkedAt: true } });
+    const last = await tx.starlinkReading.findFirst({
+      where, orderBy: { checkedAt: 'desc' },
+      select: { checkedAt: true, activeAlerts: true, recoveredAlerts: true },
+    });
     const checkedAt = new Date(Math.max(Date.now(), (last?.checkedAt.getTime() ?? 0) + 1));
     const alerts = diagnostics.activeAlerts;
     let recoveredAlerts: string[] | null = null;
     if (alerts !== null && last) {
-      const previous = await tx.starlinkReading.findFirst({
-        where: { ...where, activeAlerts: { not: Prisma.DbNull } }, orderBy: { checkedAt: 'desc' }, select: { activeAlerts: true },
-      });
-      if (Array.isArray(previous?.activeAlerts)) {
-        // A missing flag in a partial device response is not a recovery.
-        const cleared = new Set(diagnostics.inactiveAlerts);
-        recoveredAlerts = previous.activeAlerts.filter((name): name is string =>
-          typeof name === 'string' && cleared.has(name) && !alerts.includes(name));
-      }
+      // Look up the last explicit state of each cleared alarm independently.
+      // Omission in a partial response is not a transition. The terminal row
+      // lock above serializes this check and the insert across workers.
+      const cleared = [...new Set(diagnostics.inactiveAlerts)].filter(name => !alerts.includes(name));
+      // Dense samples often settle every flag immediately. Search the history
+      // once for remaining flags, even if a large partial history omits them all.
+      const active = new Set(Array.isArray(last.activeAlerts) ? last.activeAlerts : []);
+      const recovered = new Set(Array.isArray(last.recoveredAlerts) ? last.recoveredAlerts : []);
+      const missing = cleared.filter(name => !active.has(name) && !recovered.has(name));
+      const previous = missing.length ? await tx.$queryRaw<{ alarm: string }[]>`
+        SELECT flags.alarm
+        FROM starlink_readings r
+        JOIN JSON_TABLE(
+          JSON_MERGE_PRESERVE(COALESCE(r.activeAlerts, '[]'), COALESCE(r.recoveredAlerts, '[]')),
+          '$[*]' COLUMNS (alarm VARCHAR(64) PATH '$')
+        ) AS flags ON BINARY flags.alarm IN (${Prisma.join(missing)})
+        WHERE r.terminalId=${terminal.id} AND r.bindingKey=${key}
+        GROUP BY flags.alarm
+        HAVING MAX(IF(JSON_CONTAINS(r.activeAlerts, JSON_QUOTE(flags.alarm)), r.checkedAt, NULL))
+             = MAX(r.checkedAt)` : [];
+      for (const row of previous) active.add(row.alarm);
+      recoveredAlerts = cleared.filter(name => active.has(name));
     }
     await tx.starlinkReading.create({
       data: {

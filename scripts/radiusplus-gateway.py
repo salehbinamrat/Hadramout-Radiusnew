@@ -31,39 +31,33 @@ def private_host(addr):
     return str(value)
 
 
-def peer_rows(data, now):
-    # The first column of each wg query joins rows in memory. Never export it.
-    def rows(name):
-        result = {}
-        for line in data[name].splitlines():
-            key, info = line.split(maxsplit=1)
-            if not key or key in result:
-                raise ValueError()
-            result[key] = info
-        return result
+def peer_values(iface, field):
+    # Join rows by public key in memory only. The order of wg output may change.
+    values = {}
+    for line in read("wg", "show", iface, field).splitlines():
+        key, info = line.split(maxsplit=1)
+        if key in values:
+            raise ValueError()
+        values[key] = info
+    return values
 
-    allowed, activity, transfer = map(rows, ("allowed-ips", "latest-handshakes", "transfer"))
-    if allowed.keys() != activity.keys() or allowed.keys() != transfer.keys():
-        raise ValueError()
-    peers = []
-    for key, networks in allowed.items():
+
+def assignments(iface):
+    result = {}
+    for key, networks in peer_values(iface, "allowed-ips").items():
         ips = []
         for host in networks.replace(",", " ").split():
             addr, bits = host.split("/")
             if bits != "32":
                 raise ValueError()
             ips.append(private_host(addr))
-        stamp = int(activity[key])
-        rx, tx = map(int, transfer[key].split())
-        if not ips or min(stamp, rx, tx) < 0 or stamp > now:
+        if not ips:
             raise ValueError()
-        peers.append({"allowed": ips, "age": now-stamp if stamp else None, "rx": rx > 0, "tx": tx > 0})
-    return peers
+        result[key] = sorted(ips)
+    return result
 
 
-def check(iface):
-    if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]{0,14}", iface):
-        raise ValueError()
+def interface_state(iface):
     devices = json.loads(read("ip", "-j", "-4", "address", "show", "dev", iface))
     device, = devices
     if device["ifname"] != iface or "UP" not in device["flags"]:
@@ -75,10 +69,78 @@ def check(iface):
     port = int(read("wg", "show", iface, "listen-port"))
     if not 1 <= port <= 65535:
         raise ValueError()
-    data = {name: read("wg", "show", iface, name) for name in ("allowed-ips", "latest-handshakes", "transfer")}
+    return local, port, forwarding()
+
+
+def snapshot(iface):
+    if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]{0,14}", iface):
+        raise ValueError()
+    state = interface_state(iface)
+    local, port, forward = state
+    allowed = assignments(iface)
+    activity = peer_values(iface, "latest-handshakes")
+    transfer = peer_values(iface, "transfer")
+    # A route can move between existing keys without changing the set of keys.
+    # Reject a mixed sample instead of attributing traffic to the wrong site.
+    if (allowed.keys() != activity.keys() or allowed.keys() != transfer.keys()
+            or assignments(iface) != allowed or interface_state(iface) != state):
+        raise ValueError()
     now = int(time.time())
-    return {"version": 1, "at": now, "local": local, "port": port,
-            "forward": forwarding(), "peers": peer_rows(data, now)}
+    peers = {}
+    for key, ips in allowed.items():
+        stamp = int(activity[key])
+        rx, tx = map(int, transfer[key].split())
+        if min(stamp, rx, tx) < 0 or stamp > now:
+            raise ValueError()
+        peers[key] = {"allowed": ips, "age": now-stamp if stamp else None, "rx": rx > 0, "tx": tx > 0}
+    addresses = [addr for ips in allowed.values() for addr in ips]
+    if len(set(addresses)) != len(addresses) or local in addresses:
+        raise ValueError()
+    report = {"version": 1, "at": now, "local": local, "port": port,
+              "forward": forward, "peers": list(peers.values())}
+    return report, peers
+
+
+def check(iface):
+    return snapshot(iface)[0]
+
+
+def wait_for_operator():
+    if not sys.stdin.isatty():
+        raise ValueError()
+    print("حُفظت القراءة الأولى في الذاكرة. بعد التغيير المأذون واختبار الاتصال، اضغط إدخال لقراءة الحالة مجددًا.",
+          file=sys.stderr, flush=True)
+    input()
+
+
+def review(iface, mode, address, wait=wait_for_operator):
+    """Compare peer assignments in two local reads. This tool never changes them."""
+    address = private_host(address)
+    before, original = snapshot(iface)
+    old, = [key for key, row in original.items() if address in row["allowed"]]
+    allowed = sorted(original[old]["allowed"])
+    wait()
+    after, current = snapshot(iface)
+    if (old in current or mode not in ("rotate", "revoke") or
+            any(before[k] != after[k] for k in ("local", "port", "forward")) or
+            not 0 < after["at"]-before["at"] <= 3600):
+        raise ValueError()
+    for key, peer in original.items():
+        if key == old:
+            continue
+        if key not in current or sorted(current[key]["allowed"]) != sorted(peer["allowed"]):
+            raise ValueError()
+    added = current.keys()-original.keys()
+    if mode == "rotate":
+        new, = added
+        replacement = current[new]
+        age = replacement["age"]
+        if (sorted(replacement["allowed"]) != allowed or age is None or age > 180 or
+                after["at"]-age <= before["at"] or not replacement["rx"] or not replacement["tx"]):
+            raise ValueError()
+    elif added:
+        raise ValueError()
+    return {**after, "version": 2, "change": {"mode": mode, "before": before["at"], "allowed": allowed}}
 
 
 def preflight():
@@ -115,16 +177,26 @@ def main():
     commands.add_parser("preflight")
     commands.add_parser("check").add_argument("iface")
     commands.add_parser("routes").add_argument("subnet")
+    peer = commands.add_parser("review", help="مقارنة محلية قبل تبديل مفتاح نظير أو سحبه وبعده")
+    peer.add_argument("iface")
+    peer.add_argument("action", choices=("rotate", "revoke"))
+    peer.add_argument("address")
     args = parser.parse_args()
     try:
         if args.mode == "preflight":
             result = preflight()
         elif args.mode == "routes":
             result = route_check(args.subnet)
+        elif args.mode == "review":
+            result = review(args.iface, args.action, args.address)
         else:
             result = check(args.iface)
         print(json.dumps(result, separators=(",", ":")))
-    except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError):
+    except (EOFError, OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError):
+        if args.mode == "review":
+            print("لم يُثبت التغيير. راجع عنوان النظير وثبات بقية المسارات والمصافحة والعدادات بعد التبديل.",
+                  file=sys.stderr)
+            return 1
         print("تعذّر الفحص. تحقق من الأدوات والصلاحيات وواجهة WireGuard النشطة وعناوين IPv4 الخاصة /32 والساعة.",
               file=sys.stderr)
         return 1

@@ -17,7 +17,7 @@ const MiB=x=>+(x/1048576).toFixed(2);
 const round=x=>+x.toFixed(2);
 const p95=arr=>round([...arr].sort((x,y)=>x-y)[Math.ceil(arr.length*.95)-1]);
 const adapters=new Set([
-  '@/server/db/client','@/server/auth/tenant-scope','@/server/crypto/secret-vault',
+  '@/server/logger','@/server/db/client','@/server/auth/tenant-scope','@/server/crypto/secret-vault',
   '@/lib/voucher-calendar-validity','@/lib/voucher-creation-mode','./radius/coa.service','./voucher-deletion','./agent-access-request',
   'next/server','node:fs/promises','@/server/services/notifications/event-notices.service',
   '@/server/middleware/rate-limit','@/lib/upload-dir'
@@ -33,6 +33,7 @@ const hooks=()=>registerHooks({
   }
 });
 const unsupported=()=>{throw Error('unsupported in fixture')};
+export const logInfo=()=>{},logWarn=()=>{},logError=()=>{};
 export const decideAccessRequest=unsupported, intersectRouterScope=unsupported, decryptSecret=v=>v,
   voucherCalendarDeadlineMs=unsupported,normalizeVoucherCreationMode=unsupported,
   sendDisconnectRequest=unsupported,voucherInputError=unsupported;
@@ -141,6 +142,7 @@ async function measureVoucher() {
       return fn(arg)
     };
     prismaState={
+      $transaction:async run=>run(prismaState),
       radiusAttempt:{updateMany:probe('receipt',()=>({count:1}))},
       cronLock:{createMany:probe('claim',()=>({count:1})),updateMany:probe('ack',()=>({count:1})),deleteMany:probe('lockDelete',()=>({count:0})),create:probe('lockCreate',()=>({}))},
       radacct:{

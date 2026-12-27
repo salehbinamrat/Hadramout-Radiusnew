@@ -91,7 +91,7 @@ try {
       };
       dish.history.unshift({ checkedAt: common.checkedAt, diagnostics,
         recoveredAlerts: mode === 'recovery' ? ['obstructed'] : null });
-      return json({ ...common, state: 'diagnostics-verified', diagnostics });
+      return json({ ...common, state: 'diagnostics-verified', diagnostics, recoveredAlerts: dish.history[0].recoveredAlerts });
     });
     const open = async query => {
       await page.goto('https://starlink.invalid/' + query);
@@ -118,8 +118,12 @@ try {
     await show('تقييد السرعة بعد استهلاك الباقة · نعم');
     await show('زمن فتح المنفذ 17');
     assert.doesNotMatch(await second.innerText(), /عوائق أمام الصحن/);
+    await show('قد تكون القراءة جزئية');
+    assert.equal(await first.getByText(/تأكّد زوال/).count(), 0);
     mode = 'recovery';
     await diagnose();
+    await first.getByText(/تأكّد زوال · عوائق أمام الصحن/).waitFor();
+    assert.equal(await second.getByText(/تأكّد زوال/).count(), 0);
     await first.locator('summary').click();
     await show('زالت التنبيهات');
     assert.equal(await first.locator('li').count(), 2);

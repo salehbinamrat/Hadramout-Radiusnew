@@ -106,7 +106,7 @@ export async function POST(request: NextRequest) {
             AND (v.routerId IS NULL OR v.routerId=n.id OR EXISTS (
               SELECT 1 FROM voucher_radius_grants g
               WHERE g.voucher_id=v.id AND g.owner_id=v.routerId AND g.router_id=n.id))
-            AND r.acctstarttime>=v.createdAt AND r.acctstoptime>=r.acctstarttime
+            AND r.acctstarttime>=v.createdAt AND r.acctstoptime BETWEEN r.acctstarttime AND UTC_TIMESTAMP(3)
             AND (r.acctstoptime>=v.pausedAt OR
               (MICROSECOND(r.acctstoptime)=0 AND
                r.acctstoptime=TIMESTAMPADD(MICROSECOND,-MICROSECOND(v.pausedAt),v.pausedAt)))
