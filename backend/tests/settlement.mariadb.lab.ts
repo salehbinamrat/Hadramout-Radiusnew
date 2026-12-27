@@ -224,6 +224,41 @@ test('administrator and collector apply the same package, amount, validity and l
   }
 });
 
+test.each(['isolated', 'active'] as const)('a YER 10,000 administrator/collector race reconciles once for a previously %s account', async status => {
+  const id = await fixture();
+  await db.pppoeUser.update({ where: { id }, data: { status } });
+  // Use a public invoice number distinct from the storage key, including leading zeroes.
+  const invoiceNumber = '0007-' + id.slice(0, 16);
+  const amount = 10_000;
+  await db.invoice.update({ where: { id }, data: { invoiceNumber, amount, baseAmount: amount } });
+  const adminPay = () => edit(request({ id, status: 'PAID', expectedAmount: amount }, 'PUT'));
+  const replies = await Promise.all([adminPay(), pay(id, 'cash')]);
+  expect(replies.map(r => r.status).sort()).toEqual([200, 409]);
+  const settled = await bill(id);
+  expect(settled).toMatchObject({ status: 'PAID', amount, invoiceNumber, paidById: replies[0].ok ? null : 'lab-collector' });
+  const extended = (await subscriber(id)).expiredAt!;
+  expect(extended.getTime()).toBeGreaterThan(expiry.getTime());
+  // Lost responses may produce a replay or a conflict. Neither should book a second collection.
+  const repeated = await Promise.all([pay(id, 'cash'), adminPay()]);
+  expect(repeated.map(r => r.status)).toEqual([409, replies[0].ok ? 200 : 409]);
+  expect((await subscriber(id)).expiredAt).toEqual(extended);
+  expect((await bill(id)).paidAt).toEqual(settled.paidAt);
+  expect(await db.payment.findMany({ where: { invoiceId: id }, select: { status: true, amount: true } }))
+    .toEqual([{ status: 'completed', amount }]);
+  const ledger = await db.transaction.findMany({
+    where: { OR: [{ pppoeUserId: id }, { reference: { in: ['INV-' + invoiceNumber, 'INV-' + id] } }] },
+    select: { reference: true, type: true, amount: true, pppoeUserId: true },
+  });
+  expect(ledger).toEqual([{ reference: 'INV-' + invoiceNumber, type: 'INCOME', amount, pppoeUserId: id }]);
+  expect((await subscriber(id)).status).toBe('active');
+  const operations = await db.externalTask.findMany({
+    where: { entityType: 'invoice', entityId: id }, select: { operation: true },
+  });
+  const expected = ['payment_email', 'payment_first', 'payment_push', 'payment_wa'];
+  if (status === 'isolated') expected.push('payment_activate');
+  expect(operations.map(t => t.operation).sort()).toEqual(expected.sort());
+});
+
 test('invalid methods, missing proof and cancelled bills never settle', async () => {
   const id = await fixture();
   expect((await pay(id, 'invalid')).status).toBe(400);
