@@ -95,6 +95,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
   const [authorizeDell, setAuthorizeDell] = useState(false);
   const [authorizeRadius, setAuthorizeRadius] = useState(false);
 
+  const [awsOnly, setAwsOnly] = useState(true);
   const [form, setForm] = useState({
     name: '',
     slot: '3',
@@ -135,7 +136,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
         const discoveredPort = endpointParts[1] || prev.wgPort;
         const discoveredHubTunnel = disc?.hubTunnelIp || prev.hubTunnelIp;
         const discoveredDellTunnel = disc?.dellTunnelIp || prev.dellTunnelIp;
-        const prefix = derivePrefix(discoveredDellTunnel || discoveredHubTunnel);
+        const prefix = derivePrefix(discoveredHubTunnel || discoveredDellTunnel);
         const suggestedTunnel = prefix ? `${prefix}${nextSlot}` : prev.tunnelIp;
 
         return {
@@ -173,6 +174,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
   }, []);
 
   const selectedSite = sites.find((s) => s.id === selectedId) ?? null;
+  const standalone = selectedSite?.onboardingMode?.startsWith('aws_') ?? awsOnly;
 
   const copyText = async (key: string, text: string) => {
     try {
@@ -186,7 +188,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
 
   const handleSlotChange = (rawSlot: string) => {
     const clean = rawSlot.replace(/[^\d]/g, '').slice(0, 3);
-    const prefix = derivePrefix(form.dellTunnelIp || form.hubTunnelIp);
+    const prefix = derivePrefix(awsOnly ? form.hubTunnelIp : form.dellTunnelIp || form.hubTunnelIp);
     setForm((prev) => ({
       ...prev,
       slot: clean,
@@ -212,7 +214,8 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
           existingPeer: form.existingPeer,
           hubPublicIp: form.hubPublicIp,
           hubTunnelIp: form.hubTunnelIp,
-          dellTunnelIp: form.dellTunnelIp,
+          awsOnly,
+          dellTunnelIp: awsOnly ? undefined : form.dellTunnelIp,
           wgInterface: form.wgInterface,
           wgPort: Number(form.wgPort) || 51820,
           apiPort: Number(form.apiPort) || 8728,
@@ -315,6 +318,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
 
   const handleRemoveSite = async (removeFromDell: boolean) => {
     if (!selectedSite) return;
+    if (!window.confirm('هل تؤكد إزالة سجل الموقع المحدد؟')) return;
     if (removeFromDell && !authorizeDell) {
       setNotice({ tone: 'warn', text: 'فعّل خيار تأكيد التفويض أولاً لإزالة مسارات الموقع من خادم Dell.' });
       return;
@@ -327,7 +331,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
         body: JSON.stringify({
           removeFromDell,
           removeRouterRecord: false,
-          authorized: removeFromDell ? authorizeDell : false,
+          authorized: true,
         }),
       });
       setNotice({ tone: 'good', text: res.message || 'تمت إزالة الموقع المحدد بأمان.' });
@@ -362,15 +366,15 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
           AWS Hub
           <small>{hubDisplay}</small>
         </b>
-        <span>⇄</span>
+        {!standalone && <><span>⇄</span>
         <b>
           Dell RadiusPlus
           <small>{dellDisplay}</small>
-        </b>
+        </b></>}
       </div>
 
       {/* Dell Local Helper Status */}
-      <div className={helperInstalled ? 'hr-good' : 'hr-warning'} style={{ marginTop: 12 }}>
+      {standalone ? <p>خدمات الموقع على AWS مباشرة. راجع النفق ومسار العودة قبل تفعيل المصادقة.</p> : <div className={helperInstalled ? 'hr-good' : 'hr-warning'} style={{ marginTop: 12 }}>
         <strong>
           {helperInstalled
             ? 'الخدمة المحلية المقيّدة على خادم Dell جاهزة'
@@ -383,7 +387,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
               } · جميع عمليات خادم Dell تُدار من هنا دون شاشة طرفية.`
             : 'يمكنك حفظ المواقع وتوليد أوامر AWS وMikroTik الآن، ولتطبيق مسارات Dell من اللوحة ثبّت install-remote-site-helper.sh مرة واحدة كـ root.'}
         </p>
-      </div>
+      </div>}
 
       {notice && (
         <div role="status" className={notice.tone === 'good' ? 'hr-good' : 'hr-warning'} style={{ marginTop: 12 }}>
@@ -401,6 +405,13 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
         </p>
 
         <div className="hr-grid">
+          <label>
+            استضافة الموقع الجديد
+            <select value={awsOnly?'aws':'hybrid'} onChange={e=>setAwsOnly(e.target.value==='aws')}>
+              <option value="aws">AWS فقط</option>
+              <option value="hybrid">بوابة AWS مع Dell</option>
+            </select>
+          </label>
           <label>
             اسم الموقع البعيد
             <input
@@ -485,7 +496,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
               onChange={(e) => setForm({ ...form, hubTunnelIp: e.target.value })}
             />
           </label>
-          <label>
+          {!awsOnly && <label>
             عنوان نفق خادم Dell (RadiusPlus)
             <input
               dir="ltr"
@@ -494,7 +505,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
               value={form.dellTunnelIp}
               onChange={(e) => setForm({ ...form, dellTunnelIp: e.target.value })}
             />
-          </label>
+          </label>}
           {form.kind !== 'v6_l2tp' && (
             <label>
               المفتاح العام لـ WireGuard (اختياري — لا تدخل المفتاح الخاص أبداً)
@@ -616,10 +627,10 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
                 <small>حفظ الإعدادات</small>
                 <strong>محفوظ (وضع {selectedSite.radiusEnabled ? 'RADIUS مفعّل' : 'الإدارة فقط'})</strong>
               </div>
-              <div className="hr-status-box">
+              {!standalone && <div className="hr-status-box">
                 <small>تطبيق خادم Dell</small>
                 <strong>{selectedSite.dellApplied ? 'مطبّق مع نسخة احتياطية' : 'بانتظار التطبيق'}</strong>
-              </div>
+              </div>}
               <div className="hr-status-box">
                 <small>مصافحة WireGuard</small>
                 <strong>
@@ -629,7 +640,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
                 </strong>
               </div>
               <div className="hr-status-box">
-                <small>مسار العودة على Dell</small>
+                <small>مسار العودة إلى الخادم</small>
                 <strong>{selectedSite.lastReturnRouteOk ? 'تأكد وقت الفحص' : 'غير متحقق'}</strong>
               </div>
               <div className="hr-status-box">
@@ -652,11 +663,12 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
               <button type="button" className="hr-primary" disabled={busy} onClick={handleVerifyLive}>
                 فحص الاتصال الحي الآن
               </button>
-              <button type="button" disabled={busy} onClick={() => handleSiteAction('preview_dell', false)}>
+              {!standalone && <button type="button" disabled={busy} onClick={() => handleSiteAction('preview_dell', false)}>
                 معاينة تعديل Dell (بدون تنفيذ)
-              </button>
+              </button>}
             </div>
 
+            {!standalone && <>
             {dellPreview && (
               <pre dir="ltr">{JSON.stringify(dellPreview, null, 2)}</pre>
             )}
@@ -693,10 +705,12 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
               >
                 تراجع لآخر نسخة احتياطية
               </button>
+            </div></>}
+            <div className="hr-actions">
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => handleRemoveSite(authorizeDell)}
+                onClick={() => handleRemoveSite(!standalone && authorizeDell)}
               >
                 إزالة هذا الموقع فقط
               </button>
@@ -710,7 +724,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
 
             <div className="hr-snippet-card">
               <div className="hr-snippet-head">
-                <strong>أوامر بوابة AWS (تُنفّذ من الجوال عبر SSH)</strong>
+                <strong>تجهيز بوابة AWS والتحقق من المسار</strong>
                 <button
                   type="button"
                   onClick={() => copyText('aws', selectedSite.snippets.awsHubSteps)}

@@ -3,6 +3,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {defaults,inspectReport,planGateway,type Gateway,type Site,type Template} from '../../lib/cloud-gateway';
 import {CloudReadiness} from './CloudReadiness';
+import {CloudHealth} from './CloudHealth';
 import {normalizeAddress} from '../../lib/lightsail-pair';
 import {LightsailPair} from './LightsailPair';
 import {RemoteSiteWizard} from './RemoteSiteWizard';
@@ -106,7 +107,7 @@ export function CloudGatewayPanel({initialHost='',expanded=false,initialPair=fal
         <button type="button" aria-pressed={mode==='remote'} onClick={()=>setMode('remote')}>إضافة موقع بعيد</button>
         <button type="button" aria-pressed={mode==='check'} onClick={()=>setMode('check')}>مراجعة التشغيل السحابي</button>
       </div>
-      {mode==='check'&&<CloudReadiness/>}
+      {mode==='check'&&<><CloudHealth/><CloudReadiness/></>}
       {mode==='pair'&&<LightsailPair initialHost={initialHost} download={download} Report={Report}/>}
       {mode==='remote'&&<RemoteSiteWizard initialHost={initialHost}/>}
       <div hidden={mode!=='planner'}>

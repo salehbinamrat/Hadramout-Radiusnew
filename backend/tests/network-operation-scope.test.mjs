@@ -369,7 +369,7 @@ test('onboarding a relay stores the NAS as the API target and keeps the chosen C
   const body = { name:'site', slot:7, kind:'relay', routerOsVersion:'5.26', nasSourceIp:'10.2.0.1', tunnelIp:'10.44.0.7',
     hubTunnelIp:'10.44.0.1', dellTunnelIp:'10.44.0.2', hubPublicIp:'1.1.1.1', coaPort:1700 };
   let stored, conflict = false;
-  db.remoteSite = {findMany:async () => [], create:async ({data}) => ({...data, id:'site'})};
+  db.remoteSite = {findFirst:async()=>null,findMany:async () => [], create:async ({data}) => ({...data, id:'site'})};
   db.router.findFirst = async ({where}) => {
     assert.deepEqual(where.OR, [{nasname:{in:[body.nasSourceIp,body.tunnelIp]}},{ipAddress:{in:[body.nasSourceIp,body.tunnelIp]}}]);
     return conflict ? {name:'other'} : null;
@@ -388,6 +388,18 @@ test('onboarding a relay stores the NAS as the API target and keeps the chosen C
   assert.equal(stored.coaPort,1700);
   assert.equal(stored.authMode,'local');
   assert.equal(JSON.stringify(data).includes(stored.secret),false);
+  body.awsOnly=true;
+  assert.equal((await create()).status,400);
+  delete body.dellTunnelIp;
+  const standalone=await (await create()).json();
+  assert.equal(standalone.site.onboardingMode,'aws_management_only');
+  assert.equal(standalone.site.dellTunnelIp,body.hubTunnelIp);
+  assert.doesNotMatch(standalone.site.snippets.awsHubSteps,/Dell|FORWARD/);
+  assert.equal(stored.authMode,'local');
+  assert.equal(JSON.stringify(standalone).includes(stored.secret),false);
+  db.remoteSite.findFirst=async()=>({id:'another'});
+  assert.equal((await create()).status,409);
+  db.remoteSite.findFirst=async()=>null;
   stored = null;
   conflict = true;
   assert.equal((await create()).status,409);

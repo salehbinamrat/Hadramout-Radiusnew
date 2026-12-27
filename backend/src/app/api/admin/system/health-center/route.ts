@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import os from 'node:os';
+import { hostReadiness } from '@/server/network/cloud-readiness';
 import { statfs } from 'node:fs/promises';
 import { prisma } from '@/server/db/client';
 import { requireAnyPermission } from '@/server/middleware/api-auth';
@@ -123,6 +124,16 @@ export async function GET() {
 
   // Read each source independently. Failure of radacct or backup metadata
   // must never erase the router inventory or produce a healthy empty report.
+  const [host, worker, sync] = isGlobal ? await Promise.all([
+    observe(() => hostReadiness()),
+    dbHealthy ? observe(() => prisma.cronHistory.findFirst({
+      orderBy: { startedAt:'desc' }, select: { status:true, startedAt:true, completedAt:true },
+    })) : undefined,
+    dbHealthy ? observe(() => prisma.cronHistory.findFirst({
+      where: { jobType:'pppoe_session_sync', status:'success', completedAt:{not:null} },
+      orderBy: { startedAt:'desc' }, select: { completedAt:true },
+    })) : undefined,
+  ]) : [];
   const [inventory, backup, drill] = await Promise.all([
     dbHealthy && routerScope.allowed ? observe(() => prisma.router.findMany({
       where: routerScope.where,
@@ -241,7 +252,7 @@ export async function GET() {
         },
       } : {}),
     },
-    ...(isGlobal ? { resources, workloadLanes: workloadGuard.getTelemetry() } : {}),
+    ...(isGlobal ? { resources, cloud: { host, worker:worker ?? null, lastSync:sync?.completedAt ?? null }, workloadLanes: workloadGuard.getTelemetry() } : {}),
     routers: routersReport, sampleTtlMs: freshnessMs,
   }, { headers: { 'Cache-Control': 'no-store' } });
 }

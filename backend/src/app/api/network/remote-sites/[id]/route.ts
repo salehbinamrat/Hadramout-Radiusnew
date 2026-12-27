@@ -82,6 +82,7 @@ export async function GET(
     existingPeer: site.existingPeer,
     hubPublicIp: site.hubPublicIp,
     hubTunnelIp: site.hubTunnelIp,
+    awsOnly: site.onboardingMode.startsWith('aws_'),
     dellTunnelIp: site.dellTunnelIp,
     wgInterface: site.wgInterface,
     wgPort: site.wgPort,
@@ -109,13 +110,19 @@ export async function PATCH(
   const { id } = await context.params;
   const site = await prisma.remoteSite.findUnique({
     where: { id },
-    include: { router: true },
+    include: { router: { select:{id:true,name:true,authMode:true} } },
   });
   if (!site) {
     return NextResponse.json({ error: 'الموقع البعيد غير موجود.' }, { status: 404 });
   }
 
   const body = parsed.data;
+  const standalone = site.onboardingMode.startsWith('aws_');
+  const restricted = standalone || process.env.RADIUSPLUS_DEPLOYMENT_MODE === 'aws';
+  if (restricted && (body.action.endsWith('_dell') || body.action === 'reconnect' ||
+      (!standalone && site.dellApplied && body.action.endsWith('_radius')))) {
+    return NextResponse.json({error:'لا يُسمح بإجراء تغييرات على خادم محلي في التشغيل المستقل.'},{status:409});
+  }
 
   try {
     switch (body.action) {
@@ -239,7 +246,12 @@ export async function PATCH(
         }
         const enabling = body.action === 'enable_radius';
 
-        if (site.dellApplied) {
+        if (enabling && !site.routerId) return NextResponse.json({error:'سجّل الراوتر أولًا.'},{status:409});
+        if (enabling && standalone && (!site.lastReturnRouteOk || !site.lastApiReachable || !site.lastVerifiedAt ||
+            +site.lastVerifiedAt > Date.now() || Date.now()- +site.lastVerifiedAt > 300000)) {
+          return NextResponse.json({error:'تحقق من مسار العودة والاتصال بالراوتر خلال آخر خمس دقائق.'},{status:409});
+        }
+        if (!standalone && site.dellApplied) {
           const helperRes = await invokeRemoteSiteHelper(
             {
               action: 'apply_site',
@@ -270,10 +282,10 @@ export async function PATCH(
             where: { id },
             data: {
               radiusEnabled: enabling,
-              onboardingMode: enabling ? 'radius_enabled' : 'management_only',
+              onboardingMode: (standalone ? 'aws_' : '') + (enabling ? 'radius_enabled' : 'management_only'),
               lastRadiusValidated: false,
             },
-            include: { router: true },
+            include: { router: { select:{id:true,name:true,authMode:true} } },
           });
         });
 
@@ -313,14 +325,14 @@ export async function PATCH(
           apiPort: updated.apiPort,
           coaPort: updated.coaPort,
           radiusEnabled: enabling,
-          radiusSecretPlaceholder: updated.router?.secret || '<UNIQUE_RADIUS_SECRET>',
+          awsOnly: standalone,
         });
 
         return NextResponse.json({
           site: { ...updated, router: updated.router ? { id: updated.router.id, name: updated.router.name, authMode: updated.router.authMode } : null, snippets },
           warning: radiusSyncWarning,
           message: enabling
-            ? 'تم تفعيل وضع RADIUS لهذا الموقع فقط. انسخ أوامر RADIUS الاختيارية إلى الراوتر يدوياً عند الجاهزية.'
+            ? 'تم تفعيل وضع RADIUS لهذا الموقع فقط. أدخل السر عبر قناة التجهيز المصرّح بها فقط. لا تعرض اللوحة السر.'
             : 'تمت إعادة الموقع إلى وضع الإدارة فقط (Management-Only).',
         });
       }
@@ -347,9 +359,12 @@ export async function DELETE(
     return NextResponse.json({ error: 'الموقع البعيد غير موجود.' }, { status: 404 });
   }
 
-  const rawBody = await req.json().catch(() => ({}));
-  const parsed = deleteSchema.safeParse(rawBody);
-  const opts = parsed.success ? parsed.data : { removeFromDell: false, removeRouterRecord: false, authorized: false };
+  const parsed = deleteSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success || !parsed.data.authorized)
+    return NextResponse.json({error:'أكّد تفويض حذف الموقع.'},{status:403});
+  const opts = parsed.data;
+  if (opts.removeFromDell && (site.onboardingMode.startsWith('aws_') || process.env.RADIUSPLUS_DEPLOYMENT_MODE === 'aws'))
+    return NextResponse.json({error:'التشغيل المستقل لا يعدّل خادمًا محليًا.'},{status:409});
 
   try {
     let helperResult = null;
