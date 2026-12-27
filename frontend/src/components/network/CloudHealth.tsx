@@ -14,7 +14,7 @@ type Health = {
     backup?: {status?:string; createdAt?:string; encrypted?:boolean};
   };
   cloud?: {
-    host?: {mode:string; publicWeb:boolean; publicApi:boolean; certificateDays:number|null; interfaces:number};
+    host?: {mode:string; radiusBound?:boolean|null; vaultReady?:boolean; localDatabase?:boolean; publicWeb:boolean; publicApi:boolean; certificateDays:number|null; interfaces:number};
     worker?: {status:string; startedAt:string};
     lastSync?: string;
   };
@@ -36,6 +36,9 @@ function measurements(data:Health) {
     'وقت القراءة':data.checkedAt,
     'الوضع المحدد على الخادم':host?.mode==='aws'?'AWS فقط':host?.mode==='gateway'?'بوابة':host?.mode==='hybrid'?'هجين':'غير محدد',
     'إصدار الخادم':backendApi.version,
+    'عنوان RADIUS الخاص على AWS':host?.mode!=='aws'?'خارج نطاق الفحص':host.radiusBound?'مضبوط على واجهة الخادم':'راجع عنوان الخدمة الخاص وواجهة النفق',
+    'مفتاح حفظ بيانات الإدارة':host?.vaultReady==null?absent:host.vaultReady?'مفتاح مستقل مضبوط':'اضبط مفتاح التشفير المستقل قبل تسجيل الراوتر',
+    'اتصال MariaDB':host?.localDatabase==null?absent:host.localDatabase?'على الخادم نفسه':'تحقق من مكان قاعدة البيانات واستقلالها عن الشبكة المحلية',
     'حمل الدقيقة / عدد الأنوية':value(r?.loadAvg1m)+' / '+value(r?.cpuCores),
     'الذاكرة المستخدمة':value(r?.ramUsedPercent,'%'),
     'القرص المستخدم':value(r?.disk?.usedPercent,'%'),

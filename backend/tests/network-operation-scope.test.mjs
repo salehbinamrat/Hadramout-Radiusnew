@@ -232,7 +232,9 @@ test('preparing a script on an assigned router cannot create global RADIUS defau
   assert.equal(response.headers.get('cache-control'),'private, no-store');
   const prepared = await response.json();
   for (const script of [prepared.scriptRos6, prepared.scriptRos7]) {
-    assert.match(script,/address=10\.0\.3\.39 secret="synthetic" src-address=192\.0\.2\.10 /);
+    assert.doesNotMatch(JSON.stringify(prepared),/synthetic/);
+    assert.match(script,/:local hrSecret ""[\s\S]*:error "Set the NAS secret locally/);
+    assert.match(script,/address=10\.0\.3\.39 secret=\$hrSecret src-address=192\.0\.2\.10 /);
     assert.doesNotMatch(script,/require-message-auth=no/);
     assert.match(script,/use-radius=yes radius-accounting=yes/);
   }

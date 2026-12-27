@@ -157,3 +157,12 @@ test('The router list and RouterOS scripts use the UDP endpoint independently of
   assert.equal(routerOsSecret('word$1 #'),'"word\\$1 #"');
   assert.equal(routerOsSecret('a\nb123'),null);
 });
+
+test('AWS RADIUS endpoint requires an explicitly bound private interface, independent of panel and legacy peers', async()=>{
+  const {radiusServerAddress}=await import('../src/server/network/radius-endpoint.ts');
+  const nets={docker0:[{address:'172.17.0.1'}],hrwg:[{address:'10.77.0.1'}],eth0:[{address:'203.0.113.4'}]};
+  const env={RADIUSPLUS_DEPLOYMENT_MODE:'aws',VPS_IP:'203.0.113.4'};
+  for(const ip of [undefined,env.VPS_IP,'172.17.0.1','10.77.0.2','127.0.0.1'])
+    assert.equal(radiusServerAddress({...env,RADIUS_SERVER_IP:ip},nets),'');
+  assert.equal(radiusServerAddress({...env,RADIUS_SERVER_IP:'10.77.0.1'},nets),'10.77.0.1');
+});

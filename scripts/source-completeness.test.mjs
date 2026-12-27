@@ -93,3 +93,23 @@ test('new panel install creates private persistent stores and refuses to adopt e
   assert.notEqual(setup().status,0);
   assert.equal(readFileSync(file,'utf8'),'existing data');
 });
+
+test('fresh AWS installer pins the private NAS endpoint and preserves an existing vault', t => {
+  const dir = mkdtempSync(join(tmpdir(),'radiusnew-aws-'));
+  t.after(() => rmSync(dir, {recursive:true, force:true}));
+  const env = { APP_DIR:dir, VPS_IP:'203.0.113.4', VPS_DOMAIN:'admin.example.org', RADIUSPLUS_DEPLOYMENT_MODE:'aws',
+    RADIUS_SERVER_IP:'10.77.0.1', NEXTAUTH_SECRET:randomBytes(32).toString('hex'), AGENT_JWT_SECRET:randomBytes(32).toString('hex') };
+  const create = extra => run('save_install_info() { :; }\ncreate_env_file', {...env,...extra});
+  for(const bad of [{RADIUS_SERVER_IP:''},{RADIUS_SERVER_IP:env.VPS_IP},{VPS_DOMAIN:'local.lan'},{VPS_DOMAIN:''}])
+    assert.notEqual(create(bad).status,0);
+  const result = create({});
+  assert.equal(result.status,0);
+  const file = join(dir,'.env');
+  const content = readFileSync(file,'utf8');
+  assert.match(content,/^RADIUSPLUS_DEPLOYMENT_MODE="aws"$/m);
+  assert.match(content,/^RADIUS_SERVER_IP="10\.77\.0\.1"$/m);
+  const key = content.match(/^SECRETS_ENCRYPTION_KEY="([a-f0-9]{64})"$/m)?.[1];
+  assert.ok(key && key!==env.NEXTAUTH_SECRET && !(result.stdout+result.stderr).includes(key));
+  assert.notEqual(create({}).status,0);
+  assert.ok(readFileSync(file,'utf8')===content);
+});

@@ -13,3 +13,12 @@ test('cloud status does not bless local app addresses or echo the configured dom
   }
   assert.equal((await hostReadiness(config)).publicApi,true);
 });
+
+test('AWS readiness reports binding and key presence without echoing credentials or hostnames',async()=>{
+  const result=await hostReadiness({NEXTAUTH_URL:'https://panel.example.org', RADIUSPLUS_DEPLOYMENT_MODE:'aws',
+    DATABASE_URL:'mysql://fixture:fake_password@127.0.0.1/db', SECRETS_ENCRYPTION_KEY:'fixture_private_key', VPS_IP:'10.1.1.1'});
+  assert.equal(result.radiusBound,false);
+  assert.equal(result.localDatabase,true);
+  assert.equal(result.vaultReady,true);
+  assert.doesNotMatch(JSON.stringify(result),/127\.0|10\.1|fixture|fake_password|example\.org/);
+});
