@@ -28,6 +28,8 @@
 
 اكتملت على إيداع البداية المراجعة الآلية العادية بنجاح 69 من 69 فحصًا إلزاميًا عبر 12 مسارًا، بما فيها [الإقلاع والاستعادة على Debian 13 و12](https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52130991423). نجحت [اختبارات Flutter](https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52130991304) و[بناء التطبيقات الخمسة](https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52130991417). حجب تنزيل أدوات Flutter محليًا مستقل عن تشغيل GitHub. لم تُستبدل مصادر التنزيل أو يُتجاوز التحقق من التوقيع. يلزم فحص التطبيقات على أجهزة المستخدمين التجريبية بعد اعتماد المختبر.
 
+فشلت [بوابة الحوكمة](https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52132736398/job/161203160483) على `5be322d`. تكرر فشل استيراد `node-routeros` في نسخة نظيفة دون اعتماديات. تفحص المهمة الساكنة الآن القفل والرقعة ومدخلات Docker ومصفوفة الإصدارات. يبقى اختبار البروتوكول الفعلي ضمن `pnpm test` في `local-regressions` الإلزامية بعد التثبيت. لم تتغير متطلبات الدمج.
+
 للتكرار من جذر المستودع بعد تجهيز الاعتماديات المقفلة وبناء الواجهة في المختبر
 
 ```sh

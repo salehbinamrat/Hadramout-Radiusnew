@@ -65,7 +65,20 @@ check_all_mikrotik_versions() {
   grep -q "l2tp-client add" "$ROOT_DIR/backend/src/server/services/network/remote-site-planner.ts" &&
   grep -q "v6-l2tp" "$ROOT_DIR/frontend/src/components/network/RemoteSiteWizard.tsx" &&
   grep -q "any-relay" "$ROOT_DIR/frontend/src/components/network/RemoteSiteWizard.tsx" &&
-  node --import ./scripts/test-paths.mjs --test backend/tests/routeros-compatibility.test.mjs backend/tests/routeros-protocol.test.mjs
+  node --import ./scripts/test-paths.mjs --test backend/tests/routeros-compatibility.test.mjs
+}
+
+# Static CI has no node_modules. Verify the driver patch and packaging inputs
+# here. Mandatory local-regressions runs the protocol test against the actual
+# installed driver via pnpm test after a frozen installation.
+check_driver_inputs() {
+  local patch=backend/patches/node-routeros-1.6.9.patch
+  test -s "$patch" &&
+  test -s backend/tests/routeros-protocol.test.mjs &&
+  grep -Fq "node-routeros@1.6.9: $patch" pnpm-workspace.yaml &&
+  grep -Fq 'node-routeros@1.6.9(patch_hash=' pnpm-lock.yaml &&
+  grep -Fq 'COPY backend/patches ./backend/patches' deploy/Dockerfile.backend &&
+  grep -Fq 'COPY backend/patches ./backend/patches' deploy/Dockerfile.frontend
 }
 
 check "Dell remote-site helper isolated unit & integration tests pass" \
@@ -91,6 +104,8 @@ check "Arabic 'إضافة موقع بعيد' wizard is integrated into CloudGate
 
 check "All MikroTik RouterOS profiles (v7.15+, v7.0-7.14, v6-l2tp, v6-relay, any-relay) supported" \
   check_all_mikrotik_versions
+
+check "RouterOS driver patch, locked build inputs and protocol fixture present" check_driver_inputs
 
 echo "=== Summary: PASS=${PASS} | FAIL=${FAIL} ==="
 [[ "$FAIL" -eq 0 ]]
