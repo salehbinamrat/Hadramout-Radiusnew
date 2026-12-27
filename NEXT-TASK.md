@@ -1,8 +1,8 @@
 # نقطة الاستئناف بعد فحوص المراحل 53–60
 
-> [الجولة السابعة](docs/audit/PRODUCTION-READINESS-AR.md) · فحص الكود `f70e13d` في فرع محلي. يظل [الطلب 4](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/4) عند `ef2020e` وmain عند `2ba2ea6`. قرار الإنتاج معلّق. ما يلي أدلة تاريخية بحسب نسخها.
-
 ## الاستئناف المعتمد · 27 ديسمبر 2026
+
+> [الجولة السابعة](docs/audit/PRODUCTION-READINESS-AR.md) · فحص الكود `f70e13d` في فرع محلي. يظل [الطلب 4](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/4) عند `ef2020e` وmain عند `2ba2ea6`. قرار الإنتاج معلّق. ما يلي أدلة تاريخية بحسب نسخها.
 
 [الجولة السادسة](docs/qualification/round-6-ar.md) توثّق متابعة [الطلب 4](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/4) وإصلاح تشخيص الفصل الإداري ومراجعة مسارات البوابة. يبقى الدمج بقرار المالك والقبول الميداني معلّقًا.
 
