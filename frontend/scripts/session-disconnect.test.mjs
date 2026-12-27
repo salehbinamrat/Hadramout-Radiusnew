@@ -16,7 +16,7 @@ test('only confirmed rows are cleared, even if results are reordered', async () 
     seen.push(body);
     return answer({ sessionId: 'b', success: false }, success('a'));
   });
-  assert.deepEqual(seen, [{ routerId: 'a', sessionIds: ['a', 'b'] }]);
+  assert.deepEqual(seen, [{ routerId: 'a', sessionIds: ['a', 'b'], rowIds: ['a', 'b'] }]);
   assert.deepEqual([...ids], ['a']);
 });
 
@@ -29,8 +29,8 @@ test('identical account and session identifiers on different routers are scoped 
     return answer(success('42'), { ...success(rows[2].sessionId), method: 'api' });
   });
   assert.deepEqual(seen, [
-    { routerId: 'a', sessionIds: ['42'] },
-    { routerId: 'b', sessionIds: ['42', rows[2].sessionId] },
+    { routerId: 'a', sessionIds: ['42'], rowIds: ['1'] },
+    { routerId: 'b', sessionIds: ['42', rows[2].sessionId], rowIds: ['2', '3'] },
   ]);
   assert.deepEqual([...confirmed], ['2', '3']);
 });
@@ -42,7 +42,7 @@ test('missing, ambiguous or unknown targets are never submitted', async () => {
   await disconnectSessions([...blank, row('4', 'b', 'same'), row('5', 'b', 'same')], async () => { sent = true; });
   assert.equal(sent, false);
   const confirmed = await disconnectSessions([row('4', 'b', 'same'), row('5', 'b', 'same'), row('6', 'b')], async body => {
-    assert.deepEqual(body, { routerId: 'b', sessionIds: ['6'] });
+    assert.deepEqual(body, { routerId: 'b', sessionIds: ['6'], rowIds: ['6'] });
     return answer(success('6'));
   });
   assert.deepEqual([...confirmed], ['6']);

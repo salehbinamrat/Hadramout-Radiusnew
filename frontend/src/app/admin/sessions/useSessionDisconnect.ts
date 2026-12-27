@@ -59,8 +59,10 @@ export function useSessionDisconnect(sessions: SessionRow[], stale: boolean) {
       const complete = confirmed.size === rows.length;
       addToast({
         type: complete ? 'success' : confirmed.size ? 'warning' : 'error',
-        title: `تأكد فصل ${confirmed.size} من ${rows.length} جلسة`,
-        description: complete ? undefined : 'لم يتأكد فصل بقية الجلسات. راجع حالتها قبل إعادة المحاولة.',
+        title: `طلبات الفصل المقبولة ${confirmed.size} من ${rows.length}`,
+        description: complete
+          ? 'تحقق من اختفاء الجلسة ومن محاسبة النهاية قبل اعتماد الفصل.'
+          : 'راجع الجلسات والمحاسبة قبل إعادة المحاولة.',
       });
       await queryClient.invalidateQueries({ queryKey: buildQueryKey('/api/sessions') });
     } finally {

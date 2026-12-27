@@ -284,10 +284,34 @@ async function executeCoaDisconnect(task: ClaimedTask): Promise<string> {
     throw new ReviewRequired('SESSION_IDENTITY_CHANGED');
   }
   const { sendDisconnectRequest } = await import('./radius/coa.service');
-  const confirmed = await disconnectSessions({ routerId, username, createdAt: new Date(createdAt) },
-    sendDisconnectRequest, current, rows);
-  if ((await open()).length) throw Error('DISCONNECT_UNCONFIRMED');
-  return confirmed ? 'DISCONNECT_CONFIRMED' : 'CAPTURED_SESSIONS_CLOSED';
+  // Acknowledged sessions can still be open while the NAS delivers the
+  // final counters. Persist each receipt under the same task claim so that
+  // retries poll accounting instead of issuing another Disconnect-Request.
+  const saved = task.payload.acknowledgedIds ?? [];
+  if (!Array.isArray(saved) || saved.length > sessions.length ||
+      saved.some(id => typeof id !== 'string' || !sessions.some((row: { radacctid: string }) => row.radacctid === id))) {
+    throw new ReviewRequired('SESSION_RECEIPT_INVALID');
+  }
+  const waiting = new Set<string>(saved);
+  let confirmed = 0;
+  for (const row of rows) {
+    const id = String(row.radacctid);
+    if (waiting.has(id)) continue;
+    const receipts = new Set<bigint>();
+    confirmed += await disconnectSessions({ routerId, username, createdAt: new Date(createdAt) },
+      sendDisconnectRequest, current, [row], receipts);
+    if (!receipts.has(row.radacctid)) continue;
+    waiting.add(id);
+    const recorded = await prisma.externalTask.updateMany({
+      where: { id: task.id, status: 'PROCESSING', lastAttemptAt: task.claimAt },
+      data: { payload: { ...task.payload, acknowledgedIds: [...waiting] } },
+    });
+    if (recorded.count !== 1) throw Error('DISCONNECT_CLAIM_CHANGED');
+  }
+  const remaining = await open();
+  if (remaining.length) throw Error(remaining.every(row => waiting.has(String(row.radacctid)))
+    ? 'AWAITING_ACCOUNTING_STOP' : 'DISCONNECT_UNCONFIRMED');
+  return confirmed === sessions.length ? 'DISCONNECT_CONFIRMED' : 'CAPTURED_SESSIONS_CLOSED';
 }
 
 async function executeWelcome(task: ClaimedTask): Promise<string> {

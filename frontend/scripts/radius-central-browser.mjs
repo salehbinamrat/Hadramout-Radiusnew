@@ -3,6 +3,7 @@ import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { readFile } from 'node:fs/promises';
 const root = path.resolve(process.argv[2] || '.', 'frontend');
 const { outputFiles } = await build({
   stdin: {
@@ -41,7 +42,7 @@ const { outputFiles } = await build({
 });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
-  for (const width of [360, 1280]) {
+  for (const width of [360, 768, 1280, 1440]) {
     const p = await browser.newPage({ viewport: { width, height: 900 } });
     const errors = [];
     p.setDefaultTimeout(6000);
@@ -103,7 +104,7 @@ try {
           if (since !== null && Number(since) !== Date.parse(start)) throw Error();
           return Response.json({
             start,
-            checkedAt: start,
+            checkedAt: since ? '2026-12-21T10:01:00.000Z' : start,
             truncated: false,
             samples: since
               ? [
@@ -114,11 +115,11 @@ try {
                     decision: 'قُبل الدخول',
                     label: 'جلسة مفتوحة بقراءة حديثة',
                     differentAddress: true,
-                    ack: null,
+                    ack: true,
                     inputBytes: '9007199254740993',
                     outputBytes: '0',
-                    lastReading: start,
-                    time: start,
+                    lastReading: '2026-12-21T10:00:50.000Z',
+                    time: '2026-12-21T10:00:01.000Z',
                     privateField: 'excluded',
                   },
                   {
@@ -132,7 +133,7 @@ try {
                     inputBytes: null,
                     outputBytes: null,
                     lastReading: null,
-                    time: start,
+                    time: '2026-12-21T10:00:01.000Z',
                   },
                 ]
               : [],
@@ -197,24 +198,70 @@ try {
     await field.getByText('قراءة نتائج الجولة').click();
     await field.getByText(/غياب المحاولة عن السجل/).waitFor();
     await field.getByText('9007199254740993').waitFor();
+    await field.getByText(/لم يتأكد انتهاء الجلسة/).waitFor();
     await field.getByText(/راجع سجل إقلاع الراوتر/).waitFor();
     await field.getByText(/دون وصول محاسبة النهاية/).waitFor();
     const pending = p.waitForEvent('download');
     await field.getByText(/حفظ تقرير/).click();
-    const raw = await (await import('node:fs/promises')).readFile(await (await pending).path(), 'utf8');
+    const raw = await readFile(await (await pending).path(), 'utf8');
     assert.doesNotMatch(raw, /192\.0|excluded|privateField/);
     const downloaded = JSON.parse(raw);
     assert.equal(downloaded.manualCount, 3);
+    assert.equal(downloaded.samples[0].disconnectAck, true);
+    assert.equal(downloaded.samples[0].status, 'active');
     assert.equal(downloaded.samples[1].status, 'reboot');
     assert.equal(downloaded.samples[1].inputBytes, null);
     assert.equal(downloaded.samples[1].outputBytes, null);
     assert.equal(downloaded.samples[0].inputBytes, '9007199254740993');
     await field.getByRole('button', { name: 'إنهاء الجولة' }).click();
     assert.equal(await field.getByText('feed1234').count(), 0);
+    // Exercise the offline worksheet with the actual component download.
+    const sheet = await browser.newPage({
+      viewport: { width, height: 900 }, colorScheme: width===360 || width===1280 ? 'dark' : 'light',
+    });
+    sheet.on('pageerror', e => errors.push(e.message));
+    sheet.setDefaultTimeout(4000);
+    await sheet.setContent(await readFile(new URL('../../docs/qualification/field-53-ar.html', import.meta.url), 'utf8'));
+    const save = sheet.locator('#save');
+    assert.ok(await save.isDisabled());
+    await sheet.locator('#sha').fill('b'.repeat(40));
+    const upload = (id, file) => sheet.locator('#'+id).setInputFiles({
+      name: 'private-name.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)),
+    });
+    await upload('a', downloaded);
+    await sheet.getByText(/إقرار دون نهاية مكتملة 1/).waitFor();
+    assert.match(await sheet.locator('#outa').innerText(),/اختلاف العدد اليدوي/);
+    await upload('b', downloaded);
+    await sheet.getByText(/التقرير نفسه/).waitFor();
+    assert.ok(await save.isDisabled());
+    for (const bad of [
+      { ...downloaded, source:'192.0.2.1' },
+      { ...downloaded, samples: [downloaded.samples[0],downloaded.samples[0]] },
+      { ...downloaded, samples: [{}] },
+      { ...downloaded, checkedAt:'invalid' },
+    ]) {
+      await upload('b', bad);
+      await sheet.locator('#outb').filter({hasText:'تعذرت مطابقة الملف'}).waitFor();
+    }
+    await upload('b', {...downloaded,manualCount:1,samples:[{...downloaded.samples[0],ref:'0000beef',status:'ended'}]});
+    await sheet.locator('#outb').filter({hasText:'إقرار مع نهاية وعدادات 1'}).waitFor();
+    assert.ok(await sheet.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await sheet.locator('#disconnectA').selectOption('issue');
+    const receipt = sheet.waitForEvent('download');
+    await save.click();
+    const summary = await readFile(await (await receipt).path(),'utf8');
+    assert.doesNotMatch(summary,/feed1234|private-name|beef|9007199254740993|192\.0/);
+    const record = JSON.parse(summary);
+    assert.equal(record.release,'HOLD');
+    assert.equal(record.observations.disconnectA,'issue');
+    assert.equal(record.observations.disconnectB,'unrun');
+    assert.equal(record.reports.a.ackWithoutEnd,1);
+    assert.equal(record.reports.b.ackAndEnd,1);
+    await sheet.close();
     assert.deepEqual(errors, []);
     await p.close();
     console.log(
-      'Diagnostics, disconnect evidence, private field export, scoped preview, repair and next page passed at',
+      'Diagnostics, disconnect evidence, private field export, offline worksheet, scoped preview, repair and next page passed at',
       width,
     );
   }

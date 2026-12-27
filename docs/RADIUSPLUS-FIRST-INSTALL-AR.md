@@ -11,8 +11,8 @@
 استخدم Linux مع Bash وGit وOpenSSL 3. اختر جهازًا منفصلًا عن خادم الراديوس ولا تنفّذ إنشاء مفتاح الإنتاج في بيئة سحابية مشتركة. راجع مصدر التثبيت وبصمة الإيداع من قناة موثوقة قبل توقيعه أو تشغيله كمسؤول.
 
 ```bash
-git clone --single-branch --branch main https://github.com/salehbinamrat/Hadramout-RadiusPlus.git
-cd Hadramout-RadiusPlus
+git clone --single-branch --branch main https://github.com/salehbinamrat/Hadramout-Radiusnew.git
+cd Hadramout-Radiusnew
 bash frontend/vps-install/install-radiusplus-debian.sh --check
 git rev-parse HEAD
 ```
@@ -38,8 +38,8 @@ bash scripts/radiusplus-publisher.sh authorize "$HOME/radiusplus-keys" "$HOME/ra
 ```bash
 sudo -i
 cd /root
-git clone --single-branch --branch main https://github.com/salehbinamrat/Hadramout-RadiusPlus.git
-cd Hadramout-RadiusPlus
+git clone --single-branch --branch main https://github.com/salehbinamrat/Hadramout-Radiusnew.git
+cd Hadramout-Radiusnew
 git rev-parse HEAD
 read -r -p 'Publisher SHA-256  ' PIN
 bash frontend/vps-install/install-radiusplus-debian.sh --check --updates /root/radiusplus-transfer "$PIN"
@@ -67,7 +67,7 @@ bash frontend/vps-install/install-radiusplus-debian.sh --configure-updates /root
 
 ```bash
 sudo -i
-cd /root/Hadramout-RadiusPlus
+cd /root/Hadramout-Radiusnew
 bash frontend/vps-install/install-radiusplus-debian.sh --check-updates
 ```
 

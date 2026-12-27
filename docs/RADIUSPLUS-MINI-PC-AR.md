@@ -20,8 +20,8 @@ ps -p 1 -o comm=
 apt-get update && apt-get install -y git ca-certificates sudo openssl iproute2 procps util-linux
 timedatectl status
 ip -br -4 address
-git -c http.followRedirects=false clone --single-branch --branch main https://github.com/salehbinamrat/Hadramout-RadiusPlus.git
-cd /root/Hadramout-RadiusPlus
+git -c http.followRedirects=false clone --single-branch --branch main https://github.com/salehbinamrat/Hadramout-Radiusnew.git
+cd /root/Hadramout-Radiusnew
 git rev-parse HEAD
 cat VERSION
 bash frontend/vps-install/install-radiusplus-debian.sh --check
@@ -66,7 +66,7 @@ umount /mnt/radiusplus-key
 ## 3. تنصيب التطبيق ومشرف التحديث
 
 ```bash
-cd /root/Hadramout-RadiusPlus
+cd /root/Hadramout-Radiusnew
 read -r -p 'Publisher SHA-256  ' PIN
 bash frontend/vps-install/install-radiusplus-debian.sh --check --updates /root/radiusplus-transfer "$PIN"
 ```
@@ -88,7 +88,7 @@ systemctl reboot
 بعد تسجيل الدخول كمسؤول من جديد، انتظر بدء الخدمات ثم نفّذ الفحص.
 
 ```bash
-cd /root/Hadramout-RadiusPlus
+cd /root/Hadramout-Radiusnew
 bash frontend/vps-install/install-radiusplus-debian.sh --check-updates
 systemctl is-active mariadb nginx redis-server freeradius pm2-salfanet
 ip -br -4 address

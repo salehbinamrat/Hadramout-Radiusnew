@@ -334,11 +334,22 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
         await db.radacct.update({where,data});
         return {success:true};
       },async()=>true,[await read()]);
+      const receipts=new Set();
+      assert.equal(await disconnectSessions(target,async()=>({success:true}),async()=>true,[row],receipts),0);
+      assert.ok(receipts.has(row.radacctid));
+      assert.equal((await read()).acctstoptime,null);
       assert.equal(await run({framedipaddress:'192.0.2.55'}),0);
       assert.equal((await read()).framedipaddress,'192.0.2.55');
       assert.equal((await read()).acctstoptime,null);
       assert.equal(await run({acctstoptime:new Date(),acctterminatecause:'User-Request'}),0);
       assert.equal((await read()).acctterminatecause,'User-Request');
+      const next=await session(username,'ppp-next');
+      const key={radacctid:next.radacctid};
+      assert.equal(await disconnectSessions(target,async()=>{
+        await db.radacct.update({where:key,data:{acctstoptime:new Date(),acctterminatecause:'Admin-Reset',acctinputoctets:180n}});
+        return {success:true};
+      },async()=>true,[next]),1);
+      assert.equal((await db.radacct.findUniqueOrThrow({where:key})).acctinputoctets,180n);
     });
     await t.test('a cutoff set before first login is absolute, including on a legacy pause', async () => {
       await db.hotspotVoucher.update({where:{id:capped},data:{firstLoginAt:null,status:'WAITING'}});

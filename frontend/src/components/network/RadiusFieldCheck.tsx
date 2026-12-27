@@ -32,7 +32,7 @@ interface Report {
   truncated: boolean;
   samples: Sample[];
 }
-const clock = (value: string) => new Date(value).toLocaleString('ar-YE');
+const clock = (value: string) => new Date(value).toLocaleString('ar-YE', { timeZone: 'Asia/Aden' });
 const action =
   'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border px-3 font-medium disabled:opacity-60';
 
@@ -130,7 +130,7 @@ export function RadiusFieldCheck({ routerId }: { routerId: string }) {
         {start && (
           <div className="space-y-2">
             <p>
-              بداية الجولة <time dateTime={start}>{clock(start)}</time> · صالحة 24 ساعة
+              بداية الجولة بتوقيت عدن <time dateTime={start}>{clock(start)}</time> · صالحة 24 ساعة
             </p>
             <label className="flex flex-wrap items-center gap-2">
               عدد المحاولات التي أجريتها
@@ -254,7 +254,12 @@ export function RadiusFieldCheck({ routerId }: { routerId: string }) {
                       </p>
                     </>
                   )}
-                  {r.ack !== null && <p>{r.ack ? 'أكّد الراوتر الفصل' : 'لم يتأكد طلب الفصل'}</p>}
+                  {r.ack !== null && (
+                    <p>{r.ack ? 'أكّد الراوتر طلب الفصل' : 'لم يتأكد طلب الفصل'}</p>
+                  )}
+                  {r.ack && r.status !== 'ended' && (
+                    <p className="font-semibold">لم يتأكد انتهاء الجلسة. راجع الجلسة على الراوتر ومحاسبة النهاية.</p>
+                  )}
                 </li>
               ))}
             </ol>

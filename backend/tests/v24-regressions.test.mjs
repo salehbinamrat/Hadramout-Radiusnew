@@ -70,7 +70,9 @@ test('V24 router separation, no speculative session close and scoped lists',()=>
   for(const part of ['sessions/disconnect','radius/coa']) {
     const route=api(part);
     assert.match(route,/resolveSessionOperatorScope/);assert.match(route,/radiusTargets/);
-    assert.match(route,/acctstoptime:\s*null/);assert.match(route,/radacct\.updateMany/);
+    assert.match(route,/acctstoptime:\s*null/);assert.doesNotMatch(route,/radacct\.(update|create)|Admin-Reset/);
+    assert.match(route,/disconnectSelectedPppoe/);
+    assert.match(route,/radiusTargetsForScope/);
   }
   assert.match(api('sessions/disconnect'),/if \(!result\.success\) throw/);
   assert.match(api('sessions'),/authMode === 'local'/);

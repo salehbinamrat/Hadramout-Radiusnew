@@ -64,6 +64,19 @@ export async function subscriberRouterEvidence(
   return result;
 }
 
+// Scope the candidates first, then verify each alias against the full NAS
+// directory. A filter by site must never make a shared address look unique.
+export async function radiusTargetsForScope<T extends SubscriberRouter>(
+  db: Pick<PrismaClient, 'router'>, routers: T[],
+) {
+  const owners = await subscriberRouterEvidence(db, routers);
+  const result = new Map<string, T>();
+  for (const router of routers) {
+    for (const ip of owners.get(router.id)?.addresses ?? []) result.set(ip, router);
+  }
+  return result;
+}
+
 export async function subscriberNasAddresses(
   db: Pick<PrismaClient, 'router'>, router: SubscriberRouter | null,
 ): Promise<string[]> {

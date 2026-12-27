@@ -46,7 +46,7 @@ export function VoucherAccess({card, canManage, refresh}: {card: AccessCard; can
       if (reply.paused !== (choice.action !== 'resume') || reply.revision !== choice.revision + (choice.action === 'retry' ? 0 : 1))
         throw new Error('تعذّر مطابقة النتيجة. حدّث القائمة.')
       if (reply.disconnectState === 'awaiting_stop')
-        setNotice('أكّد الراوتر الفصل. انتظر المحاسبة النهائية ثم حدّث القائمة. يمكن إعادة إرسال الطلب بعد 5 دقائق إذا بقيت الجلسة مفتوحة.')
+        setNotice('أكّد الراوتر طلب الفصل. انتظر المحاسبة النهائية ثم حدّث القائمة. يمكن إعادة إرسال الطلب بعد 5 دقائق إذا بقيت الجلسة مفتوحة.')
       else if (reply.remaining) setNotice('الكرت موقوف. عدد الجلسات التي لم يؤكّد الراوتر فصلها ' + (reply.outstanding ?? reply.remaining) + '. راجع المحاسبة ثم أعد المحاولة بعد 30 ثانية.')
       setChoice(undefined)
     } catch (e) {
@@ -63,7 +63,7 @@ export function VoucherAccess({card, canManage, refresh}: {card: AccessCard; can
       <strong className="text-destructive">{fixedCutoff ? 'معلّق · تاريخ الانتهاء ثابت' : card.pauseFreeze ? 'معلّق · المدة مجمّدة' : 'موقوف · الصلاحية مستمرة'}</strong>
       {card.pauseFreeze && !fixedCutoff && <p>المتبقي <bdi className="font-mono">{balance(card.frozenMs)}</bdi></p>}
       <p>{working ? 'جارٍ التحقق من الفصل' : card.disconnectState === 'confirmed' ? 'تأكد فصل الجلسات' :
-        card.disconnectState === 'awaiting_stop' ? 'أكّد الراوتر الفصل · بانتظار المحاسبة النهائية' :
+        card.disconnectState === 'awaiting_stop' ? 'أكّد الراوتر طلب الفصل · بانتظار المحاسبة النهائية' :
         card.disconnectState === 'idle' ? 'لا جلسات مفتوحة' : 'الفصل غير مؤكد'}</p>
     </div>}
     {notice && card.pausedAt && ['pending','awaiting_stop'].includes(card.disconnectState ?? '') && <p role="status">{notice}</p>}
