@@ -60,7 +60,10 @@ function Report({devices,side}:{devices:Template[];side?:string}){
       <p>وقت التقرير {new Date(report.at*1000).toLocaleTimeString('ar-YE',{timeZone:'Asia/Aden'})} · مصافحة خلال ٣ دقائق {report.recent} من {report.total} · بيانات بالاتجاهين في العدادات {report.active} من {report.total}</p>
       <p>مجموعات عناوين ناقصة {report.missing} · إضافية أو مختلفة {report.extra}</p>
       {report.change&&<>
-        <p>{report.change.mode==='rotate'?'رصد الفحص تبديل النظير ومصافحة جديدة':'رصد الفحص إزالة النظير ومساراته'} · <bdi dir="ltr">{report.change.allowed.join(', ')}</bdi></p>
+        <p>{report.change.mode==='rotate'?'رصد الفحص تبديل النظير ومصافحة جديدة':'رصد الفحص إزالة النظير من WireGuard'} · <bdi dir="ltr">{report.change.allowed.join(', ')}</bdi></p>
+        {report.change.routeStatus==='present'&&<p>ما زال مسار عبر النفق يشمل عنوانًا مسحوبًا. راجع جداول توجيه البوابة قبل اعتماد العزل.</p>}
+        {report.change.routeStatus==='unknown'&&<p>لم تُثبت إزالة المسارات. راجع جداول التوجيه محليًا وتحقق من إصدار أداة الفحص.</p>}
+        {report.change.routeStatus==='clear'&&<p>لم يُرصد في جداول IPv4 مسار عبر هذه الواجهة لعناوين النظير المسحوب.</p>}
         <p>بقيت تعيينات بقية النظراء ثابتة في القراءتين. التقرير محلي غير موقّع. تحقّق بصورة مستقلة من هوية المفتاح المصرّح ومن رفض المفتاح السابق.</p>
       </>}
       {report.forwardingUnexpected&&<p>التمرير مفعّل على خادم AWS. راجع قواعد الجدار وتحقّق من عزل المواقع قبل اعتماد الربط.</p>}

@@ -112,6 +112,11 @@ test('a local peer review detects key reuse, route changes and missing post-chan
   const output=run('-c',String.raw`
 import sys,runpy,json
 review=runpy.run_path(sys.argv[1])["review"]
+routes=[{"dst":"default","dev":"eth0"},{"dst":"10.242.31.3","dev":"hrwg"}]
+def read(*args):
+    assert args==("ip","-j","-4","route","show","table","all")
+    return json.dumps(routes)
+review.__globals__["read"]=read
 def sample(rows,at=2000):
     mapping={}
     for key,addrs in rows.items():
@@ -126,7 +131,32 @@ def check(mode,after):
     snapshots=iter([first,after])
     review.__globals__["snapshot"]=lambda iface:next(snapshots)
     return review("hrwg",mode,relay[0],lambda:None)
-print(json.dumps([check("rotate",sample(rotated)),check("revoke",sample({"other-peer":site}))]))
+def removed():
+    return check("revoke",sample({"other-peer":site}))
+print(json.dumps([check("rotate",sample(rotated)),removed()]))
+assert removed()["change"]["routeStatus"]=="clear"
+for row,expected in [
+    ({"dst":relay[0],"dev":"hrwg","table":123},"present"),
+    ({"dst":relay[1]+"/32","dev":"hrwg"},"present"),
+    ({"dst":"192.168.71.0/24","dev":"hrwg"},"present"),
+    ({"dst":"default","dev":"hrwg"},"present"),
+    ({"dst":"10.242.31.0/24","nexthops":[{"dev":"eth0"},{"dev":"hrwg"}]},"present"),
+    ({"dst":"10.242.31.0/24","multipath":[{"dev":"hrwg"}]},"present"),
+    ({"dst":"10.242.31.0/24","nhid":5},"unknown"),
+    ({"dst":"10.242.31.0/24","type":"blackhole"},"clear"),
+    ({"dst":relay[0],"dev":"eth0"},"clear"),
+    ({"dst":"invalid"},"unknown"),
+    ({},"unknown"),
+]:
+    routes.append(row)
+    assert removed()["change"]["routeStatus"]==expected
+    routes.pop()
+routes.clear()
+assert removed()["change"]["routeStatus"]=="unknown"
+def unavailable(*args):
+    raise OSError("private route data")
+review.__globals__["read"]=unavailable
+assert removed()["change"]["routeStatus"]=="unknown"
 def reject(mode,after):
     try: check(mode,after)
     except ValueError: return
@@ -164,6 +194,9 @@ for k,val in [("port",51000),("local","10.242.31.9"),("forward",True)]:
   assert.equal(read(rotated,original).healthy,true);
   assert.equal(read(revoked,reduced).change.mode,'revoke');
   assert.equal(read(revoked,reduced).healthy,true);
+  assert.equal(revoked.version,3);
+  assert.equal(revoked.change.routeStatus,'clear');
+  assert.doesNotMatch(output.stdout,/hrwg|eth0|private route/);
   assert.throws(()=>read(rotated,reduced));
   assert.throws(()=>read(revoked,original));
   assert.throws(()=>read({...rotated,change:{...rotated.change,before:1999}},original));

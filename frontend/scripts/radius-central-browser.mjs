@@ -79,6 +79,13 @@ try {
                     elapsed: 12,
                     accounted: null,
                   },
+                  ...['other-stop','mismatch'].map((state, i) => ({
+                    ref: i ? 'beef9999' : 'beef8888',
+                    accepted: true, card: true, label: 'قُبل الدخول', time: new Date().toISOString(),
+                    source: '192.0.2.10', declared: null, elapsed: 9, accounted: new Date().toISOString(),
+                    stopped: new Date().toISOString(), disconnectAck: true, disconnectEvidence: state,
+                    disconnectLabel: i ? 'تعذرت مطابقة محاسبة الفصل مع الجلسة' : 'انتهت الجلسة دون إثبات أن الفصل إداري',
+                  })),
                   ...[true, false].map((ack) => ({
                     ref: ack ? 'aaaabbbb' : 'ccccdddd',
                     accepted: true,
@@ -159,6 +166,10 @@ try {
     await p.locator('summary').filter({ hasText: 'تتبّع الدخول' }).click();
     await p.getByText(/لم تتأكد محاسبة/).waitFor();
     await p.getByText(/العنوانان مختلفان/).waitFor();
+    await p.getByText(/دون إثبات أن الفصل إداري/).waitFor();
+    const mismatch = p.getByText(/تعذرت مطابقة محاسبة الفصل مع الجلسة/);
+    await mismatch.waitFor();
+    assert.doesNotMatch(await mismatch.locator('..').innerText(), /انتهت الجلسة|أكّد الراوتر/);
     await p
       .locator('details')
       .getByText(/بانتظار المحاسبة النهائية/)

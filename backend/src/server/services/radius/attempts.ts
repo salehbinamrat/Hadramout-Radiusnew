@@ -2,6 +2,7 @@ import { logWarn } from '@/server/logger';
 import type { PrismaClient, Prisma } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
+import { type AccountingEvidence, disconnectEvidence, disconnectLabels, readAck, type StoredAck } from './accounting-evidence.ts';
 
 export const outcomes: Record<string, string> = {
   ACCEPT: 'قُبل الدخول',
@@ -144,28 +145,51 @@ export async function linkAccounting(db: PrismaClient, body: Record<string, unkn
 }
 
 export async function recentAttempts(db: PrismaClient, routerId: string, addresses: string[]) {
-  if (!addresses.length) return [];
-  const rows = await db.$queryRaw<
-    Array<{
-      id: string;
-      source: string;
-      declared: string | null;
-      elapsed: number | null;
-      outcome: string;
-      disconnectAck: number | bigint | null;
-      time: Date;
-      accounted: Date | null;
-      stopped: Date | null;
-      card: number | bigint;
-    }>
-  >`SELECT id,source_ip AS source,declared_ip AS declared,elapsed_ms AS elapsed,outcome,
-    disconnect_ack AS disconnectAck,created_at AS time,accounted_at AS accounted,stopped_at AS stopped,voucher_id IS NOT NULL AS card
-    FROM radius_attempts WHERE router_id=${routerId}
-    AND created_at>=UTC_TIMESTAMP(3) - INTERVAL 24 HOUR ORDER BY created_at DESC LIMIT 30`;
-  return rows
-    .filter((r) => addresses.includes(r.source))
-    .map((r) => ({
-      disconnectAck: r.disconnectAck === null ? null : Boolean(r.disconnectAck),
+  const [primary, secondary = primary] = addresses;
+  if (!primary || addresses.length > 2 || !addresses.every((ip) => isIP(ip))) return [];
+  type RecentRow = AccountingEvidence & {
+    id: string;
+    source: string;
+    declared: string | null;
+    elapsed: number | null;
+    outcome: string;
+    disconnectAck: StoredAck;
+    observedAt: Date;
+    card: number | bigint;
+  };
+  // Scope before limiting. Only look up the accounting ledger for disconnect
+  // attempts, after selecting at most 30 recent rows from the router index.
+  const rows = await db.$queryRaw<RecentRow[]>`SELECT
+    t.id,t.source_ip AS source,t.declared_ip AS declared,t.elapsed_ms AS elapsed,t.outcome,
+    t.disconnect_ack AS disconnectAck,t.created_at AS time,t.accounted_at AS accounted,
+    t.stopped_at AS stopped,t.voucher_id IS NOT NULL AS card,t.session_key AS sessionKey,
+    UTC_TIMESTAMP(3) AS observedAt,r.acctstarttime AS started,r.acctupdatetime AS updated,
+    r.acctstoptime AS closed,r.acctterminatecause AS cause,
+    r.acctinputoctets AS inputBytes,r.acctoutputoctets AS outputBytes,
+    EXISTS(SELECT 1 FROM radius_attempts other
+      WHERE other.voucher_id=t.voucher_id AND other.source_ip=t.source_ip
+        AND other.session_key=t.session_key AND other.id<>t.id
+        AND other.created_at>=UTC_TIMESTAMP(3) - INTERVAL 24 HOUR) AS duplicateLink
+    FROM (
+      SELECT id,source_ip,declared_ip,elapsed_ms,outcome,disconnect_ack,created_at,accounted_at,
+        stopped_at,voucher_id,session_key
+      FROM radius_attempts WHERE router_id=${routerId} AND source_ip IN (${primary},${secondary})
+        AND created_at BETWEEN UTC_TIMESTAMP(3) - INTERVAL 24 HOUR AND UTC_TIMESTAMP(3)
+      ORDER BY created_at DESC,id DESC LIMIT 30
+    ) t
+    LEFT JOIN hotspot_vouchers v ON t.disconnect_ack IS NOT NULL AND v.id=t.voucher_id
+    LEFT JOIN radacct r ON r.acctuniqueid=t.session_key AND r.nasipaddress=t.source_ip
+      AND BINARY r.username=BINARY v.code
+    ORDER BY t.created_at DESC,t.id DESC`;
+  const scoped = rows.filter((r) => addresses.includes(r.source));
+  return scoped.map((r) => {
+    const ack = readAck(r.disconnectAck);
+    const duplicate = !!r.sessionKey && scoped.some((other) => other !== r && other.sessionKey === r.sessionKey);
+    const evidence = disconnectEvidence(r, ack, r.observedAt, duplicate);
+    return {
+      disconnectAck: ack,
+      disconnectEvidence: evidence,
+      disconnectLabel: evidence && disconnectLabels[evidence],
       ref: r.id.slice(-8),
       time: r.time,
       source: r.source,
@@ -173,9 +197,10 @@ export async function recentAttempts(db: PrismaClient, routerId: string, address
       elapsed: r.elapsed === null ? null : Number(r.elapsed),
       accepted: r.outcome === 'ACCEPT',
       pending: r.outcome === 'PENDING',
-      label: outcomes[r.outcome] || outcomes.POLICY,
+      label: Object.hasOwn(outcomes, r.outcome) ? outcomes[r.outcome] : outcomes.POLICY,
       card: Boolean(r.card),
       accounted: r.accounted,
       stopped: r.stopped,
-    }));
+    };
+  });
 }

@@ -1,5 +1,7 @@
 # حضرموت راديوس بلس | متابعة تنفيذ الخطة
 
+[الجولة السادسة](qualification/round-6-ar.md) توثّق متابعة [الطلب 4](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/4) وإصلاح تشخيص الفصل الإداري ومراجعة مسارات البوابة. يبقى الدمج بقرار المالك والقبول الميداني معلّقًا.
+
 دُمج الطلب 3 بإيداع واحد على main عند `2ba2ea6`. راجع [نتائج الدمج](qualification/round-5-main-ar.md) و[شروط الإنتاج](qualification/round-5-ar.md). تبدأ المتابعة من [تجهيز Debian 13](qualification/debian13-field-ar.md) و[نموذج الراوترين](qualification/field-53-ar.html). تبقى اختبارات الأجهزة وموافقة المالك شرطين للإصدار. الجولات الأقدم سجل تاريخي.
 
 > [الجولة الثانية على GitHub](qualification/round-2-github-ar.md) · اجتازت البصمة الأولى 12 مسارًا. تحقّق من أحدث بصمة وحماية main قبل الدمج. النشر معلّق.

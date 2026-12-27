@@ -19,6 +19,7 @@ interface RouterPlanes {
   authMode: string;
   attempts?: Array<{
     ref:string;time:string;source:string;declared:string|null;elapsed:number|null;label:string;
+    disconnectLabel?:string|null;disconnectEvidence?:string|null;
     disconnectAck:boolean|null;accepted:boolean;pending:boolean;card:boolean;accounted:string|null;stopped:string|null;
   }>;
   planes: {
@@ -147,10 +148,10 @@ function ConnectionStatus() {
                   </div>
                   <div>المصدر الفعلي <bdi>{t.source}</bdi> · المعلن <bdi>{t.declared || '—'}</bdi></div>
                   {t.declared && t.declared!==t.source && <p className="font-semibold">العنوانان مختلفان. راجع التوجيه أو VPN أو NAT.</p>}
-                  {t.disconnectAck!=null&&<p>{t.disconnectAck
+                  {t.disconnectAck!=null&&<p>{t.disconnectLabel ?? (t.disconnectAck
                     ? (t.stopped?'أكّد الراوتر طلب الفصل':'أكّد الراوتر طلب الفصل · بانتظار المحاسبة النهائية')
-                    : (t.stopped?'انتهت الجلسة دون تأكيد طلب الفصل':'لم يتأكد طلب الفصل')}</p>}
-                  {t.accepted && t.card && <p>{t.stopped?'انتهت الجلسة':t.accounted?'وصلت محاسبة الجلسة':'لم تتأكد محاسبة هذه المحاولة'} {t.accounted && new Date(t.stopped || t.accounted).toLocaleString('ar-YE')}</p>}
+                    : (t.stopped?'انتهت الجلسة دون تأكيد طلب الفصل':'لم يتأكد طلب الفصل'))}</p>}
+                  {t.accepted && t.card && t.disconnectEvidence!=='mismatch' && <p>{t.stopped?'انتهت الجلسة':t.accounted?'وصلت محاسبة الجلسة':'لم تتأكد محاسبة هذه المحاولة'} {t.accounted && new Date(t.stopped || t.accounted).toLocaleString('ar-YE')}</p>}
                   <div className="text-muted-foreground">مرجع <bdi>{t.ref}</bdi>{t.elapsed!==null && ' · '+t.elapsed+' ملّي ثانية'}</div>
                 </div>)}
               </details>

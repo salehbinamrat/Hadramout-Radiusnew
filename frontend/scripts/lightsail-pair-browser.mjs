@@ -129,6 +129,16 @@ try {
     assert.equal(await page.getByText(/رصد الفحص تبديل النظير/).count(),0);
     await input.setInputFiles(change('revoke',['10.242.31.4']));
     await page.getByText(/رصد الفحص إزالة النظير/).waitFor();
+    await page.getByText(/لم تُثبت إزالة المسارات/).waitFor();
+    assert.equal(await page.getByText(/مؤشرات النفق متطابقة/).count(),0);
+    for(const [routeStatus,label] of [['present',/ما زال مسار عبر النفق/],['clear',/لم يُرصد في جداول/]]){
+      await input.setInputFiles(json({...snapshot,version:3,change:{
+        mode:'revoke',allowed:['10.242.31.4'],before:at-10,routeStatus,
+      }}));
+      await page.getByText(label).waitFor();
+      assert.equal(await page.getByText(/مؤشرات النفق متطابقة/).count(),routeStatus==='clear'?1:0);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    }
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
     await page.getByLabel('استضافة راديوس').selectOption('gateway');
     assert.equal(await approve.isChecked(),false);

@@ -2,6 +2,8 @@
 
 ## الاستئناف المعتمد · 27 ديسمبر 2026
 
+[الجولة السادسة](docs/qualification/round-6-ar.md) توثّق متابعة [الطلب 4](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/4) وإصلاح تشخيص الفصل الإداري ومراجعة مسارات البوابة. يبقى الدمج بقرار المالك والقبول الميداني معلّقًا.
+
 دُمج [الطلب 3](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/3) في إيداع واحد على main عند `2ba2ea6` من `6ad60bf`. راجع [سجل الاختبارات](docs/qualification/round-5-main-ar.md) و[توافق RouterOS](docs/qualification/round-5-routeros-ar.md). الأولوية للمرحلة 53. جهّز [جرد Debian 13](docs/qualification/debian13-field-ar.md) و[نموذج الراوترين](docs/qualification/field-53-ar.html). أدوات المتابعة على فرع مستقل. لا تنفّذ تثبيتًا أو ربطًا قبل تحديد الأجهزة والتفويض. يبقى الإنتاج معلّقًا.
 
 العمل محصور في Hadramout-Radiusnew. راجع [خطة التنفيذ](docs/MASTER-DEVELOPMENT-PLAN-AR.md) و[مصفوفة القبول](docs/FEATURE-IMPLEMENTATION-MATRIX-AR.md) و[التقرير](docs/FINAL-VERIFICATION-REPORT-AR.md). تحتفظ [الخطة الأصلية](MASTER-DEVELOPMENT-PLAN.md) بالسجل التاريخي.
