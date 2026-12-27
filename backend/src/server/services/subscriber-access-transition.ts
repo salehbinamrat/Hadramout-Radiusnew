@@ -3,13 +3,14 @@ import type { Prisma } from '@prisma/client';
 import { enqueueTask, snapshotDisconnect } from '@/server/services/external-task.service';
 import { processSingleTask } from '@/server/services/external-task-processor.service';
 
+type CollectorPromise = { collectorId: string; promiseId: string; invoiceId: string };
 type AccessStatus = 'active' | 'isolated' | 'stop';
 
 /**
  * Call only after changing the subscriber in this transaction. No network I/O
  * while holding the row lock. The revision and original NAS fence any retry.
  */
-export async function recordAccessTransition(tx: Prisma.TransactionClient, id: string, status: AccessStatus, isolateActorId?: string) {
+export async function recordAccessTransition(tx: Prisma.TransactionClient, id: string, status: AccessStatus, actor?: string | CollectorPromise) {
   const user = await tx.pppoeUser.findUniqueOrThrow({
     where: { id, status },
     select: {
@@ -19,9 +20,11 @@ export async function recordAccessTransition(tx: Prisma.TransactionClient, id: s
       profile: { select: { groupName: true } },
     },
   });
-  const binding = isolateActorId === undefined ? {} : { authority: {
-    actorId: isolateActorId, permission: 'customers.isolate', issuedAt: Date.now(),
-    targets: [{ routerId: user.routerId, areaId: user.areaId }],
+  const binding = actor === undefined ? {} : { authority: {
+    ...(typeof actor === 'string' ? { actorId: actor, permission: 'customers.isolate' } : {
+      actorId: actor.collectorId, permission: 'collector.promise', promiseId: actor.promiseId, invoiceId: actor.invoiceId,
+    }),
+    issuedAt: Date.now(), targets: [{ routerId: user.routerId, areaId: user.areaId }],
   } };
   let operation: 'sync_mikrotik_update' | 'sync_mikrotik_hotspot_update' | 'coa_disconnect' | undefined;
   if (user.router?.authMode === 'local') {

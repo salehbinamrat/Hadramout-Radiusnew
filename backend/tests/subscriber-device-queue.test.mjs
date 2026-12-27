@@ -454,3 +454,38 @@ test('a pending deletion disconnect keeps the original super-admin requirement e
     if (role === 'ADMIN') assert.equal(s.task.status, 'FAILED');
   }
 });
+
+test('collector promise dispatch revalidates role, assignment, outstanding bill and promise at the NAS boundary', async()=>{
+  for (const change of ['role','area','router','disabled','withdrawn','paid','allowed']) {
+    const s = await queueDisconnect();
+    s.task.payload.accessStatus='active';
+    s.task.payload.authority={actorId:'staff',permission:'collector.promise',issuedAt:Date.now(),
+      promiseId:'promise',invoiceId:'bill',targets:[{routerId:'assigned',areaId:'a'}]};
+    let reads=0;
+    s.db.adminUser={findUnique:()=>{
+      const state=++reads===1?'allowed':change;
+      return {id:'staff',role:state==='role'?'ADMIN':'COLLECTOR',isActive:state!=='disabled',
+        areaId:state==='area'?'elsewhere':'a',collectorRouterIds:[state==='router'?'other':'assigned']};
+    }};
+    s.db.paymentPromise={findFirst:({where})=>{
+      assert.equal(where.id,'promise');
+      assert.equal(where.pppoeUserId,s.user.id);
+      assert.equal(where.createdByAdminId,'staff');
+      assert.equal(where.invoiceId,'bill');
+      assert.equal(where.status,'active');
+      assert.ok(where.promiseDate.gt instanceof Date);
+      return reads>1 && change==='withdrawn'?null:{id:'promise'};
+    }};
+    s.db.invoice={findFirst:({where})=>{
+      assert.equal(where.id,'bill');
+      assert.equal(where.userId,s.user.id);
+      assert.equal(where.paidAt,null);
+      assert.deepEqual(where.status.in,['PENDING','OVERDUE']);
+      return reads>1 && change==='paid'?null:{id:'bill'};
+    }};
+    await s.run();
+    assert.ok(reads>=2,change);
+    assert.equal(s.calls.length,Number(change==='allowed'),change);
+    if(change!=='allowed') assert.equal(s.task.status,'FAILED',change);
+  }
+});

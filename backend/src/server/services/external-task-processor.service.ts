@@ -4,7 +4,7 @@ import { logInfo, logError } from '@/server/logger';
 import { prisma } from '@/server/db/client';
 import { claimTask, deferPaymentNotice, getDueTasks, markTaskSuccess, markTaskFailed, markTaskForReview, recoverStaleDeviceClaims, recoverStalePaymentClaims } from './external-task.service';
 
-import { subscriberRouterEvidence, hasServicePromise } from './radius/access-policy';
+import { subscriberRouterEvidence, hasServicePromise, serviceInvoiceTypes } from './radius/access-policy';
 import { disconnectSessions, sessionFields } from './radius/verified-disconnect';
 
 type ClaimedTask = NonNullable<Awaited<ReturnType<typeof claimTask>>>;
@@ -150,7 +150,7 @@ async function verifyAuthority(task: ClaimedTask) {
   if (auth === undefined && task.operation !== 'reload_radius') return;
   const now = Date.now();
   if (!auth || typeof auth.actorId !== 'string' || !auth.actorId.trim() ||
-      !['customers.edit', 'customers.create', 'customers.delete', 'customers.isolate'].includes(auth.permission) ||
+      !['customers.edit', 'customers.create', 'customers.delete', 'customers.isolate', 'collector.promise'].includes(auth.permission) ||
       !Number.isSafeInteger(auth.issuedAt) || auth.issuedAt > now + 5000 || now - auth.issuedAt > 86400000 ||
       !Array.isArray(auth.targets) || !auth.targets.length || auth.targets.length > 2) {
     throw new ReviewRequired('AUTHORITY_INVALID_OR_EXPIRED');
@@ -175,6 +175,27 @@ async function verifyAuthority(task: ClaimedTask) {
   if (auth.permission === 'customers.delete' ? record || task.operation !== 'coa_disconnect' :
       !record || record.routerId !== expected.routerId || record.areaId !== expected.areaId) {
     throw new ReviewRequired('AUTHORITY_TARGET_CHANGED');
+  }
+  // A collector may restore only this live promise on its original service
+  // invoice. A paid or withdrawn promise must not dispatch a stale command.
+  if (auth.permission === 'collector.promise') {
+    if (operator.role !== 'COLLECTOR' || auth.targets.length !== 1 || task.payload.accessStatus !== 'active' ||
+        !['sync_mikrotik_update','sync_mikrotik_hotspot_update','coa_disconnect'].includes(task.operation) ||
+        typeof auth.promiseId !== 'string' || !auth.promiseId || typeof auth.invoiceId !== 'string' || !auth.invoiceId ||
+        (task.operation === 'coa_disconnect' ? !task.payload.expected : !task.payload.accessRevision)) {
+      throw new ReviewRequired('COLLECTOR_AUTHORITY_INVALID');
+    }
+    const promise = await prisma.paymentPromise.findFirst({
+      where: { id: auth.promiseId, invoiceId: auth.invoiceId, pppoeUserId: task.entityId,
+        createdByAdminId: operator.id, createdByRole: 'collector', status: 'active', promiseDate: { gt: new Date() } },
+      select: { id: true },
+    });
+    if (!promise || !await prisma.invoice.findFirst({
+      where: { id: auth.invoiceId, userId: task.entityId, status: { in: ['PENDING', 'OVERDUE'] },
+        invoiceType: { in: [...serviceInvoiceTypes] }, paidAt: null },
+      select: { id: true },
+    })) throw new ReviewRequired('COLLECTOR_PROMISE_CHANGED');
+    return;
   }
   if (!scope.isGlobal && !await hasPermission(operator.id, auth.permission)) throw new ReviewRequired('GRANT_REVOKED');
 }
