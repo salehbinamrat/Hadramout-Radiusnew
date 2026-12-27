@@ -89,7 +89,7 @@ export default function MobileAppsPage() {
         <label className="flex items-center gap-2 font-bold"><input type="checkbox" checked={local} disabled={busy} onChange={e=>{setLocal(e.target.checked);setPairing(null);setMessage('');}}/>ربط محلي بشهادة حضرموت</label>
         {local ? <>
           <p>جهّز الشهادة من جهاز الخادم مرة واحدة. امسح الرمز بالتطبيق المحدّث وأدخل بصمة الربط من شاشة الخادم عبر قناة موثوقة. أعد المسح بعد تجديد الشهادة.</p>
-          <a className="underline" href="https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/main/docs/FIRST-PANEL-UPDATE-AR.md#mobile" target="_blank" rel="noopener noreferrer">دليل الشهادة والبصمة والاستعادة</a>
+          <a className="underline" href="https://github.com/salehbinamrat/Hadramout-Radiusnew/blob/main/docs/FIRST-PANEL-UPDATE-AR.md#mobile" target="_blank" rel="noopener noreferrer">دليل الشهادة والبصمة والاستعادة</a>
         </> : <p>يشترط الربط العادي شهادة يثق بها الهاتف وتتضمن عنوان الشبكة. تغيير بادئة العنوان إلى HTTPS وحده لا يجهز الشهادة.</p>}
       </div>}
       <Button onClick={generate} disabled={busy || !origin.trim() || needsDomain}>{busy?'جارٍ الإنشاء…':'إنشاء رمز الربط'}</Button>

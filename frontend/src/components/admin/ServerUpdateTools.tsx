@@ -91,6 +91,6 @@ export function ServerUpdateTools(props:Props) {
     {message&&<p role="status">{message}</p>}{error&&<p role="alert">{error}</p>}
     <div className="flex flex-wrap gap-4 underline"><a href="/admin/network/routers">مراجعة الراوترات</a>
       <a href="/admin/freeradius/backup">نسخ إعدادات FreeRADIUS</a>
-      <a href="https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/main/docs/FIRST-PANEL-UPDATE-AR.md" target="_blank" rel="noopener noreferrer">تجهيز أول تحديث</a></div>
+      <a href="https://github.com/salehbinamrat/Hadramout-Radiusnew/blob/main/docs/FIRST-PANEL-UPDATE-AR.md" target="_blank" rel="noopener noreferrer">تجهيز أول تحديث</a></div>
   </section>;
 }

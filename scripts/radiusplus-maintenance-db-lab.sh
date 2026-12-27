@@ -4,7 +4,7 @@
 set -Eeuo pipefail
 umask 077
 [[ $# = 2 && $EUID = 0 && -f /etc/debian_version ]] || exit 2
-[[ ${GITHUB_ACTIONS:-} = true && ${GITHUB_REPOSITORY:-} = salehbinamrat/Hadramout-RadiusPlus ]] || exit 2
+[[ ${GITHUB_ACTIONS:-} = true && ${GITHUB_REPOSITORY:-} = salehbinamrat/Hadramout-Radiusnew ]] || exit 2
 [[ ! -e /var/www/salfanet-radius && $(ps -p 1 -o comm=) != systemd ]] || exit 2
 [[ -d .git && $(pwd -P) = "$(realpath "${GITHUB_WORKSPACE:?}")" ]] || exit 2
 [[ $(git rev-parse HEAD) = "${GITHUB_SHA:?}" && $1 = aca57e0bfa2b108edb16fb09172c85d16fb10c08 ]] || exit 2

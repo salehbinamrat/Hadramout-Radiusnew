@@ -20,7 +20,7 @@ rp_authorization_message() (
     [[ "$commit" =~ ^[0-9a-f]{40}$ && "$pin" =~ ^[0-9a-f]{64}$ && "$expires" =~ ^[1-9][0-9]{9}$ ]] || return 1
     export GIT_NO_REPLACE_OBJECTS=1 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
     cd "$source"
-    [[ $(git remote get-url --all origin) = https://github.com/salehbinamrat/Hadramout-RadiusPlus.git ]] || return 1
+    [[ $(git remote get-url --all origin) = https://github.com/salehbinamrat/Hadramout-Radiusnew.git ]] || return 1
     [[ $(git rev-parse --is-shallow-repository) = false && $(git rev-parse HEAD) = "$commit" ]] || return 1
     [[ $(git symbolic-ref --short HEAD) = main ]] || return 1
     git merge-base --is-ancestor "$commit" refs/remotes/origin/main || return 1
@@ -28,7 +28,7 @@ rp_authorization_message() (
     git diff --cached --quiet --no-ext-diff || return 1
     tree=$(git rev-parse "$commit^{tree}")
     archive=$(git archive --format=tar "$commit" | sha256sum | cut -d' ' -f1)
-    printf '%s\n' 'hadramout-initial-supervisor/v1' 'salehbinamrat/Hadramout-RadiusPlus' main \
+    printf '%s\n' 'hadramout-initial-supervisor/v1' 'salehbinamrat/Hadramout-Radiusnew' main \
         "$commit" "$tree" "$archive" "$pin" "$expires"
 )
 

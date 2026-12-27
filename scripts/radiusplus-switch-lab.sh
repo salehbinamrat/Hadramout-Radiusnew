@@ -2,7 +2,7 @@
 # Disposable hosted Debian container only. Exercise a real RadiusPlus build pair,
 # never import a foreign history or claim a signed release or a full VM upgrade.
 set -Eeuo pipefail
-[ "${GITHUB_ACTIONS:-}" = true ] && [ "${GITHUB_REPOSITORY:-}" = salehbinamrat/Hadramout-RadiusPlus ] || exit 2
+[ "${GITHUB_ACTIONS:-}" = true ] && [ "${GITHUB_REPOSITORY:-}" = salehbinamrat/Hadramout-Radiusnew ] || exit 2
 [ "$(id -u)" = 0 ] && [ -f /etc/debian_version ] && [ "$(ps -p 1 -o comm=)" != systemd ] || exit 2
 [ ! -e /var/www/salfanet-radius ] && [ "$(pwd -P)" = "$(realpath "${GITHUB_WORKSPACE:?}")" ] || exit 2
 readonly baseline=aca57e0bfa2b108edb16fb09172c85d16fb10c08

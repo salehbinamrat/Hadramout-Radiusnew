@@ -37,7 +37,7 @@ cp -a --parents frontend/vps-install/safe-update backend/src/server/server-updat
 git -C "$root" init -q -b main
 git -C "$root" add .
 git -C "$root" -c user.name=Lab -c user.email=fixture@example.invalid commit -qm 'isolated installation'
-git -C "$root" remote add origin https://github.com/salehbinamrat/Hadramout-RadiusPlus.git
+git -C "$root" remote add origin https://github.com/salehbinamrat/Hadramout-Radiusnew.git
 git -C "$root" update-ref refs/remotes/origin/main HEAD
 sha=$(git -C "$root" rev-parse HEAD)
 source frontend/vps-install/radiusplus-authorization.sh

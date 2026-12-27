@@ -174,7 +174,7 @@ test('Updater uses independent release source and main; shell syntax is valid', 
   assert.ok(terminal.includes('/usr/local/sbin/hadramout-update-request'));
   assert.ok(worker.includes('as_app bash "$LIB/check-origin.sh" "$APP"'));
   assert.ok(worker.indexOf('as_app bash "$LIB/check-origin.sh" "$APP"') < worker.indexOf('step verify'));
-  assert.ok(worker.includes('--single-branch --branch main https://github.com/salehbinamrat/Hadramout-RadiusPlus.git'));
+  assert.ok(worker.includes('--single-branch --branch main https://github.com/salehbinamrat/Hadramout-Radiusnew.git'));
   assert.ok(worker.includes('merge-base --is-ancestor "$TARGET" refs/remotes/origin/main'));
   const installLoop = bootstrap.match(/^for f in ([^;\n]+); do\n\s*install -m 755 "\$ROOT\/frontend\/vps-install\/safe-update\/\$f" "\$LIB\/\$f"\n\s*done$/m);
   assert.ok(installLoop, 'supervisor helpers must actually be installed by the privileged bootstrap');
@@ -184,7 +184,7 @@ test('Updater uses independent release source and main; shell syntax is valid', 
   }
   assert.equal(new Set(installed).size, installed.length);
   assert.ok(worker.includes('source "$LIB/http-health.sh"'));
-  assert.ok(guard.includes('https://github.com/salehbinamrat/Hadramout-RadiusPlus.git'));
+  assert.ok(guard.includes('https://github.com/salehbinamrat/Hadramout-Radiusnew.git'));
   for (const src of [terminal, worker, bootstrap, guard]) {
     assert.ok(!src.includes('origin/master'));
     assert.ok(!src.includes('--accept-data-loss'));
@@ -195,11 +195,11 @@ test('Updater uses independent release source and main; shell syntax is valid', 
 
 for (const [name, urls, expected] of [
   ['upstream', ['https://github.com/s4lfanet/salfanet-radius.git'], 1],
-  ['lookalike', ['https://github.com/salehbinamrat/Hadramout-RadiusPlus-other.git'], 1],
-  ['multiple origins', ['https://github.com/salehbinamrat/Hadramout-RadiusPlus.git', 'https://github.com/s4lfanet/salfanet-radius.git'], 1],
+  ['lookalike', ['https://github.com/salehbinamrat/Hadramout-Radiusnew-other.git'], 1],
+  ['multiple origins', ['https://github.com/salehbinamrat/Hadramout-Radiusnew.git', 'https://github.com/s4lfanet/salfanet-radius.git'], 1],
   ['missing origin', [], 1],
-  ['approved HTTPS', ['https://github.com/salehbinamrat/Hadramout-RadiusPlus.git'], 0],
-  ['approved SSH', ['git@github.com:salehbinamrat/Hadramout-RadiusPlus.git'], 0]
+  ['approved HTTPS', ['https://github.com/salehbinamrat/Hadramout-Radiusnew.git'], 0],
+  ['approved SSH', ['git@github.com:salehbinamrat/Hadramout-Radiusnew.git'], 0]
 ]) {
   test('Supervisor origin guard: ' + name, () => {
     const dir = mkdtempSync(join(tmpdir(), 'hadramout-updater-'));
@@ -441,7 +441,7 @@ test('Arabic shared dialogs, pagination and error states retain display copy', (
   {
     "path": "frontend/src/components/admin/ServerUpdatePanel.tsx",
     "expected": [
-      "salehbinamrat/Hadramout-RadiusPlus · main",
+      "salehbinamrat/Hadramout-Radiusnew · main",
       "تظهر الترقية بعد اعتماد إصدار موقّع متوافق مع نسختك.",
       "متطلبات التحديث من اللوحة",
       "مفتاح التحقق العام للناشر",

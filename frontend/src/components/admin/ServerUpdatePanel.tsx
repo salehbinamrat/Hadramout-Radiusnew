@@ -134,7 +134,7 @@ export function ServerUpdatePanel() {
   return <section dir="rtl" className="ao-card space-y-4 p-4" aria-label="تحديث حضرموت راديوس">
     <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">تحديث حضرموت راديوس</h2>
       <button type="button" className={button} disabled={checking||busy} onClick={check}>{checking?'جارٍ التحقق…':'التحقق من التحديثات'}</button></div>
-    <p className="text-sm text-muted-foreground">مصدر التحديث <a className="underline break-all" dir="ltr" href="https://github.com/salehbinamrat/Hadramout-RadiusPlus/tree/main" target="_blank" rel="noopener noreferrer">salehbinamrat/Hadramout-RadiusPlus · main</a>. تظهر الترقية بعد اعتماد إصدار موقّع متوافق مع نسختك.</p>
+    <p className="text-sm text-muted-foreground">مصدر التحديث <a className="underline break-all" dir="ltr" href="https://github.com/salehbinamrat/Hadramout-Radiusnew/tree/main" target="_blank" rel="noopener noreferrer">salehbinamrat/Hadramout-Radiusnew · main</a>. تظهر الترقية بعد اعتماد إصدار موقّع متوافق مع نسختك.</p>
     <ServerUpdateTools version={version} installed={offer?.localCommit} latest={offer?.mainCommit} signed={offer?.approval?.commit}
       tagPresent={offer?.tagPresent} checks={offer?.checks} status={status} locked={pending||status?.phase==='running'||!!status?.recoveryRequired||!!confirmed} onRefresh={check}/>
     {offer?.checks && <div className="space-y-2">
@@ -190,7 +190,7 @@ export function ServerUpdatePanel() {
       {offer.checks.recovery===false&&offer.checks.publisher&&offer.checks.supervisor&&<p role="status" className="text-sm">
         لم يُثبت فحص الاستعادة بعد الإقلاع. بعد التجهيز الأول أعد الإقلاع في وقت مناسب، ثم شغّل فحص الجاهزية.
       </p>}
-      {offer.checks.recovery!==undefined&&<a className="text-sm underline" href="https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/main/docs/RADIUSPLUS-FIRST-INSTALL-AR.md" target="_blank" rel="noopener noreferrer">دليل تجهيز المشرف وفحص الإقلاع</a>}
+      {offer.checks.recovery!==undefined&&<a className="text-sm underline" href="https://github.com/salehbinamrat/Hadramout-Radiusnew/blob/main/docs/RADIUSPLUS-FIRST-INSTALL-AR.md" target="_blank" rel="noopener noreferrer">دليل تجهيز المشرف وفحص الإقلاع</a>}
       {!offer.checks.build && offer.checks.source && <p className="text-sm">تحقق من بناء الخادم من الإيداع المثبّت ثم أعد فحص النسخة.</p>}
     </div>}
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm"><div className="rounded-xl border border-border p-3">الحالي <bdi dir="ltr">{version||offer?.installedVersion} · {short(installed)}</bdi></div><div className="rounded-xl border border-border p-3">المعتمد <bdi dir="ltr">{offer?.approval?.version} · {short(offer?.remoteCommit)}</bdi></div><div className="rounded-xl border border-border p-3">أحدث تعديل في main <bdi dir="ltr">{short(offer?.mainCommit)}</bdi></div></div>
@@ -219,7 +219,7 @@ export function ServerUpdatePanel() {
         {' · '}{offer.tagPresent===true?'موجود':offer.tagPresent===false?'غير منشور':'تعذّر التحقق'}
       </summary>
       <p className="mt-2 text-muted-foreground">لا يكفي الدمج في main أو إنشاء الوسم. ينشر المالك إصدارًا أعلى مع بيان موقّع، ويتحقق الخادم من المفتاح العام وتوافق الإصدار وسجل التغييرات قبل إتاحة التحديث.</p>
-      <a className="mt-2 inline-block underline" href="https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/main/docs/RADIUSPLUS-APPROVAL-AR.md" target="_blank" rel="noopener noreferrer">دليل اعتماد الإصدار</a>
+      <a className="mt-2 inline-block underline" href="https://github.com/salehbinamrat/Hadramout-Radiusnew/blob/main/docs/RADIUSPLUS-APPROVAL-AR.md" target="_blank" rel="noopener noreferrer">دليل اعتماد الإصدار</a>
     </details>}
     {offer?.approval?.version&&<div className="space-y-2 rounded-xl border border-border p-3 text-sm">
       <h3 className="font-semibold">إصدار موقّع متوافق مع <bdi dir="ltr">{offer.approval.fromVersion}</bdi></h3>
@@ -261,6 +261,6 @@ export function ServerUpdatePanel() {
       </li>)}</ol></details>}
     {confirmed&&<div className="rounded-xl border border-border p-3 space-y-2 text-sm"><p>تأكيد الإصدار <bdi dir="ltr">{short(confirmed.commit)}</bdi> فقط. سيجري فحص الحزمة والنسخ والاستعادة قبل التبديل؛ قد تتوقف الخدمات مؤقتًا.</p><div className="flex flex-wrap gap-2"><button type="button" className={button+' ao-gradient-primary text-white'} disabled={busy||!allowed} onClick={start}>{restored?'تأكيد التراجع الموقّع':expanding?'تأكيد الصيانة والنسخ الاحتياطي':'نعم، حدّث الآن'}</button><button type="button" className={button} disabled={busy} onClick={()=>setConfirmed(null)}>إلغاء</button></div></div>}
     {!confirmed&&<button type="button" className={button+' ao-gradient-primary text-white'} disabled={busy||!allowed} onClick={()=>setConfirmed(offer?.approval||null)}>{restored?'التراجع إلى الشيفرة المعتمدة':expanding?'مراجعة صيانة الأنتينات':'تحديث الآن'}</button>}
-    {offer&&!offer.ready&&<p className="text-xs text-muted-foreground">راجع الشروط التي لم تتحقق ثم أعد الفحص. <a className="underline" href="https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/main/docs/SAFE-UPDATE-HOST-READINESS.md" target="_blank" rel="noreferrer">دليل فحص جاهزية الخادم</a>.</p>}
+    {offer&&!offer.ready&&<p className="text-xs text-muted-foreground">راجع الشروط التي لم تتحقق ثم أعد الفحص. <a className="underline" href="https://github.com/salehbinamrat/Hadramout-Radiusnew/blob/main/docs/SAFE-UPDATE-HOST-READINESS.md" target="_blank" rel="noreferrer">دليل فحص جاهزية الخادم</a>.</p>}
   </section>;
 }

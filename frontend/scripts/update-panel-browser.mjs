@@ -87,7 +87,7 @@ try{
  await page.getByText('بصمات اعتماد التحديث').click();
  await page.getByText(a,{exact:true}).waitFor({state:'visible'});await page.getByText(b,{exact:true}).waitFor({state:'visible'});
  await enabled('تحديث الآن',false);
- assert.equal(await page.locator('a[href="https://github.com/salehbinamrat/Hadramout-RadiusPlus/tree/main"]').count(),1);
+ assert.equal(await page.locator('a[href="https://github.com/salehbinamrat/Hadramout-Radiusnew/tree/main"]').count(),1);
  assert.equal(posts,0);
  offer={...accepted,ready:false,checks:{source:true,build:true,supervisor:true,publisher:true,recovery:false}};
  await page.reload();

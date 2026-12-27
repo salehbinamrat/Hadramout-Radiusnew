@@ -2,7 +2,7 @@
 # Linux x64 bundle for a disposable guest. No checkout credentials or runner environment.
 set -Eeuo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted &&
-   ${GITHUB_REPOSITORY:-} == salehbinamrat/Hadramout-RadiusPlus && $EUID != 0 &&
+   ${GITHUB_REPOSITORY:-} == salehbinamrat/Hadramout-Radiusnew && $EUID != 0 &&
    $PWD == "${GITHUB_WORKSPACE:?}" && $(git rev-parse HEAD) == "${GITHUB_SHA:?}" ]] || exit 2
 git diff --exit-code HEAD -- >/dev/null
 dir=${RUNNER_TEMP:?}/phase5a

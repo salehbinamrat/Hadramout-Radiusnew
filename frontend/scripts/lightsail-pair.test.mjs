@@ -50,3 +50,12 @@ test('the Lightsail planner is local and does not issue remote operations',()=>{
   const text=readFileSync(new URL('../src/components/network/LightsailPair.tsx',import.meta.url),'utf8');
   assert.doesNotMatch(text,/fetch\(|apiAdmin|localStorage|sessionStorage|dangerouslySetInnerHTML|XMLHttpRequest/);
 });
+
+import {markStage, stages, writers} from '../src/lib/cloud-readiness.ts';
+test('cloud review separates writers and invalidates later stages when an earlier check is withdrawn',()=>{
+  assert.equal(new Set(Object.values(writers)).size,3);
+  assert.equal(markStage(0,4),0);
+  assert.equal(markStage(0,-1),0);
+  assert.equal(stages.reduce((n,_,i)=>markStage(n,i),0),stages.length);
+  assert.equal(markStage(stages.length,2),2);
+});

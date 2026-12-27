@@ -4,7 +4,7 @@
 set -Eeuo pipefail
 umask 022
 [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted &&
-   ${GITHUB_REPOSITORY:-} == salehbinamrat/Hadramout-RadiusPlus && $EUID != 0 &&
+   ${GITHUB_REPOSITORY:-} == salehbinamrat/Hadramout-Radiusnew && $EUID != 0 &&
    $PWD == "${GITHUB_WORKSPACE:?}" && $(git rev-parse HEAD) == "${GITHUB_SHA:?}" ]] || exit 2
 case ${1:-} in 12) suite=bookworm ;; 13) suite=trixie ;; *) exit 2 ;; esac
 dir=${RUNNER_TEMP:?}/phase5a

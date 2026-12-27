@@ -16,7 +16,7 @@ function fixture(t) {
   const env={PATH:process.env.PATH,LANG:'C.UTF-8',GIT_CONFIG_GLOBAL:'/dev/null',GIT_CONFIG_NOSYSTEM:'1'};
   const git=(...args)=>execFileSync('git',args,{cwd,env});
   git('init','-qb','main');
-  const repo='salehbinamrat/Hadramout-RadiusPlus';
+  const repo='salehbinamrat/Hadramout-Radiusnew';
   git('remote','add','origin','https://github.com/'+repo+'.git');
   function commit(version) {
     writeFileSync(join(cwd,'VERSION'),version);
@@ -63,7 +63,7 @@ test('an offline install permit is pinned to a complete checkout, separate from 
   git('restore','VERSION');
   git('remote','set-url','origin','https://example.invalid/other.git');
   assert.notEqual(verify(),0);
-  git('remote','set-url','origin','https://github.com/salehbinamrat/Hadramout-RadiusPlus.git');
+  git('remote','set-url','origin','https://github.com/salehbinamrat/Hadramout-Radiusnew.git');
   const second=commit('1.0.1');
   assert.notEqual(verify(pin,second),0);
   assert.notEqual(verify(),0);

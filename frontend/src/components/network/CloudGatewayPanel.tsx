@@ -2,6 +2,7 @@
 
 import {useEffect,useRef,useState} from 'react';
 import {defaults,inspectReport,planGateway,type Gateway,type Site,type Template} from '../../lib/cloud-gateway';
+import {CloudReadiness} from './CloudReadiness';
 import {LightsailPair} from './LightsailPair';
 import {RemoteSiteWizard} from './RemoteSiteWizard';
 import './cloud-gateway.css';
@@ -58,7 +59,7 @@ function Report({devices,side}:{devices:Template[];side?:string}){
 }
 export function CloudGatewayPanel({initialHost='',expanded=false,initialPair=false}:{initialHost?:string;expanded?:boolean;initialPair?:boolean}){
   const [form,setForm]=useState<Gateway>({...defaults,host:initialHost});
-  const [mode,setMode]=useState<'planner'|'pair'|'remote'>(initialPair?'pair':'planner');
+  const [mode,setMode]=useState<'planner'|'pair'|'remote'|'check'>(initialPair?'pair':'planner');
   const pair=mode==='pair';
   const [chosen,setChosen]=useState('hub');
   const [reviewed,setReviewed]=useState(false);
@@ -87,12 +88,14 @@ export function CloudGatewayPanel({initialHost='',expanded=false,initialPair=fal
         <button type="button" aria-pressed={mode==='planner'} onClick={()=>setMode('planner')}>بوابة ومواقع بعيدة</button>
         <button type="button" dir="ltr" aria-pressed={mode==='pair'} onClick={()=>setMode('pair')}>AWS Lightsail + Dell</button>
         <button type="button" aria-pressed={mode==='remote'} onClick={()=>setMode('remote')}>إضافة موقع بعيد</button>
+        <button type="button" aria-pressed={mode==='check'} onClick={()=>setMode('check')}>مراجعة التشغيل السحابي</button>
       </div>
+      {mode==='check'&&<CloudReadiness/>}
       {mode==='pair'&&<LightsailPair initialHost={initialHost} download={download} Report={Report}/>}
       {mode==='remote'&&<RemoteSiteWizard initialHost={initialHost}/>}
       <div hidden={mode!=='planner'}>
       <p>يبقى راديوس على الـMini PC. لا تغيّر هذه الأداة إعدادات الخادم أو الراوتر، ولا تحفظ مدخلاتك بعد مغادرة الصفحة.</p>
-      {!expanded&&<a className="hr-link" rel="noreferrer" target="_blank" href="https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/main/docs/RADIUSPLUS-CLOUD-GATEWAY-AR.md">دليل الإعداد وأداة الفحص على GitHub ↗</a>}
+      {!expanded&&<a className="hr-link" rel="noreferrer" target="_blank" href="https://github.com/salehbinamrat/Hadramout-Radiusnew/blob/main/docs/RADIUSPLUS-CLOUD-GATEWAY-AR.md">دليل الإعداد وأداة الفحص على GitHub ↗</a>}
       <div className="hr-path" dir="ltr"><b>VPS<small>{devices[0]?.ip??'—'}</small></b><span>⇄</span>
         <b>Mini PC<small>{devices[1]?.ip??'—'}</small></b><span>⇄</span><b>RADIUS<small>UDP 1812 / 1813</small></b></div>
       <div className="hr-step">

@@ -7,13 +7,14 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { HADRAMOUT_REPO, isHadramoutOrigin, apkGithubBase, gitUpdateStatus } from '../src/server/update-source.ts';
 import { SERVER_REPOSITORY, parseServerApproval } from '../src/server/server-update-policy.ts';
 const old = 'salehbinamrat/Hadramout-RADUIS';
-const current = 'salehbinamrat/Hadramout-RadiusPlus';
+const current = 'salehbinamrat/Hadramout-Radiusnew';
 test('new repo is exclusively trusted; old repo cannot offer server or APK updates', () => {
   assert.equal(HADRAMOUT_REPO, current); assert.equal(SERVER_REPOSITORY, current);
   for (const prefix of ['https://github.com/', 'git@github.com:', 'ssh://git@github.com/']) {
     for (const suffix of ['', '.git']) {
       assert.equal(isHadramoutOrigin(prefix + current + suffix), true);
       assert.equal(isHadramoutOrigin(prefix + old + suffix), false);
+      assert.equal(isHadramoutOrigin(prefix + 'salehbinamrat/Hadramout-RadiusPlus' + suffix), false);
     }
   }
   assert.equal(apkGithubBase(old), null);

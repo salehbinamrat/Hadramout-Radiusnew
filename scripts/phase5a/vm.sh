@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 umask 077
 [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted &&
-   ${GITHUB_REPOSITORY:-} == salehbinamrat/Hadramout-RadiusPlus && $EUID != 0 &&
+   ${GITHUB_REPOSITORY:-} == salehbinamrat/Hadramout-Radiusnew && $EUID != 0 &&
    $PWD == "${GITHUB_WORKSPACE:?}" && $(git rev-parse HEAD) == "${GITHUB_SHA:?}" &&
    ${1:-} =~ ^1[23]$ && ${2:-} =~ ^(install|offline)$ ]] || exit 2
 repo=$PWD

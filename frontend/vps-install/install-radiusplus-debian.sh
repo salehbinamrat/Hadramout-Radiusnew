@@ -1,6 +1,6 @@
 #!/bin/bash
 # Fresh install, optional signed supervisor enrollment, or read-only post-boot diagnostics.
-RADIUSPLUS_ORIGIN=https://github.com/salehbinamrat/Hadramout-RadiusPlus.git
+RADIUSPLUS_ORIGIN=https://github.com/salehbinamrat/Hadramout-Radiusnew.git
 
 radiusplus_git() (
     export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 GIT_ALLOW_PROTOCOL=https

@@ -114,7 +114,7 @@ export function LightsailPair({initialHost,download,Report}:Props){
         <div className="hr-grid">
           {devices.map(device=><Report key={revision+device.id} devices={[device]} side={device.name}/>)}
         </div>
-        <a className="hr-link" href="https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/main/docs/RADIUSPLUS-CLOUD-GATEWAY-AR.md" target="_blank" rel="noreferrer">دليل الفحص والتراجع على GitHub ↗</a>
+        <a className="hr-link" href="https://github.com/salehbinamrat/Hadramout-Radiusnew/blob/main/docs/RADIUSPLUS-CLOUD-GATEWAY-AR.md" target="_blank" rel="noreferrer">دليل الفحص والتراجع على GitHub ↗</a>
       </div>
     </>}
   </section>;

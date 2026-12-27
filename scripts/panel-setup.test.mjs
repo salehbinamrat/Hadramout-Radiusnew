@@ -25,7 +25,7 @@ test('isolated publisher reuses a protected key and issues only a public permit 
     const env={PATH:process.env.PATH,HOME:home,GIT_CONFIG_GLOBAL:'/dev/null',GIT_CONFIG_NOSYSTEM:'1',LANG:'C.UTF-8'}
     const git=(...args)=>execFileSync('git',args,{cwd,env,encoding:'utf8'}).trim()
     git('init','-qb','main')
-    git('remote','add','origin','https://github.com/salehbinamrat/Hadramout-RadiusPlus.git')
+    git('remote','add','origin','https://github.com/salehbinamrat/Hadramout-Radiusnew.git')
     const commit=()=>{
       git('add','.')
       git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','-qm','fixture')

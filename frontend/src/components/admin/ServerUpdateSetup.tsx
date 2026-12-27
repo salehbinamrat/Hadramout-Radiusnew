@@ -1,6 +1,6 @@
 'use client';
 
-const repo = 'https://github.com/salehbinamrat/Hadramout-RadiusPlus';
+const repo = 'https://github.com/salehbinamrat/Hadramout-Radiusnew';
 const clone = 'git clone --branch main --single-branch --no-tags ' + repo + '.git';
 const host = 'sudo bash /root/radiusplus-review/scripts/panel-setup.sh';
 const full = /^[a-f0-9]{40}$/;
