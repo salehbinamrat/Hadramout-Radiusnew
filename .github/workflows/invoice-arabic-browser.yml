@@ -1,5 +1,6 @@
 name: AR20 invoice browser
 on:
+  workflow_dispatch:
   pull_request:
     branches: [main]
   merge_group:
