@@ -279,6 +279,7 @@ export async function PATCH(
               tunnelIp: site.tunnelIp,
               nasSourceIp: site.nasSourceIp,
               enableRadius: enabling,
+              revokeRadius: !enabling,
             },
             true,
           );

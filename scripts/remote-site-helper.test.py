@@ -149,6 +149,33 @@ class RemoteSiteHelperTest(unittest.TestCase):
         self.assertEqual(len(rules), 2)
         self.assertTrue(all("on hrwg from 10.250.99.4/32" in r for r in rules))
 
+    def test_explicit_disable_only_removes_manager_rules_for_the_target(self):
+        managed = "ufw allow in on hrwg from 10.23.0.9 to any port 1812 proto udp comment 'hr-remote-10.23.0.9-rad-auth'"
+        other = managed.replace("10.23.0.9", "10.23.0.8")
+        manual = managed.replace("hr-remote-10.23.0.9-rad-auth", "operator")
+        with patch.object(mod.shutil, "which", return_value="/usr/sbin/ufw"), patch.object(
+                mod, "run", side_effect=[managed+"\n"+other, "", other, manual]) as run:
+            result = mod.apply_firewall_rules("10.23.0.9", "hrwg", False, remove=True)
+            self.assertEqual(len(result["rules"]), 1)
+            self.assertEqual(run.call_args_list[1].args, ("ufw", "delete", "allow", "in", "on", "hrwg", "from",
+                                                         "10.23.0.9/32", "to", "any", "port", "1812", "proto", "udp"))
+        with patch.object(mod.shutil, "which", return_value="/usr/sbin/ufw"), patch.object(
+                mod, "run", return_value=managed.replace("hrwg", "eth0")):
+            with self.assertRaises(RuntimeError):
+                mod.apply_firewall_rules("10.23.0.9", "hrwg", False, remove=True)
+
+    def test_unknown_routes_or_covering_network_block_application(self):
+        payload = {"action": "apply_site", "authorized": True, "tunnelIp": "10.23.0.9"}
+        with patch.object(mod, "run", side_effect=OSError()):
+            self.assertFalse(mod.action_preview(payload)["ok"])
+            with self.assertRaises(ValueError):
+                mod.action_apply_site(payload)
+        self.routes.append({"dev": "eth0", "dst": "10.23.0.0/16"})
+        with patch.object(mod, "run", self.fake_run):
+            with self.assertRaises(ValueError):
+                mod.action_apply_site(payload)
+        self.assertFalse(any("replace" in cmd for cmd in self.calls))
+
     def test_route_conflict_rejected_without_mutation(self):
         with patch.object(mod, "run", self.fake_run):
             prev = mod.dispatch({"action": "preview", "iface": "hrwg", "tunnelIp": "192.168.88.5"})

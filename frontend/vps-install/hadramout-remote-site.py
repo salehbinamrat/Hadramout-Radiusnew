@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -202,7 +203,7 @@ def route_conflicts_for_host(target_ip: str, iface: str) -> dict:
             net = ipaddress.IPv4Network(dst, strict=False)
         except ValueError:
             continue
-        if target_net.subnet_of(net) and net.prefixlen >= 24:
+        if target_net.subnet_of(net) and net.prefixlen > 0:
             conflicts.append({"dst": dst, "dev": dev, "table": route.get("table", "main")})
 
     return {"checked": True, "conflicts": conflicts}
@@ -278,7 +279,7 @@ def check_return_route(target_ip: str, iface: str) -> bool:
 def create_backup(conf_path: Path, iface: str) -> Path:
     BACKUP_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
     trusted(BACKUP_DIR)
-    stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime()) + f"-{time.time_ns()}"
     backup_path = BACKUP_DIR / f"{iface}.{stamp}.conf.bak"
     atomic_write(backup_path, conf_path.read_text(encoding="utf-8"), mode=0o600)
     return backup_path
@@ -303,7 +304,8 @@ def build_updated_conf(parsed: dict, target_cidrs: list, mode: str) -> tuple:
         for other_peer in parsed["peers"][1:]:
             other_peer_cidrs.update(other_peer.get("allowedIps", []))
         for cidr in target_cidrs:
-            if cidr in other_peer_cidrs:
+            target = ipaddress.ip_network(cidr)
+            if any(target.overlaps(ipaddress.ip_network(other, strict=False)) for other in other_peer_cidrs):
                 raise ValueError(f"Duplicate AllowedIPs {cidr} already assigned to another peer")
         merged = list(existing)
         for cidr in target_cidrs:
@@ -330,22 +332,32 @@ def apply_firewall_rules(source_ip: str, iface: str, enable_radius: bool, remove
         return {"applied": False, "tool": "none", "note": "ufw not installed; review firewall manually"}
 
     rules = []
-    if enable_radius:
+    if enable_radius or remove:
         rules.append(("1812", "udp", f"hr-remote-{source_ip}-rad-auth"))
         rules.append(("1813", "udp", f"hr-remote-{source_ip}-rad-acct"))
 
     executed = []
+    # Never remove an equivalent operator-owned rule. Check the manager's
+    # exact comment, interface, source, UDP port and direction before deletion.
     for port, proto, comment in rules:
+        spec = ["allow", "in", "on", iface, "from", f"{source_ip}/32", "to", "any", "port", port, "proto", proto]
         if remove:
-            cmd = ["ufw", "delete", "allow", "in", "on", iface, "from", f"{source_ip}/32", "to", "any", "port", port, "proto", proto]
+            entries = [shlex.split(line) for line in run("ufw", "show", "added").splitlines()
+                       if line.startswith("ufw ") and comment in line]
+            if not entries:
+                continue
+            expected = ["ufw", *spec, "comment", comment]
+            proto_first = ["ufw", *spec[:4], *spec[-2:], *spec[4:-2], "comment", comment]
+            actual = [source_ip + "/32" if tok == source_ip else tok for tok in entries[0]]
+            if len(entries) != 1 or actual not in (expected, proto_first):
+                raise RuntimeError("Ambiguous managed firewall rule; review required")
+            cmd = ["ufw", "delete", *spec]
         else:
-            cmd = ["ufw", "allow", "in", "on", iface, "from", f"{source_ip}/32", "to", "any", "port", port, "proto", proto, "comment", comment]
-        try:
-            run(*cmd)
-            executed.append(" ".join(cmd))
-        except subprocess.SubprocessError:
-            if not remove:
-                raise
+            cmd = ["ufw", *spec, "comment", comment]
+        run(*cmd)
+        executed.append(" ".join(cmd))
+        if remove and comment in run("ufw", "show", "added"):
+            raise RuntimeError("Firewall removal not confirmed")
     return {"applied": True, "tool": "ufw", "rules": executed}
 
 
@@ -394,6 +406,7 @@ def action_preview(payload: dict) -> dict:
     conflicts = route_conflicts_for_host(tunnel_ip, iface)
     if nas_ip != tunnel_ip:
         nas_conflicts = route_conflicts_for_host(nas_ip, iface)
+        conflicts["checked"] &= nas_conflicts["checked"]
         conflicts["conflicts"].extend(nas_conflicts["conflicts"])
 
     current_allowed = []
@@ -403,7 +416,8 @@ def action_preview(payload: dict) -> dict:
         _, _, proposed_allowed, current_allowed = build_updated_conf(parsed, target_cidrs, "add")
 
     return {
-        "ok": len(conflicts["conflicts"]) == 0,
+        "ok": conflicts["checked"] and len(conflicts["conflicts"]) == 0,
+        "routesChecked": conflicts["checked"],
         "action": "preview",
         "iface": iface,
         "targetCidrs": target_cidrs,
@@ -437,7 +451,11 @@ def action_apply_site(payload: dict) -> dict:
 
     conflicts = route_conflicts_for_host(tunnel_ip, iface)
     if nas_ip != tunnel_ip:
-        conflicts["conflicts"].extend(route_conflicts_for_host(nas_ip, iface)["conflicts"])
+        nas_conflicts = route_conflicts_for_host(nas_ip, iface)
+        conflicts["checked"] &= nas_conflicts["checked"]
+        conflicts["conflicts"].extend(nas_conflicts["conflicts"])
+    if not conflicts["checked"]:
+        raise ValueError("Route inventory unavailable; aborting apply")
     if conflicts["conflicts"]:
         raise ValueError("Route conflict detected; aborting apply")
 
@@ -454,7 +472,8 @@ def action_apply_site(payload: dict) -> dict:
         # Verify both the relay and its routed NAS before changing firewall rules.
         if not all(check_return_route(ip, iface) for ip in {tunnel_ip, nas_ip}):
             raise RuntimeError("Post-apply return route verification failed")
-        fw = apply_firewall_rules(nas_ip, iface, enable_radius, remove=False)
+        revoke = payload.get("revokeRadius") is True and not enable_radius
+        fw = apply_firewall_rules(nas_ip, iface, enable_radius, remove=revoke)
     except Exception as exc:
         # Automatic atomic rollback
         try:
@@ -468,7 +487,7 @@ def action_apply_site(payload: dict) -> dict:
                         pass
         except Exception:
             pass
-        raise RuntimeError(f"Apply failed and rolled back cleanly: {exc}") from exc
+        raise RuntimeError(f"Apply failed; verify rollback and firewall: {exc}") from exc
 
     return {
         "ok": True,

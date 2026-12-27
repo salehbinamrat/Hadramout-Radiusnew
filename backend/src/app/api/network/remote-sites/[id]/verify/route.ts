@@ -38,6 +38,7 @@ export async function POST(
   }
 
   try {
+    const observedAt = new Date();
     // Hybrid L2TP terminates at the gateway. The local return leg is
     // WireGuard there, but a standalone AWS server sees the PPP peer itself.
     const directPpp = site.kind === 'v6_l2tp' && site.onboardingMode.startsWith('aws_');
@@ -113,9 +114,10 @@ export async function POST(
     }
 
     const updated = await prisma.remoteSite.update({
-      where: { id, updatedAt: site.updatedAt },
+      where: { id, updatedAt: site.updatedAt, routerId: site.routerId,
+        ...(router && { router: { is: { id: router.id, updatedAt: router.updatedAt } } }) },
       data: {
-        lastVerifiedAt: new Date(),
+        lastVerifiedAt: observedAt,
         lastHandshakeAgeSec: handshakeAgeSec,
         lastReturnRouteOk: returnRouteReady,
         lastApiReachable: apiReachable,
