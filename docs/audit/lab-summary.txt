@@ -1,0 +1,79 @@
+كود الفحوص المحلية f70e13d3a59141233311a72555f940455666b99e
+backend TS OK
+backend lint OK
+frontend TS OK
+frontend lint OK
+ℹ pass 864
+ℹ fail 0
+ℹ skipped 0
+ℹ pass 115
+ℹ fail 0
+ℹ skipped 0
+ℹ pass 1
+ℹ fail 0
+ℹ skipped 0
+ℹ pass 36
+ℹ fail 0
+ℹ skipped 0
+      Tests  228 passed (228)
+All local groups passed. External integration checks are separate.
+
+بوابة التأهيل
+f70e13d3a59141233311a72555f940455666b99e 35 tests, 8 required PR suites. Release HOLD. No verified field evidence.
+ملفات الهجرات مطابقة 40
+No peer dependency issues found
+{"base": "ac22c2d4978f88701c34fdebd6c5bf59f0dc26ec", "sha": "f70e13d3a59141233311a72555f940455666b99e", "mode": "sql-only", "migrations": [36, 40], "preserved": true, "partialFailureVerified": true, "prismaRetryBlocked": null, "restored": true, "fixtureRows": 16}
+
+مختبر RADIUS المحلي
+FreeRADIUS Version 3.2.7
+PASS isolated FreeRADIUS -C
+User-Password Access-Accept
+CHAP-Password Access-Accept
+User-Password Access-Reject
+CHAP-Password Access-Reject
+User-Password Access-Accept
+PASS five redacted post-auth decisions
+PASS real FreeRADIUS + SQL + app loopback
+PASS two loopback NAS, same session ID, independent counters and late interim
+PASS scoped preview, wrong operator denied, commit, replay, PAP and first login
+PASS reject a simultaneous login during pending accounting
+PASS Start active 0 0
+PASS Interim-Update active 120 240
+PASS Stop ended 160 320
+PASS Stop ended 160 320
+PASS Interim-Update ended 160 320
+PASS echoed Class, trusted packet source, closed session and one revenue entry
+PASS service restart
+PASS Start active 0 0
+PASS Interim-Update active 120 240
+PASS Stop ended 160 320
+PASS Stop ended 160 320
+PASS Interim-Update ended 160 320
+PASS echoed Class, trusted packet source, closed session and one revenue entry
+
+مجموعات MariaDB على كود التطبيق 004fbb3a16fb2a8f1e83f51ac9f4978e27cb2262
+settlement       Tests  16 passed (16)
+subscriber-notice       Tests  8 passed (8)
+package-upgrade       Tests  10 passed (10)
+subscriber-payment       Tests  1 passed (1)
+expense-repeat       Tests  5 passed (5)
+topup-request       Tests  15 passed (15)
+subscriber-register       Tests  27 passed (27)
+single-invoice       Tests  19 passed (19)
+legacy-ledger       Tests  2 passed (2)
+admin-report       Tests  5 passed (5)
+optional-email       Tests  1 passed (1)
+starlink-links       Tests  9 passed (9)
+router-observations       Tests  5 passed (5)
+network-inventory       Tests  4 passed (4)
+map-pages       Tests  2 passed (2)
+
+فحص ملف الطباعة
+PASS 2 A4 pages, 7 QR regions in a 3x2 RTL grid, 300 DPI
+PASS decoded 7/7 QR values match distinct fixture credentials
+
+قياس محتوى نموذج الميدان
+360 light 18 offline HOLD PASS
+360 dark 18 offline HOLD PASS
+1280 light 18 offline HOLD PASS
+1280 dark 18 offline HOLD PASS

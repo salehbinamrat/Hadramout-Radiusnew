@@ -1,0 +1,149 @@
+النسخة	المشغل	المسار	العمل	النتيجة	السبب أو خطوة الفشل	الرابط
+ef2020e4	pull_request	Build Native APKs	publish	skipped	تخطٍّ مشروط متوقع للنشر	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52138559962
+ef2020e4	pull_request	Canonical main qualification	radiusplus-main	skipped	تخطٍّ مشروط متوقع خارج main	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52138559946
+2ba2ea6f	workflow_dispatch	RADIUS P0 & Security Fast Checks	qualify-radius-p0-checks	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52135954027
+2ba2ea6f	workflow_dispatch	AR20 invoice browser	qualify-invoice-arabic-browser	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52135951277
+2ba2ea6f	workflow_dispatch	Flutter Apps CI	qualify-flutter-ci	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52135948640
+2ba2ea6f	workflow_dispatch	Customer native backend lab	qualify-customer-native-backend-lab	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52135946096
+2ba2ea6f	workflow_dispatch	CI workflow validation	qualify-ci-workflow-validation	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52135943708
+2ba2ea6f	workflow_dispatch	Agent voucher integration	qualify-agent-vouchers	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52135937942
+2ba2ea6f	push	Canonical main qualification	qualify-canonical-main-qualification	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52135900767
+2ba2ea6f	push	Phase 21-26 Governance & Docker Build Gates	qualify-phase21-26-governance-gates	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52135900726
+2ba2ea6f	push	Build Native APKs	qualify-build-apk	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52135900665
+2ba2ea6f	push	Build Native APKs	publish	skipped	تخطٍّ مشروط متوقع للنشر	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52135900665
+2ba2ea6f	push	RadiusPlus 5A Debian boot and restore	qualify-phase5a	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52135900651
+baef53c0	pull_request	Canonical main qualification	radiusplus-main	skipped	تخطٍّ مشروط متوقع خارج main	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52133013328
+baef53c0	pull_request	Build Native APKs	publish	skipped	تخطٍّ مشروط متوقع للنشر	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52133013274
+5be322db	pull_request	RadiusPlus 5A Debian boot and restore	Debian 13 offline boot	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52132736466
+5be322db	pull_request	RadiusPlus 5A Debian boot and restore	Debian 12 offline boot	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52132736466
+5be322db	pull_request	RadiusPlus 5A Debian boot and restore	qualify-phase5a	failure	Require all applicable jobs to succeed	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52132736466
+5be322db	pull_request	Check Web Frontend	debian-runtime-lab	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52132736422
+5be322db	pull_request	Check Web Frontend	debian-independent-runtime-lab	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52132736422
+5be322db	pull_request	Check Web Frontend	backend-build	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52132736422
+5be322db	pull_request	Check Web Frontend	build	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52132736422
+5be322db	pull_request	Check Web Frontend	update-panel-browser	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52132736422
+5be322db	pull_request	Check Web Frontend	radiusplus-summary	failure	Separate required checks from unavailable historical evidence	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52132736422
+5be322db	pull_request	Build Native APKs	publish	skipped	تخطٍّ مشروط متوقع للنشر	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52132736418
+5be322db	pull_request	Phase 21-26 Governance & Docker Build Gates	Phases 21-26 Static & Migration Gates	failure	Run master Phases 21-26 governance gate suite	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52132736398
+5be322db	pull_request	Phase 21-26 Governance & Docker Build Gates	qualify-phase21-26-governance-gates	failure	Require all applicable jobs to succeed	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52132736398
+5be322db	pull_request	Phase 21-26 Governance & Docker Build Gates	Verify Production Dockerfiles (Node 22 + pnpm)	skipped	تأهيل إلزامي غير منفذ بعد تعثر المسار السابق	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52132736398
+5be322db	pull_request	Canonical main qualification	radiusplus-main	skipped	تخطٍّ مشروط متوقع خارج main	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52132736380
+d1d1a472	pull_request	Build Native APKs	publish	skipped	تخطٍّ مشروط متوقع للنشر	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52130991417
+d1d1a472	pull_request	Canonical main qualification	radiusplus-main	skipped	تخطٍّ مشروط متوقع خارج main	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52130991395
+6ad60bf1	workflow_dispatch	Agent voucher integration	qualify-agent-vouchers	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52123453438
+6ad60bf1	workflow_dispatch	RADIUS P0 & Security Fast Checks	qualify-radius-p0-checks	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52123449160
+6ad60bf1	workflow_dispatch	CI workflow validation	qualify-ci-workflow-validation	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52123441236
+6ad60bf1	workflow_dispatch	AR20 invoice browser	qualify-invoice-arabic-browser	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52123437255
+6ad60bf1	workflow_dispatch	Customer native backend lab	qualify-customer-native-backend-lab	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52123432681
+6ad60bf1	workflow_dispatch	Flutter Apps CI	qualify-flutter-ci	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52123427696
+6ad60bf1	workflow_dispatch	Build Native APKs	publish	skipped	تخطٍّ مشروط متوقع للنشر	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52123419231
+6ad60bf1	workflow_dispatch	Build Native APKs	qualify-build-apk	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52123419231
+6ad60bf1	push	RadiusPlus 5A Debian boot and restore	qualify-phase5a	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52123403955
+6ad60bf1	push	Canonical main qualification	qualify-canonical-main-qualification	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52123403880
+6ad60bf1	push	Phase 21-26 Governance & Docker Build Gates	qualify-phase21-26-governance-gates	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52123403879
+1459171b	pull_request	Build Native APKs	publish	skipped	تخطٍّ مشروط متوقع للنشر	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52119880673
+1459171b	pull_request	Canonical main qualification	radiusplus-main	skipped	تخطٍّ مشروط متوقع خارج main	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52119880563
+362ba649	pull_request	Check Web Frontend	debian-independent-runtime-lab	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52119172361
+362ba649	pull_request	Check Web Frontend	debian-runtime-lab	failure	Build and switch between the correct installation histories	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52119172361
+362ba649	pull_request	Check Web Frontend	update-panel-browser	failure	Test actual update panel in Chromium with isolated API responses	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52119172361
+362ba649	pull_request	Check Web Frontend	radiusplus-summary	failure	Separate required checks from unavailable historical evidence	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52119172361
+362ba649	pull_request	Canonical main qualification	radiusplus-main	skipped	تخطٍّ مشروط متوقع خارج main	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52119172259
+362ba649	pull_request	Build Native APKs	publish	skipped	تخطٍّ مشروط متوقع للنشر	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52119172224
+362ba649	pull_request	RadiusPlus 5A Debian boot and restore	Debian 12 offline boot	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52119172219
+362ba649	pull_request	RadiusPlus 5A Debian boot and restore	Debian 13 offline boot	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52119172219
+362ba649	pull_request	RadiusPlus 5A Debian boot and restore	qualify-phase5a	failure	Require all applicable jobs to succeed	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52119172219
+48c3f24b	workflow_dispatch	Agent voucher integration	qualify-agent-vouchers	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52103319064
+48c3f24b	workflow_dispatch	RADIUS P0 & Security Fast Checks	qualify-radius-p0-checks	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52103314863
+48c3f24b	workflow_dispatch	CI workflow validation	qualify-ci-workflow-validation	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52103311141
+48c3f24b	workflow_dispatch	AR20 invoice browser	qualify-invoice-arabic-browser	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52103306939
+48c3f24b	workflow_dispatch	Customer native backend lab	qualify-customer-native-backend-lab	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52103303545
+48c3f24b	workflow_dispatch	Flutter Apps CI	qualify-flutter-ci	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52103300183
+48c3f24b	workflow_dispatch	Build Native APKs	qualify-build-apk	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52103293188
+48c3f24b	workflow_dispatch	Build Native APKs	publish	skipped	تخطٍّ مشروط متوقع للنشر	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52103293188
+48c3f24b	push	RadiusPlus 5A Debian boot and restore	qualify-phase5a	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52103268851
+48c3f24b	push	Canonical main qualification	qualify-canonical-main-qualification	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52103268801
+48c3f24b	push	Phase 21-26 Governance & Docker Build Gates	qualify-phase21-26-governance-gates	skipped	تخطٍّ مشروط متوقع خارج طلب المراجعة	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52103268774
+8db70c26	pull_request	Canonical main qualification	radiusplus-main	skipped	تخطٍّ مشروط متوقع خارج main	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52099209853
+8db70c26	pull_request	Build Native APKs	publish	skipped	تخطٍّ مشروط متوقع للنشر	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52099209848
+06d46d26	pull_request	RadiusPlus 5A Debian boot and restore	Debian 12 offline boot	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980787
+06d46d26	pull_request	RadiusPlus 5A Debian boot and restore	Debian 13 offline boot	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980787
+06d46d26	pull_request	RadiusPlus 5A Debian boot and restore	qualify-phase5a	failure	Require all applicable jobs to succeed	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980787
+06d46d26	pull_request	Canonical main qualification	radiusplus-main	skipped	تخطٍّ مشروط متوقع خارج main	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980781
+06d46d26	pull_request	Check Web Frontend	debian-runtime-lab	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980767
+06d46d26	pull_request	Check Web Frontend	systemd-request-lab	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980767
+06d46d26	pull_request	Check Web Frontend	debian-update-lab	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980767
+06d46d26	pull_request	Check Web Frontend	update-source	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980767
+06d46d26	pull_request	Check Web Frontend	debian-independent-runtime-lab	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980767
+06d46d26	pull_request	Check Web Frontend	local-regressions	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980767
+06d46d26	pull_request	Check Web Frontend	update-panel-browser	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980767
+06d46d26	pull_request	Check Web Frontend	security-contracts	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980767
+06d46d26	pull_request	Check Web Frontend	schema-baseline-lab	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980767
+06d46d26	pull_request	Check Web Frontend	build	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980767
+06d46d26	pull_request	Check Web Frontend	backend-build	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980767
+06d46d26	pull_request	Check Web Frontend	radiusplus-summary	failure	Separate required checks from unavailable historical evidence	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980767
+06d46d26	pull_request	Phase 21-26 Governance & Docker Build Gates	Phases 21-26 Static & Migration Gates	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980733
+06d46d26	pull_request	Phase 21-26 Governance & Docker Build Gates	qualify-phase21-26-governance-gates	failure	Require all applicable jobs to succeed	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980733
+06d46d26	pull_request	Phase 21-26 Governance & Docker Build Gates	Verify Production Dockerfiles (Node 22 + pnpm)	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980733
+06d46d26	pull_request	Flutter Apps CI	Flutter (agent_app)	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980723
+06d46d26	pull_request	Flutter Apps CI	Flutter (admin_app)	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980723
+06d46d26	pull_request	Flutter Apps CI	Flutter (collector_app)	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980723
+06d46d26	pull_request	Flutter Apps CI	qualify-flutter-ci	failure	Require all applicable jobs to succeed	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980723
+06d46d26	pull_request	Build Native APKs	publish	skipped	تخطٍّ مشروط متوقع للنشر	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098980707
+4728512b	pull_request	Build Native APKs	publish	skipped	تخطٍّ مشروط متوقع للنشر	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098573203
+4728512b	pull_request	Phase 21-26 Governance & Docker Build Gates	Verify Production Dockerfiles (Node 22 + pnpm) (backend)	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098573117
+4728512b	pull_request	Phase 21-26 Governance & Docker Build Gates	Verify Production Dockerfiles (Node 22 + pnpm) (frontend)	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098573117
+4728512b	pull_request	RadiusPlus 5A Debian boot and restore	Debian 12 offline boot	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098573070
+4728512b	pull_request	RadiusPlus 5A Debian boot and restore	Debian 13 offline boot	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098573070
+4728512b	pull_request	Canonical main qualification	radiusplus-main	skipped	تخطٍّ مشروط متوقع خارج main	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098573062
+4728512b	pull_request	Check Web Frontend	debian-runtime-lab	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098573050
+4728512b	pull_request	Check Web Frontend	local-regressions	failure	Run pnpm test	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098573050
+4728512b	pull_request	Check Web Frontend	debian-independent-runtime-lab	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098573050
+4728512b	pull_request	Check Web Frontend	build	skipped	تأهيل إلزامي غير منفذ بعد تعثر المسار السابق	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098573050
+4728512b	pull_request	Check Web Frontend	backend-build	skipped	تأهيل إلزامي غير منفذ بعد تعثر المسار السابق	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098573050
+4728512b	pull_request	Check Web Frontend	radiusplus-summary	failure	Separate required checks from unavailable historical evidence	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52098573050
+2d06c390	workflow_dispatch	Build Native APKs	publish	skipped	تخطٍّ مشروط متوقع للنشر	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52094937379
+eb345d1a	workflow_dispatch	Canonical main qualification	radiusplus-main	skipped	تخطٍّ مشروط متوقع خارج main	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52092643353
+eb345d1a	workflow_dispatch	Build Native APKs	publish	skipped	تخطٍّ مشروط متوقع للنشر	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52092623156
+81f81c35	workflow_dispatch	Canonical main qualification	radiusplus-main	skipped	تخطٍّ مشروط متوقع خارج main	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52090977060
+81f81c35	workflow_dispatch	Build Native APKs	publish	skipped	تخطٍّ مشروط متوقع للنشر	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52090960621
+3203a46f	push	Build Native APKs	publish	skipped	تخطٍّ مشروط متوقع للنشر	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52086264064
+3b2a05c4	workflow_dispatch	Canonical main qualification	radiusplus-main	skipped	تخطٍّ مشروط متوقع خارج main	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52082492717
+3b2a05c4	workflow_dispatch	Build Native APKs	publish	skipped	تخطٍّ مشروط متوقع للنشر	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52082473680
+1499d087	workflow_dispatch	Canonical main qualification	radiusplus-main	skipped	تخطٍّ مشروط متوقع خارج main	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52081001203
+1499d087	workflow_dispatch	Build Native APKs	publish	skipped	تخطٍّ مشروط متوقع للنشر	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52080985414
+1499d087	workflow_dispatch	Check Web Frontend	debian-runtime-lab	failure	Build and switch between the correct installation histories	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52080982244
+1499d087	workflow_dispatch	Check Web Frontend	radiusplus-summary	failure	Separate required checks from unavailable historical evidence	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52080982244
+cd73be02	workflow_dispatch	Canonical main qualification	radiusplus-main	skipped	تخطٍّ مشروط متوقع خارج main	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52079010388
+cd73be02	workflow_dispatch	Build Native APKs	publish	skipped	تخطٍّ مشروط متوقع للنشر	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52078991499
+f7f2738f	push	Build Native APKs	publish	skipped	تخطٍّ مشروط متوقع للنشر	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52076371130
+f7f2738f	workflow_dispatch	Build Native APKs	publish	skipped	تخطٍّ مشروط متوقع للنشر	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52072705783
+f7f2738f	workflow_dispatch	Canonical main qualification	radiusplus-main	skipped	تخطٍّ مشروط متوقع خارج main	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52072697648
+50762b76	workflow_dispatch	Build Native APKs	publish	skipped	تخطٍّ مشروط متوقع للنشر	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52072300698
+50762b76	workflow_dispatch	Check Web Frontend	schema-baseline-lab	failure	Prove fresh schema and additive migration replay on disposable MariaDB	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52072293673
+50762b76	workflow_dispatch	Check Web Frontend	debian-runtime-lab	cancelled	إلغاء دون نتيجة نجاح	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52072293673
+50762b76	workflow_dispatch	Check Web Frontend	radiusplus-summary	failure	Separate required checks from unavailable historical evidence	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52072293673
+c8f13147	workflow_dispatch	Flutter Apps CI	Flutter (admin_app)	failure	Unit and widget tests	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52071950119
+8b412bc3	workflow_dispatch	Phase 21-26 Governance & Docker Build Gates	Verify Production Dockerfiles (Node 22 + pnpm) (frontend)	failure	Build frontend runner image without publication	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52071668326
+8b412bc3	workflow_dispatch	Phase 21-26 Governance & Docker Build Gates	Verify Production Dockerfiles (Node 22 + pnpm) (backend)	failure	Build backend runner image without publication	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52071668326
+7d05fbf3	workflow_dispatch	Flutter Apps CI	Flutter (admin_app)	failure	Static analysis	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52071589719
+7d05fbf3	workflow_dispatch	Check Web Frontend	schema-baseline-lab	failure	Prove fresh schema and additive migration replay on disposable MariaDB	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52071586387
+7d05fbf3	workflow_dispatch	Check Web Frontend	radiusplus-summary	failure	Separate required checks from unavailable historical evidence	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52071586387
+9c44e07b	workflow_dispatch	Phase 21-26 Governance & Docker Build Gates	Verify Production Dockerfiles (Node 22 + pnpm)	failure	Build backend runner image	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52071332358
+a953119d	workflow_dispatch	Flutter Apps CI	Flutter (customer_app)	failure	Static analysis	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52071225278
+a953119d	workflow_dispatch	Flutter Apps CI	Flutter (technician_app)	failure	Static analysis	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52071225278
+a953119d	workflow_dispatch	Flutter Apps CI	Flutter (admin_app)	failure	Install dependencies	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52071225278
+a4cd1a85	workflow_dispatch	Agent voucher integration	agent (phase_voucher_import, import-stock)	failure	Run set -euo pipefail	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52070994760
+a4cd1a85	workflow_dispatch	Customer native backend lab	customer-backend	failure	Start real backend and run native Dart transport/providers	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52070992388
+f3204ce6	workflow_dispatch	Build Native APKs	build (mobile/customer_app, hadramout-customer)	failure	Analyze (error blocking)	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52070910161
+f3204ce6	workflow_dispatch	Build Native APKs	build (mobile/technician_app, hadramout-technician)	failure	Analyze (error blocking)	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52070910161
+f3204ce6	workflow_dispatch	Build Native APKs	build (mobile/admin_app, hadramout-admin)	failure	Test	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52070910161
+f3204ce6	workflow_dispatch	Build Native APKs	publish	skipped	تخطٍّ مشروط متوقع للنشر	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52070910161
+f3204ce6	workflow_dispatch	Canonical main qualification	radiusplus-main	skipped	تخطٍّ مشروط متوقع خارج main	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52070905640
+f3204ce6	workflow_dispatch	Phase 21-26 Governance & Docker Build Gates	Verify Production Dockerfiles (Node 22 + pnpm)	failure	Build backend runner image	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52070903274
+f3204ce6	workflow_dispatch	Flutter Apps CI	Flutter (technician_app)	failure	Static analysis	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52070898029
+f3204ce6	workflow_dispatch	Flutter Apps CI	Flutter (admin_app)	failure	Install dependencies	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52070898029
+f3204ce6	workflow_dispatch	Flutter Apps CI	Flutter (customer_app)	failure	Static analysis	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52070898029
+f3204ce6	workflow_dispatch	Check Web Frontend	debian-runtime-lab	failure	Build and switch between the correct installation histories	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52070889506
+f3204ce6	workflow_dispatch	Check Web Frontend	schema-baseline-lab	failure	Prove fresh schema and additive migration replay on disposable MariaDB	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52070889506
+f3204ce6	workflow_dispatch	Check Web Frontend	build	failure	Check display branding and portable voucher design validation	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52070889506
+f3204ce6	workflow_dispatch	Check Web Frontend	radiusplus-summary	failure	Separate required checks from unavailable historical evidence	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52070889506

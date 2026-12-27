@@ -1,0 +1,1052 @@
+الفئة	المسار	تصنيف المراجعة	نقاط التفاعل النصية	المسارات الصريحة في الملف فقط
+واجهة خادم	backend/src/app/api/addon-types/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	/api/addon-types/
+واجهة خادم	backend/src/app/api/addon-types/route.ts	PARTIALLY_IMPLEMENTED	0	/api/addon-types
+واجهة خادم	backend/src/app/api/admin/activity-logs/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/agent-deposits/route.ts	PARTIALLY_IMPLEMENTED	0	/api/admin/agent-deposits
+واجهة خادم	backend/src/app/api/admin/apk/file/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/apk/release/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/apk/source/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/apk/status/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/apk/trigger/route.ts	PARTIALLY_IMPLEMENTED	0	/api/notifications, /api/uploads/logos/logo-abc.png
+واجهة خادم	backend/src/app/api/admin/attendance/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/attendance/report/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/attendance/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/auth/logout-log/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/auth/pre-login/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/auth/verify-2fa/route.ts	PARTIALLY_IMPLEMENTED	0	/api/admin/auth/pre-login
+واجهة خادم	backend/src/app/api/admin/auth/verify/route.ts	PARTIALLY_IMPLEMENTED	0	/api/admin/auth/pre-login
+واجهة خادم	backend/src/app/api/admin/cash-advances/[id]/cancel/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/cash-advances/[id]/decide/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/cash-advances/[id]/disburse/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/cash-advances/[id]/repay/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/cash-advances/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/cloudflare-tunnel/route.ts	PARTIALLY_IMPLEMENTED	0	/api/admin/cloudflare-tunnel
+واجهة خادم	backend/src/app/api/admin/download-apk/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/employees/[id]/face/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/employees/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/employees/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/evoucher/orders/[id]/cancel/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/evoucher/orders/[id]/resend/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/evoucher/orders/bulk-delete/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/evoucher/orders/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/external-tasks/failed/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/external-tasks/retry/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/external-tasks/stats/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/invoices/import/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/ippool/[...path]/route.ts	PARTIALLY_IMPLEMENTED	0	/api/admin/ippool, /api/admin/ippool/
+واجهة خادم	backend/src/app/api/admin/ippool/route.ts	PARTIALLY_IMPLEMENTED	0	/api/admin/ippool
+واجهة خادم	backend/src/app/api/admin/isolate-user/route.ts	PARTIALLY_IMPLEMENTED	0	/api/admin/isolate-user
+واجهة خادم	backend/src/app/api/admin/isolated-users/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/laporan/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/mobile-connection/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/payment-proofs/[id]/verify/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/payment-proofs/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/payroll/payslips/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/payroll/periods/[id]/approve/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/payroll/periods/[id]/generate/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/payroll/periods/[id]/pay/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/payroll/periods/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/payroll/periods/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/payroll/profiles/[employeeId]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/payroll/profiles/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/permissions/sync/route.ts	PARTIALLY_IMPLEMENTED	0	/api/admin/permissions/sync
+واجهة خادم	backend/src/app/api/admin/pppoe/radius-sync/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/pppoe/repair-auto-stop/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/pppoe/sync-all-radius/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/pppoe/users/[id]/deposit/route.ts	PARTIALLY_IMPLEMENTED	0	/api/admin/pppoe/users/
+واجهة خادم	backend/src/app/api/admin/profile/2fa/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/push-config/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/push-notifications/route.ts	PARTIALLY_IMPLEMENTED	0	/api/push/send/route
+واجهة خادم	backend/src/app/api/admin/push-token/route.ts	PARTIALLY_IMPLEMENTED	0	/api/admin/push-token
+واجهة خادم	backend/src/app/api/admin/referrals/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/referrals/config/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/referrals/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/registrations/[id]/approve/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/registrations/[id]/mark-installed/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/registrations/[id]/reject/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/registrations/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/registrations/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/search/route.ts	PARTIALLY_IMPLEMENTED	0	/api/admin/search
+واجهة خادم	backend/src/app/api/admin/settings/isolation/mikrotik-script/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/settings/isolation/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/shift-roster/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/shifts/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/shifts/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/suspend-requests/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	/api/admin/suspend-requests/
+واجهة خادم	backend/src/app/api/admin/suspend-requests/route.ts	PARTIALLY_IMPLEMENTED	0	/api/admin/suspend-requests
+واجهة خادم	backend/src/app/api/admin/system/changelog/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/system/freeradius-backup/download/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/system/freeradius-backup/restore/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/system/freeradius-backup/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/system/freeradius-backup/upload/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/system/health-center/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/system/info/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/technicians/[id]/areas/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/technicians/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/technicians/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/topup-requests/[id]/approve/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/topup-requests/[id]/reject/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/topup-requests/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/tracking/live/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/tracking/trail/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/users/[id]/permissions/route.ts	PARTIALLY_IMPLEMENTED	0	/api/admin/users/
+واجهة خادم	backend/src/app/api/admin/users/[id]/renewal/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/users/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	/api/admin/users/
+واجهة خادم	backend/src/app/api/admin/users/route.ts	PARTIALLY_IMPLEMENTED	0	/api/admin/users
+واجهة خادم	backend/src/app/api/admin/work-locations/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/admin/work-locations/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/agent/dashboard/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/agent/deposit/check/route.ts	PARTIALLY_IMPLEMENTED	0	/api/agent/deposit/check
+واجهة خادم	backend/src/app/api/agent/deposit/create/route.ts	PARTIALLY_IMPLEMENTED	0	/api/agent/deposit/create, /api/agent/deposit/webhook
+واجهة خادم	backend/src/app/api/agent/deposit/manual-request/route.ts	PARTIALLY_IMPLEMENTED	0	/api/agent/deposit/manual-request
+واجهة خادم	backend/src/app/api/agent/deposit/payment-methods/route.ts	PARTIALLY_IMPLEMENTED	0	/api/agent/deposit/payment-methods, /api/agent/deposit/webhook
+واجهة خادم	backend/src/app/api/agent/deposit/webhook/route.ts	PARTIALLY_IMPLEMENTED	0	/api/agent/deposit/webhook, /api/payment/webhook/route
+واجهة خادم	backend/src/app/api/agent/generate-voucher/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/agent/login/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/agent/logout/route.ts	PARTIALLY_IMPLEMENTED	0	/api/agent/logout
+واجهة خادم	backend/src/app/api/agent/notifications/route.ts	PARTIALLY_IMPLEMENTED	0	/api/agent/notifications
+واجهة خادم	backend/src/app/api/agent/push-token/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/agent/record-sales/route.ts	PARTIALLY_IMPLEMENTED	0	/api/agent/record-sales
+واجهة خادم	backend/src/app/api/agent/sessions/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/agent/tickets/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	/api/agent/tickets/
+واجهة خادم	backend/src/app/api/agent/tickets/route.ts	PARTIALLY_IMPLEMENTED	0	/api/agent/tickets
+واجهة خادم	backend/src/app/api/agent/tickets/upload/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/agent/verify-otp/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/agent/voucher-batches/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/agent/voucher-templates/route.ts	PARTIALLY_IMPLEMENTED	0	/api/agent/voucher-templates
+واجهة خادم	backend/src/app/api/agent/vouchers/access/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/agent/vouchers/print-html/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/agent/vouchers/sell/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/antennas/quick-services/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/antennas/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/attendance/me/check-in/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/attendance/me/check-out/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/attendance/me/face/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/attendance/me/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/backup/create/route.ts	PARTIALLY_IMPLEMENTED	0	/api/backup/download/
+واجهة خادم	backend/src/app/api/backup/delete/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/backup/download/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/backup/drill/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/backup/gdrive/test/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/backup/gdrive/upload/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/backup/health/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/backup/history/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/backup/restore/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/backup/route.ts	PARTIALLY_IMPLEMENTED	0	/api/backup
+واجهة خادم	backend/src/app/api/backup/telegram/settings/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/backup/telegram/test/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/billing/first-invoice-preview/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/cash-advance/me/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/collector/auth/login/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/collector/auth/logout/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/collector/auth/session/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/collector/confirm-settlement/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/collector/dashboard/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/collector/history/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/collector/invoice-draft/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/collector/isolir/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/collector/list/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/collector/mark-paid/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/collector/my-collections/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/collector/my-settlements/range/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/collector/my-settlements/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/collector/notifications/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/collector/promise/route.ts	PARTIALLY_IMPLEMENTED	0	/api/collector/promise
+واجهة خادم	backend/src/app/api/collector/proofs/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/collector/push-token/route.ts	PARTIALLY_IMPLEMENTED	0	/api/collector/push-token
+واجهة خادم	backend/src/app/api/collector/send-invoice/route.ts	PARTIALLY_IMPLEMENTED	0	/api/collector/send-invoice
+واجهة خادم	backend/src/app/api/collector/setoran/collectors/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/collector/setoran/confirm/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/collector/setoran/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/collector/setoran/unassigned/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/collector/users/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/company/info/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/company/route.ts	PARTIALLY_IMPLEMENTED	0	/api/payment-gateway/qris-mandiri, /api/payment-gateway/qris-mandiri.
+واجهة خادم	backend/src/app/api/cron/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/cron/schedules/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/cron/status/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/cron/telegram/route.ts	PARTIALLY_IMPLEMENTED	0	/api/cron/telegram
+واجهة خادم	backend/src/app/api/customer-addons/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	/api/customer-addons/
+واجهة خادم	backend/src/app/api/customer/app-notices/route.ts	PARTIALLY_IMPLEMENTED	0	/api/customer/app-notices
+واجهة خادم	backend/src/app/api/customer/auth/bypass-login/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/customer/auth/login/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/customer/auth/logout/route.ts	PARTIALLY_IMPLEMENTED	0	/api/customer/auth/logout
+واجهة خادم	backend/src/app/api/customer/auth/send-otp/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/customer/auth/verify-otp/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/customer/auto-renewal/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/customer/dashboard/route.ts	PARTIALLY_IMPLEMENTED	0	/api/customer/dashboard
+واجهة خادم	backend/src/app/api/customer/invoice/regenerate-payment/route.ts	PARTIALLY_IMPLEMENTED	0	/api/payment/webhook
+واجهة خادم	backend/src/app/api/customer/invoices/[id]/manual-payment/route.ts	PARTIALLY_IMPLEMENTED	0	/api/customer/invoices/
+واجهة خادم	backend/src/app/api/customer/invoices/payment/route.ts	PARTIALLY_IMPLEMENTED	0	/api/customer/invoices/payment, /api/payment/create
+واجهة خادم	backend/src/app/api/customer/invoices/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/customer/login/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/customer/me/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/customer/notifications/[id]/read/route.ts	PARTIALLY_IMPLEMENTED	0	/api/customer/notifications/
+واجهة خادم	backend/src/app/api/customer/notifications/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/customer/packages/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/customer/payment-history/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/customer/payment-methods/route.ts	PARTIALLY_IMPLEMENTED	0	/api/customer/payment-methods, /api/customer/topup-webhook
+واجهة خادم	backend/src/app/api/customer/payments/[id]/proof/route.ts	PARTIALLY_IMPLEMENTED	0	/api/customer/payments/
+واجهة خادم	backend/src/app/api/customer/payments/route.ts	PARTIALLY_IMPLEMENTED	0	/api/customer/payments
+واجهة خادم	backend/src/app/api/customer/profile/route.ts	PARTIALLY_IMPLEMENTED	0	/api/customer/profile
+واجهة خادم	backend/src/app/api/customer/push-token/route.ts	PARTIALLY_IMPLEMENTED	0	/api/customer/push-token
+واجهة خادم	backend/src/app/api/customer/referral/rewards/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/customer/referral/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/customer/renewal/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/customer/suspend-request/route.ts	PARTIALLY_IMPLEMENTED	0	/api/customer/suspend-request
+واجهة خادم	backend/src/app/api/customer/tickets/route.ts	PARTIALLY_IMPLEMENTED	0	/api/customer/tickets
+واجهة خادم	backend/src/app/api/customer/tickets/upload/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/customer/topup-direct/route.ts	PARTIALLY_IMPLEMENTED	0	/api/payment/webhook
+واجهة خادم	backend/src/app/api/customer/topup-request/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/customer/upgrade-package/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/customer/upgrade/route.ts	PARTIALLY_IMPLEMENTED	0	/api/payment/webhook
+واجهة خادم	backend/src/app/api/customer/usage/route.ts	PARTIALLY_IMPLEMENTED	0	/api/customer/usage
+واجهة خادم	backend/src/app/api/customer/voucher-status/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/customer/wifi/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/customers/with-location/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/dashboard/analytics/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/dashboard/new-customers/route.ts	PARTIALLY_IMPLEMENTED	0	/api/dashboard/new-customers
+واجهة خادم	backend/src/app/api/dashboard/payment-activity/route.ts	PARTIALLY_IMPLEMENTED	0	/api/dashboard/payment-activity
+واجهة خادم	backend/src/app/api/dashboard/revenue-trend/route.ts	PARTIALLY_IMPLEMENTED	0	/api/dashboard/revenue-trend
+واجهة خادم	backend/src/app/api/dashboard/stats/route.ts	PARTIALLY_IMPLEMENTED	0	/api/sessions.
+واجهة خادم	backend/src/app/api/dashboard/traffic/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/email/history/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/evoucher/order/[token]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/evoucher/profiles/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/evoucher/purchase/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/freeradius/auth-log/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/freeradius/cleanup-stale/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/freeradius/config/list/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/freeradius/config/read/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/freeradius/config/save/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/freeradius/logs/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/freeradius/radcheck/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/freeradius/radtest/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/freeradius/restart/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/freeradius/start/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/freeradius/status/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/freeradius/stop/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/health/health/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/health/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/hotspot/agent-report/route.ts	PARTIALLY_IMPLEMENTED	0	/api/hotspot/agent-report
+واجهة خادم	backend/src/app/api/hotspot/agents/[id]/history/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/hotspot/agents/balance/route.ts	PARTIALLY_IMPLEMENTED	0	/api/hotspot/agents/balance
+واجهة خادم	backend/src/app/api/hotspot/agents/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/hotspot/profiles/impact/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/hotspot/profiles/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/hotspot/profiles/sync/route.ts	PARTIALLY_IMPLEMENTED	0	/api/hotspot/profiles/sync
+واجهة خادم	backend/src/app/api/hotspot/rekap-voucher/export/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/hotspot/rekap-voucher/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/hotspot/voucher/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/hotspot/voucher/access/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/hotspot/voucher/bulk-delete/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/hotspot/voucher/bulk/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/hotspot/voucher/cleanup-mikrotik/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/hotspot/voucher/delete-expired/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/hotspot/voucher/delete-expired/scoped/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/hotspot/voucher/delete-multiple/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/hotspot/voucher/export/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/hotspot/voucher/import/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/hotspot/voucher/issue/part/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/hotspot/voucher/issue/pdf/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/hotspot/voucher/print-html/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/hotspot/voucher/print-jobs/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	/api/hotspot/voucher/print-jobs/
+واجهة خادم	backend/src/app/api/hotspot/voucher/print-jobs/route.ts	PARTIALLY_IMPLEMENTED	0	/api/hotspot/voucher/print-jobs
+واجهة خادم	backend/src/app/api/hotspot/voucher/resync/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/hotspot/voucher/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/hotspot/voucher/send-whatsapp/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/hotspot/voucher/sync-status/route.ts	PARTIALLY_IMPLEMENTED	0	/api/hotspot/voucher/sync-status
+واجهة خادم	backend/src/app/api/hotspot/vouchers/validate/route.ts	PARTIALLY_IMPLEMENTED	0	/api/hotspot/vouchers/validate
+واجهة خادم	backend/src/app/api/invoices/[id]/pdf/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/invoices/by-token/[token]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/invoices/check/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/invoices/counts/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/invoices/export/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/invoices/generate/route.ts	PARTIALLY_IMPLEMENTED	0	/api/invoices/generate
+واجهة خادم	backend/src/app/api/invoices/reverse-cash-topup/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/invoices/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/invoices/send-reminder/route.ts	PARTIALLY_IMPLEMENTED	0	/api/invoices/send-reminder
+واجهة خادم	backend/src/app/api/invoices/send-reminders-bulk/route.ts	PARTIALLY_IMPLEMENTED	0	/api/invoices/send-reminders-bulk
+واجهة خادم	backend/src/app/api/keuangan/categories/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/keuangan/expenses/repeat/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/keuangan/expenses/route.ts	PARTIALLY_IMPLEMENTED	0	/api/keuangan/expenses
+واجهة خادم	backend/src/app/api/keuangan/export/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/keuangan/kewajiban/adjustments/route.ts	PARTIALLY_IMPLEMENTED	0	/api/keuangan/kewajiban/adjustments
+واجهة خادم	backend/src/app/api/keuangan/kewajiban/route.ts	PARTIALLY_IMPLEMENTED	0	/api/keuangan/kewajiban
+واجهة خادم	backend/src/app/api/keuangan/kewajiban/settings/route.ts	PARTIALLY_IMPLEMENTED	0	/api/keuangan/kewajiban/settings
+واجهة خادم	backend/src/app/api/keuangan/transactions/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/manual-payments/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/manual-payments/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/auto-connect/route.ts	PARTIALLY_IMPLEMENTED	0	/api/network/auto-connect
+واجهة خادم	backend/src/app/api/network/cables/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/cables/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/connections/route.ts	PARTIALLY_IMPLEMENTED	0	/api/network/connections
+واجهة خادم	backend/src/app/api/network/cores/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/customers/assign/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/impact/route.ts	PARTIALLY_IMPLEMENTED	0	/api/network/impact
+واجهة خادم	backend/src/app/api/network/inventory/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/nodes/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	/api/network/nodes/
+واجهة خادم	backend/src/app/api/network/nodes/route.ts	PARTIALLY_IMPLEMENTED	0	/api/network/nodes
+واجهة خادم	backend/src/app/api/network/quality/route.ts	PARTIALLY_IMPLEMENTED	0	/api/network/quality
+واجهة خادم	backend/src/app/api/network/remote-sites/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/remote-sites/[id]/verify/route.ts	PARTIALLY_IMPLEMENTED	0	/api/network/remote-sites/
+واجهة خادم	backend/src/app/api/network/remote-sites/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/routers/[id]/detect-public-ip/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/routers/[id]/diagnostics/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/routers/[id]/interfaces/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/routers/[id]/setup-isolir/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/routers/[id]/setup-radius/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/routers/[id]/uplinks/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/routers/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/routers/status/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/routers/test-gateway/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/routers/test/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/servers/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/splices/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/splices/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/starlink/profiles/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/starlink/profiles/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/starlink/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/trace/route.ts	PARTIALLY_IMPLEMENTED	0	/api/network/trace
+واجهة خادم	backend/src/app/api/network/vpn-client/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/vpn-routing/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/vpn-server/l2tp-control/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/vpn-server/pptp-control/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/vpn-server/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/vpn-server/setup/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/vpn-server/sstp-control/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/vpn-server/test/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/vps-info/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/vps-l2tp-info/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/network/vps-l2tp-peer/route.ts	PARTIALLY_IMPLEMENTED	0	/api/network/vps-l2tp-peer
+واجهة خادم	backend/src/app/api/network/vps-wg-peer/route.ts	PARTIALLY_IMPLEMENTED	0	/api/network/vps-wg-peer
+واجهة خادم	backend/src/app/api/notifications/generate/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/notifications/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pay/[token]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pay/manual/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/payment-gateway/config/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/payment-gateway/qris-mandiri/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/payment-gateway/qris-mandiri/unmatched/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	/api/payment-gateway/qris-mandiri/unmatched/
+واجهة خادم	backend/src/app/api/payment-gateway/qris-mandiri/unmatched/route.ts	PARTIALLY_IMPLEMENTED	0	/api/payment-gateway/qris-mandiri/unmatched
+واجهة خادم	backend/src/app/api/payment-gateway/webhook-logs/route.ts	PARTIALLY_IMPLEMENTED	0	/api/payment-gateway/webhook-logs
+واجهة خادم	backend/src/app/api/payment/check-order/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/payment/create/route.ts	PARTIALLY_IMPLEMENTED	0	/api/payment/create, /api/payment/webhook
+واجهة خادم	backend/src/app/api/payment/duitku-methods/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/payment/qris-notify/route.ts	PARTIALLY_IMPLEMENTED	0	/api/payment/qris-notify
+واجهة خادم	backend/src/app/api/payment/qris-status/route.ts	PARTIALLY_IMPLEMENTED	0	/api/payment/qris-status
+واجهة خادم	backend/src/app/api/payment/qris-test/route.ts	PARTIALLY_IMPLEMENTED	0	/api/payment/qris-test
+واجهة خادم	backend/src/app/api/payment/webhook/route.ts	PARTIALLY_IMPLEMENTED	0	/api/payment/webhook
+واجهة خادم	backend/src/app/api/permissions/role-templates/route.ts	PARTIALLY_IMPLEMENTED	0	/api/permissions/role-templates
+واجهة خادم	backend/src/app/api/permissions/role/[role]/route.ts	PARTIALLY_IMPLEMENTED	0	/api/permissions/role/
+واجهة خادم	backend/src/app/api/permissions/route.ts	PARTIALLY_IMPLEMENTED	0	/api/permissions
+واجهة خادم	backend/src/app/api/pppoe/approvals/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/areas/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/customers/bulk/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/customers/export/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/customers/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/installers/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	/api/pppoe/installers/
+واجهة خادم	backend/src/app/api/pppoe/installers/import-technicians/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/installers/route.ts	PARTIALLY_IMPLEMENTED	0	/api/pppoe/installers
+واجهة خادم	backend/src/app/api/pppoe/profiles/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/profiles/sync-mikrotik/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/profiles/sync-radius/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/users/[id]/activity/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/users/[id]/addons/route.ts	PARTIALLY_IMPLEMENTED	0	/api/pppoe/users/
+واجهة خادم	backend/src/app/api/pppoe/users/[id]/billing/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/users/[id]/extend/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/users/[id]/mark-paid/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/users/[id]/password/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/users/[id]/promise/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/users/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/users/[id]/sync-radius/route.ts	PARTIALLY_IMPLEMENTED	0	/api/pppoe/users/
+واجهة خادم	backend/src/app/api/pppoe/users/bulk-migrate-radius/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/users/bulk-status/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/users/bulk-sync-radius/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/users/bulk-update/route.ts	PARTIALLY_IMPLEMENTED	0	/api/pppoe/users/bulk-update
+واجهة خادم	backend/src/app/api/pppoe/users/bulk/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/users/check-contact/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/users/check-isolation/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/users/export/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/users/migrate-local-auth/route.ts	PARTIALLY_IMPLEMENTED	0	/api/pppoe/users/migrate-local-auth
+واجهة خادم	backend/src/app/api/pppoe/users/online-status/route.ts	PARTIALLY_IMPLEMENTED	0	/api/pppoe/users/online-status
+واجهة خادم	backend/src/app/api/pppoe/users/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/users/send-notification/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/users/status/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pppoe/users/sync-audit/route.ts	PARTIALLY_IMPLEMENTED	0	/api/pppoe/users/sync-audit
+واجهة خادم	backend/src/app/api/pppoe/users/sync-check/route.ts	PARTIALLY_IMPLEMENTED	0	/api/pppoe/users/sync-check
+واجهة خادم	backend/src/app/api/pppoe/users/sync-mikrotik/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/public/apk-releases/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/public/areas/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/public/company/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/public/mobile-connection/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/public/payment-gateways/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/public/profiles/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/public/promo-banners/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/public/push-config/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/public/stats/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/public/upload-registration/route.ts	PARTIALLY_IMPLEMENTED	0	/api/registrations
+واجهة خادم	backend/src/app/api/push/admin-subscribe/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/push/admin-unsubscribe/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/push/agent-subscribe/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/push/agent-unsubscribe/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/push/collector-subscribe/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/push/collector-unsubscribe/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/push/send/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/push/subscribe/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/push/technician-subscribe/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/push/technician-unsubscribe/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/push/unsubscribe/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/push/vapid-public-key/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/pwa/icon/route.ts	PARTIALLY_IMPLEMENTED	0	/api/uploads/...
+واجهة خادم	backend/src/app/api/radius/accounting/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/radius/authorize/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/radius/coa/route.ts	PARTIALLY_IMPLEMENTED	0	/api/radius/coa
+واجهة خادم	backend/src/app/api/radius/connection-status/route.ts	PARTIALLY_IMPLEMENTED	0	/api/radius/connection-status
+واجهة خادم	backend/src/app/api/radius/field-check/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/radius/post-auth/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/registrations/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/sessions/disconnect/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/sessions/export/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/sessions/realtime/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/sessions/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/sessions/sync/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/settings/company/route.ts	PARTIALLY_IMPLEMENTED	0	/api/settings/company
+واجهة خادم	backend/src/app/api/settings/email/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/settings/email/templates/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/settings/email/templates/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/settings/email/test/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/settings/isolation/postpaid-mode/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/settings/isolation/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/settings/isolation/templates/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/settings/isolation/templates/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/settings/map/route.ts	PARTIALLY_IMPLEMENTED	0	/api/settings/map
+واجهة خادم	backend/src/app/api/settings/promo-banners/route.ts	PARTIALLY_IMPLEMENTED	0	/api/uploads/banners/
+واجهة خادم	backend/src/app/api/settings/restart-services/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/settings/timezone/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/sse/voucher-updates/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/system/features/route.ts	PARTIALLY_IMPLEMENTED	0	/api/system/features
+واجهة خادم	backend/src/app/api/system/radius/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/technician/antennas/quick-services/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/technician/auth/login/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/technician/auth/logout/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/technician/auth/session/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/technician/customers/[id]/location/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/technician/customers/create/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/technician/customers/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/technician/form-data/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/technician/isolated/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/technician/monitor/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/technician/notifications/route.ts	PARTIALLY_IMPLEMENTED	0	/api/tickets/dispatch
+واجهة خادم	backend/src/app/api/technician/offline/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/technician/profile/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/technician/push-token/route.ts	PARTIALLY_IMPLEMENTED	0	/api/technician/push-token
+واجهة خادم	backend/src/app/api/technician/sessions/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/technician/tickets/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/technician/upload/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/telegram/backup-status/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/telegram/bot-settings/route.ts	PARTIALLY_IMPLEMENTED	0	/api/telegram/webhook
+واجهة خادم	backend/src/app/api/telegram/send-backup/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/telegram/send-health/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/telegram/settings/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/telegram/test-backup/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/telegram/test/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/telegram/webhook/route.ts	PARTIALLY_IMPLEMENTED	0	/api/telegram/webhook
+واجهة خادم	backend/src/app/api/tickets/categories/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/tickets/dispatch-data/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/tickets/dispatch/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/tickets/messages/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/tickets/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/tickets/stats/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/tickets/upload/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/tracking/break/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/tracking/consent/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/tracking/ping/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/tracking/status/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/upload/banner/route.ts	PARTIALLY_IMPLEMENTED	0	/api/uploads/banners/
+واجهة خادم	backend/src/app/api/upload/logo/route.ts	PARTIALLY_IMPLEMENTED	0	/api/uploads/logos/
+واجهة خادم	backend/src/app/api/upload/payment-proof/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/upload/pppoe-customer/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/uploads/[...path]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/uploads/banners/[filename]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/uploads/logos/[filename]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/users/list/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/voucher-designs/validate/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/voucher-templates/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/voucher-templates/presets/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/voucher-templates/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/whatsapp/broadcast-invoice/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/whatsapp/broadcast/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/whatsapp/history/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/whatsapp/providers/[id]/qr/route.ts	PARTIALLY_IMPLEMENTED	0	/api/default/auth/qr
+واجهة خادم	backend/src/app/api/whatsapp/providers/[id]/restart/route.ts	PARTIALLY_IMPLEMENTED	0	/api/sessions/default/logout, /api/sessions/default/restart
+واجهة خادم	backend/src/app/api/whatsapp/providers/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/whatsapp/providers/[id]/status/route.ts	PARTIALLY_IMPLEMENTED	0	/api/sessions
+واجهة خادم	backend/src/app/api/whatsapp/providers/[id]/test/route.ts	PARTIALLY_IMPLEMENTED	0	/api/send-message, /api/sendText
+واجهة خادم	backend/src/app/api/whatsapp/providers/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/whatsapp/reminder-settings/route.ts	PARTIALLY_IMPLEMENTED	0	/api/whatsapp/reminder-settings
+واجهة خادم	backend/src/app/api/whatsapp/send/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/whatsapp/templates/[id]/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/whatsapp/templates/route.ts	PARTIALLY_IMPLEMENTED	0	—
+واجهة خادم	backend/src/app/api/whatsapp/webhook/route.ts	PARTIALLY_IMPLEMENTED	0	/api/whatsapp/webhook
+مهمة	backend/src/server/cron/additional-jobs.ts	PARTIALLY_IMPLEMENTED	0	—
+مهمة	backend/src/server/cron/auto-isolir.ts	PARTIALLY_IMPLEMENTED	0	—
+مهمة	backend/src/server/cron/financial-reconciliation.ts	PARTIALLY_IMPLEMENTED	0	—
+مهمة	backend/src/server/cron/invoice-jobs.ts	PARTIALLY_IMPLEMENTED	0	—
+مهمة	backend/src/server/cron/jobs.ts	PARTIALLY_IMPLEMENTED	0	/api/cron, /api/cron/schedules, /api/cron/status
+مهمة	backend/src/server/cron/telegram-backup.ts	PARTIALLY_IMPLEMENTED	0	—
+مهمة	backend/src/server/cron/voucher-minute.ts	PARTIALLY_IMPLEMENTED	0	—
+صفحة	frontend/src/app/admin/antennas/page.tsx	PARTIALLY_IMPLEMENTED	10	/api/antennas
+صفحة	frontend/src/app/admin/auth/two-factor/page.tsx	PARTIALLY_IMPLEMENTED	3	/api/public/company
+صفحة	frontend/src/app/admin/collector-settlements/page.tsx	PARTIALLY_IMPLEMENTED	28	/api/collector/setoran, /api/collector/setoran/confirm, /api/collector/setoran/unassigned
+صفحة	frontend/src/app/admin/collectors/page.tsx	PARTIALLY_IMPLEMENTED	19	/api/admin/users, /api/admin/users/, /api/collector/list, /api/hooks, /api/network/routers, /api/pppoe/areas
+صفحة	frontend/src/app/admin/download-apk/page.tsx	PARTIALLY_IMPLEMENTED	17	/api/admin/apk/file, /api/admin/apk/release, /api/admin/apk/source, /api/admin/apk/status, /api/admin/apk/trigger, /api/admin/download-apk, /api/admin/push-config, /api/company, /api/hooks, /api/upload/logo
+صفحة	frontend/src/app/admin/freeradius/auth-log/page.tsx	PARTIALLY_IMPLEMENTED	5	/api/freeradius/auth-log, /api/hooks
+صفحة	frontend/src/app/admin/freeradius/backup/page.tsx	PARTIALLY_IMPLEMENTED	7	/api/admin/system/freeradius-backup, /api/admin/system/freeradius-backup/download, /api/admin/system/freeradius-backup/restore, /api/admin/system/freeradius-backup/upload, /api/hooks
+صفحة	frontend/src/app/admin/freeradius/config/page.tsx	PARTIALLY_IMPLEMENTED	5	/api/freeradius/config/list, /api/freeradius/config/read, /api/freeradius/config/save, /api/freeradius/restart, /api/hooks
+صفحة	frontend/src/app/admin/freeradius/logs/page.tsx	PARTIALLY_IMPLEMENTED	4	/api/freeradius/logs, /api/hooks
+صفحة	frontend/src/app/admin/freeradius/radcheck/page.tsx	PARTIALLY_IMPLEMENTED	11	/api/freeradius/radcheck, /api/hooks
+صفحة	frontend/src/app/admin/freeradius/radtest/page.tsx	PARTIALLY_IMPLEMENTED	8	/api/freeradius/radtest, /api/hooks
+صفحة	frontend/src/app/admin/freeradius/status/page.tsx	PARTIALLY_IMPLEMENTED	8	/api/freeradius/, /api/freeradius/cleanup-stale, /api/freeradius/status, /api/hooks
+صفحة	frontend/src/app/admin/hotspot/agent-report/page.tsx	PARTIALLY_IMPLEMENTED	8	/api/hooks, /api/hotspot/agent-report
+صفحة	frontend/src/app/admin/hotspot/agent/deposits/page.tsx	PARTIALLY_IMPLEMENTED	6	/api/admin/agent-deposits, /api/hooks
+صفحة	frontend/src/app/admin/hotspot/agent/page.tsx	PARTIALLY_IMPLEMENTED	60	/api/hooks, /api/hotspot/agents, /api/hotspot/agents/, /api/hotspot/agents/balance, /api/hotspot/profiles, /api/hotspot/voucher/access, /api/network/routers
+صفحة	frontend/src/app/admin/hotspot/evoucher/page.tsx	PARTIALLY_IMPLEMENTED	11	/api/admin/evoucher/orders, /api/admin/evoucher/orders/, /api/admin/evoucher/orders/bulk-delete, /api/hooks
+صفحة	frontend/src/app/admin/hotspot/profile/page.tsx	PARTIALLY_IMPLEMENTED	41	/api/hooks, /api/hotspot/profiles, /api/hotspot/profiles/impact, /api/hotspot/profiles/sync, /api/voucher-templates
+صفحة	frontend/src/app/admin/hotspot/rekap-voucher/page.tsx	PARTIALLY_IMPLEMENTED	21	/api/hooks, /api/hotspot/rekap-voucher, /api/hotspot/rekap-voucher/export, /api/hotspot/voucher
+صفحة	frontend/src/app/admin/hotspot/template/page.tsx	PARTIALLY_IMPLEMENTED	14	/api/hooks, /api/network/routers, /api/voucher-designs/validate, /api/voucher-templates, /api/voucher-templates/, /api/voucher-templates/presets
+صفحة	frontend/src/app/admin/hotspot/voucher/page.tsx	PARTIALLY_IMPLEMENTED	62	/api/client, /api/hooks, /api/hotspot/agents, /api/hotspot/profiles, /api/hotspot/voucher, /api/hotspot/voucher/, /api/hotspot/voucher/bulk, /api/hotspot/voucher/delete-expired/scoped, /api/hotspot/voucher/delete-multiple, /api/hotspot/voucher/export, /api/hotspot/voucher/issue/part, /api/hotspot/voucher/issue/pdf, /api/hotspot/voucher/send-whatsapp, /api/network/routers, /api/sse/voucher-updates, /api/voucher-templates
+صفحة	frontend/src/app/admin/invoices/import/page.tsx	PARTIALLY_IMPLEMENTED	6	/api/admin/invoices/import
+صفحة	frontend/src/app/admin/invoices/page.tsx	PARTIALLY_IMPLEMENTED	27	/api/collector/setoran, /api/collector/setoran/collectors, /api/hooks, /api/invoices, /api/invoices/counts, /api/invoices/export, /api/invoices/generate, /api/invoices/send-reminder, /api/keuangan/transactions, /api/pppoe/users, /api/whatsapp/broadcast-invoice
+صفحة	frontend/src/app/admin/ippool/page.tsx	PARTIALLY_IMPLEMENTED	22	/api/admin/ippool, /api/hooks
+صفحة	frontend/src/app/admin/isolated-users/page.tsx	PARTIALLY_IMPLEMENTED	7	/api/admin/isolated-users, /api/hooks
+صفحة	frontend/src/app/admin/kepegawaian/absensi/page.tsx	PARTIALLY_IMPLEMENTED	0	—
+صفحة	frontend/src/app/admin/kepegawaian/gaji/page.tsx	PARTIALLY_IMPLEMENTED	26	/api/admin/payroll/payslips/, /api/admin/payroll/periods, /api/admin/payroll/periods/, /api/admin/payroll/profiles, /api/admin/payroll/profiles/, /api/hooks, /api/kepegawaian
+صفحة	frontend/src/app/admin/kepegawaian/karyawan/page.tsx	PARTIALLY_IMPLEMENTED	22	/api/admin/employees, /api/admin/employees/, /api/hooks, /api/kepegawaian
+صفحة	frontend/src/app/admin/kepegawaian/kasbon/page.tsx	PARTIALLY_IMPLEMENTED	19	/api/admin/cash-advances, /api/admin/cash-advances/, /api/admin/employees, /api/hooks, /api/kepegawaian
+صفحة	frontend/src/app/admin/kepegawaian/laporan/page.tsx	PARTIALLY_IMPLEMENTED	3	/api/admin/attendance/report, /api/hooks, /api/kepegawaian
+صفحة	frontend/src/app/admin/kepegawaian/pelacakan/page.tsx	PARTIALLY_IMPLEMENTED	0	—
+صفحة	frontend/src/app/admin/kepegawaian/shift/page.tsx	PARTIALLY_IMPLEMENTED	0	—
+صفحة	frontend/src/app/admin/keuangan/kewajiban/page.tsx	PARTIALLY_IMPLEMENTED	34	/api/hooks, /api/keuangan/kewajiban
+صفحة	frontend/src/app/admin/keuangan/page.tsx	PARTIALLY_IMPLEMENTED	37	/api/hooks, /api/installers, /api/keuangan/categories, /api/keuangan/export, /api/keuangan/transactions
+صفحة	frontend/src/app/admin/keuangan/pengeluaran/page.tsx	PARTIALLY_IMPLEMENTED	32	/api/hooks, /api/keuangan/expenses, /api/keuangan/expenses/repeat, /api/keuangan/transactions
+صفحة	frontend/src/app/admin/laporan/page.tsx	PARTIALLY_IMPLEMENTED	10	/api/admin/laporan
+صفحة	frontend/src/app/admin/login/page.tsx	PARTIALLY_IMPLEMENTED	7	/api/admin/auth/pre-login, /api/public/company
+صفحة	frontend/src/app/admin/logs/activity/page.tsx	PARTIALLY_IMPLEMENTED	4	/api/admin/activity-logs, /api/hooks
+صفحة	frontend/src/app/admin/management/page.tsx	PARTIALLY_IMPLEMENTED	17	/api/admin/permissions/sync, /api/admin/users, /api/admin/users/, /api/hooks, /api/permissions, /api/permissions/role-templates, /api/pppoe/areas
+صفحة	frontend/src/app/admin/manual-payments/page.tsx	PARTIALLY_IMPLEMENTED	16	/api/hooks, /api/manual-payments, /api/manual-payments/
+صفحة	frontend/src/app/admin/network/customers/page.tsx	PARTIALLY_IMPLEMENTED	15	/api/hooks, /api/network/customers/assign, /api/pppoe/users
+صفحة	frontend/src/app/admin/network/health/page.tsx	PARTIALLY_IMPLEMENTED	2	/api/admin/system/health-center, /api/hooks, /api/network/routers/
+صفحة	frontend/src/app/admin/network/inventory/page.tsx	PARTIALLY_IMPLEMENTED	18	/api/network/inventory
+صفحة	frontend/src/app/admin/network/map/page.tsx	PARTIALLY_IMPLEMENTED	0	—
+صفحة	frontend/src/app/admin/network/routers/page.tsx	PARTIALLY_IMPLEMENTED	43	/api/hooks, /api/network/routers, /api/network/routers/, /api/network/routers/test, /api/network/routers/test-gateway, /api/pppoe
+صفحة	frontend/src/app/admin/network/starlink/page.tsx	PARTIALLY_IMPLEMENTED	15	/api/hooks, /api/network/starlink
+صفحة	frontend/src/app/admin/network/unified-map/page.tsx	PARTIALLY_IMPLEMENTED	8	/api/network/connections
+صفحة	frontend/src/app/admin/network/vpn-client/page.tsx	PARTIALLY_IMPLEMENTED	36	/api/hooks, /api/network/vpn-client, /api/network/vpn-routing, /api/network/vps-l2tp-info, /api/network/vps-l2tp-peer, /api/network/vps-wg-peer
+صفحة	frontend/src/app/admin/network/vpn-server/page.tsx	PARTIALLY_IMPLEMENTED	49	/api/hooks, /api/network/vpn-client, /api/network/vpn-server, /api/network/vpn-server/l2tp-control, /api/network/vpn-server/pptp-control, /api/network/vpn-server/setup, /api/network/vpn-server/test, /api/network/vps-wg-peer
+صفحة	frontend/src/app/admin/notifications/page.tsx	PARTIALLY_IMPLEMENTED	10	/api/hooks, /api/notifications
+صفحة	frontend/src/app/admin/notifications/push/page.tsx	PARTIALLY_IMPLEMENTED	0	—
+صفحة	frontend/src/app/admin/page.tsx	PARTIALLY_IMPLEMENTED	11	/api/dashboard/analytics, /api/dashboard/new-customers, /api/dashboard/payment-activity, /api/dashboard/revenue-trend, /api/dashboard/revenue-trend., /api/dashboard/stats, /api/freeradius/status, /api/hooks
+صفحة	frontend/src/app/admin/panduan/page.tsx	PARTIALLY_IMPLEMENTED	1	—
+صفحة	frontend/src/app/admin/payment-gateway/page.tsx	PARTIALLY_IMPLEMENTED	1	/api/public/payment-gateways
+صفحة	frontend/src/app/admin/payment-proofs/page.tsx	PARTIALLY_IMPLEMENTED	15	/api/admin/payment-proofs, /api/admin/payment-proofs/
+صفحة	frontend/src/app/admin/payment/bank-accounts/page.tsx	PARTIALLY_IMPLEMENTED	7	/api/company, /api/hooks
+صفحة	frontend/src/app/admin/pppoe/addons/page.tsx	PARTIALLY_IMPLEMENTED	15	/api/addon-types, /api/addon-types/, /api/hooks
+صفحة	frontend/src/app/admin/pppoe/approvals/page.tsx	PARTIALLY_IMPLEMENTED	8	/api/hooks, /api/pppoe/approvals
+صفحة	frontend/src/app/admin/pppoe/areas/page.tsx	PARTIALLY_IMPLEMENTED	14	—
+صفحة	frontend/src/app/admin/pppoe/customers/page.tsx	PARTIALLY_IMPLEMENTED	0	—
+صفحة	frontend/src/app/admin/pppoe/installers/page.tsx	PARTIALLY_IMPLEMENTED	10	/api/hooks, /api/installers, /api/pppoe/installers
+صفحة	frontend/src/app/admin/pppoe/profiles/page.tsx	PARTIALLY_IMPLEMENTED	59	/api/admin/ippool, /api/hooks, /api/pppoe/profiles, /api/pppoe/profiles/sync-mikrotik
+صفحة	frontend/src/app/admin/pppoe/registrations/page.tsx	PARTIALLY_IMPLEMENTED	29	/api/admin/registrations, /api/admin/registrations/, /api/hooks, /api/pppoe/areas, /api/pppoe/profiles/sync-mikrotik
+صفحة	frontend/src/app/admin/pppoe/stopped/page.tsx	PARTIALLY_IMPLEMENTED	20	/api/admin/pppoe/repair-auto-stop, /api/client, /api/hooks, /api/pppoe, /api/pppoe/users
+صفحة	frontend/src/app/admin/pppoe/users/[id]/balance/page.tsx	PARTIALLY_IMPLEMENTED	10	/api/admin/pppoe/users/, /api/hooks, /api/pppoe/users, /api/pppoe/users/
+صفحة	frontend/src/app/admin/pppoe/users/[id]/page.tsx	PARTIALLY_IMPLEMENTED	10	/api/pppoe/users/, /api/pppoe/users/send-notification, /api/pppoe/users/status
+صفحة	frontend/src/app/admin/pppoe/users/new/page.tsx	PARTIALLY_IMPLEMENTED	46	/api/pppoe/users/check-contact, /api/upload/pppoe-customer
+صفحة	frontend/src/app/admin/pppoe/users/page.tsx	PARTIALLY_IMPLEMENTED	52	/api/hooks, /api/installers, /api/invoices/, /api/invoices/counts, /api/network/routers, /api/pppoe/areas, /api/pppoe/profiles, /api/pppoe/users, /api/pppoe/users/bulk, /api/pppoe/users/export, /api/pppoe/users/online-status
+صفحة	frontend/src/app/admin/push-notifications/page.tsx	PARTIALLY_IMPLEMENTED	10	/api/hooks, /api/public/company, /api/push/send
+صفحة	frontend/src/app/admin/referrals/page.tsx	PARTIALLY_IMPLEMENTED	6	/api/admin/referrals, /api/admin/referrals/, /api/hooks
+صفحة	frontend/src/app/admin/sessions/hotspot/page.tsx	PARTIALLY_IMPLEMENTED	8	/api/hooks, /api/network/routers, /api/sessions
+صفحة	frontend/src/app/admin/sessions/page.tsx	PARTIALLY_IMPLEMENTED	22	/api/hooks, /api/network/routers, /api/sessions, /api/sessions/export
+صفحة	frontend/src/app/admin/sessions/pppoe/page.tsx	PARTIALLY_IMPLEMENTED	7	/api/hooks, /api/network/routers, /api/sessions, /api/sessions/export
+صفحة	frontend/src/app/admin/settings/cloudflare-tunnel/page.tsx	PARTIALLY_IMPLEMENTED	14	/api/admin/cloudflare-tunnel, /api/health, /api/hooks
+صفحة	frontend/src/app/admin/settings/company/page.tsx	PARTIALLY_IMPLEMENTED	14	/api/company, /api/hooks, /api/settings/restart-services, /api/upload/logo
+صفحة	frontend/src/app/admin/settings/cron/page.tsx	PARTIALLY_IMPLEMENTED	19	/api/cron, /api/cron/schedules, /api/cron/status, /api/hooks, /api/settings/restart-services
+صفحة	frontend/src/app/admin/settings/database/page.tsx	PARTIALLY_IMPLEMENTED	17	/api/backup/create, /api/backup/delete/, /api/backup/download/, /api/backup/gdrive/upload, /api/backup/health, /api/backup/history, /api/backup/restore, /api/hooks, /api/telegram/send-backup
+صفحة	frontend/src/app/admin/settings/email/page.tsx	PARTIALLY_IMPLEMENTED	38	/api/email/history, /api/hooks, /api/settings/email, /api/settings/email/templates, /api/settings/email/templates/, /api/settings/email/test
+صفحة	frontend/src/app/admin/settings/footer/page.tsx	PARTIALLY_IMPLEMENTED	2	/api/company, /api/hooks
+صفحة	frontend/src/app/admin/settings/isolation/mikrotik/page.tsx	PARTIALLY_IMPLEMENTED	4	/api/hooks, /api/settings/isolation
+صفحة	frontend/src/app/admin/settings/isolation/page.tsx	PARTIALLY_IMPLEMENTED	15	/api/hooks, /api/settings/isolation, /api/settings/isolation/postpaid-mode
+صفحة	frontend/src/app/admin/settings/isolation/templates/page.tsx	PARTIALLY_IMPLEMENTED	13	/api/hooks, /api/public/company, /api/settings/isolation, /api/settings/isolation/templates, /api/settings/isolation/templates/
+صفحة	frontend/src/app/admin/settings/mobile-apps/page.tsx	PARTIALLY_IMPLEMENTED	6	/api/admin/mobile-connection
+صفحة	frontend/src/app/admin/settings/promo-banner/page.tsx	PARTIALLY_IMPLEMENTED	11	/api/hooks, /api/settings/promo-banners, /api/upload/banner
+صفحة	frontend/src/app/admin/settings/referral/page.tsx	PARTIALLY_IMPLEMENTED	4	/api/admin/referrals/config, /api/hooks
+صفحة	frontend/src/app/admin/settings/security/page.tsx	PARTIALLY_IMPLEMENTED	24	/api/admin/profile/2fa, /api/hooks
+صفحة	frontend/src/app/admin/settings/telegram-bot/page.tsx	PARTIALLY_IMPLEMENTED	15	/api/telegram/bot-settings
+صفحة	frontend/src/app/admin/settings/telegram/page.tsx	PARTIALLY_IMPLEMENTED	12	/api/cron/telegram, /api/hooks, /api/telegram/backup-status, /api/telegram/settings, /api/telegram/test, /api/telegram/test-backup
+صفحة	frontend/src/app/admin/settings/whatsapp/page.tsx	PARTIALLY_IMPLEMENTED	1	—
+صفحة	frontend/src/app/admin/suspend-requests/page.tsx	PARTIALLY_IMPLEMENTED	9	/api/admin/suspend-requests, /api/admin/suspend-requests/, /api/hooks
+صفحة	frontend/src/app/admin/system/page.tsx	PARTIALLY_IMPLEMENTED	1	/api/admin/system/info, /api/hooks
+صفحة	frontend/src/app/admin/technicians/page.tsx	PARTIALLY_IMPLEMENTED	18	/api/admin/technicians, /api/admin/technicians/, /api/hooks, /api/pppoe/areas
+صفحة	frontend/src/app/admin/tickets/[id]/page.tsx	PARTIALLY_IMPLEMENTED	0	—
+صفحة	frontend/src/app/admin/tickets/categories/page.tsx	PARTIALLY_IMPLEMENTED	0	—
+صفحة	frontend/src/app/admin/tickets/page.tsx	PARTIALLY_IMPLEMENTED	0	—
+صفحة	frontend/src/app/admin/tickets/system-categories/page.tsx	PARTIALLY_IMPLEMENTED	0	—
+صفحة	frontend/src/app/admin/topup-requests/page.tsx	PARTIALLY_IMPLEMENTED	9	/api/admin/topup-requests, /api/admin/topup-requests/, /api/hooks
+صفحة	frontend/src/app/admin/whatsapp/history/page.tsx	PARTIALLY_IMPLEMENTED	9	/api/hooks, /api/whatsapp/history
+صفحة	frontend/src/app/admin/whatsapp/notifications/page.tsx	PARTIALLY_IMPLEMENTED	11	/api/hooks, /api/whatsapp/reminder-settings
+صفحة	frontend/src/app/admin/whatsapp/page.tsx	PARTIALLY_IMPLEMENTED	0	—
+صفحة	frontend/src/app/admin/whatsapp/providers/page.tsx	PARTIALLY_IMPLEMENTED	22	/api/hooks, /api/whatsapp/providers, /api/whatsapp/providers/, /api/whatsapp/webhook
+صفحة	frontend/src/app/admin/whatsapp/send/page.tsx	PARTIALLY_IMPLEMENTED	17	/api/hooks, /api/users/list, /api/whatsapp/broadcast, /api/whatsapp/send, /api/whatsapp/templates
+صفحة	frontend/src/app/admin/whatsapp/templates/page.tsx	PARTIALLY_IMPLEMENTED	5	/api/hooks, /api/whatsapp/templates, /api/whatsapp/templates/
+صفحة	frontend/src/app/agent/dashboard/page.tsx	PARTIALLY_IMPLEMENTED	28	/api/agent/dashboard, /api/agent/deposit/create, /api/agent/deposit/manual-request, /api/agent/deposit/payment-methods, /api/agent/generate-voucher, /api/company/info, /api/upload/payment-proof
+صفحة	frontend/src/app/agent/page.tsx	PARTIALLY_IMPLEMENTED	6	/api/agent-session, /api/agent/login, /api/agent/verify-otp, /api/public/company
+صفحة	frontend/src/app/agent/sessions/page.tsx	PARTIALLY_IMPLEMENTED	6	/api/agent/sessions
+صفحة	frontend/src/app/agent/tickets/page.tsx	PARTIALLY_IMPLEMENTED	15	/api/agent/tickets, /api/agent/tickets/, /api/tickets/categories
+صفحة	frontend/src/app/agent/vouchers/page.tsx	PARTIALLY_IMPLEMENTED	14	/api/agent/dashboard, /api/agent/vouchers/print-html
+صفحة	frontend/src/app/collector/(portal)/billing/page.tsx	PARTIALLY_IMPLEMENTED	36	/api/client, /api/collector/invoice-draft, /api/collector/mark-paid, /api/collector/promise, /api/collector/send-invoice, /api/collector/users, /api/invoices/
+صفحة	frontend/src/app/collector/(portal)/customers/page.tsx	PARTIALLY_IMPLEMENTED	11	/api/client, /api/collector/auth/session, /api/collector/users
+صفحة	frontend/src/app/collector/(portal)/dashboard/page.tsx	PARTIALLY_IMPLEMENTED	4	/api/client, /api/collector/dashboard
+صفحة	frontend/src/app/collector/(portal)/isolir/page.tsx	PARTIALLY_IMPLEMENTED	15	/api/client, /api/collector/isolir, /api/collector/mark-paid
+صفحة	frontend/src/app/collector/(portal)/my-collections/page.tsx	PARTIALLY_IMPLEMENTED	0	/api/collector/my-collections
+صفحة	frontend/src/app/collector/(portal)/proofs/page.tsx	PARTIALLY_IMPLEMENTED	6	/api/collector/proofs
+صفحة	frontend/src/app/collector/(portal)/settlements/page.tsx	PARTIALLY_IMPLEMENTED	7	/api/client, /api/collector/my-settlements, /api/collector/my-settlements/range
+صفحة	frontend/src/app/collector/login/page.tsx	PARTIALLY_IMPLEMENTED	4	/api/collector/auth/login, /api/public/company
+صفحة	frontend/src/app/collector/page.tsx	PARTIALLY_IMPLEMENTED	0	—
+صفحة	frontend/src/app/customer/history/page.tsx	PARTIALLY_IMPLEMENTED	34	/api/customer/invoice/regenerate-payment, /api/customer/payment-history, /api/customer/payments, /api/customer/payments/, /api/hooks, /api/invoices/, /api/public/payment-gateways
+صفحة	frontend/src/app/customer/invoices/page.tsx	PARTIALLY_IMPLEMENTED	17	/api/company/info, /api/customer/invoices, /api/customer/invoices/, /api/customer/invoices/payment
+صفحة	frontend/src/app/customer/login/page.tsx	PARTIALLY_IMPLEMENTED	11	/api/customer/auth/login, /api/customer/auth/send-otp, /api/customer/auth/verify-otp, /api/public/company
+صفحة	frontend/src/app/customer/offline/page.tsx	PARTIALLY_IMPLEMENTED	2	—
+صفحة	frontend/src/app/customer/page.tsx	PARTIALLY_IMPLEMENTED	25	/api/company/info, /api/customer/invoice/regenerate-payment, /api/customer/invoices, /api/customer/invoices/, /api/customer/wifi, /api/public/company, /api/public/payment-gateways
+صفحة	frontend/src/app/customer/profile/page.tsx	PARTIALLY_IMPLEMENTED	1	/api/customer/me, /api/public/company
+صفحة	frontend/src/app/customer/referral/page.tsx	PARTIALLY_IMPLEMENTED	6	/api/customer/referral, /api/customer/referral/rewards
+صفحة	frontend/src/app/customer/renewal/page.tsx	PARTIALLY_IMPLEMENTED	20	/api/company/info, /api/customer/invoice/regenerate-payment, /api/customer/invoices, /api/customer/invoices/, /api/customer/me, /api/customer/renewal, /api/hooks, /api/public/payment-gateways
+صفحة	frontend/src/app/customer/speedtest/page.tsx	PARTIALLY_IMPLEMENTED	1	/api/public/company
+صفحة	frontend/src/app/customer/suspend/page.tsx	PARTIALLY_IMPLEMENTED	5	/api/customer/suspend-request
+صفحة	frontend/src/app/customer/tickets/[id]/page.tsx	PARTIALLY_IMPLEMENTED	0	/api/customer/tickets, /api/customer/tickets/upload, /api/tickets/messages
+صفحة	frontend/src/app/customer/tickets/create/page.tsx	PARTIALLY_IMPLEMENTED	14	/api/customer/me, /api/customer/tickets, /api/customer/tickets/upload, /api/tickets/categories
+صفحة	frontend/src/app/customer/tickets/page.tsx	PARTIALLY_IMPLEMENTED	2	/api/customer/tickets
+صفحة	frontend/src/app/customer/topup-direct/page.tsx	PARTIALLY_IMPLEMENTED	9	/api/customer/me, /api/customer/payment-methods, /api/customer/topup-direct, /api/public/company, /api/public/payment-gateways
+صفحة	frontend/src/app/customer/topup-request/page.tsx	PARTIALLY_IMPLEMENTED	9	—
+صفحة	frontend/src/app/customer/upgrade/page.tsx	PARTIALLY_IMPLEMENTED	4	/api/customer/me, /api/customer/upgrade, /api/customer/upgrade-package, /api/public/payment-gateways, /api/public/profiles
+صفحة	frontend/src/app/customer/wifi/page.tsx	PARTIALLY_IMPLEMENTED	9	/api/customer/wifi
+صفحة	frontend/src/app/daftar/page.tsx	PARTIALLY_IMPLEMENTED	14	/api/public/areas, /api/public/company, /api/public/profiles, /api/public/upload-registration, /api/registrations
+صفحة	frontend/src/app/docs/isolation/page.tsx	PARTIALLY_IMPLEMENTED	0	/api/cron, /api/cron/route.ts, /api/pppoe/users/check-isolation, /api/pppoe/users/check-isolation/route.ts, /api/server, /api/settings/isolation/route.ts
+صفحة	frontend/src/app/evoucher/page.tsx	PARTIALLY_IMPLEMENTED	8	/api/company/info, /api/evoucher/profiles, /api/evoucher/purchase
+صفحة	frontend/src/app/evoucher/pay/[token]/page.tsx	PARTIALLY_IMPLEMENTED	3	/api/evoucher/order/, /api/payment/create
+صفحة	frontend/src/app/isolated/page.tsx	PARTIALLY_IMPLEMENTED	6	/api/company/info, /api/payment/create, /api/pppoe/users/check-isolation
+صفحة	frontend/src/app/login/page.tsx	PARTIALLY_IMPLEMENTED	0	—
+صفحة	frontend/src/app/offline/page.tsx	PARTIALLY_IMPLEMENTED	1	—
+صفحة	frontend/src/app/page.tsx	PARTIALLY_IMPLEMENTED	0	—
+صفحة	frontend/src/app/pay-manual/[token]/page.tsx	PARTIALLY_IMPLEMENTED	0	—
+صفحة	frontend/src/app/pay-manual/page.tsx	PARTIALLY_IMPLEMENTED	0	—
+صفحة	frontend/src/app/pay/[token]/page.tsx	PARTIALLY_IMPLEMENTED	3	/api/invoices/by-token/, /api/payment/create, /api/payment/duitku-methods
+صفحة	frontend/src/app/pay/qris/[orderId]/page.tsx	PARTIALLY_IMPLEMENTED	2	/api/payment/qris-status
+صفحة	frontend/src/app/payment/cancel/page.tsx	PARTIALLY_IMPLEMENTED	0	—
+صفحة	frontend/src/app/payment/failed/page.tsx	PARTIALLY_IMPLEMENTED	2	/api/company/info
+صفحة	frontend/src/app/payment/failure/page.tsx	PARTIALLY_IMPLEMENTED	0	—
+صفحة	frontend/src/app/payment/pending/page.tsx	PARTIALLY_IMPLEMENTED	4	—
+صفحة	frontend/src/app/payment/success/page.tsx	PARTIALLY_IMPLEMENTED	7	—
+صفحة	frontend/src/app/technician/(portal)/customers/page.tsx	PARTIALLY_IMPLEMENTED	11	/api/technician/customers
+صفحة	frontend/src/app/technician/(portal)/dashboard/page.tsx	PARTIALLY_IMPLEMENTED	6	/api/technician/tickets
+صفحة	frontend/src/app/technician/(portal)/isolated/page.tsx	PARTIALLY_IMPLEMENTED	7	/api/client, /api/technician/isolated
+صفحة	frontend/src/app/technician/(portal)/monitor/page.tsx	PARTIALLY_IMPLEMENTED	5	/api/client, /api/technician/monitor
+صفحة	frontend/src/app/technician/(portal)/offline/page.tsx	PARTIALLY_IMPLEMENTED	6	/api/technician/offline
+صفحة	frontend/src/app/technician/(portal)/online/page.tsx	PARTIALLY_IMPLEMENTED	7	/api/client, /api/technician/sessions
+صفحة	frontend/src/app/technician/(portal)/profile/page.tsx	PARTIALLY_IMPLEMENTED	10	/api/client, /api/technician/profile
+صفحة	frontend/src/app/technician/(portal)/register/page.tsx	PARTIALLY_IMPLEMENTED	26	/api/client, /api/technician/customers/create, /api/technician/form-data, /api/technician/upload
+صفحة	frontend/src/app/technician/(portal)/tickets/page.tsx	PARTIALLY_IMPLEMENTED	13	/api/client, /api/technician/tickets, /api/technician/upload
+صفحة	frontend/src/app/technician/login/page.tsx	PARTIALLY_IMPLEMENTED	3	/api/public/company, /api/technician/auth/login
+صفحة	frontend/src/app/technician/page.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/AdminBackgroundGlow.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/CameraPhotoInput.tsx	PARTIALLY_IMPLEMENTED	8	—
+مكوّن	frontend/src/components/CameraViewfinder.tsx	PARTIALLY_IMPLEMENTED	8	—
+مكوّن	frontend/src/components/DisabledModuleNotice.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/HadramoutBrand.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/InstallerFilter.tsx	PARTIALLY_IMPLEMENTED	5	/api/hooks, /api/installers, /api/pppoe/installers
+مكوّن	frontend/src/components/MapPicker.tsx	PARTIALLY_IMPLEMENTED	6	—
+مكوّن	frontend/src/components/NotificationDropdown.tsx	PARTIALLY_IMPLEMENTED	7	/api/notifications
+مكوّن	frontend/src/components/Pagination.tsx	PARTIALLY_IMPLEMENTED	6	—
+مكوّن	frontend/src/components/UploadImage.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/UserDetailModal.tsx	PARTIALLY_IMPLEMENTED	62	/api/addon-types, /api/customer-addons/, /api/pppoe, /api/pppoe/users, /api/pppoe/users/, /api/upload/pppoe-customer
+مكوّن	frontend/src/components/admin/LiveOpsStatusBar.tsx	PARTIALLY_IMPLEMENTED	0	/api/admin/system/health-center, /api/hooks
+مكوّن	frontend/src/components/admin/LoginLinks.tsx	PARTIALLY_IMPLEMENTED	3	/api/admin/mobile-connection, /api/client
+مكوّن	frontend/src/components/admin/PageGuide.tsx	PARTIALLY_IMPLEMENTED	2	—
+مكوّن	frontend/src/components/admin/QrisUnmatchedPanel.tsx	PARTIALLY_IMPLEMENTED	4	/api/payment-gateway/qris-mandiri/unmatched, /api/payment-gateway/qris-mandiri/unmatched/
+مكوّن	frontend/src/components/admin/RouterDiagnosticModal.tsx	PARTIALLY_IMPLEMENTED	5	/api/network/routers/
+مكوّن	frontend/src/components/admin/ServerUpdatePanel.tsx	PARTIALLY_IMPLEMENTED	6	/api/admin/system/changelog
+مكوّن	frontend/src/components/admin/ServerUpdateSetup.tsx	PARTIALLY_IMPLEMENTED	1	—
+مكوّن	frontend/src/components/admin/ServerUpdateTools.tsx	PARTIALLY_IMPLEMENTED	5	/api/admin/system/changelog
+مكوّن	frontend/src/components/admin/UpdateAvailableDialog.tsx	PARTIALLY_IMPLEMENTED	0	/api/admin/system/info
+مكوّن	frontend/src/components/agent/NotificationDropdown.tsx	PARTIALLY_IMPLEMENTED	7	/api/agent/notifications
+مكوّن	frontend/src/components/antennas/AntennaQuickServicesPanel.tsx	PARTIALLY_IMPLEMENTED	26	/api/antennas/quick-services
+مكوّن	frontend/src/components/ao/GlobalSearch.tsx	PARTIALLY_IMPLEMENTED	2	/api/admin/search
+مكوّن	frontend/src/components/ao/index.tsx	PARTIALLY_IMPLEMENTED	13	—
+مكوّن	frontend/src/components/auth/LoginLogo.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/billing/FirstInvoicePanel.tsx	PARTIALLY_IMPLEMENTED	1	/api/billing/first-invoice-preview
+مكوّن	frontend/src/components/charts/RechartsComponents.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/charts/index.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/client-providers.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/collector/CollectorNotificationBell.tsx	PARTIALLY_IMPLEMENTED	5	/api/client, /api/collector/notifications
+مكوّن	frontend/src/components/collector/CollectorPush.tsx	PARTIALLY_IMPLEMENTED	2	/api/push/collector-subscribe, /api/push/collector-unsubscribe, /api/push/vapid-public-key
+مكوّن	frontend/src/components/collector/PaymentList.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/collector/ScopeFilter.tsx	PARTIALLY_IMPLEMENTED	7	/api/collector/auth/session
+مكوّن	frontend/src/components/collector/ui.tsx	PARTIALLY_IMPLEMENTED	1	—
+مكوّن	frontend/src/components/customer/PromoBannerSlider.tsx	PARTIALLY_IMPLEMENTED	1	/api/public/promo-banners
+مكوّن	frontend/src/components/cyberpunk/CyberBadge.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/cyberpunk/CyberButton.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/cyberpunk/CyberCard.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/cyberpunk/CyberInput.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/cyberpunk/CyberTable.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/cyberpunk/CyberToast.tsx	PARTIALLY_IMPLEMENTED	5	—
+مكوّن	frontend/src/components/cyberpunk/SimpleModal.tsx	PARTIALLY_IMPLEMENTED	3	—
+مكوّن	frontend/src/components/field/ConnectionBadge.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/field/CustomerDetailSheet.tsx	PARTIALLY_IMPLEMENTED	7	—
+مكوّن	frontend/src/components/field/CustomerMap.tsx	PARTIALLY_IMPLEMENTED	1	—
+مكوّن	frontend/src/components/freeradius/FreeRadiusNavTabs.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/hotspot/HotspotDisplayMode.tsx	PARTIALLY_IMPLEMENTED	6	—
+مكوّن	frontend/src/components/hotspot/HotspotLoginExport.tsx	PARTIALLY_IMPLEMENTED	3	—
+مكوّن	frontend/src/components/hotspot/MeasurementSelect.tsx	PARTIALLY_IMPLEMENTED	8	—
+مكوّن	frontend/src/components/hotspot/VoucherVisualEditor.tsx	PARTIALLY_IMPLEMENTED	34	/api/hotspot/profiles, /api/voucher-templates, /api/voucher-templates/
+مكوّن	frontend/src/components/invoices/InvoiceLoadFailure.tsx	PARTIALLY_IMPLEMENTED	1	—
+مكوّن	frontend/src/components/kepegawaian/LoadError.tsx	PARTIALLY_IMPLEMENTED	1	—
+مكوّن	frontend/src/components/kepegawaian/TrackingMap.tsx	PARTIALLY_IMPLEMENTED	0	/api/kepegawaian
+مكوّن	frontend/src/components/kepegawaian/ui.tsx	PARTIALLY_IMPLEMENTED	4	—
+مكوّن	frontend/src/components/network/AssignCustomerDialog.tsx	PARTIALLY_IMPLEMENTED	8	/api/network/customers/assign, /api/pppoe/users
+مكوّن	frontend/src/components/network/CloudGatewayPanel.tsx	PARTIALLY_IMPLEMENTED	17	—
+مكوّن	frontend/src/components/network/CloudHealth.tsx	PARTIALLY_IMPLEMENTED	2	/api/admin/system/health-center
+مكوّن	frontend/src/components/network/CloudReadiness.tsx	PARTIALLY_IMPLEMENTED	3	—
+مكوّن	frontend/src/components/network/CloudVpnControlHub.tsx	PARTIALLY_IMPLEMENTED	19	/api/network/vps-l2tp-peer, /api/network/vps-wg-peer
+مكوّن	frontend/src/components/network/EditAssignmentDialog.tsx	PARTIALLY_IMPLEMENTED	6	/api/network/customers/assign
+مكوّن	frontend/src/components/network/FilterPanel.tsx	PARTIALLY_IMPLEMENTED	4	—
+مكوّن	frontend/src/components/network/LightsailPair.tsx	PARTIALLY_IMPLEMENTED	5	—
+مكوّن	frontend/src/components/network/NetworkNodePanel.tsx	PARTIALLY_IMPLEMENTED	1	—
+مكوّن	frontend/src/components/network/RadiusConnectionStatusPanel.tsx	PARTIALLY_IMPLEMENTED	1	/api/radius/connection-status
+مكوّن	frontend/src/components/network/RadiusFieldCheck.tsx	PARTIALLY_IMPLEMENTED	4	/api/radius/field-check
+مكوّن	frontend/src/components/network/RemoteSiteWizard.tsx	PARTIALLY_IMPLEMENTED	30	/api/network/remote-sites, /api/network/remote-sites/
+مكوّن	frontend/src/components/network/SplicePointsSection.tsx	PARTIALLY_IMPLEMENTED	16	/api/network/cables, /api/network/cores, /api/network/splices, /api/network/splices/
+مكوّن	frontend/src/components/network/StarlinkProfilesPanel.tsx	PARTIALLY_IMPLEMENTED	38	/api/hooks, /api/network/starlink/profiles
+مكوّن	frontend/src/components/network/UnifiedNetworkMap.tsx	PARTIALLY_IMPLEMENTED	2	/api/settings/map
+مكوّن	frontend/src/components/providers/QueryProvider.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/push/SidebarPushToggle.tsx	PARTIALLY_IMPLEMENTED	1	—
+مكوّن	frontend/src/components/pwa-install-prompt.tsx	PARTIALLY_IMPLEMENTED	2	—
+مكوّن	frontend/src/components/settings/BackupScheduleCloudCard.tsx	PARTIALLY_IMPLEMENTED	20	/api/backup/drill, /api/backup/gdrive/test, /api/backup/telegram/settings, /api/backup/telegram/test
+مكوّن	frontend/src/components/tickets/MessageAttachments.tsx	PARTIALLY_IMPLEMENTED	0	/api/agent-session, /api/uploads/tickets/
+مكوّن	frontend/src/components/tickets/TicketAttachments.tsx	PARTIALLY_IMPLEMENTED	0	/api/uploads/tickets/
+مكوّن	frontend/src/components/tickets/ticket-ui.tsx	PARTIALLY_IMPLEMENTED	6	—
+مكوّن	frontend/src/components/ui/alert-dialog.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/ui/badge.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/ui/button.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/ui/card.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/ui/checkbox.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/ui/dialog.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/ui/input.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/ui/label.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/ui/number-input.tsx	PARTIALLY_IMPLEMENTED	6	—
+مكوّن	frontend/src/components/ui/popover.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/ui/select.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/ui/switch.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/ui/table.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/ui/tabs.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/ui/textarea.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/ui/toast.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/ui/toaster.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/ui/toggle-row.tsx	PARTIALLY_IMPLEMENTED	0	—
+مكوّن	frontend/src/components/ui/toggle.tsx	PARTIALLY_IMPLEMENTED	5	—
+admin_app	mobile/admin_app/lib/core/api/api_client.dart	PARTIALLY_IMPLEMENTED	0	/api/admin/auth/pre-login, /api/auth/callback/credentials, /api/auth/csrf, /api/auth/session, /api/auth/signout, /api/sessions/sync
+admin_app	mobile/admin_app/lib/core/branding/company_brand.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/public/company
+admin_app	mobile/admin_app/lib/core/crud/crud_list_screen.dart	PARTIALLY_IMPLEMENTED	12	/api/api_client.dart
+admin_app	mobile/admin_app/lib/core/crud/lookups.dart	PARTIALLY_IMPLEMENTED	0	/api/addon-types, /api/admin/ippool, /api/admin/technicians, /api/api_client.dart, /api/hotspot/agents, /api/hotspot/profiles, /api/keuangan/categories, /api/network/routers, /api/network/vpn-client, /api/network/vpn-server, /api/pppoe/areas, /api/pppoe/installers, /api/pppoe/profiles, /api/pppoe/users, /api/whatsapp/templates
+admin_app	mobile/admin_app/lib/core/crud/paging.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart
+admin_app	mobile/admin_app/lib/core/files.dart	PARTIALLY_IMPLEMENTED	0	—
+admin_app	mobile/admin_app/lib/core/formatters.dart	PARTIALLY_IMPLEMENTED	0	—
+admin_app	mobile/admin_app/lib/core/forms/field_spec.dart	PARTIALLY_IMPLEMENTED	0	—
+admin_app	mobile/admin_app/lib/core/forms/form_screen.dart	PARTIALLY_IMPLEMENTED	20	/api/api_client.dart
+admin_app	mobile/admin_app/lib/core/guides/guides.dart	PARTIALLY_IMPLEMENTED	2	—
+admin_app	mobile/admin_app/lib/core/location/route_launcher.dart	PARTIALLY_IMPLEMENTED	2	—
+admin_app	mobile/admin_app/lib/core/permissions/permission_guide.dart	PARTIALLY_IMPLEMENTED	0	—
+admin_app	mobile/admin_app/lib/core/push/push_service.dart	PARTIALLY_IMPLEMENTED	0	/api/admin/push-token, /api/api_client.dart, /api/notifications, /api/public/push-config
+admin_app	mobile/admin_app/lib/core/storage/app_storage.dart	PARTIALLY_IMPLEMENTED	0	—
+admin_app	mobile/admin_app/lib/core/theme/app_theme.dart	PARTIALLY_IMPLEMENTED	0	—
+admin_app	mobile/admin_app/lib/core/theme/theme_controller.dart	PARTIALLY_IMPLEMENTED	0	—
+admin_app	mobile/admin_app/lib/core/update/app_updater.dart	PARTIALLY_IMPLEMENTED	8	/api/api_client.dart, /api/public/apk-releases
+admin_app	mobile/admin_app/lib/core/widgets/detail.dart	PARTIALLY_IMPLEMENTED	16	/api/api_client.dart
+admin_app	mobile/admin_app/lib/core/widgets/dialogs.dart	PARTIALLY_IMPLEMENTED	4	/api/api_client.dart
+admin_app	mobile/admin_app/lib/core/widgets/entity_tile.dart	PARTIALLY_IMPLEMENTED	11	—
+admin_app	mobile/admin_app/lib/core/widgets/result_screen.dart	PARTIALLY_IMPLEMENTED	2	—
+admin_app	mobile/admin_app/lib/core/widgets/state_views.dart	PARTIALLY_IMPLEMENTED	1	—
+admin_app	mobile/admin_app/lib/core/widgets/trend_card.dart	PARTIALLY_IMPLEMENTED	0	—
+admin_app	mobile/admin_app/lib/features/activity_log/activity_log_screen.dart	PARTIALLY_IMPLEMENTED	1	/api/admin/activity-logs, /api/api_client.dart
+admin_app	mobile/admin_app/lib/features/agents/agent_deposit_list_screen.dart	PARTIALLY_IMPLEMENTED	1	/api/admin/agent-deposits, /api/api_client.dart
+admin_app	mobile/admin_app/lib/features/approvals/approval_list_screen.dart	PARTIALLY_IMPLEMENTED	3	/api/api_client.dart
+admin_app	mobile/admin_app/lib/features/approvals/approval_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/pppoe/approvals
+admin_app	mobile/admin_app/lib/features/auth/auth_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/admin/users/, /api/api_client.dart
+admin_app	mobile/admin_app/lib/features/auth/login_screen.dart	PARTIALLY_IMPLEMENTED	3	/api/api_client.dart, /api/public/company
+admin_app	mobile/admin_app/lib/features/auth/server_settings_screen.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart
+admin_app	mobile/admin_app/lib/features/auth/two_factor_screen.dart	PARTIALLY_IMPLEMENTED	2	/api/api_client.dart
+admin_app	mobile/admin_app/lib/features/collector_settlements/collector_settlement_screen.dart	PARTIALLY_IMPLEMENTED	3	/api/api_client.dart, /api/collector/confirm-settlement, /api/collector/setoran
+admin_app	mobile/admin_app/lib/features/dashboard/dashboard_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/dashboard/analytics, /api/dashboard/new-customers, /api/dashboard/payment-activity, /api/dashboard/stats, /api/freeradius/status, /api/manual-payments
+admin_app	mobile/admin_app/lib/features/dashboard/dashboard_screen.dart	PARTIALLY_IMPLEMENTED	48	—
+admin_app	mobile/admin_app/lib/features/invoices/invoice_detail_screen.dart	PARTIALLY_IMPLEMENTED	5	/api/api_client.dart, /api/invoices, /api/invoices/send-reminder
+admin_app	mobile/admin_app/lib/features/invoices/invoice_list_screen.dart	PARTIALLY_IMPLEMENTED	6	—
+admin_app	mobile/admin_app/lib/features/invoices/invoice_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/invoices
+admin_app	mobile/admin_app/lib/features/invoices/invoice_tools.dart	PARTIALLY_IMPLEMENTED	4	/api/admin/invoices/import, /api/api_client.dart, /api/invoices, /api/invoices/export, /api/invoices/generate, /api/whatsapp/broadcast-invoice
+admin_app	mobile/admin_app/lib/features/keuangan/biaya_screen.dart	PARTIALLY_IMPLEMENTED	12	/api/api_client.dart, /api/keuangan/expenses, /api/keuangan/transactions
+admin_app	mobile/admin_app/lib/features/keuangan/expense_month.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/keuangan/expenses, /api/keuangan/expenses/repeat
+admin_app	mobile/admin_app/lib/features/keuangan/keuangan_screen.dart	PARTIALLY_IMPLEMENTED	4	/api/api_client.dart, /api/keuangan/categories, /api/keuangan/export, /api/keuangan/transactions
+admin_app	mobile/admin_app/lib/features/manual_payments/manual_payment_detail_screen.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart
+admin_app	mobile/admin_app/lib/features/manual_payments/manual_payment_list_screen.dart	PARTIALLY_IMPLEMENTED	1	—
+admin_app	mobile/admin_app/lib/features/manual_payments/manual_payment_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/manual-payments, /api/manual-payments/
+admin_app	mobile/admin_app/lib/features/more/more_menu_screen.dart	PARTIALLY_IMPLEMENTED	6	—
+admin_app	mobile/admin_app/lib/features/network_hub/antenna_quick_services_screen.dart	PARTIALLY_IMPLEMENTED	7	/api/antennas/quick-services, /api/api_client.dart
+admin_app	mobile/admin_app/lib/features/network_hub/network_hub_screen.dart	PARTIALLY_IMPLEMENTED	1	—
+admin_app	mobile/admin_app/lib/features/network_hub/network_inventory_screen.dart	PARTIALLY_IMPLEMENTED	12	/api/api_client.dart, /api/network/inventory
+admin_app	mobile/admin_app/lib/features/network_hub/starlink_portal_webview_screen.dart	PARTIALLY_IMPLEMENTED	3	/api/api_client.dart, /api/network/starlink/profiles, /api/network/starlink/profiles/
+admin_app	mobile/admin_app/lib/features/network_hub/starlink_profiles_screen.dart	PARTIALLY_IMPLEMENTED	20	/api/api_client.dart, /api/network/starlink/profiles
+admin_app	mobile/admin_app/lib/features/network_hub/starlink_readings.dart	PARTIALLY_IMPLEMENTED	0	—
+admin_app	mobile/admin_app/lib/features/network_hub/starlink_screen.dart	PARTIALLY_IMPLEMENTED	9	/api/api_client.dart, /api/network/starlink
+admin_app	mobile/admin_app/lib/features/network_map/network_map_data.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/customers/with-location, /api/network/nodes
+admin_app	mobile/admin_app/lib/features/network_map/network_map_screen.dart	PARTIALLY_IMPLEMENTED	9	—
+admin_app	mobile/admin_app/lib/features/notifications/notifications_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/notifications
+admin_app	mobile/admin_app/lib/features/notifications/notifications_screen.dart	PARTIALLY_IMPLEMENTED	7	—
+admin_app	mobile/admin_app/lib/features/payment_proofs/payment_proof_list_screen.dart	PARTIALLY_IMPLEMENTED	1	/api/admin/payment-proofs, /api/admin/payment-proofs/, /api/api_client.dart
+admin_app	mobile/admin_app/lib/features/pppoe/customer_notice.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart
+admin_app	mobile/admin_app/lib/features/pppoe/online_status.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/pppoe/users/online-status
+admin_app	mobile/admin_app/lib/features/pppoe/pppoe_bulk.dart	PARTIALLY_IMPLEMENTED	12	/api/api_client.dart, /api/pppoe/users, /api/pppoe/users/bulk, /api/pppoe/users/bulk-migrate-radius, /api/pppoe/users/bulk-status, /api/pppoe/users/bulk-sync-radius, /api/pppoe/users/bulk-update, /api/pppoe/users/sync-audit, /api/pppoe/users/sync-mikrotik
+admin_app	mobile/admin_app/lib/features/pppoe/pppoe_detail_screen.dart	PARTIALLY_IMPLEMENTED	5	/api/api_client.dart, /api/pppoe/users/, /api/pppoe/users/status
+admin_app	mobile/admin_app/lib/features/pppoe/pppoe_list_screen.dart	PARTIALLY_IMPLEMENTED	5	/api/api_client.dart, /api/pppoe/installers
+admin_app	mobile/admin_app/lib/features/pppoe/pppoe_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/pppoe/users
+admin_app	mobile/admin_app/lib/features/pppoe/pppoe_user_form.dart	PARTIALLY_IMPLEMENTED	14	/api/admin/pppoe/users/, /api/api_client.dart, /api/customer-addons/, /api/pppoe/profiles, /api/pppoe/users, /api/pppoe/users/, /api/pppoe/users/send-notification, /api/upload/pppoe-customer
+admin_app	mobile/admin_app/lib/features/pppoe/subscriber_billing.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart
+admin_app	mobile/admin_app/lib/features/pppoe/subscriber_password.dart	PARTIALLY_IMPLEMENTED	1	/api/api_client.dart, /api/pppoe/users/
+admin_app	mobile/admin_app/lib/features/print/voucher_print.dart	PARTIALLY_IMPLEMENTED	5	/api/api_client.dart, /api/hotspot/voucher/print-html, /api/voucher-templates
+admin_app	mobile/admin_app/lib/features/profile/profile_screen.dart	PARTIALLY_IMPLEMENTED	2	/api/api_client.dart
+admin_app	mobile/admin_app/lib/features/push_broadcast/push_broadcast_screen.dart	PARTIALLY_IMPLEMENTED	0	/api/admin/push-notifications, /api/api_client.dart
+admin_app	mobile/admin_app/lib/features/referrals/referral_list_screen.dart	PARTIALLY_IMPLEMENTED	3	/api/admin/referrals, /api/admin/referrals/, /api/api_client.dart
+admin_app	mobile/admin_app/lib/features/registrations/registration_detail_screen.dart	PARTIALLY_IMPLEMENTED	5	/api/admin/registrations/, /api/api_client.dart
+admin_app	mobile/admin_app/lib/features/registrations/registration_list_screen.dart	PARTIALLY_IMPLEMENTED	1	—
+admin_app	mobile/admin_app/lib/features/registrations/registration_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/admin/registrations, /api/admin/registrations/, /api/api_client.dart
+admin_app	mobile/admin_app/lib/features/reports/report_files.dart	PARTIALLY_IMPLEMENTED	0	—
+admin_app	mobile/admin_app/lib/features/reports/report_screens.dart	PARTIALLY_IMPLEMENTED	8	/api/admin/isolated-users, /api/admin/laporan, /api/api_client.dart, /api/hotspot/agent-report, /api/hotspot/rekap-voucher, /api/hotspot/rekap-voucher/export, /api/whatsapp/send
+admin_app	mobile/admin_app/lib/features/resources/hotspot_resources.dart	PARTIALLY_IMPLEMENTED	8	/api/admin/evoucher/orders, /api/admin/evoucher/orders/, /api/admin/evoucher/orders/bulk-delete, /api/api_client.dart, /api/hotspot/agents, /api/hotspot/agents/, /api/hotspot/agents/balance, /api/hotspot/profiles, /api/hotspot/profiles/sync, /api/hotspot/voucher, /api/hotspot/voucher/access, /api/hotspot/voucher/bulk, /api/hotspot/voucher/delete-expired/scoped, /api/hotspot/voucher/delete-multiple, /api/hotspot/voucher/export, /api/hotspot/voucher/import, /api/hotspot/voucher/issue/part, /api/hotspot/voucher/resync, /api/hotspot/voucher/send-whatsapp, /api/hotspot/voucher/sync-status, /api/voucher-templates, /api/voucher-templates/, /api/voucher-templates/presets
+admin_app	mobile/admin_app/lib/features/resources/messaging_resources.dart	PARTIALLY_IMPLEMENTED	5	/api/api_client.dart, /api/email/history, /api/settings/email, /api/settings/email/templates, /api/settings/email/test, /api/telegram/bot-settings, /api/telegram/settings, /api/telegram/test, /api/telegram/test-backup, /api/users/list, /api/whatsapp/broadcast, /api/whatsapp/history, /api/whatsapp/providers, /api/whatsapp/providers/, /api/whatsapp/reminder-settings, /api/whatsapp/send, /api/whatsapp/templates, /api/whatsapp/templates/
+admin_app	mobile/admin_app/lib/features/resources/network_resources.dart	PARTIALLY_IMPLEMENTED	3	/api/api_client.dart, /api/network/routers, /api/network/routers/, /api/network/routers/status, /api/network/routers/test-gateway, /api/network/servers, /api/network/servers., /api/network/vpn-client, /api/network/vpn-routing, /api/network/vpn-server, /api/network/vpn-server/l2tp-control, /api/network/vpn-server/pptp-control, /api/network/vpn-server/setup, /api/network/vpn-server/sstp-control, /api/network/vpn-server/test, /api/network/vps-l2tp-info, /api/network/vps-l2tp-peer, /api/network/vps-wg-peer
+admin_app	mobile/admin_app/lib/features/resources/pppoe_resources.dart	PARTIALLY_IMPLEMENTED	1	/api/addon-types, /api/admin/ippool, /api/admin/ippool/expand, /api/admin/ippool/mappings, /api/admin/ippool/mappings/list, /api/api_client.dart, /api/pppoe/areas, /api/pppoe/installers, /api/pppoe/installers/, /api/pppoe/installers/import-technicians, /api/pppoe/profiles, /api/pppoe/profiles/sync-mikrotik, /api/pppoe/profiles/sync-radius
+admin_app	mobile/admin_app/lib/features/resources/radius_resources.dart	PARTIALLY_IMPLEMENTED	8	/api/admin/system/freeradius-backup, /api/admin/system/freeradius-backup/download, /api/admin/system/freeradius-backup/restore, /api/admin/system/freeradius-backup/upload, /api/api_client.dart, /api/freeradius/auth-log, /api/freeradius/cleanup-stale, /api/freeradius/config/list, /api/freeradius/config/read, /api/freeradius/config/save, /api/freeradius/logs, /api/freeradius/radcheck, /api/freeradius/radtest, /api/freeradius/restart, /api/freeradius/start, /api/freeradius/status, /api/freeradius/stop
+admin_app	mobile/admin_app/lib/features/resources/settings_resources.dart	PARTIALLY_IMPLEMENTED	17	/api/admin/apk/file, /api/admin/apk/status, /api/admin/apk/trigger, /api/admin/cloudflare-tunnel, /api/admin/profile/2fa, /api/admin/referrals/config, /api/admin/settings/isolation/mikrotik-script, /api/admin/system/changelog, /api/admin/system/info, /api/api_client.dart, /api/backup, /api/backup/create, /api/backup/delete, /api/backup/download/, /api/backup/drill, /api/backup/gdrive/test, /api/backup/gdrive/upload, /api/backup/health, /api/backup/restore, /api/backup/telegram/settings, /api/backup/telegram/test, /api/company, /api/cron, /api/cron/schedules, /api/payment-gateway/config, /api/payment-gateway/webhook-logs, /api/settings/isolation, /api/settings/isolation/templates, /api/settings/map, /api/settings/promo-banners, /api/settings/restart-services, /api/telegram/send-backup, /api/upload/banner, /api/upload/logo
+admin_app	mobile/admin_app/lib/features/resources/team_resources.dart	PARTIALLY_IMPLEMENTED	1	/api/admin/technicians, /api/admin/technicians/, /api/admin/users, /api/admin/users/, /api/api_client.dart, /api/permissions, /api/permissions/role-templates
+admin_app	mobile/admin_app/lib/features/sessions/session_actions.dart	PARTIALLY_IMPLEMENTED	0	—
+admin_app	mobile/admin_app/lib/features/sessions/session_list_screen.dart	PARTIALLY_IMPLEMENTED	10	/api/api_client.dart, /api/sessions, /api/sessions/disconnect, /api/sessions/export, /api/sessions/sync
+admin_app	mobile/admin_app/lib/features/shell/main_shell.dart	PARTIALLY_IMPLEMENTED	0	—
+admin_app	mobile/admin_app/lib/features/splash/splash_screen.dart	PARTIALLY_IMPLEMENTED	0	—
+admin_app	mobile/admin_app/lib/features/suspend_requests/suspend_request_list_screen.dart	PARTIALLY_IMPLEMENTED	2	—
+admin_app	mobile/admin_app/lib/features/suspend_requests/suspend_request_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/admin/suspend-requests, /api/admin/suspend-requests/, /api/api_client.dart
+admin_app	mobile/admin_app/lib/features/tickets/ticket_attachments.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart
+admin_app	mobile/admin_app/lib/features/tickets/ticket_detail_screen.dart	PARTIALLY_IMPLEMENTED	10	/api/api_client.dart
+admin_app	mobile/admin_app/lib/features/tickets/ticket_list_screen.dart	PARTIALLY_IMPLEMENTED	8	—
+admin_app	mobile/admin_app/lib/features/tickets/ticket_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/tickets, /api/tickets/messages, /api/tickets/upload
+admin_app	mobile/admin_app/lib/features/tickets/ticket_thread.dart	PARTIALLY_IMPLEMENTED	0	—
+admin_app	mobile/admin_app/lib/features/tickets/ticket_tools.dart	PARTIALLY_IMPLEMENTED	2	/api/api_client.dart, /api/pppoe/users, /api/tickets, /api/tickets/categories, /api/tickets/dispatch, /api/tickets/upload
+admin_app	mobile/admin_app/lib/features/topup_requests/topup_request_list_screen.dart	PARTIALLY_IMPLEMENTED	1	/api/admin/topup-requests, /api/admin/topup-requests/, /api/api_client.dart
+admin_app	mobile/admin_app/lib/main.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart
+admin_app	mobile/admin_app/lib/models/admin_user.dart	PARTIALLY_IMPLEMENTED	0	—
+admin_app	mobile/admin_app/lib/models/dashboard_stats.dart	PARTIALLY_IMPLEMENTED	0	/api/dashboard/stats, /api/dashboard/stats/route.ts, /api/freeradius/status
+admin_app	mobile/admin_app/lib/models/invoice.dart	PARTIALLY_IMPLEMENTED	0	/api/invoices, /api/invoices/route.ts
+admin_app	mobile/admin_app/lib/models/manual_payment.dart	PARTIALLY_IMPLEMENTED	0	/api/manual-payments
+admin_app	mobile/admin_app/lib/models/pppoe_user.dart	PARTIALLY_IMPLEMENTED	0	/api/pppoe/users, /api/pppoe/users/, /api/pppoe/users/online-status
+admin_app	mobile/admin_app/lib/models/registration.dart	PARTIALLY_IMPLEMENTED	0	/api/admin/registrations.
+admin_app	mobile/admin_app/lib/models/ticket.dart	PARTIALLY_IMPLEMENTED	0	/api/tickets.
+agent_app	mobile/agent_app/lib/core/api/api_client.dart	PARTIALLY_IMPLEMENTED	0	/api/agent/login, /api/agent/logout, /api/agent/verify-otp
+agent_app	mobile/agent_app/lib/core/branding/company_brand.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/public/company
+agent_app	mobile/agent_app/lib/core/formatters.dart	PARTIALLY_IMPLEMENTED	0	—
+agent_app	mobile/agent_app/lib/core/permissions/permission_guide.dart	PARTIALLY_IMPLEMENTED	0	—
+agent_app	mobile/agent_app/lib/core/push/push_service.dart	PARTIALLY_IMPLEMENTED	0	/api/agent/notifications, /api/agent/push-token, /api/api_client.dart, /api/public/push-config
+agent_app	mobile/agent_app/lib/core/storage/app_storage.dart	PARTIALLY_IMPLEMENTED	0	—
+agent_app	mobile/agent_app/lib/core/theme/app_theme.dart	PARTIALLY_IMPLEMENTED	0	—
+agent_app	mobile/agent_app/lib/core/theme/theme_controller.dart	PARTIALLY_IMPLEMENTED	0	—
+agent_app	mobile/agent_app/lib/core/update/app_updater.dart	PARTIALLY_IMPLEMENTED	8	/api/api_client.dart, /api/public/apk-releases
+agent_app	mobile/agent_app/lib/core/widgets/detail.dart	PARTIALLY_IMPLEMENTED	16	—
+agent_app	mobile/agent_app/lib/core/widgets/dialogs.dart	PARTIALLY_IMPLEMENTED	4	/api/api_client.dart
+agent_app	mobile/agent_app/lib/core/widgets/entity_tile.dart	PARTIALLY_IMPLEMENTED	11	—
+agent_app	mobile/agent_app/lib/core/widgets/filter_grid.dart	PARTIALLY_IMPLEMENTED	5	—
+agent_app	mobile/agent_app/lib/core/widgets/result_screen.dart	PARTIALLY_IMPLEMENTED	2	—
+agent_app	mobile/agent_app/lib/core/widgets/state_views.dart	PARTIALLY_IMPLEMENTED	1	—
+agent_app	mobile/agent_app/lib/core/widgets/underline_tabs.dart	PARTIALLY_IMPLEMENTED	1	—
+agent_app	mobile/agent_app/lib/features/auth/auth_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/agent/dashboard, /api/api_client.dart
+agent_app	mobile/agent_app/lib/features/auth/login_screen.dart	PARTIALLY_IMPLEMENTED	4	/api/api_client.dart, /api/public/company
+agent_app	mobile/agent_app/lib/features/auth/server_settings_screen.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart
+agent_app	mobile/agent_app/lib/features/balance/balance_screen.dart	PARTIALLY_IMPLEMENTED	1	/api/agent/dashboard, /api/api_client.dart
+agent_app	mobile/agent_app/lib/features/dashboard/dashboard_screen.dart	PARTIALLY_IMPLEMENTED	8	/api/agent/dashboard, /api/agent/notifications, /api/api_client.dart
+agent_app	mobile/agent_app/lib/features/dashboard/period_summary.dart	PARTIALLY_IMPLEMENTED	0	—
+agent_app	mobile/agent_app/lib/features/dashboard/promo_carousel.dart	PARTIALLY_IMPLEMENTED	1	/api/api_client.dart, /api/public/promo-banners
+agent_app	mobile/agent_app/lib/features/dashboard/statement.dart	PARTIALLY_IMPLEMENTED	4	/api/agent/dashboard, /api/api_client.dart
+agent_app	mobile/agent_app/lib/features/deposit/deposit_screen.dart	PARTIALLY_IMPLEMENTED	4	/api/agent/dashboard, /api/agent/deposit/create, /api/agent/deposit/manual-request, /api/agent/deposit/payment-methods, /api/api_client.dart, /api/company/info, /api/upload/payment-proof
+agent_app	mobile/agent_app/lib/features/more/more_screen.dart	PARTIALLY_IMPLEMENTED	3	/api/api_client.dart
+agent_app	mobile/agent_app/lib/features/notifications/notifications_screen.dart	PARTIALLY_IMPLEMENTED	3	/api/agent/notifications, /api/api_client.dart
+agent_app	mobile/agent_app/lib/features/print/local_printer.dart	PARTIALLY_IMPLEMENTED	0	—
+agent_app	mobile/agent_app/lib/features/print/print_receipts.dart	PARTIALLY_IMPLEMENTED	0	/api/agent/vouchers/print-html, /api/api_client.dart
+agent_app	mobile/agent_app/lib/features/print/private_pdf.dart	PARTIALLY_IMPLEMENTED	0	—
+agent_app	mobile/agent_app/lib/features/print/thermal_delivery.dart	PARTIALLY_IMPLEMENTED	0	—
+agent_app	mobile/agent_app/lib/features/print/voucher_print.dart	PARTIALLY_IMPLEMENTED	17	/api/agent/voucher-templates, /api/agent/vouchers/print-html, /api/api_client.dart
+agent_app	mobile/agent_app/lib/features/sessions/session_page.dart	PARTIALLY_IMPLEMENTED	0	—
+agent_app	mobile/agent_app/lib/features/sessions/sessions_screen.dart	PARTIALLY_IMPLEMENTED	3	/api/agent/sessions, /api/api_client.dart
+agent_app	mobile/agent_app/lib/features/shell/main_shell.dart	PARTIALLY_IMPLEMENTED	2	—
+agent_app	mobile/agent_app/lib/features/splash/splash_screen.dart	PARTIALLY_IMPLEMENTED	0	—
+agent_app	mobile/agent_app/lib/features/tickets/create_ticket_screen.dart	PARTIALLY_IMPLEMENTED	6	/api/agent/tickets, /api/agent/tickets/upload, /api/api_client.dart, /api/tickets/categories
+agent_app	mobile/agent_app/lib/features/tickets/ticket_attachments.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart
+agent_app	mobile/agent_app/lib/features/tickets/tickets_screen.dart	PARTIALLY_IMPLEMENTED	4	/api/agent/tickets, /api/agent/tickets/, /api/api_client.dart
+agent_app	mobile/agent_app/lib/features/vouchers/agent_quote.dart	PARTIALLY_IMPLEMENTED	0	—
+agent_app	mobile/agent_app/lib/features/vouchers/batch_history.dart	PARTIALLY_IMPLEMENTED	6	/api/agent/voucher-batches, /api/api_client.dart
+agent_app	mobile/agent_app/lib/features/vouchers/vouchers_screen.dart	PARTIALLY_IMPLEMENTED	20	/api/agent/dashboard, /api/agent/generate-voucher, /api/agent/vouchers/access, /api/agent/vouchers/sell, /api/api_client.dart
+agent_app	mobile/agent_app/lib/main.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart
+agent_app	mobile/agent_app/lib/models/agent_user.dart	PARTIALLY_IMPLEMENTED	0	—
+collector_app	mobile/collector_app/lib/core/api/api_client.dart	PARTIALLY_IMPLEMENTED	0	/api/collector/auth/login, /api/collector/auth/login., /api/collector/auth/logout, /api/collector/auth/session
+collector_app	mobile/collector_app/lib/core/branding/company_brand.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/public/company
+collector_app	mobile/collector_app/lib/core/crud/lookups.dart	PARTIALLY_IMPLEMENTED	0	/api/addon-types, /api/admin/ippool, /api/admin/technicians, /api/api_client.dart, /api/hotspot/agents, /api/hotspot/profiles, /api/keuangan/categories, /api/network/routers, /api/network/vpn-client, /api/network/vpn-server, /api/pppoe/areas, /api/pppoe/profiles, /api/pppoe/users, /api/whatsapp/templates
+collector_app	mobile/collector_app/lib/core/crud/paging.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart
+collector_app	mobile/collector_app/lib/core/formatters.dart	PARTIALLY_IMPLEMENTED	0	—
+collector_app	mobile/collector_app/lib/core/forms/field_spec.dart	PARTIALLY_IMPLEMENTED	0	—
+collector_app	mobile/collector_app/lib/core/forms/form_screen.dart	PARTIALLY_IMPLEMENTED	20	/api/api_client.dart
+collector_app	mobile/collector_app/lib/core/location/route_launcher.dart	PARTIALLY_IMPLEMENTED	2	—
+collector_app	mobile/collector_app/lib/core/location/tracking_controller.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/tracking/ping, /api/tracking/status
+collector_app	mobile/collector_app/lib/core/permissions/permission_guide.dart	PARTIALLY_IMPLEMENTED	0	—
+collector_app	mobile/collector_app/lib/core/push/push_service.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/collector/notifications, /api/collector/push-token, /api/public/push-config
+collector_app	mobile/collector_app/lib/core/storage/app_storage.dart	PARTIALLY_IMPLEMENTED	0	—
+collector_app	mobile/collector_app/lib/core/theme/app_theme.dart	PARTIALLY_IMPLEMENTED	0	—
+collector_app	mobile/collector_app/lib/core/theme/theme_controller.dart	PARTIALLY_IMPLEMENTED	0	—
+collector_app	mobile/collector_app/lib/core/update/app_updater.dart	PARTIALLY_IMPLEMENTED	8	/api/api_client.dart, /api/public/apk-releases
+collector_app	mobile/collector_app/lib/core/widgets/detail.dart	PARTIALLY_IMPLEMENTED	16	/api/api_client.dart
+collector_app	mobile/collector_app/lib/core/widgets/dialogs.dart	PARTIALLY_IMPLEMENTED	4	/api/api_client.dart
+collector_app	mobile/collector_app/lib/core/widgets/entity_tile.dart	PARTIALLY_IMPLEMENTED	11	—
+collector_app	mobile/collector_app/lib/core/widgets/result_screen.dart	PARTIALLY_IMPLEMENTED	2	—
+collector_app	mobile/collector_app/lib/core/widgets/state_views.dart	PARTIALLY_IMPLEMENTED	1	—
+collector_app	mobile/collector_app/lib/core/widgets/trend_card.dart	PARTIALLY_IMPLEMENTED	0	—
+collector_app	mobile/collector_app/lib/features/attendance/attendance_screen.dart	PARTIALLY_IMPLEMENTED	10	/api/api_client.dart, /api/attendance/me, /api/attendance/me/check-in, /api/attendance/me/check-out, /api/attendance/me/face, /api/tracking/break, /api/tracking/consent
+collector_app	mobile/collector_app/lib/features/attendance/attendance_work_location.dart	PARTIALLY_IMPLEMENTED	0	—
+collector_app	mobile/collector_app/lib/features/auth/auth_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart
+collector_app	mobile/collector_app/lib/features/auth/login_screen.dart	PARTIALLY_IMPLEMENTED	3	/api/api_client.dart, /api/public/company
+collector_app	mobile/collector_app/lib/features/auth/server_settings_screen.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart
+collector_app	mobile/collector_app/lib/features/billing/billing_screen.dart	PARTIALLY_IMPLEMENTED	1	/api/api_client.dart, /api/collector/users
+collector_app	mobile/collector_app/lib/features/collections/collections_screen.dart	PARTIALLY_IMPLEMENTED	1	/api/api_client.dart, /api/collector/my-collections
+collector_app	mobile/collector_app/lib/features/customers/customers_screen.dart	PARTIALLY_IMPLEMENTED	14	/api/api_client.dart, /api/collector/auth/session, /api/collector/invoice-draft, /api/collector/mark-paid, /api/collector/promise, /api/collector/users
+collector_app	mobile/collector_app/lib/features/dashboard/dashboard_screen.dart	PARTIALLY_IMPLEMENTED	10	/api/api_client.dart, /api/collector/dashboard, /api/collector/history
+collector_app	mobile/collector_app/lib/features/isolir/isolir_screen.dart	PARTIALLY_IMPLEMENTED	1	/api/api_client.dart, /api/collector/isolir
+collector_app	mobile/collector_app/lib/features/more/more_screen.dart	PARTIALLY_IMPLEMENTED	3	/api/api_client.dart
+collector_app	mobile/collector_app/lib/features/notifications/notifications_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/collector/notifications
+collector_app	mobile/collector_app/lib/features/notifications/notifications_screen.dart	PARTIALLY_IMPLEMENTED	2	—
+collector_app	mobile/collector_app/lib/features/print/receipt_print.dart	PARTIALLY_IMPLEMENTED	5	/api/api_client.dart
+collector_app	mobile/collector_app/lib/features/proofs/proofs_screen.dart	PARTIALLY_IMPLEMENTED	1	/api/api_client.dart, /api/collector/proofs
+collector_app	mobile/collector_app/lib/features/settlements/settlements_screen.dart	PARTIALLY_IMPLEMENTED	2	/api/api_client.dart, /api/collector/my-settlements, /api/collector/my-settlements/range
+collector_app	mobile/collector_app/lib/features/shell/main_shell.dart	PARTIALLY_IMPLEMENTED	0	—
+collector_app	mobile/collector_app/lib/features/splash/splash_screen.dart	PARTIALLY_IMPLEMENTED	0	—
+collector_app	mobile/collector_app/lib/main.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart
+collector_app	mobile/collector_app/lib/models/collector_user.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/core/api/api_client.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/core/company/company_logo.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/core/company/company_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/public/company
+customer_app	mobile/customer_app/lib/core/formatters.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/core/media_url.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/core/permissions/permission_guide.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/core/push/push_service.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/customer/app-notices, /api/customer/app-notices., /api/customer/push-token, /api/public/push-config
+customer_app	mobile/customer_app/lib/core/storage/secure_storage.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/core/theme/app_theme.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/core/theme/feature_colors.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/core/theme/theme_controller.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/core/update/app_updater.dart	PARTIALLY_IMPLEMENTED	8	/api/api_client.dart, /api/public/apk-releases
+customer_app	mobile/customer_app/lib/core/widgets/state_views.dart	PARTIALLY_IMPLEMENTED	1	—
+customer_app	mobile/customer_app/lib/features/auth/auth_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/customer/auth/login, /api/customer/auth/send-otp, /api/customer/auth/verify-otp, /api/customer/me
+customer_app	mobile/customer_app/lib/features/auth/login_screen.dart	PARTIALLY_IMPLEMENTED	4	/api/api_client.dart
+customer_app	mobile/customer_app/lib/features/auth/otp_screen.dart	PARTIALLY_IMPLEMENTED	3	/api/api_client.dart
+customer_app	mobile/customer_app/lib/features/auth/server_settings_screen.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart
+customer_app	mobile/customer_app/lib/features/dashboard/dashboard_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/customer/dashboard
+customer_app	mobile/customer_app/lib/features/dashboard/dashboard_screen.dart	PARTIALLY_IMPLEMENTED	9	—
+customer_app	mobile/customer_app/lib/features/dashboard/promo_carousel.dart	PARTIALLY_IMPLEMENTED	1	—
+customer_app	mobile/customer_app/lib/features/dashboard/promo_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/public/promo-banners
+customer_app	mobile/customer_app/lib/features/dashboard/usage_history_screen.dart	PARTIALLY_IMPLEMENTED	2	/api/api_client.dart, /api/customer/usage
+customer_app	mobile/customer_app/lib/features/dashboard/voucher_status_service.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/customer/voucher-status
+customer_app	mobile/customer_app/lib/features/hub/hub_screens.dart	PARTIALLY_IMPLEMENTED	1	—
+customer_app	mobile/customer_app/lib/features/invoices/invoice_detail_screen.dart	PARTIALLY_IMPLEMENTED	3	/api/api_client.dart, /api/invoices/
+customer_app	mobile/customer_app/lib/features/invoices/invoice_pdf.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/features/invoices/invoice_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/customer/invoices, /api/customer/invoices/payment, /api/payment/create
+customer_app	mobile/customer_app/lib/features/invoices/invoices_screen.dart	PARTIALLY_IMPLEMENTED	3	—
+customer_app	mobile/customer_app/lib/features/more/guide_screen.dart	PARTIALLY_IMPLEMENTED	1	—
+customer_app	mobile/customer_app/lib/features/more/more_screen.dart	PARTIALLY_IMPLEMENTED	16	—
+customer_app	mobile/customer_app/lib/features/more/profile_screen.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/customer/auto-renewal
+customer_app	mobile/customer_app/lib/features/notifications/notifications_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/customer/notifications
+customer_app	mobile/customer_app/lib/features/notifications/notifications_screen.dart	PARTIALLY_IMPLEMENTED	1	—
+customer_app	mobile/customer_app/lib/features/payment/manual_transfer_screen.dart	PARTIALLY_IMPLEMENTED	5	/api/api_client.dart, /api/customer/invoices/
+customer_app	mobile/customer_app/lib/features/payment/payment_flow.dart	PARTIALLY_IMPLEMENTED	7	/api/api_client.dart, /api/customer/payment-methods, /api/payment/create, /api/public/payment-gateways
+customer_app	mobile/customer_app/lib/features/payment/payment_webview_screen.dart	PARTIALLY_IMPLEMENTED	4	/api/api_client.dart
+customer_app	mobile/customer_app/lib/features/payment/qris_pay_screen.dart	PARTIALLY_IMPLEMENTED	5	/api/api_client.dart, /api/payment/qris-status
+customer_app	mobile/customer_app/lib/features/referral/referral_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/customer/referral
+customer_app	mobile/customer_app/lib/features/referral/referral_screen.dart	PARTIALLY_IMPLEMENTED	3	—
+customer_app	mobile/customer_app/lib/features/renewal/renewal_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/customer/renewal
+customer_app	mobile/customer_app/lib/features/renewal/renewal_screen.dart	PARTIALLY_IMPLEMENTED	3	/api/api_client.dart
+customer_app	mobile/customer_app/lib/features/shell/main_shell.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/features/speedtest/speedtest_screen.dart	PARTIALLY_IMPLEMENTED	1	—
+customer_app	mobile/customer_app/lib/features/splash/splash_screen.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/features/suspend/suspend_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/customer/suspend-request
+customer_app	mobile/customer_app/lib/features/suspend/suspend_screen.dart	PARTIALLY_IMPLEMENTED	3	/api/api_client.dart
+customer_app	mobile/customer_app/lib/features/tickets/create_ticket_screen.dart	PARTIALLY_IMPLEMENTED	8	/api/api_client.dart
+customer_app	mobile/customer_app/lib/features/tickets/ticket_attachments.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart
+customer_app	mobile/customer_app/lib/features/tickets/ticket_detail_screen.dart	PARTIALLY_IMPLEMENTED	6	/api/api_client.dart
+customer_app	mobile/customer_app/lib/features/tickets/ticket_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/customer/tickets, /api/customer/tickets/upload, /api/tickets/categories, /api/tickets/messages
+customer_app	mobile/customer_app/lib/features/tickets/ticket_thread.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/features/tickets/tickets_screen.dart	PARTIALLY_IMPLEMENTED	3	—
+customer_app	mobile/customer_app/lib/features/topup/manual_topup.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/features/topup/topup_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/customer/payment-methods, /api/customer/topup-direct, /api/customer/topup-request, /api/public/payment-gateways
+customer_app	mobile/customer_app/lib/features/topup/topup_screen.dart	PARTIALLY_IMPLEMENTED	6	/api/api_client.dart
+customer_app	mobile/customer_app/lib/features/upgrade/upgrade_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/customer/upgrade, /api/customer/upgrade-package, /api/public/payment-gateways, /api/public/profiles
+customer_app	mobile/customer_app/lib/features/upgrade/upgrade_screen.dart	PARTIALLY_IMPLEMENTED	6	/api/api_client.dart
+customer_app	mobile/customer_app/lib/features/wifi/wifi_edit_sheet.dart	PARTIALLY_IMPLEMENTED	2	/api/api_client.dart
+customer_app	mobile/customer_app/lib/features/wifi/wifi_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/customer/wifi
+customer_app	mobile/customer_app/lib/features/wifi/wifi_screen.dart	PARTIALLY_IMPLEMENTED	2	—
+customer_app	mobile/customer_app/lib/main.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart
+customer_app	mobile/customer_app/lib/models/company_info.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/models/customer.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/models/dashboard_data.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/models/invoice.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/models/invoice_detail.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/models/notification_event.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/models/package_option.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/models/promo_banner.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/models/referral.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/models/suspend_request.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/models/ticket.dart	PARTIALLY_IMPLEMENTED	0	—
+customer_app	mobile/customer_app/lib/models/wifi_device.dart	PARTIALLY_IMPLEMENTED	0	—
+technician_app	mobile/technician_app/lib/core/api/api_client.dart	PARTIALLY_IMPLEMENTED	0	/api/technician/auth/login, /api/technician/auth/login., /api/technician/auth/logout, /api/technician/auth/session
+technician_app	mobile/technician_app/lib/core/branding/company_brand.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/public/company
+technician_app	mobile/technician_app/lib/core/formatters.dart	PARTIALLY_IMPLEMENTED	0	—
+technician_app	mobile/technician_app/lib/core/location/gps.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart
+technician_app	mobile/technician_app/lib/core/location/tracking_controller.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/tracking/ping, /api/tracking/status
+technician_app	mobile/technician_app/lib/core/media/photos.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/technician/upload
+technician_app	mobile/technician_app/lib/core/permissions/permission_guide.dart	PARTIALLY_IMPLEMENTED	0	—
+technician_app	mobile/technician_app/lib/core/push/push_service.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/public/push-config, /api/technician/notifications, /api/technician/push-token
+technician_app	mobile/technician_app/lib/core/storage/app_storage.dart	PARTIALLY_IMPLEMENTED	0	—
+technician_app	mobile/technician_app/lib/core/theme/app_theme.dart	PARTIALLY_IMPLEMENTED	0	—
+technician_app	mobile/technician_app/lib/core/theme/theme_controller.dart	PARTIALLY_IMPLEMENTED	0	—
+technician_app	mobile/technician_app/lib/core/ui/helpers.dart	PARTIALLY_IMPLEMENTED	0	—
+technician_app	mobile/technician_app/lib/core/update/app_updater.dart	PARTIALLY_IMPLEMENTED	8	/api/api_client.dart, /api/public/apk-releases
+technician_app	mobile/technician_app/lib/core/widgets/azure.dart	PARTIALLY_IMPLEMENTED	13	—
+technician_app	mobile/technician_app/lib/core/widgets/dialogs.dart	PARTIALLY_IMPLEMENTED	4	/api/api_client.dart
+technician_app	mobile/technician_app/lib/core/widgets/state_views.dart	PARTIALLY_IMPLEMENTED	1	—
+technician_app	mobile/technician_app/lib/features/account/account_screen.dart	PARTIALLY_IMPLEMENTED	3	/api/api_client.dart
+technician_app	mobile/technician_app/lib/features/advance/advance_screen.dart	PARTIALLY_IMPLEMENTED	2	/api/api_client.dart, /api/cash-advance/me
+technician_app	mobile/technician_app/lib/features/attendance/attendance_screen.dart	PARTIALLY_IMPLEMENTED	10	/api/api_client.dart, /api/attendance/me, /api/attendance/me/check-in, /api/attendance/me/check-out, /api/attendance/me/face, /api/tracking/break, /api/tracking/consent
+technician_app	mobile/technician_app/lib/features/attendance/attendance_work_location.dart	PARTIALLY_IMPLEMENTED	0	—
+technician_app	mobile/technician_app/lib/features/auth/auth_provider.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart
+technician_app	mobile/technician_app/lib/features/auth/login_screen.dart	PARTIALLY_IMPLEMENTED	3	/api/api_client.dart, /api/public/company
+technician_app	mobile/technician_app/lib/features/auth/server_settings_screen.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart
+technician_app	mobile/technician_app/lib/features/customers/customers_screen.dart	PARTIALLY_IMPLEMENTED	9	/api/api_client.dart, /api/technician/customers
+technician_app	mobile/technician_app/lib/features/history/history_screen.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/attendance/me
+technician_app	mobile/technician_app/lib/features/home/home_screen.dart	PARTIALLY_IMPLEMENTED	5	/api/api_client.dart, /api/technician/monitor
+technician_app	mobile/technician_app/lib/features/menu/menu_screen.dart	PARTIALLY_IMPLEMENTED	1	—
+technician_app	mobile/technician_app/lib/features/network/antenna_quick_services_screen.dart	PARTIALLY_IMPLEMENTED	6	/api/api_client.dart, /api/technician/antennas/quick-services
+technician_app	mobile/technician_app/lib/features/network/network_screen.dart	PARTIALLY_IMPLEMENTED	5	/api/api_client.dart, /api/technician/monitor, /api/technician/offline
+technician_app	mobile/technician_app/lib/features/notifications/notification_bell.dart	PARTIALLY_IMPLEMENTED	1	/api/api_client.dart, /api/technician/notifications
+technician_app	mobile/technician_app/lib/features/notifications/notifications_screen.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart, /api/technician/notifications
+technician_app	mobile/technician_app/lib/features/profile/profile_screen.dart	PARTIALLY_IMPLEMENTED	1	/api/api_client.dart, /api/technician/profile
+technician_app	mobile/technician_app/lib/features/register/register_screen.dart	PARTIALLY_IMPLEMENTED	4	/api/api_client.dart, /api/technician/customers/create, /api/technician/form-data
+technician_app	mobile/technician_app/lib/features/shell/main_shell.dart	PARTIALLY_IMPLEMENTED	0	—
+technician_app	mobile/technician_app/lib/features/splash/splash_screen.dart	PARTIALLY_IMPLEMENTED	0	—
+technician_app	mobile/technician_app/lib/features/tickets/tickets_screen.dart	PARTIALLY_IMPLEMENTED	4	/api/api_client.dart, /api/technician/tickets
+technician_app	mobile/technician_app/lib/main.dart	PARTIALLY_IMPLEMENTED	0	/api/api_client.dart
+technician_app	mobile/technician_app/lib/models/technician_user.dart	PARTIALLY_IMPLEMENTED	0	/api/technician/auth/session
