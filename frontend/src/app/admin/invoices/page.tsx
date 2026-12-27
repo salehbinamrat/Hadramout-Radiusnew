@@ -13,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Loader2, DollarSign, FileText, CheckCircle2, Clock, Eye, Copy, Check, MessageCircle, Download, Printer, Upload, ChevronLeft, ChevronRight, PlusSquare, User as UserIcon } from 'lucide-react';
+import { Loader2, DollarSign, FileText, CheckCircle2, Clock, Eye, Copy, Check, MessageCircle, Download, Printer, Upload, ChevronLeft, ChevronRight, PlusSquare } from 'lucide-react';
 import { Pagination } from '@/components/Pagination';
 import { PageHeader, StatCard, ActionButton, SearchField, Skeleton, SkeletonRows, EmptyState } from '@/components/ao';
 import { InstallerFilter, InstallerSummaryBar, groupHeading, type InstallerGroup } from '@/components/InstallerFilter';

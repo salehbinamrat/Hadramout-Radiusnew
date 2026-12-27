@@ -305,7 +305,7 @@ export async function POST(request: NextRequest) {
           validActions: ['disconnect', 'update', 'test', 'test-local', 'sync-profile'],
         }, { status: 400 });
     }
-  } catch (error: unknown) {
+  } catch {
     return NextResponse.json({
       error: 'Internal server error',
     }, { status: 500 });
@@ -357,7 +357,7 @@ export async function GET() {
         coaPort: r.coaPort || Number(process.env.RADIUS_COA_PORT || 3799),
       })),
     });
-  } catch (error: unknown) {
+  } catch {
     return NextResponse.json({ error: 'تعذر قراءة حالة الخدمة' }, { status: 500 });
   }
 }

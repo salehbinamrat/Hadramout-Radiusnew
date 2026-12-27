@@ -219,3 +219,6 @@ mobile/*/test/failures/
 mobile/shared_ui/pubspec.lock
 
 .runtime-data/print-jobs/
+
+# Python bytecode produced by the local governance and fixture checks.
+__pycache__/

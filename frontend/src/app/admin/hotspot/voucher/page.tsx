@@ -22,7 +22,7 @@ import { Plus, Loader2, Trash2, Ticket, Printer, Check, Download, Upload, Messag
 import { BatchPrintJobModal } from "./_components/BatchPrintJobModal"
 import { useAdminPermissions } from '@/app/admin/admin-context'
 import { useTranslation } from '@/hooks/useTranslation'
-import { LTR_ENGLISH_INPUT_PROPS, sanitizeVoucherPrefix, sanitizeIntegerInput, sanitizeBatchCode } from '@/lib/latin-input'
+import { LTR_ENGLISH_INPUT_PROPS, sanitizeVoucherPrefix, sanitizeIntegerInput } from '@/lib/latin-input'
 import { useSSE } from '@/hooks/useSSE'
 import { saveReportPdf, type ReportTable } from '@/lib/report-export'
 import { apiAdmin, buildUrl } from '@/lib/api'

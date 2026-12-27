@@ -183,7 +183,7 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({ ...response, ...metadata("AUTH") });
-  } catch (error: unknown) {
+  } catch {
     logError('[AUTHORIZE] FAIL-CLOSED');
     // P0 Fail-Closed: NEVER return HTTP 204 on error (which would bypass quota/expiry via SQL fallback)
     return NextResponse.json({

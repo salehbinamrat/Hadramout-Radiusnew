@@ -60,7 +60,6 @@ function Report({devices,side}:{devices:Template[];side?:string}){
 export function CloudGatewayPanel({initialHost='',expanded=false,initialPair=false}:{initialHost?:string;expanded?:boolean;initialPair?:boolean}){
   const [form,setForm]=useState<Gateway>({...defaults,host:initialHost});
   const [mode,setMode]=useState<'planner'|'pair'|'remote'|'check'>(initialPair?'pair':'planner');
-  const pair=mode==='pair';
   const [chosen,setChosen]=useState('hub');
   const [reviewed,setReviewed]=useState(false);
   const [revision,setRevision]=useState(0);
