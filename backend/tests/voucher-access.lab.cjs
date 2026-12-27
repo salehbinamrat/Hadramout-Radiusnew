@@ -19,7 +19,8 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
   const root='pa'+randomUUID().slice(0,8);
   const scope={userId:root,username:root,role:'ADMIN',isGlobal:true,isDenied:false,allowedRouterIds:null,allowedAreaId:null};
   const ip='192.0.2.37', user=root+'a', cold=root+'b', other=root+'c', foreign=root+'d';
-  const names=[user,cold,other,foreign];
+  const capped=root+'e';
+  const names=[user,cold,other,foreign,capped];
   const when = Date.now(), deadline=new Date(when+3600000), firstLoginAt=new Date(when-7200000);
   const card=id=>db.hotspotVoucher.findUniqueOrThrow({where:{id}});
   const live=username=>db.radacct.count({where:{username,acctstoptime:null}});
@@ -250,6 +251,32 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
       await db.hotspotVoucher.update({where:{id:foreign},data:{disconnectState:'awaiting_stop'}});
       await db.voucherRadiusGrant.create({data:{voucherId:foreign,routerId:root+'peer',ownerId:root}});
       assert.equal(await event(untrusted,peer),'confirmed','explicitly granted secondary NAS');
+    });
+    await t.test('a cutoff set before first login is absolute, including on a legacy pause', async () => {
+      await db.hotspotVoucher.update({where:{id:capped},data:{firstLoginAt:null,status:'WAITING'}});
+      assert.equal((await act('pause',0,capped)).disconnectState,'idle');
+      assert.equal(+(await card(capped)).expiresAt,+deadline);
+      await db.hotspotVoucher.update({where:{id:capped},data:{
+        expiresAt:null,pausedAt:new Date(when-7200000),pauseDeadline:deadline,
+      }});
+      const {readVoucherBalance}=require('../src/server/services/radius/voucher-balance.ts');
+      const {mapVoucherListRow}=require('../src/lib/voucher-list-row.ts');
+      const balance=await readVoucherBalance(db,scope,capped);
+      assert.equal(balance.frozenSeconds,null);
+      assert.equal(balance.expiresAt,deadline.toISOString());
+      const list=mapVoucherListRow(await card(capped));
+      assert.equal(list.frozenMs,null);
+      assert.equal(+list.expiresAt,+deadline);
+      await act('resume',1,capped);
+      assert.equal(+(await card(capped)).expiresAt,+deadline);
+      await assert.rejects(act('resume',1,capped),{code:'CONFLICT'});
+      await act('pause',2,capped);
+      await db.hotspotVoucher.update({where:{id:capped},data:{
+        expiresAt:null,pausedAt:new Date(when-7200000),pauseDeadline:new Date(when-1000),
+      }});
+      await assert.rejects(act('resume',3,capped),{code:'CONFLICT'});
+      assert.equal((await card(capped)).pauseRevision,3);
+      assert.equal((await access(capped))['control:Auth-Type'],'Reject');
     });
     await t.test('Class binds only a matching NAS, exact voucher and measured Stop', async () => {
       const {linkAccounting}=require('../src/server/services/radius/attempts.ts');
