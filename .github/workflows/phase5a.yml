@@ -28,11 +28,11 @@ jobs:
       matrix:
         major: ['12', '13']
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
           cache: 'pnpm'
@@ -53,7 +53,7 @@ jobs:
       - name: Second offline boot, login, outage and recovery
         run: bash scripts/phase5a/vm.sh ${{ matrix.major }} offline
       - name: Store the checked summary only
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: phase5a-debian-${{ matrix.major }}
           path: ${{ runner.temp }}/phase5a-report.json

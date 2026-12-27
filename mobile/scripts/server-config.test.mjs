@@ -62,7 +62,11 @@ test('every native app adopts shared Arabic locale, RTL identity and unconfigure
 test('test APKs use an isolated identity and every artifact is signature checked', () => {
   const workflow = readFileSync(new URL('../../.github/workflows/build-apk.yml', import.meta.url),'utf8');
   assert.match(workflow,/Verify every APK before upload\n        run:/);
-  assert.ok(workflow.indexOf('verify --print-certs') < workflow.indexOf('actions/upload-artifact@v4'));
+  const verify = workflow.indexOf('verify --print-certs');
+  const hashes = workflow.indexOf('sha256sum -c', verify);
+  const upload = workflow.search(/uses: actions\/upload-artifact@[a-f0-9]{40}\b/);
+  assert.ok(verify >= 0 && hashes > verify && upload > hashes,
+    'verify the signature and artifact digests before the first upload');
   assert.match(workflow,/lib\/\$abi\/libapp.so/);
   for (const role of ['admin','agent','customer','collector','technician']) {
     const gradle = readFileSync(new URL('../'+role+'_app/android/app/build.gradle.kts',import.meta.url),'utf8');
