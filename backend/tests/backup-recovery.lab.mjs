@@ -27,6 +27,13 @@ test('Real encrypted dump, isolated import, failed SQL and offline re-export', a
       assert.deepEqual(copied.counts, proof.counts)
     })
   }))
+  // A critical backup omits log rows but must preserve the accounting triggers.
+  await withRestoreWorkspace(dir => withScratchFile(dir, async file => {
+    await dumpDatabase(dir, file, true, 'critical')
+    const proof = await verifyCopy(dir, file, '.enc', schema)
+    assert.equal(proof.encrypted, true)
+    assert.deepEqual(proof.counts, {subscribers:1, invoices:2, payments:1, transactions:1, cards:2, sessions:0})
+  }))
   await withRestoreWorkspace(dir => withScratchFile(dir, async file => {
     await file.writeFile('-- MariaDB dump\nCREATE TABLE partial(id INT);\nCREATE TABLE broken (\n-- Dump completed on 2026-12-19\n')
     await assert.rejects(verifyCopy(dir, file, '.sql', schema), /MariaDB/)

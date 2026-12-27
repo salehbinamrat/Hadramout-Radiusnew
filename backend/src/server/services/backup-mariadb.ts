@@ -84,7 +84,7 @@ export async function dumpDatabase(dir: string, out: FileHandle, encrypted: bool
     }
   }
 
-  // Critical scope (Splynx/MariaDB best practice):
+  // Critical scope keeps the schema, including the closed-session and counter triggers.
   // 1) Dump schema-only (--no-data) for high-volume log tables (radacct, activity_logs) so tables & indexes exist on restore & drill matches schema 100%.
   // 2) Dump all remaining tables with full data, routines, triggers & events.
   // Stream the two parts in order. A failed write must also close the
@@ -102,7 +102,7 @@ export async function dumpDatabase(dir: string, out: FileHandle, encrypted: bool
   }
   async function* criticalSql() {
     yield* part([
-      ...db.args, '--single-transaction', '--no-data', '--skip-triggers', db.db, 'radacct', 'activity_logs',
+      ...db.args, '--single-transaction', '--no-data', '--triggers', db.db, 'radacct', 'activity_logs',
     ], 60, 'تعذّر تصدير بنية جداول السجلات للنسخة الحرجة.')
     yield Buffer.from('\n')
     yield* part([

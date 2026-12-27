@@ -49,6 +49,28 @@ mariadb -uroot -e "CREATE DATABASE phase_2fa_lab;
   pnpm --filter @salfanet/backend exec node --conditions=react-server --import tsx --test tests/two-factor-consumption.lab.cjs
 )
 
+# Restore both encrypted backup scopes using only synthetic data. Run the real
+# service under an unprivileged OS account, with no inherited runner credentials.
+(
+  export DATABASE_URL="${DATABASE_URL%/*}/phase_audit_restore"
+  mariadb -uroot -e "CREATE DATABASE phase_audit_restore;
+    GRANT ALL PRIVILEGES ON phase_audit_restore.* TO 'fixture'@'127.0.0.1';"
+  pnpm --filter @salfanet/backend exec prisma migrate deploy
+  mariadb -uroot phase_audit_restore < scripts/phase5a/database-fixtures.sql
+  pass=$(openssl rand -hex 24)
+  mariadb -uroot <<SQL
+CREATE USER 'backup_fixture'@'127.0.0.1' IDENTIFIED BY '$pass';
+GRANT SELECT, SHOW VIEW, TRIGGER, EVENT, LOCK TABLES ON phase_audit_restore.* TO 'backup_fixture'@'127.0.0.1';
+SQL
+  lab=$(mktemp -d)
+  trap 'rm -rf -- "$lab"' EXIT
+  install -m 755 "$(command -v node)" "$lab/node"
+  cp --parents backend/src/server/crypto/backup-{stream,crypto}.ts backend/src/server/services/backup-mariadb.ts     backend/tests/backup-recovery.lab.mjs "$lab"
+  chmod -R a+rX "$lab"
+  cd "$lab"
+  runuser -u nobody -- env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin V24_DISPOSABLE_DB=yes     DATABASE_URL="mysql://backup_fixture:$pass@127.0.0.1:3306/phase_audit_restore"     ./node --test backend/tests/backup-recovery.lab.mjs
+)
+
 # Validate the image PDF from real generated stock in an isolated print database.
 mariadb -uroot -e "CREATE DATABASE phase2_print;
   GRANT ALL PRIVILEGES ON phase2_print.* TO 'fixture'@'127.0.0.1';"
