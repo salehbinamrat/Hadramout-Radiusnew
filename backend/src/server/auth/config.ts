@@ -1,3 +1,4 @@
+import { consumeTwoFactor } from '@/server/auth/consume-two-factor';
 import 'server-only'
 import { logError as pinoLogError } from '@/server/logger';
 import { NextAuthOptions } from 'next-auth';
@@ -90,21 +91,9 @@ export const authOptions: NextAuthOptions = {
             );
           }
 
-          // Consume the pending token
-          await prisma.adminTwoFactorPending.delete({ where: { token: credentials.tfaToken } });
-
-          await prisma.adminUser.update({
-            where: { id: user.id },
-            data: {
-              lastLogin: new Date(),
-              ...(verification.newLastCounter !== undefined
-                ? { twoFactorLastCounter: verification.newLastCounter }
-                : {}),
-              ...(verification.updatedBackupCodesJson !== undefined
-                ? { twoFactorBackupCodes: verification.updatedBackupCodesJson }
-                : {}),
-            },
-          });
+          if (!await consumeTwoFactor(prisma, user, credentials.tfaToken, verification, new Date())) {
+            throw new Error('انتهى التحقق أو تغيرت بيانات الحساب. أعد تسجيل الدخول.');
+          }
           try {
             await logActivity({
               userId: user.id, username: user.username, userRole: user.role,

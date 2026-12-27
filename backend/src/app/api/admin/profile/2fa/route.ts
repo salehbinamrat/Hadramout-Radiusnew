@@ -1,3 +1,4 @@
+import { twoFactorSnapshot } from '@/server/auth/consume-two-factor';
 import { NextRequest, NextResponse } from 'next/server';
 import { checkAuth } from '@/server/middleware/api-auth';
 import { rateLimit, RateLimitPresets } from '@/server/middleware/rate-limit';
@@ -131,12 +132,15 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  if (user.twoFactorEnabled) {
+    return NextResponse.json({ error: 'المصادقة الثنائية مفعلة بالفعل.' }, { status: 409, headers: NO_STORE_HEADERS });
+  }
   const encryptedSecret = encryptTwoFactorSecret(verifiedSecret);
   const { plainCodes, hashedJson } = generateRecoveryCodes(10);
   const initialCounter = BigInt(Math.floor(nowMs / 1000 / 30) + delta);
 
-  await prisma.adminUser.update({
-    where: { id: userId },
+  const changed = await prisma.adminUser.updateMany({
+    where: twoFactorSnapshot(user),
     data: {
       twoFactorSecret: encryptedSecret,
       twoFactorEnabled: true,
@@ -144,6 +148,9 @@ export async function POST(request: NextRequest) {
       twoFactorLastCounter: initialCounter,
     },
   });
+  if (changed.count !== 1) {
+    return NextResponse.json({ error: 'تغيرت حالة الحساب. أعد التحقق.' }, { status: 409, headers: NO_STORE_HEADERS });
+  }
 
   await logActivity({
     userId: user.id,
@@ -225,13 +232,16 @@ export async function PUT(request: NextRequest) {
   }
 
   const { plainCodes, hashedJson } = generateRecoveryCodes(10);
-  await prisma.adminUser.update({
-    where: { id: userId },
+  const changed = await prisma.adminUser.updateMany({
+    where: twoFactorSnapshot(user),
     data: {
       twoFactorBackupCodes: hashedJson,
       twoFactorLastCounter: verification.newLastCounter ?? user.twoFactorLastCounter,
     },
   });
+  if (changed.count !== 1) {
+    return NextResponse.json({ error: 'تغيرت حالة الحساب. أعد التحقق.' }, { status: 409, headers: NO_STORE_HEADERS });
+  }
 
   await logActivity({
     userId: user.id,
@@ -314,8 +324,8 @@ export async function DELETE(request: NextRequest) {
     );
   }
 
-  await prisma.adminUser.update({
-    where: { id: userId },
+  const changed = await prisma.adminUser.updateMany({
+    where: twoFactorSnapshot(user),
     data: {
       twoFactorEnabled: false,
       twoFactorSecret: null,
@@ -323,6 +333,9 @@ export async function DELETE(request: NextRequest) {
       twoFactorLastCounter: null,
     },
   });
+  if (changed.count !== 1) {
+    return NextResponse.json({ error: 'تغيرت حالة الحساب. أعد التحقق.' }, { status: 409, headers: NO_STORE_HEADERS });
+  }
 
   await logActivity({
     userId: user.id,

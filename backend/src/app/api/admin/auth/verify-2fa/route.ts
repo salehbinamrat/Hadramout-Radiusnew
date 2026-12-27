@@ -1,3 +1,4 @@
+import { consumeTwoFactor } from '@/server/auth/consume-two-factor';
 import { logError as pinoLogError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyTotpOrRecoveryCode } from '@/server/auth/two-factor';
@@ -62,6 +63,7 @@ export async function POST(req: NextRequest) {
         name: true,
         role: true,
         isActive: true,
+        updatedAt: true,
         twoFactorEnabled: true,
         twoFactorSecret: true,
         twoFactorBackupCodes: true,
@@ -103,23 +105,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Consume the pending token
-    await prisma.adminTwoFactorPending.delete({
-      where: { token: tfaToken },
-    });
-
-    await prisma.adminUser.update({
-      where: { id: user.id },
-      data: {
-        lastLogin: nowAden(),
-        ...(verification.newLastCounter !== undefined
-          ? { twoFactorLastCounter: verification.newLastCounter }
-          : {}),
-        ...(verification.updatedBackupCodesJson !== undefined
-          ? { twoFactorBackupCodes: verification.updatedBackupCodesJson }
-          : {}),
-      },
-    });
+    if (!await consumeTwoFactor(prisma, user, tfaToken, verification, nowAden())) {
+      return NextResponse.json({error:'انتهى التحقق أو تغيرت بيانات الحساب. أعد تسجيل الدخول.'}, {status:401});
+    }
 
     // Log login activity
     try {
