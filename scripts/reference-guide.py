@@ -1,6 +1,7 @@
 """Build an offline Arabic index from public engineering records. No remote requests."""
 import csv
 import html
+import json
 import sys
 from collections import Counter
 from pathlib import Path
@@ -26,6 +27,15 @@ for r in records:
     seen.setdefault(r['url'], r['id'])
     if r['group'] != 'L' and r['phase'] not in map(str, range(53,61)):
         raise ValueError('Missing phase')
+# The owner's primary classification is retained. Shared standards also appear
+# under each phase that names them in the acceptance manifest.
+links = {}
+manifest = json.loads((source.parent / 'acceptance.json').read_text(encoding='utf-8'))
+for check in manifest:
+    for ref in check['references']:
+        if ref not in ids:
+            raise ValueError('Unknown acceptance reference ' + ref)
+        links.setdefault(ref, []).append(check)
 counts = Counter(r['group'] for r in records)
 if any(counts[k] != n for k,n in {'S':25,'R':213,'G':8,'C':85}.items()) or counts['L'] < 675:
     raise ValueError('Reference group missing')
@@ -53,16 +63,24 @@ output.extend(f'<option value="{n}">المرحلة {n}</option>' for n in range(
 output.append('</select><button id="theme">تبديل المظهر</button><output id="total" aria-live="polite"></output></nav><main>')
 for record in records:
     r = {k:esc(v) for k,v in record.items()}
-    phase = 'المرحلة '+r['phase'] if r['phase'] else 'الجرد السابق'
+    checks = links.get(record['id'], [])
+    phases = sorted({r['phase']} | {str(check['phase']) for check in checks})
+    phase = '، '.join('المرحلة ' + n for n in phases) if r['phase'] else 'الجرد السابق'
+    trace = ''.join(
+        f'<details><summary><bdi>{esc(c["id"])}</bdi> · {esc(c["title"])}</summary>'
+        f'<p>{esc(c["acceptance"])}</p><bdi dir="ltr">{esc(c["test"])}</bdi>'
+        f'<p>متطلب مفتوح — {esc(c["risk"])}</p></details>'
+        for c in checks
+    )
     same = ' · نفس الوجهة '+r['same_as'] if r['same_as'] else ''
-    output.append(f"""<article data-group="{r['group']}" data-phase="{r['phase']}">
+    output.append(f"""<article data-group="{r['group']}" data-phase="{' '.join(phases)}">
     <small><bdi>{r['id']}</bdi> · {phase}<br>{groups[r['group']]}</small>
     <div><a rel="noopener noreferrer" target="_blank" href="{r['url']}"><bdi>{r['title']}</bdi> ↗</a>
-    <p>{r['use']}{same}</p><details><summary>الحدود والرابط</summary>{r['limits']}<div dir="ltr">{r['url']}</div></details></div></article>""")
+    <p>{r['use']}{same}</p>{trace}<details><summary>الحدود والرابط</summary>{r['limits']}<div dir="ltr">{r['url']}</div></details></div></article>""")
 output.append("""</main><script>
 const $=id=>document.getElementById(id),rows=[...document.querySelectorAll('article')].map(el=>[el,el.textContent.toLowerCase()]);
 function filter(){let n=0;for(const [el,s] of rows){
-el.hidden=!!(($('phase').value&&el.dataset.phase!==$('phase').value)||($('group').value&&el.dataset.group!==$('group').value)||!s.includes($('q').value.trim().toLowerCase()));
+el.hidden=!!(($('phase').value&&!el.dataset.phase.split(' ').includes($('phase').value))||($('group').value&&el.dataset.group!==$('group').value)||!s.includes($('q').value.trim().toLowerCase()));
 if(!el.hidden)n++;
 }$('total').textContent=n+' نتيجة';}
 document.querySelector('nav').oninput=filter;

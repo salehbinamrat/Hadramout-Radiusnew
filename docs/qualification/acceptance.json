@@ -20,7 +20,11 @@
       "S06",
       "S08",
       "S23",
-      "S24"
+      "S24",
+      "G03",
+      "C18",
+      "C27",
+      "C49"
     ],
     "decision": "اختبار محلي ثم تحقق مستقل قبل الإصدار",
     "test": "backend/tests/central-radius.test.mjs",
@@ -51,7 +55,8 @@
       "S06",
       "S07",
       "S14",
-      "S25"
+      "S25",
+      "G04"
     ],
     "decision": "اختبار محلي ثم تحقق مستقل قبل الإصدار",
     "test": "frontend/scripts/lightsail-pair.test.mjs",
@@ -82,7 +87,14 @@
       "S02",
       "S09",
       "S12",
-      "S13"
+      "S13",
+      "R004",
+      "R006",
+      "R008",
+      "R011",
+      "R175",
+      "R176",
+      "R182"
     ],
     "decision": "اختبار محلي ثم تحقق مستقل قبل الإصدار",
     "test": "backend/tests/voucher-files.test.mjs",
@@ -111,7 +123,13 @@
     ],
     "references": [
       "S06",
-      "S08"
+      "S08",
+      "R018",
+      "R054",
+      "R055",
+      "R076",
+      "R078",
+      "R211"
     ],
     "decision": "اختبار محلي ثم تحقق مستقل قبل الإصدار",
     "test": "frontend/scripts/device-observation.test.mjs",
@@ -236,7 +254,10 @@
       "S16",
       "S19",
       "S20",
-      "S23"
+      "S23",
+      "G01",
+      "G05",
+      "G06"
     ],
     "decision": "اختبار محلي ثم تحقق مستقل قبل الإصدار",
     "test": "scripts/acceptance.test.mjs",
