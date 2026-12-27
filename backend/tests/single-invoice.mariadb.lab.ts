@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vi
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma as db } from '@/server/db/client';
 import { buildOperatorScope } from '@/server/auth/tenant-scope';
-import { pushInvoiceCreated } from '@/server/services/notifications/push-templates.service';
+import { pushInvoiceCreated, sendPushToUser } from '@/server/services/notifications/push-templates.service';
 import { sendInvoiceReminder } from '@/server/services/notifications/whatsapp-templates.service';
 import { POST } from '@/app/api/invoices/generate/route';
 
@@ -30,8 +30,10 @@ vi.mock('@/server/middleware/api-auth', () => ({
     : { authorized: false, response: NextResponse.json({}, { status: 403 }) },
 }));
 vi.mock('@/server/auth/resolve-operator-scope', () => ({ resolveSessionOperatorScope: () => scope }));
-vi.mock('@/server/services/notifications/push-templates.service', () => ({ pushInvoiceCreated: vi.fn() }));
+vi.mock('@/server/services/notifications/push-templates.service', () => ({ pushInvoiceCreated: vi.fn(), sendPushToUser: vi.fn() }));
 vi.mock('@/server/services/notifications/whatsapp-templates.service', () => ({ sendInvoiceReminder: vi.fn() }));
+
+vi.mock('@/server/services/notifications/email.service', () => ({ EmailService: { sendInvoiceReminder: vi.fn() } }));
 
 const targetMonth = '2028-02';
 const single = { scope: 'single', targetMonth, userId };
@@ -253,4 +255,158 @@ test('the quote stays read-only and bounded with 1,000 past invoices', async () 
   expect(pushInvoiceCreated).not.toHaveBeenCalled();
   expect(sendInvoiceReminder).not.toHaveBeenCalled();
   console.info('Single subscriber quote samples', JSON.stringify({ empty, loaded }));
+});
+
+test('a push-only reminder retries when no device exists and counts delivery to one device only once', async () => {
+  const { runInvoiceReminder } = await import('@/server/cron/invoice-jobs');
+  const id = crypto.randomUUID();
+  await db.invoice.create({ data: {
+    id, invoiceNumber: id, userId, amount: 9000, invoiceType: 'RENEWAL', dueDate: new Date(),
+  } });
+  const push = vi.mocked(sendPushToUser)
+    .mockResolvedValueOnce({ success: false, sent: 0, failed: 0 })
+    .mockResolvedValueOnce({ success: true, sent: 1, failed: 1 });
+  const run = () => runInvoiceReminder({ manual: true });
+  const history = async () => JSON.parse((await db.invoice.findUniqueOrThrow({ where: { id } })).sentReminders ?? '[]');
+
+  expect(await run()).toMatchObject({ sent: 0, skipped: 1, total: 1, errors: [] });
+  expect(push).toHaveBeenCalledTimes(1);
+  expect(await history()).toEqual([]);
+  const attempts = await Promise.all([run(), run()]);
+  expect(attempts.map(r => r.sent).sort()).toEqual([0, 1]);
+  expect(attempts.map(r => r.skipped).sort()).toEqual([0, 1]);
+  expect(await history()).toEqual(['p:0']);
+  expect(await run()).toMatchObject({ sent: 0, skipped: 1 });
+  expect(push).toHaveBeenCalledTimes(2);
+  expect(sendInvoiceReminder).not.toHaveBeenCalled();
+});
+
+test('an uncertain push outcome is reported without allowing a duplicate reminder', async () => {
+  const { runInvoiceReminder } = await import('@/server/cron/invoice-jobs');
+  const id = crypto.randomUUID();
+  await db.invoice.create({ data: {
+    id, invoiceNumber: id, userId, amount: 9000, invoiceType: 'RENEWAL', dueDate: new Date(),
+  } });
+  const push = vi.mocked(sendPushToUser).mockResolvedValueOnce({ success: false, sent: 0, failed: 1 });
+  const result = await runInvoiceReminder({ manual: true });
+  expect(result.errors).toHaveLength(1);
+  expect(result.errors[0]).toContain(id);
+  expect(await runInvoiceReminder({ manual: true })).toMatchObject({ sent: 0, skipped: 1 });
+  expect(push).toHaveBeenCalledTimes(1);
+});
+
+test('settling the next invoice during WhatsApp pacing prevents a stale reminder', async () => {
+  const { runInvoiceReminder } = await import('@/server/cron/invoice-jobs');
+  const id = crypto.randomUUID();
+  let payment: Promise<unknown> | undefined;
+  try {
+    await db.whatsapp_reminder_settings.create({ data: {
+      id, reminderDays: '[0]', batchDelay: 1, batchSize: 1, randomize: false,
+    } });
+    await db.whatsapp_providers.create({ data: {
+      id, name: id, type: 'fixture', apiKey: 'fixture', apiUrl: 'https://example.invalid',
+    } });
+    await db.invoice.createMany({ data: [userId, peer].map(uid => ({
+      id: uid, invoiceNumber: uid, userId: uid, customerPhone: 'test',
+      amount: 9000, invoiceType: 'RENEWAL' as const, dueDate: new Date(),
+    })) });
+    const push = vi.mocked(sendPushToUser).mockResolvedValue({ success: true, sent: 1, failed: 0 });
+    const wa = vi.mocked(sendInvoiceReminder).mockImplementation(async ({ invoiceNumber }) => {
+      const other = invoiceNumber === userId ? peer : userId;
+      payment = new Promise(resolve => setTimeout(resolve, 100)).then(() =>
+        db.invoice.update({ where: { id: other }, data: { status: 'PAID' } }));
+      return true;
+    });
+    expect(await runInvoiceReminder({ manual: true })).toMatchObject({ total: 2, sent: 1, skipped: 1, errors: [] });
+    expect(wa).toHaveBeenCalledTimes(1);
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(await db.invoice.count({ where: { ...invoiceWhere, status: 'PAID', sentReminders: null } })).toBe(1);
+  } finally {
+    await payment;
+    vi.mocked(sendInvoiceReminder).mockReset();
+    vi.mocked(sendPushToUser).mockReset();
+    await db.whatsapp_providers.deleteMany({ where: { id } });
+    await db.whatsapp_reminder_settings.deleteMany({ where: { id } });
+  }
+});
+
+test.each([
+  ['amount', { amount: 8100 }],
+  ['due date', { dueDate: new Date(Date.now() + 45 * 86_400_000) }],
+  ['owner', { userId: peer }],
+  ['payment link', { paymentLink: 'https://example.invalid/new' }],
+] as const)('changing invoice %s between channels prevents a stale push', async (_, change) => {
+  const { runInvoiceReminder } = await import('@/server/cron/invoice-jobs');
+  const id = crypto.randomUUID();
+  const push = vi.mocked(sendPushToUser).mockResolvedValue({ success: true, sent: 1, failed: 0 });
+  const wa = vi.mocked(sendInvoiceReminder).mockImplementation(async () => {
+    await db.invoice.update({ where: { id }, data: change });
+    return true;
+  });
+  try {
+    await db.whatsapp_providers.create({ data: {
+      id, name: id, type: 'fixture', apiKey: 'fixture', apiUrl: 'https://example.invalid',
+    } });
+    await db.invoice.create({ data: {
+      id, invoiceNumber: id, userId, customerPhone: 'fixture', amount: 9000,
+      invoiceType: 'RENEWAL', dueDate: new Date(),
+    } });
+    const run = () => runInvoiceReminder({ manual: true });
+    expect(await run()).toMatchObject({ sent: 1, errors: [] });
+    expect(push).not.toHaveBeenCalled();
+    const current = await db.invoice.findUniqueOrThrow({ where: { id } });
+    expect(JSON.parse(current.sentReminders!)).toEqual(['w:0']);
+    await run();
+    expect(wa).toHaveBeenCalledTimes(1);
+    if ('dueDate' in change) expect(push).not.toHaveBeenCalled();
+    else {
+      expect(push).toHaveBeenCalledTimes(1);
+      expect(push).toHaveBeenCalledWith(current.userId, 'invoice-reminder',
+        expect.objectContaining({ amount: current.amount, dueDate: current.dueDate }));
+    }
+  } finally {
+    wa.mockReset();
+    push.mockReset();
+    await db.whatsapp_providers.deleteMany({ where: { id } });
+  }
+});
+
+test('a changed subscriber email cannot receive a stale fallback reminder', async () => {
+  const { runInvoiceReminder } = await import('@/server/cron/invoice-jobs');
+  const { EmailService } = await import('@/server/services/notifications/email.service');
+  const id = crypto.randomUUID();
+  const send = vi.mocked(EmailService.sendInvoiceReminder).mockResolvedValue({ success: true, messageId: id });
+  const push = vi.mocked(sendPushToUser).mockResolvedValue({ success: true, sent: 1, failed: 0 });
+  const wa = vi.mocked(sendInvoiceReminder).mockImplementation(async () => {
+    await db.pppoeUser.update({ where: { id: userId }, data: { email: 'next@example.invalid' } });
+    return true;
+  });
+  try {
+    await db.pppoeUser.update({ where: { id: userId }, data: { email: 'old@example.invalid' } });
+    await db.emailSettings.create({ data: {
+      id, enabled: true, notifyInvoice: true, smtpUser: 'fixture', smtpPassword: 'fixture',
+      fromEmail: 'fixture@example.invalid', smtpHost: 'example.invalid',
+    } });
+    await db.whatsapp_providers.create({ data: {
+      id, name: id, type: 'fixture', apiKey: 'fixture', apiUrl: 'https://example.invalid',
+    } });
+    await db.invoice.create({ data: {
+      id, invoiceNumber: id, userId, customerPhone: 'fixture', amount: 9000,
+      invoiceType: 'RENEWAL', dueDate: new Date(),
+    } });
+    const run = () => runInvoiceReminder({ manual: true });
+    expect(await run()).toMatchObject({ sent: 1, errors: [] });
+    expect(send).not.toHaveBeenCalled();
+    expect(await run()).toMatchObject({ sent: 1, errors: [] });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ email: 'next@example.invalid' }));
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(wa).toHaveBeenCalledTimes(1);
+  } finally {
+    send.mockReset();
+    wa.mockReset();
+    push.mockReset();
+    await db.emailSettings.deleteMany({ where: { id } });
+    await db.whatsapp_providers.deleteMany({ where: { id } });
+  }
 });

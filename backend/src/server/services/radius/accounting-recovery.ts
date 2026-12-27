@@ -30,8 +30,8 @@ export interface ReconciledSessionState {
 /**
  * Reconciles out-of-order, duplicated, or delayed RADIUS accounting packets
  * flushed after a router-to-server link outage using monotonic high-watermarks
- * per `(acctUniqueId || nasIpAddress:acctSessionId)`.
- * Guarantees zero data loss and zero double-counting.
+ * per NAS, session and optional unique ID. A missing unique ID is never
+ * inferred from the other records in a batch.
  */
 export function reconcileDelayedAccountingPackets(
   packets: readonly DelayedAccountingPacket[],
@@ -39,19 +39,23 @@ export function reconcileDelayedAccountingPackets(
   const map = new Map<string, ReconciledSessionState>();
 
   for (const pkt of packets) {
-    const key = (pkt.acctUniqueId || `${pkt.nasIpAddress}:${pkt.acctSessionId}`).trim();
-    if (!key) continue;
+    const nasIpAddress = pkt.nasIpAddress.trim();
+    const acctSessionId = pkt.acctSessionId.trim();
+    if (!nasIpAddress || !acctSessionId) continue;
+    // A raw session ID may recur on another NAS. A tuple also prevents
+    // separators inside a unique ID from colliding with a fallback key.
+    const key = JSON.stringify([nasIpAddress, acctSessionId, pkt.acctUniqueId?.trim() || null]);
 
     const inOct = toNonNegativeBigInt(pkt.inputOctets);
     const outOct = toNonNegativeBigInt(pkt.outputOctets);
-    const sec = Math.max(0, Math.floor(Number(pkt.sessionTimeSeconds) || 0));
+    const sec = Number.isFinite(pkt.sessionTimeSeconds) ? Math.max(0, Math.floor(pkt.sessionTimeSeconds)) : 0;
 
     const existing = map.get(key);
     if (!existing) {
       map.set(key, {
         sessionKey: key,
-        acctSessionId: pkt.acctSessionId,
-        nasIpAddress: pkt.nasIpAddress,
+        acctSessionId,
+        nasIpAddress,
         inputOctets: inOct,
         outputOctets: outOct,
         sessionTimeSeconds: sec,

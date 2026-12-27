@@ -2,7 +2,7 @@
 
 ## الاستئناف المعتمد · 27 ديسمبر 2026
 
-رُفعت [الجولة الثانية](docs/qualification/round-2-github-ar.md) إلى فرع واحد `feat/qualification-round-2` انطلاقًا من `3203a46`. تحقّق من نتائج البصمة الأخيرة ومن حماية main الفعلية. رفض GitHub تعديلها بصلاحية التطبيق المتاحة. لا دمج إلا بموافقة المالك على نسخة واحدة.
+تأكّدت حماية main بالقواعد 30625208. دُمج الطلب رقم 1 وحده بعد موافقة صالح في `48c3f24` بإيداع واحد. راجع [الجولة الرابعة](docs/qualification/round-4-ar.md) للأدلة. يتضمن الفرع المحلي `feat/qualification-round-4` تحسينات الجولة الثالثة والإصلاحات اللاحقة مبنية فوق الدمج. لا تستورد قاعدة ثانية ولا ترفع الفرع أو تدمجه قبل إذن مستقل.
 
 العمل محصور في Hadramout-Radiusnew. راجع [خطة التنفيذ](docs/MASTER-DEVELOPMENT-PLAN-AR.md) و[مصفوفة القبول](docs/FEATURE-IMPLEMENTATION-MATRIX-AR.md) و[التقرير](docs/FINAL-VERIFICATION-REPORT-AR.md). تحتفظ [الخطة الأصلية](MASTER-DEVELOPMENT-PLAN.md) بالسجل التاريخي.
 

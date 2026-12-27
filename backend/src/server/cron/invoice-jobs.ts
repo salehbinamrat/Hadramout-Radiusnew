@@ -14,6 +14,7 @@ function getErrorCode(err: unknown): string | undefined {
 import { secureRandomInt } from '@/server/crypto/secure-random';
 import { resolveSubscriptionMonthlyPrice } from '@/server/finance/historical-pricing';
 import { prisma } from '@/server/db/client';
+import type { invoice, Prisma } from '@prisma/client';
 import { claimInvoiceReminder, releaseInvoiceReminder, type ReminderStore } from '@/lib/invoice-reminder-claim';
 import { nowWIBAsync, WIB_TIMEZONE, formatWIB } from '@/lib/timezone';
 import { formatInTimeZone } from 'date-fns-tz';
@@ -457,23 +458,43 @@ const REMINDER_RUN_BUDGET_MS = 50 * 60 * 1000;
  * it was already sent, including by the old format, which stored only the
  * day number for all channels together.
  */
-const reminderStore: ReminderStore = {
-  read: id => prisma.invoice.findUnique({ where: { id }, select: { sentReminders: true, status: true } }),
-  async compareAndSwap(id, before, next, requireUnpaid) {
-    const result = await prisma.invoice.updateMany({
-      where: { id, sentReminders: before, ...(requireUnpaid ? { status: { in: ['PENDING', 'OVERDUE'] } } : {}) },
-      data: { sentReminders: next },
-    });
-    return result.count === 1;
-  },
-};
-async function claimReminder(invoiceId: string, key: string, day: number): Promise<boolean> {
-  return claimInvoiceReminder(reminderStore, invoiceId, key, day);
+function reminderStore(match: Prisma.invoiceWhereInput = {}): ReminderStore {
+  return {
+    read: id => prisma.invoice.findFirst({ where: { ...match, id }, select: { sentReminders: true, status: true } }),
+    async compareAndSwap(id, before, next, requireUnpaid) {
+      const result = await prisma.invoice.updateMany({
+        where: { ...match, id, sentReminders: before, ...(requireUnpaid ? { status: { in: ['PENDING', 'OVERDUE'] } } : {}) },
+        data: { sentReminders: next },
+      });
+      return result.count === 1;
+    },
+  };
+}
+
+type ReminderSnapshot = Pick<invoice, 'id' | 'invoiceNumber' | 'amount' | 'dueDate' | 'userId' |
+  'paymentLink' | 'customerPhone' | 'customerEmail' | 'customerName' | 'customerUsername'> &
+  { user: { email: string | null } | null };
+
+async function claimReminder(inv: ReminderSnapshot, key: string, day: number): Promise<boolean> {
+  // A previous channel or a batch delay can leave the queued message stale.
+  // Compare its terms and destination in the same UPDATE as the claim. Do
+  // not compare updatedAt: the other channels update that column themselves.
+  if (daysUntilDueLocal(inv.dueDate, new Date()) !== day) return false;
+  const { invoiceNumber, amount, dueDate, userId, paymentLink, customerPhone,
+    customerEmail, customerName, customerUsername } = inv;
+  const match: Prisma.invoiceWhereInput = {
+    invoiceNumber, amount, dueDate, userId, paymentLink, customerPhone,
+    customerEmail, customerName, customerUsername,
+  };
+  if (key.startsWith('e:') && !customerEmail && inv.user) {
+    match.user = { is: { email: inv.user.email } };
+  }
+  return claimInvoiceReminder(reminderStore(match), inv.id, key, day);
 }
 
 /** Undo a claim after a failed send without overwriting another channel's claim. */
 async function releaseReminder(invoiceId: string, key: string): Promise<void> {
-  await releaseInvoiceReminder(reminderStore, invoiceId, key).catch(() => { /* keep claim on storage failure */ });
+  await releaseInvoiceReminder(reminderStore(), invoiceId, key).catch(() => { /* keep claim on storage failure */ });
 }
 
 /**
@@ -627,13 +648,14 @@ export async function runInvoiceReminder(opts: { manual?: boolean } = {}): Promi
     try {
       if (waAvailable && !inv.customerPhone) reasons.noPhone++;
       else if (waAvailable && inv.customerPhone) {
-        if (!await claimReminder(inv.id, `w:${day}`, day)) reasons.alreadySent++;
+        // Claim after pacing so payment during the wait prevents a stale reminder.
+        if (waInBatch >= schedule.batchSize) {
+          await sleep(schedule.batchDelaySec * 1000);
+          waInBatch = 0;
+          if (Date.now() - started > REMINDER_RUN_BUDGET_MS) { stoppedEarly = true; break; }
+        }
+        if (!await claimReminder(inv, `w:${day}`, day)) reasons.alreadySent++;
         else {
-          // Pace WhatsApp sends per the batch settings to avoid provider bans.
-          if (waInBatch >= schedule.batchSize) {
-            await sleep(schedule.batchDelaySec * 1000);
-            waInBatch = 0;
-          }
           try {
             const ok = await sendInvoiceReminder({ phone: inv.customerPhone, ...common });
             waInBatch++;
@@ -650,7 +672,7 @@ export async function runInvoiceReminder(opts: { manual?: boolean } = {}): Promi
         }
       }
 
-      if (emailAvailable && customerEmail && await claimReminder(inv.id, `e:${day}`, day)) {
+      if (emailAvailable && customerEmail && await claimReminder(inv, `e:${day}`, day)) {
         const r = await EmailService.sendInvoiceReminder({ email: customerEmail, ...common })
           .catch((e: unknown) => ({ success: false, error: getErrorMessage(e) }));
         if (r?.success) any = true;
@@ -660,8 +682,8 @@ export async function runInvoiceReminder(opts: { manual?: boolean } = {}): Promi
         }
       }
 
-      if (inv.userId && await claimReminder(inv.id, `p:${day}`, day)) {
-        await sendPushToUser(inv.userId, isOverdue ? 'invoice-overdue' : 'invoice-reminder', {
+      if (inv.userId && await claimReminder(inv, `p:${day}`, day)) {
+        const push = await sendPushToUser(inv.userId, isOverdue ? 'invoice-overdue' : 'invoice-reminder', {
           customerName,
           customerAddress: user?.address || undefined,
           profileName: user?.profile?.name,
@@ -672,7 +694,12 @@ export async function runInvoiceReminder(opts: { manual?: boolean } = {}): Promi
           companyPhone: company?.phone || '',
           isOverdue,
           daysOverdue,
-        }).catch((e) => logError(`[INVOICE_REMINDER] Push failed for ${inv.invoiceNumber}:`, e?.message || e));
+        });
+        if (push.sent > 0) any = true;
+        // No target means no send was attempted. A provider error, in contrast,
+        // can follow a partial delivery, so preserve that claim for review.
+        else if (push.failed === 0) await releaseReminder(inv.id, `p:${day}`);
+        if (push.failed > 0) errors.push(`${inv.invoiceNumber} تعذّر تأكيد إشعار التطبيق على ${push.failed} جهاز`);
       }
     } catch (e: unknown) {
       errors.push(`${inv.invoiceNumber}: ${getErrorMessage(e)}`);
@@ -686,7 +713,7 @@ export async function runInvoiceReminder(opts: { manual?: boolean } = {}): Promi
   const note = [
     due.length === 0 ? `لا توجد فواتير غير مدفوعة مستحقة في أيام التذكير (${days}) اليوم${await unpaidOutlook(now, schedule.days)}` : '',
     !waAvailable ? 'لا يوجد مزود واتساب نشط' : '',
-    reasons.alreadySent ? `تم إرسال ${reasons.alreadySent} اليوم مسبقاً` : '',
+    reasons.alreadySent ? `تعذّر حجز ${reasons.alreadySent} تذكير واتساب، تحقّق من حالة الفاتورة وسجل الإرسال` : '',
     reasons.noPhone ? `${reasons.noPhone} بدون رقم هاتف` : '',
     reasons.noTemplate ? `فشل ${reasons.noTemplate}: قالب التذكير أو التأخير غير مفعّل` : '',
     reasons.waFailed ? `فشل إرسال ${reasons.waFailed} عبر مزود واتساب` : '',

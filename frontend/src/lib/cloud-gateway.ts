@@ -1,7 +1,7 @@
 // Only public topology and placeholders. No key handling, transport, or persistence.
 export type Site = {kind:'v7'|'relay'; slot:string; nas:string};
 export type Gateway = {hosting?:'gateway'|'aws'; host:string; port:string; subnet:string; existing:string; sites:Site[]};
-export type Template = {id:string; name:string; ip:string; text:string; peers:string[][]; port?:number; forwards:boolean; router:boolean};
+export type Template = {id:string; name:string; ip:string; text:string; peers:string[][]; port?:number; forwards:boolean; verifyIsolation?:boolean; router:boolean};
 export const defaults: Gateway={host:'',port:'51820',subnet:'10.242.31.0/24',existing:'',sites:[]};
 const invalid=(msg:string):never=>{throw new Error(msg);};
 function number(value:string,min:number,max:number){
@@ -41,7 +41,7 @@ export function planGateway(g:Gateway):Template[]{
   const aws=g.hosting==='aws';
   if(aws&&!g.sites.length)invalid('أضف موقعًا بعيدًا لإنشاء قالب راديوس السحابي.');
   if(aws&&!g.existing.split(/[\s,،]+/).some(Boolean))invalid('أدخل شبكات السحابة والمواقع بصيغة CIDR لفحص التداخل.');
-  if(['1812','1813','3799'].includes(g.port))invalid('اختر منفذًا مختلفًا عن منافذ راديوس والفصل.');
+  if(['1700','1812','1813','3799'].includes(g.port))invalid('اختر منفذًا مختلفًا عن منافذ راديوس والفصل.');
   if(!number(g.port,1024,65535))invalid('اختر منفذ UDP من 1024 إلى 65535.');
   if(!g.subnet.endsWith('/24')||!privateIp(g.subnet.split('/')[0]))invalid('استخدم شبكة نفق خاصة بحجم /24.');
   const [low,high]=network(g.subnet);
@@ -75,7 +75,7 @@ export function planGateway(g:Gateway):Template[]{
   if(!aws)hubPeers.unshift({id:'mini',ips:[mini]});
   const miniPeers=[hub,...sources];
   const output:Template[]=[
-    {id:'hub',name:aws?'AWS · راديوس':'بوابة VPS',ip:hub,port:Number(g.port),peers:hubPeers.map(p=>p.ips),forwards:!aws&&sites.length>0,
+    {id:'hub',name:aws?'AWS · راديوس':'بوابة VPS',ip:hub,port:Number(g.port),peers:hubPeers.map(p=>p.ips),forwards:!aws&&sites.length>0,verifyIsolation:aws,
       router:false,text:file('hub',hub,hubPeers)},
   ];
   if(!aws)output.push({id:'mini',name:'Mini PC · راديوس',ip:mini,peers:[miniPeers],forwards:false,
@@ -126,6 +126,13 @@ export function inspectReport(json:string,devices:Template[],now=Math.floor(Date
         new Set(allowed).size!==allowed.length||allowed.includes(found.ip)||
         !allowed.some((v:string)=>Math.floor(ip(v)/256)===Math.floor(ip(found.ip)/256)))
       invalid('بيانات تغيير النظير غير صالحة.');
+    if(mode==='revoke'){
+      // A removed site is absent from the current plan. Only a hub can report its
+      // tunnel host (slots 3–254) and, for a relay, one NAS outside the tunnel.
+      const tunnel=allowed.filter((v:string)=>Math.floor(ip(v)/256)===Math.floor(ip(found.ip)/256));
+      if(found.id!=='hub'||allowed.length>2||tunnel.length!==1||!number(tunnel[0].split('.')[3],3,254))
+        invalid('تحقق من عنوان الموقع المسحوب وعنوان جهاز NAS في تقرير البوابة.');
+    }
     changedGroup=[...allowed].sort().join(',');
     if(mode==='rotate'?!expected.has(changedGroup):found.peers.flat().some(addr=>allowed.includes(addr)))
       invalid('التغيير لا يطابق عناوين الخطة. راجع عناوين النظير والمواقع الأخرى.');
@@ -155,6 +162,9 @@ export function inspectReport(json:string,devices:Template[],now=Math.floor(Date
   if(change&&(extra||expected.size||change.mode==='rotate'&&!rotated))
     invalid('تغيّر نطاق مواقع أخرى أو غاب النظير. راجع الخطة قبل اعتماد التغيير.');
   const forwardingMissing=found.forwards&&!d.forward;
-  return {name:found.name,change,at:d.at,total:found.peers.length,recent,active,extra,missing:expected.size,forwardingMissing,
-    healthy:!extra&&!forwardingMissing&&active===found.peers.length};
+  // Host forwarding alone does not establish whether the firewall isolates
+  // sites. For an AWS endpoint, require an operator review before showing green.
+  const forwardingUnexpected=found.verifyIsolation===true&&d.forward;
+  return {name:found.name,change,at:d.at,total:found.peers.length,recent,active,extra,missing:expected.size,forwardingMissing,forwardingUnexpected,
+    healthy:!extra&&!forwardingMissing&&!forwardingUnexpected&&active===found.peers.length};
 }

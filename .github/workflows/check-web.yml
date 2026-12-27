@@ -99,6 +99,7 @@ jobs:
   # Preserve the required reboot/full-worker gate; verify the actual independent
   # VM result rather than allocating a duplicate VM using foreign history.
   update-panel-browser:
+    needs: [build]
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -108,7 +109,14 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
+      - name: Download compiled styles from this run
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: panel-css-${{ github.sha }}
+          path: ${{ runner.temp }}/panel-css
       - name: Test actual update panel in Chromium with isolated API responses
+        env:
+          STARLINK_CSS_DIR: ${{ runner.temp }}/panel-css
         run: bash frontend/scripts/test-update-panel-browser.sh
   local-regressions:
     runs-on: ubuntu-latest
@@ -162,6 +170,14 @@ jobs:
         run: pnpm --filter @salfanet/frontend typecheck
       - name: Build frontend
         run: NEXTAUTH_SECRET="$(openssl rand -hex 32)" pnpm --filter @salfanet/frontend build
+      - name: Share only compiled CSS with the isolated browser job
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: panel-css-${{ github.sha }}
+          path: frontend/.next/static/chunks/**/*.css
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
   backend-build:
     needs: [local-regressions, update-source, security-contracts]
     runs-on: ubuntu-latest

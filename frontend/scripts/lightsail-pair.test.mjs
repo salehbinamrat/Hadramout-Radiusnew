@@ -16,7 +16,7 @@ test('malformed or overlarge drafts do not echo the selected file or override th
   const parsed=JSON.parse(savePair(input));
   for(const raw of ['{never','x'.repeat(2049),'null',...[
       {kind:'other'},{version:0},{privateKey:'never'},{host:'127.0.0.1'},{host:['8.8.4.4']},
-      {subnet:'0.0.0.0/0'},{port:'51820\nPostUp=never'},{port:51820},{port:'1812'},{port:'1813'},{port:'3799'},
+      {subnet:'0.0.0.0/0'},{port:'51820\nPostUp=never'},{port:51820},{port:'1700'},{port:'1812'},{port:'1813'},{port:'3799'},
       {sites:[{}]},{subnet:'10.9.1.1/24'}].map(patch=>JSON.stringify({...parsed,...patch}))]) {
     assert.throws(()=>readPair(raw),err=>err.message.includes('Lightsail') && !err.message.includes('never'));
   }

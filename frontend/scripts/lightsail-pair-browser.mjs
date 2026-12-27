@@ -117,7 +117,12 @@ try {
     const snapshot={version:2,at,local:'10.242.31.1',port:51820,forward:false,
       peers:[{allowed:group,age:3,rx:true,tx:true}]};
     const change=(mode,allowed,before=at-10)=>json({...snapshot,change:{mode,allowed,before}});
+    await input.setInputFiles(json({...snapshot,version:1,forward:true}));
+    await page.getByText(/التمرير مفعّل على خادم AWS/).waitFor();
+    assert.equal(await page.getByText(/مؤشرات النفق متطابقة/).count(),0);
     await input.setInputFiles(change('rotate',group));
+    await page.getByText(/مؤشرات النفق متطابقة/).waitFor();
+    assert.equal(await page.getByText(/التمرير مفعّل على خادم AWS/).count(),0);
     await page.getByText(/رصد الفحص تبديل النظير/).waitFor();
     await input.setInputFiles(change('rotate',group,at-2));
     await page.getByText(/لا توجد مصافحة حديثة/).waitFor();

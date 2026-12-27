@@ -59,7 +59,7 @@ test('the remote planner stays separate from the local VPN controls',()=>{
 });
 
 test('AWS hosts AAA directly without a Dell peer and notices a removed site still present',()=>{
-  for(const port of ['1812','1813','3799'])assert.throws(()=>plan({port}));
+  for(const port of ['1700','1812','1813','3799'])assert.throws(()=>plan({port}));
   assert.throws(()=>plan({hosting:'aws'}));
   assert.throws(()=>plan({hosting:'aws',sites:[v7],existing:''}));
   assert.throws(()=>plan({hosting:'unassigned',sites:[v7]}));
@@ -75,6 +75,10 @@ test('AWS hosts AAA directly without a Dell peer and notices a removed site stil
     peers:hub.peers.map(allowed=>({allowed,age:1,rx:true,tx:true}))};
   const status=(plan,data=doc)=>inspectReport(JSON.stringify(data),plan,12346);
   assert.equal(status(devices).healthy,true);
+  const routing=status(devices,{...doc,forward:true});
+  assert.equal(routing.healthy,false);
+  assert.equal(routing.forwardingUnexpected,true);
+  assert.equal(status(devices).forwardingUnexpected,false);
   const reduced=plan({hosting:'aws',sites:[v7]});
   assert.equal(status(reduced).extra,1);
   assert.equal(status(reduced).healthy,false);

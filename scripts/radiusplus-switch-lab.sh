@@ -12,11 +12,23 @@ repo_git() { git -c "safe.directory=$GITHUB_WORKSPACE" -C "$GITHUB_WORKSPACE" "$
 [ "$GITHUB_SHA" != "$baseline" ] && repo_git merge-base --is-ancestor "$baseline" "$GITHUB_SHA" || exit 1
 [ "$(repo_git rev-parse "$phase53^{tree}")" = 84ef387742603e309f9f2fb6373298916c6b9c30 ]
 repo_git merge-base --is-ancestor "$phase53" "$baseline"
-# The only SQL added after phase 53 updates defaults, leaving all earlier files intact.
+# The pinned rollback build adds only the map defaults to phase 53.
 [ "$(repo_git diff --name-status "$phase53" "$baseline" -- backend/prisma/migrations)" = $'A\tbackend/prisma/migrations/20261227000200_map_defaults/migration.sql' ]
 [ "$(repo_git rev-parse "$baseline^{tree}")" = f823e290280777e550c51e7ac5aebf0efbd60c13 ]
-# This verifies binary rollback on the same schema only, never authorizes a routine upgrade.
-repo_git diff --exit-code "$baseline" "$GITHUB_SHA" -- backend/prisma/migrations backend/prisma/schema.prisma deploy/migrations-v24.json
+# The binary rollback fixture uses the same Prisma schema for both builds.
+# Pin the one additional trigger and its manifest independently of the PR
+# commit: a squash merge does not retain the individual branch commits.
+readonly closure=backend/prisma/migrations/20261227000300_preserve_radacct_closure/migration.sql
+changes=$(repo_git diff --no-renames --name-status "$baseline" "$GITHUB_SHA" -- \
+  backend/prisma/migrations backend/prisma/schema.prisma deploy/migrations-v24.json)
+if [[ "$changes" != $'A\t'"$closure"$'\nM\tdeploy/migrations-v24.json' ]]; then
+  echo '::error::Unexpected schema or migration history for the 39-migration switch fixture'
+  exit 1
+fi
+sha256sum --check - <<CHECKSUMS
+32003a9bf8b3dfb29a503c7d17615b8404c2eb20bcfaa98903d9e47e3c95d14c  $closure
+1d6c48f96059d0031d8f169badd9d21bfdb791d23dfaff53d2c7faadee74fd1d  deploy/migrations-v24.json
+CHECKSUMS
 node deploy/check-migration-history.mjs files
 source frontend/vps-install/safe-update/debian-runtime-test.sh independent-fresh
 [ "$target" = "$GITHUB_SHA" ] && [ "$schema_mode" = independent-fresh ] || exit 1

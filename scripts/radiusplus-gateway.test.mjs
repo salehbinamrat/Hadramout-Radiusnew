@@ -168,7 +168,12 @@ for k,val in [("port",51000),("local","10.242.31.9"),("forward",True)]:
   assert.throws(()=>read(revoked,original));
   assert.throws(()=>read({...rotated,change:{...rotated.change,before:1999}},original));
   assert.throws(()=>read({...rotated,change:{...rotated.change,other:'secret'}},original));
-  assert.throws(()=>read({...revoked,change:{...revoked.change,allowed:['10.242.31.3']}},reduced));
+  const revokeGroup=allowed=>read({...revoked,change:{...revoked.change,allowed}},reduced);
+  assert.equal(revokeGroup(['10.242.31.254']).healthy,true);
+  for(const group of [
+    ['10.242.31.0'],['10.242.31.2'],['10.242.31.3'],['10.242.31.255'],
+    ['10.242.31.4','10.242.31.5'],['10.242.31.4','192.168.71.1','192.168.71.2'],
+  ])assert.throws(()=>revokeGroup(group),group.join(','));
   assert.throws(()=>read({...revoked,change:{...revoked.change,mode:'invalid'}},reduced));
   assert.throws(()=>read({...revoked,version:1},reduced));
 });

@@ -219,10 +219,10 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
       await db.hotspotVoucher.update({where:{id:foreign},data:{pausedAt}});
       const stopped=new Date(Math.floor(+pausedAt/1000)*1000);
       // Each closed row is immutable. Seed independent sessions for each case.
-      const close=async (acctsessionid,nasipaddress=ip,acctterminatecause='User-Request',acctstoptime=stopped) => {
+      const close=async (acctsessionid,nasipaddress=ip,acctterminatecause='User-Request',acctstoptime=stopped,acctupdatetime=null) => {
         const row=await session(foreign,acctsessionid,nasipaddress);
         const acctuniqueid=randomUUID().replaceAll('-','');
-        await db.radacct.update({where:{radacctid:row.radacctid},data:{acctuniqueid,acctstoptime,acctterminatecause}});
+        await db.radacct.update({where:{radacctid:row.radacctid},data:{acctuniqueid,acctstoptime,acctterminatecause,acctupdatetime}});
         return acctuniqueid;
       };
       await db.radacct.updateMany({where:{username:foreign,acctsessionid:'s3'},data:{acctstoptime:new Date(+pausedAt-60000)}});
@@ -237,7 +237,13 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
       assert.equal(await event(await close('cleanup',ip,'NAS-Reboot-Cleanup')),'pending','a local cleanup is not NAS evidence');
       assert.equal(await event(await close('future',ip,'User-Request',new Date(when+3600000))),'pending',
         'a future timestamp cannot prove the last session ended');
-      const current=await close('current');
+      // Supply malformed historical timestamps at closure. Later packets must
+      // not be able to rewrite them, even to turn invalid evidence into valid.
+      const older=await close('stop-early',ip,'User-Request',stopped,new Date(+stopped+1));
+      assert.equal(await event(older),'pending','a later interim contradicts this Stop');
+      const impossible=await close('update-before-start',ip,'User-Request',stopped,new Date(+firstLoginAt-1));
+      assert.equal(await event(impossible),'pending','an interim before Start cannot prove a session ended');
+      const current=await close('current',ip,'User-Request',stopped,stopped);
       assert.equal(await event(current,ip,foreign.toUpperCase()),'pending','case mismatch');
       await session(foreign,'s4-more');
       assert.equal(await event(current),'pending','second live row');
@@ -360,15 +366,30 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
       assert.equal((await card(capped)).pauseRevision,3);
       assert.equal((await access(capped))['control:Auth-Type'],'Reject');
     });
+    await t.test('late Start, Interim and duplicate Stop preserve the original timeline and cleanup cause', async () => {
+      const {radacctid}=await session(foreign,'closed-clock');
+      const where={radacctid};
+      const read=()=>db.radacct.findUniqueOrThrow({where});
+      const interim=new Date(when-9000), ended=new Date(when-4000), later=new Date(when+2000);
+      await db.radacct.update({where,data:{acctupdatetime:interim,acctinterval:10,acctinputoctets:500n}});
+      await db.radacct.update({where,data:{acctstoptime:ended,acctterminatecause:'Stale-Session-Cleanup'}});
+      const snapshot=await read();
+      assert.equal(+snapshot.acctupdatetime,+interim);
+      assert.equal(+snapshot.acctstoptime,+ended);
+      await db.radacct.update({where,data:{acctupdatetime:later,acctinterval:11,acctinputoctets:200n}});
+      await db.radacct.update({where,data:{acctstarttime:later,acctupdatetime:later}});
+      await db.radacct.update({where,data:{acctstoptime:later,acctterminatecause:'User-Request'}});
+      assert.deepEqual(await read(),snapshot);
+    });
     await t.test('Class binds only a matching NAS, exact voucher and measured Stop', async () => {
       const {linkAccounting}=require('../src/server/services/radius/attempts.ts');
       const id=randomUUID().replaceAll('-','');
       const event={username:foreign,nasIp:ip,tag:'4852'+id,statusType:'Stop'};
       const read=async()=> (await db.$queryRaw`SELECT session_key,stopped_at FROM radius_attempts WHERE id=${id}`)[0];
-      const closed=async(name,acctterminatecause,acctstarttime=new Date(Date.now()-3000))=>{
+      const closed=async(name,acctterminatecause,acctstarttime=new Date(Date.now()-3000),acctupdatetime=null)=>{
         const {radacctid}=await session(foreign,name);
         const acctuniqueid=randomUUID().replaceAll('-','');
-        await db.radacct.update({where:{radacctid},data:{acctuniqueid,acctstarttime,acctstoptime:new Date(),acctterminatecause}});
+        await db.radacct.update({where:{radacctid},data:{acctuniqueid,acctstarttime,acctstoptime:new Date(),acctterminatecause,acctupdatetime}});
         return acctuniqueid;
       };
       await db.$executeRaw`INSERT INTO radius_attempts (id,router_id,source_ip,voucher_id,outcome,created_at)
@@ -395,6 +416,14 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
       const [cleanup]=await db.$queryRaw`SELECT session_key,stopped_at FROM radius_attempts WHERE id=${cleanupId}`;
       assert.equal(cleanup.session_key,uniqueSessionId);
       assert.equal(cleanup.stopped_at,null);
+      const invalidId=randomUUID().replaceAll('-','');
+      await db.$executeRaw`INSERT INTO radius_attempts (id,router_id,source_ip,voucher_id,outcome,created_at)
+        VALUES (${invalidId},${root},${ip},${foreign},'ACCEPT',UTC_TIMESTAMP(3)-INTERVAL 10 SECOND)`;
+      const invalidKey=await closed('bad-interim','User-Request',new Date(Date.now()-3000),new Date(Date.now()-6000));
+      await linkAccounting(db,{...event,tag:'4852'+invalidId,uniqueSessionId:invalidKey});
+      const [invalid]=await db.$queryRaw`SELECT session_key,stopped_at FROM radius_attempts WHERE id=${invalidId}`;
+      assert.equal(invalid.session_key,invalidKey);
+      assert.equal(invalid.stopped_at,null,'do not certify a session with an interim before Start');
     });
     console.log('PASS scoped reject, two sessions, partial ACK, pending retry, stale/concurrent resume, freeze, unused credential, independent ban, foreign NAS.');
   } finally {
