@@ -50,8 +50,12 @@ num numOf(Map<String, dynamic>? m, String key) {
 
 DateTime? dateOf(Map<String, dynamic>? m, String key) => DateTime.tryParse('${m?[key] ?? ''}');
 
-Map<String, dynamic>? mapOf(Map<String, dynamic>? m, String key) =>
-    (m?[key] as Map?)?.cast<String, dynamic>();
+Map<String, dynamic>? mapOf(Map<String, dynamic>? m, String key) {
+  final value = m?[key];
+  if (value is Map<String, dynamic>) return value;
+  if (value is! Map || value.keys.any((key) => key is! String)) return null;
+  return value.cast<String, dynamic>();
+}
 
 String? formatDateOrNull(DateTime? d) => d == null ? null : formatDate(d);
 String? formatDateTimeOrNull(DateTime? d) => d == null ? null : formatDateTime(d);

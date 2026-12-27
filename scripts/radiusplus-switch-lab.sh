@@ -17,6 +17,9 @@ node deploy/check-migration-history.mjs files
 source frontend/vps-install/safe-update/debian-runtime-test.sh independent-fresh
 [ "$target" = "$GITHUB_SHA" ] && [ "$schema_mode" = independent-fresh ] || exit 1
 
+# Report the failing stage without including command text or connection variables.
+trap 'echo "::error::Switch lab failed at line $LINENO in ${BASH_SOURCE[0]##*/}"' ERR
+
 # Exercise the production voucher transaction in a second, migrated database.
 mariadb -uroot <<'SQL'
 CREATE DATABASE hadramout_import_lab;
@@ -71,7 +74,7 @@ done
 
 # RP-02: repeat the real Debian interface lookup and fail-closed fixtures.
 # The SSH fixture is loopback-only. The inspection tests do not use a database.
-node --test backend/tests/antenna-{monitor,inspection,scheduling}.test.mjs
+node --import ./scripts/test-paths.mjs --test backend/tests/antenna-{monitor,inspection,scheduling}.test.mjs
 
 # All network adapters are simulated. No router endpoint is used in this lab.
 (

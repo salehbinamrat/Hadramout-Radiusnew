@@ -6,7 +6,6 @@ import 'package:salfanet_shared_ui/salfanet_shared_ui.dart';
 
 import '../../core/company/company_logo.dart';
 import '../../core/company/company_provider.dart';
-import '../../core/formatters.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/feature_colors.dart';
 import '../../core/widgets/state_views.dart';

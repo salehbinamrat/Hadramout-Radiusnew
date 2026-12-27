@@ -51,7 +51,7 @@ jobs:
         working-directory: mobile/${{ matrix.app }}
         run: |
           if [ -d test ]; then
-            flutter test
+            bash ../scripts/ci-flutter-test.sh
           fi
 
       - name: Check shared local certificate and pairing logic

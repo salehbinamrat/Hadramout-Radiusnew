@@ -63,6 +63,17 @@ test('import stock into one RADIUS profile', async t => {
   await db.radcheck.create({data:{username:make('003'),attribute:'Cleartext-Password',value:'existing'}});
   const seal = ({snapshot,batchCode}) => ({action:'commit',batchCode,snapshot});
 
+  await t.test('require an active income category before accepting import stock', async () => {
+    const income = {id:'cat-income-hotspot',type:'INCOME',name:'مدفوعات الهوتسبوت'};
+    if (!await db.transactionCategory.findUnique({where:{id:income.id}})) {
+      const missing = await send();
+      assert.equal(missing.status,400);
+      assert.match((await missing.json()).error,/فئة إيراد/);
+      assert.equal((await stock()).length,0);
+      await db.transactionCategory.create({data:income});
+    }
+  });
+
   await t.test('require permission, router scope, current profile and signed preview',async()=>{
     granted = false;
     assert.equal((await send({},true)).status,403);

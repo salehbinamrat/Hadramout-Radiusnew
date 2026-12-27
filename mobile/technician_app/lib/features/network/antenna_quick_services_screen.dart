@@ -108,7 +108,7 @@ class _TechnicianAntennasTabState extends State<TechnicianAntennasTab> with Auto
       );
       if (!mounted) return;
       final map = res is Map ? Map<String, dynamic>.from(res) : const <String, dynamic>{};
-      final backupContent = map['content'] is String ? map['content'] as String : (map['backupText'] is String ? backupContent : null);
+      final backupContent = map['content'] is String ? map['content'] as String : (map['backupText'] is String ? map['backupText'] as String : null);
       if (action == 'backup_config' && backupContent != null) {
         await showModalBottomSheet<void>(
           context: context,

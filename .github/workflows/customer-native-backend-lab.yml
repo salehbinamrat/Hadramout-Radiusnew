@@ -63,4 +63,4 @@ jobs:
           CRON_API_URL=http://127.0.0.1:3001 pnpm --filter @salfanet/backend exec tsx --test tests/cron-secret.test.ts
           cd mobile/customer_app
           flutter pub get
-          flutter test test/customer_backend_lab_test.dart
+          bash ../scripts/ci-flutter-test.sh test/customer_backend_lab_test.dart

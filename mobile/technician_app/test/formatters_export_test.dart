@@ -4,22 +4,24 @@ import 'package:technician_app/core/formatters.dart';
 void main() {
   group('technician_app core formatters', () {
     test('str safely converts values and handles null', () {
-      expect(str('hello'), 'hello');
-      expect(str(42), '42');
-      expect(str(null), '');
+      expect(str({'value': 'hello'}, 'value'), 'hello');
+      expect(str({'value': 42}, 'value'), '42');
+      expect(str(null, 'value'), isNull);
+      expect(str({'value': ''}, 'value'), isNull);
     });
 
     test('numOf parses numeric and string values safely', () {
-      expect(numOf(15), 15);
-      expect(numOf('250.5'), 250.5);
-      expect(numOf('not-a-number'), 0);
-      expect(numOf(null), 0);
+      expect(numOf({'value': 15}, 'value'), 15);
+      expect(numOf({'value': '250.5'}, 'value'), 250.5);
+      expect(numOf({'value': 'not-a-number'}, 'value'), 0);
+      expect(numOf(null, 'value'), 0);
     });
 
-    test('mapOf returns map or empty map for invalid input', () {
-      expect(mapOf({'a': 1}), {'a': 1});
-      expect(mapOf(null), isEmpty);
-      expect(mapOf('text'), isEmpty);
+    test('mapOf returns map or null for invalid input', () {
+      expect(mapOf({'value': {'a': 1}}, 'value'), {'a': 1});
+      expect(mapOf(null, 'value'), isNull);
+      expect(mapOf({'value': {1: 'bad key'}}, 'value'), isNull);
+      expect(mapOf({'value': 'text'}, 'value'), isNull);
     });
   });
 }
