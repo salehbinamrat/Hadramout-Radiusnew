@@ -22,7 +22,12 @@ export function checkPolicy(policy) {
   assert.deepEqual(policy.bypass_actors, [], 'Cannot verify an empty bypass list');
   for (const type of ['deletion', 'non_fast_forward', 'required_linear_history']) one(policy.rules, type);
   const review = one(policy.rules, 'pull_request');
-  assert.ok(review.required_approving_review_count >= 1);
+  // A sole maintainer cannot approve their own PR. Still require a PR, all
+  // checks, resolved feedback and squash. No admin or application bypass.
+  assert.equal(review.required_approving_review_count, 0);
+  assert.equal(review.require_code_owner_review, false);
+  assert.equal(review.require_last_push_approval, false);
+  assert.ok(!review.required_reviewers?.length);
   assert.equal(review.dismiss_stale_reviews_on_push, true);
   assert.equal(review.required_review_thread_resolution, true);
   assert.deepEqual(review.allowed_merge_methods, ['squash']);
@@ -58,6 +63,10 @@ export function verifyLive(get) {
   const branch = get('branches/main');
   assert.equal(branch.protected, true, 'main is unprotected');
   const effective = get('rules/branches/main');
+  // GitHub combines overlapping rulesets. A second approval rule may still
+  // require another reviewer even when the repository policy requires zero.
+  assert.equal(effective.filter(r => r.type === 'pull_request').length, 1,
+    'Review missing or overlapping pull request rules on main');
   const ids = new Set(effective.filter(r => r.ruleset_source === repository).map(r => r.ruleset_id));
   for (const id of ids) {
     assert.ok(Number.isSafeInteger(id) && id > 0);
