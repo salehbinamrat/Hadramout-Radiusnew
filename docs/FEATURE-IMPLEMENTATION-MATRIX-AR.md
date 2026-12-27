@@ -1,6 +1,6 @@
 # مصفوفة تنفيذ المراحل 53–60
 
-> [الجولة السابعة](audit/FUNCTIONAL-COVERAGE-AR.md) · فحص الكود `f70e13d` في فرع محلي. يظل [الطلب 4](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/4) عند `ef2020e` وmain عند `2ba2ea6`. قرار الإنتاج معلّق. ما يلي أدلة تاريخية بحسب نسخها.
+> [الجولة الثامنة](audit/ROUND-8-AR.md) · الإصلاحات حتى `d636047` ضمن [الطلب 4](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/4). طابق نتائج GitHub مع آخر بصمة قبل أي قرار. الإنتاج والدمج معلّقان. ما يلي سجل تاريخي.
 
 > [الجولة الخامسة وشروط الإنتاج](qualification/round-5-ar.md) · [نموذج الميدان](qualification/field-53-ar.html). دُمج الطلب 2 في `6ad60bf`. التغييرات اللاحقة في فرع محلي منفصل. يبقى الإصدار معلّقًا إلى حين تحقق الأدلة وموافقة المالك. [الجولة الرابعة](qualification/round-4-ar.md) والنتائج الأقدم سجل تاريخي.
 
