@@ -42,6 +42,7 @@ try {
   page.setDefaultTimeout(4500);
   let getCalls=0, showRow=false;
   const disconnects=[];
+  const accounting = type==='all' ? 'stop' : type==='pppoe' ? 'open' : 'administrative-stop';
   await page.route('**/*', route=>{
    const url=new URL(route.request().url());
    if(url.host!=='sessions.test')return route.abort();
@@ -59,7 +60,7 @@ try {
    if(url.pathname==='/api/sessions/disconnect'){
      disconnects.push([route.request().method(),route.request().postDataJSON()]);
      return route.fulfill({json:{success:true,summary:{total:1,successful:1,failed:0},
-       results:[{sessionId:'example',username:'example-user',method:'coa',success:true}]}});
+       results:[{sessionId:'example',username:'example-user',method:'coa',success:true,evidence:{transport:'ack',accounting}}]}});
    }
    if(url.pathname==='/api/sessions'){
      if(showRow) return route.fulfill({json:{
@@ -127,10 +128,12 @@ try {
   const checkbox=page.getByRole('checkbox',{name:'تحديد جلسة example-user'});
   await checkbox.check();
   await page.getByRole('button',{name:/disconnect \(1\)/}).click();
-  await page.waitForFunction(()=>window.notice?.type==='success');
+  await page.waitForFunction(expected=>window.notice?.type===expected,accounting==='stop'?'success':'warning');
   assert.deepEqual(disconnects,[['POST',{routerId:'a',sessionIds:['example'],rowIds:['row-1']}]]);
   assert.match(await page.evaluate(()=>window.notice.title),/طلبات الفصل المقبولة 1 من 1/);
-  assert.match(await page.evaluate(()=>window.notice.description),/محاسبة النهاية/);
+  const description=await page.evaluate(()=>window.notice.description);
+  assert.match(description,accounting==='stop'?/سجل نهاية من الشبكة 1/:accounting==='open'?/سجل مفتوح 1/:/إغلاق إداري 1/);
+  assert.match(description,/راجع الجلسات والمحاسبة/);
   assert.equal(await checkbox.isChecked(),false);
   assert.deepEqual(errors,[]);
   assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1));
