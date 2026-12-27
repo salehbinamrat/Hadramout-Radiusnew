@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { ageLabel } from '../../lib/device-observation';
 import { apiAdmin } from '@/lib/api';
 
 interface RemoteSiteSnippets {
@@ -148,19 +149,27 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
         };
       });
 
-      if (data.sites?.length && !selectedId) {
-        setSelectedId(data.sites[0].id);
-      }
+      setSelectedId(current => data.sites?.some(site => site.id === current) ? current : data.sites?.[0]?.id ?? null);
+      setDellPreview(null);
+      setAuthorizeDell(false);
+      setAuthorizeRadius(false);
     } catch {
       setNotice({ tone: 'warn', text: 'تعذّر تحميل بيانات المواقع البعيدة. تحقّق من الاتصال بالخادم.' });
     } finally {
       setLoading(false);
     }
-  }, [selectedId]);
+  }, []);
 
   useEffect(() => {
     void loadSites();
   }, [loadSites]);
+
+  const [clock, setClock] = useState(0);
+  useEffect(() => {
+    setClock(Date.now());
+    const timer = setInterval(() => setClock(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const selectedSite = sites.find((s) => s.id === selectedId) ?? null;
 
@@ -559,6 +568,8 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
                 <button
                   key={site.id}
                   type="button"
+                  aria-pressed={selectedId === site.id}
+                  disabled={busy}
                   className={`hr-remote-card ${selectedId === site.id ? 'is-selected' : ''}`}
                   onClick={() => {
                     setSelectedId(site.id);
@@ -588,8 +599,9 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
         <>
           <div className="hr-step">
             <h3>
-              <span>٣</span> حالة الاتصال والمؤشرات الحية — {selectedSite.name}
+              <span>٣</span> نتائج آخر فحص للاتصال — {selectedSite.name}
             </h3>
+            {clock > 0 && <p>{ageLabel(selectedSite.lastVerifiedAt, clock)}</p>}
             <div className="hr-status-grid">
               <div className="hr-status-box">
                 <small>حفظ الإعدادات</small>
@@ -602,18 +614,18 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
               <div className="hr-status-box">
                 <small>مصافحة WireGuard</small>
                 <strong>
-                  {selectedSite.lastHandshakeAgeSec !== null
-                    ? `منذ ${selectedSite.lastHandshakeAgeSec} ثانية`
+                  {typeof selectedSite.lastHandshakeAgeSec === 'number' && Number.isSafeInteger(selectedSite.lastHandshakeAgeSec) && selectedSite.lastHandshakeAgeSec >= 0
+                    ? `قبل الفحص بـ ${selectedSite.lastHandshakeAgeSec} ثانية`
                     : 'غير معروفة / لا توجد مصافحة'}
                 </strong>
               </div>
               <div className="hr-status-box">
                 <small>مسار العودة على Dell</small>
-                <strong>{selectedSite.lastReturnRouteOk ? 'جاهز عبر النفق' : 'غير متحقق'}</strong>
+                <strong>{selectedSite.lastReturnRouteOk ? 'تأكد وقت الفحص' : 'غير متحقق'}</strong>
               </div>
               <div className="hr-status-box">
                 <small>وصول API للراوتر</small>
-                <strong>{selectedSite.lastApiReachable ? 'متصل' : 'غير متحقق / غير متصل'}</strong>
+                <strong>{selectedSite.lastApiReachable ? 'استجاب وقت الفحص' : 'لم يتأكد الاتصال'}</strong>
               </div>
               <div className="hr-status-box">
                 <small>تحقق RADIUS الاختياري</small>

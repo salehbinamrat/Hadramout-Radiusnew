@@ -22,16 +22,15 @@ jobs:
       - run: node --import ./scripts/test-paths.mjs --test backend/tests/admin-search.test.mjs
       - run: pnpm --filter @salfanet/shared-types build
       - run: NEXTAUTH_SECRET="$(openssl rand -hex 32)" pnpm --filter @salfanet/frontend build
-      - name: Run actual invoice page in Chromium with synthetic API responses
+      - name: Run Arabic finance, cloud and device journeys in isolated Chromium
         run: |
           set -Eeuo pipefail
           tmp=$(mktemp -d)
           trap 'rm -rf -- "$tmp"' EXIT
-          npm install --prefix "$tmp" --no-audit --no-fund --no-save --package-lock=false esbuild@0.25.12 playwright@1.58.2
-          "$tmp/node_modules/.bin/playwright" install --with-deps chromium
-          cp frontend/scripts/invoice-arabic-browser.mjs "$tmp/test.mjs"
-          node "$tmp/test.mjs" "$GITHUB_WORKSPACE"
-          cp frontend/scripts/invoice-navigation-browser.mjs "$tmp/navigation.mjs"
-          node "$tmp/navigation.mjs" "$GITHUB_WORKSPACE"
-          cp frontend/scripts/ledger-browser.cjs "$tmp/ledger.cjs"
-          node "$tmp/ledger.cjs"
+          pnpm --filter @salfanet/frontend exec playwright install --with-deps chromium
+          node frontend/scripts/invoice-arabic-browser.mjs "$GITHUB_WORKSPACE"
+          node frontend/scripts/invoice-navigation-browser.mjs "$GITHUB_WORKSPACE"
+          node frontend/scripts/ledger-browser.cjs
+          node frontend/scripts/lightsail-pair-browser.mjs "$GITHUB_WORKSPACE"
+          node frontend/scripts/starlink-browser.mjs "$GITHUB_WORKSPACE"
+          node frontend/scripts/antennas-browser.mjs "$GITHUB_WORKSPACE" "$tmp"
