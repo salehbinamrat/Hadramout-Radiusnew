@@ -12,6 +12,8 @@ test('live panel labels unknown, future and stale timestamps without inferring a
 test('no fabricated zero or partial total when sorting unsupported radio measurements',()=>{
   assert.equal(measuredTraffic({txMbps:100,rxMbps:null}),null);
   assert.equal(measuredTraffic({txMbps:0,rxMbps:0}),0);
+  assert.equal(measuredTraffic({txMbps:Infinity,rxMbps:0}),null);
+  assert.equal(measuredTraffic({txMbps:Number.MAX_VALUE,rxMbps:Number.MAX_VALUE}),null);
   assert.deepEqual([null,-42,0,-88].sort((a,b)=>compareMetric(a,b)),[-88,-42,0,null]);
   assert.deepEqual([null,0,3].sort((a,b)=>compareMetric(a,b,true)),[3,0,null]);
 });

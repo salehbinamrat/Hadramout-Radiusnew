@@ -13,5 +13,5 @@ export function compareMetric(a: unknown,b: unknown, descending = false) {
 }
 export function measuredTraffic(row: {txMbps?: number|null;rxMbps?: number|null}) {
   const {txMbps,rxMbps} = row;
-  return typeof txMbps==='number' && typeof rxMbps==='number' && txMbps>=0 && rxMbps>=0 ? txMbps+rxMbps : null;
+  return typeof txMbps==='number' && typeof rxMbps==='number' && txMbps>=0 && rxMbps>=0 && Number.isFinite(txMbps+rxMbps) ? txMbps+rxMbps : null;
 }
