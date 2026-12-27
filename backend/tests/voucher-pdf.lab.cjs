@@ -39,6 +39,22 @@ test('Image PDF, credentials, eligibility and permanent code reservation', async
     const pdf = await createBatchPdf(scope,request);
     assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
     assert.equal(pdf.toString('latin1').match(/\/Type \/Page\b/g).length,2);
+    const {getDocumentProxy}=await import('unpdf');
+    const parsed=await getDocumentProxy(new Uint8Array(pdf));
+    try {
+      assert.equal(parsed.numPages,2);
+      const text=[];
+      for(let n=1;n<=parsed.numPages;n++){
+        const page=await parsed.getPage(n);
+        const view=page.getViewport({scale:1});
+        assert.ok(Math.abs(view.width*25.4/72-210)<0.01);
+        assert.ok(Math.abs(view.height*25.4/72-297)<0.01);
+        const content=await page.getTextContent();
+        text.push(...content.items.map(item=>item.str??''));
+      }
+      assert.ok(text.some(word=>/[؀-ۿ]/u.test(word)),'missing Arabic label');
+      for(const code of codes) assert.ok(text.includes(code),'missing printed code');
+    } finally { await parsed.loadingTask.destroy(); }
     await assert.rejects(createBatchPdf(scope,request),{code:'CONFLICT'});
     request.reprint = true;
     await db.voucherTemplate.update({where:{id},data:{isActive:false}});

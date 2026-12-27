@@ -411,3 +411,21 @@ test('a conflicting prior receipt never authorizes more credit or a silent rejec
   expect(await totals()).toMatchObject({ balance: 0, payments: 0 });
   expect(await db.transaction.findUnique({ where: { id: entry.id } })).toEqual(expect.objectContaining(entry));
 });
+
+test('YER 10,000 with one operation identity survives repeated submissions and approval retries with one posting', async () => {
+  const key = crypto.randomUUID();
+  const copies = await Promise.all(Array.from({length: 6}, () => accepted(submission(key))));
+  const id = copies[0].transaction.id;
+  expect(copies.every(copy => copy.transaction.id === id)).toBe(true);
+  expect(copies.filter(copy => !copy.replayed)).toHaveLength(1);
+  const decisions = await Promise.all([review(id), review(id), review(id)]);
+  expect(decisions.map(r => r.status).sort()).toEqual([200, 409, 409]);
+  for (let n=0; n<3; n++) {
+    expect(await accepted(submission(key))).toMatchObject({replayed:true,transaction:{id,status:'SUCCESS'}});
+  }
+  expect(await totals()).toEqual({balance:10000, payments:10000, ledger:10000, requests:['SUCCESS']});
+  const invoice = await db.invoice.findUniqueOrThrow({where:{invoiceNumber:'TOPUP-APPROVED-'+id}});
+  expect(await db.payment.count({where:{invoiceId:invoice.id,status:'completed'}})).toBe(1);
+  expect(await db.transaction.count({where:{reference:'INV-'+invoice.invoiceNumber}})).toBe(1);
+  expect(await db.externalTask.count({where:{entityId:invoice.id,operation:'payment_topup'}})).toBe(1);
+});
