@@ -163,6 +163,8 @@ async function verifyAuthority(task: ClaimedTask) {
   });
   if (!operator?.isActive || operator.id !== auth.actorId) throw new ReviewRequired('ACTOR_INACTIVE');
   const scope = buildOperatorScope(operator);
+  // DELETE requires the global role in addition to its menu permission.
+  if (auth.permission === 'customers.delete' && !scope.isGlobal) throw new ReviewRequired('GLOBAL_ROLE_REVOKED');
   for (const target of auth.targets) {
     if (!target || !canAccessPppoeRecord(scope, target)) throw new ReviewRequired('ACTOR_OUT_OF_SCOPE');
   }

@@ -441,3 +441,16 @@ test('device dispatch rechecks permission after the original claim', async () =>
   assert.equal(s.calls.length, 0);
   assert.equal(s.task.status, 'FAILED');
 });
+
+test('a pending deletion disconnect keeps the original super-admin requirement even with a menu grant', async () => {
+  for (const role of ['ADMIN', 'SUPER_ADMIN']) {
+    const s = await queueDisconnect(true);
+    s.task.payload.authority = { actorId: 'staff', permission: 'customers.delete',
+      issuedAt: Date.now(), targets: [{ routerId: 'assigned', areaId: 'a' }] };
+    s.canEdit = true;
+    s.db.adminUser = { findUnique: () => ({ id: 'staff', role, isActive: true, areaId: 'a', collectorRouterIds: null }) };
+    await s.run();
+    assert.equal(s.calls.length, Number(role === 'SUPER_ADMIN'), role);
+    if (role === 'ADMIN') assert.equal(s.task.status, 'FAILED');
+  }
+});
