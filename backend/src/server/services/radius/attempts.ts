@@ -1,3 +1,4 @@
+import { logWarn } from '@/server/logger';
 import type { PrismaClient, Prisma } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
@@ -69,7 +70,7 @@ export async function noteDecision(
     const known = Object.hasOwn(outcomes, reason) && reason !== 'ACCEPT' && reason !== 'PENDING';
     await save(db, attempt(rows[0].id, source, body.declared, body.started), known ? reason : 'POLICY', null);
   } catch {
-    console.warn('[RADIUS] تعذر تسجيل دليل المصادقة');
+    logWarn('[RADIUS] تعذر تسجيل دليل المصادقة');
   }
 }
 
@@ -130,7 +131,7 @@ export async function linkAccounting(db: PrismaClient, body: Record<string, unkn
       AND (t.session_key IS NULL OR t.session_key=r.acctuniqueid)
       AND t.created_at >= UTC_TIMESTAMP(3) - INTERVAL 24 HOUR`;
   } catch {
-    console.warn('[RADIUS] تعذر ربط دليل الجلسة');
+    logWarn('[RADIUS] تعذر ربط دليل الجلسة');
   }
 }
 

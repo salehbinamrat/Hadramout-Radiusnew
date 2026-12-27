@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Read-only local diagnostics for the standard Debian installation of 24.0.4.
+"""Read-only local diagnostics for the standard Debian installation of 24.0.9.
 Run with python3 -I. Never load code or settings as commands from the installation.
 """
 import hashlib
@@ -15,9 +15,9 @@ from urllib.parse import parse_qsl, urlsplit
 
 APP = Path('/var/www/salfanet-radius')
 FR = Path('/etc/freeradius/3.0')
-BASE = 'b1bcfcf23168a390ccb68dda8ad1a0102798dabc'
-MANIFEST = '6012192b7993662609d9ff3cf68299c332f2ec9a1ac99c66135c978a34748f28'
-REST = 'c8107c29cee341acfcbd7eb4d2ed5da5bfdf469cbc605793b2651299425cc64c'
+BASE = 'ac22c2d4978f88701c34fdebd6c5bf59f0dc26ec'
+MANIFEST = 'd18ebdde7bf5b536896d30c8c82effed7bcdd1a380ce0cc9b14a1eb95467bf96'
+REST = 'd20bd6d903edae6b13870007e3e090e78eb6c9c104ced9050017bf4276eb696a'
 SITE = 'a5bebd6a8190ca735b3b77045fc28ef40b03d9ff06ce8dde45a2ae7fa95785f9'
 ENV = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LC_ALL': 'C', 'HOME': '/nonexistent'}
 
@@ -94,8 +94,8 @@ def history(db):
     expected = json.loads(manifest)
     actual = query(db, "SELECT migration_name,checksum,IF(finished_at IS NULL,0,1),"
                    "DATE_FORMAT(started_at,'%Y%m%d%H%i%s.%f') FROM _prisma_migrations "
-                   "WHERE rolled_back_at IS NULL ORDER BY started_at LIMIT 26")
-    if len(actual) != 25 or len(expected) != 25:
+                   "WHERE rolled_back_at IS NULL ORDER BY started_at LIMIT 37")
+    if len(actual) != 36 or len(expected) != 36:
         return False
     times = {}
     for name, digest, done, started in actual:
@@ -169,9 +169,9 @@ def review(address):
             ok = False
         results.append(ok)
         print(('مطابق' if ok else 'راجع') + ' | ' + name + ' | ' + title)
-    print('فحص محلي للقراءة فقط · حضرموت 24.0.4 · لا يتصل بالراوتر')
-    check('REVISION', 'بصمة النسخة المثبتة b1bcfcf', version)
-    check('HISTORY', 'اكتمال تسلسل الترحيلات الـ25 وتطابق البصمات', lambda: history(database()))
+    print('فحص محلي للقراءة فقط · حضرموت 24.0.9 · لا يتصل بالراوتر')
+    check('REVISION', 'بصمة النسخة المثبتة ac22c2d', version)
+    check('HISTORY', 'اكتمال تسلسل الترحيلات الـ36 وتطابق البصمات', lambda: history(database()))
     check('REST', 'قالب ربط التطبيق في FreeRADIUS', lambda: hashlib.sha256(enabled('mods', 'rest')).hexdigest() == REST)
     check('SITE', 'قالب المصادقة والمحاسبة', lambda: hashlib.sha256(enabled('sites', 'default')).hexdigest() == SITE)
     check('SQL', 'اتفاق قاعدة التطبيق مع إعداد المحاسبة المحلي', lambda: sql_target(database()))

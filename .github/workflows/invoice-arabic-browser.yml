@@ -16,9 +16,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test backend/tests/admin-search.test.mjs
       - uses: pnpm/action-setup@v4
-      - run: pnpm --filter @salfanet/frontend... --filter @salfanet/shared-types... install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile
+      - run: node --import ./scripts/test-paths.mjs --test backend/tests/admin-search.test.mjs
       - run: pnpm --filter @salfanet/shared-types build
       - run: NEXTAUTH_SECRET="$(openssl rand -hex 32)" pnpm --filter @salfanet/frontend build
       - name: Run actual invoice page in Chromium with synthetic API responses

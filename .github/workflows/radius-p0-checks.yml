@@ -19,12 +19,14 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - run: pnpm install --frozen-lockfile
       - name: Run P0 RADIUS, Guard & Security Unit Tests
-        run: node --test backend/tests/p0-hardening-suite.test.mjs backend/tests/p0-behavioral-radius-and-vouchers.test.mjs
+        run: node --import ./scripts/test-paths.mjs --test backend/tests/p0-hardening-suite.test.mjs backend/tests/p0-behavioral-radius-and-vouchers.test.mjs
       - name: Check RADIUS login policy and antenna retention
-        run: node --test backend/tests/v242-nas.test.mjs backend/tests/radius-login-policy.test.mjs backend/tests/antenna-retention.test.mjs
+        run: node --import ./scripts/test-paths.mjs --test backend/tests/v242-nas.test.mjs backend/tests/radius-login-policy.test.mjs backend/tests/antenna-retention.test.mjs
       - name: Run Update Source Policy Tests
-        run: node --test backend/tests/hadramout-update-source.test.mjs backend/tests/radius2-independence.test.mjs backend/tests/radius2-isolation-privacy.test.mjs
+        run: node --import ./scripts/test-paths.mjs --test backend/tests/hadramout-update-source.test.mjs backend/tests/radius2-independence.test.mjs backend/tests/radius2-isolation-privacy.test.mjs

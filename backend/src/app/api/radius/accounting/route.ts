@@ -161,7 +161,7 @@ export async function POST(request: NextRequest) {
                 }, sessions);
                 const unconfirmed = sessions.length - acknowledged;
                 if (unconfirmed) {
-                  console.warn(`[ACCOUNTING] Disconnect unconfirmed for ${unconfirmed} session(s); next interim can retry`);
+                  logWarn(`[ACCOUNTING] Disconnect unconfirmed for ${unconfirmed} session(s); next interim can retry`);
                   return false;
                 }
                 return true;

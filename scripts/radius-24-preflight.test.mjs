@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 const script = 'scripts/radius-24-preflight.py';
 
-test('24.0.4 preflight rejects non-NAS arguments before any database access', () => {
+test('24.0.9 preflight rejects non-NAS arguments before any database access', () => {
   for (const address of ['127.0.0.1', '0.0.0.0', '224.0.0.1', '192.0.2.7/24', 'host.invalid']) {
     const result = spawnSync('python3', ['-IB', script, address], { encoding: 'utf8' });
     assert.equal(result.status, 2, result.stderr);
@@ -22,7 +22,7 @@ from unittest.mock import patch
 
 review = runpy.run_path('scripts/radius-24-preflight.py')['review']
 m = review.__globals__
-manifest = dict(list(json.loads(Path('deploy/migrations-v24.json').read_text()).items())[:25])
+manifest = dict(list(json.loads(Path('deploy/migrations-v24.json').read_text()).items())[:36])
 ip = '192.0.2.7'
 key = 'only-in-fixture'
 digest = hashlib.sha256(key.encode()).hexdigest()

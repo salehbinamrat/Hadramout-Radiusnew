@@ -13,15 +13,21 @@ diff -q backend/freeradius-config/mods-available/rest backend/freeradius-config/
   || { echo "[FAIL] mods-enabled/rest drifted from mods-available/rest"; exit 1; }
 echo "[PASS] mods-enabled/{sql,rest} 100% synchronized with mods-available"
 
-# 2. Verify 64-bit Gigawords, uniqueSessionId, timeouts, and jsonquote in rest module
+# 2. Verify 64-bit Gigawords, uniqueSessionId, timeouts, and urlquote in rest module
 for f in backend/freeradius-config/mods-available/rest backend/freeradius-config/mods-enabled/rest; do
   grep -q 'inputGigawords' "$f" || { echo "[FAIL] Missing inputGigawords in $f"; exit 1; }
   grep -q 'outputGigawords' "$f" || { echo "[FAIL] Missing outputGigawords in $f"; exit 1; }
   grep -q 'uniqueSessionId' "$f" || { echo "[FAIL] Missing uniqueSessionId in $f"; exit 1; }
   grep -q 'connect_timeout = 4' "$f" || { echo "[FAIL] Missing connect_timeout in $f"; exit 1; }
-  grep -q '%{jsonquote:%{User-Name}}' "$f" || { echo "[FAIL] Missing jsonquote in $f"; exit 1; }
+  [[ $(grep -c '^[[:space:]]*data = ' "$f") == 3 ]]
+  [[ $(grep -F '%{urlquote:%{User-Name}}' "$f" | grep -c 'traceVersion') == 3 ]] || {
+    echo "[FAIL] Each v1 hook must encode the username in $f"; exit 1;
+  }
+  for hook in authorize post-auth accounting; do
+    grep -Fq 'decodeURIComponent(body.username)' "backend/src/app/api/radius/$hook/route.ts" || exit 1
+  done
 done
-echo "[PASS] FreeRADIUS rest module has 64-bit Gigawords, timeouts, and jsonquote escaping"
+echo "[PASS] FreeRADIUS rest module has 64-bit Gigawords, timeouts, and urlquote escaping"
 
 # 3. Verify internal-only.ts opt-in timing-safe RADIUS_REST_SECRET
 grep -q 'timingSafeEqual' backend/src/server/middleware/internal-only.ts \
