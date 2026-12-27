@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { apiAdmin } from '@/lib/api';
 
 type Health = {
@@ -11,7 +11,7 @@ type Health = {
     database: {status:string; latencyMs:number|null};
     freeradius: {status:string; activeSessionsTotal:number|null};
     backendApi: {version:string};
-    backup?: {status?:string; createdAt?:string; encrypted?:boolean};
+    backup?: {status?:string; createdAt?:string; encrypted?:boolean; dedicatedKeyConfigured?:boolean; lastRestoreDrill?:{status:string;createdAt:string}};
   };
   cloud?: {
     host?: {mode:string; radiusBound?:boolean|null; vaultReady?:boolean; localDatabase?:boolean; publicWeb:boolean; publicApi:boolean; certificateDays:number|null; interfaces:number};
@@ -48,6 +48,8 @@ function measurements(data:Health) {
     'الجلسات المفتوحة':value(freeradius.activeSessionsTotal),
     'آخر مهمة مجدولة':worker?state(worker.status)+' · '+worker.startedAt:absent,
     'آخر مزامنة PPPoE ناجحة':lastSync ?? absent,
+    'مفتاح تشفير النسخ':backup?.dedicatedKeyConfigured==null?absent:backup.dedicatedKeyConfigured?'مستقل':'يلزم ضبط مفتاح مستقل',
+    'آخر اختبار استعادة معزول':backup?.lastRestoreDrill?state(backup.lastRestoreDrill.status)+' · '+backup.lastRestoreDrill.createdAt:absent,
     'آخر نسخة':backup?.createdAt?state(backup.status)+' · '+backup.createdAt+(backup.encrypted?' · مشفّرة':' · راجع التشفير'):absent,
     'إعداد عنوان الويب وواجهة التطبيقات':!host?absent:host.publicWeb && host.publicApi?'عنوان HTTPS عام حسب الإعداد':'راجع العنوان العام وتجنب العناوين المحلية',
     'الأيام المتبقية للشهادة المحلية':value(host?.certificateDays)+(host?.certificateDays!=null && host.certificateDays<21?' · راجع التجديد فورًا':''),
@@ -58,6 +60,32 @@ export function CloudHealth() {
   const [snapshot,setSnapshot]=useState<ReturnType<typeof measurements>|null>(null);
   const [pending,setPending]=useState(false);
   const [error,setError]=useState('');
+  const lock=useRef(false);
+  const [notice,setNotice]=useState('');
+  async function maintenance(action:'create'|'drill') {
+    if (lock.current || pending || !snapshot) return;
+    const create=action==='create';
+    if (!window.confirm(create ? 'إنشاء نسخة محلية كاملة ومشفّرة على الخادم الحالي؟' :
+      'اختبار آخر نسخة ناجحة في قاعدة معزولة دون استبدال بيانات الخادم؟')) return;
+    lock.current=true;
+    setPending(true); setNotice(''); setError('');
+    try {
+      const result=await apiAdmin<{success:boolean;encrypted?:boolean;verifiedBytes?:number;sha256?:string}>(
+        create?'/api/backup/create':'/api/backup/drill',
+        {method:'POST', body:JSON.stringify(create?{scope:'full',requireEncryption:true}:{})},
+      );
+      if (!result.success || (create ? !result.encrypted :
+          !(Number(result.verifiedBytes)>0 && /^[a-f0-9]{64}$/i.test(result.sha256 ?? '')))) {
+        throw Error('Unconfirmed');
+      }
+      setNotice(create?'تم إنشاء نسخة محلية مشفّرة. تحقّق من الوجهة الخارجية بشكل مستقل.':
+        'نجح التحقق في قاعدة معزولة. بقيت بيانات الخادم دون تغيير.');
+      await inspect();
+    } catch {
+      setError(create?'لم يتأكد إنشاء النسخة المشفّرة. راجع مفتاح النسخ والسجل قبل التكرار.':
+        'لم يتأكد نجاح الاستيراد المعزول. راجع سجل اختبار الاستعادة.');
+    } finally { lock.current=false; setPending(false); }
+  }
   async function inspect() {
     setPending(true); setSnapshot(null); setError('');
     try {
@@ -77,9 +105,14 @@ export function CloudHealth() {
     <h3>صحة الخادم المتصل</h3>
     <p>قراءة عند الطلب للخادم الحالي. تحقّق من الشهادة العامة ومن عمل الموقع دون Dell بصورة مستقلة.</p>
     <div className="hr-actions">
-      <button type="button" className="hr-primary" disabled={pending} onClick={inspect}>{pending?'جارٍ الفحص…':'فحص الخادم الآن'}</button>
-      {snapshot && <button type="button" onClick={download}>تنزيل تقرير منقّح</button>}
+      <button type="button" className="hr-primary" disabled={pending} onClick={()=>{setNotice('');void inspect();}}>{pending?'جارٍ الفحص…':'فحص الخادم الآن'}</button>
+      {snapshot && <>
+        <button type="button" disabled={pending} onClick={download}>تنزيل تقرير منقّح</button>
+        <button type="button" disabled={pending} onClick={()=>maintenance('create')}>إنشاء نسخة مشفّرة</button>
+        <button type="button" disabled={pending} onClick={()=>maintenance('drill')}>اختبار آخر نسخة</button>
+      </>}
     </div>
+    {notice && <p role="status" className="hr-good">{notice}</p>}
     {error && <p role="alert" className="hr-warning">{error}</p>}
     {snapshot && <dl className="hr-grid" aria-live="polite">{Object.entries(snapshot).map(([key,item])=>
       <div key={key} className="hr-status-box" style={{minWidth:0,overflowWrap:'anywhere'}}><dt>{key}</dt><dd style={{margin:0}}><bdi>{item}</bdi></dd></div>)}</dl>}

@@ -87,7 +87,7 @@ create_env_file() {
         print_error "ملف الإعدادات موجود. استخدم مسار الترقية للحفاظ على المفاتيح."
         return 1
     fi
-    local mode="${RADIUSPLUS_DEPLOYMENT_MODE:-}" radius_ip="${RADIUS_SERVER_IP:-}" vault_key
+    local mode="${RADIUSPLUS_DEPLOYMENT_MODE:-}" radius_ip="${RADIUS_SERVER_IP:-}" vault_key backup_key
     case "$mode" in
         aws)
             # Require a named HTTPS deployment and a private endpoint, never
@@ -106,6 +106,7 @@ VALIDATE
         *) print_error "وضع الاستضافة غير مدعوم"; return 1 ;;
     esac
     vault_key=$(openssl rand -hex 32) || return 1
+    backup_key=$(openssl rand -hex 32) || return 1
 
     # Generate NextAuth secret if not set
     if [ -z "$NEXTAUTH_SECRET" ]; then
@@ -166,6 +167,7 @@ NEXTAUTH_URL="${APP_BASE_URL}"
 RADIUSPLUS_DEPLOYMENT_MODE="${mode}"
 RADIUS_SERVER_IP="${radius_ip:-$VPS_IP}"
 SECRETS_ENCRYPTION_KEY="${vault_key}"
+BACKUP_ENCRYPTION_KEY="${backup_key}"
 
 # Agent Portal JWT
 AGENT_JWT_SECRET="${AGENT_JWT_SECRET}"

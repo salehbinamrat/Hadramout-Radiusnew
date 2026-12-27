@@ -522,3 +522,42 @@ test('AWS direct PPP needs the exact peer, hybrid uses WG and old helpers never 
   assert.equal((await verify()).wgInterfaceUp,true);
   assert.deepEqual(history,['api','api']);
 });
+
+test('manual cloud backup refuses unencrypted fallback and isolated drill records its actual operator',async()=>{
+  const f=fixture();
+  const calls=[];
+  let configured=false;
+  Object.assign(f.deps,{
+    '@/server/logger':{logInfo(){},logError(){}},
+    '@/server/crypto/backup-crypto':{isDedicatedBackupKeyConfigured:()=>configured},
+    '@/server/services/backup.service':{
+      createBackup:async(type,scope)=>{
+        calls.push([type,scope]);
+        return {backup:{id:'test',filename:'fixture.sql.gz.enc',filesize:42,createdAt:new Date()}};
+      },
+      runBackupRestoreDrill:async(actor)=>{calls.push(actor.userId); return {success:true};},
+    },
+    '@/server/services/activity-log.service':{logActivity:async()=>{}},
+    '@/server/runtime/workload-guard':{workloadGuard:{acquire:()=>({acquired:true,release(){}})}},
+  });
+  const backup=f.route('backup/create').POST;
+  const drill=f.route('backup/drill').POST;
+  const request={json:async()=>({scope:'full',requireEncryption:true})};
+  assert.equal((await drill(request)).status,403);
+  f.actor.role=f.session.user.role='SUPER_ADMIN';
+  assert.equal((await backup(request)).status,409);
+  assert.deepEqual(calls,[]);
+  configured=true;
+  const prior=process.env.BACKUP_ENCRYPTION_ENABLED;
+  try {
+    process.env.BACKUP_ENCRYPTION_ENABLED='false';
+    assert.equal((await backup(request)).status,409);
+    process.env.BACKUP_ENCRYPTION_ENABLED='true';
+    assert.equal((await (await backup(request)).json()).encrypted,true);
+    assert.equal((await drill(request)).status,200);
+    assert.deepEqual(calls,[['manual','full'],'staff']);
+  } finally {
+    if(prior===undefined)delete process.env.BACKUP_ENCRYPTION_ENABLED;
+    else process.env.BACKUP_ENCRYPTION_ENABLED=prior;
+  }
+});

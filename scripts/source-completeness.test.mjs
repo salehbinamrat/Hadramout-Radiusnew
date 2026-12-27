@@ -110,6 +110,8 @@ test('fresh AWS installer pins the private NAS endpoint and preserves an existin
   assert.match(content,/^RADIUS_SERVER_IP="10\.77\.0\.1"$/m);
   const key = content.match(/^SECRETS_ENCRYPTION_KEY="([a-f0-9]{64})"$/m)?.[1];
   assert.ok(key && key!==env.NEXTAUTH_SECRET && !(result.stdout+result.stderr).includes(key));
+  const backupKey = content.match(/^BACKUP_ENCRYPTION_KEY="([a-f0-9]{64})"$/m)?.[1];
+  assert.ok(backupKey && backupKey!==key && !(result.stdout+result.stderr).includes(backupKey));
   assert.notEqual(create({}).status,0);
   assert.ok(readFileSync(file,'utf8')===content);
 });

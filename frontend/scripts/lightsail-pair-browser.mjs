@@ -17,7 +17,7 @@ const bundle=await build({
   plugins:[{name:'fixture',setup(builder){
     builder.onResolve({filter:/^@\/lib\/api$/},()=>({path:'sites',namespace:'fixture'}));
     builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:`
-      window.siteReads=0;
+      window.siteReads=0; window.jobs=[];
       export async function apiAdmin(path,options) {
         if(path==='/api/admin/system/health-center'){
           if(window.denyRead)return {scope:{isGlobal:false}};
@@ -26,6 +26,11 @@ const bundle=await build({
             resources:{cpuCores:2,loadAvg1m:0,ramUsedPercent:24,disk:null},
             services:{database:{status:'healthy',latencyMs:0},freeradius:{status:'degraded',activeSessionsTotal:null},
               backendApi:{version:'24.0.9'},backup:{filename:'PRIVATE',status:'success'}},routers:[{id:'PRIVATE'}]};
+        }
+        if(options?.method==='POST' && path.startsWith('/api/backup/')){
+          window.jobs.push([path,JSON.parse(options.body)]);
+          if(path==='/api/backup/create')return {success:true,encrypted:true};
+          if(path==='/api/backup/drill')return {success:true,verifiedBytes:42,sha256:window.badProof?null:'a'.repeat(64)};
         }
         if(path!=='/api/network/remote-sites'||options)throw Error('unexpected action');
         window.siteReads++;
@@ -201,10 +206,27 @@ try {
     assert.doesNotMatch(health.body,/PRIVATE/);
     assert.match(health.body,/راجع العنوان العام/);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+    const backup=btn('إنشاء نسخة مشفّرة'),drill=btn('اختبار آخر نسخة');
+    page.once('dialog',dialog=>dialog.dismiss());
+    await backup.click();
+    assert.deepEqual(await page.evaluate(()=>window.jobs),[]);
+    page.once('dialog',dialog=>dialog.accept());
+    await backup.click();
+    await page.getByText(/تم إنشاء نسخة محلية/).waitFor();
+    page.once('dialog',dialog=>dialog.accept());
+    await drill.click();
+    await page.getByText(/نجح التحقق في قاعدة معزولة/).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.jobs),[
+      ['/api/backup/create',{scope:'full',requireEncryption:true}],['/api/backup/drill',{}]]);
+    await page.evaluate(()=>{window.badProof=true;});
+    page.once('dialog',dialog=>dialog.accept());
+    await drill.click();
+    await page.getByText(/لم يتأكد نجاح الاستيراد/).waitFor();
     await page.evaluate(()=>{window.denyRead=true;});
     await btn('فحص الخادم الآن').click();
     await page.getByRole('alert').waitFor();
     assert.equal(await btn('تنزيل تقرير منقّح').count(),0);
+    assert.equal(await backup.count()+await drill.count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
     assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
     console.log('PASS selected site',width,dark?'dark':'light',ratios.map(n=>n.toFixed(2)));

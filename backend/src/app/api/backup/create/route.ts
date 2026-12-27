@@ -1,4 +1,4 @@
-import { getErrorMessage } from '@/lib/error-utils';
+import { isDedicatedBackupKeyConfigured } from '@/server/crypto/backup-crypto';
 import { logInfo, logError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
 import { createBackup } from '@/server/services/backup.service';
@@ -13,6 +13,11 @@ export async function POST(request: NextRequest) {
   const session = authCheck.session;
   const user = session.user as any;
 
+  const body = await request.json().catch(() => null);
+  if (body?.requireEncryption === true && (process.env.BACKUP_ENCRYPTION_ENABLED === 'false' ||
+      !isDedicatedBackupKeyConfigured())) {
+    return NextResponse.json({success:false, error:'يلزم تفعيل التشفير وضبط مفتاح النسخ المستقل.'}, {status:409});
+  }
   const slot = workloadGuard.acquire('db_backup', user?.id || 'admin');
   if (!slot.acquired) {
     return NextResponse.json(
@@ -24,8 +29,7 @@ export async function POST(request: NextRequest) {
   try {
     logInfo(`[Backup API] User ${user?.username} initiated manual backup`);
 
-    const body = await request.json().catch(() => ({})) as { scope?: string };
-    const scope: 'full' | 'critical' = body.scope === 'critical' ? 'critical' : 'full';
+    const scope: 'full' | 'critical' = body?.scope === 'critical' ? 'critical' : 'full';
     const result = await createBackup('manual', scope);
 
     await logActivity({
@@ -47,6 +51,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       filename: result.backup.filename,
+      encrypted: result.backup.filename.endsWith('.enc'),
       downloadUrl: `/api/backup/download/${result.backup.id}`,
       backup: {
         id: result.backup.id,
@@ -55,10 +60,10 @@ export async function POST(request: NextRequest) {
         createdAt: result.backup.createdAt,
       },
     });
-  } catch (error: unknown) {
-    logError('[Backup API] Error:', error);
+  } catch {
+    logError('[Backup API] Manual backup failed');
     return NextResponse.json(
-      { success: false, error: getErrorMessage(error) },
+      { success: false, error: 'تعذر تأكيد إنشاء النسخة. راجع سجل النسخ قبل إعادة المحاولة.' },
       { status: 500 }
     );
   } finally {
