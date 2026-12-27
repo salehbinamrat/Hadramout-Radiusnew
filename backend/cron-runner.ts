@@ -1,3 +1,4 @@
+import { labDriver } from './prisma/lab-driver';
 /**
  * Standalone Next.js Cron Runner — thin scheduler.
  *
@@ -23,7 +24,7 @@ import { formatInTimeZone } from 'date-fns-tz'
 
 // ─── Prisma (standalone, for schedule config only) ──────────────────────────
 
-const prisma = new PrismaClient({ log: ['warn', 'error'] })
+const prisma = new PrismaClient({ ...labDriver(), log: ['warn', 'error'] })
 
 process.on('uncaughtException', (error) => {
   console.error('[Cron-Runner] uncaughtException:', error)

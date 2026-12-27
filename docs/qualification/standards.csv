@@ -1,0 +1,26 @@
+id,section,url,http,modified,body_sha256,checked,license,decision
+S01,RADIUS authentication,https://www.rfc-editor.org/rfc/rfc2865,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي
+S02,Accounting lifecycle,https://datatracker.ietf.org/doc/html/rfc2866,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي
+S03,Interim updates and counter extensions,https://www.rfc-editor.org/rfc/rfc2869,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي
+S04,Duplicate handling and interoperability,https://www.rfc-editor.org/rfc/rfc5080,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي
+S05,Disconnect and CoA,https://www.rfc-editor.org/rfc/rfc5176,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي
+S06,"RouterOS manual — RADIUS, incoming requests and attributes",https://help.mikrotik.com/docs/spaces/ROS/pages/328097/RADIUS,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي
+S07,WireGuard peer setup,https://www.wireguard.com/quickstart/,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي
+S08,FreeRADIUS security advisories,https://www.freeradius.org/security/,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي
+S09,OWASP ASVS verification controls,https://owasp.org/www-project-application-security-verification-standard/,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي
+S10,WCAG 2.2 accessibility,https://www.w3.org/TR/WCAG22/,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي
+S11,Flutter test layers,https://docs.flutter.dev/testing/overview,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي
+S12,Prisma migration workflows,https://www.prisma.io/docs/orm/prisma-migrate/workflows/development-and-production,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي
+S13,MariaDB backup preparation and restore,https://mariadb.com/docs/server/server-usage/backup-and-restore/mariadb-backup/full-backup-and-restore-with-mariadb-backup,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي
+S14,Lightsail firewall scope,https://docs.aws.amazon.com/lightsail/latest/userguide/understanding-firewall-and-port-mappings-in-amazon-lightsail.html,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي
+S15,Next.js production checklist,https://nextjs.org/docs/app/guides/production-checklist,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي
+S16,GitHub required checks,https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي
+S17,Drive resumable uploads,https://developers.google.com/workspace/drive/api/guides/manage-uploads,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي
+S18,Playwright browser projects,https://playwright.dev/docs/test-projects,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي
+S19,SLSA artifact provenance,https://slsa.dev/spec/v1.1/provenance,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي
+S20,GitHub Actions permissions and trust,https://docs.github.com/en/actions/reference/security/secure-use,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي
+S21,k6 pass/fail thresholds,https://grafana.com/docs/k6/latest/using-k6/thresholds/,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي
+S22,OpenTelemetry DB metrics,https://opentelemetry.io/docs/specs/semconv/database/database-metrics/,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي
+S23,"FreeRADIUS 3.2.8 example only, match installed version",https://www.freeradius.org/documentation/freeradius-server/3.2.8/,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي
+S24,Experimental RADIUS/1.1 compatibility review only,https://www.rfc-editor.org/rfc/rfc9765,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,مراجعة توافق فقط
+S25,"RouterOS manual — WireGuard, verify actual RouterOS version",https://help.mikrotik.com/docs/spaces/ROS/pages/69664792/WireGuard,UNAVAILABLE,,,2026-12-27,حقوق المصدر محفوظة، رابط فقط,تعذر توثيق المتن الحي

@@ -14,6 +14,7 @@ function fixture(responses=[]) {
   const calls=[],writes=[],removed=[],logs=[];
   const module={exports:{}};
   const deps={
+    '@/server/crypto/secret-vault': {decryptSecretSafe:v=>v==='enc:v1:fixture'?'resolved-lab':null},
     'server-only':{},util:{promisify:fn=>fn},
     child_process:{execFile:async(...args)=>{
       calls.push(args);
@@ -24,7 +25,6 @@ function fixture(responses=[]) {
     'fs/promises':{mkdtemp:async()=>'/tmp/fixture-private',writeFile:async(...args)=>{writes.push(args)},rm:async(...args)=>{removed.push(args)}}
   };
   vm.runInNewContext(outputText,{module,exports:module.exports,require:id=>{
-    if (id === '@/server/crypto/secret-vault') return {decryptSecretSafe:value=>value==='enc:v1:fixture'?'fixture-secret':null};
     if (id === '@/server/logger') return testLogger;
     if (id === '@/lib/error-utils') return errorUtils;
     if(Object.hasOwn(deps,id))return deps[id];throw Error('Unmocked '+id);
@@ -32,6 +32,15 @@ function fixture(responses=[]) {
   return {svc:module.exports,calls,writes,removed,logs};
 }
 const session={username:'card-A',acctSessionId:'session-1',nasIpAddress:'192.0.2.1',nasSecret:'fixture-secret'};
+test('the checked vault value reaches only the private radclient file',async()=>{
+  const f=fixture();
+  assert.ok((await f.svc.sendDisconnectRequest({...session,nasSecret:'enc:v1:fixture'})).success);
+  assert.equal(f.writes[1][1],'resolved-lab\n');
+  assert.equal(f.writes[1][2].mode,0o600);
+  assert.equal((await f.svc.sendDisconnectRequest({...session,nasSecret:'enc:v1:unreadable'})).success,false);
+  assert.equal(f.calls.length,1);
+  assert.doesNotMatch(JSON.stringify([f.calls,f.logs]),/resolved-lab|enc:v1:/);
+});
 test('only the actual expected ACK on a successful process confirms disconnect',async()=>{
   const f=fixture();
   const r=await f.svc.sendDisconnectRequest(session);
@@ -43,7 +52,7 @@ test('only the actual expected ACK on a successful process confirms disconnect',
   assert.equal(f.writes[1][1],session.nasSecret+'\n');
   assert.match(f.writes[0][1],/Acct-Session-Id="session-1"/);
   assert.equal(f.removed.length,1);
-  assert.doesNotMatch(JSON.stringify([r,f.logs]),/fixture-secret/);
+  assert.doesNotMatch(JSON.stringify([r,f.logs]),/fixture-secret|card-A|session-1/);
 });
 test('quoted text, wrong packet kind, conflicting packets, failed process and NAK are not ACK',async()=>{
   const bad=Object.assign(new Error('secret leaked by process'),{stdout:'Received Disconnect-ACK Id 1',stderr:'fixture-secret'});
@@ -96,8 +105,8 @@ test('custom NAS port and resolved secrets reach radclient only after validation
   const target={...session,coaPort:1700,nasSecret:'enc:v1:fixture'};
   assert.equal((await f.svc.sendDisconnectRequest(target)).success,true);
   assert.ok(f.calls[0][1].includes('192.0.2.1:1700'));
-  assert.equal(f.writes[1][1],session.nasSecret+'\n');
-  assert.doesNotMatch(JSON.stringify([f.calls,f.logs]),/fixture-secret|enc:v1:/);
+  assert.equal(f.writes[1][1],'resolved-lab'+'\n');
+  assert.doesNotMatch(JSON.stringify([f.calls,f.logs]),/fixture-secret|resolved-lab|enc:v1:/);
   for(const changes of [{nasSecret:'enc:v1:unknown'},{coaPort:0},{coaPort:65536}]){
     assert.equal((await f.svc.sendDisconnectRequest({...target,...changes})).success,false);
   }

@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET(request: NextRequest) {
   const limited = await rateLimit(request, RateLimitPresets.moderate);
-  if (limited) return limited;
+  if (limited) return NextResponse.json({ error: 'طلبات كثيرة. حاول مرة أخرى بعد قليل.' }, { status: 429, headers: { 'Cache-Control': 'no-store' } });
   const auth = await requireAgentAuth(request);
   if (!auth.authorized) return auth.response;
   try {

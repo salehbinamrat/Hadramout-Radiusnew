@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import ts from 'typescript';
 
 const root = new URL('../../', import.meta.url);
-const inventory = { pages: [], routes: [], functions: [], actions: [], mobile: [] };
+const inventory = { pages: [], routes: [], functions: [], actions: [], mobile: [], controls: [], writes: [], guards: [], audits: [], transport: [], responses: [], jobs: [] };
 const verbs = /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/;
 for (const app of ['backend', 'frontend']) {
   const dir = app + '/src/';
@@ -26,6 +26,32 @@ for (const app of ['backend', 'frontend']) {
         const event = node.name.getText();
         if (Object.hasOwn(counts, event)) counts[event]++;
         if (/^on[A-Z]/.test(event)) inventory.actions.push([file, line(node), node.parent.parent.tagName.getText(), event]);
+      }
+      if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+        const name = node.tagName.getText();
+        if (/(?:button|submit|link|menuitem)$/i.test(name)) {
+          inventory.controls.push([file, line(node), name, node.attributes.properties
+            .filter(ts.isJsxAttribute).map(x => x.name.text).filter(x => /^on|^(type|href|disabled|aria-label)$/.test(x))]);
+        }
+      }
+      if (ts.isCallExpression(node) || ts.isTaggedTemplateExpression(node)) {
+        const expression = ts.isCallExpression(node) ? node.expression : node.tag;
+        const name = ts.isPropertyAccessExpression(expression) ? expression.name.text :
+          ts.isIdentifier(expression) ? expression.text : '';
+        const kind = /^(?:create|delete|update|upsert)(?:Many)?$|^\$executeRaw$/.test(name) ? 'writes' :
+          /(?:permission|allow|auth|operatorScope|tenant|canAccess|role|ownership)/i.test(name) ? 'guards' :
+          /audit|recordActivity/i.test(name) ? 'audits' :
+          /^(fetch|sendMail|sendMessage|sendNotification|execFile|connect|apiAdmin|apiClient|request)$/.test(name) ? 'transport' :
+          /^(json|redirect|error|text|arrayBuffer)$/.test(name) ? 'responses' :
+          /^(schedule|enqueue|runJob|setInterval|addJob)$/.test(name) ? 'jobs' : null;
+        if (kind) {
+          const arg = ts.isCallExpression(node) && node.arguments[0];
+          const permission = kind === 'guards' && /permission/i.test(name) && arg && ts.isStringLiteral(arg)
+            && /^[a-z0-9_.-]{1,80}$/i.test(arg.text) ? arg.text : '';
+          const target = ts.isPropertyAccessExpression(expression) && ts.isPropertyAccessExpression(expression.expression)
+            ? expression.expression.name.text : '';
+          inventory[kind].push([file, line(node), name, target, permission]);
+        }
       }
       ts.forEachChild(node, visit);
     }

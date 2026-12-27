@@ -1,3 +1,4 @@
+import { labDriver } from '../../../prisma/lab-driver';
 import { logError, logWarn } from '@/server/logger';
 /**
  * Prisma Client Singleton — Hadramout RADIUS
@@ -12,7 +13,7 @@ const globalForPrisma = globalThis as unknown as {
   processGuardsRegistered: boolean | undefined
 }
 
-export const prisma = globalForPrisma.prisma ?? (new PrismaClient({
+export const prisma = globalForPrisma.prisma ?? (new PrismaClient({ ...labDriver(),
   log: process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],
   // Omit SNMP write community from default results so no route accidentally exposes it.
   omit: { networkOLT: { snmpWriteCommunity: true } },

@@ -98,7 +98,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> },
 ) {
   const limited = await rateLimit(req, RateLimitPresets.strict);
-  if (limited) return limited;
+  if (limited) return NextResponse.json({ error: 'طلبات كثيرة. حاول مرة أخرى بعد قليل.' }, { status: 429, headers: { 'Cache-Control': 'no-store' } });
 
   const authCheck = await requireGlobalOperation(requirePermission('routers.edit'));
   if (!authCheck.authorized) return authCheck.response;
@@ -335,7 +335,7 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> },
 ) {
   const limited = await rateLimit(req, RateLimitPresets.strict);
-  if (limited) return limited;
+  if (limited) return NextResponse.json({ error: 'طلبات كثيرة. حاول مرة أخرى بعد قليل.' }, { status: 429, headers: { 'Cache-Control': 'no-store' } });
 
   const authCheck = await requireGlobalOperation(requirePermission('routers.delete'));
   if (!authCheck.authorized) return authCheck.response;

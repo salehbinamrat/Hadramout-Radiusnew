@@ -285,7 +285,7 @@ export async function sendBackupToTelegram(
     const { createHash } = await import('node:crypto');
     const hash = createHash('sha256');
     await new Promise<void>((resolve, reject) => {
-      const rs = createReadStream(sendFilepath);
+      const rs = createReadStream(/*turbopackIgnore: true*/ sendFilepath);
       rs.on('data', chunk => hash.update(chunk));
       rs.on('end', () => resolve());
       rs.on('error', reject);
@@ -311,7 +311,7 @@ export async function sendBackupToTelegram(
     // Case B: Exceeds 50 MB on standard Telegram Bot API -> Auto-Split into 45 MB parts
     const totalParts = Math.ceil(finalSize / SPLIT_CHUNK_SIZE);
     logInfo(`[Telegram] Backup ${sendSizeMB} MB exceeds 49MB; auto-splitting into ${totalParts} parts...`);
-    const handle = await fs.open(sendFilepath, 'r');
+    const handle = await fs.open(/*turbopackIgnore: true*/ sendFilepath, 'r');
     const partFiles: string[] = [];
     try {
       for (let i = 0; i < totalParts; i++) {

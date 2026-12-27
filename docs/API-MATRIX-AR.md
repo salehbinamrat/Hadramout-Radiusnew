@@ -418,7 +418,7 @@
 | [`/api/hotspot/rekap-voucher`](../backend/src/app/api/hotspot/rekap-voucher/route.ts) | `GET` ويب، إ |
 | [`/api/hotspot/rekap-voucher/export`](../backend/src/app/api/hotspot/rekap-voucher/export/route.ts) | `GET` — |
 | [`/api/hotspot/voucher`](../backend/src/app/api/hotspot/voucher/route.ts) | `DELETE` ويب، إ<br>`GET` ويب، إ<br>`PATCH` ويب، إ<br>`POST` — |
-| [`/api/hotspot/voucher/[id]`](../backend/src/app/api/hotspot/voucher/%5Bid%5D/route.ts) | `DELETE` ويب<br>`POST` — |
+| [`/api/hotspot/voucher/[id]`](../backend/src/app/api/hotspot/voucher/%5Bid%5D/route.ts) | `DELETE` ويب<br>`POST` —<br>`GET` |
 | [`/api/hotspot/voucher/bulk`](../backend/src/app/api/hotspot/voucher/bulk/route.ts) | `GET` ويب، إ<br>`POST` توافق CSV |
 | [`/api/hotspot/voucher/bulk-delete`](../backend/src/app/api/hotspot/voucher/bulk-delete/route.ts) | `POST` — |
 | [`/api/hotspot/voucher/cleanup-mikrotik`](../backend/src/app/api/hotspot/voucher/cleanup-mikrotik/route.ts) | `POST` — |
@@ -834,3 +834,12 @@
 | [`/api/network/starlink/profiles`](../backend/src/app/api/network/starlink/profiles/route.ts) | `GET`، `POST` |
 | [`/api/system/features`](../backend/src/app/api/system/features/route.ts) | `GET` |
 | [`/api/technician/antennas/quick-services`](../backend/src/app/api/technician/antennas/quick-services/route.ts) | `GET`، `POST` |
+
+
+### ملحق تدقيق 24.0.9 · المرحلة 52
+
+يضم الجرد بعد المطابقة 491 مسارًا و732 زوجًا من الفعل والمسار. يستند الملحق إلى التصدير البرمجي، ويحتاج كل مسار إلى اختبار وظيفي مستقل.
+
+| المسار | الأفعال |
+|---|---|
+| [`/api/radius/field-check`](../backend/src/app/api/radius/field-check/route.ts) | `GET` |

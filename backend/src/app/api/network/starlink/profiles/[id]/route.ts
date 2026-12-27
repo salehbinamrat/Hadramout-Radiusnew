@@ -160,7 +160,7 @@ export async function PATCH(
 ) {
   try {
     const rl = await rateLimit(request, RateLimitPresets.moderate);
-    if (rl) return rl;
+    if (rl) return NextResponse.json({ error: 'طلبات كثيرة. حاول مرة أخرى بعد قليل.' }, { status: 429, headers: { 'Cache-Control': 'no-store' } });
 
     const auth = await requirePermission('network.edit');
     if (!auth.authorized) return auth.response;
@@ -364,7 +364,7 @@ export async function DELETE(
 ) {
   try {
     const rl = await rateLimit(request, RateLimitPresets.moderate);
-    if (rl) return rl;
+    if (rl) return NextResponse.json({ error: 'طلبات كثيرة. حاول مرة أخرى بعد قليل.' }, { status: 429, headers: { 'Cache-Control': 'no-store' } });
 
     const auth = await requirePermission('network.edit');
     if (!auth.authorized) return auth.response;

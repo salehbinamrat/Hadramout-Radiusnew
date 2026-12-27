@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
   const auth = await requireGlobalOperation(requirePermission('settings.edit'));
   if (!auth.authorized) return auth.response;
   const limited = await rateLimit(req, RateLimitPresets.strict);
-  if (limited) return limited;
+  if (limited) return NextResponse.json({ error: 'طلبات كثيرة. حاول مرة أخرى بعد قليل.' }, { status: 429, headers: { 'Cache-Control': 'no-store' } });
   const body = await req.json().catch(() => null);
   if (!body || typeof body.action !== 'string') return NextResponse.json({error:'طلب غير صالح.'},{status:400});
   if (pendingChange) return NextResponse.json({error:'هناك عملية قيد التنفيذ. انتظر اكتمالها.'},{status:409});

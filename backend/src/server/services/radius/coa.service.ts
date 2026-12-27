@@ -215,7 +215,7 @@ export async function sendDisconnectRequest(
   
   const attributes = attributeLines.join('\n');
   
-  logInfo(`[CoA] Sending Disconnect-Request to NAS ${host} for user: ${session.username}`);
+  logInfo('[CoA] Sending Disconnect-Request');
   
   return executeRadclient(host, port, 'disconnect', secret, attributes);
 }
@@ -307,7 +307,7 @@ export async function sendCoARequest(
   
   const attributes = attributeLines.join('\n');
   
-  logInfo(`[CoA] Sending CoA-Request to NAS ${host} for user: ${session.username}`);
+  logInfo('[CoA] Sending CoA-Request');
   
   return executeRadclient(host, port, 'coa', secret, attributes);
 }

@@ -200,7 +200,7 @@
 | [`/admin/hotspot/profile`](../frontend/src/app/admin/hotspot/profile/page.tsx) | باقات Hotspot | 12 | 28 | 1 | 5 | 1 |
 | [`/admin/hotspot/rekap-voucher`](../frontend/src/app/admin/hotspot/rekap-voucher/page.tsx) | ملخص الكروت | 18 | 3 | 0 | 2 | 1 |
 | [`/admin/hotspot/template`](../frontend/src/app/admin/hotspot/template/page.tsx) | قوالب الكروت | 11 | 3 | 0 | 7 | 1 |
-| [`/admin/hotspot/voucher`](../frontend/src/app/admin/hotspot/voucher/page.tsx) | كروت الإنترنت | 39 | 19 | 1 | 12 | 5 |
+| [`/admin/hotspot/voucher`](../frontend/src/app/admin/hotspot/voucher/page.tsx) | كروت الإنترنت | 39 | 22 | 1 | 12 | 5 |
 
 ### الحسابات والتحصيل والتقارير · 12
 

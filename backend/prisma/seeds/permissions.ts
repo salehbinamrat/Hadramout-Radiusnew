@@ -1,6 +1,7 @@
+import { labDriver } from '../lab-driver';
 import { PrismaClient, AdminRole, type Prisma } from '@prisma/client';
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient(labDriver());
 
 // Define all permissions with categories
 export const PERMISSIONS = [

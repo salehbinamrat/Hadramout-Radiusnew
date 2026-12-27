@@ -12,7 +12,7 @@ const fixtures={
   '@/lib/api/hooks':`
     export function useApiQuery(p) {
       const data=p==='/api/hotspot/profiles' ? {profiles:[{id:'m07',name:'باقة تجريبية',sellingPrice:200}]} :
-        p==='/api/network/routers'?{routers:[{id:'nas',name:'الشبكة'}]} : p==='/api/voucher-templates'?[] : p==='/api/hotspot/voucher' && location.search==='?access' ?
+        p==='/api/network/routers'?{routers:[{id:'nas',name:'الشبكة',isActive:true,authMode:'radius'}]} : p==='/api/voucher-templates'?[] : p==='/api/hotspot/voucher' && location.search==='?access' ?
           {total:1,totalPages:1,vouchers:[{id:'card1',code:'LAB',profile:{name:'باقة'},createdAt:'2026-01-01T00:00:00',
             status:'ACTIVE',pauseRevision:0,...JSON.parse(sessionStorage.getItem('access')||'{}')}]} : {};
       return {isLoading:false, data, refetch:async()=>{}};
@@ -130,6 +130,8 @@ try{
     await dialog.getByText(/خدمة الإصدار الحالية لا تفرض الربط/).waitFor();
     await dialog.getByRole('combobox').first().click();
     await page.getByRole('option',{name:/باقة تجريبية/}).click();
+    await dialog.getByText('اختر الراوتر الرئيسي').click();
+    await page.getByRole('option',{name:'الشبكة',exact:true}).click();
     await dialog.locator('input[max="25000"]').fill('4000');
     await dialog.locator('button[type=submit]').click();
     await page.getByText('انقطع الاتصال أثناء تأكيد الجزء الثاني').waitFor();

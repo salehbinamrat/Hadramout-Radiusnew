@@ -211,7 +211,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const rl = await rateLimit(request, RateLimitPresets.moderate);
-    if (rl) return rl;
+    if (rl) return NextResponse.json({ error: 'طلبات كثيرة. حاول مرة أخرى بعد قليل.' }, { status: 429, headers: { 'Cache-Control': 'no-store' } });
 
     const auth = await requirePermission('network.edit');
     if (!auth.authorized) return auth.response;

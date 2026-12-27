@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
   if (!authCheck.authorized) return authCheck.response;
 
   const limited = await rateLimit(request, RateLimitPresets.strict);
-  if (limited) return limited;
+  if (limited) return NextResponse.json({ error: 'طلبات كثيرة. حاول مرة أخرى بعد قليل.' }, { status: 429, headers: { 'Cache-Control': 'no-store' } });
 
   try {
     const body = await request.json().catch(() => null);

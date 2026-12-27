@@ -89,7 +89,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const limited = await rateLimit(request, RateLimitPresets.strict);
-    if (limited) return limited;
+    if (limited) return NextResponse.json({ error: 'طلبات كثيرة. حاول مرة أخرى بعد قليل.' }, { status: 429, headers: { 'Cache-Control': 'no-store' } });
     const authCheck = await requirePermission('hotspot.manage');
     if (!authCheck.authorized) return authCheck.response;
 

@@ -113,7 +113,7 @@ function csvSafeCell(value: string | number | null | undefined): string {
 async function readState(): Promise<WatchdogStateFile> {
   for (const path of [PRIMARY_STATE_PATH, FALLBACK_STATE_PATH]) {
     try {
-      const raw = await readFile(path, 'utf8');
+      const raw = await readFile(/*turbopackIgnore: true*/ path, 'utf8');
       const parsed = JSON.parse(raw) as WatchdogStateFile;
       if (parsed && typeof parsed === 'object' && parsed.peers && typeof parsed.peers === 'object') {
         return parsed;

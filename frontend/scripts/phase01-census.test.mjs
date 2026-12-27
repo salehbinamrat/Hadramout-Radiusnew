@@ -172,6 +172,7 @@ test('compiled PM2 entry registers the effective schedules without starting a ti
   const optionalModules = [];
   const deps = {
     'dotenv/config': {}, http: {},
+    './prisma/lab-driver': { labDriver: () => ({}) },
     // Model a code rollback to a release without antenna supervision.
     'node:fs': { existsSync(path) { optionalModules.push(path); return false; } },
     'node:path': { join: (...parts) => parts.join('/') },

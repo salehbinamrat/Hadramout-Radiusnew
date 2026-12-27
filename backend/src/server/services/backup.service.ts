@@ -18,7 +18,7 @@ async function ensureBackupDir() {
       await fs.mkdir(dir, { recursive: true, mode: 0o700 })
       const stat = await fs.lstat(dir)
       if (!stat.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o022) ||
-          await fs.realpath(dir) !== dir) continue
+          await fs.realpath(/*turbopackIgnore: true*/ dir) !== dir) continue
       await fs.access(dir, fs.constants.W_OK)
       return dir
     } catch { /* try the application account's private directory */ }

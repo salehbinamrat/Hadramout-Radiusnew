@@ -148,7 +148,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const rl = await rateLimit(request, RateLimitPresets.moderate);
-    if (rl) return rl;
+    if (rl) return NextResponse.json({ error: 'طلبات كثيرة. حاول مرة أخرى بعد قليل.' }, { status: 429, headers: { 'Cache-Control': 'no-store' } });
 
     const parsed = await parseBody(request, quickServiceSchema);
     if (parsed.error) return parsed.error;
