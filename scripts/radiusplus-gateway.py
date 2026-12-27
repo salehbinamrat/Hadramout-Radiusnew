@@ -31,39 +31,33 @@ def private_host(addr):
     return str(value)
 
 
-def peer_rows(data, now):
-    # The first column of each wg query joins rows in memory. Never export it.
-    def rows(name):
-        result = {}
-        for line in data[name].splitlines():
-            key, info = line.split(maxsplit=1)
-            if not key or key in result:
-                raise ValueError()
-            result[key] = info
-        return result
+def peer_values(iface, field):
+    # Join rows by public key in memory only. The order of wg output may change.
+    values = {}
+    for line in read("wg", "show", iface, field).splitlines():
+        key, info = line.split(maxsplit=1)
+        if key in values:
+            raise ValueError()
+        values[key] = info
+    return values
 
-    allowed, activity, transfer = map(rows, ("allowed-ips", "latest-handshakes", "transfer"))
-    if allowed.keys() != activity.keys() or allowed.keys() != transfer.keys():
-        raise ValueError()
-    peers = []
-    for key, networks in allowed.items():
+
+def assignments(iface):
+    result = {}
+    for key, networks in peer_values(iface, "allowed-ips").items():
         ips = []
         for host in networks.replace(",", " ").split():
             addr, bits = host.split("/")
             if bits != "32":
                 raise ValueError()
             ips.append(private_host(addr))
-        stamp = int(activity[key])
-        rx, tx = map(int, transfer[key].split())
-        if not ips or min(stamp, rx, tx) < 0 or stamp > now:
+        if not ips:
             raise ValueError()
-        peers.append({"allowed": ips, "age": now-stamp if stamp else None, "rx": rx > 0, "tx": tx > 0})
-    return peers
+        result[key] = sorted(ips)
+    return result
 
 
-def snapshot(iface):
-    if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]{0,14}", iface):
-        raise ValueError()
+def interface_state(iface):
     devices = json.loads(read("ip", "-j", "-4", "address", "show", "dev", iface))
     device, = devices
     if device["ifname"] != iface or "UP" not in device["flags"]:
@@ -75,18 +69,36 @@ def snapshot(iface):
     port = int(read("wg", "show", iface, "listen-port"))
     if not 1 <= port <= 65535:
         raise ValueError()
-    data = {name: read("wg", "show", iface, name) for name in ("allowed-ips", "latest-handshakes", "transfer")}
+    return local, port, forwarding()
+
+
+def snapshot(iface):
+    if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]{0,14}", iface):
+        raise ValueError()
+    state = interface_state(iface)
+    local, port, forward = state
+    allowed = assignments(iface)
+    activity = peer_values(iface, "latest-handshakes")
+    transfer = peer_values(iface, "transfer")
+    # A route can move between existing keys without changing the set of keys.
+    # Reject a mixed sample instead of attributing traffic to the wrong site.
+    if (allowed.keys() != activity.keys() or allowed.keys() != transfer.keys()
+            or assignments(iface) != allowed or interface_state(iface) != state):
+        raise ValueError()
     now = int(time.time())
-    # peer_rows preserves the allowed-ips order. Keep identifiers only in
-    # process memory so a reassigned address cannot mask the old peer.
-    peers = peer_rows(data, now)
-    names = [line.split()[0] for line in data["allowed-ips"].splitlines()]
-    addresses = [addr for peer in peers for addr in peer["allowed"]]
+    peers = {}
+    for key, ips in allowed.items():
+        stamp = int(activity[key])
+        rx, tx = map(int, transfer[key].split())
+        if min(stamp, rx, tx) < 0 or stamp > now:
+            raise ValueError()
+        peers[key] = {"allowed": ips, "age": now-stamp if stamp else None, "rx": rx > 0, "tx": tx > 0}
+    addresses = [addr for ips in allowed.values() for addr in ips]
     if len(set(addresses)) != len(addresses) or local in addresses:
         raise ValueError()
     report = {"version": 1, "at": now, "local": local, "port": port,
-              "forward": forwarding(), "peers": peers}
-    return report, dict(zip(names, peers, strict=True))
+              "forward": forward, "peers": list(peers.values())}
+    return report, peers
 
 
 def check(iface):

@@ -25,7 +25,7 @@ def read(*args):
 check.__globals__.update(read=read,forwarding=lambda:True)
 check.__globals__["time"].time=lambda:1777000000
 print(json.dumps(check("hrwg")))
-assert len(calls)==5
+assert len(calls)==8
 for field,value in [("allowed-ips","row-one 0.0.0.0/0\nrow-two 10.1.1.1/32"),("allowed-ips","row-one 10.242.31.2/32\nrow-two 10.242.31.2/32"),("transfer","row-one 0 0"),("latest-handshakes","row-one 1\nrow-two 1777000001")]:
     old=samples[field]
     samples[field]=value
@@ -41,6 +41,38 @@ for field,value in [("allowed-ips","row-one 0.0.0.0/0\nrow-two 10.1.1.1/32"),("a
   assert.equal(status.active,1);assert.equal(status.recent,1);
   assert.equal(status.missing,0);assert.equal(status.healthy,false);
 });
+test('gateway rejects changed assignments, address, forwarding or port during a sample',()=>{
+  const result=run('-c',String.raw`
+import runpy,sys,json
+check=runpy.run_path(sys.argv[1])["check"]
+base="alpha 10.242.31.2/32 192.168.71.1/32\nbeta 10.242.31.3/32"
+same="beta 10.242.31.3/32\nalpha 192.168.71.1/32 10.242.31.2/32"
+swap="beta 10.242.31.2/32 192.168.71.1/32\nalpha 10.242.31.3/32"
+def sample(change):
+    finished=False
+    def read(*args):
+        nonlocal finished
+        if args[0]=="ip":
+            local="10.242.31.9" if finished and change=="ip" else "10.242.31.1"
+            return json.dumps([{"ifname":"hrwg","flags":["UP"],"addr_info":[{"local":local,"prefixlen":32}]}])
+        if args[-1]=="listen-port": return "5555" if finished and change=="port" else "51820"
+        if args[-1]=="allowed-ips": return base if not finished else (swap if change=="swap" else same)
+        if args[-1]=="latest-handshakes": return "alpha 0\nbeta 0"
+        assert args[-1]=="transfer"
+        finished=True
+        return "beta 1 2\nalpha 0 0"
+    check.__globals__.update(read=read,forwarding=lambda:not(finished and change=="forward"))
+    return check("hrwg")
+assert sample(None)["peers"][0]["rx"] is False
+for change in ["swap","port","ip","forward"]:
+    try: sample(change)
+    except ValueError: continue
+    raise AssertionError(change)
+`,tool);
+  assert.equal(result.status,0,result.stderr);
+  assert.equal(result.stdout,'');
+});
+
 test('malformed interface never produces a status report',()=>{
   const child=run(tool,'check','../../bad');
   assert.equal(child.status,1);
