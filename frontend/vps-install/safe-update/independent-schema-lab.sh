@@ -40,6 +40,8 @@ pnpm --filter @salfanet/backend exec prisma migrate status
 [ "$(sql -e "SELECT COUNT(*) FROM _prisma_migrations WHERE migration_name IN ('0_init','20261213_p0_central_radius_and_templates') AND finished_at IS NOT NULL AND rolled_back_at IS NULL")" = 2 ]
 diff_schema
 sql <<'SQL'
+INSERT INTO map_settings (id,defaultLat,defaultLon,updatedAt) VALUES ('ci_saved',0,0,NOW(3));
+INSERT INTO map_settings (id,updatedAt) VALUES ('ci_default',NOW(3));
 INSERT INTO radcheck (username,attribute,op,value) VALUES ('ci_schema_preserve','Cleartext-Password',':=','fixture-only');
 INSERT INTO radacct_archive (radacctid,acctsessionid,acctuniqueid,username,nasipaddress,
   acctinputoctets,acctoutputoctets,calledstationid,callingstationid,acctterminatecause,framedipaddress,acctstoptime)
@@ -49,11 +51,14 @@ INSERT INTO radacct_usage_archive (username,archived_input_bytes,archived_output
 VALUES ('ci_schema_preserve',4294967296,2147483648,6442450944,NOW(3));
 SQL
 assert_data() {
+  [ "$(sql -e "SELECT COUNT(*) FROM map_settings WHERE (id='ci_saved' AND defaultLat=0 AND defaultLon=0) OR (id='ci_default' AND defaultLat=14.5425 AND defaultLon=49.1242)")" = 2 ]
   [ "$(sql -e "SELECT CONCAT(radacctid,':',acctinputoctets,':',acctoutputoctets) FROM radacct_archive WHERE acctuniqueid='ci_archive_unique'")" = 987654:4294967296:2147483648 ]
   [ "$(sql -e "SELECT COUNT(*) FROM radcheck WHERE username='ci_schema_preserve' AND value='fixture-only'")" = 1 ]
   [ "$(sql -e "SELECT CONCAT(archived_input_bytes,':',archived_output_bytes,':',archived_total_bytes) FROM radacct_usage_archive WHERE username='ci_schema_preserve'")" = 4294967296:2147483648:6442450944 ]
 }
+assert_data
 for pass in 1 2; do
+  sql < backend/prisma/migrations/20261227000200_map_defaults/migration.sql
   sql < backend/prisma/migrations/20261213_p0_central_radius_and_templates/migration.sql
   assert_data
   diff_schema
