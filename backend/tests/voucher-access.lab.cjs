@@ -251,8 +251,45 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
       await db.voucherRadiusGrant.create({data:{voucherId:foreign,routerId:root+'peer',ownerId:root}});
       assert.equal(await event(untrusted,peer),'confirmed','explicitly granted secondary NAS');
     });
+    await t.test('Class binds only a matching NAS, exact voucher and measured Stop', async () => {
+      const {linkAccounting}=require('../src/server/services/radius/attempts.ts');
+      const id=randomUUID().replaceAll('-','');
+      const event={username:foreign,nasIp:ip,tag:'4852'+id,statusType:'Stop'};
+      const read=async()=> (await db.$queryRaw`SELECT session_key,stopped_at FROM radius_attempts WHERE id=${id}`)[0];
+      const closed=async(name,acctterminatecause,acctstarttime=new Date(Date.now()-3000))=>{
+        const {radacctid}=await session(foreign,name);
+        const acctuniqueid=randomUUID().replaceAll('-','');
+        await db.radacct.update({where:{radacctid},data:{acctuniqueid,acctstarttime,acctstoptime:new Date(),acctterminatecause}});
+        return acctuniqueid;
+      };
+      await db.$executeRaw`INSERT INTO radius_attempts (id,router_id,source_ip,voucher_id,outcome,created_at)
+        VALUES (${id},${root},${ip},${foreign},'ACCEPT',UTC_TIMESTAMP(3)-INTERVAL 10 SECOND)`;
+      await linkAccounting(db,{...event,uniqueSessionId:await closed('previous','User-Request',firstLoginAt)});
+      assert.equal((await read()).session_key,null,'session predates the authentication');
+      const key=await closed('measured','User-Request');
+      const packet={...event,uniqueSessionId:key};
+      for(const change of [{username:foreign.toUpperCase()},{nasIp:'192.0.2.99'}]){
+        await linkAccounting(db,{...packet,...change});
+        assert.equal((await read()).session_key,null);
+      }
+      await linkAccounting(db,packet);
+      const saved=await read();
+      assert.equal(saved.session_key,key);
+      assert.ok(saved.stopped_at);
+      await linkAccounting(db,packet);
+      assert.deepEqual(await read(),saved);
+      const cleanupId=randomUUID().replaceAll('-','');
+      await db.$executeRaw`INSERT INTO radius_attempts (id,router_id,source_ip,voucher_id,outcome,created_at)
+        VALUES (${cleanupId},${root},${ip},${foreign},'ACCEPT',UTC_TIMESTAMP(3)-INTERVAL 10 SECOND)`;
+      const uniqueSessionId=await closed('administrative','Stale-Session-Cleanup');
+      await linkAccounting(db,{...event,tag:'4852'+cleanupId,uniqueSessionId});
+      const [cleanup]=await db.$queryRaw`SELECT session_key,stopped_at FROM radius_attempts WHERE id=${cleanupId}`;
+      assert.equal(cleanup.session_key,uniqueSessionId);
+      assert.equal(cleanup.stopped_at,null);
+    });
     console.log('PASS scoped reject, two sessions, partial ACK, pending retry, stale/concurrent resume, freeze, unused credential, independent ban, foreign NAS.');
   } finally {
+    await db.$executeRaw`DELETE FROM radius_attempts WHERE router_id=${root}`;
     const rows=await db.radacct.findMany({where:{username:{in:names}},select:{radacctid:true}});
     await db.cronLock.deleteMany({where:{jobKey:{in:rows.map(s=>'card_dc_'+s.radacctid)}}});
     for(const model of ['radacct','radcheck']) await db[model].deleteMany({where:{username:{in:names}}});

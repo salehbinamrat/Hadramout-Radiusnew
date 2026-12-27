@@ -65,10 +65,13 @@ test('diagnostics exclude ambiguous aliases and do not expose a Class token', as
 
 test('session linkage requires both opaque Class and a valid SQL session key', async () => {
   const a = record();
-  const data = { nasIp: source, tag: '4852' + a.id, uniqueSessionId: 'e'.repeat(32), statusType: 'Stop' };
+  const data = { username: '001', nasIp: source, tag: '4852' + a.id, uniqueSessionId: 'e'.repeat(32), statusType: 'Stop' };
   const statements = [];
   const db = { $executeRaw: async (sql, ...params) => statements.push({ sql: sql.join('?'), params }) };
   for (const change of [
+    { username: '' },
+    { username: undefined },
+    { username: ['001'] },
     { tag: '' },
     { tag: '0000' + a.id },
     { nasIp: 'host' },
