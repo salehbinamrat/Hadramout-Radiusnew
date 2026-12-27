@@ -29,3 +29,16 @@ test('preserves CRLF checkout format and normalizes changelog lines', () => {
   assert.equal(updateReadme(output, renderEntries(current)), output);
 });
 test('no version entries fail closed', () => assert.throws(() => renderEntries('# Empty'), /No version entries/));
+
+test('every main review verifies synchronization even when the README workflow is filtered out', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const read = name => readFile(new URL(name, import.meta.url), 'utf8');
+  const workflow = await read('../.github/workflows/check-web.yml');
+  const pull = workflow.match(/^  pull_request:\n((?:    .*\n)+)/m)?.[1];
+  assert.match(pull, /branches: \[main\]/);
+  assert.doesNotMatch(pull, /paths|types:/);
+  const regressions = workflow.split('\n  local-regressions:\n')[1].split(/\n  [\w-]+:\n/)[0];
+  assert.match(regressions, /run: node scripts\/sync-readme-changelog\.mjs --check/);
+  assert.match(regressions, /run: pnpm test/);
+  assert.ok((await read('test-local.mjs')).includes("...files('scripts')"));
+});
