@@ -57,3 +57,26 @@ test('the remote planner stays separate from the local VPN controls',()=>{
   assert.doesNotMatch(page,/Memeriksa/);
   assert.doesNotMatch(read('components/network/CloudGatewayPanel.tsx'),/fetch\(|apiAdmin|localStorage|sessionStorage|dangerouslySetInnerHTML/);
 });
+
+test('AWS hosts AAA directly without a Dell peer and notices a removed site still present',()=>{
+  for(const port of ['1812','1813','3799'])assert.throws(()=>plan({port}));
+  assert.throws(()=>plan({hosting:'aws'}));
+  assert.throws(()=>plan({hosting:'aws',sites:[v7],existing:''}));
+  assert.throws(()=>plan({hosting:'unassigned',sites:[v7]}));
+  const devices=plan({hosting:'aws',sites:[v7,v6]});
+  const [hub,router,relay]=devices;
+  assert.deepEqual(devices.map(d=>d.id),['hub','site11','site17']);
+  assert.equal(hub.forwards,false);
+  assert.equal(relay.forwards,true);
+  for(const device of devices)assert.doesNotMatch(device.text,/MINI|10\.242\.31\.2\b|0\.0\.0\.0\/0/);
+  for(const site of [router,relay])assert.deepEqual(site.peers,[[hub.ip]]);
+  assert.match(router.text,/RADIUS destination 10\.242\.31\.1 via source 10\.242\.31\.11/);
+  const doc={version:1,at:12345,local:hub.ip,port:51820,forward:false,
+    peers:hub.peers.map(allowed=>({allowed,age:1,rx:true,tx:true}))};
+  const status=(plan,data=doc)=>inspectReport(JSON.stringify(data),plan,12346);
+  assert.equal(status(devices).healthy,true);
+  const reduced=plan({hosting:'aws',sites:[v7]});
+  assert.equal(status(reduced).extra,1);
+  assert.equal(status(reduced).healthy,false);
+  assert.equal(status(reduced,{...doc,peers:doc.peers.slice(0,1)}).healthy,true);
+});

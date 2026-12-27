@@ -3,6 +3,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {defaults,inspectReport,planGateway,type Gateway,type Site,type Template} from '../../lib/cloud-gateway';
 import {CloudReadiness} from './CloudReadiness';
+import {normalizeAddress} from '../../lib/lightsail-pair';
 import {LightsailPair} from './LightsailPair';
 import {RemoteSiteWizard} from './RemoteSiteWizard';
 import './cloud-gateway.css';
@@ -75,13 +76,15 @@ export function CloudGatewayPanel({initialHost='',expanded=false,initialPair=fal
   };
   let devices:Template[]=[],problem='';
   try{devices=planGateway(form);}catch(e){problem=message(e);}
+  const aws=form.hosting==='aws';
+  const radiusIndex=aws?0:1;
   const current=devices.find(item=>item.id===chosen)??devices[0];
-  const field=(key:keyof Omit<Gateway,'sites'>,label:string,hint:string)=>
+  const field=(key:keyof Omit<Gateway,'sites'|'hosting'>,label:string,hint:string)=>
     <label>{label}<input dir="ltr" autoComplete="off" spellCheck={false} placeholder={hint} value={form[key]}
-      maxLength={key==='existing'?2048:32} onChange={e=>change({[key]:e.target.value})}/></label>;
+      maxLength={key==='existing'?2048:32} onChange={e=>change({[key]:normalizeAddress(e.target.value)})}/></label>;
   return <details className="hr-gateway" dir="rtl" open={expanded||undefined}>
     <summary><span className="hr-icon" aria-hidden="true">⇄</span><span><b>ربط بوابة VPS مستقلة</b>
-      <small>WireGuard بين السحابة وخادم راديوس المحلي</small></span><span className="hr-badge">تخطيط محلي</span></summary>
+      <small>WireGuard للمواقع مع راديوس محلي أو سحابي</small></span><span className="hr-badge">تخطيط محلي</span></summary>
     <div className="hr-inner">
       <div className="hr-modes" role="group" aria-label="طريقة ربط البوابة">
         <button type="button" aria-pressed={mode==='planner'} onClick={()=>setMode('planner')}>بوابة ومواقع بعيدة</button>
@@ -93,10 +96,17 @@ export function CloudGatewayPanel({initialHost='',expanded=false,initialPair=fal
       {mode==='pair'&&<LightsailPair initialHost={initialHost} download={download} Report={Report}/>}
       {mode==='remote'&&<RemoteSiteWizard initialHost={initialHost}/>}
       <div hidden={mode!=='planner'}>
-      <p>يبقى راديوس على الـMini PC. لا تغيّر هذه الأداة إعدادات الخادم أو الراوتر، ولا تحفظ مدخلاتك بعد مغادرة الصفحة.</p>
+      <label>استضافة راديوس<select value={form.hosting??'gateway'} onChange={e=>{
+        setChosen('hub');
+        change({hosting:e.target.value==='aws'?'aws':'gateway'});
+      }}>
+        <option value="gateway">خادم محلي عبر بوابة VPS</option>
+        <option value="aws">AWS فقط دون خادم محلي</option>
+      </select></label>
+      <p>{aws?'يستضيف AWS راديوس وقاعدة البيانات. اعزل المواقع عن بعضها ولا تسمح بالتمرير بينها.':'يبقى راديوس على الـMini PC.'} لا تغيّر هذه الأداة إعدادات الخادم أو الراوتر، ولا تحفظ مدخلاتك بعد مغادرة الصفحة.</p>
       {!expanded&&<a className="hr-link" rel="noreferrer" target="_blank" href="https://github.com/salehbinamrat/Hadramout-Radiusnew/blob/main/docs/RADIUSPLUS-CLOUD-GATEWAY-AR.md">دليل الإعداد وأداة الفحص على GitHub ↗</a>}
-      <div className="hr-path" dir="ltr"><b>VPS<small>{devices[0]?.ip??'—'}</small></b><span>⇄</span>
-        <b>Mini PC<small>{devices[1]?.ip??'—'}</small></b><span>⇄</span><b>RADIUS<small>UDP 1812 / 1813</small></b></div>
+      <div className="hr-path" dir="ltr"><b>{aws?'AWS':'VPS'}<small>{devices[0]?.ip??'—'}</small></b><span>⇄</span>
+        {!aws&&<><b>Mini PC<small>{devices[1]?.ip??'—'}</small></b><span>⇄</span></>}<b>RADIUS<small>UDP 1812 / 1813</small></b></div>
       <div className="hr-step">
         <h3><span>١</span> عناوين البوابة</h3>
         <div className="hr-grid">
@@ -109,14 +119,14 @@ export function CloudGatewayPanel({initialHost='',expanded=false,initialPair=fal
       </div>
       <div className="hr-step">
         <h3><span>٢</span> المواقع البعيدة <small>{form.sites.length}</small></h3>
-        <p>اترك القائمة فارغة للربط الأول أو لراوتر محلي على شبكة الـMini PC. أضف موقعًا لكل راوتر بعيد له مسار مستقل.</p>
+        <p>{!aws&&'اترك القائمة فارغة للربط الأول أو لراوتر محلي على شبكة الـMini PC. '}أضف موقعًا لكل راوتر بعيد له مسار مستقل.</p>
         {form.sites.map((site,i)=><div key={i} className="hr-site">
-          <label>رقم الموقع<input dir="ltr" inputMode="numeric" maxLength={3} value={site.slot} onChange={e=>update(i,{slot:e.target.value})}/></label>
+          <label>رقم الموقع<input dir="ltr" inputMode="numeric" maxLength={3} value={site.slot} onChange={e=>update(i,{slot:normalizeAddress(e.target.value)})}/></label>
           <label>الطرف البعيد<select value={site.kind} onChange={e=>update(i,{kind:e.target.value as Site['kind'],nas:''})}>
             <option value="v7">RouterOS v7 مباشرة</option>
             <option value="relay">RouterOS v6 عبر Linux</option>
           </select></label>
-          {site.kind==='relay'?<label>عنوان مصدر NAS في الموقع<input dir="ltr" autoComplete="off" maxLength={15} placeholder="192.168.7.1" value={site.nas} onChange={e=>update(i,{nas:e.target.value})}/></label>:
+          {site.kind==='relay'?<label>عنوان مصدر NAS في الموقع<input dir="ltr" autoComplete="off" maxLength={15} placeholder="192.168.7.1" value={site.nas} onChange={e=>update(i,{nas:normalizeAddress(e.target.value)})}/></label>:
             <p>المصدر هو عنوان الراوتر داخل النفق.</p>}
           <button type="button" aria-label={'إزالة الموقع '+(i+1)} onClick={()=>{setChosen('hub');change({sites:form.sites.filter((_,j)=>i!==j)});}}>إزالة</button>
         </div>)}
@@ -124,13 +134,13 @@ export function CloudGatewayPanel({initialHost='',expanded=false,initialPair=fal
           <button disabled={form.sites.length>=252} type="button" onClick={()=>add('v7')}>+ راوتر v7 مباشر</button>
           <button disabled={form.sites.length>=252} type="button" onClick={()=>add('relay')}>+ موقع v6 عبر وسيط</button>
         </div>
-        {form.sites.some(s=>s.kind==='relay')&&<div className="hr-info">يشغّل جهاز Linux في موقع v6 النفق. اضبط مسار عنوان الـMini PC عبر هذا الوسيط ومسار العودة إلى عنوان NAS، مع الحفاظ على مصدر الحزم.</div>}
+        {form.sites.some(s=>s.kind==='relay')&&<div className="hr-info">يشغّل جهاز Linux في موقع v6 النفق. اضبط مسار عنوان راديوس داخل النفق عبر هذا الوسيط ومسار العودة إلى عنوان NAS، مع الحفاظ على مصدر الحزم.</div>}
       </div>
       <div className="hr-step">
         <h3><span>٣</span> مراجعة القوالب</h3>
         {problem?<p role="alert" className="hr-warning">{problem}</p>:current&&<>
-          <div className="hr-info">وجّه طلبات الراوتر البعيد إلى <bdi>{devices[1].ip}</bdi> داخل النفق. أبقِ منافذ راديوس والإدارة خارج الإنترنت العام.
-          {form.sites.length>0&&' اسمح بالتمرير بين كل موقع وراديوس فقط. تجنّب NAT بينهما وراجع مسار الرد ومنفذ الفصل الفعلي.'}</div>
+          <div className="hr-info">وجّه طلبات الراوتر البعيد إلى <bdi>{devices[radiusIndex].ip}</bdi> داخل النفق. أبقِ منافذ راديوس والإدارة خارج الإنترنت العام.
+          {aws?' اسمح بخدمة راديوس من المصادر المصرح بها داخل النفق فقط وتحقق من المحاسبة والفصل.':form.sites.length>0&&' اسمح بالتمرير بين كل موقع وراديوس فقط. تجنّب NAT بينهما وراجع مسار الرد ومنفذ الفصل الفعلي.'}</div>
           <label>اختر الجهاز<select value={current.id} onChange={e=>setChosen(e.target.value)}>
             {devices.map(d=><option key={d.id} value={d.id}>{d.name} · {d.ip}</option>)}
           </select></label>
@@ -143,7 +153,7 @@ export function CloudGatewayPanel({initialHost='',expanded=false,initialPair=fal
             <button type="button" disabled={!reviewed} onClick={()=>setReveal(!reveal)}>{reveal?'إخفاء جدول المواقع':'عرض جدول المواقع'}</button>
           </div>
           {reveal&&reviewed&&<div className="hr-info">{devices.map((d,i)=><p key={d.id}>{d.name} · <bdi>{d.ip}</bdi>
-            {i>1&&<> · مصدر NAS <bdi>{d.router?d.ip:form.sites[i-2].nas}</bdi></>}</p>)}</div>}
+            {i>radiusIndex&&<> · مصدر NAS <bdi>{d.router?d.ip:form.sites[i-radiusIndex-1].nas}</bdi></>}</p>)}</div>}
         </>}
       </div>
       {current&&<Report key={revision} devices={devices}/>}

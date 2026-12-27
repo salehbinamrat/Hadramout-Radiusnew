@@ -85,8 +85,24 @@ try {
     await btn('بوابة ومواقع بعيدة').click();
     assert.equal(await pair.count(),0);
     assert.equal(await btn('+ راوتر v7 مباشر').isVisible(),true);
+    await page.getByLabel('استضافة راديوس').selectOption('aws');
+    await page.getByLabel('عنوان IPv4 العام الثابت').fill('٨.٨.٤.٤');
+    await page.getByLabel('الشبكات الحالية لفحص التداخل').fill('١٧٢.٢٠.٠.٠/١٦');
+    await btn('+ راوتر v7 مباشر').click();
+    await page.getByLabel('اختر الجهاز').selectOption('site3');
+    assert.match(await page.locator('.hr-gateway pre').innerText(),/RADIUS destination 10\.242\.31\.1 via source 10\.242\.31\.3/);
+    const approve=page.getByRole('checkbox',{name:/راجعت الشبكات/});
+    await approve.check();
+    await btn('عرض جدول المواقع').click();
+    await page.getByText(/مصدر NAS/).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+    assert.doesNotMatch((await download('تنزيل قالب الجهاز')).body,/10\.242\.31\.2\b/);
+    await page.getByLabel('استضافة راديوس').selectOption('gateway');
+    assert.equal(await approve.isChecked(),false);
+    assert.equal(await btn('تنزيل قالب الجهاز').isDisabled(),true);
+    assert.match(await page.locator('.hr-gateway pre').innerText(),/MINI_PUBLIC_KEY/);
     assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
-    console.log('PASS Lightsail', width,dark?'dark':'light',scale,'x import, collision, export, side reports, reset, no network');
+    console.log('PASS Lightsail', width,dark?'dark':'light',scale,'x import, collision, export, side reports, AWS-only, reset, no network');
     await page.close();
   }
 }finally{await browser.close();}

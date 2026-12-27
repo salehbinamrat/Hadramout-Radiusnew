@@ -11,7 +11,6 @@ export function normalizeAddress(value:string) {
 }
 
 function validate({host,port,subnet}:PairSettings) {
-  if (['1812','1813','3799'].includes(port)) throw new Error('اختر منفذًا مختلفًا عن منافذ راديوس والفصل.');
   if (host.length>15 || port.length>5 || subnet.length>18) throw new Error(invalid);
   planGateway({host,port,subnet,existing:'',sites:[]});
   return {host,port,subnet};

@@ -1,6 +1,6 @@
 // Only public topology and placeholders. No key handling, transport, or persistence.
 export type Site = {kind:'v7'|'relay'; slot:string; nas:string};
-export type Gateway = {host:string; port:string; subnet:string; existing:string; sites:Site[]};
+export type Gateway = {hosting?:'gateway'|'aws'; host:string; port:string; subnet:string; existing:string; sites:Site[]};
 export type Template = {id:string; name:string; ip:string; text:string; peers:string[][]; port?:number; forwards:boolean; router:boolean};
 export const defaults: Gateway={host:'',port:'51820',subnet:'10.242.31.0/24',existing:'',sites:[]};
 const invalid=(msg:string):never=>{throw new Error(msg);};
@@ -37,6 +37,11 @@ function network(value:string){
 const hosts=(ips:string[])=>ips.map(v=>v+'/32').join(', ');
 export function planGateway(g:Gateway):Template[]{
   endpoint(g.host);
+  if(g.hosting!==undefined&&g.hosting!=='gateway'&&g.hosting!=='aws')invalid('حدّد خادم راديوس أولًا.');
+  const aws=g.hosting==='aws';
+  if(aws&&!g.sites.length)invalid('أضف موقعًا بعيدًا لإنشاء قالب راديوس السحابي.');
+  if(aws&&!g.existing.split(/[\s,،]+/).some(Boolean))invalid('أدخل شبكات السحابة والمواقع بصيغة CIDR لفحص التداخل.');
+  if(['1812','1813','3799'].includes(g.port))invalid('اختر منفذًا مختلفًا عن منافذ راديوس والفصل.');
   if(!number(g.port,1024,65535))invalid('اختر منفذ UDP من 1024 إلى 65535.');
   if(!g.subnet.endsWith('/24')||!privateIp(g.subnet.split('/')[0]))invalid('استخدم شبكة نفق خاصة بحجم /24.');
   const [low,high]=network(g.subnet);
@@ -66,17 +71,18 @@ export function planGateway(g:Gateway):Template[]{
     ...peers.flatMap(peer=>['','[Peer]','PublicKey = <'+peer.id.toUpperCase()+'_PUBLIC_KEY>',
       'AllowedIPs = '+hosts(peer.ips),...(id==='hub'?[]:['Endpoint = '+address,'PersistentKeepalive = 25'])]),
   ].join('\n');
-  const hubPeers=[{id:'mini',ips:[mini]},...sites.map(s=>({id:s.id,ips:s.kind==='relay'?[s.host,s.src]:[s.host]}))];
+  const hubPeers=sites.map(s=>({id:s.id,ips:s.kind==='relay'?[s.host,s.src]:[s.host]}));
+  if(!aws)hubPeers.unshift({id:'mini',ips:[mini]});
   const miniPeers=[hub,...sources];
   const output:Template[]=[
-    {id:'hub',name:'بوابة VPS',ip:hub,port:Number(g.port),peers:hubPeers.map(p=>p.ips),forwards:sites.length>0,
+    {id:'hub',name:aws?'AWS · راديوس':'بوابة VPS',ip:hub,port:Number(g.port),peers:hubPeers.map(p=>p.ips),forwards:!aws&&sites.length>0,
       router:false,text:file('hub',hub,hubPeers)},
-    {id:'mini',name:'Mini PC · راديوس',ip:mini,peers:[miniPeers],forwards:false,
-      router:false,text:file('mini',mini,[{id:'hub',ips:miniPeers}])},
   ];
+  if(!aws)output.push({id:'mini',name:'Mini PC · راديوس',ip:mini,peers:[miniPeers],forwards:false,
+      router:false,text:file('mini',mini,[{id:'hub',ips:miniPeers}])});
   for(const s of sites){
     const router=s.kind==='v7';
-    const ips=[hub,mini];
+    const ips=aws?[hub]:[hub,mini];
     const name='hr-wg'+s.slot;
     const text=router?[
       '# RouterOS v7 only. Create once, after reviewing existing routes and interface names.',
@@ -86,7 +92,7 @@ export function planGateway(g:Gateway):Template[]{
         ' endpoint-port='+g.port+' allowed-address='+hosts(ips).replaceAll(' ','')+' persistent-keepalive=25s',
       ...ips.map(addr=>'/ip/route/add dst-address='+addr+'/32 gateway='+name),
       '# Exchange public keys, check firewall and routes, then enable the interface manually.',
-      '# RADIUS destination '+mini+' via source '+s.src,
+      '# RADIUS destination '+(aws?hub:mini)+' via source '+s.src,
     ].join('\n'):file(s.id,s.host,[{id:'hub',ips}]);
     output.push({id:s.id,ip:s.host,name:'موقع '+s.slot+(router?' · RouterOS 7':' · وسيط Linux'),
       router,peers:[ips],forwards:!router,text});
