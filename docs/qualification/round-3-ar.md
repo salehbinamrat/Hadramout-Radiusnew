@@ -15,21 +15,9 @@
 |المتصفح والجوال|[الويب](https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52094934143) · [الفواتير](https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52094945515) · [Flutter](https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52094940206) · [معاينات Android الخمس](https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52094937379)|
 |تشغيل الخادم|[إقلاع Debian 12 و13 دون اتصال والتعافي من الانقطاع](https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52094930233)|
 
-## حماية الفرع مع حساب واحد
+## حالة الحماية وقت الجولة الثالثة
 
-وقت التحقق وُجد حساب واحد له صلاحية الكتابة. بقي `protected=false` والقواعد الفعالة فارغة. أعاد GitHub خطأ `403 Resource not accessible by integration` عند إنشاء القاعدة وطلب صلاحية `administration=write`. نجاح الفحوص لا يفعّل الحماية تلقائيًا.
-
-استخدم [ملف الحساب الواحد](main-ruleset.json) من هذه الجولة. قالب الجولة السابقة يشترط مراجعًا ثانيًا. تفرض القاعدة طلب دمج محدثًا، 59 فحصًا من تطبيق GitHub Actions، حل المناقشات، وسجلًا خطيًا بطريقة Squash مع منع الحذف والدفع القسري والتجاوز. عدد الموافقات الإلزامية في GitHub صفر. تبقى موافقة المالك الصريحة على الدمج شرطًا منفصلًا في سير العمل. أعد تقييم عدد المراجعين عند إضافة كاتب ثانٍ.
-
-يفعّل المالك القاعدة من [الإعدادات](https://github.com/salehbinamrat/Hadramout-Radiusnew/settings/rules) عبر **New ruleset → Import a ruleset** ثم **Active** والحفظ، أو بأداة التفعيل من نسخة هذه الجولة مع GitHub CLI مخوّل. شغّل التحقق بعد أي من الطريقتين. توقف وراجع القواعد إذا تغيرت البصمة أو ظهر تعارض. لا تنشئ قاعدة مكررة.
-
-```sh
-node --test scripts/verify-main-rules.test.mjs
-# فقط عند اختيار التفعيل بالأداة
-node scripts/activate-main-solo.mjs --activate 2d06c390f2826596dc5db509458e9308f0d54b1e
-# قراءة حالة الحماية الفعلية والفحوص
-node scripts/verify-main-rules.mjs 2d06c390f2826596dc5db509458e9308f0d54b1e
-```
+أعاد التكامل آنذاك خطأ 403. أُلغي العمل بقالب 59 فحصًا وأداة التفعيل السابقة. أصبحت [القاعدة الفعلية](round-4-ar.md) نشطة بعد ذلك، وتطلب 69 فحصًا. لا تستورد قاعدة ثانية.
 
 ## التطوير التالي في فرع محلي واحد
 
