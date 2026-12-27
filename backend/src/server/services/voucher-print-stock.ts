@@ -151,6 +151,7 @@ export async function readPrintStock(body: Record<string, unknown>, scope: Opera
     where: { batchCode }, select: { issued: true, total: true },
   }) : null;
   return {
+    requiredRouterIds: [...new Set(ready.map(row => row.routerId))],
     rows: ready, voucherCodes: selection ?? ready.map(v => v.code), stockVersions,
     issueProgress: progress && progress.issued < progress.total ? progress : undefined, batchCode,
   };

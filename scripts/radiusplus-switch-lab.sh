@@ -40,6 +40,15 @@ SQL
   pnpm --filter @salfanet/backend exec tsx tests/payment-concurrency-db.test.ts
 )
 
+# Race two independent pending tickets against one synthetic recovery state.
+mariadb -uroot -e "CREATE DATABASE phase_2fa_lab;
+  GRANT ALL PRIVILEGES ON phase_2fa_lab.* TO 'fixture'@'127.0.0.1';"
+(
+  export DATABASE_URL="${DATABASE_URL%/*}/phase_2fa_lab" V24_DISPOSABLE_DB=yes
+  pnpm --filter @salfanet/backend exec prisma migrate deploy
+  pnpm --filter @salfanet/backend exec node --conditions=react-server --import tsx --test tests/two-factor-consumption.lab.cjs
+)
+
 # Validate the image PDF from real generated stock in an isolated print database.
 mariadb -uroot -e "CREATE DATABASE phase2_print;
   GRANT ALL PRIVILEGES ON phase2_print.* TO 'fixture'@'127.0.0.1';"
