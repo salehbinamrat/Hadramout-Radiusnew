@@ -10,7 +10,7 @@ RUN corepack enable && corepack prepare pnpm@11.21.0 --activate
 # ── 1. Dependencies stage ────────────────────────────────────────────────────
 FROM base AS deps
 WORKDIR /app
-RUN apk add --no-cache libc6-compat openssl
+RUN apk add --no-cache libc6-compat openssl python3 make g++
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/shared-types/package.json ./packages/shared-types/
 COPY backend/package.json ./backend/
@@ -24,6 +24,9 @@ WORKDIR /app
 COPY packages/shared-types ./packages/shared-types
 COPY backend ./backend
 COPY frontend/src ./frontend/src
+# Inputs explicitly copied by backend/scripts/postbuild.js. Do not include uploads.
+COPY frontend/public/pwa/apple-touch-icon.png frontend/public/pwa/icon-192.png frontend/public/pwa/icon-512.png ./frontend/public/pwa/
+COPY frontend/public/android-template/gradle-wrapper.jar ./frontend/public/android-template/
 # Temporary, random build-only value for Next page collection. The running
 # server must still receive its own authentication secret.
 RUN export NEXTAUTH_SECRET="$(node -p 'require("node:crypto").randomBytes(32).toString("hex")')" \

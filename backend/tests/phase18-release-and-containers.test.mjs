@@ -32,3 +32,18 @@ test('Phase 18 (Compose & Release Guide): docker-compose.prod.yml enforces healt
   assert.match(guide, /Rollback|الاسترجاع/);
   assert.match(guide, /\/api\/health/);
 });
+
+test('Docker builds include the workspace compiler and the standalone icon and wrapper inputs', () => {
+  const server = fs.readFileSync(path.join(rootDir, 'deploy/Dockerfile.backend'), 'utf8');
+  const web = fs.readFileSync(path.join(rootDir, 'deploy/Dockerfile.frontend'), 'utf8');
+  assert.match(web, /pnpm install .*--filter @salfanet\/shared-types/);
+  for (const asset of ['pwa/apple-touch-icon.png', 'pwa/icon-192.png', 'pwa/icon-512.png', 'android-template/gradle-wrapper.jar']) {
+    const file = 'frontend/public/' + asset;
+    assert.ok(fs.statSync(path.join(rootDir, file)).size > 0);
+    assert.ok(server.split('\n').some(line => line.startsWith('COPY ') && line.split(' ').includes(file)), file);
+  }
+  for (const recipe of [server, web]) {
+    assert.match(recipe, /randomBytes\(32\)/);
+    assert.doesNotMatch(recipe, /^(?:ENV|ARG) NEXTAUTH_SECRET/m);
+  }
+});
