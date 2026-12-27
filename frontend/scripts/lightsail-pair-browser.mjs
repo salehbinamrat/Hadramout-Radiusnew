@@ -22,7 +22,7 @@ const bundle=await build({
         if(path==='/api/admin/system/health-center'){
           if(window.denyRead)return {scope:{isGlobal:false}};
           return {scope:{isGlobal:true},checkedAt:'2026-12-27T00:00:00Z',
-            cloud:{host:{mode:'aws',publicWeb:true,publicApi:false,certificateDays:4,interfaces:1}},
+            cloud:{host:{mode:'aws',publicWeb:true,publicApi:false,certificateDays:window.rejectTLS?null:4,certificateStatus:window.rejectTLS?'rejected':'verified',interfaces:1}},
             resources:{cpuCores:2,loadAvg1m:0,ramUsedPercent:24,disk:null},
             services:{database:{status:'healthy',latencyMs:0},freeradius:{status:'degraded',activeSessionsTotal:null},
               backendApi:{version:'24.0.9'},backup:{filename:'PRIVATE',status:'success'}},routers:[{id:'PRIVATE'}]};
@@ -205,6 +205,12 @@ try {
     assert.match(health.body,/0 ms/);
     assert.doesNotMatch(health.body,/PRIVATE/);
     assert.match(health.body,/راجع العنوان العام/);
+    assert.match(health.body,/موثوقة محليًا وتطابق النطاق/);
+    await page.evaluate(()=>{window.rejectTLS=true;});
+    await btn('فحص الخادم الآن').click();
+    await page.getByText(/رُفضت الشهادة/).waitFor();
+    const rejected=await download('تنزيل تقرير منقّح');
+    assert.doesNotMatch(rejected.body,/موثوقة محليًا|راجع التجديد فورًا|PRIVATE/);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
     const backup=btn('إنشاء نسخة مشفّرة'),drill=btn('اختبار آخر نسخة');
     page.once('dialog',dialog=>dialog.dismiss());

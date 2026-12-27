@@ -492,6 +492,15 @@ export -f show_installation_info
 # USER SELECTION
 # ============================================================================
 
+validate_aws_host() {
+    local helper
+    helper="$(dirname "${BASH_SOURCE[0]}")/aws-readiness.py"
+    timeout 30 /usr/bin/python3 -I -B "$helper" || {
+        print_error "راجع نطاق AWS وعنوانه الثابت وواجهة RADIUS والشهادة الموثوقة قبل المتابعة."
+        return 1
+    }
+}
+
 initialize_user_selection() {
     if [ -n "${RADIUSPLUS_PANEL_SHA:-}" ]; then
         export APP_USER=salfanet APP_GROUP=salfanet CREATE_NEW_USER=true

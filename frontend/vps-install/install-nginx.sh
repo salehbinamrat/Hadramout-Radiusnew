@@ -368,9 +368,57 @@ EOF
     print_success "Nginx global tuning applied: ${CPU_COUNT} workers, upstream keepalive 16, epoll"
 }
 
+# Direct AWS lab behind RP-01. DNS validation takes place before install;
+# the issuer never needs public HTTP access to the management interface.
+aws_nginx_site() {
+    local domain="${VPS_DOMAIN:-}" locations
+    [[ $domain =~ ^[a-z0-9.-]+$ ]] || return 1
+    locations=$(_proxy_locations_https_domain) || return 1
+    cat <<EOF
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+    access_log off;
+    return 444;
+}
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${domain};
+    access_log off;
+    return 308 https://${domain}\$request_uri;
+}
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    server_name _;
+    ssl_reject_handshake on;
+    return 444;
+}
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name ${domain};
+    ssl_certificate /etc/letsencrypt/live/${domain}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${domain}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+${locations}
+}
+EOF
+}
+
 create_nginx_config() {
     print_info "Creating Nginx site configuration..."
 
+    if [[ ${RADIUSPLUS_DEPLOYMENT_MODE:-} == aws ]]; then
+        validate_aws_host || return 1
+        local site=/etc/nginx/sites-available/salfanet
+        [[ ! -e $site && ! -L $site && ! -e /etc/nginx/sites-enabled/salfanet && ! -L /etc/nginx/sites-enabled/salfanet ]] ||
+            { print_error "توجد إعدادات بوابة سابقة. أوقف التثبيت الجديد للمراجعة."; return 1; }
+        (set -C; aws_nginx_site > "$site") || return 1
+        return 0
+    fi
     # Get VPS IP if not set
     if [ -z "${VPS_IP:-}" ]; then
         export VPS_IP=$(detect_ip_address)
@@ -621,10 +669,10 @@ enable_nginx_site() {
     print_info "Enabling Nginx site..."
     
     # Remove default site
-    rm -f /etc/nginx/sites-enabled/default
+    rm -f /etc/nginx/sites-enabled/default || return 1
     
     # Enable our site
-    ln -sf /etc/nginx/sites-available/salfanet /etc/nginx/sites-enabled/
+    ln -sf /etc/nginx/sites-available/salfanet /etc/nginx/sites-enabled/ || return 1
     
     print_success "Nginx site enabled"
 }
@@ -632,12 +680,11 @@ enable_nginx_site() {
 test_nginx_config() {
     print_info "Testing Nginx configuration..."
     
-    if nginx -t 2>&1 | grep -q "successful"; then
+    if nginx -t; then
         print_success "Nginx configuration is valid"
         return 0
     else
         print_error "Nginx configuration test failed!"
-        nginx -t
         return 1
     fi
 }
@@ -645,8 +692,8 @@ test_nginx_config() {
 restart_nginx() {
     print_info "Restarting Nginx..."
     
-    systemctl restart nginx
-    systemctl enable nginx
+    systemctl restart nginx || return 1
+    systemctl enable nginx || return 1
     
     wait_for_service "nginx" 10
 }
@@ -731,11 +778,20 @@ install_nginx() {
         install -D -m 0644 "$uploads" "$snippet" || return 1
     fi
 
-    tune_nginx_global
-    create_nginx_config
-    enable_nginx_site
-    test_nginx_config
-    restart_nginx
+    tune_nginx_global || return 1
+    create_nginx_config || return 1
+    enable_nginx_site || return 1
+    test_nginx_config || return 1
+    restart_nginx || return 1
+
+    if [[ ${RADIUSPLUS_DEPLOYMENT_MODE:-} == aws ]]; then
+        # The upstream starts in Step 7. Check the served chain and SNI now.
+        curl -q --noproxy '*' -sSI -o /dev/null --max-time 5 \
+            --resolve "${VPS_DOMAIN}:443:127.0.0.1" "https://${VPS_DOMAIN}/" ||
+            { print_error "فشلت مصافحة HTTPS مع بوابة AWS."; return 1; }
+        print_success "تحققت شهادة بوابة AWS محليًا. اختبر الوصول الخارجي من مصدر مأذون بعد تشغيل التطبيق."
+        return 0
+    fi
 
     # Setup SSL jika domain disediakan (setelah nginx running)
     setup_ssl_domain

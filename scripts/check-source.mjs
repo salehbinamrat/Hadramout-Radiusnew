@@ -76,7 +76,7 @@ const required = [
     .map(name => 'backend/src/app/api/' + name + '/route.ts'),
   ...['settings/cloudflare-tunnel','network/vpn-server','network/vpn-client']
     .map(name => 'frontend/src/app/admin/' + name + '/page.tsx'),
-  'frontend/vps-install/security-policy.py', 'scripts/rp01-security.test.sh',
+  'frontend/vps-install/security-policy.py', 'frontend/vps-install/aws-readiness.py', 'scripts/rp01-security.test.sh',
   'backend/tests/radiusplus-panel.test.mjs', 'frontend/vps-install/safe-update/host-readiness.sh',
   ...['install-radiusplus-debian', 'vps-installer-debian', 'vps-installer', 'common', 'install-nodejs', 'install-app', 'install-pm2', 'pm2-readiness',
     'install-freeradius', 'install-nginx', 'install-redis', 'debian/install-system',

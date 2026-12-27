@@ -107,7 +107,17 @@ select_environment() {
 
 initialize_installer() {
     print_banner
-    initialize_user_selection
+    initialize_user_selection || return 1
+
+    if [[ ${RADIUSPLUS_DEPLOYMENT_MODE:-} == aws ]]; then
+        # Keep the separately validated public endpoint and private NAS binding.
+        # No IP discovery service, interactive domain reset or plaintext fallback.
+        [[ $DEPLOY_ENV == vps ]] || { print_error "اختر بيئة vps للتثبيت المباشر على AWS."; return 1; }
+        validate_aws_host || return 1
+        export VPS_USE_SSL=true
+        show_installation_info "$VPS_IP" "AWS"
+        return 0
+    fi
 
     # Deteksi IP
     local DETECTED_IP=""
@@ -217,7 +227,7 @@ confirm_installation() {
     echo -e "  Environment : ${GREEN}${DEPLOY_ENV_LABEL}${NC}"
     echo -e "  IP Address  : ${GREEN}${VPS_IP}${NC}"
     if [ -n "${VPS_DOMAIN:-}" ]; then
-    echo -e "  Domain      : ${GREEN}${VPS_DOMAIN}${NC} (SSL via Let's Encrypt)"
+    echo -e "  Domain      : ${GREEN}${VPS_DOMAIN}${NC} (HTTPS)"
     fi
     echo -e "  App Dir     : ${GREEN}${APP_DIR}${NC}"
     echo -e "  App User    : ${GREEN}${APP_USER}${NC}"
@@ -225,6 +235,12 @@ confirm_installation() {
     echo -e "  UFW         : ${YELLOW}يتطلب التحقق قبل التثبيت${NC}"
     echo -e "${WHITE}=====================================================${NC}"
     echo ""
+    if [[ ${RADIUSPLUS_DEPLOYMENT_MODE:-} == aws ]]; then
+        echo "عنوان RADIUS الخاص  $RADIUS_SERVER_IP"
+        read -r -t 60 -p "لتأكيد بدء تثبيت AWS اكتب AWS " CONFIRM_START </dev/tty || return 1
+        [[ $CONFIRM_START == AWS ]] || { print_info "أُلغي التثبيت"; return 1; }
+        return 0
+    fi
     read -t 30 -p "هل تريد بدء التثبيت؟ [Y/n] " CONFIRM_START </dev/tty || CONFIRM_START="y"
     echo ""
     if [[ "$CONFIRM_START" =~ ^[Nn]$ ]]; then
@@ -360,7 +376,7 @@ show_final_summary() {
 # ============================================================================
 
 main() {
-    local result
+    local result path
     # Pre-checks
     check_root
     check_directory
@@ -373,13 +389,21 @@ main() {
     fi
 
     # Step 0: Pilih environment (auto-detect + konfirmasi user)
-    select_environment
+    if [[ ${RADIUSPLUS_DEPLOYMENT_MODE:-} == aws ]]; then
+        [[ $DEPLOY_ENV == vps ]] || { print_error "يلزم تحديد --env vps لنمط AWS."; exit 1; }
+        for path in /etc/nginx/sites-{available,enabled}/salfanet; do
+            [[ ! -e $path && ! -L $path ]] || { print_error "توجد إعدادات بوابة سابقة. راجع التثبيت."; exit 1; }
+        done
+        apply_environment_settings
+    else
+        select_environment
+    fi
 
     # Initialize (user, IP)
-    initialize_installer
+    initialize_installer || exit 1
 
     # Konfirmasi sebelum mulai
-    confirm_installation
+    confirm_installation || exit 1
 
     # Validate the operator's live rules before provisioning network services.
     source "$SCRIPT_DIR/install-security.sh" || exit 1

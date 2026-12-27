@@ -14,7 +14,7 @@ type Health = {
     backup?: {status?:string; createdAt?:string; encrypted?:boolean; dedicatedKeyConfigured?:boolean; lastRestoreDrill?:{status:string;createdAt:string}};
   };
   cloud?: {
-    host?: {mode:string; radiusBound?:boolean|null; vaultReady?:boolean; localDatabase?:boolean; publicWeb:boolean; publicApi:boolean; certificateDays:number|null; interfaces:number};
+    host?: {mode:string; radiusBound?:boolean|null; vaultReady?:boolean; localDatabase?:boolean; publicWeb:boolean; publicApi:boolean; certificateStatus?:'verified'|'rejected'|'file_only'|'unavailable'; certificateDays:number|null; interfaces:number};
     worker?: {status:string; startedAt:string};
     lastSync?: string;
   };
@@ -52,6 +52,9 @@ function measurements(data:Health) {
     'آخر اختبار استعادة معزول':backup?.lastRestoreDrill?state(backup.lastRestoreDrill.status)+' · '+backup.lastRestoreDrill.createdAt:absent,
     'آخر نسخة':backup?.createdAt?state(backup.status)+' · '+backup.createdAt+(backup.encrypted?' · مشفّرة':' · راجع التشفير'):absent,
     'إعداد عنوان الويب وواجهة التطبيقات':!host?absent:host.publicWeb && host.publicApi?'عنوان HTTPS عام حسب الإعداد':'راجع العنوان العام وتجنب العناوين المحلية',
+    'شهادة HTTPS على بوابة الخادم':host?.certificateStatus==='verified'?'موثوقة محليًا وتطابق النطاق':
+      host?.certificateStatus==='rejected'?'رُفضت الشهادة، راجع النطاق والصلاحية وسلسلة الثقة':
+      host?.certificateStatus==='file_only'?'قُرئ الملف فقط، تحقّق من الشهادة المقدَّمة للزائر':'تعذّر التحقق من الشهادة',
     'الأيام المتبقية للشهادة المحلية':value(host?.certificateDays)+(host?.certificateDays!=null && host.certificateDays<21?' · راجع التجديد فورًا':''),
   };
 }
