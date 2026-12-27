@@ -139,6 +139,24 @@ test('BackupCrypto: AES-256-GCM encrypts, verifies SHA-256, and fails closed on 
   assert.throws(() => decryptBackupBuffer(encrypted, wrongKey), /فشل فك تشفير/);
 });
 
+test('AccountingRecovery: isolate NAS identities, fallback keys and whitespace-only unique IDs', () => {
+  const p = { acctUniqueId: '', acctSessionId: 's1', nasIpAddress: '192.0.2.1',
+    inputOctets: 41n, outputOctets: 0n, sessionTimeSeconds: 12 };
+  const states = reconcileDelayedAccountingPackets([
+    p,
+    { ...p, acctUniqueId: '  ', inputOctets: 45n, sessionTimeSeconds: Infinity },
+    { ...p, nasIpAddress: '192.0.2.2', isStop: true },
+    { ...p, acctUniqueId: '192.0.2.1:s1', inputOctets: 100n },
+    { ...p, acctUniqueId: '192.0.2.1:s1', nasIpAddress: '192.0.2.2', inputOctets: 200n },
+    { ...p, acctUniqueId: '192.0.2.1:s1', acctSessionId: 's2', inputOctets: 300n },
+    { ...p, nasIpAddress: ' ' }, { ...p, acctSessionId: ' ' },
+  ]);
+  assert.deepEqual(states.map(s => s.inputOctets), [45n, 41n, 100n, 200n, 300n]);
+  assert.deepEqual(states.map(s => s.closed), [false, true, false, false, false]);
+  assert.equal(states[0].sessionTimeSeconds, 12);
+  assert.equal(new Set(states.map(s => s.sessionKey)).size, states.length);
+});
+
 test('AccountingRecovery: reconciles delayed, out-of-order, and duplicate packets without data loss or double-counting', () => {
   const reconciled = reconcileDelayedAccountingPackets([
     { acctUniqueId: 'u-1', acctSessionId: 's-1', nasIpAddress: '10.0.0.1', inputOctets: 5000n, outputOctets: 12000n, sessionTimeSeconds: 120 },

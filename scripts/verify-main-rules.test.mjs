@@ -123,3 +123,19 @@ test('only successful checks from this ordinary PR qualify, even if a dispatch u
     (_, runs) => { runs[0].event = 'push'; },
   ]) assert.throws(() => review(mutate));
 });
+
+test('GitHub Copilot defaults cannot require an extra review when the minimum is zero', () => {
+  const data = live();
+  for (const rows of [data['rules/branches/main'], data['rulesets/7'].rules]) {
+    const review = rows.find(r => r.type === 'pull_request').parameters;
+    review.required_reviewers = [];
+    review.require_extra_approval_for_unattributed_changes = true;
+  }
+  assert.equal(verifyLive(key => data[key]).required, 69);
+  const review = data['rules/branches/main'].find(r => r.type === 'pull_request').parameters;
+  review.required_approving_review_count = 1;
+  assert.throws(() => verifyLive(key => data[key]));
+  review.required_approving_review_count = 0;
+  review.require_extra_approval_for_unattributed_changes = 'true';
+  assert.throws(() => verifyLive(key => data[key]));
+});

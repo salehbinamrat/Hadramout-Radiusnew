@@ -16,7 +16,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 BASE = 'ac22c2d4978f88701c34fdebd6c5bf59f0dc26ec'
 BROKEN = '20261227000100_radius_evidence'
-LAST = '20261227000200_map_defaults'
+PENDING = [BROKEN, '20261227000200_map_defaults', '20261227000300_preserve_radacct_closure']
 MARK = 'hr_lab_interrupted'
 SPEC = importlib.util.spec_from_file_location('restore', Path(__file__).with_name('database-restore.py'))
 db = importlib.util.module_from_spec(SPEC)
@@ -117,7 +117,7 @@ def rehearse(tmp, local):
     require(len(files)==36 and all(f.read_bytes()==(current/f.relative_to(old)).read_bytes() for f in files),
             'historical migrations changed')
     require(sorted(f.parent.name for f in (current/'migrations').glob('*/migration.sql')) ==
-            names+[BROKEN,LAST], 'unreviewed migration chain')
+            names+PENDING, 'unreviewed migration chain')
     fail_dir = tmp/'interruption'
     shutil.copytree(current/'migrations',fail_dir/'migrations')
     shutil.copyfile(current/'schema.prisma',fail_dir/'schema.prisma')
@@ -148,17 +148,22 @@ def rehearse(tmp, local):
         if not local:
             history(target,'24.0.9')
     recover(failed)
-    apply(failed,fail_dir,local,[BROKEN,LAST],True)
+    apply(failed,fail_dir,local,PENDING,True)
     require(db.query(failed,"SHOW TABLES LIKE 'radius_attempts'")==['radius_attempts'] and
             business_rows(failed)==before,'partial DDL or business rows not as expected')
     recover(restored)
     for target in (seed,restored):
-        apply(target,current,local,[BROKEN,LAST])
+        apply(target,current,local,PENDING)
         if not local:
             prisma(target,'migrate','status')
             prisma(target,'migrate','diff','--from-schema-datasource','prisma/schema.prisma',
                    '--to-schema-datamodel','prisma/schema.prisma','--exit-code')
         require(db.sample(target)==sample and business_rows(target)==before,'balance or row drift')
+        db.query(target, """
+            UPDATE radacct SET acctupdatetime=acctstoptime+INTERVAL 2 SECOND,
+              acctinterval=5,acctterminatecause='Late-Stop' WHERE acctuniqueid='p5-unique'
+        """)
+        require(business_rows(target)==before,'late packet altered closed accounting evidence')
         require(db.query(target,"SELECT COUNT(*) FROM map_settings WHERE id='saved' AND defaultLat=0 AND defaultLon=0")==['1'],
                 'overwritten coordinates')
         db.query(target,"INSERT INTO map_settings(id,updatedAt) VALUES ('fresh',NOW(3))")
@@ -166,7 +171,7 @@ def rehearse(tmp, local):
                 'incorrect defaults')
     require(db.structure(restored)==db.structure(seed),'recovered structure differs')
     print(json.dumps({
-        'base': BASE, 'sha': sha, 'mode': 'sql-only' if local else 'prisma', 'migrations': [36, 38],
+        'base': BASE, 'sha': sha, 'mode': 'sql-only' if local else 'prisma', 'migrations': [36, 39],
         'preserved': True, 'partialFailureVerified': True, 'prismaRetryBlocked': None if local else True,
         'restored': True, 'fixtureRows': sum(line.startswith(b'INSERT INTO ') for line in before),
     }))

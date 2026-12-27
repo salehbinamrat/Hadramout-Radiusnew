@@ -28,7 +28,10 @@ export function checkPolicy(policy) {
   assert.equal(review.require_code_owner_review, false);
   assert.equal(review.require_last_push_approval, false);
   assert.ok(!review.required_reviewers?.length);
-  assert.ok(!review.require_extra_approval_for_unattributed_changes);
+  // GitHub defaults this Copilot setting to true. The REST schema applies
+  // it only with a nonzero approval count, which the assertion above rejects.
+  if (review.require_extra_approval_for_unattributed_changes !== undefined)
+    assert.equal(typeof review.require_extra_approval_for_unattributed_changes, 'boolean');
   assert.equal(review.dismiss_stale_reviews_on_push, true);
   assert.equal(review.required_review_thread_resolution, true);
   assert.deepEqual(review.allowed_merge_methods, ['squash']);

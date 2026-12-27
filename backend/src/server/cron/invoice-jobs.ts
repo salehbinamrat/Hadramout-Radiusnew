@@ -627,13 +627,14 @@ export async function runInvoiceReminder(opts: { manual?: boolean } = {}): Promi
     try {
       if (waAvailable && !inv.customerPhone) reasons.noPhone++;
       else if (waAvailable && inv.customerPhone) {
+        // Claim after pacing so payment during the wait prevents a stale reminder.
+        if (waInBatch >= schedule.batchSize) {
+          await sleep(schedule.batchDelaySec * 1000);
+          waInBatch = 0;
+          if (Date.now() - started > REMINDER_RUN_BUDGET_MS) { stoppedEarly = true; break; }
+        }
         if (!await claimReminder(inv.id, `w:${day}`, day)) reasons.alreadySent++;
         else {
-          // Pace WhatsApp sends per the batch settings to avoid provider bans.
-          if (waInBatch >= schedule.batchSize) {
-            await sleep(schedule.batchDelaySec * 1000);
-            waInBatch = 0;
-          }
           try {
             const ok = await sendInvoiceReminder({ phone: inv.customerPhone, ...common });
             waInBatch++;
@@ -661,7 +662,7 @@ export async function runInvoiceReminder(opts: { manual?: boolean } = {}): Promi
       }
 
       if (inv.userId && await claimReminder(inv.id, `p:${day}`, day)) {
-        await sendPushToUser(inv.userId, isOverdue ? 'invoice-overdue' : 'invoice-reminder', {
+        const push = await sendPushToUser(inv.userId, isOverdue ? 'invoice-overdue' : 'invoice-reminder', {
           customerName,
           customerAddress: user?.address || undefined,
           profileName: user?.profile?.name,
@@ -672,7 +673,12 @@ export async function runInvoiceReminder(opts: { manual?: boolean } = {}): Promi
           companyPhone: company?.phone || '',
           isOverdue,
           daysOverdue,
-        }).catch((e) => logError(`[INVOICE_REMINDER] Push failed for ${inv.invoiceNumber}:`, e?.message || e));
+        });
+        if (push.sent > 0) any = true;
+        // No target means no send was attempted. A provider error, in contrast,
+        // can follow a partial delivery, so preserve that claim for review.
+        else if (push.failed === 0) await releaseReminder(inv.id, `p:${day}`);
+        if (push.failed > 0) errors.push(`${inv.invoiceNumber} تعذّر تأكيد إشعار التطبيق على ${push.failed} جهاز`);
       }
     } catch (e: unknown) {
       errors.push(`${inv.invoiceNumber}: ${getErrorMessage(e)}`);
@@ -686,7 +692,7 @@ export async function runInvoiceReminder(opts: { manual?: boolean } = {}): Promi
   const note = [
     due.length === 0 ? `لا توجد فواتير غير مدفوعة مستحقة في أيام التذكير (${days}) اليوم${await unpaidOutlook(now, schedule.days)}` : '',
     !waAvailable ? 'لا يوجد مزود واتساب نشط' : '',
-    reasons.alreadySent ? `تم إرسال ${reasons.alreadySent} اليوم مسبقاً` : '',
+    reasons.alreadySent ? `تعذّر حجز ${reasons.alreadySent} تذكير واتساب، تحقّق من حالة الفاتورة وسجل الإرسال` : '',
     reasons.noPhone ? `${reasons.noPhone} بدون رقم هاتف` : '',
     reasons.noTemplate ? `فشل ${reasons.noTemplate}: قالب التذكير أو التأخير غير مفعّل` : '',
     reasons.waFailed ? `فشل إرسال ${reasons.waFailed} عبر مزود واتساب` : '',

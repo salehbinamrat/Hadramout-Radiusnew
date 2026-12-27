@@ -5,8 +5,13 @@ verify_history() {
   mariadb --no-defaults --protocol=socket --socket=/run/mysqld/mysqld.sock -uroot -BN "$DB" \
     -e "SELECT migration_name,checksum,IF(finished_at IS NULL,0,1),DATE_FORMAT(started_at,'%Y%m%d%H%i%s.%f') FROM _prisma_migrations WHERE rolled_back_at IS NULL ORDER BY started_at" |
     as_app node "$LIB/check-migration-history.mjs" "$mode" "$release" || return 1
+  local expected=1
+  if [[ "$mode" == complete ]]; then expected=3; fi
   [ "$(mariadb --no-defaults --protocol=socket --socket=/run/mysqld/mysqld.sock -uroot -BN "$DB" \
-    -e "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME='hadramout_radacct_counters'")" = 1 ]
+    -e "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND EVENT_OBJECT_TABLE='radacct'
+        AND ACTION_TIMING='BEFORE' AND EVENT_MANIPULATION='UPDATE'
+        AND (TRIGGER_NAME='hadramout_radacct_counters' OR
+          ($expected=3 AND TRIGGER_NAME IN ('hadramout_radacct_closed_start','hadramout_radacct_closed_evidence')))")" = "$expected" ]
 }
 verify_identity() {
   as_app node -e '

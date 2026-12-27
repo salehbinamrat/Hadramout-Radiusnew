@@ -129,7 +129,8 @@ export async function linkAccounting(db: PrismaClient, body: Record<string, unkn
       JOIN radacct r ON r.acctuniqueid=${key} AND BINARY r.username=BINARY v.code AND r.nasipaddress=t.source_ip
       SET t.session_key=r.acctuniqueid, t.accounted_at=COALESCE(t.accounted_at,UTC_TIMESTAMP(3)),
           t.stopped_at=CASE WHEN ${status}='stop'
-            AND r.acctstoptime BETWEEN COALESCE(r.acctupdatetime,r.acctstarttime) AND UTC_TIMESTAMP(3)
+            AND r.acctstoptime BETWEEN r.acctstarttime AND UTC_TIMESTAMP(3)
+            AND (r.acctupdatetime IS NULL OR r.acctupdatetime BETWEEN r.acctstarttime AND r.acctstoptime)
             AND r.acctterminatecause NOT IN ('NAS-Reboot-Cleanup','Stale-Session-Cleanup','Session-Timeout-Cron')
             THEN COALESCE(t.stopped_at,r.acctstoptime) ELSE t.stopped_at END
       WHERE t.id=${tag.slice(4)} AND t.source_ip=${source} AND t.outcome='ACCEPT'

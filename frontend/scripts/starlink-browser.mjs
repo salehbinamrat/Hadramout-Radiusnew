@@ -28,16 +28,19 @@ const bundle = await build({
     }));
   } }],
 });
-const chunks = process.env.STARLINK_CSS_DIR;
+// The invoice-browser workflow builds Next first. An unstyled CI pass hides
+// dark-mode, responsive layout and contrast regressions.
+const chunks = process.env.STARLINK_CSS_DIR || (process.env.CI === 'true' && path.join(frontend, '.next/static/chunks'));
 const css = chunks ? (await Promise.all((await readdir(chunks, { recursive: true }))
   .filter(name => name.endsWith('.css')).map(name => readFile(path.join(chunks, name), 'utf8')))).join('\n') : '';
+if (chunks) assert.ok(css.trim(), 'Missing compiled Starlink styles');
 const routers = [{ id: 'r1', name: 'راوتر الوادي' }, { id: 'r2', name: 'راوتر الساحل' }];
 const areas = [{ id: 'a1', name: 'الوادي' }, { id: 'a2', name: 'الساحل' }];
 const time = n => new Date(Date.UTC(2026, 11, 20, 4, n)).toISOString();
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
-  for (const width of [390, 1440]) {
-    const page = await browser.newPage({ viewport: { width, height: 820 }, serviceWorkers: 'block' });
+  for (const width of [390, 1440]) for (const theme of (css ? ['light', 'dark'] : ['light'])) {
+    const page = await browser.newPage({ viewport: { width, height: 820 }, colorScheme: theme, serviceWorkers: 'block' });
     page.setDefaultTimeout(6000);
     const errors = [], patches = [], calls = [];
     let mode = 'ok', saved, posted, canEdit = true, generation = 0;
@@ -53,7 +56,7 @@ try {
       const req = route.request();
       const url = new URL(req.url());
       if (url.pathname === '/') return route.fulfill({ contentType: 'text/html; charset=utf-8', body:
-        '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body><div id="root"></div></body></html>' });
+        '<!doctype html><html lang="ar" dir="rtl" class="' + theme + '"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body><div id="root" class="hadramout-admin"></div></body></html>' });
       if (url.pathname !== '/api/network/starlink') return route.abort();
       const json = (value, status = 200) => route.fulfill({ status, json: value });
       const q = url.searchParams.get('q');
@@ -122,7 +125,30 @@ try {
     assert.equal(await first.getByText(/تأكّد زوال/).count(), 0);
     mode = 'recovery';
     await diagnose();
-    await first.getByText(/تأكّد زوال · عوائق أمام الصحن/).waitFor();
+    const recovery = first.getByRole('status').filter({ hasText: 'تأكّد زوال · عوائق أمام الصحن' });
+    await recovery.waitFor();
+    if (css) {
+      const ratio = await recovery.evaluate(el => {
+        // Render computed CSS colors (including oklch) in sRGB.
+        const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+        function luminance(color) {
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = color;
+          ctx.fillRect(0, 0, 1, 1);
+          const rgba = ctx.getImageData(0, 0, 1, 1).data;
+          if (rgba[3] !== 255) throw new Error('Expected opaque text and card background');
+          const [r, g, b] = Array.from(rgba, v => v / 255).map(n => n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4);
+          return .2126 * r + .7152 * g + .0722 * b;
+        }
+        const ink = luminance(getComputedStyle(el).color);
+        const base = luminance(getComputedStyle(el.closest('article')).backgroundColor);
+        return (Math.max(base, ink) + .05) / (Math.min(base, ink) + .05);
+      });
+      assert.ok(ratio >= 4.5, JSON.stringify({ width, theme, ratio }));
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true);
+      console.log('PASS Starlink recovery contrast', width, theme, ratio.toFixed(2));
+      if (process.argv[3]) await first.screenshot({ path: path.join(process.argv[3], 'recovery-' + width + '-' + theme + '.png') });
+    }
     assert.equal(await second.getByText(/تأكّد زوال/).count(), 0);
     await first.locator('summary').click();
     await show('زالت التنبيهات');
@@ -199,7 +225,7 @@ try {
     assert.equal(await button('تعديل').count(), 0);
     assert.equal(await button('قراءة التشخيص').count(), 0);
     assert.deepEqual(errors, []);
-    console.log('PASS Starlink', width, 'px, 505 dishes, paging, permissions, separate outages, manual checks, recovery, relink and stale responses.');
+    console.log('PASS Starlink', width + 'px', css ? theme : 'unstyled', '505 dishes, paging, permissions, separate outages, manual checks, recovery, relink and stale responses.');
     await page.close();
   }
 } finally {

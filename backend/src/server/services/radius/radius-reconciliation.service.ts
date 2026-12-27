@@ -239,7 +239,7 @@ export async function runReconciliation(batchSize = 500): Promise<Reconciliation
     if (recentAcct.length > 0) {
       const recovered = reconcileDelayedAccountingPackets(
         recentAcct.map((r) => ({
-          acctUniqueId: r.acctuniqueid || r.acctsessionid,
+          acctUniqueId: r.acctuniqueid,
           acctSessionId: r.acctsessionid,
           nasIpAddress: r.nasipaddress,
           inputOctets: r.acctinputoctets ?? 0n,

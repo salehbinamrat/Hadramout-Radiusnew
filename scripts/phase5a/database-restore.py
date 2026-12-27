@@ -142,6 +142,7 @@ def drill():
           AND action_timing='BEFORE' AND event_manipulation='UPDATE' ORDER BY trigger_name;
     """)
     require(triggers == [
+        'hadramout_radacct_closed_evidence\tphase5@127.0.0.1',
         'hadramout_radacct_closed_start\tphase5@127.0.0.1',
         'hadramout_radacct_counters\tphase5@127.0.0.1',
     ], 'unexpected accounting trigger owner')
@@ -151,12 +152,15 @@ def drill():
     probe = query(TARGET, """
         START TRANSACTION;
         UPDATE radacct SET acctinputoctets=1,acctoutputoctets=2,acctstarttime=NOW(),acctstoptime=NULL,
+          acctupdatetime='2026-10-15 12:02:05.123',acctinterval=5,acctterminatecause='Late-Stop',
           acctsessiontime=1 WHERE acctuniqueid='p5-unique';
         SELECT acctinputoctets,acctoutputoctets,acctsessiontime,acctstoptime IS NOT NULL,
-          acctstarttime='2026-10-15 12:00:00.123' FROM radacct WHERE acctuniqueid='p5-unique';
+          acctstarttime='2026-10-15 12:00:00.123',
+          acctupdatetime=acctstoptime AND acctinterval IS NULL AND acctterminatecause='User-Request'
+          FROM radacct WHERE acctuniqueid='p5-unique';
         ROLLBACK;
     """)
-    require(probe == ['4294967303\t8589934599\t120\t1\t1'], 'trigger mismatch')
+    require(probe == ['4294967303\t8589934599\t120\t1\t1\t1'], 'trigger mismatch')
     require(sample(SOURCE) == later and rows(SOURCE) == updated, 'later source write not preserved')
     REPORT.update(ok=True, stage='verified', allRowsMatch=True, schemaMatches=True, radiusTriggersVerified=True,
                   laterWritePreserved=True, sourceBalance=5200, restoredBalance=4000, invoices=2,
