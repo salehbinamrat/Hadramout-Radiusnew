@@ -24,6 +24,10 @@ source frontend/vps-install/safe-update/debian-runtime-test.sh independent-fresh
 # Report the failing stage without including command text or connection variables.
 trap 'echo "::error::Switch lab failed at line $LINENO in ${BASH_SOURCE[0]##*/}"' ERR
 
+# Test the import's populated database upgrade separately from same-schema code rollback.
+# This cannot run against the service database and never resolves a failed migration.
+python3 -I -B scripts/phase5a/populated-upgrade.py --hosted
+
 # Exercise the production voucher transaction in a second, migrated database.
 mariadb -uroot <<'SQL'
 CREATE DATABASE hadramout_import_lab;
