@@ -41,11 +41,11 @@ jobs:
 
       - name: Install dependencies
         working-directory: mobile/${{ matrix.app }}
-        run: flutter pub get --enforce-lockfile
+        run: bash ../scripts/ci-flutter-check.sh install
 
       - name: Static analysis
         working-directory: mobile/${{ matrix.app }}
-        run: flutter analyze --no-fatal-infos
+        run: bash ../scripts/ci-flutter-check.sh analyze
 
       - name: Unit and widget tests
         working-directory: mobile/${{ matrix.app }}
