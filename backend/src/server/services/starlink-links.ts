@@ -10,6 +10,9 @@ export class LinkError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
 
+// Allow milliseconds of serialization for concurrent readings, not a clock
+// jump. A future record must never manufacture subsequent alarm recoveries.
+const clockToleranceMs = 5000;
 const changed = () => new LinkError(409, 'تغيّر الصحن أو مساره. حدّث القائمة قبل إعادة الفحص.');
 const unavailable = () => new LinkError(403, 'الصحن أو المنطقة أو الراوتر خارج النطاق المتاح.');
 const invalid = () => new LinkError(400, 'راجع بيانات الصحن والموقع والراوتر ومنفذ WAN.');
@@ -93,7 +96,7 @@ export async function inventory(scope: OperatorScope, params: URLSearchParams) {
       const result = await tx.starlinkTerminal.findMany({
         where: { id: { in: [...bindings.keys()] } },
         select: { id: true, readings: {
-          where: { bindingKey: { in: [...bindings.values()] } }, select: { ...presentation, bindingKey: true },
+          where: { bindingKey: { in: [...bindings.values()] }, checkedAt:{lte:new Date(Date.now()+clockToleranceMs)} }, select: { ...presentation, bindingKey: true },
           orderBy: [{ checkedAt: 'desc' }, { id: 'desc' }], take: 5,
         } },
       });
@@ -179,7 +182,10 @@ export async function accept(scope: OperatorScope, prior: starlinkTerminal, bind
       where, orderBy: { checkedAt: 'desc' },
       select: { checkedAt: true, activeAlerts: true, recoveredAlerts: true },
     });
-    const checkedAt = new Date(Math.max(Date.now(), (last?.checkedAt.getTime() ?? 0) + 1));
+    const now = Date.now();
+    const checkedAt = new Date(Math.max(now, (last?.checkedAt.getTime() ?? 0) + 1));
+    if (+checkedAt > now + clockToleranceMs)
+      throw new LinkError(409, 'يوجد قياس مؤرخ في المستقبل. راجع ساعة الخادم وسجل الصحن قبل إعادة الفحص.');
     const alerts = diagnostics.activeAlerts;
     let recoveredAlerts: string[] | null = null;
     if (alerts !== null && last) {
