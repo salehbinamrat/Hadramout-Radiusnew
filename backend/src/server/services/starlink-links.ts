@@ -175,7 +175,10 @@ export async function accept(scope: OperatorScope, prior: starlinkTerminal, bind
     if (!diagnostics) return { checkedAt: new Date() };
     if (!binding.expected || !binding.host) throw changed();
     const where = { terminalId: terminal.id, bindingKey: key };
-    const last = await tx.starlinkReading.findFirst({ where, orderBy: { checkedAt: 'desc' }, select: { checkedAt: true } });
+    const last = await tx.starlinkReading.findFirst({
+      where, orderBy: { checkedAt: 'desc' },
+      select: { checkedAt: true, activeAlerts: true, recoveredAlerts: true },
+    });
     const checkedAt = new Date(Math.max(Date.now(), (last?.checkedAt.getTime() ?? 0) + 1));
     const alerts = diagnostics.activeAlerts;
     let recoveredAlerts: string[] | null = null;
@@ -184,19 +187,24 @@ export async function accept(scope: OperatorScope, prior: starlinkTerminal, bind
       // Omission in a partial response is not a transition. The terminal row
       // lock above serializes this check and the insert across workers.
       const cleared = [...new Set(diagnostics.inactiveAlerts)].filter(name => !alerts.includes(name));
-      const previous = cleared.length ? await tx.$queryRaw<{ alarm: string }[]>`
+      // Dense samples often settle every flag immediately. Search the history
+      // once for remaining flags, even if a large partial history omits them all.
+      const active = new Set(Array.isArray(last.activeAlerts) ? last.activeAlerts : []);
+      const recovered = new Set(Array.isArray(last.recoveredAlerts) ? last.recoveredAlerts : []);
+      const missing = cleared.filter(name => !active.has(name) && !recovered.has(name));
+      const previous = missing.length ? await tx.$queryRaw<{ alarm: string }[]>`
         SELECT flags.alarm
-        FROM JSON_TABLE(${JSON.stringify(cleared)}, '$[*]' COLUMNS (alarm VARCHAR(64) PATH '$')) AS flags
-        WHERE (
-          SELECT JSON_CONTAINS(r.activeAlerts, JSON_QUOTE(flags.alarm))
-          FROM starlink_readings r
-          WHERE r.terminalId=${terminal.id} AND r.bindingKey=${key}
-            AND (JSON_CONTAINS(r.activeAlerts, JSON_QUOTE(flags.alarm))
-              OR JSON_CONTAINS(r.recoveredAlerts, JSON_QUOTE(flags.alarm)))
-          ORDER BY r.checkedAt DESC LIMIT 1
-        ) = 1` : [];
-      const open = new Set(previous.map(row => row.alarm));
-      recoveredAlerts = cleared.filter(name => open.has(name));
+        FROM starlink_readings r
+        JOIN JSON_TABLE(
+          JSON_MERGE_PRESERVE(COALESCE(r.activeAlerts, '[]'), COALESCE(r.recoveredAlerts, '[]')),
+          '$[*]' COLUMNS (alarm VARCHAR(64) PATH '$')
+        ) AS flags ON BINARY flags.alarm IN (${Prisma.join(missing)})
+        WHERE r.terminalId=${terminal.id} AND r.bindingKey=${key}
+        GROUP BY flags.alarm
+        HAVING MAX(IF(JSON_CONTAINS(r.activeAlerts, JSON_QUOTE(flags.alarm)), r.checkedAt, NULL))
+             = MAX(r.checkedAt)` : [];
+      for (const row of previous) active.add(row.alarm);
+      recoveredAlerts = cleared.filter(name => active.has(name));
     }
     await tx.starlinkReading.create({
       data: {

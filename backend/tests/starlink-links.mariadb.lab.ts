@@ -287,3 +287,43 @@ test('an omitted alarm survives unrelated partial readings and clears exactly on
   alerts = { obstructed: false };
   expect((await reading(a)).recoveredAlerts).toEqual(['obstructed']);
 });
+
+test('a long partial history keeps the last explicit alarm of this binding only', async () => {
+  const a = await create();
+  await reading(a);
+  const where = { terminalId: a.id };
+  const first = await db.starlinkReading.findFirstOrThrow({ where });
+  // MariaDB's sequence engine keeps the fixture local and avoids 10,000 HTTP calls.
+  const start = new Date(Date.now() - 20_000_000);
+  await db.starlinkReading.update({ where: { id: first.id }, data: { checkedAt: start } });
+  const inserted = await db.$executeRaw`
+    INSERT INTO starlink_readings (id, terminalId, bindingKey, recordedBy, checkedAt, activeAlerts, recoveredAlerts)
+    SELECT UUID(), ${a.id}, ${first.bindingKey}, ${actor}, TIMESTAMPADD(SECOND, seq, ${start}), '[]', '[]'
+    FROM seq_1_to_10000`;
+  expect(inserted).toBe(10_000);
+  await db.starlinkReading.create({ data: {
+    terminalId: a.id, bindingKey: 'x'.repeat(64), recordedBy: actor,
+    activeAlerts: ['motorsStuck'], recoveredAlerts: ['obstructed'],
+  } });
+  alerts = {
+    dishIsHeating: false, dishThermalThrottle: false, dishThermalShutdown: false,
+    powerSupplyThermalThrottle: false, motorsStuck: false, mastNotNearVertical: false,
+    slowEthernetSpeeds: false, softwareInstallPending: false, movingTooFastForPolicy: false, obstructed: false,
+  };
+  const began = performance.now();
+  expect((await reading(a)).recoveredAlerts).toEqual(['obstructed']);
+  const elapsed = performance.now() - began;
+  expect((await reading(a)).recoveredAlerts).toEqual([]);
+  // A dense history has the opposite distribution. Its most recent explicit
+  // states take precedence, even when the previous recovery is in the same second.
+  const active = Object.keys(alerts);
+  const dense = await db.starlinkReading.updateMany({
+    where: { ...where, bindingKey: first.bindingKey }, data: { activeAlerts: active, recoveredAlerts: [] },
+  });
+  expect(dense.count).toBe(10_003);
+  const again = performance.now();
+  expect((await reading(a)).recoveredAlerts.sort()).toEqual([...active].sort());
+  const denseElapsed = performance.now() - again;
+  expect((await reading(a)).recoveredAlerts).toEqual([]);
+  console.info('Starlink recovery ms, sparse/dense', Math.round(elapsed), Math.round(denseElapsed));
+}, 30_000);
