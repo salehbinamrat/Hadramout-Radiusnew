@@ -34,7 +34,7 @@ export async function cleanupStaleSessions(): Promise<number> {
     const result = await prisma.$executeRaw`
       UPDATE radacct
       SET acctstoptime = acctupdatetime,
-          acctterminatecause = 'Lost-Carrier',
+          acctterminatecause = 'Stale-Session-Cleanup',
           acctsessiontime = TIMESTAMPDIFF(SECOND, acctstarttime, acctupdatetime)
       WHERE acctstoptime IS NULL
         AND acctupdatetime IS NOT NULL

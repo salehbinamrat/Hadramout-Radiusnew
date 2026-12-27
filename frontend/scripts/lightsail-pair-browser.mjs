@@ -98,11 +98,11 @@ try {
     assert.equal(await confirm.isChecked(),false);
     await btn('بوابة ومواقع بعيدة').click();
     assert.equal(await pair.count(),0);
-    assert.equal(await btn('+ راوتر v7 مباشر').isVisible(),true);
+    assert.equal(await btn('+ راوتر WireGuard مباشر').isVisible(),true);
     await page.getByLabel('استضافة راديوس').selectOption('aws');
     await page.getByLabel('عنوان IPv4 العام الثابت').fill('٨.٨.٤.٤');
     await page.getByLabel('الشبكات الحالية لفحص التداخل').fill('١٧٢.٢٠.٠.٠/١٦');
-    await btn('+ راوتر v7 مباشر').click();
+    await btn('+ راوتر WireGuard مباشر').click();
     await page.getByLabel('اختر الجهاز').selectOption('site3');
     assert.match(await page.locator('.hr-gateway pre').innerText(),/RADIUS destination 10\.242\.31\.1 via source 10\.242\.31\.3/);
     const approve=page.getByRole('checkbox',{name:/راجعت الشبكات/});
@@ -137,6 +137,17 @@ try {
     await btn('إضافة موقع بعيد').click();
     const selected=page.locator('.hr-remote-card.is-selected');
     await selected.waitFor();
+    const wizard=page.locator('.hr-remote-wizard');
+    const transport=wizard.getByLabel(/إصدار MikroTik وطريقة الربط/);
+    await transport.selectOption('any-relay');
+    await wizard.getByLabel(/عنوان مصدر NAS للراوتر/).fill('192.168.5.1');
+    const version=wizard.getByLabel(/رقم إصدار RouterOS/);
+    await version.fill('5.26');
+    assert.equal(await version.inputValue(),'5.26');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+    await transport.selectOption('v7');
+    assert.equal(await version.inputValue(),'');
+    assert.equal(await wizard.getByLabel(/عنوان مصدر NAS للراوتر/).count(),0);
     const ratios=await selected.evaluate(card=>{
       function luminance(color){
         const [r,g,b]=color.match(/\d+/g).map(channel=>{

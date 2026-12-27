@@ -128,7 +128,9 @@ try {
   await checkbox.check();
   await page.getByRole('button',{name:/disconnect \(1\)/}).click();
   await page.waitForFunction(()=>window.notice?.type==='success');
-  assert.deepEqual(disconnects,[['POST',{routerId:'a',sessionIds:['example']}]]);
+  assert.deepEqual(disconnects,[['POST',{routerId:'a',sessionIds:['example'],rowIds:['row-1']}]]);
+  assert.match(await page.evaluate(()=>window.notice.title),/طلبات الفصل المقبولة 1 من 1/);
+  assert.match(await page.evaluate(()=>window.notice.description),/محاسبة النهاية/);
   assert.equal(await checkbox.isChecked(),false);
   assert.deepEqual(errors,[]);
   assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1));

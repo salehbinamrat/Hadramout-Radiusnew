@@ -14,6 +14,9 @@ overrides:
   uuid: ^11.1.1
   minimatch: ^10.2.6
 
+patchedDependencies:
+  node-routeros@1.6.9: 068ed833bd9363c8f171a432c1b293ca047a21ad12bd362035346a1fa16d63a4
+
 importers:
 
   .: {}
@@ -100,7 +103,7 @@ importers:
         version: 4.6.0
       node-routeros:
         specifier: ^1.6.8
-        version: 1.6.9(supports-color@8.1.1)
+        version: 1.6.9(patch_hash=068ed833bd9363c8f171a432c1b293ca047a21ad12bd362035346a1fa16d63a4)(supports-color@8.1.1)
       nodemailer:
         specifier: ^9.1.1
         version: 9.1.1
@@ -10533,7 +10536,7 @@ snapshots:
 
   node-releases@2.0.53: {}
 
-  node-routeros@1.6.9(supports-color@8.1.1):
+  node-routeros@1.6.9(patch_hash=068ed833bd9363c8f171a432c1b293ca047a21ad12bd362035346a1fa16d63a4)(supports-color@8.1.1):
     dependencies:
       debug: 4.4.3(supports-color@8.1.1)
       iconv-lite: 0.7.3

@@ -1,6 +1,6 @@
 # حضرموت راديوس بلس | متابعة تنفيذ الخطة
 
-> [حماية main ودمج الطلب رقم 1 والتطوير المحلي التالي](qualification/round-4-ar.md) · القاعدة 30625208 فعّالة. النسخة المدمجة `48c3f24`. تظل الموافقة على الإصدار والنشر مستقلة عن نجاح الفحوص.
+> [الجولة الخامسة وشروط الإنتاج](qualification/round-5-ar.md) · [نموذج الميدان](qualification/field-53-ar.html). دُمج الطلب 2 في `6ad60bf`. تتواصل المراجعة في [الطلب 3](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/3) مع [توافق RouterOS وDebian 13](qualification/round-5-routeros-ar.md). يبقى الإصدار معلّقًا إلى حين تحقق الأدلة وموافقة المالك. [الجولة الرابعة](qualification/round-4-ar.md) والنتائج الأقدم سجل تاريخي.
 
 > [الجولة الثانية على GitHub](qualification/round-2-github-ar.md) · اجتازت البصمة الأولى 12 مسارًا. تحقّق من أحدث بصمة وحماية main قبل الدمج. النشر معلّق.
 

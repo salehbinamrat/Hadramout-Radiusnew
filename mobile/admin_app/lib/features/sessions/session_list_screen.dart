@@ -114,8 +114,10 @@ class _SessionListScreenState extends State<SessionListScreen> {
       (data) => ApiClient.instance.postLong('/api/sessions/disconnect', data: data),
     );
     if (!mounted) return;
-    final note = confirmed.length == rows.length ? '' : ' لم يتأكد فصل البقية. راجع الحالة قبل إعادة المحاولة.';
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تأكد فصل ${confirmed.length} من ${rows.length} جلسة.$note')));
+    final note = confirmed.length == rows.length
+        ? 'تحقق من اختفاء الجلسة ومن محاسبة النهاية قبل اعتماد الفصل.'
+        : 'راجع الجلسات والمحاسبة قبل إعادة المحاولة.';
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('طلبات الفصل المقبولة ${confirmed.length} من ${rows.length}. $note')));
     setState(() {
       _disconnecting = false;
       _selected.addAll(rows.map((s) => s['id'] as String));

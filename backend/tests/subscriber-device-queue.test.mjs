@@ -60,16 +60,14 @@ const lab = (operation = 'sync_mikrotik_create', payload = {}) => {
         (!where.acctsessionid || where.acctsessionid === s.acctsessionid) &&
         (!where.nasipaddress || where.nasipaddress === s.nasipaddress || where.nasipaddress.in?.includes(s.nasipaddress)) &&
         (!where.radacctid?.in || where.radacctid.in.includes(s.radacctid))),
-      updateMany: ({ where, data }) => {
-        const row = state.sessions.find(s => s.radacctid === where.radacctid && s.acctuniqueid === where.acctuniqueid);
-        if (row) Object.assign(row, data);
-        return { count: row ? 1 : 0 };
-      },
+      findFirst: ({where}) => state.sessions.find(s=>s.radacctid === where.radacctid && s.acctstoptime),
+      updateMany: () => { state.wroteStop = true; throw Error('Only the NAS may report a Stop'); },
     },
   };
   const device = async (...args) => {
     state.calls.push(args);
     if (state.error) throw Error(state.error);
+    if (state.reply) state.ack=state.reply(args[0]);
     return { success: state.ack, message: 'private-device-reply' };
   };
   const mocks = {
@@ -175,6 +173,16 @@ test('failed CoA keeps accounting open, retry reaches only the captured session 
   assert.ok(s.sessions.every(row => !row.acctstoptime));
   s.ack = true;
   s.task.nextRetryAt = new Date(0);
+  assert.equal((await s.run()).failed, 1);
+  assert.equal(s.task.status,'PENDING');
+  assert.ok(s.sessions.every(row=>!row.acctstoptime));
+  assert.equal(s.wroteStop,undefined);
+  assert.deepEqual([...s.task.payload.acknowledgedIds], ['1']);
+  s.task.nextRetryAt = new Date(0);
+  assert.equal((await s.run()).failed, 1);
+  assert.equal(s.calls.length,2,'waiting for a delayed Stop must not replay the ACKed session');
+  s.sessions[0].acctstoptime = new Date();
+  s.task.nextRetryAt = new Date(0);
   assert.equal((await s.run()).succeeded, 1);
   assert.deepEqual(s.calls.map(([req]) => [req.acctSessionId, req.nasIpAddress]), [
     ['session-1', '192.0.2.2'], ['session-1', '192.0.2.2'],
@@ -209,7 +217,13 @@ test('deletion cannot disconnect a recycled login or a session started after the
   assert.equal((await replaced.run()).failed, 1);
   assert.equal(replaced.calls.length, 0);
   const removed = await queueDisconnect(true);
+  assert.equal((await removed.run()).failed, 1);
+  assert.equal(removed.calls.length,1);
+  assert.ok(removed.sessions.every(row=>!row.acctstoptime));
+  removed.sessions[0].acctstoptime = new Date();
+  removed.task.nextRetryAt = new Date(0);
   assert.equal((await removed.run()).succeeded, 1);
+  assert.equal(removed.calls.length,1);
   assert.deepEqual(removed.sessions.map(row => !!row.acctstoptime), [true, false, false]);
 });
 
@@ -371,4 +385,29 @@ test('stale welcome and delete claims go to review instead of being replayed', a
     assert.equal(s.task.nextRetryAt,null);
     assert.equal(await s.service.manualRetryTask(s.task.id),false);
   }
+});
+
+test('partial ACK receipts survive worker retries without following other sessions', async () => {
+  const s = await queueDisconnect();
+  s.task.payload = JSON.parse(JSON.stringify(await s.service.snapshotDisconnect(s.db, s.user, s.user)));
+  s.sessions.push(session(4));
+  s.reply = req => req.acctSessionId === 'session-1' || s.calls.length > 2;
+  assert.equal((await s.run()).failed,1);
+  assert.deepEqual([...s.task.payload.acknowledgedIds],['1']);
+  s.task.nextRetryAt = new Date(0);
+  assert.equal((await s.run()).failed,1);
+  assert.deepEqual([...s.task.payload.acknowledgedIds],['1','3']);
+  assert.deepEqual(s.calls.map(([r])=>r.acctSessionId),['session-1','session-3','session-3']);
+  assert.ok(s.sessions.every(row=>!row.acctstoptime));
+  s.sessions[0].acctstoptime = s.sessions[2].acctstoptime = new Date();
+  s.task.nextRetryAt = new Date(0);
+  assert.equal((await s.run()).succeeded,1);
+  assert.equal(s.calls.length,3);
+});
+
+test('a receipt outside the original session snapshot requires review without dispatch', async () => {
+  const s = await queueDisconnect();
+  s.task.payload.acknowledgedIds=['3'];
+  assert.equal((await s.run()).failed,1);
+  assert.equal(s.calls.length,0);
 });

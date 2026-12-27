@@ -229,7 +229,13 @@ export async function GET(
         status: reading.state === 'success' ? 'pass' : reading.state === 'unsupported' ? 'untested' : 'fail',
       };
     });
-    checks.unshift(...readings);
+    checks.unshift({
+      id: 'routeros_version', titleAr: 'إصدار RouterOS',
+      status: routerOsInspection.version ? 'pass' : 'untested',
+      detailAr: routerOsInspection.version
+        ? `RouterOS ${routerOsInspection.version} · تحقّق من إمكانات الجهاز قبل تفعيل أي خدمة.`
+        : 'لم تُقرأ النسخة. يمكن متابعة فحص المحاسبة بصورة مستقلة.',
+    }, ...readings);
   }
   if (accountingIncomplete) summary += ' بيانات المحاسبة غير مكتملة.';
   else if (stale) summary += ' بيانات المحاسبة خارج نافذة الحداثة.';

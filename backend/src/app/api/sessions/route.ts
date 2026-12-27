@@ -1,10 +1,10 @@
 ﻿import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
+import { radiusTargetsForScope } from '@/server/services/radius/access-policy';
 import { prisma } from '@/server/db/client';
 import { requirePermission } from '@/server/middleware/api-auth';
 import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scope';
 import { buildPppoeScopeWhere, intersectRouterScope } from '@/server/auth/tenant-scope';
-import { radiusTargets } from '@/server/services/radius/target';
 import { readSessionPage, readSessionHistory } from '@/server/services/radius/session-page';
 import { displaySessions, localAccountKey } from '@/server/services/mikrotik/display-sampler';
 import { lastSessionObservations } from '@/server/services/session-sync-report';
@@ -72,10 +72,11 @@ export async function GET(request: NextRequest) {
         nasname: true,
         ipAddress: true,
         authMode: true,
+        isActive: true,
       },
     });
 
-    const routerByNasIp = new Map([...radiusTargets(routers)].map(([ip,r])=>[ip,{id:r.id,name:r.name}]));
+    const routerByNasIp = new Map([...await radiusTargetsForScope(prisma, routers)].map(([ip,r])=>[ip,{id:r.id,name:r.name}]));
     const nasIpList = [...routerByNasIp.keys()];
     if (searchParams.get('historyOnly') === '1') {
       const totals = await readSessionHistory(prisma, operatorScope, routerId, nasIpList);

@@ -69,6 +69,36 @@ async function sendForVoucher(
   });
 }
 
+// A positive Disconnect reply proves receipt, not the final counters. Never
+// synthesize a Stop here. SQL accounting may complete before or after the ACK.
+async function hasAdministrativeStop(row: SessionRow) {
+  if (!row.acctstarttime) return false;
+  const closed = await prisma.radacct.findFirst({
+    where: {
+      radacctid: row.radacctid, acctuniqueid: row.acctuniqueid, username: row.username,
+      acctsessionid: row.acctsessionid, nasipaddress: row.nasipaddress,
+      framedipaddress: row.framedipaddress, acctstarttime: row.acctstarttime,
+      acctstoptime: { not: null },
+    },
+    select: { ...sessionFields, acctstoptime: true, acctupdatetime: true, acctterminatecause: true },
+  });
+  if (!closed?.acctstoptime || !sameSession(row, closed)) return false;
+  const stop = +closed.acctstoptime;
+  return stop >= +row.acctstarttime && stop <= Date.now() &&
+    (!closed.acctupdatetime || (+closed.acctupdatetime >= +row.acctstarttime && +closed.acctupdatetime <= stop)) &&
+    // A coincident logout, router reboot or local cleanup is not evidence of an administrative disconnect.
+    closed.acctterminatecause === 'Admin-Reset';
+}
+
+function sameSession(row: SessionRow, fresh: SessionRow) {
+  return fresh.radacctid === row.radacctid && fresh.acctuniqueid === row.acctuniqueid &&
+    fresh.username === row.username && fresh.acctsessionid === row.acctsessionid &&
+    fresh.nasipaddress === row.nasipaddress && fresh.framedipaddress === row.framedipaddress &&
+    fresh.acctstarttime?.getTime() === row.acctstarttime?.getTime();
+}
+
+// Voucher callers track Stop in the pause state machine and count ACKs here.
+// PPPoE callers count measured closures. Both can request the separate ACK set.
 export async function disconnectSessions(target: DisconnectTarget, send: typeof sendDisconnectRequest, current: () => Promise<boolean>,
   selected?: SessionRow[], acknowledged?: Set<bigint>) {
   const live = openSessions(target.username);
@@ -80,10 +110,11 @@ export async function disconnectSessions(target: DisconnectTarget, send: typeof 
     if (!row.acctsessionid || row.username !== target.username || (row.acctstarttime && row.acctstarttime < target.createdAt) ||
         /^(hs-sync-|mt-sync-)/.test(row.acctsessionid)) continue;
     const ip = row.nasipaddress;
-    if (target.voucherId && (!row.acctuniqueid || !row.acctstarttime ||
+    if (!row.acctuniqueid || !row.acctstarttime || !row.radacctid) continue;
+    if (target.voucherId && (
         !/^[a-zA-Z0-9_.@+-]{1,64}$/.test(target.username) ||
         !/^[a-zA-Z0-9_.:+-]{1,64}$/.test(row.acctsessionid) ||
-        isIP(ip) !== 4 || !row.radacctid)) continue;
+        isIP(ip) !== 4)) continue;
     // Ownership checks may wait for other workers. Resolve the NAS, grant and
     // exact live session after that wait, never from a pre-check snapshot.
     if (!await current()) break;
@@ -103,9 +134,7 @@ export async function disconnectSessions(target: DisconnectTarget, send: typeof 
     // One fresh read proves both uniqueness and ownership, including case-sensitive identifiers.
     const matches = await prisma.radacct.findMany({ where: identity, take: 2, select: sessionFields });
     const fresh = matches[0];
-    if (matches.length !== 1 || fresh.radacctid !== row.radacctid || fresh.acctuniqueid !== row.acctuniqueid ||
-        fresh.username !== row.username || fresh.acctsessionid !== row.acctsessionid || fresh.nasipaddress !== ip ||
-        fresh.framedipaddress !== row.framedipaddress || fresh.acctstarttime?.getTime() !== row.acctstarttime?.getTime()) continue;
+    if (matches.length !== 1 || !sameSession(row, fresh)) continue;
     try {
       const nasSecret = decryptSecret(router.secret);
       if (!nasSecret) continue;
@@ -120,16 +149,26 @@ export async function disconnectSessions(target: DisconnectTarget, send: typeof 
         continue;
       }
       if (!(await dispatch()).success) continue;
-      // A concurrent Stop or address reassignment wins over a delayed ACK.
-      const closed = await prisma.radacct.updateMany({
-        where: { ...identity, radacctid: row.radacctid, acctuniqueid: row.acctuniqueid,
-          framedipaddress: row.framedipaddress, acctstarttime: row.acctstarttime },
-        data: { acctstoptime: new Date(), acctterminatecause: 'Admin-Reset' },
-      });
-      if (closed.count === 1) confirmed++;
+      acknowledged?.add(row.radacctid);
+      if (await hasAdministrativeStop(row)) confirmed++;
     } catch { /* Keep unconfirmed sessions open for a targeted retry. */ }
   }
   return confirmed;
+}
+
+// Administrative actions report command receipt immediately. They do not
+// block a web request waiting for an asynchronous Accounting-Stop.
+export async function disconnectSelectedPppoe(
+  routerId: string, row: SessionRow, send: typeof sendDisconnectRequest, owned: () => Promise<boolean>,
+) {
+  const user = await prisma.pppoeUser.findUnique({
+    where: { username: row.username }, select: { username: true, routerId: true, createdAt: true },
+  });
+  const receipts = new Set<bigint>();
+  const closed = user && user.username === row.username && user.routerId === routerId
+    ? await disconnectSessions(user, send, owned, [row], receipts) : 0;
+  const disconnectAck = receipts.has(row.radacctid);
+  return { success: disconnectAck, disconnectAck, adminStopObserved: closed === 1 };
 }
 
 // Both administrative APIs resolve operator scope before calling this helper.

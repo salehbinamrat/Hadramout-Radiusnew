@@ -53,7 +53,7 @@ const actor = {id:'a',role:'ADMIN',isActive:true,areaId:'north',collectorRouterI
 const subscriber = {id:'u',approvalStatus:null,areaId:'north',username:'subscriber-private',password:'password-private',routerId:'r1',
   createdAt:new Date(1000),updatedAt:new Date(2000),router:source,status:'active',connectionType:'PPPOE'};
 function setup({operator=actor,users=[subscriber],routers=[source,dest],count=users.length,ack=true,closed=1}={}) {
-  state = {writes:[],sql:[],sent:[],audit:[],deletes:[],devices:[],stops:[],billing:[],ack,lookups:0};
+  state = {writes:[],sql:[],sent:[],audit:[],deletes:[],devices:[],stops:[],checks:[],billing:[],ack,lookups:0};
   const session = {username:subscriber.username,acctsessionid:'s',acctuniqueid:'key',radacctid:1n,
     acctstarttime:new Date(3000),nasipaddress:source.nasname};
   prisma = {
@@ -78,7 +78,10 @@ function setup({operator=actor,users=[subscriber],routers=[source,dest],count=us
     },
     radcheck:{deleteMany:async ({where})=>state.deletes.push(where)},
     radreply:{deleteMany:async ({where})=>state.deletes.push(where)},
-    radacct:{findMany:async ()=>[session],updateMany:async args=>{state.stops.push(args);return {count:closed};}},
+    radacct:{findMany:async ()=>[session],findFirst:async ({where})=>{
+      state.checks.push(where);
+      return closed ? {...session,acctstoptime:new Date(6000),acctterminatecause:'Admin-Reset'} : null;
+    },updateMany:async args=>{state.stops.push(args);return {count:closed};}},
     $transaction:async callback=>callback(prisma),
     $executeRaw:async (strings,...args)=>state.sql.push([strings.join('?'),...args]),
   };
@@ -156,7 +159,8 @@ test('successful move targets only the previous NAS, and failed ACK never stops 
     assert.equal(s.sent.length,1);
     assert.equal(s.sent[0].nasIpAddress,source.nasname);
     assert.equal(s.recheck.routerId,fn===update?'r2':'r1');
-    assert.equal(s.stops.length,ack?1:0);
+    assert.equal(s.checks.length,ack?1:0);
+    assert.equal(s.stops.length,0, 'the administrative action must not create a Stop');
     const details=await result.json();
     assert.doesNotMatch(JSON.stringify(details),/private/);
     if (fn===status) assert.deepEqual(details.coa,{total:1,disconnected:0,failed:1});
@@ -200,7 +204,8 @@ test('single status checks the assignment and current revision before verified d
     assert.equal(s.recheck.status,'blocked');
     assert.equal(+s.recheck.updatedAt,4000);
     assert.equal(s.sent.length,1);
-    assert.equal(s.stops.length,ack?1:0);
+    assert.equal(s.checks.length,ack?1:0);
+    assert.equal(s.stops.length,0, 'the administrative action must not create a Stop');
     assert.doesNotMatch(JSON.stringify(s.audit),/private/);
   }
   for (const options of [{count:0},{routers:[source,{...source,id:'alias'}]},

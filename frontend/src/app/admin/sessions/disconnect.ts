@@ -9,6 +9,7 @@ export interface SessionRow {
 export interface DisconnectRequest {
   routerId: string;
   sessionIds: string[];
+  rowIds: string[];
 }
 
 export interface DisconnectResponse {
@@ -59,7 +60,7 @@ export async function disconnectSessions(
     if (!unique.length) continue;
     const sessionIds = unique.map(row => row.sessionId);
     try {
-      const response = await send({ routerId, sessionIds });
+      const response = await send({ routerId, sessionIds, rowIds: unique.map(row => row.id) });
       for (const id of confirmedRows(unique, response)) confirmed.add(id);
     } catch {
       // Timeouts leave the affected rows unconfirmed. Never replay a disconnect.

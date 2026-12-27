@@ -4,7 +4,7 @@
 
 ## مصدر النسخة الجديدة
 
-اعتمد مسار [التثبيت من Git](INSTALLATION_GUIDE.md) على جهاز جديد. المصدر الوحيد لتحديث الخادم هو [salehbinamrat/Hadramout-RadiusPlus](https://github.com/salehbinamrat/Hadramout-RadiusPlus) على فرع main. لا يكفي تغيير عنوان مستودع قديم لإثبات توافق تاريخ الإصدارات.
+اعتمد مسار [التثبيت من Git](INSTALLATION_GUIDE.md) على جهاز جديد. المصدر الوحيد لتحديث الخادم هو [salehbinamrat/Hadramout-Radiusnew](https://github.com/salehbinamrat/Hadramout-Radiusnew) على فرع main. لا يكفي تغيير عنوان مستودع قديم لإثبات توافق تاريخ الإصدارات.
 
 - [افحص الجاهزية](docs/SAFE-UPDATE-HOST-READINESS.md) وأكمل تأهيل الاستعادة وإعادة التشغيل. تطابق البصمة مع main يثبت مصدر الكود حتى وقت الفحص فقط.
 - بعد تأهيل إصدار أعلى، يحتاج المالك إلى اعتماد بيان `hadramout-server-update.json` الموقّع ضمن إصدار GitHub باسم `server-approved`، مع تطابق إصدار البداية والبصمة والشجرة. يوضع مفتاح التحقق العام على الخادم من قناة موثوقة مستقلة. لا ترفع المفتاح الخاص أو ترسله.

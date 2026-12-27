@@ -14,6 +14,7 @@ import { invalidateKey, CACHE_KEYS } from '@/server/cache/redis';
 import {
   generateRemoteSiteSnippets,
   suggestNextSlot,
+  resolveRouterProfile,
   validateRemoteSitePlan,
   type RemoteSiteKind,
 } from '@/server/services/network/remote-site-planner';
@@ -28,7 +29,7 @@ const createRemoteSiteSchema = z.object({
   name: z.string().trim().min(2).max(120),
   slot: z.coerce.number().int().min(3).max(254),
   kind: z.enum(['v7', 'v6_l2tp', 'relay']).default('v7'),
-  routerOsVersion: z.enum(['v7.15+', 'v7.0-7.14', 'v6-l2tp', 'v6-relay']).optional(),
+  routerOsVersion: z.string().min(1).max(80).optional(),
   tunnelIp: z.string().trim().min(7).max(45),
   nasSourceIp: z.string().trim().min(7).max(45).optional(),
   wgPublicKey: z.string().trim().max(64).optional().nullable(),
@@ -139,7 +140,10 @@ export async function POST(req: NextRequest) {
     });
 
     const nasSourceIp = input.kind === 'relay' ? (input.nasSourceIp || '').trim() : input.tunnelIp;
-    const resolvedProfile = input.routerOsVersion || (input.kind === 'v6_l2tp' ? 'v6-l2tp' : input.kind === 'relay' ? 'v6-relay' : 'v7.15+');
+    const resolvedProfile = resolveRouterProfile(input.kind, input.routerOsVersion);
+    if (!resolvedProfile) {
+      return NextResponse.json({ error: 'راجع إصدار RouterOS وطريقة الربط. يمكن اختيار وسيط Linux لأي إصدار.' }, { status: 400 });
+    }
     const validationErrors = validateRemoteSitePlan(
       {
         name: input.name,
@@ -167,8 +171,9 @@ export async function POST(req: NextRequest) {
     }
 
     // Check NAS IP conflict in routers table
+    const endpoints = [...new Set([nasSourceIp, input.tunnelIp])];
     const existingNas = await prisma.router.findFirst({
-      where: { OR: [{ nasname: nasSourceIp }, { ipAddress: input.tunnelIp }] },
+      where: { OR: [{ nasname: { in: endpoints } }, { ipAddress: { in: endpoints } }] },
       select: { id: true, name: true },
     });
     if (existingNas) {
@@ -191,10 +196,11 @@ export async function POST(req: NextRequest) {
             name: input.name,
             shortname,
             nasname: nasSourceIp,
-            ipAddress: input.tunnelIp,
+            ipAddress: nasSourceIp,
             type: 'mikrotik',
             authMode: 'local', // Management-only default: never activates RADIUS until explicit authorization
             port: input.apiPort,
+            coaPort: input.coaPort,
             ports: 1812,
             secret: uniqueRadiusSecret,
             username: input.apiUsername || null,

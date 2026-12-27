@@ -43,3 +43,19 @@ test('real Git origin guard rejects original and multiple fetch origins', () => 
     assert.equal(spawnSync('bash',[script,dir]).status,1);
   } finally {rmSync(dir,{recursive:true,force:true});}
 });
+
+test('operator installation and update instructions point to the source accepted by the installer', () => {
+  const read = path => readFileSync(new URL('../../' + path, import.meta.url), 'utf8');
+  const origin = 'https://github.com/' + current;
+  assert.ok(read('frontend/vps-install/install-radiusplus-debian.sh').includes('RADIUSPLUS_ORIGIN=' + origin + '.git'));
+  for (const path of ['README.md', 'INSTALLATION_GUIDE.md', 'UPGRADE_GUIDE.md',
+    'docs/RADIUSPLUS-FIRST-INSTALL-AR.md', 'docs/RADIUSPLUS-MINI-PC-AR.md',
+    'docs/RADIUSPLUS-APPROVAL-AR.md', 'docs/FIRST-PANEL-UPDATE-AR.md', 'docs/SAFE-UPDATE-HOST-READINESS.md']) {
+    const live = read(path).split('<!-- AUTO-CHANGELOG:START -->')[0].split('> وثيقة تاريخية')[0];
+    assert.ok(live.includes(origin),path);
+    for (const line of live.split('\n').filter(line => /(?:git .*clone |git clone |ls-remote ).*github\.com/.test(line))) {
+      assert.ok(line.includes(origin + '.git'), path);
+    }
+    assert.doesNotMatch(live,/Hadramout-RadiusPlus(?:\.git|\/tree\/main|\/blob\/main|\/releases|\x60|$)/m, path);
+  }
+});

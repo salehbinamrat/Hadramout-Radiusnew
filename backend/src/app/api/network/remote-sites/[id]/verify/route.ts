@@ -5,6 +5,7 @@ import { requirePermission } from '@/server/middleware/api-auth';
 import { requireGlobalOperation } from '@/server/middleware/operation-access';
 import { rateLimit, RateLimitPresets } from '@/server/middleware/rate-limit';
 import { getErrorMessage } from '@/lib/error-utils';
+import { assignedNasAllowed } from '@/server/services/radius/access-policy';
 import { verifyRouterApi } from '@/server/services/router-settings';
 import { invokeRemoteSiteHelper } from '@/server/services/network/remote-site-helper';
 
@@ -38,47 +39,58 @@ export async function POST(
 
   try {
     // 1. Check Dell WireGuard interface, handshake age, and return route
+    const targets = site.kind === 'relay' ? [site.tunnelIp, site.nasSourceIp] : [site.tunnelIp];
     const dellStatus = await invokeRemoteSiteHelper(
       {
         action: 'status',
         iface: site.wgInterface,
-        siteIps: site.kind === 'relay' ? [site.tunnelIp, site.nasSourceIp] : [site.tunnelIp],
+        siteIps: targets,
       },
       false,
     );
 
-    const live = (dellStatus.live as {
-      interfaceUp?: boolean;
-      handshakeAgeSec?: number | null;
-      rxBytes?: number;
-      txBytes?: number;
-    } | undefined) ?? {};
-    const siteChecks = (dellStatus.sites as Record<string, { inAllowedIps?: boolean; returnRouteReady?: boolean }> | undefined) ?? {};
-    const tunnelCheck = siteChecks[site.tunnelIp] ?? {};
-
-    const wgInterfaceUp = Boolean(live.interfaceUp);
-    const handshakeAgeSec = typeof live.handshakeAgeSec === 'number' ? live.handshakeAgeSec : null;
+    const live = dellStatus.live as { interfaceUp?: boolean; siteHandshakeAgeSec?: number } | undefined;
+    const siteChecks = dellStatus.sites as Record<string, { inAllowedIps?: boolean; returnRouteReady?: boolean }> | undefined;
+    const wgInterfaceUp = dellStatus.ok && live?.interfaceUp === true;
+    const age = live?.siteHandshakeAgeSec;
+    const handshakeAgeSec = dellStatus.ok && typeof age === 'number' && Number.isSafeInteger(age) && age >= 0 && age <= 2147483647 ? age : null;
     const handshakeFresh = handshakeAgeSec !== null && handshakeAgeSec <= 180;
-    const returnRouteReady = Boolean(tunnelCheck.returnRouteReady && tunnelCheck.inAllowedIps);
+    const returnRouteReady = dellStatus.ok && targets.every(ip =>
+      siteChecks?.[ip]?.returnRouteReady === true && siteChecks[ip].inAllowedIps === true);
+    const transportReady = wgInterfaceUp && handshakeFresh && returnRouteReady;
 
-    // 2. Check Router Management API reachability (only if router record has API credentials)
-    let apiReachable = false;
+    // A relay terminates the tunnel, not RouterOS. Never forward credentials
+    // to it or to a changed address just because the API port is reachable.
+    const router = site.router;
+    const bound = router?.isActive && router.nasname === site.nasSourceIp;
+    const apiExpected = Boolean(router?.username || router?.password);
     let apiChecked = false;
-    if (site.router && site.router.username && site.router.password) {
-      apiChecked = true;
-      apiReachable = await verifyRouterApi({
-        ipAddress: site.tunnelIp,
-        port: site.apiPort,
-        username: site.router.username,
-        password: site.router.password,
+    let apiReachable = false;
+    if (transportReady && bound && router?.username && router.password &&
+        router.ipAddress === site.nasSourceIp && router.port === site.apiPort) {
+      const conflict = await prisma.router.findFirst({
+        where: { id: { not: router.id }, OR: [{ ipAddress: site.nasSourceIp }, { nasname: site.nasSourceIp }] },
+        select: { id: true },
       });
+      if (!conflict) {
+        apiChecked = true;
+        apiReachable = await verifyRouterApi({
+          ipAddress: site.nasSourceIp, port: site.apiPort, username: router.username, password: router.password,
+        });
+      }
     }
 
-    // 3. Optional RADIUS status (only counted as validated if enabled + NAS active + recent radacct or auth check)
+    // Accounting is separate evidence. A historical or future timestamp is
+    // neither a new authentication nor a validated Disconnect.
     let radiusValidated = false;
-    if (site.radiusEnabled && site.router?.authMode === 'radius') {
+    if (site.radiusEnabled && bound && router?.authMode === 'radius' &&
+        await assignedNasAllowed(prisma, router.id, site.nasSourceIp)) {
+      const now = new Date();
+      const since = Math.max(now.getTime() - 30 * 60_000, site.createdAt.getTime(), site.dellAppliedAt?.getTime() ?? 0);
+      const window = { gte: new Date(since), lte: now };
       const recentAcct = await prisma.radacct.findFirst({
-        where: { nasipaddress: site.nasSourceIp },
+        where: { nasipaddress: site.nasSourceIp,
+          OR: [{ acctstarttime: window }, { acctupdatetime: window }, { acctstoptime: window }] },
         select: { radacctid: true },
       });
       radiusValidated = Boolean(recentAcct);
@@ -88,7 +100,7 @@ export async function POST(
     let computedStatus: string;
     if (!site.dellApplied && !returnRouteReady) {
       computedStatus = 'configured';
-    } else if (wgInterfaceUp && handshakeFresh && returnRouteReady && (!apiChecked || apiReachable)) {
+    } else if (transportReady && (apiExpected ? apiReachable : radiusValidated)) {
       computedStatus = 'connected';
     } else if (wgInterfaceUp && returnRouteReady) {
       computedStatus = 'degraded';
@@ -97,7 +109,7 @@ export async function POST(
     }
 
     const updated = await prisma.remoteSite.update({
-      where: { id },
+      where: { id, updatedAt: site.updatedAt },
       data: {
         lastVerifiedAt: new Date(),
         lastHandshakeAgeSec: handshakeAgeSec,
@@ -119,6 +131,7 @@ export async function POST(
           handshakeFresh,
           returnRouteReady,
           apiChecked,
+          transportReady,
           apiReachable,
           radiusEnabled: updated.radiusEnabled,
           radiusValidated,
@@ -129,6 +142,9 @@ export async function POST(
       { headers: { 'Cache-Control': 'private, no-store' } },
     );
   } catch (err: unknown) {
+    if (err && typeof err === 'object' && 'code' in err && err.code === 'P2025') {
+      return NextResponse.json({ error: 'تغير الموقع أثناء الفحص. أعد الفحص.' }, { status: 409 });
+    }
     log.error({ siteId: id, err: getErrorMessage(err) }, 'Remote site verify error');
     return NextResponse.json({ error: 'تعذّر إكمال فحص الاتصال الحي للموقع البعيد.' }, { status: 500 });
   }

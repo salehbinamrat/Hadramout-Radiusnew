@@ -1,10 +1,11 @@
 ﻿import { NextRequest, NextResponse } from 'next/server';
+import { radiusTargetsForScope } from '@/server/services/radius/access-policy';
 import { prisma } from '@/server/db/client';
 import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scope';
 import { buildPppoeScopeWhere, intersectRouterScope } from '@/server/auth/tenant-scope';
 import { decryptSecret } from '@/server/crypto/secret-vault';
-import { disconnectSelectedVoucher, sessionFields } from '@/server/services/radius/verified-disconnect';
-import { radiusTargets, sessionOwner } from '@/server/services/radius/target';
+import { disconnectSelectedPppoe, disconnectSelectedVoucher, sessionFields } from '@/server/services/radius/verified-disconnect';
+import { sessionOwner } from '@/server/services/radius/target';
 import { requirePermission } from '@/server/middleware/api-auth';
 import { sendDisconnectRequest, applyProfileChangeToActiveSessions, testCoAConnection, testLocalCoA, isRadclientAvailable } from '@/server/services/radius/coa.service';
 
@@ -24,8 +25,8 @@ export async function POST(request: NextRequest) {
     const scope = intersectRouterScope(operator,routerId,'id');
     if (!scope.allowed || (action==='test-local' && !operator.isGlobal)) return unavailable();
     const routers = await prisma.router.findMany({where:{isActive:true,authMode:'radius',...scope.where},
-      select:{id:true,ipAddress:true,nasname:true,authMode:true,secret:true,coaPort:true}});
-    const targets = radiusTargets(routers);
+      select:{id:true,isActive:true,ipAddress:true,nasname:true,authMode:true,secret:true,coaPort:true}});
+    const targets = await radiusTargetsForScope(prisma, routers);
     const nasipaddress = {in:[...targets.keys()]};
     const coaAvailable = await isRadclientAvailable();
     if (!coaAvailable) {
@@ -109,35 +110,10 @@ export async function POST(request: NextRequest) {
             result: { success, disconnectAck: success },
           });
         }
-        const secret = decryptSecret(router.secret);
-        if (!secret) return unavailable();
-
-        const coaPort = String(router.coaPort ?? process.env.RADIUS_COA_PORT ?? 3799);
-        const result = await sendDisconnectRequest({
-          username,
-          acctSessionId: session.acctsessionid || undefined,
-          nasIpAddress: session.nasipaddress,
-          framedIpAddress: session.framedipaddress || undefined,
-          nasSecret: secret || undefined,
-        }, { port: coaPort });
-
-        // If successful, update radacct
-        if (result.success && session) {
-          await prisma.radacct.updateMany({
-            where: { radacctid: session.radacctid, acctstoptime:null },
-            data: {
-              acctstoptime: new Date(),
-              acctterminatecause: 'Admin-Reset',
-            },
-          });
-        }
-
+        const result = await disconnectSelectedPppoe(router.id, session, sendDisconnectRequest,
+          async () => await sessionOwner(operator, router.id, username) === 'pppoe');
         return NextResponse.json({
-          success: result.success,
-          action: 'disconnect',
-          username,
-          targetNas: session.nasipaddress,
-          result: { success:result.success },
+          success: result.success, action: 'disconnect', username, targetNas: session.nasipaddress, result,
         });
       }
 

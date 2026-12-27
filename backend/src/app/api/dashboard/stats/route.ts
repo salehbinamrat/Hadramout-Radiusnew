@@ -19,7 +19,7 @@ import { readDashboardFinancials, voucherSaleWhere, receiptWhere } from "@/serve
 import { getRecentActivities } from "@/server/services/activity-log.service";
 import { displaySessions, localAccountKey, localSessionCounts } from "@/server/services/mikrotik/display-sampler";
 import { readSessionCounts } from "@/server/services/radius/session-page";
-import { radiusTargets } from "@/server/services/radius/target";
+import { radiusTargetsForScope } from "@/server/services/radius/access-policy";
 import { execFile } from "child_process";
 import { promisify } from "util";
 
@@ -88,13 +88,13 @@ export async function GET(request: NextRequest) {
     const allowedRouters = directoryScope.allowed ? await prisma.router.findMany({
       where: { isActive: true, ...directoryScope.where },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
-      select: { id: true, name: true, nasname: true, ipAddress: true, authMode: true },
+      select: { id: true, name: true, nasname: true, ipAddress: true, authMode: true, isActive: true },
     }) : [];
     const scopedRouters = allowedRouters.filter(r => !cleanRouterFilter || r.id === cleanRouterFilter);
     if (cleanRouterFilter && !scopedRouters.length) {
       return NextResponse.json({ success: false, error: 'الشبكة المحددة غير متاحة.' }, { status: 404 });
     }
-    const scopedNasIps = [...radiusTargets(scopedRouters).keys()];
+    const scopedNasIps = [...(await radiusTargetsForScope(prisma, scopedRouters)).keys()];
     const shouldFilterRadacctByNas = !operatorScope.isGlobal || Boolean(cleanRouterFilter);
 
     // ==================== 1. Hotspot Voucher KPIs (6 Prominent Cards) ====================

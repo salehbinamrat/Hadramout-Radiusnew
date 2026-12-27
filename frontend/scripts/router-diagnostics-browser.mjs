@@ -97,6 +97,7 @@ try {
     for (deep of ['failed','partial','complete']) {
       await button('فحص عميق لـ RouterOS (قراءة فقط)').click();
       await modal.getByText(fixtures[deep].data.overallSummaryAr,{exact:true}).waitFor();
+      if (deep === 'complete') assert.match(await modal.innerText(), /RouterOS 7\.18\.2/);
       if (deep === 'failed') assert.match(await modal.innerText(),/آخر 30 دقيقة/);
       if (deep === 'partial') await modal.getByText('غير مدعوم',{exact:true}).waitFor();
       if (process.env.ROUTER_DIAGNOSTICS_CAPTURE && deep === 'partial') {

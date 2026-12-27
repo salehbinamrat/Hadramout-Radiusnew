@@ -1,0 +1,180 @@
+<!doctype html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>حضرموت راديوس | سجل التجربة الميدانية</title>
+<style>
+:root{color-scheme:light dark;--bg:#f0f5f6;--card:#fff;--ink:#132d3a;--muted:#42596a;--rule:#bdcdd2;--teal:#00665b;--notice:#fff3d2;--warn:#704707}
+@media(prefers-color-scheme:dark){:root{--bg:#091821;--card:#102532;--ink:#eff8fb;--muted:#b8ced7;--rule:#425c6d;--teal:#6ee3cc;--notice:#332b16;--warn:#ffdd90}}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--ink);font:16px/1.8 Tahoma,Arial,sans-serif;margin:auto;padding:clamp(.75rem,3vw,2rem);max-width:930px;overflow-wrap:anywhere}
+section,header{background:var(--card);padding:clamp(1rem,3vw,1.8rem);border-radius:14px;margin:.8rem 0;border:1px solid var(--rule)}
+header{border-top:5px solid var(--teal)}h1,h2,h3{margin:0 0 .45em;color:var(--teal);line-height:1.5}h1{font-size:clamp(1.5rem,4vw,2.1rem)}h2{font-size:1.24rem}h3{font-size:1.08rem}
+p,ol{margin:.6em 0}ol{padding-inline-start:1.35em}li+li{margin-top:.5rem}small,output{display:block;color:var(--muted);font-size:.95rem}
+.warn{background:var(--notice);color:var(--warn);padding:.8rem 1rem;border-radius:9px}
+.grid,.item{display:grid;gap:.8rem;grid-template-columns:repeat(2,minmax(0,1fr))}.item{align-items:center;grid-template-columns:minmax(0,1fr) 11rem;border-bottom:1px solid var(--rule);padding:.85rem 0}
+.grid>div{padding:.9rem;border:1px solid var(--rule);border-radius:9px}button,select,input{font:inherit;max-width:100%;background:var(--card);color:var(--ink);border:1px solid var(--rule);padding:.45rem;border-radius:8px;width:100%;min-height:46px}
+button{background:var(--teal);color:var(--card);font-weight:bold;cursor:pointer}button:disabled{opacity:.55;cursor:default}
+input[type=file]{font-size:.9rem;margin:.45rem 0}input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
+@media(max-width:660px){.grid,.item{grid-template-columns:minmax(0,1fr);gap:.5rem}}
+@media print{section,header,.item{break-inside:avoid}button,input[type=file]{display:none}}
+</style>
+</head>
+<body>
+<header>
+<small>حضرموت راديوس · 24.0.9 · المرحلة 53</small>
+<h1>تجربة الدخول والمحاسبة والفصل</h1>
+<p>جهّز راوترين للاختبار وسمّهما <bdi>A</bdi> و<bdi>B</bdi>. يعمل النموذج داخل متصفحك دون إرسال بيانات. أعد فتحه لبدء تجربة جديدة، واحفظ الملخص قبل إغلاق الصفحة.</p>
+<p class="warn">لا تختبر على شبكة المشتركين. أوقف التجربة عند تأثر مستخدم آخر أو اختلاف الرصيد أو فقد الإدارة. استعد الإعداد المحفوظ محليًا وتحقّق من عودة الخدمة مع مسؤول الشبكة.</p>
+</header>
+<section>
+<h2>١. قبل البدء</h2>
+<ol>
+<li>حدّد مسؤول التنفيذ وموعدًا بتوقيت عدن وموافقة التجربة على الأجهزة المعزولة. احفظ نسخة إعدادات كل جهاز في الموقع وأمّن دخولًا إداريًا بديلًا.</li>
+<li>جهّز خادم اختبار معزولًا بنظام Debian 13 وراوترين بهويتين مستقلتين ومسارًا احتياطيًا، وجهازَي اتصال وحسابات وكروت وهمية. قارن الساعة ومصدر RADIUS ومنفذ الفصل لكل جهاز. لا تفتح الإدارة للإنترنت.</li>
+<li>خذ البصمة الكاملة من سجل النسخة المثبتة فعلًا. دوّن على حدة طرازي الجهازين وإصداري RouterOS والخدمات المتاحة. لا تدخل كلمات مرور أو مفاتيح أو عناوين.</li>
+</ol>
+<label for="sha">بصمة Git الكاملة للنسخة المختبرة · 40 خانة</label>
+<input id="sha" dir="ltr" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Git SHA">
+<small id="identity"></small>
+</section>
+<section>
+<h2>٢. سجّل المحاولات على كل راوتر</h2>
+<p>افتح إدارة الراوترات ← فحص اتصالات RADIUS لكل الراوترات ← تجربة الربط الميدانية ← بدء جولة. نفّذ محاولات الاختبار فقط، ثم أدخل عددها واضغط «قراءة نتائج الجولة» و«حفظ تقرير دون العناوين». احفظ ملفًا لكل راوتر خلال 24 ساعة. ابدأ جولة أقصر عند تجاوز 30 محاولة.</p>
+<p>أرفق هنا التقريرين اختياريًا لفحصهما محليًا. يقيس التقرير محاولات الكروت المرتبطة بالجلسات. افحص PPPoE مستقلًا وطابق الجلسة في الراوتر وسجل المحاسبة. لا يحمل ملف الجولة هوية الجهاز أو بصمة النسخة، لذا طابقهما يدويًا.</p>
+<div class="grid">
+<div><label for="a">تقرير الراوتر A</label><input type="file" id="a" accept=".json,application/json"><output id="outa" for="a">لم يُرفق تقرير</output></div>
+<div><label for="b">تقرير الراوتر B</label><input type="file" id="b" accept=".json,application/json"><output id="outb" for="b">لم يُرفق تقرير</output></div>
+</div>
+<p class="warn" id="warning" role="status"></p>
+</section>
+<section>
+<h2>٣. سجل المشاهدات</h2>
+<small>نفّذ كل حالة على المنظومة المأذونة فقط. عند تعذر اختبار حالة اختر «متعذر». لا تغيّر شبكة حية لافتعال انقطاع أو رفض.</small>
+<div id="checks"></div>
+<p id="progress" role="status"></p>
+</section>
+<section>
+<h2>٤. سلّم ملخص المراجعة</h2>
+<p>يبقى اعتماد الإنتاج معلّقًا. الملخص يسجل مشاهداتك ويحتاج مراجعة مستقلة. احتفظ بالأدلة الأصلية في الموقع. لا تُرسل نسخة إعدادات أو سجلات خامًا أو صورًا فيها أسماء أو بيانات دخول.</p>
+<button id="save" disabled>حفظ الملخص للمراجعة بصيغة JSON</button>
+<small>يتطلب الحفظ بصمة صحيحة. يمكنك حفظ تجربة جزئية. لا تُدرج أسماء الملفات أو عناوين الشبكة أو أرقام الكروت في الملخص.</small>
+</section>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const tasks = [
+  ['scope','تأكدت من عزل المختبر وموافقة المشغّل ونسخ الإعدادات ومسار العودة ومطابقة البصمة.'],
+  ['hotspot','جرّبت Hotspot على A وB. قُبل الكرت الصحيح ورُفض الموقوف والخاطئ والموقع غير المخوّل. راجعت حدود الباقة.'],
+  ['pppoe','جرّبت PPPoE على A وB. تحققت من السماح والرفض والسرعة واستقلال الحساب عن الكروت.'],
+  ['identity','طابقت مصدر NAS لكل جلسة وتحققت من استقلال الجهازين عند تشابه معرّف الجلسة. عند غياب Class لم أفترض وجود ربط.'],
+  ['simultaneous','جرّبت دخولين متزامنين وطابقت عدد الجلسات مع حد الباقة.'],
+  ['accounting','طابقت Start وInterim وStop مع الراوتر والرصيد في الاتجاهين. لم يضاعف التكرار الخصم ولم يُعد التحديث المتأخر فتح الجلسة.'],
+  ['disconnectA','على A وصل ACK واختفت الجلسة المحددة ووصل Stop بالعداد النهائي. بقيت جلسة B سليمة.'],
+  ['disconnectB','على B كررت اختبار الفصل بمنفذ ذلك الجهاز وتحققت من عدم تأثر A.'],
+  ['negative','تحققت من بقاء الحالة غير مؤكدة عند NAK أو المهلة، ومن انتظار المحاسبة عند تأخر Stop بعد ACK.'],
+  ['failover','في نافذة التجربة المعتمدة، جرّبت تعطل المسار الأساسي والرجوع من الاحتياطي وتعطل الاحتياطي وعودة الاتصال دون تكرار الخصم.'],
+  ['return','أعدت المختبر إلى حالته السابقة وتحققت من الدخول والإدارة والأرصدة ومطابقة سجل التجربة.'],
+];
+const choices = {unrun:'لم يُختبر',observed:'مطابق بالمشاهدة',issue:'ظهر خلل',blocked:'متعذر'};
+const reports = {a:null,b:null};
+const originals = {};
+const revisions = {a:0,b:0};
+const pending = new Set();
+for (const [key,text] of tasks) {
+  const label = document.createElement('label');
+  label.className = 'item';
+  label.textContent = text;
+  const select = document.createElement('select');
+  select.id = key;
+  for (const [value,title] of Object.entries(choices)) select.add(new Option(title,value));
+  select.onchange = render;
+  label.append(select);
+  byId('checks').append(label);
+}
+function validTime(x) {
+  return typeof x === 'string' && Number.isFinite(Date.parse(x)) && new Date(x).toISOString() === x;
+}
+function summarize(r) {
+  const allowed = ['start','checkedAt','truncated','manualCount','samples'];
+  const fields = ['ref','time','differentAddress','decision','status','label','disconnectAck','inputBytes','outputBytes','lastReading'];
+  const states = ['active','ended','stale','waiting','missing','reboot','mismatch','pending','rejected','other'];
+  const byteCount = x => x === null || (typeof x === 'string' && /^\d{1,20}$/.test(x));
+  const fail = () => { throw Error('invalid report'); };
+  if (!r || Object.keys(r).some(k=>!allowed.includes(k)) || !validTime(r.start) || !validTime(r.checkedAt)
+    || Date.parse(r.checkedAt)-Date.parse(r.start) > 86400000 || r.checkedAt < r.start
+    || typeof r.truncated !== 'boolean' || !Array.isArray(r.samples) || r.samples.length>30
+    || (r.manualCount!==null && !(Number.isInteger(r.manualCount) && r.manualCount>0 && r.manualCount<=30))) fail();
+  const counts = {attempts:r.samples.length,manualCount:r.manualCount,truncated:r.truncated,
+    rejected:0,ended:0,ackAndEnd:0,ackWithoutEnd:0,unmatched:0,negativeAck:0};
+  const refs = new Set();
+  for (const sample of r.samples) {
+    if (!sample || Object.keys(sample).some(k=>!fields.includes(k)) || typeof sample.ref!=='string' ||
+        !/^[a-f0-9]{8}$/.test(sample.ref) || refs.has(sample.ref) || !states.includes(sample.status) ||
+        !validTime(sample.time) || sample.time<=r.start || sample.time>r.checkedAt ||
+        ![null,true,false].includes(sample.disconnectAck) || !byteCount(sample.inputBytes) || !byteCount(sample.outputBytes) ||
+        (sample.lastReading!==null && (!validTime(sample.lastReading) || sample.lastReading>r.checkedAt))) fail();
+    refs.add(sample.ref);
+    if (sample.status==='rejected') counts.rejected++;
+    if (sample.status==='ended') counts.ended++;
+    if (!['ended','active','rejected'].includes(sample.status)) counts.unmatched++;
+    if (sample.disconnectAck===true) {
+      if (sample.status==='ended' && sample.lastReading && sample.inputBytes!==null && sample.outputBytes!==null) counts.ackAndEnd++;
+      else counts.ackWithoutEnd++;
+    }
+    if (sample.disconnectAck===false) counts.negativeAck++;
+  }
+  return {start:r.start,checkedAt:r.checkedAt,...counts};
+}
+function render() {
+  const valid = /^[a-f0-9]{40}$/i.test(byId('sha').value);
+  const duplicate = originals.a && originals.a===originals.b;
+  byId('identity').textContent = valid ? 'طابق البصمة يدويًا مع الخادم. لم يتم الاتصال به.' : 'أدخل البصمة من سجل التثبيت لتمكين الحفظ.';
+  byId('save').disabled = !valid || !!duplicate || pending.size>0;
+  byId('warning').textContent = duplicate ? 'يبدو أن التقرير نفسه اختير مرتين. تحقّق من الجهازين.' :
+    'وجود ACK ونهاية محاسبية معًا يحتاج مقارنة وقت الفصل وسببه واختفاء الجلسة على الراوتر. لا يثبت الملخص هذا تلقائيًا.';
+  const values = tasks.map(([id])=>byId(id).value);
+  byId('progress').textContent = Object.entries(choices).map(([k,v])=>v+' '+values.filter(x=>x===k).length).join(' · ');
+}
+for (const slot of ['a','b']) byId(slot).onchange = async e => {
+  const rev = ++revisions[slot];
+  const file = e.target.files[0];
+  const out = byId('out'+slot);
+  reports[slot] = originals[slot] = null;
+  pending.delete(slot);
+  if (!file) {out.textContent='لم يُرفق تقرير';render();return;}
+  pending.add(slot);
+  out.textContent='جارٍ فحص الملف';
+  render();
+  try {
+    if (file.size>65536) throw Error();
+    const raw = JSON.parse(await file.text());
+    if (rev!==revisions[slot]) return;
+    const c = summarize(raw);
+    reports[slot] = c;
+    originals[slot] = JSON.stringify([raw.start,raw.checkedAt,raw.samples.map(s=>s.ref).sort()]);
+    out.textContent = 'المحاولات '+c.attempts+' · رفض '+c.rejected+' · نهاية محاسبية '+c.ended+' · إقرار مع نهاية وعدادات '+c.ackAndEnd+
+      ' · إقرار دون نهاية مكتملة '+c.ackWithoutEnd+' · طلب غير مؤكد '+c.negativeAck+' · تحتاج مراجعة '+c.unmatched+
+      (c.truncated?' · التقرير مبتور':'')+(c.manualCount===null?' · العدد اليدوي مفقود':c.manualCount===c.attempts?'':' · اختلاف العدد اليدوي');
+  } catch {
+    if (rev===revisions[slot]) out.textContent='تعذرت مطابقة الملف. اختر تقريرًا من «حفظ تقرير دون العناوين».';
+  }
+  if (rev===revisions[slot]) pending.delete(slot);
+  render();
+};
+byId('sha').oninput=render;
+byId('save').onclick=()=>{
+  if (byId('save').disabled) return;
+  const record = {purpose:'field-observations-only',release:'HOLD',reportedRevision:byId('sha').value.toLowerCase(),
+    recordedAt:new Date().toISOString(),reports,observations:Object.fromEntries(tasks.map(([id])=>[id,byId(id).value]))};
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(record,null,2)],{type:'application/json'}));
+  a.download='radius-53-'+record.reportedRevision.slice(0,7)+'.json';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+};
+render();
+</script>
+</body>
+</html>

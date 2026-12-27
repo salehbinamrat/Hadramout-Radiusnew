@@ -2,7 +2,7 @@
 
 ## الاستئناف المعتمد · 27 ديسمبر 2026
 
-تأكّدت حماية main بالقواعد 30625208. دُمج الطلب رقم 1 وحده بعد موافقة صالح في `48c3f24` بإيداع واحد. راجع [الجولة الرابعة](docs/qualification/round-4-ar.md) للأدلة. يتضمن الفرع المحلي `feat/qualification-round-4` تحسينات الجولة الثالثة والإصلاحات اللاحقة مبنية فوق الدمج. لا تستورد قاعدة ثانية ولا ترفع الفرع أو تدمجه قبل إذن مستقل.
+دُمج الطلب رقم 2 بإيداع واحد على main عند `6ad60bf`. القاعدة 30625208 فعّالة. [الجولة الخامسة](docs/qualification/round-5-ar.md) رُفعت على `feat/qualification-round-5` في [الطلب 3](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/3). راجع [توافق RouterOS وDebian 13](docs/qualification/round-5-routeros-ar.md) ونتائج أحدث بصمة. الدمج والإصدار والنشر بقرارات منفصلة من المالك. جهّز جهازَي الاختبار وفق [نموذج المرحلة 53](docs/qualification/field-53-ar.html). لا تتصل بالأجهزة حتى تحديد النطاق المأذون.
 
 العمل محصور في Hadramout-Radiusnew. راجع [خطة التنفيذ](docs/MASTER-DEVELOPMENT-PLAN-AR.md) و[مصفوفة القبول](docs/FEATURE-IMPLEMENTATION-MATRIX-AR.md) و[التقرير](docs/FINAL-VERIFICATION-REPORT-AR.md). تحتفظ [الخطة الأصلية](MASTER-DEVELOPMENT-PLAN.md) بالسجل التاريخي.
 

@@ -12,6 +12,7 @@ FROM base AS deps
 WORKDIR /app
 RUN apk add --no-cache libc6-compat openssl python3 make g++
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY backend/patches ./backend/patches
 COPY packages/shared-types/package.json ./packages/shared-types/
 COPY backend/package.json ./backend/
 # Backend TypeScript contracts import the actual frontend proxy and form helpers.

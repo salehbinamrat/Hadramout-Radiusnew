@@ -2,7 +2,7 @@
 
 > للتنصيب الأول على RadiusPlus اتبع [إذن التنصيب وتجهيز المشرف وفحص الإقلاع](RADIUSPLUS-FIRST-INSTALL-AR.md). لا يتطلب الإذن وسم تحديث. يحتفظ مسار `safe-update/bootstrap.sh` القديم بشرط إصدار معتمد مسبقًا.
 
-يهدف الفحص إلى تشخيص تثبيت Debian من [المصدر الرسمي على main](https://github.com/salehbinamrat/Hadramout-RadiusPlus/tree/main). ابدأ من [دليل التثبيت](../INSTALLATION_GUIDE.md). بعد التشغيل وإعادة الإقلاع نفّذ الأمر من مجلد الاستنساخ المراجَع الخاص بالمسؤول والمطابق لبصمة التثبيت.
+يهدف الفحص إلى تشخيص تثبيت Debian من [المصدر الرسمي على main](https://github.com/salehbinamrat/Hadramout-Radiusnew/tree/main). ابدأ من [دليل التثبيت](../INSTALLATION_GUIDE.md). بعد التشغيل وإعادة الإقلاع نفّذ الأمر من مجلد الاستنساخ المراجَع الخاص بالمسؤول والمطابق لبصمة التثبيت.
 
 ```bash
 sudo bash frontend/vps-install/safe-update/host-readiness.sh

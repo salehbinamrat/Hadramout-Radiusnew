@@ -5,11 +5,11 @@
 
 > للتنصيب الأول على RadiusPlus اتبع [إذن التنصيب وتجهيز المشرف وفحص الإقلاع](RADIUSPLUS-FIRST-INSTALL-AR.md). لا يتطلب الإذن وسم تحديث. يحتفظ مسار `safe-update/bootstrap.sh` القديم بشرط إصدار معتمد مسبقًا.
 
-يحدد الفرع [main](https://github.com/salehbinamrat/Hadramout-RadiusPlus/tree/main) مصدر تثبيت جديد. أما زر التحديث فيطلب إصدارًا منشورًا باسم الوسم الدقيق `server-approved` في [إصدارات RadiusPlus](https://github.com/salehbinamrat/Hadramout-RadiusPlus/releases)، وبيانًا موقّعًا مطابقًا لبصمة الوسم. لا يؤدي دمج طلب أو نجاح الاختبارات أو وضع وسم منفرد إلى تفعيل الزر.
+يحدد الفرع [main](https://github.com/salehbinamrat/Hadramout-Radiusnew/tree/main) مصدر تثبيت جديد. أما زر التحديث فيطلب إصدارًا منشورًا باسم الوسم الدقيق `server-approved` في [إصدارات Radiusnew](https://github.com/salehbinamrat/Hadramout-Radiusnew/releases)، وبيانًا موقّعًا مطابقًا لبصمة الوسم. لا يؤدي دمج طلب أو نجاح الاختبارات أو وضع وسم منفرد إلى تفعيل الزر.
 
 ## عند إعادة التثبيت
 
-1. اتبع [دليل التثبيت](../INSTALLATION_GUIDE.md) من مستودع `salehbinamrat/Hadramout-RadiusPlus`. احفظ رقم الإصدار وبصمة `git rev-parse HEAD` الكاملة مع تقرير التجربة. حافظ على سجل Git الكامل.
+1. اتبع [دليل التثبيت](../INSTALLATION_GUIDE.md) من مستودع `salehbinamrat/Hadramout-Radiusnew`. احفظ رقم الإصدار وبصمة `git rev-parse HEAD` الكاملة مع تقرير التجربة. حافظ على سجل Git الكامل.
 2. اختبر على Debian معزول أولًا. بعد إعادة التشغيل نفّذ من نسخة المسؤول المراجعة المطابقة للتثبيت الأمر التالي.
 
 ```bash

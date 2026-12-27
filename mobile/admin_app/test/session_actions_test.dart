@@ -40,8 +40,8 @@ void main() {
       };
     });
     expect(sent, [
-      {'routerId': 'routerA', 'sessionIds': ['same']},
-      {'routerId': 'routerB', 'sessionIds': ['same', localId]},
+      {'routerId': 'routerA', 'sessionIds': ['same'], 'rowIds': ['1']},
+      {'routerId': 'routerB', 'sessionIds': ['same', localId], 'rowIds': ['2', '3']},
     ]);
     expect(confirmed, {'3'});
   });

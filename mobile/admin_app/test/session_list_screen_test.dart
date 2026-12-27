@@ -87,8 +87,8 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'قطع الاتصال'));
     await tester.pumpAndSettle();
     expect(api.pages, [1, 2, 2]);
-    expect(api.requests.single, {'routerId': 'nas', 'sessionIds': ['s100', 's101']});
-    expect(find.textContaining('تأكد فصل 1 من 2'), findsOneWidget);
+    expect(api.requests.single, {'routerId': 'nas', 'sessionIds': ['s100', 's101'], 'rowIds': ['r100', 'r101']});
+    expect(find.textContaining('طلبات الفصل المقبولة 1 من 2'), findsOneWidget);
     expect(find.text('قطع الجلسات المحددة (1)'), findsOneWidget);
     expect(find.text('149'), findsOneWidget);
   });

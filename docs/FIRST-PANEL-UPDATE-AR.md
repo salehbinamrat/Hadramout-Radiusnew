@@ -1,5 +1,7 @@
 # أول تحديث من لوحة حضرموت لتثبيت قائم
 
+> هذا الدليل لتثبيت مطابق لمصدر Hadramout-Radiusnew فقط. عند اختلاف الأصل أو سجل الترحيلات أوقف التحديث وخطّط لترحيل مستقل على نسخة معزولة. لا تغيّر عنوان مستودع قائم لاجتياز الفحص.
+
 استخدم هذه الخطوات إذا كانت اللوحة تعرض «يلزم التحقق» أمام المشرف أو مفتاح الناشر أو فحص الإقلاع. تتوفر أداة التجهيز في نسخة المراجعة من 24.0.9 حتى إن كانت نسخة الخادم أقدم. لا تحتاج إلى إعادة التنصيب. لا تشغّل git pull داخل التطبيق العامل. احفظ نسخة احتياطية خارجية واختبر استرجاعها قبل الصيانة.
 
 ## 1. فحص جهاز Debian
@@ -7,7 +9,7 @@
 نفّذ بحساب الإدارة على جهاز حضرموت. استخدم مسار مراجعة جديدًا داخل /root. إذا كان المجلد موجودًا فلا تستبدله. اختر اسمًا جديدًا وعدّل أوامر المراجعة التالية وفقه. راجع البصمة مع المستودع الرسمي عبر اتصال موثوق قبل تشغيل أي أداة بصلاحية المسؤول.
 
 ```bash
-sudo git clone --branch main --single-branch --no-tags https://github.com/salehbinamrat/Hadramout-RadiusPlus.git /root/radiusplus-review
+sudo git clone --branch main --single-branch --no-tags https://github.com/salehbinamrat/Hadramout-Radiusnew.git /root/radiusplus-review
 sudo git -C /root/radiusplus-review rev-parse HEAD
 ```
 
@@ -37,7 +39,7 @@ sudo bash /root/radiusplus-review/scripts/panel-setup.sh inspect
 ```bash
 timedatectl status
 getent hosts github.com
-sudo -u salfanet env GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 timeout 20 git -C /var/www/salfanet-radius -c http.followRedirects=false ls-remote --exit-code https://github.com/salehbinamrat/Hadramout-RadiusPlus.git refs/heads/main
+sudo -u salfanet env GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 timeout 20 git -C /var/www/salfanet-radius -c http.followRedirects=false ls-remote --exit-code https://github.com/salehbinamrat/Hadramout-Radiusnew.git refs/heads/main
 df -h /var/www /var/lib
 ```
 
@@ -48,7 +50,7 @@ df -h /var/www /var/lib
 على بيئة الناشر استنسخ نسخة مراجعة نظيفة وطابق بصمتها بالمستودع. أدخل BASE_SHA المنقولة من الخطوة الأولى.
 
 ```bash
-git clone --branch main --single-branch --no-tags https://github.com/salehbinamrat/Hadramout-RadiusPlus.git "$HOME/radiusplus-publisher"
+git clone --branch main --single-branch --no-tags https://github.com/salehbinamrat/Hadramout-Radiusnew.git "$HOME/radiusplus-publisher"
 cd "$HOME/radiusplus-publisher"
 git rev-parse HEAD
 read -r -p 'BASE_SHA  ' BASE
@@ -95,7 +97,7 @@ sudo bash /root/radiusplus-review/scripts/panel-setup.sh inspect
 
 ## 4. اعتماد الإصدار وتثبيته
 
-اتبع [دليل التوقيع والنشر](https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/main/docs/RADIUSPLUS-APPROVAL-AR.md) من بيئة الناشر بعد اجتياز فحوص main واختبار الترقية والاستعادة على نسخة Debian معزولة وقبول المالك لنتيجة المختبر. يجب أن يطابق أساس التوقيع بصمة جهازك، والهدف بصمة الدمج المختبرة. ينشر الناشر البيان الموقّع باسم hadramout-server-update.json مع وسم server-approved. لا يكفي ظهور الوسم وحده.
+اتبع [دليل التوقيع والنشر](https://github.com/salehbinamrat/Hadramout-Radiusnew/blob/main/docs/RADIUSPLUS-APPROVAL-AR.md) من بيئة الناشر بعد اجتياز فحوص main واختبار الترقية والاستعادة على نسخة Debian معزولة وقبول المالك لنتيجة المختبر. يجب أن يطابق أساس التوقيع بصمة جهازك، والهدف بصمة الدمج المختبرة. ينشر الناشر البيان الموقّع باسم hadramout-server-update.json مع وسم server-approved. لا يكفي ظهور الوسم وحده.
 
 ادخل بحساب المدير العام النشط عبر عنوان HTTPS موثوق في المتصفح من نفس أصل اللوحة. قد يحجب المتصفح على HTTP المحلي ترويسة Sec-Fetch-Site المطلوبة لتأكيد الطلب. ثقة التطبيق ببصمة هاتف لا تمنح المتصفح الثقة تلقائيًا. افتح «تحديث حضرموت راديوس» ثم «التحقق من التحديثات». عند وجود مشكلة بمحاسبة الكروت افتح «فحص محلي للخادم»، وراجع الفئات الناقصة قبل تأكيد إصلاحها. لا تغيّر الفئات المتعارضة تلقائيًا.
 
@@ -107,7 +109,7 @@ ssh -o ExitOnForwardFailure=yes -N -L 127.0.0.1:18080:127.0.0.1:80 ADMIN@10.0.3.
 
 مع بقاء النفق مفتوحًا افتح `http://127.0.0.1:18080/admin/system` في متصفح حديث على حاسوب الإدارة نفسه. تأكد من بقاء العنوان على 127.0.0.1 بعد تسجيل الدخول. إذا أعاد المتصفح توجيهك إلى عنوان الشبكة أو تعذّر الدخول فاستخدم HTTPS موثوقًا. لا تعطل حماية المصدر ولا تفتح المنفذ على الشبكة. أغلق النفق بعد الانتهاء.
 
-راجع النسخة ومدة اعتمادها والمساحة وسجل العمليات. بعد حفظ نسخة خارجية، اختر «تحديث الآن» وأكّد خلال الصيانة. لا تكرر الطلب عند انقطاع المتصفح. افتح الحالة والسجل وتحقق من معرّف العملية والإصدار بعد العودة. عند طلب إكمال الاستعادة اتبع [دليل الاسترجاع](https://github.com/salehbinamrat/Hadramout-RadiusPlus/blob/main/ROLLBACK_GUIDE.md). في التحديثات اللاحقة لا تحتاج إلى إنشاء مفتاح جديد أو إعادة تجهيز المشرف ما دامت الهوية والملفات المحمية مطابقة.
+راجع النسخة ومدة اعتمادها والمساحة وسجل العمليات. بعد حفظ نسخة خارجية، اختر «تحديث الآن» وأكّد خلال الصيانة. لا تكرر الطلب عند انقطاع المتصفح. افتح الحالة والسجل وتحقق من معرّف العملية والإصدار بعد العودة. عند طلب إكمال الاستعادة اتبع [دليل الاسترجاع](https://github.com/salehbinamrat/Hadramout-Radiusnew/blob/main/ROLLBACK_GUIDE.md). في التحديثات اللاحقة لا تحتاج إلى إنشاء مفتاح جديد أو إعادة تجهيز المشرف ما دامت الهوية والملفات المحمية مطابقة.
 
 ## 5. التحقق من دخول الكروت بعد التحديث
 

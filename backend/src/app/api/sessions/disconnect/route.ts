@@ -1,13 +1,14 @@
 ﻿import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
+import { radiusTargetsForScope } from '@/server/services/radius/access-policy';
 import { prisma } from '@/server/db/client';
 import { RouterOSAPI } from 'node-routeros';
 import { sendDisconnectRequest, isRadclientAvailable } from '@/server/services/radius/coa.service';
-import { disconnectSelectedVoucher, sessionFields } from '@/server/services/radius/verified-disconnect';
+import { disconnectSelectedPppoe, disconnectSelectedVoucher, sessionFields } from '@/server/services/radius/verified-disconnect';
 import { logActivity } from '@/server/services/activity-log.service';
 import { requireAnyPermission } from '@/server/middleware/api-auth';
 import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scope';
-import { radiusTargets, sessionOwner } from '@/server/services/radius/target';
+import { sessionOwner } from '@/server/services/radius/target';
 import { intersectRouterScope } from '@/server/auth/tenant-scope';
 import { invalidateDisplaySessions } from '@/server/services/mikrotik/display-sampler';
 import { decryptSecret } from '@/server/crypto/secret-vault';
@@ -52,6 +53,15 @@ export async function POST(request: NextRequest) {
         input.some(s=>typeof s!=='string'||!s||s.length>1024) || (byId && usernames?.length)) {
       return NextResponse.json({error:'حدّد من 1 إلى 500 جلسة.'},{status:400});
     }
+    // New clients bind each NAS id to the immutable row selected on screen.
+    // Older clients only sent sessionIds. Keep their existing uniqueness checks.
+    const rowIds = body.rowIds;
+    if (rowIds !== undefined && (!byId || !Array.isArray(rowIds) || rowIds.length !== input.length ||
+        new Set(input).size !== input.length || rowIds.some(id => typeof id !== 'string' || !id || id.length > 1024))) {
+      return NextResponse.json({ error: 'حدّث قائمة الجلسات ثم أعد التحديد.' }, { status: 400 });
+    }
+    const selected = new Map<string, string>();
+    if (rowIds) input.forEach((id: string, index: number) => selected.set(id, rowIds[index]));
     const routers = await prisma.router.findMany({
       where: { isActive: true, ...(routerScope.where as Record<string, unknown>) },
       select: {
@@ -62,7 +72,7 @@ export async function POST(request: NextRequest) {
         username: true,
         password: true,
         port: true,
-        secret: true, coaPort: true, authMode:true,
+        secret: true, coaPort: true, authMode:true, isActive:true,
       },
     });
 
@@ -73,7 +83,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const targets = radiusTargets(routers);
+    const targets = await radiusTargetsForScope(prisma, routers);
     const allowedNasIps = [...targets.keys()];
     const coaAvailable = allowedNasIps.length>0 && await isRadclientAvailable();
     const results = [];
@@ -100,6 +110,8 @@ export async function POST(request: NextRequest) {
         });
         if (matches.length!==1 || !coaAvailable) throw Error();
         const s = matches[0];
+        if ((byId ? s.acctsessionid : s.username) !== inputId ||
+            (rowIds && selected.get(inputId) !== String(s.radacctid))) throw Error();
         const router = targets.get(s.nasipaddress);
         if (!router?.secret || !s.acctsessionid || /^(hs-sync-|mt-sync-)/.test(s.acctsessionid)) throw Error();
         const type = await sessionOwner(operatorScope,router.id,s.username);
@@ -109,16 +121,10 @@ export async function POST(request: NextRequest) {
           results.push({...key,username:s.username,type,router:router.name,method:'coa',success:true,disconnectAck:true});
           continue;
         }
-        const nasSecret = decryptSecret(router.secret);
-        if (!nasSecret) throw Error();
-        const result = await sendDisconnectRequest({username:s.username,acctSessionId:s.acctsessionid,
-          nasIpAddress:s.nasipaddress,coaPort:router.coaPort,framedIpAddress:s.framedipaddress || undefined,nasSecret});
+        const result = await disconnectSelectedPppoe(router.id, s, sendDisconnectRequest,
+          async () => await sessionOwner(operatorScope, router.id, s.username) === 'pppoe');
         if (!result.success) throw Error();
-        await prisma.radacct.updateMany({
-          where:{radacctid:s.radacctid,acctstoptime:null},
-          data:{acctstoptime:new Date(),acctterminatecause:'Admin-Reset'},
-        });
-        results.push({...key, username:s.username,type,router:router.name,method:'coa',success:true});
+        results.push({...key, username:s.username,type,router:router.name,method:'coa',...result});
       } catch {
         results.push({...key,success:false,error:'تعذر تأكيد الفصل. تحقق من الجلسة والراوتر المحدد.'});
       }

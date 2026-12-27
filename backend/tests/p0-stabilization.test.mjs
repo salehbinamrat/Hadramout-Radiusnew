@@ -502,30 +502,52 @@ test('cloud diagnostics distinguish unknown data, duplicate NAS, idle and stale 
   await assert.rejects(runRouterCloudDiagnostics({ vpnIp:'999.0.0.1' }));
 });
 
-test('verified disconnect counts only ACK with a completed accounting update', async () => {
-  const row = { radacctid:1, acctuniqueid:'one', username:'u', nasipaddress:'192.0.2.2', acctsessionid:'one', framedipaddress:'', acctstarttime:new Date() };
+test('PPPoE ACK leaves accounting to the NAS and only the exact measured Stop counts', async () => {
+  const row = { radacctid:1n, acctuniqueid:'one', username:'u', nasipaddress:'192.0.2.2', acctsessionid:'one', framedipaddress:'', acctstarttime:new Date(Date.now()-5000) };
   const router = { id:'r', isActive:true, authMode:'radius', coaPort:1700, secret:'test' };
-  let broken = true, affected = 1, updated;
+  let closed, query, writes = 0, calls = 0, matches = [row], ack = true;
   const {disconnectSessions} = load('backend/src/server/services/radius/verified-disconnect.ts', {
     'node:net': require('node:net'),
     '@/server/crypto/secret-vault':{decryptSecret:v=>v},
     '@/server/db/client':{prisma:{router:{findMany:async()=>[router]},radacct:{
-      findMany: async()=>[row], updateMany:async({where})=>{
-        if(broken)throw Error('offline');
-        updated = where;
-        return {count:affected};
-      }
+      findMany:async()=>matches,
+      updateMany:async()=>{writes++;return {count:1};},
+      findFirst:async({where})=>{query=where;if(closed instanceof Error) throw closed;return closed;},
     }}},
   });
-  const send = async packet => ({success:packet.coaPort===1700});
-  const run = () => disconnectSessions({username:'u',routerId:'r',createdAt:new Date(0)},send,async()=>true);
-  assert.equal(await run(),0);
-  broken = false;
-  affected = 0;
-  assert.equal(await run(),0,'the accounting row was closed or replaced during transport');
-  affected = 1;
+  const send = async packet => {
+    calls++;
+    assert.equal(packet.coaPort,1700);
+    assert.equal(packet.nasIpAddress,row.nasipaddress);
+    return {success:ack};
+  };
+  const receipts = new Set();
+  const run = () => disconnectSessions({username:'u',routerId:'r',createdAt:new Date(0)},send,async()=>true,[row],receipts);
+  const stop = { ...row, acctstoptime:new Date(), acctupdatetime:new Date(+row.acctstarttime+1000), acctterminatecause:'Admin-Reset' };
+  for (closed of [null, new Error('offline'), {...stop,acctstoptime:null}, {...stop,acctterminatecause:'User-Request'},
+      {...stop,acctterminatecause:'NAS-Reboot'}, {...stop,acctterminatecause:'Session-Timeout-Cron'},
+      {...stop,acctterminatecause:'Stale-Session-Cleanup'}, {...stop,acctterminatecause:'NAS-Reboot-Cleanup'},
+      {...stop,acctstoptime:new Date(0)}, {...stop,acctstoptime:new Date(Date.now()+60000)},
+      {...stop,acctupdatetime:new Date(+stop.acctstoptime+1)}, {...stop,username:'U'}, {...stop,acctsessionid:'ONE'}]) {
+    receipts.clear();
+    assert.equal(await run(),0);
+    assert.ok(receipts.has(row.radacctid));
+  }
+  closed=stop;
   assert.equal(await run(),1);
-  assert.deepEqual({...updated},{...row,acctstoptime:null});
+  assert.deepEqual({...query,acctstoptime:null},{...row,acctstoptime:null});
+  assert.deepEqual({...query.acctstoptime},{not:null});
+  ack=false;
+  receipts.clear();
+  assert.equal(await run(),0);
+  assert.equal(receipts.size,0);
+  const previous=calls;
+  matches=[{...row,radacctid:2n}];
+  assert.equal(await run(),0);
+  matches=[row,row];
+  assert.equal(await run(),0);
+  assert.equal(calls,previous);
+  assert.equal(writes,0);
 });
 
 test('MariaDB adapter maps only the admin email index to an email conflict', () => {
@@ -585,4 +607,80 @@ test('central stock deletion routes never enqueue or invoke RouterOS account cle
     assert.match(source, /await deleteVoucherSelection\(/);
     assert.doesNotMatch(source, /services\/mikrotik|remove\w*Voucher\w*From\w*Mikrotik/);
   }
+});
+
+test('the session endpoint rejects a recycled NAS id before sending a command and returns ACK separately', async () => {
+  const router = { id: 'west', secret: 'fixture', nasname: '192.0.2.4', isActive: true, authMode: 'radius' };
+  const row = { radacctid: 9007199254740993n, acctsessionid:'same', nasipaddress:router.nasname, username:'next' };
+  let commands = 0;
+  const { POST } = load('backend/src/app/api/sessions/disconnect/route.ts', {
+    'next/server': { NextResponse: reply },
+    'node-routeros': {},
+    '@/server/db/client': { prisma: { router:{ findMany:async()=>[router] }, radacct:{ findMany:async()=>[row] } } },
+    '@/server/services/radius/access-policy': { radiusTargetsForScope:async()=>new Map([[router.nasname,router]]) },
+    '@/server/services/radius/coa.service': { isRadclientAvailable:async()=>true },
+    '@/server/services/radius/verified-disconnect': { disconnectSelectedPppoe:async (id,session,send,owned)=>{
+      commands++;
+      assert.equal(id,'west');
+      assert.equal(session,row);
+      assert.equal(await owned(),true);
+      return { success:true,disconnectAck:true,adminStopObserved:false };
+    } },
+    '@/server/services/activity-log.service': { logActivity:async()=>{} },
+    '@/server/middleware/api-auth': { requireAnyPermission:async()=>({authorized:true,session:{}}) },
+    '@/server/auth/resolve-operator-scope': { resolveSessionOperatorScope:async()=>({}) },
+    '@/server/services/radius/target': { sessionOwner:async()=> 'pppoe' },
+    '@/server/auth/tenant-scope': { intersectRouterScope:()=>({allowed:true,where:{id:'west'}}) },
+    '@/server/services/mikrotik/display-sampler': {},
+    '@/server/crypto/secret-vault': {},
+  });
+  const action = (rowIds, sessionIds=['same']) => POST({json: async()=>({routerId:'west',sessionIds,rowIds})});
+  for (const invalid of [[],[null],[1],[''],['1','2'],null]) assert.equal((await action(invalid)).status,400);
+  assert.equal((await action(['1','2'],['same','same'])).status,400);
+  assert.equal((await action(['9007199254740992'])).body.success,false);
+  assert.equal((await action([String(row.radacctid)],['SAME'])).body.success,false);
+  assert.equal(commands,0);
+  const result = (await action([String(row.radacctid)])).body;
+  assert.equal(commands,1);
+  assert.equal(result.results[0].disconnectAck,true);
+  assert.equal(result.results[0].adminStopObserved,false);
+});
+
+test('selected PPPoE commands recheck owner, source and session and never substitute ACK for accounting', async () => {
+  const row = { radacctid:9n, acctuniqueid:'ppp-9', username:'fixture', nasipaddress:'192.0.2.11',
+    acctsessionid:'s9', framedipaddress:'192.0.2.12', acctstarttime:new Date(5000) };
+  const router = { id:'r', isActive:true, authMode:'radius', coaPort:1700, secret:'fixture' };
+  const user = { username: row.username, routerId:router.id, createdAt:new Date(1000) };
+  let owner=user, current=true, directory=[router], closed=null, ack=true;
+  const sent=[];
+  const {disconnectSelectedPppoe} = load('backend/src/server/services/radius/verified-disconnect.ts', {
+    'node:net': require('node:net'),
+    '@/server/crypto/secret-vault':{ decryptSecret:v=>v },
+    '@/server/db/client':{ prisma:{
+      pppoeUser:{ findUnique:async()=>owner }, router:{ findMany:async()=>directory },
+      radacct:{ findMany:async()=>[row],findFirst:async()=>closed },
+    } },
+  });
+  const run=()=>disconnectSelectedPppoe(router.id,row,async packet=>{
+    sent.push(packet.coaPort);
+    return {success:ack};
+  },async()=>current);
+  for(owner of [null,{...user,username:'FIXTURE'},{...user,routerId:'changed'},{...user,createdAt:new Date(8000)}]) {
+    assert.equal((await run()).success,false);
+  }
+  owner=user;
+  current=false;
+  assert.equal((await run()).success,false);
+  current=true;
+  directory=[router,{...router,id:'alias'}];
+  assert.equal((await run()).success,false);
+  assert.deepEqual(sent,[]);
+  directory=[router];
+  assert.deepEqual({...await run()},{success:true,disconnectAck:true,adminStopObserved:false});
+  ack=false;
+  assert.deepEqual({...await run()},{success:false,disconnectAck:false,adminStopObserved:false});
+  ack=true;
+  closed={...row,acctstoptime:new Date(7000),acctterminatecause:'Admin-Reset'};
+  assert.deepEqual({...await run()},{success:true,disconnectAck:true,adminStopObserved:true});
+  assert.deepEqual(sent,[1700,1700,1700]);
 });

@@ -99,7 +99,8 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
     name: '',
     slot: '3',
     kind: 'v7' as 'v7' | 'v6_l2tp' | 'relay',
-    routerOsVersion: 'v7.15+' as 'v7.15+' | 'v7.0-7.14' | 'v6-l2tp' | 'v6-relay',
+    routerOsVersion: 'v7',
+    exactVersion: '',
     hubPublicIp: initialHost,
     hubTunnelIp: '',
     dellTunnelIp: '',
@@ -204,7 +205,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
           name: form.name,
           slot: Number(form.slot),
           kind: form.kind,
-          routerOsVersion: form.routerOsVersion,
+          routerOsVersion: form.exactVersion.trim() || form.routerOsVersion,
           tunnelIp: form.tunnelIp,
           nasSourceIp: form.kind === 'relay' ? form.nasSourceIp : form.tunnelIp,
           wgPublicKey: form.kind === 'v6_l2tp' ? null : (form.wgPublicKey.trim() || null),
@@ -223,7 +224,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
         }),
       });
       setNotice({ tone: 'good', text: res.message || 'تم حفظ الموقع البعيد بنجاح.' });
-      setForm((prev) => ({ ...prev, name: '', wgPublicKey: '', apiPassword: '', notes: '' }));
+      setForm((prev) => ({ ...prev, name: '', wgPublicKey: '', apiPassword: '', notes: '', exactVersion: '', nasSourceIp: '', apiUsername: '' }));
       setSelectedId(res.site.id);
       setDellPreview(null);
       setAuthorizeDell(false);
@@ -284,6 +285,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
       const res = await apiAdmin<{
         checks: {
           actuallyConnected: boolean;
+          transportReady: boolean;
           wgInterfaceUp: boolean;
           handshakeFresh: boolean;
           returnRouteReady: boolean;
@@ -296,8 +298,9 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
       setNotice({
         tone: c.actuallyConnected ? 'good' : 'warn',
         text: c.actuallyConnected
-          ? 'نجح الفحص الحي: واجهة WireGuard نشطة، المصافحة حديثة، ومسار العودة والاتصال جاهزان.'
-          : 'الإعدادات محفوظة لكن الاتصال الفعلي غير مكتمل بعد. راجع مؤشرات المصافحة ومسار العودة أدناه.',
+          ? c.apiReachable ? 'تأكد النفق ونجح اتصال الإدارة بالراوتر.' : 'تأكد النفق ورُصدت محاسبة حديثة. لم يُختبر اتصال الإدارة.'
+          : c.transportReady ? 'النفق متاح. تحقّق من عنوان إدارة الراوتر ومنفذه أو سجّل جلسة محاسبة تجريبية.'
+            : 'تحقّق من مسارات العودة ومصافحة نظير الموقع ومن تحديث أداة الربط على الخادم.',
       });
       await loadSites();
     } catch (err: unknown) {
@@ -413,16 +416,22 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
             <select
               value={form.routerOsVersion}
               onChange={(e) => {
-                const ver = e.target.value as 'v7.15+' | 'v7.0-7.14' | 'v6-l2tp' | 'v6-relay';
-                const kind = ver === 'v6-l2tp' ? 'v6_l2tp' : ver === 'v6-relay' ? 'relay' : 'v7';
-                setForm({ ...form, routerOsVersion: ver, kind });
+                const ver = e.target.value;
+                const kind = ver === 'v6-l2tp' ? 'v6_l2tp' : ver === 'any-relay' ? 'relay' : 'v7';
+                setForm({ ...form, routerOsVersion: ver, kind, exactVersion: '' });
               }}
             >
-              <option value="v7.15+">RouterOS v7.15+ (WireGuard مباشر + حماية BlastRADIUS)</option>
-              <option value="v7.0-7.14">RouterOS v7.0–7.14 (WireGuard مباشر)</option>
-              <option value="v6-l2tp">RouterOS v6.x (نفق L2TP/IPsec مباشر إلى AWS — بدون وسيط)</option>
-              <option value="v6-relay">RouterOS v6.x (عبر وسيط Linux WireGuard)</option>
+              <option value="v7.15+">RouterOS مع WireGuard ودعم Message-Authenticator</option>
+              <option value="v7">RouterOS مع WireGuard مباشر (تحقّق من دعم الخصائص)</option>
+              <option value="v6-l2tp">RouterOS مع نفق L2TP/IPsec مباشر إلى AWS</option>
+              <option value="any-relay">أي إصدار من RouterOS أو إصدار غير معروف عبر وسيط Linux</option>
             </select>
+          </label>
+          <label>
+            رقم إصدار RouterOS (اختياري)
+            <input dir="ltr" autoComplete="off" placeholder="6.49.17 / 7.18.2" maxLength={80}
+              value={form.exactVersion} onChange={(e) => setForm({ ...form, exactVersion: e.target.value })} />
+            <small>اختر طريقة يدعمها الجهاز. يتولى وسيط Linux النفق إذا غاب الدعم المباشر. اختبر RADIUS والمحاسبة والفصل كلًا على حدة.</small>
           </label>
           <label>
             رقم الموقع الفريد (3–254)
@@ -446,7 +455,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
           </label>
           {form.kind === 'relay' && (
             <label>
-              عنوان مصدر NAS لراوتر v6 (LAN IP)
+              عنوان مصدر NAS للراوتر (LAN IP)
               <input
                 dir="ltr"
                 required
@@ -583,7 +592,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
                       #{site.slot} · {site.name}
                     </strong>
                     <small dir="ltr">
-                      {site.tunnelIp} · RouterOS {site.routerOsVersion}{site.kind === 'relay' ? ` (NAS ${site.nasSourceIp})` : ''}
+                      {site.tunnelIp} · {site.routerOsVersion === 'any-relay' ? 'إصدار RouterOS غير محدد' : 'RouterOS ' + site.routerOsVersion}{site.kind === 'relay' ? ` (NAS ${site.nasSourceIp})` : ''}
                     </small>
                   </div>
                   <span className={`hr-pill hr-pill-${badge.tone}`}>{badge.label}</span>
@@ -628,11 +637,11 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
                 <strong>{selectedSite.lastApiReachable ? 'استجاب وقت الفحص' : 'لم يتأكد الاتصال'}</strong>
               </div>
               <div className="hr-status-box">
-                <small>تحقق RADIUS الاختياري</small>
+                <small>محاسبة RADIUS وقت الفحص</small>
                 <strong>
                   {selectedSite.radiusEnabled
                     ? selectedSite.lastRadiusValidated
-                      ? 'تم التحقق'
+                      ? 'رُصدت محاسبة خلال 30 دقيقة'
                       : 'مفعّل — بانتظار جلسة اختبار'
                     : 'غير مفعّل (إدارة فقط)'}
                 </strong>
@@ -718,8 +727,8 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
                   {selectedSite.kind === 'v7'
                     ? `أوامر MikroTik RouterOS ${selectedSite.routerOsVersion} (وضع الإدارة فقط)`
                     : selectedSite.kind === 'v6_l2tp'
-                      ? 'أوامر MikroTik RouterOS v6 المباشرة (L2TP/IPsec — وضع الإدارة فقط)'
-                      : 'أوامر وسيط Linux وراوتر RouterOS v6'}
+                      ? 'أوامر MikroTik RouterOS المباشرة (L2TP/IPsec — وضع الإدارة فقط)'
+                      : 'أوامر وسيط Linux وراوتر RouterOS'}
                 </strong>
                 <button
                   type="button"

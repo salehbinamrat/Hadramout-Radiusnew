@@ -277,3 +277,121 @@ test('scoped area counts never read or populate the shared global cache', async 
   assert.equal((await read()).status,403);
   assert.deepEqual(f.events, ['areas']);
 });
+
+test('remote verification requires the correct relay peer, both routes and a unique bound NAS before using credentials', async () => {
+  const f = fixture();
+  const db = f.deps['@/server/db/client'].prisma;
+  const nas = '192.168.5.1', relay = '10.17.0.9';
+  const router = { id: 'A', ipAddress: nas, nasname: nas, username: 'fixture', password: 'fixture', port: 8728, authMode: 'radius', isActive: true };
+  const site = { id: 'site', kind: 'relay', tunnelIp: relay, nasSourceIp: nas, router,
+    createdAt: new Date(Date.now() - 3600000), updatedAt: new Date(), apiPort: 8728, radiusEnabled: true, dellApplied: true };
+  const live = { interfaceUp: true, handshakeAgeSec: 1, siteHandshakeAgeSec: 10 };
+  const sites = { [nas]: { returnRouteReady: true, inAllowedIps: true }, [relay]: { returnRouteReady: true, inAllowedIps: true } };
+  let conflict = false, timestamp = Date.now() - 5000;
+  db.remoteSite = {
+    findUnique: async () => site,
+    update: async ({where, data}) => {
+      assert.equal(where.updatedAt, site.updatedAt);
+      return {id: 'site', status: data.status, radiusEnabled: true};
+    },
+  };
+  db.router.findMany = async () => conflict ? [router, router] : [router];
+  db.router.findFirst = async () => conflict ? {id:'B'} : null;
+  db.radacct = {findFirst: async ({where}) => {
+    assert.equal(where.nasipaddress, nas);
+    assert.deepEqual(where.OR.map(row => Object.keys(row)[0]), ['acctstarttime','acctupdatetime','acctstoptime']);
+    const range = where.OR[1].acctupdatetime;
+    assert.equal(range.lte - range.gte, 1800000);
+    return timestamp >= range.gte && timestamp <= range.lte ? {radacctid:1} : null;
+  }};
+  f.deps['@/server/middleware/rate-limit'] = {rateLimit:async () => null, RateLimitPresets:{}};
+  f.deps['@/server/logger'] = {createLogger: () => ({error() {}})};
+  f.deps['@/server/services/radius/access-policy'] = await import('../src/server/services/radius/access-policy.ts');
+  f.deps['@/server/services/network/remote-site-helper'] = {invokeRemoteSiteHelper:async ({siteIps}) => {
+    assert.deepEqual(siteIps,[relay,nas]);
+    return {ok:true,live,sites};
+  }};
+  f.deps['@/server/services/router-settings'] = {verifyRouterApi:async settings => {
+    f.events.push(settings.ipAddress);
+    return true;
+  }};
+  const post = f.route('network/remote-sites/[id]/verify').POST;
+  assert.equal((await post(f.request,target('site'))).status,403);
+  f.actor.role = f.session.user.role = 'SUPER_ADMIN';
+  const verify = async () => {
+    const result = await post(f.request,target('site'));
+    assert.equal(result.status,200);
+    return (await result.json()).checks;
+  };
+  assert.equal((await verify()).actuallyConnected, true);
+  assert.deepEqual(f.events,[nas]);
+  for (const age of [null, -1, 181, undefined]) {
+    live.siteHandshakeAgeSec = age;
+    assert.equal((await verify()).actuallyConnected,false);
+  }
+  live.siteHandshakeAgeSec = 5;
+  sites[nas].returnRouteReady = false;
+  assert.equal((await verify()).returnRouteReady,false);
+  sites[nas].returnRouteReady = true;
+  router.ipAddress = relay;
+  assert.equal((await verify()).apiChecked,false);
+  router.ipAddress = nas;
+  conflict = true;
+  assert.equal((await verify()).radiusValidated,false);
+  assert.deepEqual(f.events,[nas]);
+  conflict = false;
+  router.username = router.password = '';
+  for (const age of [31, -5]) {
+    timestamp = Date.now() - age * 60_000;
+    assert.equal((await verify()).actuallyConnected,false);
+  }
+  timestamp = Date.now() - 5000;
+  assert.equal((await verify()).radiusValidated,true);
+  site.updatedAt = new Date();
+  db.remoteSite.update = async () => { throw {code:'P2025'}; };
+  assert.equal((await post(f.request,target('site'))).status,409);
+});
+
+test('onboarding a relay stores the NAS as the API target and keeps the chosen CoA port with RADIUS off', async () => {
+  const f = fixture();
+  f.actor.role = f.session.user.role = 'SUPER_ADMIN';
+  const db = f.deps['@/server/db/client'].prisma;
+  Object.assign(f.deps, {
+    'node:crypto':require('node:crypto'), zod:require('zod'),
+    '@/lib/parse-body':{parseBody:async (request,schema) => ({data:schema.parse(await request.json())})},
+    '@/server/middleware/rate-limit': {rateLimit:async () => null, RateLimitPresets:{}},
+    '@/server/logger':{createLogger:() => ({error(){}})},
+    '@/server/cache/redis':{invalidateKey:async () => {}, CACHE_KEYS:{}},
+    '@/server/services/activity-log.service': {logActivity:async () => {}},
+    '@/lib/routeros-version':await import('../src/lib/routeros-version.ts'),
+  });
+  f.deps['@/server/services/network/remote-site-planner'] = moduleFrom('server/services/network/remote-site-planner',f.deps);
+  const body = { name:'site', slot:7, kind:'relay', routerOsVersion:'5.26', nasSourceIp:'10.2.0.1', tunnelIp:'10.44.0.7',
+    hubTunnelIp:'10.44.0.1', dellTunnelIp:'10.44.0.2', hubPublicIp:'1.1.1.1', coaPort:1700 };
+  let stored, conflict = false;
+  db.remoteSite = {findMany:async () => [], create:async ({data}) => ({...data, id:'site'})};
+  db.router.findFirst = async ({where}) => {
+    assert.deepEqual(where.OR, [{nasname:{in:[body.nasSourceIp,body.tunnelIp]}},{ipAddress:{in:[body.nasSourceIp,body.tunnelIp]}}]);
+    return conflict ? {name:'other'} : null;
+  };
+  db.router.create = async ({data}) => {stored=data;};
+  db.$transaction = fn => fn(db);
+  const post = f.route('network/remote-sites').POST;
+  const create = () => post({json:async () => body});
+  const response = await create();
+  assert.equal(response.status,201);
+  const data = await response.json();
+  assert.equal(data.site.routerOsVersion,'5.26');
+  assert.equal(data.site.radiusEnabled,false);
+  assert.equal(data.site.snippets.optionalRadiusSteps,null);
+  assert.equal(stored.ipAddress,body.nasSourceIp);
+  assert.equal(stored.coaPort,1700);
+  assert.equal(stored.authMode,'local');
+  assert.equal(JSON.stringify(data).includes(stored.secret),false);
+  stored = null;
+  conflict = true;
+  assert.equal((await create()).status,409);
+  body.kind = 'v7';
+  assert.equal((await create()).status,400);
+  assert.equal(stored,null);
+});

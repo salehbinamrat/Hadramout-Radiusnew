@@ -20,7 +20,7 @@
 >
 > تقارير 24.0.2 السابقة · [الحالة](MASTER-DEVELOPMENT-STATUS.md) · [التطوير](DEVELOPMENT-REPORT.md) · [التحقق](VERIFICATION-REPORT.md) · [المتبقي](REMAINING-ISSUES.md)
 >
-> تقارير V23 وV24 السابقة تصف إصداراتها الأصلية فقط. المستودع الحالي هو `salehbinamrat/Hadramout-RadiusPlus`.
+> تقارير V23 وV24 السابقة تصف إصداراتها الأصلية فقط. المستودع الحالي هو `salehbinamrat/Hadramout-Radiusnew`.
 
 احتفظ بإعدادات المستودع القائم وافصل بيئة الاختبار عنه. تعتمد الخدمات مسارات داخلية مشتركة، لذلك استخدم مضيفًا مستقلًا للمختبر.
 
@@ -37,8 +37,8 @@
 لجهاز جديد سيُحدَّث من لوحة التحكم، ابدأ من [مسار تثبيت RadiusPlus من Git](INSTALLATION_GUIDE.md). يفحص الأمر التالي المصدر فقط ولا يبدأ التثبيت.
 
 ```bash
-git -c http.followRedirects=false clone --single-branch --branch main https://github.com/salehbinamrat/Hadramout-RadiusPlus.git
-cd Hadramout-RadiusPlus
+git -c http.followRedirects=false clone --single-branch --branch main https://github.com/salehbinamrat/Hadramout-Radiusnew.git
+cd Hadramout-Radiusnew
 bash frontend/vps-install/install-radiusplus-debian.sh --check
 ```
 

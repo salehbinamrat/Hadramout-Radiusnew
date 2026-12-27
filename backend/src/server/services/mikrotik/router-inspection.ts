@@ -1,3 +1,4 @@
+import { routerOsVersion } from '@/lib/routeros-version';
 import type { RouterOSAPI } from 'node-routeros';
 import { redactSensitiveSecrets } from '@/lib/radius-security-policy';
 
@@ -27,6 +28,7 @@ function summarize(readings: Reading[], authenticated: boolean) {
 
 function emptyValues() {
   return {
+    version: null as string | null,
     identity: null as string | null,
     radiusEntriesCount: null as number | null,
     incomingCoaEnabled: null as boolean | null,
@@ -109,6 +111,13 @@ export async function inspectRouterOs(router: Connection, secrets: string[]) {
           : failed('تعذّر تنفيذ القراءة. تحقّق من الاتصال وصلاحيات الحساب.');
       }
     }));
+    // Inventory is optional. A missing resource menu must not invalidate
+    // the four independently observed settings on older or restricted devices.
+    try {
+      const resource = await api.write('/system/resource/print', ['=.proplist=version']);
+      const raw = resource?.[0]?.version;
+      if (typeof raw === 'string') values.version = routerOsVersion(redactSensitiveSecrets(raw, secrets));
+    } catch { /* Keep the version unknown on unsupported/denied reads. */ }
     return { ...values, ...summarize(readings, true) };
   } catch {
     return unavailableInspection('تعذّر فتح جلسة RouterOS موثّقة.');

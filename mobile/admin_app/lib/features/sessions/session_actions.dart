@@ -76,7 +76,11 @@ Future<Set<String>> disconnectSessions(List<SessionRow> rows, Future<dynamic> Fu
     if (unique.isEmpty) continue;
     final ids = unique.map((row) => row['sessionId'] as String).toList();
     try {
-      final result = await send({'routerId': group.key, 'sessionIds': ids});
+      final result = await send({
+        'routerId': group.key,
+        'sessionIds': ids,
+        'rowIds': unique.map((row) => row['id'] as String).toList(),
+      });
       confirmed.addAll(_confirmedRows(unique, result));
     } catch (_) {
       // Timeouts leave only this router's rows unconfirmed. Never replay a disconnect.
