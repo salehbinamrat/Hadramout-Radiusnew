@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
         select: {
           id: true,
           code: true, routerId:true, createdAt:true,
-          status: true, pausedAt: true,
+          status: true, pausedAt: true, pauseRevision: true,
           updatedAt: true,
           profile: {
             select: {
@@ -88,15 +88,31 @@ export async function POST(request: NextRequest) {
       if (voucher?.pausedAt && normalizedStatus === 'stop' && body.traceVersion === '1' &&
           typeof body.nasIp === 'string' && isIP(body.nasIp) === 4 &&
           typeof body.uniqueSessionId === 'string' && /^[0-9a-f]{32}$/i.test(body.uniqueSessionId)) {
-        // Confirm only a persisted Stop for this pause and only once every session has closed.
+        // Accounting timestamps from FreeRADIUS can have whole-second precision.
+        // Reject a delayed Stop from a previous pause, even after all other rows closed.
+        // Recheck the live router assignment and pause revision in the same write.
         await prisma.$executeRaw`
           UPDATE hotspot_vouchers v
-          JOIN radacct r ON r.username=v.code AND r.acctuniqueid=${body.uniqueSessionId}
-            AND r.nasipaddress=${body.nasIp} AND r.acctstoptime IS NOT NULL
+          JOIN radacct r ON r.acctuniqueid=${body.uniqueSessionId}
+            AND BINARY r.username=BINARY v.code AND r.nasipaddress=${body.nasIp}
+          JOIN nas n ON n.nasname=r.nasipaddress OR n.ipAddress=r.nasipaddress
           SET v.disconnectState='confirmed'
-          WHERE v.id=${voucher.id} AND v.pausedAt=${voucher.pausedAt} AND v.pauseAttempt IS NULL
-            AND v.disconnectState IN ('pending','awaiting_stop')
-            AND r.acctstarttime>=v.createdAt
+          WHERE v.id=${voucher.id} AND BINARY v.code=BINARY ${username}
+            AND v.pausedAt=${voucher.pausedAt} AND v.pauseRevision=${voucher.pauseRevision}
+            AND v.pauseAttempt IS NULL AND v.disconnectState IN ('pending','awaiting_stop')
+            AND n.isActive=1 AND n.authMode='radius'
+            AND NOT EXISTS (SELECT 1 FROM nas other WHERE other.id<>n.id
+              AND (other.nasname=r.nasipaddress OR other.ipAddress=r.nasipaddress))
+            AND (v.routerId IS NULL OR v.routerId=n.id OR EXISTS (
+              SELECT 1 FROM voucher_radius_grants g
+              WHERE g.voucher_id=v.id AND g.owner_id=v.routerId AND g.router_id=n.id))
+            AND r.acctstarttime>=v.createdAt AND r.acctstoptime>=r.acctstarttime
+            AND (r.acctstoptime>=v.pausedAt OR
+              (MICROSECOND(r.acctstoptime)=0 AND
+               r.acctstoptime=TIMESTAMPADD(MICROSECOND,-MICROSECOND(v.pausedAt),v.pausedAt)))
+            AND r.acctsessionid<>'' AND r.acctsessionid NOT LIKE 'hs-sync-%'
+            AND r.acctsessionid NOT LIKE 'mt-sync-%'
+            AND r.acctterminatecause NOT IN ('NAS-Reboot-Cleanup','Stale-Session-Cleanup','Session-Timeout-Cron')
             AND NOT EXISTS (SELECT 1 FROM radacct a WHERE a.username=v.code AND a.acctstoptime IS NULL)`;
       }
       if (voucher?.pausedAt && normalizedStatus !== 'stop') {

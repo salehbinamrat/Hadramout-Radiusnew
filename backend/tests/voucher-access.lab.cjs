@@ -4,7 +4,7 @@ const {test} = require('node:test');
 const {PrismaClient} = require('@prisma/client');
 const {randomUUID} = require('node:crypto');
 
-test('Freeze, disconnect, retry and restore only the suspended balance', async () => {
+test('Freeze, disconnect, retry and restore only the suspended balance', async t => {
   assert.equal(process.env.V24_DISPOSABLE_DB,'yes');
   const url = new URL(process.env.DATABASE_URL);
   assert.equal(url.host,'127.0.0.1:3306');
@@ -204,6 +204,53 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async (
     assert.equal(await db.activityLog.count({where:{userId:root,action:'VOUCHER_RESUME'}}),4);
     assert.equal(await db.activityLog.count({where:{userId:root,action:'ACCESS_APPROVED'}}),2);
     assert.equal(await db.activityLog.count({where:{userId:root,action:'ACCESS_REJECTED'}}),1);
+    await t.test('a delayed accounting Stop must belong to this pause and its NAS', async () => {
+      const { POST:accounting } = require('../src/app/api/radius/accounting/route.ts');
+      const event=async (uniqueSessionId,nasIp=ip,username=foreign) => {
+        const res=await accounting(new Request('http://localhost/api/radius/accounting',{
+          method:'POST',body:JSON.stringify({traceVersion:'1',username,nasIp,statusType:'Stop',uniqueSessionId}),
+        }));
+        assert.equal(res.status,204);
+        return (await card(foreign)).disconnectState;
+      };
+      // Fixed fractional precision exercises both millisecond and RADIUS second timestamps.
+      const pausedAt=new Date(Math.floor(when/1000)*1000+500);
+      await db.hotspotVoucher.update({where:{id:foreign},data:{pausedAt}});
+      const stopped=new Date(Math.floor(+pausedAt/1000)*1000);
+      // Each closed row is immutable. Seed independent sessions for each case.
+      const close=async (acctsessionid,nasipaddress=ip,acctterminatecause='User-Request',acctstoptime=stopped) => {
+        const row=await session(foreign,acctsessionid,nasipaddress);
+        const acctuniqueid=randomUUID().replaceAll('-','');
+        await db.radacct.update({where:{radacctid:row.radacctid},data:{acctuniqueid,acctstoptime,acctterminatecause}});
+        return acctuniqueid;
+      };
+      await db.radacct.updateMany({where:{username:foreign,acctsessionid:'s3'},data:{acctstoptime:new Date(+pausedAt-60000)}});
+      const stale=await close('old',ip,'User-Request',new Date(+pausedAt-60000));
+      assert.equal(await event(stale),'pending','old Stop must not confirm a later pause');
+      const before=await close('before',ip,'User-Request',new Date(+pausedAt-1));
+      assert.equal(await event(before),'pending','fractional SQL time before pause');
+      const peer='192.0.2.99';
+      const untrusted=await close('other-nas',peer);
+      assert.equal(await event(untrusted,peer),'pending','unknown NAS');
+      assert.equal(await event(untrusted),'pending','wrong source for SQL session');
+      assert.equal(await event(await close('cleanup',ip,'NAS-Reboot-Cleanup')),'pending','a local cleanup is not NAS evidence');
+      const current=await close('current');
+      assert.equal(await event(current,ip,foreign.toUpperCase()),'pending','case mismatch');
+      await session(foreign,'s4-more');
+      assert.equal(await event(current),'pending','second live row');
+      await db.radacct.updateMany({where:{username:foreign,acctsessionid:'s4-more'},data:{acctstoptime:stopped}});
+      await db.router.create({data:{id:root+'peer',name:root+'peer',shortname:root+'peer',
+        nasname:peer,ipAddress:ip,secret:'test-only',authMode:'radius',isActive:true}});
+      assert.equal(await event(current),'pending','ambiguous NAS address');
+      await db.router.update({where:{id:root+'peer'},data:{ipAddress:peer}});
+      assert.equal(await event(untrusted,peer),'pending','ungranted secondary NAS');
+      assert.equal(await event(current),'confirmed','valid Stop with second-resolution time');
+      assert.equal(await event(current),'confirmed','idempotent duplicate');
+      assert.equal((await card(foreign)).pauseRevision,1);
+      await db.hotspotVoucher.update({where:{id:foreign},data:{disconnectState:'awaiting_stop'}});
+      await db.voucherRadiusGrant.create({data:{voucherId:foreign,routerId:root+'peer',ownerId:root}});
+      assert.equal(await event(untrusted,peer),'confirmed','explicitly granted secondary NAS');
+    });
     console.log('PASS scoped reject, two sessions, partial ACK, pending retry, stale/concurrent resume, freeze, unused credential, independent ban, foreign NAS.');
   } finally {
     const rows=await db.radacct.findMany({where:{username:{in:names}},select:{radacctid:true}});
@@ -215,7 +262,7 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async (
     await db.hotspotProfile.deleteMany({where:{id:{in:[root,root+'new']}}});
     await db.agentSale.deleteMany({where:{agentId:root}});
     await db.agent.deleteMany({where:{id:root}});
-    await db.router.deleteMany({where:{id:root}});
+    await db.router.deleteMany({where:{id:{in:[root,root+'peer']}}});
     await db.activityLog.deleteMany({where:{userId:root}});
     await db.$disconnect();
   }
