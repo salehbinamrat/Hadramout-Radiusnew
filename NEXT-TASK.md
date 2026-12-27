@@ -2,7 +2,7 @@
 
 ## الاستئناف المعتمد · 27 ديسمبر 2026
 
-تم دمج الدفعة الأولى بإيداع واحد في main واجتازت المسارات الاثني عشر. راجع [نتائج الدمج والجولة الثانية](docs/qualification/round-2-ar.md). الفرع التالي `feat/qualification-round-2` محلي ولم يُختبر على GitHub بعد. يلزم إذن المالك قبل رفعه.
+رُفعت [الجولة الثانية](docs/qualification/round-2-github-ar.md) إلى فرع واحد `feat/qualification-round-2` انطلاقًا من `3203a46`. تحقّق من نتائج البصمة الأخيرة ومن حماية main الفعلية. رفض GitHub تعديلها بصلاحية التطبيق المتاحة. لا دمج إلا بموافقة المالك على نسخة واحدة.
 
 العمل محصور في Hadramout-Radiusnew. راجع [خطة التنفيذ](docs/MASTER-DEVELOPMENT-PLAN-AR.md) و[مصفوفة القبول](docs/FEATURE-IMPLEMENTATION-MATRIX-AR.md) و[التقرير](docs/FINAL-VERIFICATION-REPORT-AR.md). تحتفظ [الخطة الأصلية](MASTER-DEVELOPMENT-PLAN.md) بالسجل التاريخي.
 
