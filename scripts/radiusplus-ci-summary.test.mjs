@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {current,historical,summarize} from './radiusplus-ci-summary.mjs';
 
@@ -21,4 +22,34 @@ test('the summary accounts for every check-web job and both Debian rehearsals', 
   assert.deepEqual(needs.sort(),jobs);
   assert.match(yaml,/bash scripts\/radiusplus-switch-lab.sh/);
   assert.match(yaml,/debian-runtime-test.sh independent-fresh/);
+});
+
+test('the isolated browser job consumes the CSS built for this exact revision', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/check-web.yml',import.meta.url),'utf8');
+  const job = name => workflow.split('\n  ' + name + ':\n')[1].split(/\n  [\w-]+:\n/)[0];
+  const build = job('build');
+  const panel = job('update-panel-browser');
+  const artifact = 'name: panel-css-${{ github.sha }}';
+  assert.ok(build.indexOf(artifact) > build.indexOf('pnpm --filter @salfanet/frontend build'));
+  assert.match(build, /path: frontend\/\.next\/static\/chunks\/\*\*\/\*\.css/);
+  assert.match(build, /if-no-files-found: error/);
+  assert.match(panel, /needs: \[build\]/);
+  assert.ok(panel.includes(artifact));
+  const dir = '${{ runner.temp }}/panel-css';
+  assert.ok(panel.includes('path: ' + dir));
+  assert.ok(panel.includes('STARLINK_CSS_DIR: ' + dir));
+  assert.ok(panel.indexOf(artifact) < panel.indexOf('bash frontend/scripts/test-update-panel-browser.sh'));
+});
+
+test('rollback lab pins the reviewed migration and its manifest independently of the PR commit', () => {
+  const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+  const sha256 = file => createHash('sha256').update(read(file)).digest('hex');
+  const lab = read('scripts/radiusplus-switch-lab.sh');
+  const manifest = 'deploy/migrations-v24.json';
+  const migration = '20261227000300_preserve_radacct_closure';
+  const file = 'backend/prisma/migrations/' + migration + '/migration.sql';
+  assert.equal(Object.keys(JSON.parse(read(manifest))).at(-1), migration);
+  assert.ok(lab.includes('readonly closure=' + file));
+  assert.ok(lab.includes(sha256(file) + '  $closure'));
+  assert.ok(lab.includes(sha256(manifest) + '  ' + manifest));
 });
