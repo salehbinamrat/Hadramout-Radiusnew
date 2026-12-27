@@ -1,6 +1,6 @@
 # حضرموت راديوس بلس | متابعة تنفيذ الخطة
 
-> [الجولة الخامسة وشروط الإنتاج](qualification/round-5-ar.md) · [نموذج الميدان](qualification/field-53-ar.html). دُمج الطلب 2 في `6ad60bf`. تتواصل المراجعة في [الطلب 3](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/3) مع [توافق RouterOS وDebian 13](qualification/round-5-routeros-ar.md). يبقى الإصدار معلّقًا إلى حين تحقق الأدلة وموافقة المالك. [الجولة الرابعة](qualification/round-4-ar.md) والنتائج الأقدم سجل تاريخي.
+دُمج الطلب 3 بإيداع واحد على main عند `2ba2ea6`. راجع [نتائج الدمج](qualification/round-5-main-ar.md) و[شروط الإنتاج](qualification/round-5-ar.md). تبدأ المتابعة من [تجهيز Debian 13](qualification/debian13-field-ar.md) و[نموذج الراوترين](qualification/field-53-ar.html). تبقى اختبارات الأجهزة وموافقة المالك شرطين للإصدار. الجولات الأقدم سجل تاريخي.
 
 > [الجولة الثانية على GitHub](qualification/round-2-github-ar.md) · اجتازت البصمة الأولى 12 مسارًا. تحقّق من أحدث بصمة وحماية main قبل الدمج. النشر معلّق.
 

@@ -16,7 +16,7 @@ p,ol{margin:.6em 0}ol{padding-inline-start:1.35em}li+li{margin-top:.5rem}small,o
 .grid,.item{display:grid;gap:.8rem;grid-template-columns:repeat(2,minmax(0,1fr))}.item{align-items:center;grid-template-columns:minmax(0,1fr) 11rem;border-bottom:1px solid var(--rule);padding:.85rem 0}
 .grid>div{padding:.9rem;border:1px solid var(--rule);border-radius:9px}button,select,input{font:inherit;max-width:100%;background:var(--card);color:var(--ink);border:1px solid var(--rule);padding:.45rem;border-radius:8px;width:100%;min-height:46px}
 button{background:var(--teal);color:var(--card);font-weight:bold;cursor:pointer}button:disabled{opacity:.55;cursor:default}
-input[type=file]{font-size:.9rem;margin:.45rem 0}input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
+summary{font-weight:700;color:var(--teal);cursor:pointer;padding:.6rem 0}details{margin:1rem 0}code{display:block;background:var(--bg);padding:.7rem;margin:.5rem 0;border-radius:8px}input[type=file]{font-size:.9rem;margin:.45rem 0}input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 @media(max-width:660px){.grid,.item{grid-template-columns:minmax(0,1fr);gap:.5rem}}
 @media print{section,header,.item{break-inside:avoid}button,input[type=file]{display:none}}
 </style>
@@ -35,6 +35,15 @@ input[type=file]{font-size:.9rem;margin:.45rem 0}input:focus-visible,select:focu
 <li>جهّز خادم اختبار معزولًا بنظام Debian 13 وراوترين بهويتين مستقلتين ومسارًا احتياطيًا، وجهازَي اتصال وحسابات وكروت وهمية. قارن الساعة ومصدر RADIUS ومنفذ الفصل لكل جهاز. لا تفتح الإدارة للإنترنت.</li>
 <li>خذ البصمة الكاملة من سجل النسخة المثبتة فعلًا. دوّن على حدة طرازي الجهازين وإصداري RouterOS والخدمات المتاحة. لا تدخل كلمات مرور أو مفاتيح أو عناوين.</li>
 </ol>
+<details>
+<summary>فحص أولي اختياري لخادم Debian 13 قبل التثبيت</summary>
+<p>من مجلد الحزمة خارج مستودع Git، راجع الأداة ثم شغّلها بحساب مستخدم عادي. تظهر النتيجة أدناه عند اختيار الملف. لن تُضمّن بيانات الجهاز في ملخص الراوترين.</p>
+<code dir="ltr">/usr/bin/python3 -I -B 00-debian13.py &gt; inventory.json</code>
+<label for="inventory">اختر ملف <bdi>inventory.json</bdi> المحلي</label>
+<input type="file" id="inventory" accept=".json,application/json">
+<output id="host" for="inventory" aria-live="polite"></output>
+<p class="warn">لا يستبعد الفحص مسارات تثبيت مختلفة أو وجود بيانات. لا تشغّل التثبيت الجديد على جهاز مستخدم. راجع الجدار الناري ومسار العودة مع مسؤول الموقع قبل أي ربط.</p>
+</details>
 <label for="sha">بصمة Git الكاملة للنسخة المختبرة · 40 خانة</label>
 <input id="sha" dir="ltr" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Git SHA">
 <small id="identity"></small>
@@ -59,11 +68,53 @@ input[type=file]{font-size:.9rem;margin:.45rem 0}input:focus-visible,select:focu
 <h2>٤. سلّم ملخص المراجعة</h2>
 <p>يبقى اعتماد الإنتاج معلّقًا. الملخص يسجل مشاهداتك ويحتاج مراجعة مستقلة. احتفظ بالأدلة الأصلية في الموقع. لا تُرسل نسخة إعدادات أو سجلات خامًا أو صورًا فيها أسماء أو بيانات دخول.</p>
 <button id="save" disabled>حفظ الملخص للمراجعة بصيغة JSON</button>
-<small>يتطلب الحفظ بصمة صحيحة. يمكنك حفظ تجربة جزئية. لا تُدرج أسماء الملفات أو عناوين الشبكة أو أرقام الكروت في الملخص.</small>
+<small>يتطلب الحفظ بصمة صحيحة. يمكنك حفظ تجربة جزئية. يضم الملخص أسباب المراجعة لكل تقرير. قد يكون اختلاف العناوين متوقعًا خلف NAT، فتحقّق من المصدر في الموقع. لا تُدرج أسماء الملفات أو عناوين الشبكة أو أرقام الكروت في الملخص.</small>
 </section>
 <script>
 'use strict';
 const byId = id => document.getElementById(id);
+// Never echo file content, names or unknown keys into the page or the exported record.
+function inventorySummary(host) {
+  const tools = ['git','openssl','sudo','ip','ss','sshd','ufw','iptables','ip6tables'];
+  const layouts = ['existing-or-partial','unknown','no-known-markers'];
+  const issues = [
+    ['check-debian13', !host.debian13, 'تحقق من نظام Debian 13.'],
+    ['check-systemd', !host.systemd, 'تحقق من تشغيل systemd كعملية الإقلاع.'],
+    ['check-clock', host.clock!=='synced', 'تأكد محليًا من تزامن الساعة قبل مقارنة أوقات الجلسات.'],
+    ['review-existing-host', host.layout!=='no-known-markers', 'آثار تثبيت أو تعذّر التأكد منها. أوقف مسار التثبيت الجديد وراجع نسخة معزولة قابلة للاستعادة.'],
+    ['check-tools', host.missingTools?.length>0, 'راجع أدوات النظام الناقصة مع المسؤول.'],
+    ['check-space', host.varFreeMiB===null || host.varFreeMiB===0, 'تعذر إثبات وجود مساحة متاحة.'],
+  ].filter(([,flag])=>flag);
+  if (host.schema!=='radiusnew-debian13-lab/v1' || host.release!=='HOLD' ||
+      typeof host.debian13!=='boolean' || typeof host.systemd!=='boolean' ||
+      !['synced','unsynced','unknown'].includes(host.clock) || !layouts.includes(host.layout) ||
+      !['x86_64','aarch64','armv7l','i686','other'].includes(host.architecture) ||
+      !Array.isArray(host.missingTools) || !host.missingTools.every(t=>tools.includes(t)) ||
+      !(host.varFreeMiB===null || (Number.isSafeInteger(host.varFreeMiB) && host.varFreeMiB>=0)) ||
+      host.status!==(issues.length?'REVIEW':'INVENTORY_ONLY') ||
+      JSON.stringify(host.issues)!==JSON.stringify(issues.map(([key])=>key))) throw Error();
+  return [
+    issues.length?'يلزم التحقق قبل المتابعة.':'اكتمل الجرد الأولي. لا يمنح إذن تثبيت أو تشغيل.',
+    ...issues.map(([, ,message])=>message),
+    host.missingTools.join('، '),
+    'المعمارية '+host.architecture+' · المتاح على /var '+(host.varFreeMiB===null?'غير معلوم':host.varFreeMiB+' MiB'),
+  ].filter(Boolean).join(' ');
+}
+let inventoryRead = 0;
+byId('inventory').onchange=async e=>{
+  const rev=++inventoryRead;
+  const file=e.target.files[0];
+  const out=byId('host');
+  out.textContent='';
+  if (!file) return;
+  try {
+    if (file.size>8192) throw Error();
+    const result=inventorySummary(JSON.parse(await file.text()));
+    if (rev===inventoryRead) out.textContent=result;
+  } catch {
+    if (rev===inventoryRead) out.textContent='تعذرت قراءة الجرد. أعد إنشاء الملف من الأداة المرفقة.';
+  }
+};
 const tasks = [
   ['scope','تأكدت من عزل المختبر وموافقة المشغّل ونسخ الإعدادات ومسار العودة ومطابقة البصمة.'],
   ['hotspot','جرّبت Hotspot على A وB. قُبل الكرت الصحيح ورُفض الموقوف والخاطئ والموقع غير المخوّل. راجعت حدود الباقة.'],
@@ -79,7 +130,9 @@ const tasks = [
 ];
 const choices = {unrun:'لم يُختبر',observed:'مطابق بالمشاهدة',issue:'ظهر خلل',blocked:'متعذر'};
 const reports = {a:null,b:null};
-const originals = {};
+// Keep attempt references only in memory. Re-reading a round changes checkedAt.
+const attempts = {a: new Set(), b: new Set()};
+const invalid = new Set();
 const revisions = {a:0,b:0};
 const pending = new Set();
 for (const [key,text] of tasks) {
@@ -94,27 +147,33 @@ for (const [key,text] of tasks) {
   byId('checks').append(label);
 }
 function validTime(x) {
-  return typeof x === 'string' && Number.isFinite(Date.parse(x)) && new Date(x).toISOString() === x;
+  return typeof x === 'string' && x.length===24 && Number.isFinite(Date.parse(x)) && new Date(x).toISOString() === x;
 }
 function summarize(r) {
   const allowed = ['start','checkedAt','truncated','manualCount','samples'];
   const fields = ['ref','time','differentAddress','decision','status','label','disconnectAck','inputBytes','outputBytes','lastReading'];
   const states = ['active','ended','stale','waiting','missing','reboot','mismatch','pending','rejected','other'];
-  const byteCount = x => x === null || (typeof x === 'string' && /^\d{1,20}$/.test(x));
+  const byteCount = x => x === null || (typeof x === 'string' && /^\d{1,20}$/.test(x) && BigInt(x)<=18446744073709551615n);
   const fail = () => { throw Error('invalid report'); };
   if (!r || Object.keys(r).some(k=>!allowed.includes(k)) || !validTime(r.start) || !validTime(r.checkedAt)
     || Date.parse(r.checkedAt)-Date.parse(r.start) > 86400000 || r.checkedAt < r.start
     || typeof r.truncated !== 'boolean' || !Array.isArray(r.samples) || r.samples.length>30
     || (r.manualCount!==null && !(Number.isInteger(r.manualCount) && r.manualCount>0 && r.manualCount<=30))) fail();
   const counts = {attempts:r.samples.length,manualCount:r.manualCount,truncated:r.truncated,
-    rejected:0,ended:0,ackAndEnd:0,ackWithoutEnd:0,unmatched:0,negativeAck:0};
+    addressDifferences:0,rejected:0,ended:0,ackAndEnd:0,ackWithoutEnd:0,unmatched:0,negativeAck:0};
   const refs = new Set();
   for (const sample of r.samples) {
     if (!sample || Object.keys(sample).some(k=>!fields.includes(k)) || typeof sample.ref!=='string' ||
         !/^[a-f0-9]{8}$/.test(sample.ref) || refs.has(sample.ref) || !states.includes(sample.status) ||
         !validTime(sample.time) || sample.time<=r.start || sample.time>r.checkedAt ||
         ![null,true,false].includes(sample.disconnectAck) || !byteCount(sample.inputBytes) || !byteCount(sample.outputBytes) ||
-        (sample.lastReading!==null && (!validTime(sample.lastReading) || sample.lastReading>r.checkedAt))) fail();
+        ![true,false,null].includes(sample.differentAddress)) fail();
+    // radacct has second precision, while the attempt has millisecond precision.
+    if (['active','stale','ended'].includes(sample.status)) {
+      if (!validTime(sample.lastReading) || sample.lastReading>r.checkedAt ||
+          Date.parse(sample.lastReading)<Math.floor(Date.parse(sample.time)/1000)*1000) fail();
+    } else if (sample.lastReading!==null || sample.inputBytes!==null || sample.outputBytes!==null) fail();
+    if (sample.differentAddress===true) counts.addressDifferences++;
     refs.add(sample.ref);
     if (sample.status==='rejected') counts.rejected++;
     if (sample.status==='ended') counts.ended++;
@@ -125,14 +184,24 @@ function summarize(r) {
     }
     if (sample.disconnectAck===false) counts.negativeAck++;
   }
-  return {start:r.start,checkedAt:r.checkedAt,...counts};
+  const reasons = [];
+  if (!counts.attempts) reasons.push('empty');
+  if (counts.truncated) reasons.push('truncated');
+  if (counts.manualCount===null) reasons.push('count-missing');
+  else if (counts.manualCount!==counts.attempts) reasons.push('count-mismatch');
+  if (counts.addressDifferences) reasons.push('address-difference');
+  if (counts.unmatched) reasons.push('unmatched');
+  if (counts.ackWithoutEnd) reasons.push('ack-without-end');
+  if (counts.negativeAck) reasons.push('unconfirmed');
+  return {start:r.start,checkedAt:r.checkedAt,...counts,reasons};
 }
 function render() {
-  const valid = /^[a-f0-9]{40}$/i.test(byId('sha').value);
-  const duplicate = originals.a && originals.a===originals.b;
+  const valid = /^(?!0{40}$)[a-f0-9]{40}$/i.test(byId('sha').value);
+  const duplicate = [...attempts.a].some(key=>attempts.b.has(key));
   byId('identity').textContent = valid ? 'طابق البصمة يدويًا مع الخادم. لم يتم الاتصال به.' : 'أدخل البصمة من سجل التثبيت لتمكين الحفظ.';
-  byId('save').disabled = !valid || !!duplicate || pending.size>0;
-  byId('warning').textContent = duplicate ? 'يبدو أن التقرير نفسه اختير مرتين. تحقّق من الجهازين.' :
+  byId('save').disabled = !valid || duplicate || pending.size>0 || invalid.size>0;
+  byId('warning').textContent = invalid.size ? 'تعذر إدراج ملف محدد. استبدله أو أزله لحفظ ملخص جزئي.' :
+    duplicate ? 'يظهر التقرير نفسه أو محاولة مشتركة في التقريرين. طابق وقت المحاولة ومرجعها وراجع الجهازين. يمكنك إزالة أحد الملفين لحفظ ملخص جزئي.' :
     'وجود ACK ونهاية محاسبية معًا يحتاج مقارنة وقت الفصل وسببه واختفاء الجلسة على الراوتر. لا يثبت الملخص هذا تلقائيًا.';
   const values = tasks.map(([id])=>byId(id).value);
   byId('progress').textContent = Object.entries(choices).map(([k,v])=>v+' '+values.filter(x=>x===k).length).join(' · ');
@@ -141,7 +210,9 @@ for (const slot of ['a','b']) byId(slot).onchange = async e => {
   const rev = ++revisions[slot];
   const file = e.target.files[0];
   const out = byId('out'+slot);
-  reports[slot] = originals[slot] = null;
+  reports[slot] = null;
+  attempts[slot].clear();
+  invalid.delete(slot);
   pending.delete(slot);
   if (!file) {out.textContent='لم يُرفق تقرير';render();return;}
   pending.add(slot);
@@ -153,16 +224,33 @@ for (const slot of ['a','b']) byId(slot).onchange = async e => {
     if (rev!==revisions[slot]) return;
     const c = summarize(raw);
     reports[slot] = c;
-    originals[slot] = JSON.stringify([raw.start,raw.checkedAt,raw.samples.map(s=>s.ref).sort()]);
+    attempts[slot].add(JSON.stringify([raw.start,raw.checkedAt,raw.samples.map(s=>s.ref).sort()]));
+    for (const sample of raw.samples) attempts[slot].add(sample.time+'|'+sample.ref);
     out.textContent = 'المحاولات '+c.attempts+' · رفض '+c.rejected+' · نهاية محاسبية '+c.ended+' · إقرار مع نهاية وعدادات '+c.ackAndEnd+
       ' · إقرار دون نهاية مكتملة '+c.ackWithoutEnd+' · طلب غير مؤكد '+c.negativeAck+' · تحتاج مراجعة '+c.unmatched+
+      (c.addressDifferences?' · اختلاف مصدر NAS عن المعلن '+c.addressDifferences:'')+
+      (c.attempts===0?' · لم ترصد محاولات، راجع مسار الطلب':'')+
       (c.truncated?' · التقرير مبتور':'')+(c.manualCount===null?' · العدد اليدوي مفقود':c.manualCount===c.attempts?'':' · اختلاف العدد اليدوي');
   } catch {
-    if (rev===revisions[slot]) out.textContent='تعذرت مطابقة الملف. اختر تقريرًا من «حفظ تقرير دون العناوين».';
+    if (rev!==revisions[slot]) return;
+    invalid.add(slot);
+    out.textContent='تعذرت مطابقة الملف. اختر تقريرًا من «حفظ تقرير دون العناوين».';
   }
   if (rev===revisions[slot]) pending.delete(slot);
   render();
 };
+for (const slot of ['a','b']) {
+  const input = byId(slot);
+  const clear = document.createElement('button');
+  clear.type='button';
+  clear.textContent='إزالة تقرير '+slot.toUpperCase();
+  clear.onclick=()=>{
+    input.value='';
+    input.dispatchEvent(new Event('change'));
+    input.focus();
+  };
+  input.after(clear);
+}
 byId('sha').oninput=render;
 byId('save').onclick=()=>{
   if (byId('save').disabled) return;

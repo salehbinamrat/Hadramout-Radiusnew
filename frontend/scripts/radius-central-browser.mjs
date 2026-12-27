@@ -224,17 +224,48 @@ try {
     await sheet.setContent(await readFile(new URL('../../docs/qualification/field-53-ar.html', import.meta.url), 'utf8'));
     const save = sheet.locator('#save');
     assert.ok(await save.isDisabled());
+    await sheet.locator('#sha').fill('0'.repeat(40));
+    assert.ok(await save.isDisabled());
     await sheet.locator('#sha').fill('b'.repeat(40));
     const upload = (id, file) => sheet.locator('#'+id).setInputFiles({
       name: 'private-name.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)),
     });
+    await sheet.getByText('فحص أولي اختياري', { exact:false }).click();
+    const inventory = {schema:'radiusnew-debian13-lab/v1',release:'HOLD',status:'INVENTORY_ONLY',
+      layout:'no-known-markers',debian13:true,systemd:true,clock:'synced',architecture:'aarch64',
+      varFreeMiB:16000,missingTools:[],issues:[]};
+    await upload('inventory',inventory);
+    await sheet.locator('#host').filter({hasText:'اكتمل الجرد الأولي'}).waitFor();
+    await upload('inventory',{...inventory,layout:'existing-or-partial'});
+    await sheet.locator('#host').filter({hasText:'تعذرت قراءة الجرد'}).waitFor();
+    await upload('inventory',{...inventory,missingTools:['private-name'],status:'REVIEW',issues:['check-tools']});
+    await sheet.locator('#host').filter({hasText:'تعذرت قراءة الجرد'}).waitFor();
+    await upload('inventory',{...inventory,layout:'existing-or-partial',status:'REVIEW',issues:['review-existing-host']});
+    await sheet.locator('#host').filter({hasText:'أوقف مسار التثبيت'}).waitFor();
+    assert.ok(await sheet.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await upload('a', {...downloaded,samples:[]});
+    await upload('b', {...downloaded,samples:[]});
+    await sheet.getByText(/التقرير نفسه/).waitFor();
+    assert.ok(await save.isDisabled());
+    await sheet.getByRole('button', {name:'إزالة تقرير B'}).click();
     await upload('a', downloaded);
     await sheet.getByText(/إقرار دون نهاية مكتملة 1/).waitFor();
     assert.match(await sheet.locator('#outa').innerText(),/اختلاف العدد اليدوي/);
     await upload('b', downloaded);
     await sheet.getByText(/التقرير نفسه/).waitFor();
     assert.ok(await save.isDisabled());
+    // Reading the same attempts again changes checkedAt and can return a subset.
+    await upload('b', {...downloaded,checkedAt:'2026-12-21T10:02:00.000Z',samples:downloaded.samples.slice(0,1)});
+    await sheet.locator('#outb').filter({hasText:'المحاولات 1'}).waitFor();
+    assert.ok(await save.isDisabled(), 'a second read of A cannot be evidence for B');
+    await sheet.getByRole('button', {name:'إزالة تقرير B'}).click();
+    assert.ok(await save.isEnabled(), 'one-router observations can be saved as partial');
     for (const bad of [
+      { ...downloaded, samples:[{...downloaded.samples[0],lastReading:downloaded.start}] },
+      { ...downloaded, samples:[{...downloaded.samples[0],inputBytes:'18446744073709551616'}] },
+      { ...downloaded, samples:[{...downloaded.samples[1],inputBytes:'100'}] },
+      { ...downloaded, samples:[{...downloaded.samples[0],status:['ended']}] },
+      { ...downloaded, samples:[{...downloaded.samples[0],differentAddress:'yes'}] },
       { ...downloaded, source:'192.0.2.1' },
       { ...downloaded, samples: [downloaded.samples[0],downloaded.samples[0]] },
       { ...downloaded, samples: [{}] },
@@ -242,6 +273,7 @@ try {
     ]) {
       await upload('b', bad);
       await sheet.locator('#outb').filter({hasText:'تعذرت مطابقة الملف'}).waitFor();
+      assert.ok(await save.isDisabled(), 'an invalid selection must not silently disappear from the summary');
     }
     await upload('b', {...downloaded,manualCount:1,samples:[{...downloaded.samples[0],ref:'0000beef',status:'ended'}]});
     await sheet.locator('#outb').filter({hasText:'إقرار مع نهاية وعدادات 1'}).waitFor();
@@ -250,13 +282,18 @@ try {
     const receipt = sheet.waitForEvent('download');
     await save.click();
     const summary = await readFile(await (await receipt).path(),'utf8');
-    assert.doesNotMatch(summary,/feed1234|private-name|beef|9007199254740993|192\.0/);
+    assert.doesNotMatch(summary,/feed1234|private-name|beef|9007199254740993|aarch64|existing-or-partial|192\.0/);
     const record = JSON.parse(summary);
     assert.equal(record.release,'HOLD');
     assert.equal(record.observations.disconnectA,'issue');
     assert.equal(record.observations.disconnectB,'unrun');
     assert.equal(record.reports.a.ackWithoutEnd,1);
     assert.equal(record.reports.b.ackAndEnd,1);
+    assert.equal(record.reports.a.addressDifferences,1);
+    assert.equal(record.reports.a.reasons.includes('count-mismatch'),true);
+    assert.equal(record.reports.a.reasons.includes('ack-without-end'),true);
+    assert.equal(record.reports.a.reasons.includes('unmatched'),true);
+    assert.equal(record.reports.b.reasons.includes('count-mismatch'),false);
     await sheet.close();
     assert.deepEqual(errors, []);
     await p.close();
