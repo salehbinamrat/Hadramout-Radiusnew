@@ -11,7 +11,8 @@ import { inspectSource } from './check-source.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 test('source audit checks all roles and reports untracked critical files', () => {
   assert.deepEqual(inspectSource().problems, []);
-  const missing = new Set(['frontend/src/app/globals.css','backend/prisma/seeds/ticket-categories.ts',
+  const missing = new Set(['docs/qualification/ci-actions.json', 'scripts/phase5a/populated-upgrade.py',
+    'frontend/src/app/globals.css','backend/prisma/seeds/ticket-categories.ts',
     'frontend/vps-install/safe-update/journal.mjs', 'backend/prisma/migrations/0_init/migration.sql','frontend/src/lib/invoice-print.ts',
     ...['admin','agent','collector','customer','technician'].map(a => 'mobile/' + a + '_app/lib/main.dart')]);
   const {problems} = inspectSource(root, {has: path => !missing.has(path)});

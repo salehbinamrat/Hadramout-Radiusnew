@@ -8,6 +8,8 @@ const here = fileURLToPath(import.meta.url);
 const root = resolve(dirname(here), '..');
 const apps = ['admin', 'agent', 'collector', 'customer', 'technician'];
 const required = [
+  'docs/qualification/ci-actions.json', 'scripts/ci-actions.test.mjs',
+  'scripts/phase5a/populated-upgrade.py', 'scripts/phase5a/database-restore.py', 'scripts/phase5a/database-fixtures.sql',
   'docs/RADIUSPLUS-CLOUD-GATEWAY-AR.md','scripts/radiusplus-gateway.py','scripts/radiusplus-gateway.test.mjs',
   'frontend/src/lib/cloud-gateway.ts','frontend/src/components/network/CloudGatewayPanel.tsx',
   'frontend/src/components/network/cloud-gateway.css','frontend/scripts/cloud-gateway.test.mjs',
