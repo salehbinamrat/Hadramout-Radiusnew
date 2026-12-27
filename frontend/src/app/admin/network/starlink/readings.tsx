@@ -1,6 +1,6 @@
 type Diagnostics = {hardwareVersion:string|null;softwareVersion:string|null;disablementCode:string|null;activeAlerts:string[]|null;stowed?:boolean;overageRateLimited?:boolean};
 export type Action = 'diagnostics'|'reachability';
-export type Probe = { id:string; updatedAt:string;latencyMs?:number|null;success:boolean; state:'unconfigured'|'port-reachable'|'port-unreachable'|'identity-unconfigured'|'identity-mismatch'|'diagnostics-unavailable'|'diagnostics-failed'|'diagnostics-verified'; checkedAt:string; diagnostics?:Diagnostics };
+export type Probe = { id:string; updatedAt:string;latencyMs?:number|null;success:boolean; state:'unconfigured'|'port-reachable'|'port-unreachable'|'identity-unconfigured'|'identity-mismatch'|'diagnostics-unavailable'|'diagnostics-failed'|'diagnostics-verified'; checkedAt:string; diagnostics?:Diagnostics; recoveredAlerts?:string[]|null };
 export const labels:Record<Probe['state'],string>={unconfigured:'لم يُهيّأ مسار الوصول', 'port-reachable':'منفذ الإدارة قابل للوصول', 'port-unreachable':'تعذر الوصول إلى منفذ الإدارة', 'identity-unconfigured':'لم يضبط معرّف الصحن المتوقع', 'identity-mismatch':'معرّف الصحن لا يطابق الإعداد — لم تُعتمد القراءة', 'diagnostics-unavailable':'أداة التشخيص غير مجهزة على الخادم', 'diagnostics-failed':'تعذرت قراءة تشخيص الصحن', 'diagnostics-verified':'تمت قراءة التشخيص ومطابقة معرّف الصحن'};
 
 const alertLabels:Record<string,string>={dishIsHeating:'تسخين الصحن',dishThermalThrottle:'تقييد بسبب الحرارة',dishThermalShutdown:'إيقاف حراري',powerSupplyThermalThrottle:'ارتفاع حرارة مزود الطاقة',motorsStuck:'تعثر المحركات',mastNotNearVertical:'اتجاه الحامل غير مناسب',slowEthernetSpeeds:'سرعة ارتباط Ethernet منخفضة',softwareInstallPending:'تحديث برمجي ينتظر إعادة التشغيل',movingTooFastForPolicy:'تجاوز سرعة الحركة المسموح بها',obstructed:'عوائق أمام الصحن'};
@@ -50,6 +50,11 @@ export function Reading({ result }: { result: Probe }) {
         تقييد السرعة بعد استهلاك الباقة · {diagnostics.overageRateLimited === true ? 'نعم' : diagnostics.overageRateLimited === false ? 'لا' : 'غير متاح'}
       </p>
       <p>التنبيهات · {alertList(diagnostics.activeAlerts)}</p>
+      {Array.isArray(result.recoveredAlerts) && result.recoveredAlerts.length > 0 &&
+        <p role="status" className="font-semibold text-emerald-800 dark:text-emerald-300">
+          تأكّد زوال · {alertList(result.recoveredAlerts)}
+        </p>}
+      <p className="text-xs text-muted-foreground">قد تكون القراءة جزئية. يظهر التعافي عند ورود تأكيد من الصحن لكل تنبيه.</p>
     </>}
   </div>;
 }
