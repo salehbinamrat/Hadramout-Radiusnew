@@ -835,11 +835,10 @@
 | [`/api/system/features`](../backend/src/app/api/system/features/route.ts) | `GET` |
 | [`/api/technician/antennas/quick-services`](../backend/src/app/api/technician/antennas/quick-services/route.ts) | `GET`، `POST` |
 
+### ملحق تدقيق 24.0.9 · المراحل 53–60
 
-### ملحق تدقيق 24.0.9 · المرحلة 52
+يضم الجرد الحالي 492 مسارًا و734 زوجًا من الفعل والمسار، داخل مجلدي api في الواجهة والخادم كما أحصاها [الماسح](../frontend/scripts/production-inventory.mjs). الأعداد القديمة في الأقسام السابقة تخص نطاقات وتواريخ مختلفة. يحتاج كل فعل إلى اختبار مستقل لدور المستخدم والموقع والاستجابة.
 
-يضم الجرد بعد المطابقة 491 مسارًا و732 زوجًا من الفعل والمسار. يستند الملحق إلى التصدير البرمجي، ويحتاج كل مسار إلى اختبار وظيفي مستقل.
-
-| المسار | الأفعال |
+| المسار المضاف | الأفعال |
 |---|---|
 | [`/api/radius/field-check`](../backend/src/app/api/radius/field-check/route.ts) | `GET` |
