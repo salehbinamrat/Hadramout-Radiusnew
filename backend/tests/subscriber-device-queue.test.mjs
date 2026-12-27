@@ -71,6 +71,9 @@ const lab = (operation = 'sync_mikrotik_create', payload = {}) => {
     return { success: state.ack, message: 'private-device-reply' };
   };
   const mocks = {
+    '../auth/permissions': { hasPermission: async () => state.canEdit },
+    '../auth/tenant-scope': load('../auth/tenant-scope', {}),
+    './radius/freeradius.service': { reloadFreeRadius: async () => state.calls.push('reload') },
     'server-only': {}, '@prisma/client': {}, '@/server/db/client': { prisma: db },
     '@/server/crypto/secret-vault': { decryptSecret: s => s },
     './mikrotik/ppp-secret.service': { managePppSecret: device },
@@ -410,4 +413,31 @@ test('a receipt outside the original session snapshot requires review without di
   s.task.payload.acknowledgedIds=['3'];
   assert.equal((await s.run()).failed,1);
   assert.equal(s.calls.length,0);
+});
+
+test('radius reload holds legacy, expired, revoked or moved assignments without touching the NAS', async () => {
+  for (const change of ['legacy', 'expired', 'disabled', 'revoked', 'moved', 'allowed']) {
+    const authority = { actorId: 'staff', permission: 'customers.edit', issuedAt: Date.now(),
+      targets: [{ routerId: 'assigned', areaId: 'a' }] };
+    if (change === 'expired') authority.issuedAt -= 2 * 86400000;
+    const s = lab('reload_radius', change === 'legacy' ? {} : { authority });
+    s.canEdit = change !== 'revoked';
+    if (change === 'moved') s.user.areaId = 'b';
+    s.db.adminUser = { findUnique: () => ({ id: 'staff', role: 'ADMIN', isActive: change !== 'disabled',
+      areaId: 'a', collectorRouterIds: ['assigned'] }) };
+    await s.run();
+    assert.equal(s.calls.length, Number(change === 'allowed'), change);
+    assert.equal(s.task.status, change === 'allowed' ? 'SUCCESS' : 'FAILED', change);
+  }
+});
+
+test('device dispatch rechecks permission after the original claim', async () => {
+  const s = lab('sync_mikrotik_create', { authority: { actorId: 'staff', permission: 'customers.create',
+    issuedAt: Date.now(), targets: [{ routerId: 'assigned', areaId: 'a' }] } });
+  s.db.adminUser = { findUnique: () => ({ id: 'staff', role: 'ADMIN', isActive: true, areaId: 'a', collectorRouterIds: null }) };
+  let calls = 0;
+  Object.defineProperty(s, 'canEdit', { get() { return ++calls === 1; } });
+  await s.run();
+  assert.equal(s.calls.length, 0);
+  assert.equal(s.task.status, 'FAILED');
 });

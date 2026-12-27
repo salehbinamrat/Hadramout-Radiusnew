@@ -343,6 +343,12 @@ type Assignment = { routerId?: string | null; areaId?: string | null };
 
 // Re-read the live assignment under a shared lock just before mutation.
 // A concurrent role/branch change either wins first or waits for this commit.
+function subscriberAuthority(actorId: string, permission: 'customers.create' | 'customers.edit' | 'customers.delete', ...records: Assignment[]) {
+  // Save identifiers only. Permissions and scope are resolved again by the worker.
+  return { actorId, permission, issuedAt: Date.now(),
+    targets: records.map(row => ({ routerId: row.routerId ?? null, areaId: row.areaId ?? null })) };
+}
+
 async function guardAssignment(tx: Prisma.TransactionClient, actor: OperatorScope, ...records: Assignment[]) {
   const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM admin_users WHERE id = ${actor.userId} LOCK IN SHARE MODE`;
   if (locked[0]?.id !== actor.userId) denySubscriberWrite();
@@ -605,18 +611,20 @@ export async function createPppoeUser(
     });
 
     // â”€â”€â”€ Enqueue external tasks (same transaction) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    const authority = subscriberAuthority(operator?.userId ?? '', 'customers.create', user);
     const { enqueueTask } = await import('./external-task.service');
 
     // A RADIUS-owned account cannot be copied to a local PPP or Hotspot
     // database. ARP is a separate device binding, not a credential.
     if (routerId && connectionType === 'STATIC_IP' && ipAddress) {
       await enqueueTask(tx, 'pppoe_user', user.id, 'sync_mikrotik_arp_create', {
+        authority,
         routerId, areaId: user.areaId, ipAddress,
       });
     }
 
     // FreeRADIUS reload
-    await enqueueTask(tx, 'pppoe_user', user.id, 'reload_radius', {});
+    await enqueueTask(tx, 'pppoe_user', user.id, 'reload_radius', { authority });
 
     // First invoice (if requested), inside the transaction
     if (initialInvoiceFollows) {
@@ -659,6 +667,7 @@ export async function createPppoeUser(
     // that is when it is paid; without one the account is on now.
     // WhatsApp notification
     if (user.phone && !initialInvoiceFollows) await enqueueTask(tx, 'pppoe_user', user.id, 'send_wa', {
+      authority,
       template: 'admin_create_user',
       data: {
         username: user.username, customerPhone: user.phone,
@@ -670,6 +679,7 @@ export async function createPppoeUser(
     // Email notification
     if (email && !initialInvoiceFollows) {
       await enqueueTask(tx, 'pppoe_user', user.id, 'send_email', {
+        authority,
         template: 'admin_create_user',
         data: {
           username: user.username, email: user.email,
@@ -817,19 +827,22 @@ export async function approvePppoeUser(
     }
 
     // Enqueue external tasks
+    const authority = subscriberAuthority(adminId, 'customers.edit', user);
     const { enqueueTask } = await import('./external-task.service');
 
     if (user.routerId && user.connectionType === 'STATIC_IP' && user.ipAddress) {
       await enqueueTask(tx, 'pppoe_user', user.id, 'sync_mikrotik_arp_create', {
+        authority,
         routerId: user.routerId, areaId: user.areaId, ipAddress: user.ipAddress,
       });
     }
 
     // FreeRADIUS reload
-    await enqueueTask(tx, 'pppoe_user', user.id, 'reload_radius', {});
+    await enqueueTask(tx, 'pppoe_user', user.id, 'reload_radius', { authority });
 
     // WhatsApp notification
     if (user.phone) await enqueueTask(tx, 'pppoe_user', user.id, 'send_wa', {
+      authority,
       template: 'admin_create_user',
       data: {
         username: user.username, customerPhone: user.phone,
@@ -841,6 +854,7 @@ export async function approvePppoeUser(
     // Email notification
     if (user.email) {
       await enqueueTask(tx, 'pppoe_user', user.id, 'send_email', {
+        authority,
         template: 'admin_create_user',
         data: {
           username: user.username, email: user.email,
@@ -1002,6 +1016,7 @@ export async function updatePppoeUser(
   // Keep the subscription, RADIUS and the outbox in the same transaction.
   const user = await prisma.$transaction(async tx => {
     await guardAssignment(tx, operator, currentUser, destination);
+    const authority = subscriberAuthority(operator.userId, 'customers.edit', currentUser, destination);
     // Apply update
     const user = await tx.pppoeUser.update({
       where: {
@@ -1107,7 +1122,7 @@ export async function updatePppoeUser(
           }
           await enqueueTask(tx, 'pppoe_user', id,
             newConnectionType === 'PPPOE' ? 'sync_mikrotik_create' : 'sync_mikrotik_hotspot_update',
-            { routerId: finalRouterId, routerRevision: target.updatedAt.toISOString(),
+            { authority, routerId: finalRouterId, routerRevision: target.updatedAt.toISOString(),
               areaId: user.areaId, username: user.username });
           return user;
         }
@@ -1189,18 +1204,19 @@ export async function updatePppoeUser(
       user.syncedToRadius = true;
       user.updatedAt = synced.updatedAt;
 
-      await enqueueTask(tx, 'pppoe_user', id, 'reload_radius', {});
+      await enqueueTask(tx, 'pppoe_user', id, 'reload_radius', { authority });
 
       // A delayed disconnect is restricted to sessions open on the original
       // NAS at this edit, even after reassignment or a login change.
       if (oldUsername !== newUsername || data.password || connectionTypeChanged ||
           oldNasIdentifier !== nasIdentifier || (data.status && data.status !== currentUser.status &&
           ['blocked', 'stop', 'isolated'].includes(data.status))) {
-        await enqueueTask(tx, 'pppoe_user', id, 'coa_disconnect', await snapshotDisconnect(tx, currentUser, user));
+        await enqueueTask(tx, 'pppoe_user', id, 'coa_disconnect', { ...await snapshotDisconnect(tx, currentUser, user), authority });
       }
       if (finalRouterId && newConnectionType === 'STATIC_IP') {
         const ipAddress = data.ipAddress !== undefined ? data.ipAddress : currentUser.ipAddress;
         if (ipAddress) await enqueueTask(tx, 'pppoe_user', id, 'sync_mikrotik_arp_update', {
+          authority,
           routerId: finalRouterId, areaId: user.areaId, ipAddress,
           oldIpAddress: oldNasIdentifier === nasIdentifier && !connectionTypeChanged ? currentUser.ipAddress : null,
         });
@@ -1255,7 +1271,7 @@ export async function deletePppoeUser(
     const user = await tx.pppoeUser.findUnique({
       where: { id },
       select: {
-        id: true, status: true, username: true, routerId: true, connectionType: true,
+        id: true, status: true, username: true, routerId: true, areaId: true, connectionType: true,
         createdAt: true, updatedAt: true, syncedToRadius: true, ipAddress: true, macAddress: true, balance: true, lastPaymentDate: true,
         registration: { select: { invoiceId: true, installationFee: true } },
         _count: { select: {
@@ -1285,7 +1301,9 @@ export async function deletePppoeUser(
     await tx.pppoeUser.delete({ where: { id } });
 
     // Do not fabricate a Stop or fan deletion out to every active device.
-    await enqueueTask(tx, 'pppoe_user', id, 'coa_disconnect', disconnect);
+    await enqueueTask(tx, 'pppoe_user', id, 'coa_disconnect', {
+      ...disconnect, authority: subscriberAuthority(session?.user?.id ?? '', 'customers.delete', user),
+    });
     if (user.routerId && (user.connectionType === 'STATIC_IP' || !user.syncedToRadius)) {
       // Local credentials without a live owner require review. Keep an
       // explicit work item rather than claiming a device confirmed deletion.

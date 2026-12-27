@@ -9,7 +9,7 @@ type AccessStatus = 'active' | 'isolated' | 'stop';
  * Call only after changing the subscriber in this transaction. No network I/O
  * while holding the row lock. The revision and original NAS fence any retry.
  */
-export async function recordAccessTransition(tx: Prisma.TransactionClient, id: string, status: AccessStatus) {
+export async function recordAccessTransition(tx: Prisma.TransactionClient, id: string, status: AccessStatus, isolateActorId?: string) {
   const user = await tx.pppoeUser.findUniqueOrThrow({
     where: { id, status },
     select: {
@@ -19,13 +19,17 @@ export async function recordAccessTransition(tx: Prisma.TransactionClient, id: s
       profile: { select: { groupName: true } },
     },
   });
+  const binding = isolateActorId === undefined ? {} : { authority: {
+    actorId: isolateActorId, permission: 'customers.isolate', issuedAt: Date.now(),
+    targets: [{ routerId: user.routerId, areaId: user.areaId }],
+  } };
   let operation: 'sync_mikrotik_update' | 'sync_mikrotik_hotspot_update' | 'coa_disconnect' | undefined;
   if (user.router?.authMode === 'local') {
     if (user.syncedToRadius) throw Error('Ambiguous subscriber ownership');
     if (user.connectionType === 'PPPOE') operation = 'sync_mikrotik_update';
     if (user.connectionType === 'HOTSPOT') operation = 'sync_mikrotik_hotspot_update';
     if (operation) await enqueueTask(tx, 'pppoe_user', id, operation, {
-      username: user.username, areaId: user.areaId, routerId: user.routerId,
+      ...binding, username: user.username, areaId: user.areaId, routerId: user.routerId,
       routerRevision: user.router.updatedAt.toISOString(), accessStatus: status, accessRevision: user.updatedAt.toISOString(),
     });
   } else {
@@ -54,7 +58,7 @@ export async function recordAccessTransition(tx: Prisma.TransactionClient, id: s
       const disconnect = await snapshotDisconnect(tx, user, user);
       if (disconnect.requiresReview || (Array.isArray(disconnect.sessions) && disconnect.sessions.length)) {
         operation = 'coa_disconnect';
-        await enqueueTask(tx, 'pppoe_user', id, operation, { ...disconnect, accessStatus: status });
+        await enqueueTask(tx, 'pppoe_user', id, operation, { ...disconnect, ...binding, accessStatus: status });
       }
     }
   }
