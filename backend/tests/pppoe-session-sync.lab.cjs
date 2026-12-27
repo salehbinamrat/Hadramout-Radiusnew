@@ -30,6 +30,16 @@ const row = (key,username,ip=ips[0],extra={})=>({
   calledstationid:'', callingstationid:'', framedipaddress:'192.0.2.50',
   acctinputoctets:7200n, acctoutputoctets:2500n, acctsessiontime:170, ...extra,
 });
+// The NAS time alone cannot age a packet. Set only the isolated
+// transaction's clock back to the historical receipt, restoring the session
+// before returning it to the pool. Keep the production receipt triggers active.
+async function seedHistory(args) {
+  return db.$transaction(async tx => {
+    await tx.$executeRaw`SET SESSION timestamp = ${Math.floor(+original/1000)}`;
+    try { return await tx.radacct.createMany(args); }
+    finally { await tx.$executeRaw`SET SESSION timestamp = DEFAULT`; }
+  });
+}
 const by = n=>({acctuniqueid:unique(n)});
 const get = key=>db.radacct.findUniqueOrThrow({where:by(key)});
 const user = (key,routerId=a,connectionType='PPPOE')=>({
@@ -96,7 +106,7 @@ test('M10 | PPPoE observation boundaries and accounting identity', async t=>{
   });
 
   await t.test('501 original sessions and a delayed insert with an old start time',async()=>{
-    await db.radacct.createMany({data:users.map((u,i)=>row(i+1,u.username))});
+    await seedHistory({data:users.map((u,i)=>row(i+1,u.username))});
     const names=users.slice(0,500).map(u=>({username:u.username}));
     let polls=0;
     const response=await cron(async()=>{
@@ -161,7 +171,21 @@ test('M10 | PPPoE observation boundaries and accounting identity', async t=>{
     const result=await cron(async()=>[])({routerIds:[a]});
     assert.deepEqual(result.errors,[]);
     assert.equal(result.total,502);
-    assert.equal(result.closed,502);
+    assert.equal(result.closed,500);
+    // Both recently received writes remain live, even with an hour-old NAS clock.
+    for (const key of ['sameName', 'newBackdated']) {
+      const fresh = await get(key);
+      assert.equal(fresh.acctstoptime,null);
+      assert.ok(+fresh.receivedAt > +original + 3_000_000);
+    }
+    assert.equal(await db.radacct.count({where:{acctstoptime:null}}),2);
+    await db.radacct.deleteMany({where:{acctuniqueid:{in:[unique('sameName'),unique('newBackdated')]}}});
+    // Keep a full two-page all-eligible run in addition to the fresh-packet check.
+    await seedHistory({data:Array.from({length:502},(_,i)=>row('page'+i,unique(1)))});
+    const full = await cron(async()=>[])({routerIds:[a]});
+    assert.deepEqual(full.errors,[]);
+    assert.equal(full.total,502);
+    assert.equal(full.closed,502);
     assert.equal(await db.radacct.count({where:{acctstoptime:null}}),0);
     assert.equal((await cron(async()=>[])({routerIds:[a]})).closed,0);
   });
@@ -173,7 +197,7 @@ test('M10 | PPPoE observation boundaries and accounting identity', async t=>{
       row('graceInterim',unique(2),ips[0],{acctupdatetime:recent}),
       row('returning',unique(3)),
     ];
-    await db.radacct.createMany({data:cases});
+    await seedHistory({data:cases});
     try {
       let attempts=0;
       const failed = await cron(async()=>{
@@ -208,7 +232,7 @@ test('M10 | PPPoE observation boundaries and accounting identity', async t=>{
     await db.pppoeUser.create({data:user('second',b)});
     await db.hotspotProfile.create({data:{id:root,name:root,sellingPrice:20,costPrice:10,speed:'1M',validityUnit:'DAYS',validityValue:1}});
     await db.hotspotVoucher.create({data:{id:root,code:unique('card'),profileId:root}});
-    await db.radacct.createMany({data:[
+    await seedHistory({data:[
       row('failed',unique('second'),ips[1],{acctsessionid:'shared'}),
       row('seen',unique(1),ips[0],{acctsessionid:'shared'}),
       row('foreign',unique(1),ips[1]),row('unassigned',unique('other')),
@@ -252,7 +276,7 @@ test('M10 | PPPoE observation boundaries and accounting identity', async t=>{
 
   await t.test('concurrent Stop and Interim win after page read. Count only one actual write',async()=>{
     const names=['raceStop','raceInterim','raceCounters','raceClose'];
-    await db.radacct.createMany({data:names.map(x=>row(x,unique(1)))});
+    await seedHistory({data:names.map(x=>row(x,unique(1)))});
     let race=true;
     const client = db.$extends({query:{radacct:{async findMany({args,query}){
       const page=await query(args);
@@ -286,6 +310,7 @@ test('M10 | PPPoE observation boundaries and accounting identity', async t=>{
   });
 
   await t.test('a new NAS assignment while the reader is in flight rejects the page',async()=>{
+    await seedHistory({data:[row('assignment',unique(1))]});
     const result = await cron(async()=>{
       await db.router.update({where:{id:a},data:{ipAddress:'192.0.2.120'}});
       return [];
@@ -293,6 +318,7 @@ test('M10 | PPPoE observation boundaries and accounting identity', async t=>{
     assert.ok(result.errors.length);
     assert.equal(result.closed,0);
     assert.equal((await get('raceCounters')).acctstoptime,null);
+    assert.equal((await get('assignment')).acctstoptime,null);
     await db.router.update({where:{id:a},data:{ipAddress:ips[0]}});
   });
 

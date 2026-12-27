@@ -13,7 +13,8 @@ test('M20 | stopped subscribers, financial references and scope', async t => {
   assert.equal(url.hostname, '127.0.0.1');
   assert.match(url.pathname, /^\/(phase3_qa|phase4_stopped)$/);
   assert.equal(url.search, '');
-  const db = new PrismaClient();
+  // Imported services and the fixture must share the same disposable pool.
+  const db = globalThis.prisma = new PrismaClient();
   const prefix = 'm20-' + randomUUID().slice(0, 10);
   const confirmPassword = randomUUID();
   const adminId = prefix + '-admin', areaId = prefix + '-area';
