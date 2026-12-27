@@ -43,7 +43,7 @@
 5. **تقوية `sudoers(5)`**: إضافة `Defaults!/usr/local/sbin/hadramout-remote-site env_reset, secure_path="/usr/sbin:/usr/bin:/sbin:/bin"` مع منع أي معاملات سطر أوامر (`""`).
 
 ## 6. تغطية جميع إصدارات MikroTik RouterOS
-يدعم المعالج الآن جميع إصدارات MikroTik عبر أربعة ملفات جاهزة:
+تصف القائمة ملفات الربط التاريخية. راجع [توافق الإصدارات المختلفة والتحقق من قدرات الجهاز](qualification/round-5-routeros-ar.md) لاختيار وضع الربط الحالي بما فيه الوسيط لأي إصدار.
 - **RouterOS v7.15+**: نفق WireGuard مباشر + حماية BlastRADIUS (`require-message-auth=yes`) + قواعد جدار حماية v7 الرسمية للـ API وCoA.
 - **RouterOS v7.0–7.14**: نفق WireGuard مباشر بصيغة v7 بدون معامل `require-message-auth` لتفادي خطأ الصياغة في الإصدارات الأقدم من 7.15.
 - **RouterOS v6.x (نفق L2TP/IPsec مباشر إلى AWS)**: ربط مشفّر مباشر عبر `/interface l2tp-client add ... use-ipsec=yes add-default-route=no` دون الحاجة لجهاز Linux وسيط، مع عزل قواعد `iptables FORWARD` على AWS بين `ppp+` وواجهة Dell دون NAT.

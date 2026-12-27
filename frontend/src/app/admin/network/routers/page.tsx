@@ -62,8 +62,7 @@ interface RouterSaveResponse {
 
 interface RadiusSetupResponse {
   script: string
-  scriptRos6?: string
-  scriptRos7?: string
+  compatibilityNote?: string
   config: ScriptConfig
 }
 
@@ -102,10 +101,8 @@ export default function RouterPage() {
   const [service,setService]=useState('hotspot')
   const [server,setServer]=useState('')
   const [profile,setProfile]=useState('')
-  const [showScriptModal, setShowScriptModal] = useState(false)
   const [showTutorial, setShowTutorial] = useState(true)
-  const [scriptModalData, setScriptModalData] = useState<{ script: string; scriptRos6?: string; scriptRos7?: string; config: ScriptConfig } | null>(null)
-  const [scriptRosTab, setScriptRosTab] = useState<6 | 7>(7)
+  const [scriptModalData, setScriptModalData] = useState<RadiusSetupResponse | null>(null)
 
   // Mutations: create / update
   const createMutation = useApiMutation<RouterSaveResponse>('/api/network/routers', {
@@ -266,9 +263,7 @@ export default function RouterPage() {
       })
       setScopeRouter(null)
 
-      setScriptModalData({ script: result.script, scriptRos6: result.scriptRos6, scriptRos7: result.scriptRos7, config: result.config })
-      setScriptRosTab(7)
-      setShowScriptModal(true)
+      setScriptModalData(result)
     } catch (error: unknown) {
       console.error('Setup RADIUS error:', error)
       showError((error instanceof Error ? error.message : String(error)) || t('network.failedGenerateRadiusScript'))
@@ -364,39 +359,24 @@ export default function RouterPage() {
             <button disabled={!!settingUpRadius} type="button" onClick={()=>setScopeRouter(null)}>إلغاء</button></div>
           </form>
         </div>,document.body)}
-      {showScriptModal && scriptModalData && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/45 dark:bg-black/60 backdrop-blur-sm" onClick={() => setShowScriptModal(false)}>
+      {scriptModalData && createPortal(
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/45 dark:bg-black/60 backdrop-blur-sm" onClick={() => setScriptModalData(null)}>
           <div className="bg-card border border-border rounded-xl w-full max-w-2xl mx-4 max-h-[90vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between p-4 border-b border-border">
               <h2 className="font-bold text-brand-500">{t('network.radiusScriptGenerated')}</h2>
-              <button onClick={() => setShowScriptModal(false)} className="text-muted-foreground hover:text-foreground" aria-label="إغلاق"><X className="w-5 h-5" /></button>
+              <button onClick={() => setScriptModalData(null)} className="text-muted-foreground hover:text-foreground" aria-label="إغلاق"><X className="w-5 h-5" /></button>
             </div>
             <div className="p-4 overflow-y-auto flex-1">
               <p className="text-sm text-muted-foreground mb-3">{t('network.copyScriptBelow')}</p>
-              {scriptModalData.scriptRos6 && scriptModalData.scriptRos7 && (
-                <div className="flex gap-1 mb-3 bg-card rounded-lg p-1 border border-[#334155]">
-                  <button
-                    onClick={() => setScriptRosTab(6)}
-                    className={`flex-1 py-1.5 text-xs font-bold rounded-md transition-colors ${
-                      scriptRosTab === 6 ? 'bg-amber-500 text-black' : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >RouterOS 6.x</button>
-                  <button
-                    onClick={() => setScriptRosTab(7)}
-                    className={`flex-1 py-1.5 text-xs font-bold rounded-md transition-colors ${
-                      scriptRosTab === 7 ? 'ao-gradient-primary text-white' : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >RouterOS 7.x</button>
-                </div>
-              )}
-              <pre className="bg-card border border-[#334155] rounded-lg p-4 text-green-600 dark:text-green-400 text-xs font-mono overflow-auto max-h-64 whitespace-pre-wrap break-words">{
-                scriptRosTab === 6 && scriptModalData.scriptRos6
-                  ? scriptModalData.scriptRos6
-                  : (scriptModalData.scriptRos7 || scriptModalData.script)
-              }</pre>
+              <div className="mb-3 rounded-lg border border-border bg-muted p-3 text-sm text-foreground">
+                <strong>إعداد RADIUS المشترك لإصدارات RouterOS</strong>
+                <p>راجع الأوامر المدعومة في جهازك عبر WinBox. إن غابت خاصية مطلوبة فاستخدم الإعداد اليدوي واختبر الخدمة قبل اعتمادها.</p>
+                {scriptModalData.compatibilityNote && <p>{scriptModalData.compatibilityNote}</p>}
+              </div>
+              <pre dir="ltr" className="bg-card border border-border rounded-lg p-4 text-foreground text-xs font-mono overflow-auto max-h-64 whitespace-pre-wrap break-all">{scriptModalData.script}</pre>
               <div className="mt-4 bg-card border border-[#334155] rounded-lg p-3 text-sm">
                 <div className="font-semibold text-brand-500 mb-2">{t('network.configuration')}:</div>
-                <div className="text-gray-400 space-y-1">
+                <div className="text-muted-foreground space-y-1">
                   <div>{t('network.server')}: <b className="text-foreground">{scriptModalData.config.radiusServer}</b> ({scriptModalData.config.connectionType})</div>
                   <div>{t('network.authAcct')}: <b className="text-foreground">{scriptModalData.config.authPort}/{scriptModalData.config.acctPort}</b></div>
                   <div>{t('network.coa')}: <b className="text-foreground">{scriptModalData.config.coaPort}</b></div>
@@ -406,14 +386,15 @@ export default function RouterPage() {
               </div>
             </div>
             <div className="flex gap-2 p-4 border-t border-border">
-              <button onClick={() => setShowScriptModal(false)} className="flex-1 px-4 py-2 text-sm border border-gray-600 rounded-lg text-muted-foreground hover:text-foreground">{t('network.close')}</button>
-              <button onClick={() => {
-                const toCopy = scriptRosTab === 6 && scriptModalData.scriptRos6
-                  ? scriptModalData.scriptRos6
-                  : (scriptModalData.scriptRos7 || scriptModalData.script);
-                navigator.clipboard.writeText(toCopy);
-                addToast({ type: 'success', title: `Script ROS ${scriptRosTab}.x تم النسخ` });
-              }} className="flex-1 px-4 py-2 text-sm font-bold bg-brand-500 text-muted rounded-lg">{t('network.copyScript')} (ROS {scriptRosTab})</button>
+              <button onClick={() => setScriptModalData(null)} className="flex-1 px-4 py-2 text-sm border border-gray-600 rounded-lg text-muted-foreground hover:text-foreground">{t('network.close')}</button>
+              <button onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(scriptModalData.script)
+                  addToast({ type: 'success', title: 'نُسخت أوامر RADIUS' })
+                } catch {
+                  showError('تعذّر النسخ. حدّد الأوامر وانسخها يدويًا.')
+                }
+              }} className="flex-1 px-4 py-2 text-sm font-bold bg-primary text-primary-foreground rounded-lg">{t('network.copyScript')}</button>
             </div>
           </div>
         </div>,

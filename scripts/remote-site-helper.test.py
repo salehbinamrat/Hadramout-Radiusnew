@@ -220,6 +220,38 @@ class RemoteSiteHelperTest(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("CLI arguments are forbidden", proc.stdout)
 
+    def test_site_status_requires_one_peer_for_both_hosts(self):
+        site = ["10.250.99.3", "10.24.8.1"]
+        def multi(*args, **kwargs):
+            if args[-1] == "latest-handshakes":
+                return f"{SYNTH_HUB_PUB} 1776999100\n{SYNTH_SITE3_PUB} 1776999990"
+            if args[-1] == "allowed-ips":
+                return f"{SYNTH_HUB_PUB} {site[0]}/32\n{SYNTH_SITE3_PUB} {site[1]}/32"
+            return self.fake_run(*args, **kwargs)
+        with patch.object(mod, "run", multi), patch.object(mod.time, "time", lambda: 1777000000):
+            def status(ips):
+                return mod.dispatch({"action": "status", "iface": "hrwg", "siteIps": ips})["live"]
+            self.assertEqual(status(site)["handshakeAgeSec"], 10)
+            self.assertIsNone(status(site)["siteHandshakeAgeSec"])
+            self.assertEqual(status(site[:1])["siteHandshakeAgeSec"], 900)
+            self.assertNotIn(SYNTH_HUB_PUB, json.dumps(status(site)))
+        self.live_allowed = [ip + "/32" for ip in site]
+        with patch.object(mod, "run", self.fake_run), patch.object(mod.time, "time", lambda: 1777000000):
+            self.assertEqual(status(site)["siteHandshakeAgeSec"], 45)
+
+    def test_missing_nas_route_rolls_back_before_opening_radius(self):
+        def broken(*args, **kwargs):
+            if args[-1] == "10.24.8.1":
+                return json.dumps([{"dev": "eth0"}])
+            return self.fake_run(*args, **kwargs)
+        old = self.conf_path.read_bytes()
+        with patch.object(mod, "run", broken), patch.object(mod, "apply_firewall_rules") as firewall:
+            with self.assertRaisesRegex(RuntimeError, "return route"):
+                mod.dispatch({"action": "apply_site", "authorized": True, "iface": "hrwg",
+                              "tunnelIp": "10.250.99.3", "nasSourceIp": "10.24.8.1", "enableRadius": True})
+            firewall.assert_not_called()
+        self.assertEqual(self.conf_path.read_bytes(), old)
+
     def test_concurrent_lock_contention(self):
         with open(self.lock_file, "a+", encoding="utf-8") as fh:
             fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)

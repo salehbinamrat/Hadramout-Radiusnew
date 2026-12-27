@@ -12,6 +12,7 @@ FROM base AS deps
 WORKDIR /app
 RUN apk add --no-cache libc6-compat
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY backend/patches ./backend/patches
 COPY packages/shared-types/package.json ./packages/shared-types/
 COPY frontend/package.json ./frontend/
 RUN pnpm install --frozen-lockfile --filter @salfanet/frontend... --filter @salfanet/shared-types...

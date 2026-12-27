@@ -28,6 +28,8 @@ const required = [
   'docs/RADIUSPLUS-APPROVAL-AR.md','docs/RADIUSPLUS-STARLINK-AUDIT-AR.md',
   'mobile/shared_ui/lib/src/yemen_phone.dart',
   'VERSION', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
+  'backend/patches/node-routeros-1.6.9.patch', 'backend/src/lib/routeros-version.ts',
+  'backend/tests/routeros-protocol.test.mjs', 'backend/tests/routeros-compatibility.test.mjs',
   'README.md', 'INSTALLATION_GUIDE.md', 'UPGRADE_GUIDE.md', 'ROLLBACK_GUIDE.md',
   'packages/shared-types/package.json', 'packages/shared-types/src/index.ts',
   'deploy/nginx/uploads.inc', 'deploy/fix-nginx-uploads.sh',

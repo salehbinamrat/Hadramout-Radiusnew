@@ -1,6 +1,6 @@
 /**
  * Pure topology planner and copyable snippet generator for Hadramout RadiusPlus
- * Remote Site Onboarding (RouterOS v7 direct & RouterOS v6 via Linux relay).
+ * Remote Site Onboarding (RouterOS v7 direct & RouterOS via Linux relay).
  *
  * Security invariants:
  * - Never hard-codes production IPs; all topology values come from discovery or user input.
@@ -9,8 +9,26 @@
  * - Never emits commands that modify HotSpot, PPPoE, Starlink, NAT, or subscriber profiles.
  */
 
+import { routerOsVersion } from '@/lib/routeros-version';
+
 export type RemoteSiteKind = 'v7' | 'v6_l2tp' | 'relay';
-export type RouterOsProfile = 'v7.15+' | 'v7.0-7.14' | 'v6-l2tp' | 'v6-relay';
+export type RouterOsProfile = 'v7.15+' | 'v7.0-7.14' | 'v6-l2tp' | 'v6-relay' | 'any-relay';
+
+// Keep legacy saved profiles. An exact version identifies the device, while
+// the operator explicitly selects an available tunnel. Never infer a tunnel
+// from a missing version or automatically fall back to cleartext.
+export function resolveRouterProfile(kind: RemoteSiteKind, raw?: string): string | null {
+  if (raw === undefined) return kind === 'relay' ? 'any-relay' : kind === 'v6_l2tp' ? 'v6-l2tp' : 'v7';
+  if (raw === 'v7.15+' || raw === 'v7.0-7.14') return kind === 'v7' ? raw : null;
+  if (raw === 'v6-l2tp') return kind === 'v6_l2tp' ? raw : null;
+  if (raw === 'v6-relay' || raw === 'any-relay') return kind === 'relay' ? raw : null;
+  const version = routerOsVersion(raw);
+  if (!version) return null;
+  const major = Number.parseInt(version, 10);
+  if ((kind === 'v7' && major < 7) || (kind === 'v6_l2tp' && major < 6)) return null;
+  return version;
+}
+
 export type OnboardingMode = 'management_only' | 'radius_enabled';
 
 export interface RemoteSitePlanInput {
@@ -100,7 +118,10 @@ export function validateRemoteSitePlan(
 ): string[] {
   const errors: string[] = [];
 
-  if (!input.name || input.name.trim().length < 2) {
+  if (!resolveRouterProfile(input.kind, input.routerOsVersion)) {
+    errors.push('تحقّق من رقم RouterOS وطريقة الربط. عند غياب دعم النفق المباشر اختر وسيط Linux.');
+  }
+  if (!input.name || input.name.trim().length < 2 || /[\r\n\u2028\u2029]/.test(input.name)) {
     errors.push('أدخل اسماً واضحاً للموقع البعيد (حرفين على الأقل).');
   }
   if (!Number.isInteger(input.slot) || input.slot < 3 || input.slot > 254) {
@@ -124,8 +145,11 @@ export function validateRemoteSitePlan(
   if ((input.kind === 'v7' || input.kind === 'v6_l2tp') && input.nasSourceIp !== input.tunnelIp) {
     errors.push('في الربط المباشر (v7 WireGuard أو v6 L2TP/IPsec) يجب أن يطابق عنوان مصدر NAS عنوان نفق الراوتر.');
   }
+  if (input.nasSourceIp === input.hubTunnelIp || input.nasSourceIp === input.dellTunnelIp || input.hubTunnelIp === input.dellTunnelIp) {
+    errors.push('يجب ألا يتداخل مصدر NAS أو عنوان البوابة أو الخادم مع الآخر.');
+  }
   if (input.kind === 'relay' && input.nasSourceIp === input.tunnelIp) {
-    errors.push('في موقع RouterOS v6 عبر وسيط Linux يجب إدخال عنوان مصدر NAS المحلي للراوتر خارج عنوان الوسيط.');
+    errors.push('في موقع RouterOS عبر وسيط Linux يجب إدخال عنوان مصدر NAS المحلي للراوتر خارج عنوان الوسيط.');
   }
   if (!isValidWgInterface(input.wgInterface)) {
     errors.push('اسم واجهة WireGuard غير صالح.');
@@ -142,10 +166,10 @@ export function validateRemoteSitePlan(
     if (peer.slot === input.slot) {
       errors.push(`رقم الموقع ${input.slot} مستخدم مسبقاً لموقع آخر.`);
     }
-    if (peer.tunnelIp === input.tunnelIp) {
+    if (peer.tunnelIp === input.tunnelIp || peer.nasSourceIp === input.tunnelIp) {
       errors.push(`عنوان النفق ${input.tunnelIp} مستخدم مسبقاً لموقع آخر.`);
     }
-    if (peer.nasSourceIp === input.nasSourceIp) {
+    if (peer.nasSourceIp === input.nasSourceIp || peer.tunnelIp === input.nasSourceIp) {
       errors.push(`عنوان مصدر NAS (${input.nasSourceIp}) مستخدم مسبقاً لموقع آخر.`);
     }
   }
@@ -162,19 +186,25 @@ export function generateRemoteSiteSnippets(input: RemoteSitePlanInput): RemoteSi
   const iface = input.wgInterface.trim();
   const wgName = `hr-wg${input.slot}`;
   const l2tpName = `hr-l2tp${input.slot}`;
-  const profile = input.routerOsVersion || (input.kind === 'v6_l2tp' ? 'v6-l2tp' : input.kind === 'relay' ? 'v6-relay' : 'v7.15+');
-  const isV7Modern = profile === 'v7.15+';
-  const isV6Direct = input.kind === 'v6_l2tp' || profile === 'v6-l2tp';
-  const isRelay = input.kind === 'relay' || profile === 'v6-relay';
+  const profile = resolveRouterProfile(input.kind, input.routerOsVersion);
+  if (!profile) {
+    const message = 'راجع توافق إصدار RouterOS مع طريقة الربط قبل توليد الأوامر.';
+    return { awsHubSteps: message, remoteDeviceSteps: message, optionalRadiusSteps: null, dellSummarySteps: message };
+  }
+  const [major, minor, patch = 0] = profile.split('.').map(Number);
+  const isV7Modern = profile === 'v7.15+' ||
+    (major === 7 && (minor > 15 || (minor === 15 && patch >= 3)) && !/[a-z]/.test(profile));
+  const directL2tp = input.kind === 'v6_l2tp';
+  const isRelay = input.kind === 'relay';
   const siteAllowed = isRelay ? `${input.tunnelIp}/32,${input.nasSourceIp}/32` : `${input.tunnelIp}/32`;
 
   const awsLines: string[] = [
-    `# خطوات بوابة AWS (من الجوال عبر SSH) — الموقع #${input.slot}: ${input.name} (${profile})`,
+    `# خطوات بوابة AWS (من الجوال عبر SSH) — الموقع #${input.slot}: ${input.name.replace(/[\r\n\u2028\u2029]/g, ' ')} (${profile})`,
     `# يحافظ على النظراء الحاليين دون إعادة توليد أي مفاتيح، ويمنع العبور بين المواقع أو استخدام NAT`,
     ``,
   ];
 
-  if (isV6Direct) {
+  if (directL2tp) {
     awsLines.push(
       `# 1. تعيين عنوان النفق الثابت (${input.tunnelIp}) لمستخدم L2TP/IPsec لهذا الموقع في /etc/ppp/chap-secrets:`,
       `# "<SITE${input.slot}_L2TP_USER>"  *  "<SITE${input.slot}_L2TP_PASS>"  ${input.tunnelIp}`,
@@ -186,8 +216,8 @@ export function generateRemoteSiteSnippets(input: RemoteSitePlanInput): RemoteSi
       `# 3. قواعد التمرير المقيّدة بين واجهة L2TP (ppp+) وواجهة Dell (${iface}) فقط بدون NAT:`,
       `sudo iptables -C FORWARD -i ppp+ -o ${iface} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || \\`,
       `  sudo iptables -I FORWARD 1 -i ppp+ -o ${iface} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT`,
-      `sudo iptables -C FORWARD -i ${iface} -o ppp+ -s ${input.dellTunnelIp}/32 -d ${input.tunnelIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT 2>/dev/null || \\`,
-      `  sudo iptables -I FORWARD 2 -i ${iface} -o ppp+ -s ${input.dellTunnelIp}/32 -d ${input.tunnelIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT`,
+      `sudo iptables -C FORWARD -i ${iface} -o ppp+ -s ${input.dellTunnelIp}/32 -d ${input.nasSourceIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT 2>/dev/null || \\`,
+      `  sudo iptables -I FORWARD 2 -i ${iface} -o ppp+ -s ${input.dellTunnelIp}/32 -d ${input.nasSourceIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT`,
     );
     if (input.radiusEnabled) {
       awsLines.push(
@@ -214,7 +244,7 @@ export function generateRemoteSiteSnippets(input: RemoteSitePlanInput): RemoteSi
       `# 2. حفظ النظير في /etc/wireguard/${iface}.conf (بدون استبدال النظراء الحاليين):`,
       `# أضف كتلة [Peer] التالية فقط إذا لم تكن موجودة مسبقاً:`,
       `# [Peer]`,
-      `# # ${input.name} (Site #${input.slot})`,
+      `# # ${input.name.replace(/[\r\n\u2028\u2029]/g, ' ')} (Site #${input.slot})`,
       `# PublicKey = ${peerKey}`,
       `# AllowedIPs = ${siteAllowed.replace(',', ', ')}`,
       ``,
@@ -224,8 +254,8 @@ export function generateRemoteSiteSnippets(input: RemoteSitePlanInput): RemoteSi
       `# 4. قواعد التمرير المقيّدة (من الموقع ↔ Dell فقط، بدون NAT، مع حظر صريح للعبور بين المواقع):`,
       `sudo iptables -C FORWARD -i ${iface} -o ${iface} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || \\`,
       `  sudo iptables -I FORWARD 1 -i ${iface} -o ${iface} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT`,
-      `sudo iptables -C FORWARD -i ${iface} -o ${iface} -s ${input.dellTunnelIp}/32 -d ${input.tunnelIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT 2>/dev/null || \\`,
-      `  sudo iptables -I FORWARD 2 -i ${iface} -o ${iface} -s ${input.dellTunnelIp}/32 -d ${input.tunnelIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT`,
+      `sudo iptables -C FORWARD -i ${iface} -o ${iface} -s ${input.dellTunnelIp}/32 -d ${input.nasSourceIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT 2>/dev/null || \\`,
+      `  sudo iptables -I FORWARD 2 -i ${iface} -o ${iface} -s ${input.dellTunnelIp}/32 -d ${input.nasSourceIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT`,
     );
     if (input.radiusEnabled) {
       awsLines.push(
@@ -270,9 +300,9 @@ export function generateRemoteSiteSnippets(input: RemoteSitePlanInput): RemoteSi
       `# بعد نسخ المفتاح العام إلى بوابة AWS، فعّل الواجهة يدوياً:`,
       `/interface/wireguard/enable [find name="${wgName}"]`,
     ].join('\n');
-  } else if (isV6Direct) {
+  } else if (directL2tp) {
     remoteDeviceSteps = [
-      `# أوامر MikroTik RouterOS v6 المباشرة (نفق L2TP/IPsec مشفّر بدون وسيط Linux — وضع الإدارة فقط)`,
+      `# أوامر MikroTik RouterOS المباشرة (نفق L2TP/IPsec مشفّر بدون وسيط Linux — وضع الإدارة فقط)`,
       `# لا تعدّل هذه الأوامر HotSpot أو PPPoE أو Starlink أو NAT أو المسار الافتراضي أو الراوتر الرئيسي.`,
       `/interface l2tp-client add name=${l2tpName} connect-to=${input.hubPublicIp} user="<SITE${input.slot}_L2TP_USER>" password="<SITE${input.slot}_L2TP_PASS>" use-ipsec=yes ipsec-secret="<IPSEC_PSK>" add-default-route=no disabled=yes comment="RadiusPlus-Site-${input.slot}"`,
       `/ip route add dst-address=${input.dellTunnelIp}/32 gateway=${l2tpName} comment="RadiusPlus-Dell-Route"`,
@@ -283,7 +313,7 @@ export function generateRemoteSiteSnippets(input: RemoteSitePlanInput): RemoteSi
     ].join('\n');
   } else {
     remoteDeviceSteps = [
-      `# أوامر موقع RouterOS v6 عبر وسيط Linux WireGuard (دون الحاجة لترقية الراوتر)`,
+      `# أوامر موقع RouterOS عبر وسيط Linux WireGuard (تحقّق من دعم الأوامر قبل التنفيذ)`,
       `# 1. على جهاز Linux الوسيط في الموقع (/etc/wireguard/hrwg.conf — صلاحية 0600):`,
       `[Interface]`,
       `Address = ${input.tunnelIp}/32`,
@@ -295,7 +325,8 @@ export function generateRemoteSiteSnippets(input: RemoteSitePlanInput): RemoteSi
       `AllowedIPs = ${input.hubTunnelIp}/32, ${input.dellTunnelIp}/32`,
       `PersistentKeepalive = 25`,
       ``,
-      `# 2. على راوتر MikroTik v6 (إضافة مسار واحد نحو Dell عبر عنوان الوسيط المحلي + السماح لـ API من Dell فقط):`,
+      `# تحقّق من توجيه العودة للعنوان ${input.nasSourceIp}/32 على الوسيط ومن حصر العبور بين الخادم والراوتر دون NAT.`,
+      `# 2. على راوتر MikroTik (إضافة مسار واحد نحو Dell عبر عنوان الوسيط المحلي + السماح لـ API من Dell فقط):`,
       `/ip route add dst-address=${input.dellTunnelIp}/32 gateway=<LINUX_RELAY_LAN_IP> comment="RadiusPlus-Dell-via-Relay"`,
       `:local inRules [/ip firewall filter find chain=input]; :if ([:len $inRules] > 0) do={ /ip firewall filter add chain=input src-address=${input.dellTunnelIp} protocol=tcp dst-port=${input.apiPort} action=accept place-before=[:pick $inRules 0] comment="RadiusPlus-Dell-API" } else={ /ip firewall filter add chain=input src-address=${input.dellTunnelIp} protocol=tcp dst-port=${input.apiPort} action=accept comment="RadiusPlus-Dell-API" }`,
       `# لا تُعدّل HotSpot أو PPPoE أو NAT. حافظ على عنوان مصدر NAS (${input.nasSourceIp}) دون Masquerade.`,
@@ -308,8 +339,8 @@ export function generateRemoteSiteSnippets(input: RemoteSitePlanInput): RemoteSi
     if (input.kind === 'v7') {
       const reqAuth = isV7Modern ? ' require-message-auth=yes' : '';
       const authNote = isV7Modern
-        ? `# RouterOS 7.15+: يتضمن require-message-auth=yes لحماية BlastRADIUS (CVE-2024-3596)`
-        : `# RouterOS 7.0–7.14: بدون معامل require-message-auth لتوافق الإصدار (النفق مشفّر بالكامل عبر WireGuard)`;
+        ? `# تحقّق من دعم require-message-auth قبل التفعيل. لا تعطل حماية الخادم`
+        : `# تحقّق من دعم Message-Authenticator ومطابقة سياسة الخادم قبل التفعيل`;
       optionalRadiusSteps = [
         `# خطوات تفعيل RADIUS و CoA الاختيارية (تُنفّذ فقط بعد تفعيل RADIUS من لوحة RadiusPlus):`,
         authNote,
@@ -320,9 +351,9 @@ export function generateRemoteSiteSnippets(input: RemoteSitePlanInput): RemoteSi
         `# تفعيل RADIUS لا يعدّل بروفايلات HotSpot أو PPPoE الحالية تلقائياً؛ راجعها يدوياً عند الجاهزية.`,
       ].join('\n');
     } else {
-      const inIfaceFilter = isV6Direct ? ` in-interface=${l2tpName}` : '';
+      const inIfaceFilter = directL2tp ? ` in-interface=${l2tpName}` : '';
       optionalRadiusSteps = [
-        `# خطوات تفعيل RADIUS و CoA الاختيارية لـ RouterOS v6 (بصيغة v6 الرسمية):`,
+        `# خطوات تفعيل RADIUS و CoA الاختيارية لـ RouterOS بعد التحقق من توفر الأوامر:`,
         `/radius add address=${input.dellTunnelIp} secret="${secretVal}" service=hotspot,ppp src-address=${input.nasSourceIp} authentication-port=1812 accounting-port=1813 timeout=3s comment="RadiusPlus-Site-${input.slot}"`,
         `/radius incoming set accept=yes port=${input.coaPort}`,
         `# السماح لطلبات CoA/Disconnect على منفذ ${input.coaPort}/UDP من خادم Dell فقط:`,

@@ -181,7 +181,8 @@ export async function PATCH(
             dellAppliedAt: new Date(),
             lastBackupPath: typeof res.backupPath === 'string' ? res.backupPath : site.lastBackupPath,
             lastReturnRouteOk: true,
-            status: site.lastApiReachable ? 'connected' : 'dell_applied',
+            status: 'dell_applied',
+            lastVerifiedAt: null, lastHandshakeAgeSec: null, lastApiReachable: false, lastRadiusValidated: false,
           },
         });
 
@@ -214,7 +215,7 @@ export async function PATCH(
         }
         const updated = await prisma.remoteSite.update({
           where: { id },
-          data: { dellApplied: false, lastReturnRouteOk: false, status: 'configured' },
+          data: { dellApplied: false, lastReturnRouteOk: false, lastVerifiedAt: null, lastHandshakeAgeSec: null, lastApiReachable: false, lastRadiusValidated: false, status: 'configured' },
         });
         await logActivity({
           userId: authCheck.userId,
@@ -250,7 +251,7 @@ export async function PATCH(
             },
             true,
           );
-          if (!helperRes.ok && helperRes.code !== 'HELPER_NOT_INSTALLED') {
+          if (!helperRes.ok && (enabling || helperRes.code !== 'HELPER_NOT_INSTALLED')) {
             return NextResponse.json(
               { error: helperRes.error || 'تعذّر تحديث قواعد جدار الحماية لـ RADIUS على خادم Dell.' },
               { status: 400 },
@@ -270,7 +271,7 @@ export async function PATCH(
             data: {
               radiusEnabled: enabling,
               onboardingMode: enabling ? 'radius_enabled' : 'management_only',
-              lastRadiusValidated: enabling ? site.lastRadiusValidated : false,
+              lastRadiusValidated: false,
             },
             include: { router: true },
           });

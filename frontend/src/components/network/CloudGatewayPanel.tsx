@@ -134,18 +134,18 @@ export function CloudGatewayPanel({initialHost='',expanded=false,initialPair=fal
         {form.sites.map((site,i)=><div key={i} className="hr-site">
           <label>رقم الموقع<input dir="ltr" inputMode="numeric" maxLength={3} value={site.slot} onChange={e=>update(i,{slot:normalizeAddress(e.target.value)})}/></label>
           <label>الطرف البعيد<select value={site.kind} onChange={e=>update(i,{kind:e.target.value as Site['kind'],nas:''})}>
-            <option value="v7">RouterOS v7 مباشرة</option>
-            <option value="relay">RouterOS v6 عبر Linux</option>
+            <option value="v7">RouterOS مع WireGuard مباشر</option>
+            <option value="relay">أي إصدار RouterOS عبر Linux</option>
           </select></label>
           {site.kind==='relay'?<label>عنوان مصدر NAS في الموقع<input dir="ltr" autoComplete="off" maxLength={15} placeholder="192.168.7.1" value={site.nas} onChange={e=>update(i,{nas:normalizeAddress(e.target.value)})}/></label>:
             <p>المصدر هو عنوان الراوتر داخل النفق.</p>}
           <button type="button" aria-label={'إزالة الموقع '+(i+1)} onClick={()=>{setChosen('hub');change({sites:form.sites.filter((_,j)=>i!==j)});}}>إزالة</button>
         </div>)}
         <div className="hr-actions">
-          <button disabled={form.sites.length>=252} type="button" onClick={()=>add('v7')}>+ راوتر v7 مباشر</button>
-          <button disabled={form.sites.length>=252} type="button" onClick={()=>add('relay')}>+ موقع v6 عبر وسيط</button>
+          <button disabled={form.sites.length>=252} type="button" onClick={()=>add('v7')}>+ راوتر WireGuard مباشر</button>
+          <button disabled={form.sites.length>=252} type="button" onClick={()=>add('relay')}>+ موقع عبر وسيط Linux</button>
         </div>
-        {form.sites.some(s=>s.kind==='relay')&&<div className="hr-info">يشغّل جهاز Linux في موقع v6 النفق. اضبط مسار عنوان راديوس داخل النفق عبر هذا الوسيط ومسار العودة إلى عنوان NAS، مع الحفاظ على مصدر الحزم.</div>}
+        {form.sites.some(s=>s.kind==='relay')&&<div className="hr-info">يشغّل جهاز Linux في الموقع النفق. اضبط مسار عنوان راديوس داخل النفق عبر هذا الوسيط ومسار العودة إلى عنوان NAS، مع الحفاظ على مصدر الحزم.</div>}
       </div>
       <div className="hr-step">
         <h3><span>٣</span> مراجعة القوالب</h3>
@@ -155,7 +155,7 @@ export function CloudGatewayPanel({initialHost='',expanded=false,initialPair=fal
           <label>اختر الجهاز<select value={current.id} onChange={e=>setChosen(e.target.value)}>
             {devices.map(d=><option key={d.id} value={d.id}>{d.name} · {d.ip}</option>)}
           </select></label>
-          <p>{current.router?'يُنشأ الطرف على RouterOS v7 معطّلًا. راجع الأسماء والمسارات وتبادل المفاتيح العامة قبل التفعيل. لا تكرّر الأوامر.':
+          <p>{current.router?'يُنشأ الطرف على جهاز RouterOS الداعم لـWireGuard معطّلًا. راجع الأسماء والمسارات وتبادل المفاتيح العامة قبل التفعيل. لا تكرّر الأوامر.':
             'القالب غير جاهز للتشغيل. استبدل مواضع المفاتيح على الجهاز المقصود فقط. لا تُدخل مفتاحًا خاصًا هنا.'}</p>
           <pre dir="ltr">{current.text}</pre>
           <label className="hr-confirm"><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/>راجعت الشبكات والعناوين الفعلية وعدم تعارضها مع المسارات القائمة.</label>

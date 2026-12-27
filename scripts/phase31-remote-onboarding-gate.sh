@@ -63,7 +63,9 @@ check_all_mikrotik_versions() {
   grep -q "'v6-l2tp'" "$ROOT_DIR/backend/src/server/services/network/remote-site-planner.ts" &&
   grep -q "'v6-relay'" "$ROOT_DIR/backend/src/server/services/network/remote-site-planner.ts" &&
   grep -q "l2tp-client add" "$ROOT_DIR/backend/src/server/services/network/remote-site-planner.ts" &&
-  grep -q "v6-l2tp" "$ROOT_DIR/frontend/src/components/network/RemoteSiteWizard.tsx"
+  grep -q "v6-l2tp" "$ROOT_DIR/frontend/src/components/network/RemoteSiteWizard.tsx" &&
+  grep -q "any-relay" "$ROOT_DIR/frontend/src/components/network/RemoteSiteWizard.tsx" &&
+  node --import ./scripts/test-paths.mjs --test backend/tests/routeros-compatibility.test.mjs backend/tests/routeros-protocol.test.mjs
 }
 
 check "Dell remote-site helper isolated unit & integration tests pass" \
@@ -87,7 +89,7 @@ check "Management-only onboarding is the default and RADIUS activation is a sepa
 check "Arabic 'إضافة موقع بعيد' wizard is integrated into CloudGatewayPanel" \
   check_wizard_mounted
 
-check "All MikroTik RouterOS profiles (v7.15+, v7.0-7.14, v6-l2tp, v6-relay) supported"
+check "All MikroTik RouterOS profiles (v7.15+, v7.0-7.14, v6-l2tp, v6-relay, any-relay) supported" \
   check_all_mikrotik_versions
 
 echo "=== Summary: PASS=${PASS} | FAIL=${FAIL} ==="

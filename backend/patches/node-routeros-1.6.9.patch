@@ -1,0 +1,13 @@
+diff --git a/dist/Channel.js b/dist/Channel.js
+--- a/dist/Channel.js
++++ b/dist/Channel.js
+@@ -111,6 +111,9 @@
+     processPacket(packet) {
+         const reply = packet.shift();
+         info('Processing reply %s with data %o', reply, packet);
++        // RouterOS 7.18+ can report an empty result before the final !done.
++        // Keep the tag registered until !done and still propagate any !trap.
++        if (reply === '!empty') return;
+         const parsed = this.parsePacket(packet);
+         if (reply === '!trap') {
+             this.trapped = true;

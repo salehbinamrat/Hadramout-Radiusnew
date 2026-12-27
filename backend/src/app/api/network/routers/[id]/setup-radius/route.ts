@@ -85,7 +85,9 @@ export async function POST(
     const radiusAcctPort = 1813;
     const radiusCOAPort = router.coaPort || 3799;
     const { requireMessageAuthenticator } = resolveBlastRadiusPolicy();
-    const v7MsgAuthHint = requireMessageAuthenticator ? ' # لـ RouterOS v7.15+: أضف require-message-auth=yes-for-request-response' : '';
+    const compatibilityNote = requireMessageAuthenticator === 'no'
+      ? 'استخدم شبكة إدارة معزولة. راجع دعم Message-Authenticator في الراوتر والخادم قبل التفعيل.'
+      : `سياسة Message-Authenticator على الخادم ${requireMessageAuthenticator}. تحقق من دعم الراوتر ومطابقة الإعداد قبل التطبيق. لا تخفّض الحماية لتجاوز رفض المصادقة.`;
 
     if (!Number.isInteger(radiusAuthPort)||radiusAuthPort<1||radiusAuthPort>65535)
       return NextResponse.json({error:'منفذ مصادقة غير صالح.'},{status:400});
@@ -103,7 +105,7 @@ export async function POST(
     const script = [
       '{', ...preconditions,
       `:if ([:len [/radius find where address=${radiusServerIp}]] > 0) do={ :error "Review existing RADIUS destination" }`,
-      `/radius add address=${radiusServerIp} secret=${radiusSecret} src-address=${nasSrcAddress} service=${service}${selector} authentication-port=${radiusAuthPort} accounting-port=${radiusAcctPort} timeout=3s comment="Hadramout ${service}"${v7MsgAuthHint}`,
+      `/radius add address=${radiusServerIp} secret=${radiusSecret} src-address=${nasSrcAddress} service=${service}${selector} authentication-port=${radiusAuthPort} accounting-port=${radiusAcctPort} timeout=3s comment="Hadramout ${service}"`,
       hotspot ? '/ip hotspot profile set $hrProfile use-radius=yes radius-accounting=yes radius-interim-update=5m'
         : '/ppp aaa set use-radius=yes accounting=yes interim-update=5m',
       '}',
@@ -113,6 +115,7 @@ export async function POST(
       success: true,
       message: 'تم توليد سكربت RADIUS بنجاح. انسخه والصقه في طرفية MikroTik.',
       script,
+      compatibilityNote,
       scriptRos6:script,
       scriptRos7:script,
       config: {

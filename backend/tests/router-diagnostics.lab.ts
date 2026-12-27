@@ -50,7 +50,7 @@ const device = {
   id: 'router-a', name: 'شبكة ألف', nasname: '192.0.2.5', type: 'mikrotik', port: 8728,
   username: 'lab', password: 'private-password', secret: 'private-secret', authMode: 'radius', isActive: true,
 };
-const commands = ['/system/identity/print', '/radius/print', '/radius/incoming/print', '/ip/hotspot/profile/print'];
+const commands = ['/system/identity/print', '/radius/print', '/radius/incoming/print', '/ip/hotspot/profile/print', '/system/resource/print'];
 const history = (age: number) => ({ _max: {
   acctupdatetime: new Date(Date.now() - age * 60000), acctstarttime: new Date(Date.now() - 7200000), acctstoptime: null,
 } });
@@ -64,7 +64,7 @@ beforeEach(() => {
   mocks.reachable = true;
   mocks.command.mockImplementation(async (cmd: string) => [
     [{ name: 'router-a' }], [{ address: '192.0.2.6', secret: 'raw-secret' }],
-    [{ accept: 'yes', port: '3799' }], [{ 'use-radius': 'true' }],
+    [{ accept: 'yes', port: '3799' }], [{ 'use-radius': 'true' }], [{ version: '7.18.2 (stable)', secret: 'raw-secret' }],
   ][commands.indexOf(cmd)]);
 });
 
@@ -126,13 +126,28 @@ test('partial result distinguishes a valid empty list, an unsupported command an
 test('all read-only settings can be inspected without claiming a live RADIUS test', async () => {
   mocks.aggregate.mockResolvedValue({ _max: { ...history(90)._max, acctstoptime: new Date() } });
   const data = await run(true, 'complete');
-  expect(data.routerOsInspection).toMatchObject({ ok: true, state: 'complete', completed: 4, incomingCoaPort: 3799 });
+  expect(data.routerOsInspection).toMatchObject({ ok: true, state: 'complete', completed: 4, incomingCoaPort: 3799, version: '7.18.2' });
   expect(check(data, 'accounting_health').status).toBe('pass');
   expect(data.radiusAuth.state).toBe('untested');
   expect(data.noProductionMutation).toBe(true);
   expect(data.readOnly).toBe(true);
   expect(mocks.command.mock.calls.map(args => args[0])).toEqual(commands);
   expect(mocks.close).toHaveBeenCalledOnce();
+});
+
+test('restricted or unexpected version data never invalidates the other readings or leaks resource fields', async () => {
+  const settings = mocks.command.getMockImplementation()!;
+  for (const resource of [null, '7.1 secret=raw-secret', 'private-password']) {
+    mocks.command.mockImplementation(async (cmd: string) => {
+      if (cmd !== '/system/resource/print') return settings(cmd);
+      if (resource === null) throw Error('not supported');
+      return [{ version: resource }];
+    });
+    const data = await run(true);
+    expect(data.routerOsInspection).toMatchObject({ ok: true, version: null });
+    expect(check(data, 'routeros_version').status).toBe('untested');
+    expect(mocks.command).toHaveBeenLastCalledWith('/system/resource/print', ['=.proplist=version']);
+  }
 });
 
 test('a failed accounting read cannot turn into a measured zero', async () => {

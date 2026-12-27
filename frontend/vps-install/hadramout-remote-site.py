@@ -208,12 +208,13 @@ def route_conflicts_for_host(target_ip: str, iface: str) -> dict:
     return {"checked": True, "conflicts": conflicts}
 
 
-def read_live_wg_status(iface: str) -> dict:
+def read_live_wg_status(iface: str, targets=()) -> dict:
     """Read live WireGuard handshake & transfer status without exporting private keys."""
     result = {
         "interfaceUp": False,
         "localIp": None,
         "handshakeAgeSec": None,
+        "siteHandshakeAgeSec": None,
         "rxBytes": 0,
         "txBytes": 0,
         "allowedCidrs": [],
@@ -233,10 +234,17 @@ def read_live_wg_status(iface: str) -> dict:
         allowed_raw = run("wg", "show", iface, "allowed-ips")
         hs_raw = run("wg", "show", iface, "latest-handshakes")
         tx_raw = run("wg", "show", iface, "transfer")
+        # Do not let a healthy unrelated peer validate a stale or split route.
+        # Peer identities stay inside the helper and never enter the report.
+        owners = {f"{ip}/32": set() for ip in targets}
         for line in allowed_raw.splitlines():
             parts = line.split()
             if len(parts) >= 2:
                 result["allowedCidrs"].extend(parts[1:])
+                for cidr in owners.keys() & set(parts[1:]):
+                    owners[cidr].add(parts[0])
+        target_peers = set().union(*owners.values())
+        unique_owner = len(target_peers) == 1 and all(owners.values())
         ages = []
         for line in hs_raw.splitlines():
             parts = line.split()
@@ -244,6 +252,8 @@ def read_live_wg_status(iface: str) -> dict:
                 ts = int(parts[1])
                 if 0 < ts <= now:
                     ages.append(now - ts)
+                    if unique_owner and parts[0] in target_peers:
+                        result["siteHandshakeAgeSec"] = now - ts
         if ages:
             result["handshakeAgeSec"] = min(ages)
         for line in tx_raw.splitlines():
@@ -441,11 +451,10 @@ def action_apply_site(payload: dict) -> dict:
         run("wg", "set", iface, "peer", hub_pubkey, "allowed-ips", ",".join(merged_cidrs))
         for cidr in target_cidrs:
             run("ip", "-4", "route", "replace", cidr, "dev", iface)
-        fw = apply_firewall_rules(nas_ip, iface, enable_radius, remove=False)
-
-        # Post-apply verification
-        if not check_return_route(tunnel_ip, iface):
+        # Verify both the relay and its routed NAS before changing firewall rules.
+        if not all(check_return_route(ip, iface) for ip in {tunnel_ip, nas_ip}):
             raise RuntimeError("Post-apply return route verification failed")
+        fw = apply_firewall_rules(nas_ip, iface, enable_radius, remove=False)
     except Exception as exc:
         # Automatic atomic rollback
         try:
@@ -509,10 +518,10 @@ def action_remove_site(payload: dict) -> dict:
 
 def action_status(payload: dict) -> dict:
     iface = validate_iface(payload.get("iface", "hrwg"))
-    live = read_live_wg_status(iface)
+    targets = [validate_private_ip(raw) for raw in payload.get("siteIps", [])]
+    live = read_live_wg_status(iface, targets)
     site_checks = {}
-    for raw_ip in payload.get("siteIps", []):
-        ip = validate_private_ip(raw_ip)
+    for ip in targets:
         site_checks[ip] = {
             "inAllowedIps": f"{ip}/32" in live["allowedCidrs"],
             "returnRouteReady": check_return_route(ip, iface),
