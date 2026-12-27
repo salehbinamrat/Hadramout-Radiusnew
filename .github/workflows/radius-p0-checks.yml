@@ -4,27 +4,7 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
-    paths:
-      - 'backend/src/lib/radius-quota.ts'
-      - 'backend/src/lib/isolation-session.ts'
-      - 'backend/src/app/api/pppoe/users/check-isolation/**'
-      - 'backend/src/server/services/notifications/isolation-template.service.ts'
-      - 'backend/src/server/services/notifications/isolation-notice.service.ts'
-      - 'frontend/src/app/isolated/**'
-      - 'frontend/src/app/customer/login/**'
-      - 'backend/src/lib/mikrotik-voucher-guard.ts'
-      - 'backend/src/app/api/radius/**'
-      - 'backend/src/server/services/radius/**'
-      - 'backend/src/server/antennas/retention.ts'
-      - 'backend/antenna-worker.ts'
-      - 'backend/src/server/services/mikrotik/**'
-      - 'backend/src/server/auth/**'
-      - 'backend/src/server/update-source.ts'
-      - 'backend/src/server/server-update-policy.ts'
-      - 'frontend/vps-install/safe-update/**'
-      - 'backend/freeradius-config/**'
-      - 'backend/tests/**'
-      - '.github/workflows/radius-p0-checks.yml'
+  merge_group:
 
 concurrency:
   group: radius-p0-${{ github.ref }}

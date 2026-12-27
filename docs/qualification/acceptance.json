@@ -1,0 +1,254 @@
+[
+  {
+    "id": "QA-53",
+    "phase": 53,
+    "title": "AAA وهوية الراوتر",
+    "priority": "P0",
+    "branch": "feat/phase-53-central-radius",
+    "owner": "فريق حضرموت راديوس",
+    "version": "24.0.9",
+    "acceptance": "لا تربط محاولة الدخول بجلسة دون Class متطابق ومصدر موثوق.",
+    "paths": [
+      "backend/src/server/services/radius/attempts.ts"
+    ],
+    "references": [
+      "S01",
+      "S02",
+      "S03",
+      "S04",
+      "S05",
+      "S06",
+      "S08",
+      "S23",
+      "S24"
+    ],
+    "decision": "اختبار محلي ثم تحقق مستقل قبل الإصدار",
+    "test": "backend/tests/central-radius.test.mjs",
+    "mandatory": true,
+    "evidence": "QA-53.tap",
+    "sha": "HEAD",
+    "state": "PARTIAL",
+    "risk": "جهازا NAS وفشل المسار الاحتياطي وإثبات الفصل",
+    "field": {
+      "state": "BLOCKED",
+      "reason": "لا يتوفر دليل ميداني مرتبط بالمرشح",
+      "dependency": "جهازا NAS وفشل المسار الاحتياطي وإثبات الفصل"
+    }
+  },
+  {
+    "id": "QA-54",
+    "phase": 54,
+    "title": "السحابة والربط",
+    "priority": "P0",
+    "branch": "feat/phase-54-cloud",
+    "owner": "فريق حضرموت راديوس",
+    "version": "24.0.9",
+    "acceptance": "افحص تداخل المسارات واختلاف صلاحيات الكاتب وسحب مرحلة سابقة.",
+    "paths": [
+      "frontend/src/lib/lightsail-pair.ts"
+    ],
+    "references": [
+      "S06",
+      "S07",
+      "S14",
+      "S25"
+    ],
+    "decision": "اختبار محلي ثم تحقق مستقل قبل الإصدار",
+    "test": "frontend/scripts/lightsail-pair.test.mjs",
+    "mandatory": true,
+    "evidence": "QA-54.tap",
+    "sha": "HEAD",
+    "state": "PARTIAL",
+    "risk": "AWS دون Dell وتجربة إبطال النظير خارج المحاكاة",
+    "field": {
+      "state": "BLOCKED",
+      "reason": "لا يتوفر دليل ميداني مرتبط بالمرشح",
+      "dependency": "AWS دون Dell وتجربة إبطال النظير خارج المحاكاة"
+    }
+  },
+  {
+    "id": "QA-55",
+    "phase": 55,
+    "title": "الكروت والفواتير",
+    "priority": "P0",
+    "branch": "feat/phase-55-vouchers-finance",
+    "owner": "فريق حضرموت راديوس",
+    "version": "24.0.9",
+    "acceptance": "ارفض الاستيراد الغامض وحافظ على الأصفار البادئة.",
+    "paths": [
+      "backend/src/server/services/radius/voucher-file.ts"
+    ],
+    "references": [
+      "S02",
+      "S09",
+      "S12",
+      "S13"
+    ],
+    "decision": "اختبار محلي ثم تحقق مستقل قبل الإصدار",
+    "test": "backend/tests/voucher-files.test.mjs",
+    "mandatory": true,
+    "evidence": "QA-55.tap",
+    "sha": "HEAD",
+    "state": "PARTIAL",
+    "risk": "الطابعة الفعلية ومطابقة دفتر مالي مستقل",
+    "field": {
+      "state": "BLOCKED",
+      "reason": "لا يتوفر دليل ميداني مرتبط بالمرشح",
+      "dependency": "الطابعة الفعلية ومطابقة دفتر مالي مستقل"
+    }
+  },
+  {
+    "id": "QA-56",
+    "phase": 56,
+    "title": "حالة الأجهزة",
+    "priority": "P0",
+    "branch": "feat/phase-56-device-health",
+    "owner": "فريق حضرموت راديوس",
+    "version": "24.0.9",
+    "acceptance": "افصل القياس المجهول والقديم عن الصفر.",
+    "paths": [
+      "frontend/src/lib/device-observation.ts"
+    ],
+    "references": [
+      "S06",
+      "S08"
+    ],
+    "decision": "اختبار محلي ثم تحقق مستقل قبل الإصدار",
+    "test": "frontend/scripts/device-observation.test.mjs",
+    "mandatory": true,
+    "evidence": "QA-56.tap",
+    "sha": "HEAD",
+    "state": "PARTIAL",
+    "risk": "airOS وStarlink بإذن مالك الأجهزة",
+    "field": {
+      "state": "BLOCKED",
+      "reason": "لا يتوفر دليل ميداني مرتبط بالمرشح",
+      "dependency": "airOS وStarlink بإذن مالك الأجهزة"
+    }
+  },
+  {
+    "id": "QA-57",
+    "phase": 57,
+    "title": "فصل الصلاحيات",
+    "priority": "P0",
+    "branch": "feat/phase-57-authorization",
+    "owner": "فريق حضرموت راديوس",
+    "version": "24.0.9",
+    "acceptance": "ارفض الوصول إلى موقع آخر واعزل النطاق.",
+    "paths": [
+      "backend/src/server/auth/tenant-scope.ts"
+    ],
+    "references": [
+      "S08",
+      "S09",
+      "S16",
+      "S20"
+    ],
+    "decision": "اختبار محلي ثم تحقق مستقل قبل الإصدار",
+    "test": "backend/tests/p0-tenant-scope-isolation.test.mjs",
+    "mandatory": true,
+    "evidence": "QA-57.tap",
+    "sha": "HEAD",
+    "state": "PARTIAL",
+    "risk": "إعادة تقييم كامل الأعمال المؤجلة في بيئة مماثلة للتشغيل",
+    "field": {
+      "state": "BLOCKED",
+      "reason": "لا يتوفر دليل ميداني مرتبط بالمرشح",
+      "dependency": "إعادة تقييم كامل الأعمال المؤجلة في بيئة مماثلة للتشغيل"
+    }
+  },
+  {
+    "id": "QA-58",
+    "phase": 58,
+    "title": "الاستعادة",
+    "priority": "P0",
+    "branch": "feat/phase-58-continuity",
+    "owner": "فريق حضرموت راديوس",
+    "version": "24.0.9",
+    "acceptance": "تحقق من سلامة النسخ المشفرة ورفض التعديل.",
+    "paths": [
+      "backend/src/server/crypto/backup-stream.ts"
+    ],
+    "references": [
+      "S12",
+      "S13",
+      "S17",
+      "S21",
+      "S22"
+    ],
+    "decision": "اختبار محلي ثم تحقق مستقل قبل الإصدار",
+    "test": "backend/tests/backup-stream.test.mjs",
+    "mandatory": true,
+    "evidence": "QA-58.tap",
+    "sha": "HEAD",
+    "state": "PARTIAL",
+    "risk": "Drive والضغط على أجهزة الخدمة وخطة انقطاع الطاقة",
+    "field": {
+      "state": "BLOCKED",
+      "reason": "لا يتوفر دليل ميداني مرتبط بالمرشح",
+      "dependency": "Drive والضغط على أجهزة الخدمة وخطة انقطاع الطاقة"
+    }
+  },
+  {
+    "id": "QA-59",
+    "phase": 59,
+    "title": "التشخيص والتجربة العربية",
+    "priority": "P0",
+    "branch": "feat/phase-59-arabic-ui",
+    "owner": "فريق حضرموت راديوس",
+    "version": "24.0.9",
+    "acceptance": "احفظ عزل الموقع ومجموع الريالات واحجب التقدير الناقص.",
+    "paths": [
+      "frontend/src/lib/operations-review.ts"
+    ],
+    "references": [
+      "S10",
+      "S11",
+      "S15",
+      "S18"
+    ],
+    "decision": "اختبار محلي ثم تحقق مستقل قبل الإصدار",
+    "test": "frontend/scripts/operations-review.test.mjs",
+    "mandatory": true,
+    "evidence": "QA-59.tap",
+    "sha": "HEAD",
+    "state": "PARTIAL",
+    "risk": "بناء التطبيقات الخمسة ومقارنة التصاميم وتجربة المشغل",
+    "field": {
+      "state": "BLOCKED",
+      "reason": "لا يتوفر دليل ميداني مرتبط بالمرشح",
+      "dependency": "بناء التطبيقات الخمسة ومقارنة التصاميم وتجربة المشغل"
+    }
+  },
+  {
+    "id": "QA-60",
+    "phase": 60,
+    "title": "مرشح الإصدار",
+    "priority": "P0",
+    "branch": "feat/phase-60-release",
+    "owner": "فريق حضرموت راديوس",
+    "version": "24.0.9",
+    "acceptance": "ارفض الدليل الناقص والمكرر وغير المطابق.",
+    "paths": [
+      "scripts/acceptance.mjs"
+    ],
+    "references": [
+      "S16",
+      "S19",
+      "S20",
+      "S23"
+    ],
+    "decision": "اختبار محلي ثم تحقق مستقل قبل الإصدار",
+    "test": "scripts/acceptance.test.mjs",
+    "mandatory": true,
+    "evidence": "QA-60.tap",
+    "sha": "HEAD",
+    "state": "PARTIAL",
+    "risk": "تثبيت وترقية وتراجع Debian 12 و13 وموافقة المالك",
+    "field": {
+      "state": "BLOCKED",
+      "reason": "لا يتوفر دليل ميداني مرتبط بالمرشح",
+      "dependency": "تثبيت وترقية وتراجع Debian 12 و13 وموافقة المالك"
+    }
+  }
+]

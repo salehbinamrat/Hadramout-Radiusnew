@@ -2,10 +2,8 @@ name: Flutter Apps CI
 
 on:
   pull_request:
-    paths:
-      - 'mobile/**'
-      - 'scripts/verify-flutter-apps.sh'
-      - '.github/workflows/flutter-ci.yml'
+    branches: [main]
+  merge_group:
   workflow_dispatch:
 
 concurrency:

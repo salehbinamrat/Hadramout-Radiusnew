@@ -2,16 +2,7 @@ name: Agent voucher integration
 on:
   pull_request:
     branches: [main]
-    paths:
-      - 'backend/**'
-      - 'mobile/agent_app/**'
-      - 'frontend/src/app/agent/**'
-      - 'frontend/src/components/agent/NotificationDropdown.tsx'
-      - 'frontend/src/hooks/useVisibleRead.ts'
-      - 'frontend/src/lib/api/agent-session.ts'
-      - 'frontend/src/lib/api/client.ts'
-      - 'frontend/scripts/agent-session-browser.mjs'
-      - '.github/workflows/agent-vouchers.yml'
+  merge_group:
 permissions:
   contents: read
 jobs:

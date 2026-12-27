@@ -10,7 +10,8 @@ test('current RadiusPlus checks cannot silently skip, fail or disappear', () => 
   for (const job of current) for (const result of ['skipped','failure','cancelled',undefined]) {
     assert.equal(summarize({...needs,[job]:{result}}).valid,false,job);
   }
-  assert.equal(summarize({...needs,'debian-independent-reboot-lab':{result:'success'}}).valid,false);
+  assert.equal(summarize({...needs,'unreported-check':{result:'skipped'}}).valid,false);
+  assert.equal(historical.length,0);
 });
 test('the summary accounts for every check-web job and both Debian rehearsals', () => {
   const yaml=readFileSync(new URL('../.github/workflows/check-web.yml',import.meta.url),'utf8');

@@ -5,60 +5,17 @@ set -Eeuo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] && [ "${GITHUB_REPOSITORY:-}" = salehbinamrat/Hadramout-Radiusnew ] || exit 2
 [ "$(id -u)" = 0 ] && [ -f /etc/debian_version ] && [ "$(ps -p 1 -o comm=)" != systemd ] || exit 2
 [ ! -e /var/www/salfanet-radius ] && [ "$(pwd -P)" = "$(realpath "${GITHUB_WORKSPACE:?}")" ] || exit 2
-readonly baseline=aca57e0bfa2b108edb16fb09172c85d16fb10c08
+readonly baseline=e4dfa5e8396d1f0f69400fbc5e7a6ef0d88a0514
 repo_git() { git -c "safe.directory=$GITHUB_WORKSPACE" -C "$GITHUB_WORKSPACE" "$@"; }
 [ "$(repo_git rev-parse HEAD)" = "$GITHUB_SHA" ]
 [ "$GITHUB_SHA" != "$baseline" ] && repo_git merge-base --is-ancestor "$baseline" "$GITHUB_SHA" || exit 1
-[ "$(repo_git rev-parse "$baseline^{tree}")" = 7f50e2fcb5e170750bab713504e6b74f7bf3ea7e ]
-# Keep the panel's routine upgrade policy. A schema change also requires a
-# pinned maintenance rehearsal on a populated database before switching builds.
-switch_plan=$(PLUS_BASE="$baseline" node --input-type=module <<'NODE'
-import {execFileSync} from 'node:child_process';
-import {switchPlan} from './scripts/radiusplus-switch-plan.mjs';
-const git = args => execFileSync('git',['-c','safe.directory='+process.env.GITHUB_WORKSPACE,...args],{encoding:'utf8'});
-console.log(switchPlan(git,process.env.PLUS_BASE,process.env.GITHUB_SHA));
-NODE
-)
-echo "RadiusPlus switch baseline=$baseline candidate=$GITHUB_SHA"
-if [[ "$switch_plan" == maintenance-9-to-25-uploads-radius-rp01 ]]; then
-  echo 'Testing the pinned RP-01 installer before the full gateway and RADIUS rehearsals.'
-  if ! command -v python3 >/dev/null; then
-    DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y --no-install-recommends python3
-  fi
-  node --test scripts/rp01-security.test.mjs
-  switch_plan=maintenance-9-to-25-uploads-radius
-fi
-if [[ "$switch_plan" == maintenance-9-to-25-uploads-radius ]]; then
-  echo 'Routine upgrade denied. Qualifying the pinned FreeRADIUS site before all prior rehearsals.'
-  DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y --no-install-recommends freeradius-mysql freeradius-rest
-  V24_DISPOSABLE_DB=yes bash scripts/radiusplus-site-lab.sh
-  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE" \
-    bash scripts/airmax-bridge-lab.sh
-  node --test backend/tests/p0-hardening-suite.test.mjs scripts/radiusplus-switch-plan.test.mjs
-  switch_plan=maintenance-9-to-25-uploads
-fi
-# Minimal Bookworm lacks the interpreter used by the site migration.
-# The disposable runner has already refreshed its Debian package indexes.
-if [[ "$switch_plan" == maintenance-9-to-18-uploads || "$switch_plan" == maintenance-9-to-19-uploads || "$switch_plan" == maintenance-9-to-20-uploads || "$switch_plan" == maintenance-9-to-21-uploads || "$switch_plan" == maintenance-9-to-22-uploads || "$switch_plan" == maintenance-9-to-23-uploads || "$switch_plan" == maintenance-9-to-24-uploads || "$switch_plan" == maintenance-9-to-25-uploads ]] && ! command -v python3 >/dev/null; then
-  DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y --no-install-recommends python3
-fi
-# Reuse the candidate health checks and the PM2, Nginx, MariaDB and FreeRADIUS fixture.
+[ "$(repo_git rev-parse "$baseline^{tree}")" = 84ef387742603e309f9f2fb6373298916c6b9c30 ]
+# Use the first buildable Radiusnew phase as a laboratory baseline.
+# This verifies binary rollback on the same schema only, never authorizes a routine upgrade.
+repo_git diff --exit-code "$baseline" "$GITHUB_SHA" -- backend/prisma/migrations backend/prisma/schema.prisma deploy/migrations-v24.json
+node deploy/check-migration-history.mjs files
 source frontend/vps-install/safe-update/debian-runtime-test.sh independent-fresh
 [ "$target" = "$GITHUB_SHA" ] && [ "$schema_mode" = independent-fresh ] || exit 1
-
-case "$switch_plan" in
-  routine) echo 'Routine switch rehearsal with unchanged protected files.' ;;
-  maintenance-9-to-18|maintenance-9-to-18-uploads|maintenance-9-to-19-uploads|maintenance-9-to-20-uploads|maintenance-9-to-21-uploads|maintenance-9-to-22-uploads|maintenance-9-to-23-uploads|maintenance-9-to-24-uploads|maintenance-9-to-25-uploads)
-    if [[ "$switch_plan" == maintenance-9-to-18-uploads || "$switch_plan" == maintenance-9-to-19-uploads || "$switch_plan" == maintenance-9-to-20-uploads || "$switch_plan" == maintenance-9-to-21-uploads || "$switch_plan" == maintenance-9-to-22-uploads || "$switch_plan" == maintenance-9-to-23-uploads || "$switch_plan" == maintenance-9-to-24-uploads || "$switch_plan" == maintenance-9-to-25-uploads ]]; then
-      echo 'Running the pinned gateway maintenance checks after the real attachment access and revocation fixture.'
-      bash frontend/vps-install/safe-update/host-readiness-test.sh
-      node --test scripts/upload-proxy.test.mjs
-    fi
-    echo 'Routine update blocked. Running separate database maintenance rehearsal.'
-    bash scripts/radiusplus-maintenance-db-lab.sh "$baseline" "$DIR"
-    ;;
-  *) exit 1 ;;
-esac
 
 # Exercise the production voucher transaction in a second, migrated database.
 mariadb -uroot <<'SQL'

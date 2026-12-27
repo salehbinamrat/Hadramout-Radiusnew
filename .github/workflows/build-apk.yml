@@ -3,7 +3,7 @@ name: Build Native APKs
 on:
   pull_request:
     branches: [main]
-    paths: ['mobile/**', '.github/workflows/build-apk.yml']
+  merge_group:
   push:
     branches: [main]
     paths: ['mobile/**']
@@ -161,11 +161,10 @@ jobs:
         run: |
           if [ -d test ]; then flutter test --exclude-tags textscale; else echo "no tests"; fi
 
-      - name: Text scale 1.5x/2.0x (informational)
+      - name: Text scale 1.5x/2.0x
         working-directory: ${{ matrix.app_dir }}
-        continue-on-error: true
         run: |
-          if [ -d test ]; then flutter test --tags textscale || true; fi
+          if grep -rq "textscale" test; then flutter test --tags textscale; fi
 
       - name: حفظ ذاكرة Gradle المؤقتة لتقليل تنزيلات Maven
         uses: actions/cache@v4

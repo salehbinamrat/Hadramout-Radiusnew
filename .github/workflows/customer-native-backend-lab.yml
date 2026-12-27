@@ -2,21 +2,7 @@ name: Customer native backend lab
 on:
   pull_request:
     branches: [main]
-    paths:
-      - 'mobile/customer_app/**'
-      - 'mobile/shared_ui/**'
-      - 'backend/src/app/api/customer/auth/**'
-      - 'backend/src/app/api/customer/dashboard/**'
-      - 'backend/src/app/api/customer/invoices/**'
-      - 'backend/src/app/api/customer/me/**'
-      - 'backend/src/lib/timezone.ts'
-      - 'backend/prisma/schema.prisma'
-      - 'backend/src/server/auth/mobile-otp.ts'
-      - 'backend/src/lib/mobile-auth.ts'
-      - 'backend/tests/customer-app-lab-seed.mjs'
-      - 'backend/tests/cron-secret.test.ts'
-      - 'backend/src/app/api/cron/**'
-      - '.github/workflows/customer-native-backend-lab.yml'
+  merge_group:
 permissions:
   contents: read
 jobs:
