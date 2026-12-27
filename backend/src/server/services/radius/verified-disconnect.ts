@@ -84,6 +84,9 @@ export async function disconnectSessions(target: DisconnectTarget, send: typeof 
         !/^[a-zA-Z0-9_.@+-]{1,64}$/.test(target.username) ||
         !/^[a-zA-Z0-9_.:+-]{1,64}$/.test(row.acctsessionid) ||
         isIP(ip) !== 4 || !row.radacctid)) continue;
+    // Ownership checks may wait for other workers. Resolve the NAS, grant and
+    // exact live session after that wait, never from a pre-check snapshot.
+    if (!await current()) break;
     const routers = await prisma.router.findMany({
       where: { OR: [{ nasname: ip }, { ipAddress: ip }] }, take: 2,
       select: { id: true, authMode: true, isActive: true, secret: true, coaPort: true },
@@ -103,7 +106,6 @@ export async function disconnectSessions(target: DisconnectTarget, send: typeof 
     if (matches.length !== 1 || fresh.radacctid !== row.radacctid || fresh.acctuniqueid !== row.acctuniqueid ||
         fresh.username !== row.username || fresh.acctsessionid !== row.acctsessionid || fresh.nasipaddress !== ip ||
         fresh.framedipaddress !== row.framedipaddress || fresh.acctstarttime?.getTime() !== row.acctstarttime?.getTime()) continue;
-    if (!await current()) break;
     try {
       const nasSecret = decryptSecret(router.secret);
       if (!nasSecret) continue;
@@ -118,9 +120,13 @@ export async function disconnectSessions(target: DisconnectTarget, send: typeof 
         continue;
       }
       if (!(await dispatch()).success) continue;
-      await prisma.radacct.updateMany({ where: { ...identity, radacctid: row.radacctid, acctuniqueid: row.acctuniqueid },
-        data: { acctstoptime: new Date(), acctterminatecause: 'Admin-Reset' } });
-      confirmed++;
+      // A concurrent Stop or address reassignment wins over a delayed ACK.
+      const closed = await prisma.radacct.updateMany({
+        where: { ...identity, radacctid: row.radacctid, acctuniqueid: row.acctuniqueid,
+          framedipaddress: row.framedipaddress, acctstarttime: row.acctstarttime },
+        data: { acctstoptime: new Date(), acctterminatecause: 'Admin-Reset' },
+      });
+      if (closed.count === 1) confirmed++;
     } catch { /* Keep unconfirmed sessions open for a targeted retry. */ }
   }
   return confirmed;

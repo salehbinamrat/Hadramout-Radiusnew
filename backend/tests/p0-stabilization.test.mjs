@@ -505,19 +505,27 @@ test('cloud diagnostics distinguish unknown data, duplicate NAS, idle and stale 
 test('verified disconnect counts only ACK with a completed accounting update', async () => {
   const row = { radacctid:1, acctuniqueid:'one', username:'u', nasipaddress:'192.0.2.2', acctsessionid:'one', framedipaddress:'', acctstarttime:new Date() };
   const router = { id:'r', isActive:true, authMode:'radius', coaPort:1700, secret:'test' };
-  let broken = true;
+  let broken = true, affected = 1, updated;
   const {disconnectSessions} = load('backend/src/server/services/radius/verified-disconnect.ts', {
     'node:net': require('node:net'),
     '@/server/crypto/secret-vault':{decryptSecret:v=>v},
     '@/server/db/client':{prisma:{router:{findMany:async()=>[router]},radacct:{
-      findMany: async()=>[row], updateMany:async()=>{ if(broken)throw Error('offline');return {count:1}; }
+      findMany: async()=>[row], updateMany:async({where})=>{
+        if(broken)throw Error('offline');
+        updated = where;
+        return {count:affected};
+      }
     }}},
   });
   const send = async packet => ({success:packet.coaPort===1700});
   const run = () => disconnectSessions({username:'u',routerId:'r',createdAt:new Date(0)},send,async()=>true);
   assert.equal(await run(),0);
   broken = false;
+  affected = 0;
+  assert.equal(await run(),0,'the accounting row was closed or replaced during transport');
+  affected = 1;
   assert.equal(await run(),1);
+  assert.deepEqual({...updated},{...row,acctstoptime:null});
 });
 
 test('MariaDB adapter maps only the admin email index to an email conflict', () => {

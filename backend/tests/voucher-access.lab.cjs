@@ -294,6 +294,46 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
       }
       await db.radacct.updateMany({where:{username:multi,acctsessionid:'shared-dc'},data:{acctstoptime:new Date()}});
     });
+    await t.test('revalidate the NAS, grant and session after the asynchronous ownership check', async () => {
+      const {disconnectSessions}=require('../src/server/services/radius/verified-disconnect.ts');
+      const target={voucherId:multi,username:multi,routerId:root,createdAt:(await card(multi)).createdAt};
+      const peer='192.0.2.72', routerId=root+'rev';
+      await db.router.create({data:{id:routerId,name:routerId,shortname:routerId,
+        nasname:peer,ipAddress:peer,secret:'test-only',authMode:'radius',isActive:true}});
+      await db.voucherRadiusGrant.create({data:{voucherId:multi,routerId,ownerId:root}});
+      const row=await session(multi,'revoked-dc',peer);
+      const where={radacctid:row.radacctid};
+      let calls=0, checks=0;
+      const run=change=>disconnectSessions(target,async()=>{calls++;return {success:true};},
+        async()=>{checks++;await change();return true;},[row]);
+      assert.equal(await run(()=>db.radacct.update({where,data:{framedipaddress:'192.0.2.54'}})),0);
+      await db.radacct.update({where,data:{framedipaddress:row.framedipaddress}});
+      assert.equal(await run(()=>db.router.update({where:{id:routerId},data:{isActive:false}})),0);
+      await db.router.update({where:{id:routerId},data:{isActive:true}});
+      assert.equal(await run(()=>db.voucherRadiusGrant.deleteMany({where:{voucherId:multi,routerId}})),0);
+      assert.equal(checks,3);
+      assert.equal(calls,0);
+      assert.equal(await db.cronLock.count({where:{jobKey:'card_dc_'+row.radacctid}}),0);
+      await db.radacct.update({where,data:{acctstoptime:new Date()}});
+    });
+    await t.test('a PPPoE ACK cannot close a reassigned session or overwrite a measured Stop', async () => {
+      const {disconnectSessions}=require('../src/server/services/radius/verified-disconnect.ts');
+      const username=root+'ppp';
+      names.push(username);
+      const target={username,routerId:root,createdAt:new Date(0)};
+      const row=await session(username,'ppp-dc');
+      const where={radacctid:row.radacctid};
+      const read=()=>db.radacct.findUniqueOrThrow({where});
+      const run=async data=>disconnectSessions(target,async()=>{
+        await db.radacct.update({where,data});
+        return {success:true};
+      },async()=>true,[await read()]);
+      assert.equal(await run({framedipaddress:'192.0.2.55'}),0);
+      assert.equal((await read()).framedipaddress,'192.0.2.55');
+      assert.equal((await read()).acctstoptime,null);
+      assert.equal(await run({acctstoptime:new Date(),acctterminatecause:'User-Request'}),0);
+      assert.equal((await read()).acctterminatecause,'User-Request');
+    });
     await t.test('a cutoff set before first login is absolute, including on a legacy pause', async () => {
       await db.hotspotVoucher.update({where:{id:capped},data:{firstLoginAt:null,status:'WAITING'}});
       assert.equal((await act('pause',0,capped)).disconnectState,'idle');
@@ -368,7 +408,7 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
     await db.hotspotProfile.deleteMany({where:{id:{in:[root,root+'new']}}});
     await db.agentSale.deleteMany({where:{agentId:root}});
     await db.agent.deleteMany({where:{id:root}});
-    await db.router.deleteMany({where:{id:{in:[root,root+'peer',root+'dc']}}});
+    await db.router.deleteMany({where:{id:{in:[root,root+'peer',root+'dc',root+'rev']}}});
     await db.activityLog.deleteMany({where:{userId:root}});
     await db.$disconnect();
   }
