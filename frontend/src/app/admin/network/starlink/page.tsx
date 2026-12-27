@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ageLabel } from '../../../../lib/device-observation';
 import { SatelliteDish, RefreshCw, Plus, ExternalLink, Pencil } from 'lucide-react';
 import { ApiError, apiAdmin } from '@/lib/api';
 import { useApiQuery, useQueryClient } from '@/lib/api/hooks';
@@ -84,6 +85,12 @@ export default function StarlinkPage(){
   const [busy,setBusy]=useState(false);
   const lock=useRef(false);
   const [message,setMessage]=useState('');
+  const [clock,setClock] = useState(0);
+  useEffect(() => {
+    setClock(Date.now());
+    const timer = setInterval(() => setClock(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
   const [probes,setProbes]=useState<Record<string,Partial<Record<Action,Probe>>>>({});
   const checks = useRef(new Set<string>());
   const [checking,setChecking]=useState<Record<string,Action>>({});
@@ -302,11 +309,12 @@ export default function StarlinkPage(){
         </div>
         {enabled && !port && !diagnostic && !checking[t.id] && !failures[key] && !isFetching &&
           <p className="text-sm">لم يُفحص في هذه الجلسة</p>}
-        {port && <Reading result={port}/>}
+        {port && <><Reading result={port}/>{clock > 0 && <p className="text-xs text-foreground">الوصول · {ageLabel(port.checkedAt, clock)}</p>}</>}
         {diagnostic && <Reading result={diagnostic}/>}
         {failures[key] && <p role="alert" className="text-sm text-destructive">{failures[key]}</p>}
         {enabled && t.identityConfigured && diagnostic?.state !== 'identity-mismatch' && !isFetching &&
-          <AlertHistory rows={t.history}/>}
+          <>{clock > 0 && t.history?.length ? <p className="text-xs text-foreground">آخر تشخيص موثّق · {ageLabel(t.history[0].checkedAt,clock)}</p> : null}
+            <AlertHistory rows={t.history}/></>}
         {canEdit&&<div className="flex flex-wrap gap-2">
           <button className={button} disabled={blocked} onClick={()=>open(t)}><Pencil className="inline h-4 w-4"/> تعديل</button>
           <button className={button} disabled={blocked||!enabled} onClick={()=>void probe(t)}>{checking[t.id]==='reachability'?'جارٍ الفحص…':'فحص الوصول'}</button>

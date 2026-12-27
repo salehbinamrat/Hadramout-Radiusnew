@@ -1,3 +1,4 @@
+import { compareMetric, measuredTraffic } from '../../../lib/device-observation'
 import { Native } from './Native'
 import { Reports } from './Reports'
 import { useState } from 'react'
@@ -171,13 +172,10 @@ export function Details({
         sort === 'name'
           ? a.name.localeCompare(b.name)
           : sort === 'traffic'
-            ? Number(b.txMbps ?? -1) +
-              Number(b.rxMbps ?? -1) -
-              Number(a.txMbps ?? -1) -
-              Number(a.rxMbps ?? -1)
+            ? compareMetric(measuredTraffic(a), measuredTraffic(b), true)
             : sort === 'airtime'
-              ? Number(b.airtime ?? -1) - Number(a.airtime ?? -1)
-              : Number(a.signal ?? 0) - Number(b.signal ?? 0),
+              ? compareMetric(a.airtime, b.airtime, true)
+              : compareMetric(a.signal, b.signal),
       )
     const rows = list.map((s) => [s.name, s.mac, ...keys.map((k) => s[k])])
     const header = ['المحطة', 'MAC', ...keys.map((k) => labels[k] ?? k)]
