@@ -273,6 +273,12 @@ try {
     await sheet.locator('#sha').fill('0'.repeat(40));
     assert.ok(await save.isDisabled());
     await sheet.locator('#sha').fill('b'.repeat(40));
+    assert.ok(await save.isDisabled(), 'never label a different build as this kit');
+    const fieldRevision=await sheet.locator('#expected-revision').textContent();
+    await sheet.locator('#sha').fill(fieldRevision.toUpperCase());
+    assert.ok(await save.isEnabled());
+    assert.equal(await sheet.locator('#identity').count(),1);
+    await sheet.locator('select#identity').selectOption('observed');
     const upload = (id, file) => sheet.locator('#'+id).setInputFiles({
       name: 'private-name.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)),
     });
@@ -331,6 +337,9 @@ try {
     assert.doesNotMatch(summary,/feed1234|private-name|beef|9007199254740993|aarch64|existing-or-partial|192\.0/);
     const record = JSON.parse(summary);
     assert.equal(record.release,'HOLD');
+    assert.equal(record.reportedRevision,fieldRevision);
+    assert.equal(record.observations.identity,'observed');
+    assert.equal(Object.keys(record.observations).length,11);
     assert.equal(record.observations.disconnectA,'issue');
     assert.equal(record.observations.disconnectB,'unrun');
     assert.equal(record.reports.a.ackWithoutEnd,1);
@@ -348,6 +357,7 @@ try {
     const runtime={...preflight,revision:await sheet.locator('#revision').textContent(),
       checks:{...preflight.checks,webCommit:true,apiAndDb:true,httpsApiAndDb:true,redirect:true,
         nginx:true,mariadb:true,freeradius:true,'pm2-salfanet':true}};
+    assert.equal(runtime.revision,fieldRevision);
     await upload('preflight',preflight);
     await sheet.locator('#preflight-result').filter({hasText:'اجتاز الملف'}).waitFor();
     await upload('preflight',{...preflight,checks:{...preflight.checks,bound:false}});
@@ -360,6 +370,10 @@ try {
     await sheet.locator('#runtime-result').filter({hasText:'غير متوافق'}).waitFor();
     await upload('runtime',runtime);
     await sheet.locator('#runtime-result').filter({hasText:'اجتاز الملف'}).waitFor();
+    await upload('reboot',{...runtime,revision:'b'.repeat(40)});
+    await sheet.locator('#reboot-result').filter({hasText:'غير متوافق'}).waitFor();
+    await upload('reboot',{...runtime,status:'REVIEW',checks:{...runtime.checks,freeradius:false}});
+    await sheet.locator('#reboot-result').filter({hasText:'FreeRADIUS'}).waitFor();
     assert.equal(await sheet.locator('#s2').inputValue(),'pending');
     assert.equal(await sheet.locator('select').count(),18);
     assert.ok(await sheet.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
@@ -367,6 +381,7 @@ try {
       sheet.getByRole('button',{name:'تنزيل ملخص المراجعة'}).click()]);
     const journal=await readFile(await exported.path(),'utf8');
     assert.doesNotMatch(journal,/PRIVATE|private-name|tlsFiles|nginx/);
+    assert.deepEqual(JSON.parse(journal).aws,{preflight:'invalid',runtime:'local-pass',reboot:'review'});
     assert.equal(JSON.parse(journal).release,'HOLD');
     assert.equal(JSON.parse(journal).code,runtime.revision);
     await sheet.close();
