@@ -290,10 +290,22 @@ paths=(var/www/salfanet-radius/.env var/www/salfanet-radius/ecosystem.config.js)
 for path in var/www/salfanet-radius/INSTALLATION_INFO.txt var/www/salfanet-radius/backend/.env var/www/salfanet-radius/frontend/.env \
   var/www/salfanet-radius/frontend/public/uploads var/www/salfanet-radius/backend/public/uploads \
   var/www/salfanet-radius/public/uploads var/www/salfanet-radius/data var/www/salfanet-radius/backup var/www/salfanet-radius/backups \
-  var/data/salfanet etc/freeradius etc/nginx etc/salfanet etc/wireguard etc/vpn etc/letsencrypt etc/hadramout-remote-site etc/hadramout-gateway; do
+  var/data/salfanet etc/freeradius etc/nginx etc/salfanet etc/wireguard etc/vpn etc/letsencrypt var/lib/hadramout-links; do
   if [ -e "/$path" ]; then paths+=("$path");fi
 done
-tar -C / -cf "$BACKUP/files.tar" -- "${paths[@]}"
+# Capture the local helper state and WireGuard config together. Never restart
+# a tunnel or automatically restore an earlier trust store or network state.
+(
+  exec 6>>/run/hadramout-remote-site.lock
+  flock -w 10 6
+  if [[ -d /var/lib/hadramout-links ]]; then
+    [[ ! -L /var/lib/hadramout-links && ! -L /var/lib/hadramout-links/lock &&
+       $(stat -c %u /var/lib/hadramout-links) == 0 ]]
+    exec 7>>/var/lib/hadramout-links/lock
+    flock -w 10 7
+  fi
+  tar -C / -cf "$BACKUP/files.tar" -- "${paths[@]}"
+)
 (cd "$BACKUP" && sha256sum files.tar > files.sha256 && sha256sum -c files.sha256 >/dev/null)
 mkdir "$BACKUP/verify-files"
 tar --same-owner -xpf "$BACKUP/files.tar" -C "$BACKUP/verify-files"

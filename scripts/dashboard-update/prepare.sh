@@ -8,6 +8,10 @@ apt-get -o Acquire::Retries=4 install -qq -y --no-install-recommends \
   systemd-sysv mariadb-server mariadb-client git redis-server redis-tools nginx freeradius freeradius-utils \
   curl openssl ca-certificates python3 procps util-linux iproute2 sudo passwd hostname tzdata rsync \
   gcc g++ make chromium fonts-noto-core >/dev/null
+# Use a supported synchronous I/O path in the private systemd namespace.
+# No host syscall exemptions and no changes to production database defaults.
+printf '[mariadbd]\ninnodb-use-native-aio=0\n' >/etc/mysql/mariadb.conf.d/99-lab.cnf
+test -d /var/lib/mysql/mysql
 : >/etc/machine-id
 rm -f /var/lib/dbus/machine-id /usr/sbin/policy-rc.d
 rm -rf /var/lib/apt/lists/*

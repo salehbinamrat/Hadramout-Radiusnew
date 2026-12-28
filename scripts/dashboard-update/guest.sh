@@ -36,6 +36,13 @@ marker "$stage"
 for unit in mariadb redis-server nginx freeradius; do
   if ! systemctl start "$unit" || ! systemctl is-active --quiet "$unit"; then
     part="$unit.$(systemctl show "$unit" -p Result --value).$(systemctl show "$unit" -p ExecMainStatus --value)"
+    if [[ $unit == mariadb && $stage == install ]]; then
+      # Before creating any accounts. Export a bounded error class only.
+      reason=$(journalctl -b -u mariadb -o cat --no-pager | grep -Ei 'error|failed' |
+        grep -Eio "permission denied|cannot allocate memory|operation not permitted|no space left|innodb|unknown variable|unknown option|socket|aria engine|privilege tables|file not found|no such file|errno.?[0-9]+|address already in use|io_uring|cannot assign requested address|can't create|can't open|galera|wsrep|signal [0-9]+|read-only file system" |
+        sort -u | tr -cd 'A-Za-z0-9_' | head -c100 || :)
+      part="$part.$reason"
+    fi
     false
   fi
 done
@@ -45,6 +52,8 @@ if [[ $stage == install ]]; then
   part=database
   mkdir -p /etc/wireguard /etc/letsencrypt
   openssl rand -hex 32 >/etc/wireguard/synthetic.conf
+  install -d -m700 /var/lib/hadramout-links
+  openssl rand -hex 32 >/var/lib/hadramout-links/synthetic
   install -d -o salfanet -g salfanet logs /var/data/salfanet/{baileys_auth,uploads}
   cp deploy/ecosystem.config.js ecosystem.config.js
   secret=$(openssl rand -hex 24)
@@ -129,7 +138,7 @@ NGINX
     fi
     false
   fi
-  sha256sum .env ecosystem.config.js /etc/wireguard/synthetic.conf /etc/hadramout-update/publisher.pem >/root/snapshot
+  sha256sum .env ecosystem.config.js /etc/wireguard/synthetic.conf /var/lib/hadramout-links/synthetic /etc/hadramout-update/publisher.pem >/root/snapshot
   printf 'Debian %s, Node %s, pnpm %s, systemd %s, %s, base %s\n' "$(cat /etc/debian_version)" \
     "$(node -v)" "$(pnpm -v)" "$(systemctl --version | head -1)" "$(mariadb --version)" "$base" >/opt/evidence
 else
