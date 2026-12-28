@@ -33,6 +33,7 @@ radius() {
 cd "$app"
 base=$(as_app git rev-parse HEAD)
 marker "$stage"
+install -d -m755 -o mysql -g mysql /run/mysqld
 for unit in mariadb redis-server nginx freeradius; do
   if ! systemctl start "$unit" || ! systemctl is-active --quiet "$unit"; then
     part="$unit.$(systemctl show "$unit" -p Result --value).$(systemctl show "$unit" -p ExecMainStatus --value)"

@@ -16,6 +16,8 @@ docker run --rm --network none --security-opt=no-new-privileges \
 if ! grep -qx 'PASS FreeRADIUS on two WireGuard gateways, NAS identity, accounting and outage recovery' "$log" ||
    ! grep -qx 'END OF GUEST' "$log" || ! grep -q '^PASS Debian 13 dual WireGuard' "$log"; then
   echo "::error::Debian gateway VM did not finish RADIUS, site isolation and scoped rollback."
-  grep -E '^Host test failed at line [0-9]+$|^FAILED at [0-9]+$|^ValueError: [A-Z_]+$|^PASS [12] [a-z]+$' "$log" |sed 's/^/::notice::/' || true
+  # GitHub limits annotations per step. Preserve the failure before progress.
+  grep -E '^Host test failed at line [0-9]+$|^FAILED at [0-9]+$|^ValueError: [A-Z_]+$|^Expected [A-Za-z-]+ on the first send to test NAS [0-2] .client exit [0-9]+.$' "$log" |tail -5 |sed 's/^/::error::/' || true
+  grep -E '^PASS [12] [a-z]+$' "$log" |tail -4 |sed 's/^/::notice::/' || true
   exit 1
 fi

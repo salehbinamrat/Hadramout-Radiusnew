@@ -12,6 +12,10 @@ apt-get -o Acquire::Retries=4 install -qq -y --no-install-recommends \
 # No host syscall exemptions and no changes to production database defaults.
 printf '[mariadbd]\ninnodb-use-native-aio=0\n' >/etc/mysql/mariadb.conf.d/99-lab.cnf
 test -d /var/lib/mysql/mysql
+# /run is a new tmpfs on each nspawn boot. Provision the socket directory
+# as part of the Debian service, not in the image layer hidden by tmpfs.
+mkdir -p /etc/systemd/system/mariadb.service.d
+printf '[Service]\nRuntimeDirectory=mysqld\nRuntimeDirectoryMode=0755\n' >/etc/systemd/system/mariadb.service.d/socket.conf
 : >/etc/machine-id
 rm -f /var/lib/dbus/machine-id /usr/sbin/policy-rc.d
 rm -rf /var/lib/apt/lists/*

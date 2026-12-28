@@ -109,6 +109,7 @@ export function ServerUpdatePanel() {
   const installed=installedUpdateCommit(offer?.localCommit??liveCommit??undefined,null);
   const completionConflict=status?.phase==='done' &&
     (!fresh || !liveCommit || liveCommit!==status.newCommit || !!unmatched || (!!offer && offer.localCommit!==status.newCommit));
+  const recoveryConflict=status?.recovered && (!fresh||!liveCommit||liveCommit!==status.localCommit||!!unmatched);
   const expired=!!offer?.approval?.expiresAt && Date.parse(offer.approval.expiresAt)<=Date.now();
   const allowed=!status?.recoveryRequired&&canConfirmUpdate({fresh,phase:status?.phase,checking,pending,ready:offer?.ready,hasUpdate:offer?.hasUpdate,target:offer?.approval?.commit,installed:offer?.localCommit,expiresAt:offer?.approval?.expiresAt});
   const expanding=offer?.approval?.schemaPolicy==='airmax-24-to-25';
@@ -225,7 +226,7 @@ export function ServerUpdatePanel() {
       <p>تغييرات قاعدة البيانات أو مشرف التحديث أو الشبكة أو FreeRADIUS تحتاج إلى خطة صيانة مستقلة واختبار استعادة وإذن منفصل.</p>
     </div>}
     {completionConflict&&<p role="alert" className="text-sm text-muted-foreground">لم تتأكد مطابقة النسخة العاملة لسجل التحديث حتى الآن.</p>}
-    {status?.recovered&&(!fresh||!liveCommit||liveCommit!==status.localCommit)&&<p role="alert">توجد استعادة مسجلة. لم تُتحقق بصمة النسخة المستعادة حاليًا.</p>}
+    {recoveryConflict&&<p role="alert">توجد استعادة مسجلة. تعذر تأكيد بصمة النسخة المستعادة حاليًا.</p>}
     {completionConflict&&!!offer&&offer.localCommit!==status?.newCommit&&<p role="alert" className="text-sm text-muted-foreground">آخر تحديث مسجل يختلف عن النسخة المثبتة التي جرى التحقق منها. لا يُعد السجل السابق إثباتًا للنسخة الحالية.</p>}
     {offer&&<p className="text-sm font-medium">{!offer.ready?'متطلبات التحديث غير مكتملة':expired?'انتهت صلاحية العرض، أعد التحقق من التحديثات':offer.hasUpdate?'يوجد إصدار معتمد للتحديث اليدوي':'لا يوجد تحديث معتمد متاح الآن'}</p>}{offer?.reason&&<p className="text-sm text-muted-foreground">{offer.reason}</p>}
     {offer?.tagPresent!==undefined&&<details className="rounded-xl border border-border p-3 text-sm">
@@ -258,12 +259,13 @@ export function ServerUpdatePanel() {
     {statusError&&<p role="alert" className="text-sm text-destructive">{statusError} <button type="button" className="min-h-[44px] underline font-semibold focus-visible:ring-2 focus-visible:ring-primary" onClick={poll}>إعادة فحص الحالة</button></p>}
     {status&&status.phase!=='idle'&&<div role="status" aria-live="polite" className="rounded-xl border border-border p-3 text-sm space-y-1">
       <p className="font-bold">{status.phase==='done'?(completionConflict?'سجل تحديث سابق':'اكتمل التحديث وفحص الصحة'):status.phase==='error'?'لم يكتمل التحديث':'التحديث جارٍ على الخادم'}</p>
-      <p>{status.stepLabel||status.step}</p>
+      {!completionConflict&&<p>{status.stepLabel||status.step}</p>}
+      {fresh&&liveCommit&&<p>البصمة العاملة <bdi className="break-all" dir="ltr">{liveCommit}</bdi></p>}
       {status.operationId&&<p className="break-all">معرّف العملية <bdi dir="ltr">{status.operationId}</bdi></p>}
       {status.recoveryRequired&&<p role="alert">أُوقف التحديث. احتفظ بسجل الاستعادة وراجع مسؤول الخادم قبل أي محاولة أخرى.</p>}
       {status.phase==='running'&&<ol className="grid grid-cols-2 gap-1 text-xs" aria-label="مراحل التحديث">{[['preflight','فحص التوافق'],['verify','التحقق من الحزمة'],['download','التنزيل'],['stage','تجهيز الإصدار'],['migration','مطابقة الهجرات'],['backup','النسخ والاستعادة'],['switch','تبديل النسخة'],['health','فحص الصحة'],['rollback','استعادة النسخة السابقة']].map(([step,label])=><li key={step} aria-current={status.step===step?'step':undefined} className={status.step===step?'font-bold text-primary':'text-muted-foreground'}>{status.step===step?'● ':''}{label}</li>)}</ol>}<p>الإصدار المستهدف: <bdi dir="ltr">{short(status.targetCommit)}</bdi></p>
       {!fresh&&<p className="text-muted-foreground">آخر حالة مؤكدة؛ لم يُتحقق من الحالة الحالية بعد.</p>}
-      {status.error&&<p className="text-destructive">{status.error}</p>}
+      {status.error&&!recoveryConflict&&<p className="text-destructive">{status.error}</p>}
       {status.phase==='running'&&<p>يمكنك إغلاق الصفحة والعودة إليها لمتابعة الحالة.</p>}
       {fresh&&status.phase==='done'&&!completionConflict&&<button type="button" onClick={()=>window.location.reload()} className={button}>إعادة تحميل الصفحة</button>}
     </div>}
