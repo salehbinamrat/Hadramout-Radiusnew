@@ -22,7 +22,7 @@ from pathlib import Path
 WG_DIR = Path('/etc/wireguard')
 ROOT = Path('/var/lib/hadramout-links')
 PORT = 48961
-VERSION = '1.0.0'
+VERSION = '1.1.0'
 ACTIONS = ('health', 'inspect', 'preview', 'apply', 'suspend', 'rollback', 'revoke', 'unpair')
 NETWORKS = tuple(map(ipaddress.ip_network, ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')))
 
@@ -247,8 +247,8 @@ def reconcile(g, s, server, before, active):
     desired = [ip + '/32' for ip in addresses(s)]
     target = s['key'] if server else g['public']
     present = fingerprint(s)
-    if before and present:
-        require(before['digest'] == present, 'FIREWALL_DRIFT')
+    if present:
+        require(before and before['digest'] == present, 'FIREWALL_DRIFT')
     remove = 'delete table inet ' + table(s) + '\n' if present else ''
     if active:
         run('nft', '-f', '-', stdin=remove + firewall(g, s, server))
@@ -295,6 +295,20 @@ def states():
             yield state
 
 
+def recovery_count(g):
+    ident = gateway(g)
+    unresolved = {path.stem for path in ROOT.glob('hr_*.recovery') if read(path.name) == ident}
+    unresolved.update(path.stem for path in ROOT.glob('hr_*.pending')
+                      if (read(path.name) or {}).get('g') == g)
+    return len(unresolved)
+
+
+def settled(name, active):
+    if read(name + '.recovery') is not None:
+        save(name + '.recovery', None)
+    return {'applied': active}
+
+
 def change(g, s, server, action):
     validate(g, s)
     name = table(s)
@@ -312,9 +326,16 @@ def change(g, s, server, action):
         if old['s']['id'] != s['id']:
             require(old['s']['key'] != s['key'] and
                     not set(addresses(old['s'])).intersection(addresses(s)), 'SITE_CONFLICT')
-    if pending and pending.get('digest') is None:
-        pending = state
-    actual = plan(g, s, server, pending or state)
+    # An intent is a lock, never proof that an existing peer, filter or route belongs to us.
+    owned = pending if pending and pending.get('digest') else state
+    closing = action in ('suspend', 'revoke', 'rollback')
+    require(not (action == 'apply' and pending and pending.get('active') is False), 'RECOVERY_REQUIRED')
+    # Persist the deny intent before any mutation, including when the interface
+    # is temporarily absent. It conveys no additional ownership of live rules.
+    if closing and owned and not s['existing']:
+        save(name + '.pending', {'g': g, 's': s, 'active': False, 'action': action,
+                                 'digest': owned.get('digest')})
+    actual = plan(g, s, server, owned)
     if action in ('preview', 'inspect'):
         require(not pending or action == 'preview', 'RECOVERY_REQUIRED')
         return {**actual, 'managed': bool(state and state['s'] == s),
@@ -322,34 +343,67 @@ def change(g, s, server, action):
     require(not s['existing'], 'READ_ONLY_ADOPTION')
     require(action in ('apply', 'suspend', 'rollback', 'revoke'))
     active = action == 'apply'
-    if not active and not state and not pending:
-        return {'applied': False}
+    if not active and not owned:
+        # plan() above rejected any conflicting live or persistent resources.
+        if pending:
+            save(name + '.pending', None)
+        return settled(name, False)
     if active and not pending and state and state['s'] == s and all(actual[k] for k in ('peer', 'routes', 'firewall')):
-        return {'applied': True}
+        return settled(name, True)
     save(name + '.backup', state)
-    save(name + '.pending', {'g': g, 's': s, 'active': active, 'digest': (pending or state or {}).get('digest')})
+    if active:
+        save(name + '.pending', {'g': g, 's': s, 'active': True, 'digest': (owned or {}).get('digest')})
     try:
-        following = reconcile(g, s, server, pending or state, active)
+        following = reconcile(g, s, server, owned, active)
     except Exception:
+        # A removal must never be compensated by reopening access.
+        if closing:
+            save(name + '.recovery', gateway(g))
+            raise
         # If recovery itself fails the journal survives. Never restore a whole interface.
-        previous = reconcile(g, state['s'] if state else s, server, None, bool(state))
+        # Another operator may have changed a table, route or peer after preview.
+        # Recheck ownership against the last recorded write before undoing it.
+        journal = read(name + '.pending')
+        last = journal if journal and journal.get('digest') else state
+        previous_site = state['s'] if state else s
+        plan(g, previous_site, server, last)
+        previous = reconcile(g, previous_site, server, last, bool(state)) if last else None
         save(name + '.json', previous)
         save(name + '.pending', None)
         raise
     save(name + '.json', following)
     save(name + '.pending', None)
-    return {'applied': active}
+    return settled(name, active)
 
 
 def restore(server):
-    # A sidecar persists additions without allowing wg-quick to rewrite unrelated peers.
-    for path in ROOT.glob('hr_*.pending'):
-        pending = read(path.name)
-        if pending:
-            committed = read(path.stem + '.json')
-            change(pending['g'], (committed or pending)['s'], server, 'apply' if committed else 'rollback')
-    for item in list(states()):
-        change(item['g'], item['s'], server, 'apply')
+    # Resolve incomplete transactions first, once per site. A missing interface
+    # or an externally edited table must not block unrelated sites at startup.
+    pending = sorted(path.stem for path in ROOT.glob('hr_*.pending') if read(path.name))
+    names = dict.fromkeys(pending + sorted(path.stem for path in ROOT.glob('hr_*.json')))
+    failures = 0
+    for name in names:
+        committed = read(name + '.json')
+        journal = read(name + '.pending')
+        # Also honour pre-1.1 removal journals, which only carry active=false.
+        closing = journal and journal.get('active') is False
+        item = journal if closing else committed or journal
+        if not item:
+            continue
+        require(name == table(item['s']), 'STATE_IDENTITY')
+        ident = gateway(item['g'])
+        try:
+            if closing:
+                action = journal.get('action', 'suspend')
+                require(action in ('suspend', 'rollback', 'revoke'), 'STATE_IDENTITY')
+            else:
+                action = 'apply' if committed else 'rollback'
+            change(item['g'], item['s'], server, action)
+        except (ValueError, OSError, subprocess.TimeoutExpired):
+            # Preserve the journal and the original config. Only a count goes over the wire.
+            save(name + '.recovery', ident)
+            failures += 1
+    return failures
 
 
 def report(g, action, site):
@@ -360,7 +414,8 @@ def report(g, action, site):
         save('auth', {'revoked': True})
         return {'revoked': True}
     if action == 'health':
-        return {'version': VERSION, 'sites': len(list(states())), **evidence(g['iface'], pub)}
+        return {'version': VERSION, 'sites': len(list(states())), 'recovery': recovery_count(g),
+                **evidence(g['iface'], pub)}
     require(Path('/proc/sys/net/ipv4/ip_forward').read_text().strip() == '1', 'FORWARD_DISABLED')
     return change(g, site, True, action)
 
@@ -373,7 +428,12 @@ def receive(msg, now):
     g = read('gateway')
     require(msg['id'] == gateway(g) and read('dell') == anchor(g, True)[0], 'IDENTITY')
     auth = read('auth')
-    require(not auth.get('revoked'), 'REVOKED')
+    if auth.get('revoked'):
+        # Only retrieve the immutable result of the exact previously signed
+        # envelope. No command dispatch, secret, or new grant after revocation.
+        require(msg.get('action') == 'unpair_confirm' and auth.get('receipt') and
+                hmac.compare_digest(auth['request'], hashlib.sha256(encode(msg)).hexdigest()), 'REVOKED')
+        return {'revoked': True, 'receipt': auth['receipt']}
     if 'token' in auth:
         require(0 <= auth['until'] - now <= 600, 'EXPIRED')
         if msg['action'] == 'challenge':
@@ -382,13 +442,22 @@ def receive(msg, now):
         secret = match('[0-9a-f]{64}', msg['secret'])
         save('auth', {'secret': secret, 'seen': {}})
         return {'paired': True}
+    request = hashlib.sha256(encode(msg)).hexdigest()
+    msg = msg.copy()
     mac = msg.pop('mac', '')
     require(hmac.compare_digest(signed(auth['secret'], msg), mac), 'DENIED')
-    require(set(msg) == {'id', 'action', 'site', 'at', 'nonce'} and msg['action'] in ACTIONS)
+    require(set(msg) == {'id', 'action', 'site', 'at', 'nonce'} and msg['action'] in ACTIONS + ('unpair_confirm',))
     nonce = match('[0-9a-f]{32}', msg['nonce'])
     require(type(msg['at']) is int and abs(msg['at'] - now) <= 60, 'STALE')
     auth['seen'] = {n: t for n, t in auth['seen'].items() if t >= now - 60}
     require(nonce not in auth['seen'] and len(auth['seen']) < 1024, 'REPLAY')
+    if msg['action'] == 'unpair_confirm':
+        require(msg['site'] is None)
+        require(not list(states()) and not any(read(p.name) for p in ROOT.glob('hr_*.pending')), 'SITES_REMAIN')
+        receipt = signed(auth['secret'], {'revoked': request})
+        # One atomic replacement both destroys the grant and commits its receipt.
+        save('auth', {'revoked': True, 'request': request, 'receipt': receipt})
+        return {'revoked': True, 'receipt': receipt}
     auth['seen'][nonce] = msg['at']
     save('auth', auth)
     return report(g, msg['action'], msg['site'])
@@ -477,9 +546,66 @@ def rpc(g, data):
 def call(g, action, site=None):
     ident = gateway(g)
     cred = read(ident)
-    require(cred and cred['g'] == g, 'NOT_PAIRED')
+    require(cred and cred['g'] == g and 'secret' in cred and not cred.get('closing'), 'NOT_PAIRED')
     msg = {'id': ident, 'action': action, 'at': int(time.time()), 'nonce': secrets.token_hex(16), 'site': site}
     return rpc(g, {**msg, 'mac': signed(cred['secret'], msg)})
+
+
+def unpair(g):
+    ident = gateway(g)
+    cred = read(ident)
+    require(cred and cred['g'] == g, 'NOT_PAIRED')
+    require(not any(item['g'] == g for item in states()) and
+            not any((read(p.name) or {}).get('g') == g for p in ROOT.glob('hr_*.pending')), 'SITES_REMAIN')
+    if not cred.get('revoked'):
+        msg = cred.get('closing')
+        if not msg:
+            msg = {'id': ident, 'action': 'unpair_confirm', 'at': int(time.time()),
+                   'nonce': secrets.token_hex(16), 'site': None}
+            msg['mac'] = signed(cred['secret'], msg)
+            save(ident, {**cred, 'closing': msg})
+        request = hashlib.sha256(encode(msg)).hexdigest()
+        expected = signed(cred['secret'], {'revoked': request})
+        try:
+            result = rpc(g, msg)
+        except ValueError as error:
+            # A definite authenticated refusal did not revoke anything. Keep
+            # the exact request on ambiguous failures, even beyond its TTL.
+            if error_code(error) in ('STALE', 'SITES_REMAIN', 'INVALID'):
+                save(ident, {'g': g, 'secret': cred['secret']})
+            raise
+        require(result.get('revoked') is True and
+                hmac.compare_digest(expected, result.get('receipt', '')), 'RECEIPT_REQUIRED')
+        # A crash before the registry deletion can now finish locally.
+        save(ident, {'g': g, 'revoked': True, 'receipt': expected})
+    return {'ok': True, 'revoked': True, 'confirmed': True}
+
+
+def close_link(g, s, op):
+    # Closing does not depend on a successful remote preview. Local removal
+    # cuts off the NAS even when the VPS is unreachable. Each end rechecks
+    # its own ownership, persistence and exact kernel state.
+    validate(g, s)
+    require(not s['existing'], 'READ_ONLY_ADOPTION')
+    action = 'suspend' if op == 'isolate' else op
+    failures = []
+    try:
+        local = change(g, s, False, action).get('applied') is False
+    except (ValueError, OSError, subprocess.TimeoutExpired) as error:
+        failures.append(error)
+        local = False
+    try:
+        anchor(g, False)
+        remote = call(g, action, s).get('applied') is False
+    except (ValueError, OSError, subprocess.TimeoutExpired, http.client.HTTPException) as error:
+        failures.append(error)
+        remote = False
+    if op == 'isolate':
+        return {'ok': True, 'dellClosed': local, 'gatewayClosed': remote}
+    if failures:
+        raise failures[0]
+    require(local and remote, 'REMOVE_FAILED')
+    return {'ok': True, 'applied': False}
 
 
 def bridge(payload):
@@ -487,10 +613,14 @@ def bridge(payload):
     op = payload['op']
     g = payload['gateway']
     ident = gateway(g)
+    if op in ('suspend', 'rollback', 'revoke', 'isolate'):
+        return close_link(g, payload['site'], op)
     anchor(g, False)
+    if op in ('unpair', 'unpair_confirm'):
+        return unpair(g)
     if op == 'pair':
         cred = read(ident)
-        if not cred:
+        if not cred or (cred.get('revoked') and cred['g'] == g):
             save(ident, {'g': g, 'secret': secrets.token_hex(32)})
         else:
             require(cred['g'] == g, 'IDENTITY')
@@ -502,13 +632,10 @@ def bridge(payload):
                 raise
         op = 'health'
     require(op in ACTIONS)
-    if op in ('health', 'unpair'):
-        if op == 'unpair':
-            require(not any(item['g'] == g for item in states()), 'SITES_REMAIN')
+    if op == 'health':
         result = call(g, op)
-        if op == 'unpair':
-            save(ident, None)
-        return {k: result[k] for k in ('ok', 'revoked', 'version', 'age', 'sites', 'rx', 'tx') if k in result}
+        info = {k: result[k] for k in ('ok', 'version', 'age', 'sites', 'rx', 'tx', 'recovery') if k in result}
+        return {**info, 'dellRecovery': recovery_count(g)}
     s = payload['site']
     validate(g, s)
     local = change(g, s, False, 'preview' if op != 'inspect' else 'inspect')
@@ -522,18 +649,14 @@ def bridge(payload):
                 'adopted': s['existing'], 'pending': any(r['pending'] for r in both)}
     require(not s['existing'], 'READ_ONLY_ADOPTION')
     old = read(table(s) + '.json')
-    # Removing access closes the gateway first. Interrupted operations may safely be retried.
-    if op == 'apply':
-        change(g, s, False, op)
-        try:
-            call(g, op, s)
-        except Exception:
-            change(g, old['s'] if old else s, False, 'apply' if old else 'rollback')
-            raise
-    else:
+    require(op == 'apply')
+    change(g, s, False, op)
+    try:
         call(g, op, s)
-        change(g, s, False, op)
-    return {'ok': True, 'applied': op == 'apply'}
+    except Exception:
+        change(g, old['s'] if old else s, False, 'apply' if old else 'rollback')
+        raise
+    return {'ok': True, 'applied': True}
 
 
 def lock():
@@ -547,7 +670,7 @@ def main(args):
     require(os.geteuid() == 0 and not ROOT.is_symlink() and ROOT.stat().st_uid == 0 and ROOT.stat().st_mode & 0o077 == 0)
     with lock():
         if args == ['restore']:
-            restore(False)
+            require(not restore(False), 'RESTORE_INCOMPLETE')
             return
         if len(args) == 4 and args[0] == 'init':
             _, iface, hub, dell = args
@@ -566,7 +689,9 @@ def main(args):
         require(args == ['serve'])
         g = read('gateway')
         require(anchor(g, True)[0] == read('dell'), 'DELL_IDENTITY')
-        restore(True)
+        # Keep the authenticated channel available to inspect and recover individual sites.
+        if restore(True):
+            print('RESTORE_INCOMPLETE', file=sys.stderr, flush=True)
     serve(g)
 
 

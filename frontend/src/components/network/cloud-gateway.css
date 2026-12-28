@@ -119,3 +119,7 @@
 .hr-management .hr-enroll :is(h4,p,.hr-actions){margin-block:4px}
 .hr-management .hr-enroll input[name=code]{font:600 1.05rem monospace;letter-spacing:.1em;text-transform:uppercase}
 .hr-management .hr-enroll pre{max-height:20rem;overflow:auto;user-select:all}
+.hr-management .hr-evidence{margin-block:14px;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+.hr-management .hr-evidence h4{margin:0}
+.hr-management .hr-evidence .hr-status-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:700px){.hr-management .hr-evidence .hr-status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

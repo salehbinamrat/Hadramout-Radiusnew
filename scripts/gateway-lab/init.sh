@@ -17,7 +17,7 @@ modprobe nf_tables
 modprobe nft_ct
 ip link add br0 type bridge
 ip link set br0 up
-for id in dell hub1 site1 hub2 site2; do
+for id in dell hub1 site1 hub2 site2 site3; do
  ip netns add $id
  ip netns exec $id ip link set lo up
  ip link add "eth-$id" type veth peer name eth0 netns "$id"
@@ -29,7 +29,7 @@ for id in dell hub1 site1 hub2 site2; do
  ip netns exec $id sysctl -w net.ipv4.ip_forward=1
 done
 i=10
-for id in dell hub1 site1 hub2 site2; do
+for id in dell hub1 site1 hub2 site2 site3; do
  ip netns exec "$id" ip addr add "172.19.0.$i/24" dev eth0
  echo "172.19.0.$i lab-$id" >> /etc/hosts
  i=$((i+1))

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import type { remoteSite } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '@/server/db/client';
 import { requirePermission } from '@/server/middleware/api-auth';
@@ -8,12 +9,13 @@ import { parseBody } from '@/lib/parse-body';
 import { invalidateKey, CACHE_KEYS } from '@/server/cache/redis';
 import { encryptSecret } from '@/server/crypto/secret-vault';
 import { gatewayBootstrap, deriveSubnetPrefix } from '@/server/services/network/remote-site-planner';
-import { command, conflicts, decode, endpoint, exclusive, gateways, identifier, interfaceName,
-  label, matches, pack, prefix, publicKey, sameOrigin, type Gateway } from '@/server/services/network/gateway-registry';
+import { isolationPrefix, unpairPrefix, command, conflicts, freshManagement, decode, endpoint, exclusive, gateways, identifier, interfaceName,
+  label, matches, pack, prefix, publicKey, rememberRetirement, retiredKey, sameOrigin, type Gateway } from '@/server/services/network/gateway-registry';
 import { enrollmentCommand, enrollmentPrefix, enrollmentStatus, enrollmentOrigin, manageEnrollment } from '@/server/services/network/site-enrollment';
 
 const siteCommand=z.object({
-  action:z.enum(['edit','transfer','preview','apply','suspend','rollback','revoke','attach','detach']),
+  action:z.enum(['edit','transfer','preview','apply','suspend','rollback','revoke','attach','detach','isolate']),
+  confirmIsolation:z.literal(true).optional(),
   siteId:z.string().cuid(),revision:z.string().datetime(),id:identifier,authorized:z.literal(true),
   name:label.optional(),key:publicKey.optional(),destination:identifier.optional(),
   service:z.enum(['hotspot','ppp']).optional(),
@@ -38,15 +40,21 @@ export async function GET() {
   try {
     const [list,sites,requests,events]=await Promise.all([gateways(),
       prisma.remoteSite.findMany({where:{onboardingMode:{startsWith:'gw_'}},orderBy:{slot:'asc'}}),
-      prisma.appFlag.findMany({where:{key:{startsWith:enrollmentPrefix}}}),
+      prisma.appFlag.findMany({where:{OR:[enrollmentPrefix,isolationPrefix,unpairPrefix,'links.radius.'].map(startsWith=>({key:{startsWith}}))}}),
       prisma.activityLog.findMany({where:{module:'network',action:{startsWith:'GATEWAY_'}},
         take:12,orderBy:{createdAt:'desc'},select:{createdAt:true,action:true,status:true,description:true}})]);
     const tasks=new Map(requests.map(row=>[row.key,row]));
-    return json({registrationConfigured:!!enrollmentOrigin(),gateways:list.map(g=>({...publicGateway(g),sites:sites.filter(s=>s.onboardingMode===g.id).map(s=>({
+    const cleanupService=(id:string)=>{
+      const service=tasks.get('links.radius.'+id)?.value;
+      return service==='hotspot'||service==='ppp'?service:null;
+    };
+    return json({registrationConfigured:!!enrollmentOrigin(),gateways:list.map(g=>({...publicGateway(g),unpairPending:tasks.has(unpairPrefix+g.id),sites:sites.filter(s=>s.onboardingMode===g.id).map(s=>({
       id:s.id,name:s.name,status:s.status,lastVerifiedAt:s.lastVerifiedAt,updatedAt:s.updatedAt,
       ip:s.tunnelIp,nas:s.nasSourceIp,kind:s.kind,key:s.wgPublicKey,existing:s.existingPeer,api:s.apiPort,
-      applied:s.dellApplied,radius:s.radiusEnabled,route:s.lastReturnRouteOk,authenticated:s.lastApiReachable,
+      slot:s.slot,applied:s.dellApplied,radius:s.radiusEnabled,route:s.lastReturnRouteOk,authenticated:s.lastApiReachable,
       accounting:s.lastRadiusValidated,age:s.lastHandshakeAgeSec,
+      cleanup:s.radiusEnabled?null:cleanupService(s.id),
+      isolation:['isolating','isolated'].includes(s.status)?isolationEvidence(tasks.get(isolationPrefix+s.id)?.value):null,
       enrollment:enrollmentStatus(tasks.get(enrollmentPrefix+s.id),g,s),
       bootstrap:matches(g,s)?gatewayBootstrap({...s,kind:s.kind==='relay'?'relay':'v7'},g.public):'',
     }))})),events,standalone:process.env.RADIUSPLUS_DEPLOYMENT_MODE==='aws'});
@@ -68,11 +76,84 @@ async function provision(g:Gateway) {
   return created?json({id:g.id,info,message:'تمت مطابقة البوابة مع نظير Dell. لم تتغير الأنفاق.'}):fail(stale);
 }
 
-async function operate(g:Gateway,body:z.infer<typeof siteCommand>) {
+function isolationEvidence(value?:string|null) {
+  const bits=value && /^[01]{3}$/.test(value)?value:'000';
+  return {dell:bits[0]==='1',gateway:bits[1]==='1',nas:bits[2]==='1'};
+}
+
+// The router may be offline. Disable the central NAS and its managed overlay
+// independently, retaining the router-side marker until authenticated cleanup.
+async function isolate(g:Gateway,s:remoteSite,actor:string) {
+  const allowed=async()=>{
+    for(const permission of ['routers.edit','routers.manage'] as const){
+      const auth=await requireGlobalOperation(requirePermission(permission));
+      if(!auth.authorized || auth.userId!==actor) return false;
+    }
+    return true;
+  };
+  if(!await allowed())return fail('يلزم تفويض إدارة الراوتر وتعديله.',403);
+  if(s.existingPeer||!s.routerId||!s.wgPublicKey||(!s.dellApplied&&s.status!=='isolating'))
+    return fail('العزل متاح لموقع مُدار ومطبّق فقط.');
+  const routerId=s.routerId;
+  const key=isolationPrefix+s.id;
+  const pending=await prisma.$transaction(async tx=>{
+    const router=await tx.router.findUnique({where:{id:routerId}});
+    if(!router || router.ipAddress!==s.nasSourceIp || router.nasname!==s.nasSourceIp ||
+       router.port!==s.apiPort || router.authMode!==(s.radiusEnabled?'radius':'local') ||
+       await tx.remoteSite.findFirst({where:{id:{not:s.id},routerId:router.id}}) ||
+       await tx.router.findFirst({where:{id:{not:router.id},OR:[{nasname:s.nasSourceIp},{ipAddress:s.nasSourceIp}]}}))
+      return null;
+    const held=await tx.remoteSite.update({where:{id:s.id,onboardingMode:g.id,routerId:router.id,updatedAt:s.updatedAt},
+      data:{...blank,status:'isolating',radiusEnabled:false,dellApplied:false,dellAppliedAt:null}});
+    if(router.authMode==='radius')await tx.router.update({where:{id:router.id,updatedAt:router.updatedAt},data:{authMode:'local'}});
+    await tx.appFlag.deleteMany({where:{key:{in:['links.preview.'+s.id,'links.accounting.'+s.id,key]}}});
+    return held;
+  },{isolationLevel:'Serializable'});
+  if(!pending)return fail(stale);
+  await invalidateKey(CACHE_KEYS.routers).catch(()=>undefined);
+  if(!await allowed())return fail('العزل معلّق. انتهى التفويض.',403);
+  const closed=await command(g,'isolate',pending).catch(()=>null);
+  const dell=closed?.dellClosed===true, gateway=closed?.gatewayClosed===true;
+  let nas=false;
+  if(await allowed()) {
+    const {reloadFreeRadius}=await import('@/server/services/radius/freeradius.service');
+    nas=await reloadFreeRadius().then(()=>true,()=>false);
+  }
+  const done=dell && gateway && nas;
+  const value=[dell,gateway,nas].map(Number).join('');
+  await prisma.$transaction(async tx=>{
+    await tx.remoteSite.update({where:{id:s.id,updatedAt:pending.updatedAt,status:'isolating',
+      router:{is:{id:routerId,nasname:s.nasSourceIp,ipAddress:s.nasSourceIp,authMode:'local'}}},
+      data:{status:done?'isolated':'isolating'}});
+    await tx.appFlag.create({data:{key,value}});
+  });
+  return json({isolation:isolationEvidence(value),message:done?
+    'تأكد إغلاق المسار على الطرفين ومزامنة NAS. تحقّق من أي تنظيف معلّق على الراوتر.':
+    'العزل غير مكتمل. راجع تأكيد كل طرف وأعد المحاولة. لا تعتمد على الحفظ وحده.'},done?200:202);
+}
+
+async function operate(g:Gateway,body:z.infer<typeof siteCommand>,actor:string) {
   const s=await prisma.remoteSite.findUnique({where:{id:body.siteId}});
   if(!s || s.onboardingMode!==g.id || !matches(g,s) || s.updatedAt.toISOString()!==body.revision) return fail(stale);
   const where={id:s.id,updatedAt:s.updatedAt,onboardingMode:g.id};
   const editable=!s.radiusEnabled && s.status!=='radius_pending';
+  if(s.status==='revoked'){
+    if(body.action==='revoke')return json({message:'سُحب الربط سابقًا.'});
+    if(body.action!=='edit'||!body.key||body.key===s.wgPublicKey)
+      return fail('سُحب هذا الربط. طابق مفتاحًا عامًا جديدًا للموقع قبل إعادة الربط.');
+  }
+  if(s.status==='recovering' && s.wgPublicKey && body.action!=='revoke' &&
+     await prisma.appFlag.findUnique({where:{key:retiredKey(s.id,s.wgPublicKey)}}))
+    return fail('طلب السحب لم يُحسم. أعد سحب الربط قبل أي تغيير آخر.');
+  if(s.status==='stopping' && !['suspend','rollback','revoke'].includes(body.action))
+    return fail('أكمل إيقاف الربط قبل متابعة التعديل.');
+  if(body.action==='isolate')return body.confirmIsolation===true?isolate(g,s,actor):fail('يلزم تأكيد العزل الطارئ.',403);
+  if(s.status==='isolating')return fail('أكمل العزل الطارئ أولاً.');
+  const cleanup=!s.radiusEnabled && !s.existingPeer && s.kind==='v7' &&
+    !!(await prisma.appFlag.findUnique({where:{key:'links.radius.'+s.id}}));
+  const credentialEdit=body.action==='edit' && s.dellApplied && !body.key;
+  if(cleanup && !credentialEdit && !['preview','apply','detach','suspend','rollback'].includes(body.action))
+    return fail('أعد ربط الإدارة فقط واسحب مدخل الراوتر المعلّق أولاً.');
   if(body.action==='preview') {
     const info=await command(g,'preview',s);
     if(!s.existingPeer){
@@ -84,18 +165,18 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>) {
       'فحصنا العناوين والمفاتيح والمسارات على الطرفين. راجع النطاق قبل التطبيق.'});
   }
   if(body.action==='attach'||body.action==='detach'){
-    if(!s.routerId || !s.radiusEnabled || s.status!=='connected' || s.kind!=='v7'|| !s.dellApplied ||
-       !s.lastVerifiedAt || !s.lastApiReachable || !s.lastReturnRouteOk || +s.lastVerifiedAt>Date.now() ||
-       Date.now()- +s.lastVerifiedAt>180000 || !body.service || !(await command(g,'inspect',s)).ready)
-      return fail('يلزم اتصال موثّق بالراوتر وخادم RADIUS مفعّل وفحص حديث.');
+    if(!s.routerId || (!s.radiusEnabled && !(cleanup && body.action==='detach')) || s.status!=='connected' || s.kind!=='v7'|| !s.dellApplied ||
+       !s.lastVerifiedAt || !freshManagement(s) || !body.service || !(await command(g,'inspect',s)).ready)
+      return fail(cleanup?'أعد ربط الإدارة وافحص اتصال الراوتر قبل تنظيف المدخل.':'يلزم اتصال موثّق بالراوتر وخادم RADIUS مفعّل وفحص حديث.');
     const router=await prisma.router.findUnique({where:{id:s.routerId}});
-    if(!router || router.updatedAt>s.lastVerifiedAt) return fail(stale);
+    if(!router || router.authMode!==(s.radiusEnabled?'radius':'local') || router.updatedAt>s.lastVerifiedAt || !freshManagement(s)) return fail(stale);
     const marker='links.radius.'+s.id;
     const existing=await prisma.appFlag.findUnique({where:{key:marker}});
     if(existing && existing.value!==body.service) return fail('الخدمة المحددة تختلف عن الربط المسجّل.');
     if(!existing && body.action==='detach')return fail('لا يوجد مدخل تحت إدارة هذا الموقع.');
     const auth=await requireGlobalOperation(requirePermission('routers.manage'));
     if(!auth.authorized) return auth.response;
+    if(auth.userId!==actor)return fail('انتهى التفويض.',403);
     const {provisionDestination}=await import('@/server/services/mikrotik/gateway-radius');
     // Store intent first. A lost reply cannot orphan a live entry or permit a transfer.
     if(!existing)await prisma.appFlag.create({data:{key:marker,value:body.service}});
@@ -105,10 +186,10 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>) {
   }
   if(!editable) return fail('أوقف RADIUS وأكمل المزامنة قبل تغيير الربط.');
   if(body.action==='edit'||body.action==='transfer') {
-    if(s.status==='pending_bootstrap' && enrollmentStatus(
+    if(['pending_bootstrap','revoked'].includes(s.status) && enrollmentStatus(
       await prisma.appFlag.findUnique({where:{key:enrollmentPrefix+s.id}}) ?? undefined,g,s)?.pending)
       return fail('ألغِ مهمة التسجيل قبل تعديل الموقع أو إدخال المفتاح يدويًا.');
-    if((body.key||body.action==='transfer') && (s.dellApplied || s.existingPeer || !['saved','suspended','pending_bootstrap'].includes(s.status)))
+    if((body.key||body.action==='transfer') && (s.dellApplied || s.existingPeer || !['saved','suspended','pending_bootstrap','revoked'].includes(s.status)))
       return fail('أوقف الربط المُدار قبل تبديل المفتاح أو النقل.');
     if(body.password && !process.env.SECRETS_ENCRYPTION_KEY) return fail('يلزم تجهيز تشفير الأسرار قبل إدخال بيانات API.');
     if(Boolean(body.username)!==Boolean(body.password) || (body.username&&!s.routerId)) return fail('أدخل بيانات حساب الإدارة معًا.');
@@ -118,7 +199,10 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>) {
     const ip=moving?deriveSubnetPrefix(dest.hub)+String(s.slot):s.tunnelIp;
     const nas=moving?ip:s.nasSourceIp;
     const ok=await prisma.$transaction(async tx=>{
-      if(moving && !(await gateways(tx)).some(v=>v.id===dest.id)) return false;
+      const registry=await gateways(tx);
+      if(moving && (!registry.some(v=>v.id===dest.id)||await tx.appFlag.findUnique({where:{key:unpairPrefix+dest.id}}))) return false;
+      if(body.key&&(registry.some(v=>v.public===body.key)||
+        await tx.appFlag.findUnique({where:{key:retiredKey(s.id,body.key)}})))return false;
       if(await tx.remoteSite.findFirst({where:{id:{not:s.id},OR:[{tunnelIp:{in:[ip,nas]}},{nasSourceIp:{in:[ip,nas]}},
         ...(body.key?[{wgPublicKey:body.key}]:[])]}})) return false;
       if([dest.hub,dest.dell].includes(ip)||await tx.router.findFirst({where:{...(s.routerId&&{id:{not:s.routerId}}),
@@ -128,6 +212,7 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>) {
         await tx.router.update({where:{id:s.routerId,authMode:'local',nasname:s.nasSourceIp,ipAddress:s.nasSourceIp},
           data:{ipAddress:nas,nasname:nas,name:body.name,...(body.username&&{username:body.username,password:encryptSecret(body.password!)})}});
       }
+      if(s.status==='revoked'&&s.wgPublicKey)await rememberRetirement(tx,s.id,s.wgPublicKey);
       await tx.appFlag.deleteMany({where:{key:enrollmentPrefix+s.id}});
       await tx.remoteSite.update({where,data:{...blank,name:body.name,wgPublicKey:moving?null:body.key,
         onboardingMode:dest.id,hubTunnelIp:dest.hub,dellTunnelIp:dest.dell,wgInterface:dest.iface,
@@ -135,7 +220,7 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>) {
         status:moving?'pending_bootstrap':s.dellApplied?'configured':body.key?'saved':s.status}});
       return true;
     },{isolationLevel:'Serializable'});
-    if(!ok) return fail('تعارض عنوان أو سجل محاسبة سابق. لم نغيّر الموقع.');
+    if(!ok) return fail('راجع العنوان وسجل المحاسبة وتأكد من أن المفتاح متاح ولم يُسحب لهذا الموقع. لم نغيّر الموقع.');
     await invalidateKey(CACHE_KEYS.routers).catch(()=>undefined);
     return json({message:moving?'حُجز عنوان البوابة الجديدة. يلزم تسجيل الراوتر من جديد بعد فصل الربط القديم.':'حُفظ التعديل. أعد المعاينة والفحص.'});
   }
@@ -147,11 +232,19 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>) {
   }
   // Reserve the exact revision before I/O. On timeout a visible recovery state blocks
   // key/address changes and deletion until re-apply or scoped removal succeeds.
-  const held=await prisma.remoteSite.update({where,data:{...blank,status:'recovering'}});
+  if(!s.wgPublicKey)return fail('أكمل تسجيل مفتاح الموقع أولًا.');
+  // A timeout after either host has removed the peer must not allow re-applying the retired key.
+  const hold={where,data:{...blank,status:['suspend','rollback'].includes(body.action)?'stopping':'recovering'}};
+  const held=body.action==='revoke'?await prisma.$transaction(async tx=>{
+    const locked=await tx.remoteSite.update(hold);
+    await rememberRetirement(tx,s.id,s.wgPublicKey!);
+    return locked;
+  }):await prisma.remoteSite.update(hold);
   await command(g,body.action,s);
   const active=body.action==='apply';
   await prisma.remoteSite.update({where:{id:s.id,updatedAt:held.updatedAt},data:{
     dellApplied:active,dellAppliedAt:active?new Date():null,status:active?'configured':body.action==='revoke'?'revoked':'suspended'}});
+  if(body.action==='revoke')return json({message:'سُحب الربط. يتطلب تسجيل الموقع من جديد مفتاحًا مختلفًا.'});
   return json({message:active?'طُبّقت قواعد الإدارة على الطرفين. افحص الاتصال الآن.':'أزيلت إضافات الموقع عن الطرفين. بقي السجل محفوظًا.'});
 }
 
@@ -169,28 +262,47 @@ export async function POST(req:NextRequest) {
     const audit=await prisma.activityLog.create({data:{userId:check.userId,username:check.session.user.email||'admin',
       action:'GATEWAY_'+body.action.toUpperCase(),module:'network',status:'warning',
       description:id+('siteId' in body?' / '+body.siteId:'')}});
+    let incomplete=false;
     const result=await exclusive(id,async()=>{
       const auth=await requireGlobalOperation(requirePermission('routers.manage'));
       if(!auth.authorized || auth.userId!==check.userId) return fail('انتهى التفويض.',403);
       if(pairing) return provision(pairing);
       const g=(await gateways()).find(item=>item.id===id);
       if(!g) return fail('البوابة غير موجودة.',404);
+      if(body.action!=='unpair' && await prisma.appFlag.findUnique({where:{key:unpairPrefix+id}}))
+        return fail('سحب اعتماد الوكيل معلّق. أعد محاولة السحب.');
       if(body.action==='issue' || body.action==='approve' || body.action==='cancel') {
         const result=await manageEnrollment(g,body);
         return result ? json(result) : fail('تحقّق من رمز المطابقة وصلاحية المهمة وإعدادات الموقع. حدّث السجل قبل إعادة المحاولة.');
       }
-      if('siteId' in body) return operate(g,body);
-      if(body.action==='health') return json({info:await command(g,'health'),message:'وصل رد موثّق من الوكيل.'});
+      if('siteId' in body) return operate(g,body,auth.userId);
+      if(body.action==='health'){
+        const info=await command(g,'health');
+        incomplete=info.recovery!==0 || info.dellRecovery!==0 || !info.version;
+        return json({info,message:incomplete?'وصل رد الوكيل. راجع حالة الاستعادة.':'وصل رد موثّق من الوكيل.'});
+      }
       if(body.action==='rename' && body.name){
         await prisma.appFlag.update({where:{key:prefix+id},data:{value:pack({...g,name:body.name})}});
         return json({message:'حُفظ اسم البوابة.'});
       }
-      if(body.action!=='unpair'||await prisma.remoteSite.count({where:{onboardingMode:id}})) return fail('أزل سجلات المواقع أولًا.');
+      if(body.action!=='unpair')return fail(stale);
+      const key=unpairPrefix+id;
+      const held=await prisma.$transaction(async tx=>{
+        if(await tx.remoteSite.count({where:{onboardingMode:id}}))return false;
+        await tx.appFlag.upsert({where:{key},create:{key,value:'pending'},update:{value:'pending'}});
+        return true;
+      },{isolationLevel:'Serializable'});
+      if(!held)return fail('أزل سجلات المواقع أولًا.');
+      const current=await requireGlobalOperation(requirePermission('routers.manage'));
+      if(!current.authorized || current.userId!==auth.userId)return fail('انتهى التفويض.',403);
       await command(g,'unpair');
-      await prisma.appFlag.delete({where:{key:prefix+id}});
+      await prisma.$transaction([
+        prisma.appFlag.delete({where:{key:prefix+id}}),
+        prisma.appFlag.delete({where:{key}}),
+      ]);
       return json({message:'سُحب اعتماد الوكيل. بقي نفق Dell قائمًا.'});
     });
-    await prisma.activityLog.update({where:{id:audit.id},data:{status:result.ok?'success':'error'}});
+    await prisma.activityLog.update({where:{id:audit.id},data:{status:result.ok?(incomplete || result.status===202?'warning':'success'):'error'}});
     return result;
   } catch(err) {
     const code=err instanceof Error && /^[A-Z_]{2,40}$/.test(err.message)?err.message:'CHECK_REQUIRED';

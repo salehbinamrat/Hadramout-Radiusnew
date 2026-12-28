@@ -1,16 +1,27 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Prisma, remoteSite } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '@/server/db/client';
 import { invokeRemoteSiteHelper } from './remote-site-helper';
 import { deriveSubnetPrefix, isPrivateIpv4, isPublicIpv4, isValidWgInterface, isValidWgPublicKey } from './remote-site-planner';
 
+export const unpairPrefix='links.unpair.';
+export const isolationPrefix='links.isolation.';
 export const prefix = 'gateway.v1.';
 export const identifier = z.string().regex(/^gw_[a-f0-9]{24}$/);
 export const interfaceName = z.string().trim().refine(isValidWgInterface);
 export const endpoint = z.string().trim().refine(isPublicIpv4);
 export const label = z.string().trim().min(2).max(36).regex(/^[\p{L}\p{N} ._-]+$/u);
-export const publicKey = z.string().trim().refine(k=>isValidWgPublicKey(k) && !/^A+=$/.test(k));
+export const publicKey = z.string().trim().refine(k=>isValidWgPublicKey(k) && !/^A+=$/.test(k) &&
+  Buffer.from(k,'base64').toString('base64')===k);
+export const retiredPrefix=(siteId:string)=>'links.retired.'+siteId+'.';
+export function retiredKey(siteId:string,key:string){
+  return retiredPrefix(siteId)+createHash('sha256').update(Buffer.from(key,'base64')).digest('base64url');
+}
+export async function rememberRetirement(tx:Pick<Prisma.TransactionClient,'appFlag'>,siteId:string,key:string){
+  const flag=retiredKey(siteId,key);
+  await tx.appFlag.upsert({where:{key:flag},create:{key:flag,value:'1'},update:{value:'1'}});
+}
 const privateIp = z.string().trim().refine(isPrivateIpv4);
 const descriptor = z.object({hub:privateIp,dell:privateIp,iface:interfaceName,public:publicKey,
   pin:z.string().regex(/^[0-9a-f]{64}$/),port:z.number().int().min(1024).max(65535)}).strict();
@@ -58,19 +69,57 @@ export function matches(g:Gateway,s:Binding) {
     deriveSubnetPrefix(g.hub)===deriveSubnetPrefix(s.tunnelIp) && Number(s.tunnelIp.split('.')[3])>=3 &&
     Number(s.tunnelIp.split('.')[3])<255;
 }
-export async function command(g:Gateway,op:'pair'|'health'|'unpair'|'preview'|'inspect'|'apply'|'rollback'|'suspend'|'revoke',s?:remoteSite) {
+// This is the older of the two legs at observation time. Include the time since the
+// observation before allowing any follow-up operation based on cached API evidence.
+export function freshManagement(s:Pick<remoteSite,'lastVerifiedAt'|'lastHandshakeAgeSec'|'lastApiReachable'|'lastReturnRouteOk'|'status'>,now=Date.now()) {
+  const age=s.lastHandshakeAgeSec;
+  const elapsed=s.lastVerifiedAt ? now-s.lastVerifiedAt.getTime() : -1;
+  return s.status==='connected' && s.lastApiReachable && s.lastReturnRouteOk &&
+    elapsed>=0 && age!==null && Number.isSafeInteger(age) && age>=0 && age*1000+elapsed<=180000;
+}
+
+export async function command(g:Gateway,op:'pair'|'health'|'unpair'|'preview'|'inspect'|'apply'|'rollback'|'suspend'|'revoke'|'isolate',s?:remoteSite) {
   if(process.env.RADIUSPLUS_DEPLOYMENT_MODE==='aws' || (s && (!matches(g,s) || s.onboardingMode!==g.id || !s.wgPublicKey)))
     throw Error('BINDING');
   const gateway={hub:g.hub,dell:g.dell,iface:g.iface,port:g.port,pin:g.pin,public:g.public};
   const site=s && {id:s.id,ip:s.tunnelIp,nas:s.nasSourceIp,key:s.wgPublicKey,api:s.apiPort,coa:s.coaPort,
     existing:s.existingPeer,radius:s.radiusEnabled};
-  const res=await invokeRemoteSiteHelper({action:'gateway',op,authorized:true,gateway,site}, !['inspect','preview','health'].includes(op));
+  const res=await invokeRemoteSiteHelper({action:'gateway',op:op==='unpair'?'unpair_confirm':op,authorized:true,gateway,site}, !['inspect','preview','health'].includes(op));
   if(!res.ok) throw Error(/^[A-Z_]{2,40}$/.test(res.code||'')?res.code:'UNAVAILABLE');
+  if(op==='unpair' && (res.revoked!==true || res.confirmed!==true)) throw Error('RECEIPT_REQUIRED');
   const count=(n:unknown)=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0?n:null;
-  return {ready:res.ready===true,routes:res.routes===true,firewall:res.firewall===true,age:count(res.age),dellAge:count(res.dellAge),
+  const age=count(res.age),dellAge=count(res.dellAge);
+  const legsFresh=age!==null && dellAge!==null && age<=180 && dellAge<=180;
+  const adopted=s?.existingPeer===true && res.adopted===true;
+  const path=legsFresh && res.routes===true && res.pending===false;
+  // Existing peers are inspected without claiming ownership of their external firewall.
+  const ready=path && s?.existingPeer===false && res.adopted===false && res.ready===true && res.firewall===true;
+  return {ready,adopted,
+    ...(op==='isolate'?{dellClosed:res.dellClosed===true,gatewayClosed:res.gatewayClosed===true}:{}),
+    readOnlyPath:adopted&&path&&op==='inspect',routes:res.routes===true,firewall:res.firewall===true,age,dellAge,
+    ...(op==='health'||op==='pair'?{recovery:count(res.recovery),dellRecovery:count(res.dellRecovery)}:{}),
     rx:count(res.rx),tx:count(res.tx),pending:res.pending===true,sites:count(res.sites),version:
       typeof res.version==='string'&&/^\d+\.\d+\.\d+$/.test(res.version)?res.version:null};
 }
+// Surface only a reviewed category. Never forward host errors or command output.
+export function gatewayFault(error:unknown){
+  switch(error instanceof Error ? error.message : ''){
+    case 'FIREWALL_DRIFT': return 'FIREWALL_DRIFT';
+    case 'ROUTE_CONFLICT': case 'ROUTE_OVERLAP': case 'ANCHOR_ROUTE': return 'ROUTE_CONFLICT';
+    case 'FORWARD_DISABLED': return 'FORWARD_DISABLED';
+    case 'RECOVERY_REQUIRED': return 'RECOVERY_REQUIRED';
+    case 'PERSISTENCE_UNKNOWN': case 'PERSISTENT_CONFLICT': case 'PERSISTENT_KEY':
+    case 'SAVE_CONFIG': case 'PEER_CONFIG': return 'PERSISTENCE';
+    case 'PEER_CONFLICT': case 'SITE_CONFLICT': case 'ADOPTION_MISMATCH':
+    case 'KEY_COLLISION': case 'OWNER_CHANGED': return 'PEER_CONFLICT';
+    case 'PIN_MISMATCH': case 'GATEWAY_IDENTITY': case 'DELL_IDENTITY': case 'LOCAL_IDENTITY':
+    case 'ANCHOR_KEY': case 'NOT_PAIRED': case 'REVOKED': case 'IDENTITY': return 'IDENTITY';
+    case 'LOCK_BUSY': return 'BUSY';
+    case 'HELPER_NOT_INSTALLED': return 'HELPER_NOT_INSTALLED';
+    default: return 'UNAVAILABLE';
+  }
+}
+
 export async function inspectSite(s:remoteSite) {
   const g=(await gateways()).find(g=>g.id===s.onboardingMode);
   if(!g) throw Error('MISSING_GATEWAY');
@@ -81,7 +130,7 @@ export async function inspectSite(s:remoteSite) {
 export async function exclusive<T>(id:string,work:()=>Promise<T>):Promise<T> {
   const key='links.lock.'+identifier.parse(id);
   const value=randomUUID();
-  await prisma.appFlag.deleteMany({where:{key,createdAt:{lt:new Date(Date.now()-180000)}}});
+  await prisma.appFlag.deleteMany({where:{key,createdAt:{lt:new Date(Date.now()-300000)}}});
   await prisma.appFlag.create({data:{key,value}});
   try {return await work();}
   finally {await prisma.appFlag.deleteMany({where:{key,value}});}

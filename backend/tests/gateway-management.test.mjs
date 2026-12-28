@@ -64,7 +64,7 @@ test('registry validates public descriptors and rejects aliasing, CIDR collision
 });
 test('dashboard blocks foreign origins, revoked permissions and unpreviewed apply before helper I/O',async()=>{
   const db={activityLog:{create:async()=>({id:'audit'}),update:async()=>{}},remoteSite:{findUnique:async()=>site},
-    appFlag:{deleteMany:async()=>({count:0})}};
+    appFlag:{findUnique:async()=>null,deleteMany:async()=>({count:0})}};
   let allowed=false;
   const api=load('app/api/network/gateways/route',{
     'next/server':{NextResponse:Response},'@/server/db/client':{prisma:db},
@@ -161,4 +161,106 @@ test('API-SSL verifies the certificate even without a direct WireGuard key on a 
   assert.equal(await settings.verifyRouterApi(input,peer),false);
   assert.equal(clients.length,2);
   assert.ok(clients.every(opts=>opts.tls.rejectUnauthorized));
+});
+
+test('gateway freshness expires with the oldest handshake, even just after a login',()=>{
+  const now=Date.now();
+  const evidence={status:'connected',lastHandshakeAgeSec:170,lastVerifiedAt:new Date(now-10000),
+    lastApiReachable:true,lastReturnRouteOk:true};
+  assert.equal(registry.freshManagement(evidence,now),true);
+  assert.equal(registry.freshManagement(evidence,now+1),false);
+  for(const change of [{lastHandshakeAgeSec:null},{lastHandshakeAgeSec:-1},{lastHandshakeAgeSec:1.25},
+    {lastVerifiedAt:null},{lastVerifiedAt:new Date(now+1)},{lastApiReachable:false},{lastReturnRouteOk:false},
+    {status:'radius_pending'},{status:'suspended'}]){
+    assert.equal(registry.freshManagement({...evidence,...change},now),false);
+  }
+});
+
+test('central and site proof require matching ownership and cannot authorize changes to adopted peers',async()=>{
+  const good={ok:true,ready:true,adopted:false,routes:true,firewall:true,pending:false,age:180,dellAge:0};
+  let response=good;
+  const {command}=load('server/services/network/gateway-registry',{
+    '@/server/db/client':{},'./remote-site-planner':planner,
+    './remote-site-helper':{invokeRemoteSiteHelper:async()=>response},
+  });
+  assert.equal((await command(g,'inspect',site)).ready,true);
+  for(const change of [{dellAge:181},{age:181},{dellAge:undefined},{age:-1},{age:'8'},{dellAge:null},
+    {pending:true},{pending:undefined},{adopted:true},{firewall:false},{routes:false},{ready:false}]){
+    response={...good,...change};
+    assert.equal((await command(g,'inspect',site)).ready,false,JSON.stringify(change));
+  }
+  const peer={...site,existingPeer:true};
+  response={...good,adopted:true,firewall:false,ready:false};
+  assert.equal((await command(g,'preview',peer)).readOnlyPath,false);
+  assert.equal((await command(g,'inspect',peer)).readOnlyPath,true);
+  assert.equal((await command(g,'inspect',peer)).ready,false);
+  response={...response,adopted:false};
+  assert.equal((await command(g,'inspect',peer)).readOnlyPath,false);
+});
+
+test('API-SSL checks trust, private endpoint identity and the enrolled peer using the installed driver',async t=>{
+  // Loopback only. Substitute the ephemeral port and lab CA, leaving verification enabled.
+  const {createServer}=await import('node:tls');
+  const {execFileSync}=await import('node:child_process');
+  const {mkdtempSync,rmSync}=await import('node:fs');
+  const {tmpdir}=await import('node:os');
+  const {join}=await import('node:path');
+  const {RouterOSAPI}=require('node-routeros');
+  const dir=mkdtempSync(join(tmpdir(),'hr-api-tls-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  function endpoint(ip){
+    execFileSync('openssl',['req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:prime256v1','-nodes',
+      '-days','1','-subj','/CN=fixture','-addext','subjectAltName=IP:'+ip,
+      '-keyout','lab.key','-out','lab.crt'],{cwd:dir,stdio:'ignore',timeout:10000});
+    return {cert:readFileSync(join(dir,'lab.crt')),key:readFileSync(join(dir,'lab.key'))};
+  }
+  const correct=endpoint('127.0.0.1'),mismatch=endpoint('127.0.0.2');
+  const commands=[];
+  const server=createServer(correct,socket=>{
+    let input=Buffer.alloc(0),words=[];
+    socket.on('data',chunk=>{
+      input=Buffer.concat([input,chunk]);
+      while(input.length && input.length>input[0]){
+        const n=input[0];
+        assert.ok(n<128,'short ASCII fixture words only');
+        if(n)words.push(input.subarray(1,n+1).toString());
+        input=input.subarray(n+1);
+        if(n)continue;
+        const command=words[0],tag=words.find(w=>w.startsWith('.tag='));
+        words=[];
+        commands.push(command);
+        const reply=(type,...fields)=>Buffer.concat([
+          ...[type,tag,...fields].map(w=>Buffer.concat([Buffer.of(w.length),Buffer.from(w)])),Buffer.of(0)]);
+        const done=reply('!done');
+        if(command==='/login')socket.write(done);
+        else if(command==='/system/identity/print')socket.write(Buffer.concat([reply('!re','=name=lab'),done]));
+        else if(command==='/interface/wireguard/print')socket.write(Buffer.concat([reply('!re','=public-key='+peer,'=disabled=false'),done]));
+        else assert.fail('unexpected device operation');
+      }
+    });
+  });
+  await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
+  t.after(()=>server.close());
+  let trust=false;
+  class Fixture extends RouterOSAPI{
+    constructor(options){
+      assert.equal(options.port,8729);
+      assert.equal(options.tls.rejectUnauthorized,true);
+      super({...options,port:server.address().port,tls:{...options.tls,...(trust&&{ca:[correct.cert,mismatch.cert]})}});
+    }
+  }
+  const {verifyRouterApi}=load('server/services/router-settings',{
+    'node-routeros':{RouterOSAPI:Fixture},'@/server/crypto/secret-vault':{decryptSecretSafe:v=>v},
+  });
+  const account={ipAddress:'127.0.0.1',port:8729,username:'lab',password:'synthetic'};
+  assert.equal(await verifyRouterApi(account,peer),false);
+  trust=true;
+  server.setSecureContext(mismatch);
+  assert.equal(await verifyRouterApi(account,peer),false);
+  assert.deepEqual(commands,[],'login must wait for certificate trust and endpoint validation');
+  server.setSecureContext(correct);
+  assert.equal(await verifyRouterApi(account,pub),false);
+  assert.equal(await verifyRouterApi(account,peer),true);
+  const read=['/login','/system/identity/print','/interface/wireguard/print'];
+  assert.deepEqual(commands,[...read,...read]);
 });

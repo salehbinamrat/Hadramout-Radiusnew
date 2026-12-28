@@ -36,7 +36,7 @@ export async function updateDestination(write:Write,s:Binding,secret:string,serv
 
 export async function provisionDestination(s:Binding,device:Device,service:'hotspot'|'ppp',remove:boolean) {
   if(s.kind!=='v7' || !s.wgPublicKey || !device.username || !device.password || device.id!==s.routerId ||
-     !device.isActive || device.authMode!=='radius' || device.ipAddress!==s.nasSourceIp ||
+     !device.isActive || (device.authMode!=='radius' && !(remove && device.authMode==='local')) || device.ipAddress!==s.nasSourceIp ||
      device.nasname!==s.nasSourceIp || device.port!==s.apiPort || device.ports!==1812) throw Error('NAS_BINDING');
   let api:RouterOSAPI|undefined;
   try{
@@ -47,7 +47,7 @@ export async function provisionDestination(s:Binding,device:Device,service:'hots
     const identity=await client.write('/interface/wireguard/print',['=.proplist=public-key,disabled']);
     if(identity.filter(r=>r['public-key']===s.wgPublicKey&&['false','no'].includes(String(r.disabled))).length!==1)
       throw Error('IDENTITY');
-    await updateDestination((path,args)=>client.write(path,args),s,decryptSecret(device.secret),service,remove);
+    await updateDestination((path,args)=>client.write(path,args),s,remove?'':decryptSecret(device.secret),service,remove);
   }catch{
     // Never return the RouterOS trap or command arguments, even on a timeout.
     throw Error('RADIUS_UNCONFIRMED');
