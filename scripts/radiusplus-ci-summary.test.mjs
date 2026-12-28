@@ -34,6 +34,13 @@ test('the isolated browser job consumes the CSS built for this exact revision', 
   assert.match(build, /path: frontend\/\.next\/static\/chunks\/\*\*\/\*\.css/);
   assert.match(build, /if-no-files-found: error/);
   assert.match(panel, /needs: \[build\]/);
+  const runner = readFileSync(new URL('../frontend/scripts/test-update-panel-browser.sh',import.meta.url),'utf8');
+  const install = panel.indexOf('pnpm --filter @salfanet/frontend... install --frozen-lockfile');
+  assert.ok(install >= 0 && install < panel.indexOf(artifact), 'install the actual frontend before testing its CSS');
+  assert.doesNotMatch(runner, /npm install --prefix/);
+  for (const suite of ['update-panel','voucher-editor','tunnel','starlink','antennas','portal-links','gateway-manager']) {
+    assert.ok(runner.split(/[\s;]+/).includes(suite), 'missing panel browser suite: ' + suite);
+  }
   assert.ok(panel.includes(artifact));
   const dir = '${{ runner.temp }}/panel-css';
   assert.ok(panel.includes('path: ' + dir));
