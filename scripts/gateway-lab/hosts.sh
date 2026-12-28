@@ -1,7 +1,7 @@
 #!/bin/bash
 # Execute only inside the disposable guest with six independent network namespaces.
 [[ -x /usr/bin/execlab && -d /var/lib/hub2/root ]] || exit 72
-set -euo pipefail
+set -Eeuo pipefail
 tag=lab
 on(){ execlab "$@"; }
 public(){ on "$1" wg show "$2" public-key; }
@@ -94,21 +94,28 @@ request 1 inspect "$third" 4
 echo 'PASS shared gateway isolation with bidirectional test routes'
 
 # Test packet direction, source address and policy changes with synthetic UDP
-# echoes. Protocol-level authentication/accounting tests run in a separate lab.
+# echoes before handing the same ports to the FreeRADIUS test.
 listener(){
   on "$1" python3 -u - "$2" "$3" <<'PY'
-import socket,sys
+import os,socket,sys
 s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
 s.bind((sys.argv[1],int(sys.argv[2])))
-while True:
-    msg,peer=s.recvfrom(32)
+s.settimeout(0.5)
+while not os.path.exists('/run/echo.finished'):
+    try:
+        msg,peer=s.recvfrom(32)
+    except TimeoutError:
+        continue
     if msg==b'fixture':
         s.sendto(peer[0].encode(),peer)
 PY
 }
 listener dell 10.91.1.2 1812 &
+auth_echo=$!
 listener dell 10.91.1.2 1813 &
+acct_echo=$!
 listener site1 10.91.1.3 3799 &
+coa_echo=$!
 sleep 2
 udp(){
   on "$1" python3 - "$2" "$3" "$4" "$5" <<'PY'
@@ -142,6 +149,13 @@ udp site3 10.91.1.4 10.91.1.2 1813 deny
 request 1 apply "$first"
 udp site1 10.91.1.3 10.91.1.2 1813 deny
 echo 'PASS UDP scopes, NAS source preservation and management-only reset'
+
+touch /run/echo.finished
+wait "$auth_echo"
+wait "$acct_echo"
+wait "$coa_echo"
+source /lab/radius.sh
+radius_flow
 
 # Synthetic boot recovery. An external change at site 1 must stay intact while
 # the missing owned route for site 3 is restored on the same Dell interface.

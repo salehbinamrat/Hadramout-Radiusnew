@@ -6,15 +6,16 @@ tag=hr-gateway-lab-$$
 docker build --quiet -t "$tag" - <<'BUILD'
 FROM debian:13-slim
 RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    iproute2 wireguard-tools nftables openssl python3 linux-image-amd64 qemu-system-x86 cpio kmod procps busybox-static
+    iproute2 wireguard-tools nftables freeradius freeradius-utils openssl python3 linux-image-amd64 qemu-system-x86 cpio kmod procps busybox-static
 BUILD
 log=$(mktemp)
 trap 'unlink "$log"' EXIT
 docker run --rm --network none --security-opt=no-new-privileges \
   -v "$PWD/scripts/gateway-lab:/fixture:ro" -v "$PWD/frontend/vps-install/hr_gateway.py:/agent.py:ro" \
   "$tag" bash /fixture/boot.sh |tr -d '\r' |tee "$log"
-if ! grep -qx 'END OF GUEST' "$log" || ! grep -q '^PASS Debian 13 dual WireGuard' "$log"; then
-  echo "::error::Debian gateway VM did not finish both private sites and scoped rollback."
+if ! grep -qx 'PASS FreeRADIUS on two WireGuard gateways, NAS identity, accounting and outage recovery' "$log" ||
+   ! grep -qx 'END OF GUEST' "$log" || ! grep -q '^PASS Debian 13 dual WireGuard' "$log"; then
+  echo "::error::Debian gateway VM did not finish RADIUS, site isolation and scoped rollback."
   grep -E '^Host test failed at line [0-9]+$|^FAILED at [0-9]+$|^ValueError: [A-Z_]+$|^PASS [12] [a-z]+$' "$log" |sed 's/^/::notice::/' || true
   exit 1
 fi
