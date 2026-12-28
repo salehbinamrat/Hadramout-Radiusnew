@@ -40,7 +40,7 @@ docker export "$name" | sudo tar --numeric-owner --same-owner -xpf - -C root
 docker rm "$name" >/dev/null
 trap - EXIT
 sudo cp -a authorization root/root/
-sudo cp -a fixture.git healthy.json unhealthy.json healthy.version unhealthy.version root/opt/
+sudo cp -a fixture.git negative.json healthy.json unhealthy.json healthy.version unhealthy.version root/opt/
 sudo chown -R root:root root/root/authorization root/opt/source
 sudo rm -f root/.dockerenv root/etc/hosts root/etc/hostname root/etc/resolv.conf
 echo hr-update-lab | sudo tee root/etc/hostname >/dev/null

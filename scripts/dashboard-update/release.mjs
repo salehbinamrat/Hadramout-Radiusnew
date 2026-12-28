@@ -46,7 +46,21 @@ for (const kind of ['healthy','unhealthy']) {
     fromVersion:kind==='healthy'?fromVersion:readFileSync(work+'/healthy.version','utf8'),
     version,platform:'linux-x64',schemaPolicy:'unchanged',labAccepted:true,
     expiresAt:new Date(Number(expires)*1000).toISOString(),notes:'اختبار معزول '+kind,keyId:'offline-lab'}
-  const signed = {...data,signature:sign(null,releaseMessage(data),privateKey).toString('base64')}
+  const seal = payload => ({...payload,signature:sign(null,releaseMessage(payload),privateKey).toString('base64')})
+  const signed = seal(data)
+  if (kind==='healthy') {
+    // Sign even the inadmissible claims so a signature check alone cannot pass this suite.
+    const invalid = {
+      unsigned:data,
+      tampered:{...signed,notes:'changed after signing'},
+      expired:seal({...data,expiresAt:new Date(0).toISOString()}),
+      origin:seal({...data,repository:'fixture/other'}),
+      platform:seal({...data,platform:'linux-arm64'}),
+      stale:seal({...data,version:fromVersion}),
+      downgrade:seal({...data,version:'0.0.1'}),
+    }
+    writeFileSync(work+'/negative.json',JSON.stringify(invalid))
+  }
   writeFileSync(work+'/'+kind+'.json',JSON.stringify(signed))
   writeFileSync(work+'/'+kind+'.version',version)
 }

@@ -28,6 +28,7 @@ live() {
   return 1
 }
 radius() {
+  local kind
   radtest -t pap update-fixture offline-only 127.0.0.1 0 testing123 | grep 'Access-Accept' >/dev/null
   for kind in Start Interim-Update Stop; do
     printf 'User-Name = update-fixture\nNAS-IP-Address = 127.0.0.1\nAcct-Session-Id = "%s"\nAcct-Status-Type = %s\n' "$1" "$kind" |
@@ -201,6 +202,54 @@ else
     part="signature.$kind"
     digest=$(node -p 'require("/opt/release.json").archiveSha256')
     NODE_EXTRA_CA_CERTS=/opt/tls.crt node /usr/local/lib/hadramout-update/verify-approval.mjs "$target" "$digest" >/dev/null
+    if [[ $kind == healthy ]]; then
+      part=rejections
+      NODE_EXTRA_CA_CERTS=/opt/tls.crt node "$lab/rejections.mjs"
+      state=/var/lib/hadramout-update
+      test ! -e "$state/status.json"
+      # Constrain only the unused backup filesystem in this disposable guest.
+      # Do not fill the host disk or modify a real backup.
+      part=capacity
+      mount -t tmpfs -o size=16m,nosuid,nodev,noexec,mode=755 tmpfs "$state"
+      install -d -m700 "$state/private"
+      if ! as_app node --env-file=.env "$lab/browser.mjs" restricted; then
+        part="$part.$(cat /home/salfanet/step || echo start)"
+        false
+      fi
+      test ! -e "$state/status.json"
+      umount "$state"
+      test ! -e "$state/status.json"
+      part=interruption
+      if ! as_app node "$lab/browser.mjs" interrupted; then
+        part="$part.$(cat /home/salfanet/step || echo start)"
+        false
+      fi
+      # Wait until Next.js has actually started writing the new build, before swap.
+      part=build
+      for i in {1..180}; do
+        if compgen -G "/var/www/.hadramout-stage-$target-*/backend/.next" >/dev/null; then break; fi
+        sleep 1
+      done
+      compgen -G "/var/www/.hadramout-stage-$target-*/backend/.next" >/dev/null
+      grep -q '"step":"stage"' "$state/status.json"
+      grep -q "\"targetCommit\":\"$target\"" "$state/status.json"
+      test ! -e "$state/private/swap.journal"
+      part=stop
+      systemctl kill --signal=KILL hadramout-update.service
+      for i in {1..45}; do
+        if systemctl is-failed --quiet hadramout-update.service && grep -q '"errorCode":"interrupted"' "$state/status.json"; then break; fi
+        sleep 1
+      done
+      grep -q '"phase":"error"' "$state/status.json"
+      grep -q '"errorCode":"interrupted"' "$state/status.json"
+      test ! -e "$state/private/swap.journal"
+      test "$(find "$state/private" -name 'op-*.json' | wc -l)" -eq 1
+      test "$(as_app git rev-parse HEAD)" = "$base"
+      live "$base"
+      sha256sum -c /root/snapshot
+      radius interrupted
+      echo "Rejected seven invalid manifests, revoked authority and low disk. Lost ACK, interrupted build and original system verified." >>/opt/evidence
+    fi
     part="browser.$kind"
     if ! as_app node "$lab/browser.mjs" "$kind"; then
       part="$part.$(cat /home/salfanet/step || echo start)"
