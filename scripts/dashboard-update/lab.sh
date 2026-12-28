@@ -1,0 +1,50 @@
+#!/bin/bash
+# No customer credentials, no checkout token, no externally reachable services.
+set -Eeuo pipefail
+[[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted &&
+   ${GITHUB_REPOSITORY:-} == salehbinamrat/Hadramout-Radiusnew && $EUID != 0 &&
+   $PWD == "${GITHUB_WORKSPACE:?}" && $(git rev-parse HEAD) == "${GITHUB_SHA:?}" ]] || exit 2
+case ${1:-} in 12) suite=bookworm ;; 13) suite=trixie ;; *) exit 2 ;; esac
+work=${RUNNER_TEMP:?}/update-lab
+mkdir -m700 "$work"
+trap 'echo "::error::Dashboard Debian $1 runner line $LINENO"' ERR
+sudo apt-get -qq update
+sudo apt-get -qq install -y --no-install-recommends systemd-container
+# Never inherit runner config, credentials, remotes or hooks.
+git clone -q --no-local --no-checkout . "$work/source"
+git -C "$work/source" switch -q -C main "$GITHUB_SHA"
+git -C "$work/source" remote set-url origin https://github.com/salehbinamrat/Hadramout-Radiusnew.git
+git -C "$work/source" update-ref refs/remotes/origin/main "$GITHUB_SHA"
+install -m755 "$(command -v node)" "$work/node"
+npm install --prefix "$work/tools" --ignore-scripts --no-audit --no-fund pm2@6.0.8 pnpm@11.21.0
+cd "$work"
+name=dashboard-${GITHUB_RUN_ID:?}-$1
+docker pull "debian:$suite-slim"
+docker create --name "$name" "debian:$suite-slim" /bin/bash /opt/source/scripts/dashboard-update/prepare.sh >/dev/null
+trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
+docker cp source "$name:/opt/source"
+docker cp node "$name:/usr/local/bin/node"
+docker cp tools "$name:/opt/tools"
+docker start -a "$name"
+[[ $(docker inspect -f '{{.State.ExitCode}}' "$name") == 0 ]]
+mkdir root
+docker export "$name" | sudo tar --numeric-owner --same-owner -xpf - -C root
+docker rm "$name" >/dev/null
+trap - EXIT
+sudo rm -f root/.dockerenv root/etc/hosts root/etc/hostname root/etc/resolv.conf
+echo hr-update-lab | sudo tee root/etc/hostname >/dev/null
+printf '127.0.0.1 localhost hr-update-lab github.com api.github.com\n::1 localhost\n' | sudo tee root/etc/hosts >/dev/null
+sudo touch root/etc/resolv.conf
+for stage in install verify; do
+  echo "$stage" | sudo tee root/etc/update-test >/dev/null
+  rc=0
+  sudo timeout 3000 systemd-nspawn --quiet --boot --settings=no --private-network --register=no \
+    --link-journal=no --resolv-conf=off --console=pipe --machine=hr-update-lab -D "$work/root" >console 2>&1 || rc=$?
+  if [[ $rc != 0 || ! -f root/opt/"$stage".passed ]]; then
+    phase=$(sudo cat root/opt/result 2>/dev/null || echo boot)
+    [[ "$phase" =~ ^[a-zA-Z0-9._:-]{1,180}$ ]] || phase=unknown
+    echo "::error::Debian $1 stage $stage $phase exit $rc"
+    exit 1
+  fi
+done
+sudo cat root/opt/evidence >>"$GITHUB_STEP_SUMMARY"

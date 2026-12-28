@@ -36,6 +36,7 @@ async function loadRoute(root, build) {
         export const execFileSync = (file,args) => lab.dispatch(file,args)
         export const panelOffer = (req,fresh) => lab.offer(req,fresh)
         export const readServerUpdateStatus = () => lab.status
+        export const liveUpdateCommit = async () => null
         export const readUpdateHistory = () => []
         export const localUpdateChecks = () => { throw Error() }
         export const repairCategories = () => { throw Error() }
@@ -72,6 +73,7 @@ function exerciseSwitch(root, dir, local, publish) {
         [[ "$*" == "git -C $APP rev-parse HEAD" ]] || return 1
         if [[ $fault == identity ]]; then echo wrong; else cat "$APP/identity"; fi
       }
+      recovery_database() { [[ $fault != database ]]; }
       health() { [[ $1 == "$LOCAL" && $fault != health ]]; }
       pm() { [[ $1 == save && $fault != pm ]]; }
       status() { printf '%s %s %s' "$1" "$2" "$3"; }
@@ -83,7 +85,7 @@ function exerciseSwitch(root, dir, local, publish) {
     assert.equal(existsSync(journal), !ok)
     publish(result.stdout.split(' ')[2])
   }
-  for (const fault of ['identity', 'health', 'pm']) finish(fault)
+  for (const fault of ['identity', 'database', 'health', 'pm']) finish(fault)
   writeFileSync(pending, 'interrupted migration')
   finish('migration')
   return () => {

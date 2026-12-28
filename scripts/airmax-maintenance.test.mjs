@@ -143,6 +143,7 @@ test('interrupted expansion keeps the journal and never claims complete recovery
     source "$1/verify-recovery.sh"
     health(){ return 0; }
     verify_restored_head(){ return 0; }
+    recovery_database(){ return 0; }
     pm(){ return 0; }
     status(){ echo "$*"; }
     LOCAL=fixture

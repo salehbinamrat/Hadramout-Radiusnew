@@ -1,7 +1,7 @@
 import { prisma } from '@/server/db/client';
 import { readApprovedUpdate } from '@/server/server-update';
 import { voucherCategoryHealth } from '@/server/update-tools';
-import { panelPrerequisites, requestPermission } from '@/server/panel-prerequisites';
+import { inspectUpdateHost, panelPrerequisites, requestPermission } from '@/server/panel-prerequisites';
 import { cacheUpdateEstimate, measureUpdateMiB, updateStorage } from '@/server/update-storage';
 
 const estimate = cacheUpdateEstimate(() => measureUpdateMiB(async () => {
@@ -23,6 +23,8 @@ export async function panelOffer(req: Request, fresh = false) {
   const storage = updateStorage(undefined, undefined, required);
   const local = panelPrerequisites(offer.checks, storage, request, accounting,
     req.headers.get('sec-fetch-site') === 'same-origin');
-  return { ...offer, ...local,
-    reason: offer.reason || (local.ready ? '' : 'أكمل متطلبات التحديث الموضحة في اللوحة.') };
+  const {publisherPin,...evidence} = await inspectUpdateHost(offer.localCommit,request && offer.checks.recovery);
+  const ready = local.ready && Object.values(evidence).every(Boolean);
+  return { ...offer, ...local, checks:{...local.checks,...evidence}, ready, publisherPin,
+    reason: offer.reason || (ready ? '' : 'أكمل متطلبات التحديث الموضحة في اللوحة.') };
 }

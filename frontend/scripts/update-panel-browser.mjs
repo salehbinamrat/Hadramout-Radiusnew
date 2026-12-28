@@ -18,6 +18,7 @@ const bundle=await build({
 });
 const js=bundle.outputFiles[0].text;
 const a='a'.repeat(40),b='b'.repeat(40),digest='d'.repeat(64);
+let liveCommit=null;
 let status={phase:'idle'},offer={ready:true,hasUpdate:true,localCommit:a,remoteCommit:b,mainCommit:b,approval:{commit:b,archiveSha256:digest,version:'24.0.5',fromVersion:'24.0.4',expiresAt:new Date(Date.now()+86400000).toISOString()},commits:[{hash:'bbbbbbb',subject:'CI fixture'}]};
 let repaired=false;
 let offline=false,posts=0,dropPost=false,stallStatus=false,stallOffer=false,history=[];
@@ -32,7 +33,7 @@ const server=createServer(async(req,res)=>{
    checkedAt:new Date().toISOString(),nasCount:2,invalidCount:1,invalidRouters:['PrivateRouter'],
    categories:[{id:'cat-income-hotspot',state:repaired?'ready':'missing',name:'إيرادات الكروت'}],freeMiB:1024,backupMiB:null}});
  if(req.url==='/api/admin/system/changelog?action=status' && stallStatus) return;
- if(req.url==='/api/admin/system/changelog?action=status')return offline?send(503,{}):send(200,{status,history});
+ if(req.url==='/api/admin/system/changelog?action=status')return offline?send(503,{}):send(200,{status,history,liveCommit});
  if(req.url==='/api/admin/system/changelog'&&req.method==='GET')return stallOffer?undefined:send(200,offer);
  if(req.url==='/api/admin/system/changelog'&&req.method==='POST'){
   let raw='';for await(const c of req)raw+=c;
@@ -165,6 +166,10 @@ try{
  await visible('تعذر قراءة الحالة الآن');await enabled('تحديث الآن',false);
  assert.equal(await page.getByText('اكتمل التحديث وفحص الصحة',{exact:true}).count(),0);
  status={phase:'done',step:'complete',targetCommit:b,newCommit:b,operationId:received[0].operationId};
+ liveCommit=a;
+ await visible('لم تتأكد مطابقة النسخة العاملة');
+ assert.equal(await page.getByText('اكتمل التحديث وفحص الصحة',{exact:true}).count(),0);
+ liveCommit=b;
  await visible('اكتمل التحديث وفحص الصحة');await enabled('تحديث الآن',false);
  offline=true;await visible('آخر حالة مؤكدة');await enabled('تحديث الآن',false);
  // A recovered failure is shown as failure, not completion.

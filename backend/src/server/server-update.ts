@@ -16,6 +16,19 @@ export function readServerUpdateStatus() {
   return readSupervisorStatus(() => readFileSync('/var/lib/hadramout-update/status.json','utf8'));
 }
 const run = promisify(execFile);
+// A historical supervisor receipt is not a live build attestation.
+// Authorization already read the current admin from MariaDB for this request.
+export async function liveUpdateCommit() {
+  const running = process.env.NEXT_PUBLIC_HADRAMOUT_BUILD_COMMIT;
+  if (!running || !FULL_SHA.test(running)) return null;
+  try {
+    const [head,frontend] = await Promise.all([
+      run('git',['rev-parse','HEAD'],{cwd:getAppDir(),env:discoveryGitEnv(process.env),timeout:2000}),
+      fetch('http://127.0.0.1:3000/api/hadramout-health',{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(2500)}),
+    ]);
+    return head.stdout.trim()===running && frontend.status===200 && (await frontend.json()).commit===running ? running : null;
+  } catch { return null; }
+}
 export const readApprovedUpdate = shareDisplayReads(discover);
 
 async function discover() {
@@ -51,7 +64,7 @@ async function discover() {
     if (!refs) return unavailable('تعذّر التحقق من بصمات المستودع.');
     mainCommit=refs.main;
     tagPresent=refs.tag!==null;
-    if (!tagPresent) return unavailable('لم ينشر المالك إصدارًا بالوسم server-approved في RadiusPlus حتى الآن.');
+    if (!tagPresent) return unavailable('لم ينشر المالك إصدارًا بالوسم server-approved في Radiusnew حتى الآن.');
     if (!checks.publisher) return unavailable('يلزم تثبيت مفتاح التحقق العام المعتمد للناشر على الخادم.');
     failureStage='approval';
     const approval=await fetchServerApproval();

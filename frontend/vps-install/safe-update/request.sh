@@ -4,6 +4,11 @@ set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin
 umask 077
 STATE=/var/lib/hadramout-update
+# Exact read-only subcommand. No paths, flags, inherited environment or request journal.
+if [[ $EUID = 0 && $# = 1 && $1 = --preflight ]]; then
+  cd /
+  exec /usr/bin/env -i /bin/bash /usr/local/lib/hadramout-update/host-readiness.sh
+fi
 [ "$(id -u)" = 0 ] && [[ "$#" = 2 || "$#" = 4 ]] || exit 2
 [[ "$1" =~ ^[a-f0-9]{40}$ && "$2" =~ ^[a-f0-9]{64}$ ]] || exit 2
 [ -f /etc/hadramout-update/app-user ] && [ -d "$STATE/private" ] || exit 1

@@ -5,7 +5,7 @@ import { prisma } from '@/server/db/client';
 import { createHash } from 'node:crypto';
 import {getAppVersion} from '@/server/app-version';
 import { execFileSync } from 'node:child_process';
-import { readServerUpdateStatus, readUpdateHistory, REQUEST_COMMAND } from '@/server/server-update';
+import { liveUpdateCommit, readServerUpdateStatus, readUpdateHistory, REQUEST_COMMAND } from '@/server/server-update';
 import { panelOffer } from '@/server/panel-offer';
 import { matchesApproval, FULL_SHA, SHA256 } from '@/server/server-update-policy';
 
@@ -27,7 +27,11 @@ export async function GET(req:NextRequest) {
     const denied=await authorize();if(denied)return denied;
     if(req.nextUrl.searchParams.get('action')==='diagnostics')
       return json({success:true, diagnostics:{...await localUpdateChecks(),sameOrigin:req.headers.get('sec-fetch-site')==='same-origin'}});
-    if(req.nextUrl.searchParams.get('action')==='status')return json({success:true,status:readServerUpdateStatus(),history:readUpdateHistory(),installedVersion:getAppVersion()});
+    if(req.nextUrl.searchParams.get('action')==='status'){
+      const status=readServerUpdateStatus();
+      const liveCommit=status.phase==='done'||('recovered' in status && status.recovered) ? await liveUpdateCommit() : null;
+      return json({success:true,status,liveCommit,history:readUpdateHistory(),installedVersion:getAppVersion()});
+    }
     return json({success:true,...await panelOffer(req)});
   } catch {return json({error:'تعذر التحقق من التحديث.'},503);}
 }

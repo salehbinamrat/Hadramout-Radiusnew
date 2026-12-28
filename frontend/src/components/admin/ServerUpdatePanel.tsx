@@ -13,13 +13,17 @@ const checkLabels = {
   supervisor: 'ملفات مشرف التحديث والاستعادة',
   publisher: 'مفتاح التحقق العام للناشر',
   recovery: 'فحص الاستعادة بعد الإقلاع',
+  services: 'خدمات PM2 وMariaDB وRedis وNginx وFreeRADIUS',
+  liveBuild: 'بصمة الخادم والواجهة ومسار الوكيل',
+  backupHost: 'جاهزية تخزين النسخ وعدم وجود استعادة معلّقة',
+  preflight: 'اكتمال فحص المضيف للقراءة فقط',
   request: 'صلاحية حساب الخدمة لطلب التحديث',
   measurement: 'قياس حجم التطبيق والملفات وقاعدة البيانات',
   space: 'مساحة التحديث والنسخ الاحتياطي',
   accounting: 'جاهزية فئات محاسبة الكروت',
   sameOrigin: 'إمكانية التأكيد من متصفح الإدارة',
 };
-type Changelog = { storage?:{appMiB:number;backupMiB:number;retained:number;requiredMiB?:number|null;enough:boolean}|null; restored?:string|null; tagPresent?:boolean|null; checks?:Record<keyof typeof checkLabels,boolean>; installedVersion?:string; hasUpdate:boolean; ready:boolean; reason?:string; localCommit:string; remoteCommit:string; mainCommit:string; approval:Approval|null; commits:{hash:string;date:string;author:string;subject:string}[] };
+type Changelog = { publisherPin?:string|null; storage?:{appMiB:number;backupMiB:number;retained:number;requiredMiB?:number|null;enough:boolean}|null; restored?:string|null; tagPresent?:boolean|null; checks?:Record<keyof typeof checkLabels,boolean>; installedVersion?:string; hasUpdate:boolean; ready:boolean; reason?:string; localCommit:string; remoteCommit:string; mainCommit:string; approval:Approval|null; commits:{hash:string;date:string;author:string;subject:string}[] };
 const short=(value?:string)=>value&&value!=='unknown'?value.slice(0,7):'—';
 export function ServerUpdatePanel() {
   const [offer,setOffer]=useState<Changelog|null>(null);
@@ -28,6 +32,7 @@ export function ServerUpdatePanel() {
   const [version,setVersion]=useState('');
   const [error,setError]=useState('');
   const [statusError,setStatusError]=useState('');
+  const [liveCommit,setLiveCommit]=useState<string|null>(null);
   const [fresh,setFresh]=useState(false);
   const submitted=useRef<UpdateAttempt|null>(null);
   const [unmatched,setUnmatched]=useState<UpdateAttempt|null>(null);
@@ -43,9 +48,10 @@ export function ServerUpdatePanel() {
     pollLock.current=true;
     const request=generation.current;
     try {
-      const res=await apiAdmin<{status:Status;history?:Status[]|null;installedVersion?:string}>('/api/admin/system/changelog?action=status',{cache:'no-store',signal:AbortSignal.timeout(8000)});
+      const res=await apiAdmin<{status:Status;liveCommit?:string|null;history?:Status[]|null;installedVersion?:string}>('/api/admin/system/changelog?action=status',{cache:'no-store',signal:AbortSignal.timeout(8000)});
       if(request!==generation.current)return;
       if(!validUpdatePanelStatus(res.status))throw new Error('Invalid update status');
+      setLiveCommit(typeof res.liveCommit==='string' && /^[a-f0-9]{40}$/.test(res.liveCommit)?res.liveCommit:null);
       if(res.installedVersion)setVersion(res.installedVersion);
       const rows=Array.isArray(res.history)&&res.history.length<=20&&res.history.every(row=>
         validUpdatePanelStatus(row)&&(row.phase==='done'||row.phase==='error'))?res.history:null;
@@ -100,9 +106,9 @@ export function ServerUpdatePanel() {
     document.addEventListener('visibilitychange',invalidate);
     return()=>{clearInterval(id);document.removeEventListener('visibilitychange',invalidate);};
   },[check,poll]);
-  const installed=installedUpdateCommit(offer?.localCommit,status);
+  const installed=installedUpdateCommit(offer?.localCommit??liveCommit??undefined,null);
   const completionConflict=status?.phase==='done' &&
-    (!!unmatched || (!!offer && offer.localCommit!==status.newCommit));
+    (!fresh || !liveCommit || liveCommit!==status.newCommit || !!unmatched || (!!offer && offer.localCommit!==status.newCommit));
   const expired=!!offer?.approval?.expiresAt && Date.parse(offer.approval.expiresAt)<=Date.now();
   const allowed=!status?.recoveryRequired&&canConfirmUpdate({fresh,phase:status?.phase,checking,pending,ready:offer?.ready,hasUpdate:offer?.hasUpdate,target:offer?.approval?.commit,installed:offer?.localCommit,expiresAt:offer?.approval?.expiresAt});
   const expanding=offer?.approval?.schemaPolicy==='airmax-24-to-25';
@@ -211,6 +217,15 @@ export function ServerUpdatePanel() {
       <p>راجع الحالة والسجل قبل التأكيد. عند إعادة تأكيد الحزمة نفسها يُستخدم معرّف الطلب نفسه.</p>
     </div>}
     {previousResult&&<p role="status">نتيجة طلبك في السجل <bdi dir="ltr" className="break-all">{previousResult.operationId}</bdi> · {previousResult.phase==='done'?'نجح':previousResult.recovered?'استعيد الإصدار السابق':'لم يكتمل'}</p>}
+    {offer&&<div className="space-y-2 rounded-xl border border-border p-3 text-sm">
+      <p>الفحص المسبق للقراءة فقط. لن يبدأ التحديث أو النسخ الاحتياطي حتى تؤكد الطلب.</p>
+      {offer.publisherPin&&<p>بصمة مفتاح الناشر العام <bdi dir="ltr" className="break-all">{offer.publisherPin}</bdi></p>}
+      {offer.approval&&<p>بصمة الحزمة <bdi dir="ltr" className="break-all">{offer.approval.archiveSha256}</bdi></p>}
+      <p>تتوقف خدمات اللوحة أثناء النسخ والتبديل وفحص الصحة. تعتمد المدة على حجم البيانات وسرعة القرص. اختر فترة صيانة.</p>
+      <p>تغييرات قاعدة البيانات أو مشرف التحديث أو الشبكة أو FreeRADIUS تحتاج إلى خطة صيانة مستقلة واختبار استعادة وإذن منفصل.</p>
+    </div>}
+    {completionConflict&&<p role="alert" className="text-sm text-muted-foreground">لم تتأكد مطابقة النسخة العاملة لسجل التحديث حتى الآن.</p>}
+    {status?.recovered&&(!fresh||!liveCommit||liveCommit!==status.localCommit)&&<p role="alert">توجد استعادة مسجلة. لم تُتحقق بصمة النسخة المستعادة حاليًا.</p>}
     {completionConflict&&!!offer&&offer.localCommit!==status?.newCommit&&<p role="alert" className="text-sm text-muted-foreground">آخر تحديث مسجل يختلف عن النسخة المثبتة التي جرى التحقق منها. لا يُعد السجل السابق إثباتًا للنسخة الحالية.</p>}
     {offer&&<p className="text-sm font-medium">{!offer.ready?'متطلبات التحديث غير مكتملة':expired?'انتهت صلاحية العرض، أعد التحقق من التحديثات':offer.hasUpdate?'يوجد إصدار معتمد للتحديث اليدوي':'لا يوجد تحديث معتمد متاح الآن'}</p>}{offer?.reason&&<p className="text-sm text-muted-foreground">{offer.reason}</p>}
     {offer?.tagPresent!==undefined&&<details className="rounded-xl border border-border p-3 text-sm">

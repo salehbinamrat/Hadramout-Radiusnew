@@ -1,0 +1,162 @@
+#!/bin/bash
+# Only for the disposable nspawn root built by lab.sh.
+set -Eeuo pipefail
+[[ $EUID == 0 && $(hostname) == hr-update-lab && $(ls /sys/class/net) == lo &&
+   -f /etc/update-test && -f /run/systemd/container && $(cat /run/systemd/container) == systemd-nspawn ]] || exit 2
+stage=$(cat /etc/update-test)
+[[ $stage == install || $stage == verify ]] || exit 2
+marker() { echo "$1" >/opt/result; }
+part=begin
+trap 'marker "$part.$LINENO"' ERR
+trap 'systemctl poweroff --no-block' EXIT
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin
+app=/var/www/salfanet-radius
+lab=/opt/source/scripts/dashboard-update
+installer=/opt/source/frontend/vps-install/install-radiusplus-debian.sh
+as_app() { runuser -u salfanet -- "$@"; }
+live() {
+  for i in {1..80}; do
+    if curl -fsS http://127.0.0.1:3001/api/health | grep -q "$1" &&
+       curl -fsS http://127.0.0.1:3000/api/hadramout-health | grep -q "$1"; then return; fi
+    sleep 2
+  done
+  return 1
+}
+radius() {
+  radtest -t pap update-fixture offline-only 127.0.0.1 0 testing123 | grep 'Access-Accept' >/dev/null
+  for kind in Start Interim-Update Stop; do
+    printf 'User-Name = update-fixture\nNAS-IP-Address = 127.0.0.1\nAcct-Session-Id = "%s"\nAcct-Status-Type = %s\n' "$1" "$kind" |
+      radclient 127.0.0.1 acct testing123 | grep 'Accounting-Response' >/dev/null
+  done
+  grep -rh "Acct-Session-Id = \"$1\"" /var/log/freeradius/radacct | wc -l | grep -qx 3
+}
+cd "$app"
+base=$(as_app git rev-parse HEAD)
+marker "$stage"
+if [[ $stage == install ]]; then
+  part=database
+  mkdir -p /etc/wireguard /etc/letsencrypt
+  openssl rand -hex 32 >/etc/wireguard/synthetic.conf
+  install -d -o salfanet -g salfanet logs /var/data/salfanet/{baileys_auth,uploads}
+  cp deploy/ecosystem.config.js ecosystem.config.js
+  secret=$(openssl rand -hex 24)
+  mariadb -uroot <<SQL
+CREATE DATABASE update_lab CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'lab'@'127.0.0.1' IDENTIFIED BY '$secret';
+GRANT ALL PRIVILEGES ON update_lab.* TO 'lab'@'127.0.0.1';
+SQL
+  install -m600 -o salfanet -g salfanet /dev/null .env
+  cat >.env <<ENV
+DATABASE_URL=mysql://lab:$secret@127.0.0.1:3306/update_lab
+NEXTAUTH_SECRET=$(openssl rand -hex 32)
+CRON_SECRET=$(openssl rand -hex 32)
+AGENT_JWT_SECRET=$(openssl rand -hex 32)
+NEXTAUTH_URL=http://127.0.0.1
+SERVER_API_URL=http://127.0.0.1:3001
+BACKEND_URL=http://127.0.0.1:3001
+ALLOWED_ORIGINS=http://127.0.0.1
+TRUSTED_PROXIES=127.0.0.1,::1
+NEXT_TELEMETRY_DISABLED=1
+TZ=Asia/Aden
+UPLOAD_DIR=/var/data/salfanet/uploads
+ENV
+  for dir in backend frontend; do
+    ln -s ../.env "$dir/.env"
+    install -m600 -o salfanet -g salfanet .env "$dir/.next/standalone/$dir/.env"
+  done
+  (cd backend && as_app env CHECKPOINT_DISABLE=1 node node_modules/prisma/build/index.js migrate deploy)
+  as_app node --env-file=.env "$lab/browser.mjs" seed
+  part=proxy
+  cat >/etc/nginx/sites-enabled/default <<'NGINX'
+server {
+  listen 127.0.0.1:80 default_server;
+  server_name 127.0.0.1;
+  proxy_set_header Host $host;
+  proxy_set_header X-Real-IP $remote_addr;
+  proxy_set_header X-Forwarded-For $remote_addr;
+  proxy_set_header X-Forwarded-Proto $scheme;
+  location /api/auth/ { proxy_pass http://127.0.0.1:3000; }
+  location = /api/hadramout-health { proxy_pass http://127.0.0.1:3000; }
+  location /api/ { proxy_pass http://127.0.0.1:3001; }
+  location / { proxy_pass http://127.0.0.1:3000; }
+}
+NGINX
+  printf '\nupdate-fixture Cleartext-Password := "offline-only"\n' >>/etc/freeradius/3.0/mods-config/files/authorize
+  systemctl restart nginx freeradius
+  part=publisher
+  cd /opt/source
+  node "$lab/release.mjs"
+  part=fixture
+  useradd -r -s /usr/sbin/nologin fixture
+  chown -R fixture:fixture /opt/fixture.git
+  openssl req -x509 -newkey rsa:2048 -nodes -keyout /opt/tls.key -out /opt/tls.crt -days 1 \
+    -subj '/CN=offline-fixture' -addext 'subjectAltName=DNS:github.com,DNS:api.github.com'
+  chown fixture:fixture /opt/tls.key
+  install -m644 /opt/tls.crt /usr/local/share/ca-certificates/fixture.crt
+  update-ca-certificates
+  # Trust only in this isolated, no-NIC test machine. Keep TLS verification enabled.
+  install -d /etc/systemd/system/{hadramout-update,pm2-salfanet}.service.d
+  for service in hadramout-update pm2-salfanet; do
+    printf '[Service]\nEnvironment=NODE_USE_SYSTEM_CA=1\n' >"/etc/systemd/system/$service.service.d/fixture.conf"
+  done
+  part=pm2
+  cd "$app"
+  (
+    export APP_DIR="$app" APP_USER=salfanet APP_GROUP=salfanet
+    source /opt/source/frontend/vps-install/install-pm2.sh
+    install_pm2
+    start_pm2_app
+  )
+  as_app pm2 kill
+  systemctl daemon-reload
+  systemctl start pm2-salfanet
+  live "$base"
+  part=supervisor
+  bash "$installer" --configure-updates /root/authorization "$(sha256sum </root/authorization/publisher.pem | cut -d' ' -f1)"
+  sha256sum .env ecosystem.config.js /etc/wireguard/synthetic.conf /etc/hadramout-update/publisher.pem >/root/snapshot
+  printf 'Debian %s, Node %s, pnpm %s, systemd %s, %s, base %s\n' "$(cat /etc/debian_version)" \
+    "$(node -v)" "$(pnpm -v)" "$(systemctl --version | head -1)" "$(mariadb --version)" "$base" >/opt/evidence
+else
+  part=readiness
+  live "$base"
+  test -f /run/hadramout-update-verified.pem
+  if ! bash "$installer" --check-updates >/opt/report; then
+    part="precheck.$(awk -F= '$2=="HOLD"{print $1;exit}' /opt/report)"
+    false
+  fi
+  grep -qx RESULT=PRECHECK_ONLY /opt/report
+  test ! -e /var/lib/hadramout-update/status.json
+  part=radius
+  radius initial
+  part=mirror
+  systemd-run -p User=fixture -p AmbientCapabilities=CAP_NET_BIND_SERVICE -p WorkingDirectory=/opt \
+    --unit=offline-fixture /usr/local/bin/node "$lab/origin.mjs"
+  sleep 2
+  for kind in healthy unhealthy; do
+    cd /opt
+    cp "$kind.json" release.json
+    target=$(node -p 'require("./release.json").commit')
+    runuser -u fixture -- git --git-dir=/opt/fixture.git update-ref refs/tags/server-approved "$target"
+    runuser -u fixture -- git --git-dir=/opt/fixture.git update-ref refs/heads/main "$target"
+    cd "$app"
+    part="git.$kind"
+    as_app git ls-remote --exit-code origin refs/tags/server-approved | grep "$target"
+    part="browser.$kind"
+    if ! as_app node "$lab/browser.mjs" "$kind"; then
+      part="$part.$(cat /home/salfanet/step || echo start)"
+      false
+    fi
+    # Re-enter by path, the old cwd still points into the previous directory.
+    cd / && cd "$app"
+    if [[ $kind == healthy ]]; then expected=$target; fi
+    part="integrity.$kind"
+    [[ $(as_app git rev-parse HEAD) == "$expected" && $(cat VERSION) == "$(cat /opt/healthy.version)" ]]
+    live "$expected"
+    sha256sum -c /root/snapshot
+    radius "$kind"
+    [[ $(mariadb -BN update_lab -e "SELECT COUNT(*) FROM admin_users WHERE username='update-lab'") == 1 ]]
+    test ! -e /var/lib/hadramout-update/private/swap.journal
+    echo "Test $kind requested $target running $expected. Builds, database, gateway sentinel and RADIUS passed." >>/opt/evidence
+  done
+fi
+touch /opt/"$stage".passed

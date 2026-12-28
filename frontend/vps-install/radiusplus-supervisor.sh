@@ -116,7 +116,7 @@ UNIT
     rp_put "$tmp/user" "$cfg/app-user" 600
     for f in journal.mjs verify-deployment.sh worker.sh db-backup-verify.sh swap-dirs.sh \
         verify-approval.mjs copy-install-config.sh check-install-tree.sh verify-recovery.sh \
-        check-origin.sh http-health.sh failure-recover.sh; do
+        check-origin.sh http-health.sh host-readiness.sh failure-recover.sh; do
         rp_put "$tool/$f" "$lib/$f" 755
     done
     for f in check-migration-history.mjs migrations-v24.json; do rp_put "$root/deploy/$f" "$lib/$f" 644; done

@@ -76,6 +76,8 @@ if bash "$tool/check-install-tree.sh" "$DIR/legacy-git"; then exit 1;fi
   touch "$PRIVATE/swap.journal"
   source "$tool/verify-recovery.sh"
   as_app() { "$@"; }
+  recovery_database() { [ "$database_ok" = 1 ]; }
+  database_ok=1
   health_ok=0
   save_ok=1
   health() { [ "$health_ok" = 1 ]; }
@@ -85,6 +87,10 @@ if bash "$tool/check-install-tree.sh" "$DIR/legacy-git"; then exit 1;fi
   [ -f "$PRIVATE/swap.journal" ]
   [ "$(cat "$PRIVATE/status")" = 'error rollback rollback' ]
   health_ok=1
+  database_ok=0
+  if finish_recovery; then exit 1;fi
+  [ -f "$PRIVATE/swap.journal" ]
+  database_ok=1
   save_ok=0
   if finish_recovery; then exit 1;fi
   [ -f "$PRIVATE/swap.journal" ]

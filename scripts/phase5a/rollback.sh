@@ -37,6 +37,7 @@ case ${1:-} in
     for file in journal.mjs worker.sh verify-deployment.sh swap-dirs.sh verify-recovery.sh http-health.sh; do
       install -m755 "$src/$file" "$lib/"
     done
+    install -m644 deploy/check-migration-history.mjs deploy/migrations-v24.json "$lib/"
     install -m644 backend/src/server/server-update-policy.ts "$lib/"
     install -m644 "$src"/hadramout-update-{recover,verify@}.service "$units/"
     # Mirror the PM2 dependency in bootstrap.sh. Require proof that the

@@ -7,7 +7,7 @@ verify_restored_head() {
 }
 finish_recovery() {
   # Do not claim recovery or release the durable journal before health and identity are proven.
-  if ! verify_restored_head || ! health "$LOCAL" || ! pm save; then
+  if ! verify_restored_head || ! recovery_database || ! health "$LOCAL" || ! pm save; then
     status error rollback rollback ""
     return 1
   fi
