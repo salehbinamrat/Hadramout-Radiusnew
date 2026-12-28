@@ -103,7 +103,15 @@ NGINX
   systemctl restart nginx freeradius
   part=publisher
   cd /opt/source
-  node "$lab/release.mjs"
+  source frontend/vps-install/radiusplus-authorization.sh
+  test "$(git rev-parse HEAD)" = "$base"
+  test "$(git symbolic-ref --short HEAD)" = main
+  test "$(git rev-parse --is-shallow-repository)" = false
+  git merge-base --is-ancestor "$base" refs/remotes/origin/main
+  git diff --quiet --no-ext-diff HEAD --
+  git diff --quiet --cached HEAD --
+  pin=$(rp_public_pin /root/authorization/publisher.pem)
+  rp_verify_authorization /root/authorization "$pin" "$PWD" "$base"
   part=fixture
   useradd -r -s /usr/sbin/nologin fixture
   chown -R fixture:fixture /opt/fixture.git

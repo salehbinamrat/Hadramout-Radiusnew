@@ -15,6 +15,14 @@ git clone -q --no-local --no-checkout . "$work/source"
 git -C "$work/source" switch -q -C main "$GITHUB_SHA"
 git -C "$work/source" remote set-url origin https://github.com/salehbinamrat/Hadramout-Radiusnew.git
 git -C "$work/source" update-ref refs/remotes/origin/main "$GITHUB_SHA"
+# Signing is performed before guest creation. No private key or runner
+# credentials go into the application or the disposable server.
+(
+  cd "$work/source"
+  env -i PATH="$PATH" HOME="$work" node scripts/dashboard-update/release.mjs "$GITHUB_SHA"
+  source frontend/vps-install/radiusplus-authorization.sh
+  rp_verify_authorization "$work/authorization" "$(rp_public_pin "$work/authorization/publisher.pem")" "$PWD" "$GITHUB_SHA"
+)
 install -m755 "$(command -v node)" "$work/node"
 npm install --prefix "$work/tools" --ignore-scripts --no-audit --no-fund pm2@6.0.8 pnpm@11.21.0
 cd "$work"
@@ -31,6 +39,9 @@ mkdir root
 docker export "$name" | sudo tar --numeric-owner --same-owner -xpf - -C root
 docker rm "$name" >/dev/null
 trap - EXIT
+sudo cp -a authorization root/root/
+sudo cp -a fixture.git healthy.json unhealthy.json healthy.version unhealthy.version root/opt/
+sudo chown -R root:root root/root/authorization root/opt/source
 sudo rm -f root/.dockerenv root/etc/hosts root/etc/hostname root/etc/resolv.conf
 echo hr-update-lab | sudo tee root/etc/hostname >/dev/null
 printf '127.0.0.1 localhost hr-update-lab github.com api.github.com\n::1 localhost\n' | sudo tee root/etc/hosts >/dev/null
