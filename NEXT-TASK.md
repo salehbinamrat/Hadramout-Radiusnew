@@ -2,7 +2,7 @@
 
 ## الاستئناف المعتمد · 28 ديسمبر 2026
 
-> [الجولة الحادية عشرة](docs/audit/ROUND-11-AR.md) · يبقى main عند `234b345`. اجتاز [الطلب 6](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/6) عند `b76affe` فحوصه الإلزامية الـ69. المتابعة حتى `babbe0f` محلية. الدمج بانتظار إذن المالك والإنتاج معلّق. ابدأ [بجرد Debian 13 على AWS](docs/qualification/aws-debian13-ar.md) فقط. السجل أدناه للجولات السابقة.
+> [الجولة الثانية عشرة](docs/audit/ROUND-12-AR.md) · بقي main عند `234b345`. نجحت فحوص [الطلب 6](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/6) الـ69 عند `0ef2809`. [تغييرات المراحل 57–60](docs/audit/round-12-local.tsv) حتى `9c86c4b` محلية. الدمج بانتظار موافقة المالك. لم يثبت تشغيل AWS الميداني والإنتاج معلّق. يتطلب تحديد إجراء التفعيل من اللوحة توضيح المالك. [الجرد الأولي](docs/qualification/aws-debian13-ar.md) مستقل عن التحويل. السجل أدناه للجولات السابقة.
 
 [الجولة السادسة](docs/qualification/round-6-ar.md) توثّق متابعة [الطلب 4](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/4) وإصلاح تشخيص الفصل الإداري ومراجعة مسارات البوابة. يبقى الدمج بقرار المالك والقبول الميداني معلّقًا.
 
