@@ -59,6 +59,11 @@ as_app() {
     PATH="$PATH" LANG=C.UTF-8 GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 \
     GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ALLOW_PROTOCOL=https:file "$@"
 }
+frontend_commit() {
+  [[ "$1" =~ ^[a-f0-9]{40}$ ]] || return 1
+  curl --noproxy '*' --silent --fail --max-time 3 --max-filesize 16384 --write-out '\n%{http_code}' http://127.0.0.1:3000/api/hadramout-health |
+    node -e 'const s=require("node:fs").readFileSync(0,"utf8");if(!s.endsWith("\n200")||JSON.parse(s.slice(0,-4)).commit!==process.argv[1])process.exit(1)' "$1"
+}
 main() {
   local app=/var/www/salfanet-radius parent=/var/www state=/var/lib/hadramout-update
   local dir app_user app_home sha db app_kb data_kb db_kb need free backup_free cmd service
@@ -100,12 +105,14 @@ main() {
   if [[ "$sha" =~ ^[a-f0-9]{40}$ ]];then report INSTALLED_COMMIT "$sha";else hold INSTALLED_COMMIT;fi
   check PM2_UNIT systemctl is-active --quiet "pm2-$app_user.service"
   for service in mariadb nginx freeradius; do check "SERVICE_$service" systemctl is-active --quiet "$service";done
+  check SERVICE_redis timeout 3 bash -c '[ "$(redis-cli -h 127.0.0.1 ping)" = PONG ]'
   check NGINX_CONFIG nginx -t
   check NO_STATIC_UPLOADS no_static_uploads
   check RADIUS_CONFIG freeradius -XC
   # Health helper performs bounded loopback reads, never follows redirects.
   if source "$dir/http-health.sh";then
-    check HTTP_PROXY verify_proxy_health "" http://127.0.0.1
+    check HTTP_PROXY verify_proxy_health "$sha" http://127.0.0.1
+    check HTTP_FRONTEND frontend_commit "$sha"
   else hold HTTP_PROXY;fi
   check DATABASE_SOCKET mariadb --no-defaults --protocol=socket --socket=/run/mysqld/mysqld.sock -uroot --execute='SELECT 1'
   # Same database/UPLOAD_DIR restrictions as worker. Print neither URL nor DB name.
@@ -124,7 +131,7 @@ main() {
       if [ "$free" -ge "$need" ] && [ "$backup_free" -ge "$need" ];then report DISK_SPACE PASS;else hold DISK_SPACE;fi
     else hold DISK_SPACE;fi
   else hold DATABASE_LAYOUT;hold DISK_SPACE;fi
-  if [ -e "$state/private/swap.journal" ];then hold RECOVERY_PENDING;else report RECOVERY_PENDING PASS;fi
+  if [[ -e "$state/private/swap.journal" || -e "$state/private/v24.journal" || -e "$state/private/expansion.pending" ]];then hold RECOVERY_PENDING;else report RECOVERY_PENDING PASS;fi
   if [ -f "$state/status.json" ] && grep -Eq '"phase"[[:space:]]*:[[:space:]]*"running"' "$state/status.json";then hold UPDATE_IDLE;else report UPDATE_IDLE PASS;fi
   if [ -f /tmp/salfanet-update/status.json ] && grep -Eq '"phase"[[:space:]]*:[[:space:]]*"running"' /tmp/salfanet-update/status.json;then hold LEGACY_UPDATE_IDLE;else report LEGACY_UPDATE_IDLE PASS;fi
   if [ "$failures" -eq 0 ];then report RESULT PRECHECK_ONLY;return 0;else report RESULT HOLD;return 1;fi

@@ -61,6 +61,14 @@ status() {
   sync -f "$STATE"
 }
 step() { STEP=$1;status running "$STEP" "" ""; }
+read_database() {
+  DB=$(as_app node -e 'const fs=require("node:fs"),u=require("node:util");const e=u.parseEnv(fs.readFileSync(process.argv[1],"utf8"));const d=new URL(e.DATABASE_URL);if(d.protocol!=="mysql:"||!["localhost","127.0.0.1"].includes(d.hostname)||!["","3306"].includes(d.port)||d.searchParams.has("socket")||!/^\/[A-Za-z0-9_]+$/.test(d.pathname))process.exit(1);if(e.UPLOAD_DIR&&e.UPLOAD_DIR!=="/var/data/salfanet/uploads")process.exit(1);process.stdout.write(d.pathname.slice(1))' "$APP/.env") || return 1
+  [[ "$DB" =~ ^[A-Za-z0-9_]+$ ]]
+}
+# Never retain a successful status on boot on the strength of HEAD alone.
+recovery_database() {
+  read_database && verify_history "$APP"
+}
 source "$LIB/http-health.sh"
 health() {
   local expected=$1
@@ -104,6 +112,11 @@ recover() {
   if [ -f "$STATE/status.json" ] && grep -q '"phase":"done"' "$STATE/status.json" &&
      grep -q "\"newCommit\":\"$TARGET\"" "$STATE/status.json" &&
      [ "$(as_app git -C "$APP" rev-parse HEAD)" = "$TARGET" ]; then
+    if [ "$boot" = boot ]; then return 0; fi
+    if ! health "$TARGET" || ! recovery_database; then
+      status error rollback rollback ""
+      return 1
+    fi
     rm -f "$PRIVATE/swap.journal";sync -f "$PRIVATE";return 0
   fi
   if [ "$boot" = verify-boot ]; then
@@ -147,7 +160,7 @@ LOCAL=$(as_app git -C "$APP" rev-parse HEAD)
 [[ "$LOCAL" =~ ^[a-f0-9]{40}$ ]] && [ "$LOCAL" != "$TARGET" ] || false
 as_app bash "$LIB/check-origin.sh" "$APP"
 # Unsupported layouts fail closed. Preserve existing .env, ecosystem, and known persistent paths.
-DB=$(as_app node -e 'const fs=require("node:fs"),u=require("node:util");const e=u.parseEnv(fs.readFileSync(process.argv[1],"utf8"));const d=new URL(e.DATABASE_URL);if(d.protocol!=="mysql:"||!["localhost","127.0.0.1"].includes(d.hostname)||!["","3306"].includes(d.port)||d.searchParams.has("socket")||!/^\/[A-Za-z0-9_]+$/.test(d.pathname))process.exit(1);if(e.UPLOAD_DIR&&e.UPLOAD_DIR!=="/var/data/salfanet/uploads")process.exit(1);process.stdout.write(d.pathname.slice(1))' "$APP/.env")
+read_database
 [[ "$DB" =~ ^[A-Za-z0-9_]+$ ]]
 for part in backend frontend; do
   [ -f "$APP/$part/.env" ]
@@ -160,7 +173,7 @@ done
 # Require the standard deployment, including all four PM2 processes.
 all_online "${SERVICES[@]}"
 systemctl is-active --quiet freeradius
-health ""
+health "$LOCAL"
 db_kb=$(mariadb --no-defaults --protocol=socket --socket=/run/mysqld/mysqld.sock -uroot -N -B --execute="SELECT COALESCE(CEIL(SUM(data_length+index_length)/1024),0) FROM information_schema.tables WHERE table_schema='$DB'")
 [[ "$db_kb" =~ ^[0-9]+$ ]]
 app_kb=$(du -sk "$APP" | cut -f1)
@@ -174,6 +187,18 @@ backup_free=$(df -Pk "$STATE" | awk 'NR==2{print $4}')
 as_app git -C "$APP" ls-files --others --exclude-standard -z |
   node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{if(s.split("\0").filter(Boolean).some(p=>!(/^(ecosystem\.config\.js|INSTALLATION_INFO\.txt|VERSION|\.env)$/.test(p)||/^(backend|frontend|public)\/public\/uploads\//.test(p)||/^(public\/uploads|data|logs|backup|backups)\//.test(p))))process.exit(1)})'
 step verify
+check_published_target() {
+  local refs
+  refs=$(as_app timeout 20 git -c http.followRedirects=false ls-remote --exit-code \
+    https://github.com/salehbinamrat/Hadramout-Radiusnew.git refs/tags/server-approved 'refs/tags/server-approved^{}') || return 1
+  printf '%s\n' "$refs" | awk -v target="$TARGET" '
+    NF!=2 || length($1)!=40 || $1 !~ /^[a-f0-9]+$/ {bad=1}
+    $2=="refs/tags/server-approved" {tag=$1;t++;next}
+    $2=="refs/tags/server-approved^{}" {peeled=$1;p++;next}
+    {bad=1}
+    END {exit (bad || t!=1 || p>1 || (p ? peeled : tag)!=target)}'
+}
+check_published_target
 approved=$(node --experimental-strip-types --no-warnings "$LIB/verify-approval.mjs" "$TARGET" "$DIGEST")
 read -r tree bytes from_version to_version policy restore_source <<<"$approved"
 case "$policy" in
@@ -211,7 +236,7 @@ transition() {
 if [ "$policy" = airmax-24-to-25 ]; then
   transition
 else
-as_app git -C "$STAGE" diff --quiet "$LOCAL" "$TARGET" -- backend/prisma frontend/prisma deploy/freeradius backend/freeradius-config deploy/migrations-v24.json deploy/check-migration-history.mjs frontend/vps-install/safe-update backend/src/server/server-update-policy.ts
+as_app git -C "$STAGE" diff --quiet "$LOCAL" "$TARGET" -- backend/prisma frontend/prisma deploy/freeradius backend/freeradius-config deploy/migrations-v24.json deploy/check-migration-history.mjs frontend/vps-install deploy/nginx deploy/nginx-salfanet.conf deploy/salfanet-subdomains.conf deploy/ecosystem.config.js deploy/deploy.sh deploy/fix-nginx-uploads.sh deploy/fix-pm2-limits.sh deploy/docker-compose.prod.yml frontend/vps-install/safe-update backend/src/server/server-update-policy.ts
   if [ "$restore_source" != "-" ]; then transition; fi
 fi
 as_app git -C "$STAGE" -c core.hooksPath=/dev/null checkout --detach "$TARGET"
@@ -265,10 +290,22 @@ paths=(var/www/salfanet-radius/.env var/www/salfanet-radius/ecosystem.config.js)
 for path in var/www/salfanet-radius/INSTALLATION_INFO.txt var/www/salfanet-radius/backend/.env var/www/salfanet-radius/frontend/.env \
   var/www/salfanet-radius/frontend/public/uploads var/www/salfanet-radius/backend/public/uploads \
   var/www/salfanet-radius/public/uploads var/www/salfanet-radius/data var/www/salfanet-radius/backup var/www/salfanet-radius/backups \
-  var/data/salfanet etc/freeradius etc/nginx etc/salfanet etc/wireguard etc/vpn; do
+  var/data/salfanet etc/freeradius etc/nginx etc/salfanet etc/wireguard etc/vpn etc/letsencrypt var/lib/hadramout-links; do
   if [ -e "/$path" ]; then paths+=("$path");fi
 done
-tar -C / -cf "$BACKUP/files.tar" -- "${paths[@]}"
+# Capture the local helper state and WireGuard config together. Never restart
+# a tunnel or automatically restore an earlier trust store or network state.
+(
+  exec 6>>/run/hadramout-remote-site.lock
+  flock -w 10 6
+  if [[ -d /var/lib/hadramout-links ]]; then
+    [[ ! -L /var/lib/hadramout-links && ! -L /var/lib/hadramout-links/lock &&
+       $(stat -c %u /var/lib/hadramout-links) == 0 ]]
+    exec 7>>/var/lib/hadramout-links/lock
+    flock -w 10 7
+  fi
+  tar -C / -cf "$BACKUP/files.tar" -- "${paths[@]}"
+)
 (cd "$BACKUP" && sha256sum files.tar > files.sha256 && sha256sum -c files.sha256 >/dev/null)
 mkdir "$BACKUP/verify-files"
 tar --same-owner -xpf "$BACKUP/files.tar" -C "$BACKUP/verify-files"
@@ -277,6 +314,7 @@ tar -C "$BACKUP/verify-files" -df "$BACKUP/files.tar"
 [ -s "$BACKUP/verify-files/var/www/salfanet-radius/.env" ]
 rm -rf -- "$BACKUP/verify-files"
 # Recheck approval and local state before switching; never accept a different target.
+check_published_target
 [ "$(node --experimental-strip-types --no-warnings "$LIB/verify-approval.mjs" "$TARGET" "$DIGEST")" = "$approved" ]
 [ "$(as_app git -C "$APP" rev-parse HEAD)" = "$LOCAL" ]
 as_app bash "$LIB/check-install-tree.sh" "$APP"

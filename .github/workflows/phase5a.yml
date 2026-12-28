@@ -63,7 +63,7 @@ jobs:
   # A skipped dependency by itself can satisfy GitHub's required checks.
   qualify-phase5a:
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
-    needs: [boot]
+    needs: [boot, dashboard]
     permissions: {}
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -72,4 +72,23 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
-          jq -e 'keys == (["boot"] | sort) and all(.[]; .result == "success")' <<< "$RESULTS"
+          jq -e 'keys == (["boot","dashboard"] | sort) and all(.[]; .result == "success")' <<< "$RESULTS"
+
+  dashboard:
+    name: Debian ${{ matrix.major }} signed dashboard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        major: ['12', '13']
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+      - name: Isolated signed update and recovery from the real dashboard
+        run: bash scripts/dashboard-update/lab.sh ${{ matrix.major }}

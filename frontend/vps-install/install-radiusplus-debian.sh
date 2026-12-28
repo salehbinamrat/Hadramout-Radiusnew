@@ -108,9 +108,11 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
     fi
     echo "RadiusPlus  $RADIUSPLUS_PANEL_SHA"
     if [[ -n "$bundle" ]]; then
-        trap 'echo "HOLD  تحقق من إذن التثبيت وبصمة المفتاح وصلاحية النسخة." >&2' ERR
+        # An explicit return inside the verification subshell can skip ERR.
+        # Keep errexit enabled and clear the failure notice only after success.
+        trap 'echo "HOLD  تحقق من إذن التثبيت وبصمة المفتاح وصلاحية النسخة." >&2' EXIT
         rp_verify_authorization "$bundle" "$pin" "$root" "$RADIUSPLUS_PANEL_SHA"
-        trap - ERR
+        trap - EXIT
         echo 'INSTALL_AUTHORIZATION=PASS'
     fi
     if [[ "$mode" = --check ]]; then exit 0; fi

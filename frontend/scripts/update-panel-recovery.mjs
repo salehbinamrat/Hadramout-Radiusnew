@@ -36,6 +36,7 @@ async function loadRoute(root, build) {
         export const execFileSync = (file,args) => lab.dispatch(file,args)
         export const panelOffer = (req,fresh) => lab.offer(req,fresh)
         export const readServerUpdateStatus = () => lab.status
+        export const liveUpdateCommit = async () => lab.live ?? null
         export const readUpdateHistory = () => []
         export const localUpdateChecks = () => { throw Error() }
         export const repairCategories = () => { throw Error() }
@@ -72,6 +73,7 @@ function exerciseSwitch(root, dir, local, publish) {
         [[ "$*" == "git -C $APP rev-parse HEAD" ]] || return 1
         if [[ $fault == identity ]]; then echo wrong; else cat "$APP/identity"; fi
       }
+      recovery_database() { [[ $fault != database ]]; }
       health() { [[ $1 == "$LOCAL" && $fault != health ]]; }
       pm() { [[ $1 == save && $fault != pm ]]; }
       status() { printf '%s %s %s' "$1" "$2" "$3"; }
@@ -83,7 +85,7 @@ function exerciseSwitch(root, dir, local, publish) {
     assert.equal(existsSync(journal), !ok)
     publish(result.stdout.split(' ')[2])
   }
-  for (const fault of ['identity', 'health', 'pm']) finish(fault)
+  for (const fault of ['identity', 'database', 'health', 'pm']) finish(fault)
   writeFileSync(pending, 'interrupted migration')
   finish('migration')
   return () => {
@@ -177,6 +179,11 @@ export async function exercisePanelRecovery({ root, browser, build, url, connect
     assert.equal(retry,409)
     assert.equal(calls.length,1)
     finish()
+    lab.live = target
+    await page.reload()
+    await visible('تعذر تأكيد بصمة النسخة المستعادة')
+    assert.equal(await page.getByText('فشل التحديث وأعيد الإصدار السابق واجتاز فحص الصحة',{exact:false}).count(),0)
+    lab.live = local
     await page.reload()
     await visible('فشل التحديث وأعيد الإصدار السابق واجتاز فحص الصحة')
     await visible('لم يكتمل التحديث')
@@ -215,7 +222,7 @@ export async function exercisePanelRecovery({ root, browser, build, url, connect
     assert.notEqual(last.operationId,operationId)
     assert.deepEqual(calls[1].args.slice(-4,-1),[target,digest,last.operationId])
     assert.deepEqual(errors,[])
-    console.log('PASS RP-04: panel to route, low space, stale digest, revoked account, one dispatch, repeated restore, four blocked recoveries, retry blocked, verified rollback, code restore source rechecked.')
+    console.log('PASS RP-04: panel to route, low space, stale digest, revoked account, one dispatch, repeated restore, retry blocked, five blocked recovery conditions, verified rollback, code restore source rechecked.')
   } finally {
     await page.close()
     connect(null)

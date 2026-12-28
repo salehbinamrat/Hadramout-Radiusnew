@@ -199,7 +199,8 @@ export function antennaExpansion(git:(args:string[])=>string,base:string,target:
   try{
     return exact(base,before)&&exact(target,after)&&
       git(['diff','--name-only','--no-renames','-z',base,target,'--','frontend/prisma','deploy/freeradius',
-        'backend/freeradius-config','frontend/vps-install/safe-update','backend/src/server/server-update-policy.ts'])==='';
+        'backend/freeradius-config','frontend/vps-install', 'deploy/nginx', 'deploy/nginx-salfanet.conf', 'deploy/salfanet-subdomains.conf', 'deploy/ecosystem.config.js', 'deploy/deploy.sh', 'deploy/fix-nginx-uploads.sh', 'deploy/fix-pm2-limits.sh', 'deploy/docker-compose.prod.yml',
+  'frontend/vps-install/safe-update','backend/src/server/server-update-policy.ts'])==='';
   }catch{return false;}
 }
 

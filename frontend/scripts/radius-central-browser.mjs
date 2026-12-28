@@ -356,7 +356,9 @@ try {
     assert.equal(record.reports.b.reasons.includes('count-mismatch'),false);
     await sheet.goto('about:blank');
     await sheet.setContent(await readFile(new URL('../../docs/audit/field-kit-ar.html',import.meta.url),'utf8'));
-    await sheet.locator('summary').click();
+    await sheet.getByText('قراءة فحوص AWS المحلية',{exact:true}).click();
+    assert.ok(await sheet.locator('#updates').isVisible());
+    assert.ok(await sheet.locator('#updates').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
     const preflight={schema:'radiusnew-aws/v1',release:'HOLD',status:'PASS',
       checks:{mode:true,domain:true,staticIPv4:true,privateRadius:true,bound:true,dns:true,tlsFiles:true}};
     const runtime={...preflight,revision:await sheet.locator('#revision').textContent(),

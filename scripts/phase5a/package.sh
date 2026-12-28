@@ -37,7 +37,7 @@ snapshot=(git --git-dir="$dir/tools/revision.git")
 "${snapshot[@]}" config core.bare false
 tar --exclude='.env' --exclude='.env.*' --exclude='.npmrc' --exclude='.git' \
     --exclude='*/.next/cache' --exclude='*/.next/trace' \
-    -cf "$dir/payload.tar" scripts/phase5a deploy/ecosystem.config.js package.json pnpm-workspace.yaml packages \
+    -cf "$dir/payload.tar" scripts/phase5a deploy/check-migration-history.mjs deploy/migrations-v24.json deploy/ecosystem.config.js package.json pnpm-workspace.yaml packages \
     node_modules backend frontend/.next/standalone frontend/vps-install/safe-update \
     frontend/vps-install/{common,install-pm2,pm2-readiness}.sh \
     -C "$dir" tools

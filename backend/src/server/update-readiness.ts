@@ -7,7 +7,7 @@ export const supervisorFiles = [
   REQUEST_COMMAND, '/etc/hadramout-update/app-user',
   ...['worker.sh', 'journal.mjs', 'verify-deployment.sh', 'db-backup-verify.sh', 'swap-dirs.sh',
     'verify-approval.mjs', 'copy-install-config.sh', 'check-install-tree.sh', 'verify-recovery.sh',
-    'check-origin.sh', 'http-health.sh', 'failure-recover.sh', 'server-update-policy.ts',
+    'check-origin.sh', 'http-health.sh', 'host-readiness.sh', 'failure-recover.sh', 'server-update-policy.ts',
     'check-migration-history.mjs', 'migrations-v24.json'].map(file => lib + file),
   ...['', '-failure-recover', '-recover', '-verify@'].map(part => '/etc/systemd/system/hadramout-update' + part + '.service'),
 ];
@@ -43,6 +43,7 @@ export function updateReadiness(installed: string, source: boolean, running: str
 export const protectedPaths = [
   'backend/prisma', 'frontend/prisma', 'deploy/freeradius', 'backend/freeradius-config',
   'deploy/migrations-v24.json', 'deploy/check-migration-history.mjs',
+  'frontend/vps-install', 'deploy/nginx', 'deploy/nginx-salfanet.conf', 'deploy/salfanet-subdomains.conf', 'deploy/ecosystem.config.js', 'deploy/deploy.sh', 'deploy/fix-nginx-uploads.sh', 'deploy/fix-pm2-limits.sh', 'deploy/docker-compose.prod.yml',
   'frontend/vps-install/safe-update', 'backend/src/server/server-update-policy.ts',
 ];
 

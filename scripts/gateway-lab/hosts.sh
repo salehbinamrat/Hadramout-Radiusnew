@@ -4,6 +4,16 @@
 set -Eeuo pipefail
 tag=lab
 on(){ execlab "$@"; }
+# Observe an actual listener before testing reachability/denial. Scheduling
+# delays in the emulated guest must not look like packet isolation.
+wait_listener(){
+  local i
+  for i in {1..30}; do
+    if on "$1" ss -H -ln"$2" "sport = :$3" | grep . >/dev/null; then return 0; fi
+    sleep 0.5
+  done
+  return 1
+}
 public(){ on "$1" wg show "$2" public-key; }
 iface(){
   on "$1" bash -eu -c '
@@ -59,7 +69,7 @@ for n in 1 2; do
     python3 -I /lab/hr_gateway.py init wg0 "$1.1" "$1.2"
   ' lab "$base" | on dell tee "/tmp/public$n" >/dev/null
   on "hub$n" python3 -I /lab/hr_gateway.py serve </dev/null &
-  sleep 4
+  wait_listener "hub$n" t 48961
   pub=$(public "site$n" wg0)
   request "$n" pair "$pub"
   request "$n" preview "$pub"
@@ -67,6 +77,7 @@ for n in 1 2; do
   request "$n" apply "$pub"
   # An actual application connection must work, not only the handshake.
   on "site$n" python3 -m http.server 8728 --bind "$base.3" --directory /var/empty </dev/null &
+  wait_listener "site$n" t 8728
   sleep 7
   on dell python3 -c "import socket;socket.create_connection(('$base.3',8728),8).close()"
   request "$n" inspect "$pub"
@@ -88,6 +99,7 @@ for n in 1 3; do
   on "site$n" ip route add "$target/32" dev wg0
   on "site$n" wg set wg0 peer "$(public hub1 wg0)" allowed-ips "10.91.1.2/32,$target/32"
 done
+wait_listener site3 t 8728
 sleep 6
 tcp(){
   on "$1" python3 -c "import socket;socket.create_connection(('$2',8728),3).close()"
@@ -121,7 +133,9 @@ listener dell 10.91.1.2 1813 &
 acct_echo=$!
 listener site1 10.91.1.3 3799 &
 coa_echo=$!
-sleep 2
+wait_listener dell u 1812
+wait_listener dell u 1813
+wait_listener site1 u 3799
 udp(){
   on "$1" python3 - "$2" "$3" "$4" "$5" <<'PY'
 import socket,sys

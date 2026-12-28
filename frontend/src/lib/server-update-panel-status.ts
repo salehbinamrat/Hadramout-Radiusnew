@@ -49,6 +49,12 @@ export function validUpdateOffer(value: unknown): boolean {
       const storage = v.storage as Record<string,unknown> | null;
       if (checks.measurement !== (storage?.requiredMiB != null)) return false;
     }
+    const host = ['services','liveBuild','backupHost','preflight'];
+    if (host.some(key => Object.hasOwn(checks,key)) || Object.hasOwn(v,'publisherPin')) {
+      fields.push(...host,...extra,'recovery','space');
+      if (v.publisherPin !== null && (typeof v.publisherPin !== 'string' || !/^[a-f0-9]{64}$/.test(v.publisherPin))) return false;
+      if (checks.preflight && !v.publisherPin) return false;
+    }
     if (!fields.every(name => typeof checks[name] === 'boolean') || v.ready !== fields.every(name => checks[name])) return false;
   }
   if (typeof v.ready !== 'boolean' || typeof v.hasUpdate !== 'boolean' || !Array.isArray(v.commits)) return false;
