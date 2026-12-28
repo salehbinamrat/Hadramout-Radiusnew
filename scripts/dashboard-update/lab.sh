@@ -28,7 +28,7 @@ npm install --prefix "$work/tools" --ignore-scripts --no-audit --no-fund pm2@6.0
 cd "$work"
 name=dashboard-${GITHUB_RUN_ID:?}-$1
 docker pull "debian:$suite-slim"
-docker create --name "$name" "debian:$suite-slim" /bin/bash /opt/source/scripts/dashboard-update/prepare.sh >/dev/null
+docker create --name "$name" "debian:$suite-slim" /bin/bash /opt/source/scripts/dashboard-update/prepare.sh "$GITHUB_SHA" >/dev/null
 trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
 docker cp source "$name:/opt/source"
 docker cp node "$name:/usr/local/bin/node"

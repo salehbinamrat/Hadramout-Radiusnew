@@ -13,12 +13,17 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin
 app=/var/www/salfanet-radius
 lab=/opt/source/scripts/dashboard-update
 installer=/opt/source/frontend/vps-install/install-radiusplus-debian.sh
-as_app() { runuser -u salfanet -- "$@"; }
+as_app() { runuser -u salfanet -- env HOME=/home/salfanet PATH="$PATH" "$@"; }
 live() {
-  for i in {1..80}; do
-    if curl -fsS http://127.0.0.1:3001/api/health | grep -q "$1" &&
-       curl -fsS http://127.0.0.1:3000/api/hadramout-health | grep -q "$1"; then return; fi
+  for i in {1..45}; do
+    if curl --noproxy '*' -m 5 -fsS http://127.0.0.1:3001/api/health | grep -q "$1" &&
+       curl --noproxy '*' -m 5 -fsS http://127.0.0.1:3000/api/hadramout-health | grep -q "$1"; then return; fi
     sleep 2
+  done
+  local endpoint code
+  for endpoint in 3000/api/hadramout-health 3001/api/health; do
+    code=$(curl --noproxy '*' -s --max-time 4 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$endpoint" || true)
+    part="$part.${endpoint%%/*}.${code:-000}"
   done
   return 1
 }

@@ -23,11 +23,15 @@ ln -s /opt/tools/node_modules/.bin/pnpm /usr/local/bin/pnpm
 ln -s /opt/tools/node_modules/.bin/pm2 /usr/local/bin/pm2
 useradd -m -s /usr/sbin/nologin salfanet
 app=/var/www/salfanet-radius
+chown -R root:root /opt/source
 cp -a /opt/source "$app"
 chown -R salfanet:salfanet "$app"
 cd "$app"
+base=$(runuser -u salfanet -- git rev-parse HEAD)
+[[ "$base" =~ ^[0-9a-f]{40}$ && $base == "$1" && $(git -C /opt/source rev-parse HEAD) == "$base" ]] ||
+  { echo '::error::Guest build source mismatch'; exit 1; }
 # Warm the unprivileged account only. All subsequent builds have loopback alone.
-runuser -u salfanet -- env NEXT_PUBLIC_HADRAMOUT_BUILD_COMMIT="$(git -C /opt/source rev-parse HEAD)" \
+runuser -u salfanet -- env NEXT_PUBLIC_HADRAMOUT_BUILD_COMMIT="$base" \
   DATABASE_URL=mysql://build:build@127.0.0.1:1/build NEXT_TELEMETRY_DISABLED=1 NEXTAUTH_URL=http://127.0.0.1 \
   SERVER_API_URL=http://127.0.0.1:3001 NEXTAUTH_SECRET="$(openssl rand -hex 32)" CRON_SECRET="$(openssl rand -hex 32)" bash -e <<'BUILD'
 trap 'echo "::error::Guest build line $LINENO"' ERR
@@ -37,6 +41,10 @@ pnpm --filter @salfanet/backend exec prisma generate
 for part in backend frontend; do
   pnpm --filter "@salfanet/$part" build
   output="$part/.next/standalone/$part"
+  if ! grep -rFl --include='*.js' "$NEXT_PUBLIC_HADRAMOUT_BUILD_COMMIT" "$output/.next/server" >/dev/null; then
+    echo "::error::Missing $part build fingerprint"
+    exit 1
+  fi
   mkdir -p "$output/.next" "$output/public"
   cp -a "$part/.next/static" "$output/.next/"
   if [[ -d $part/public ]]; then cp -a "$part/public/." "$output/public/"; fi
