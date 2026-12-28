@@ -1,5 +1,9 @@
 # فهرس مسارات البيانات والجهات التي تستدعيها
 
+## إضافة التسجيل المؤقت لراوترات الفروع · الطلب 6
+
+يقبل مسار التسجيل العام مفتاحًا عامًا لمهمة مؤقتة فقط. تبقى إجراءات الإصدار والإلغاء والموافقة في `/api/network/gateways` عبر `POST` مع صلاحية `routers.manage` بنطاق عام. [التجهيز وحدود التحقق](audit/SITE-ENROLLMENT-AR.md).
+
 ## جرد 22 ديسمبر 2026 · 9039326
 
 يوجد 477 ملف `route.ts` في `backend/src/app/api` وثلاثة في `frontend/src/app/api`. لا تدخل معالجات بيانات البيان الخمسة خارج مجلد api في هذا العد. الجرد لا يثبت تنفيذ كل فعل. لا مسار جديد في [دفعة الملحق](../MASTER-DEVELOPMENT-PLAN.md).
@@ -607,6 +611,7 @@
 | [`/api/public/profiles`](../backend/src/app/api/public/profiles/route.ts) | `GET` ويب، ع |
 | [`/api/public/promo-banners`](../backend/src/app/api/public/promo-banners/route.ts) | `GET` ويب، و، ع |
 | [`/api/public/push-config`](../backend/src/app/api/public/push-config/route.ts) | `GET` إ، و، ح، ع، ف |
+| [`/api/public/site-enrollment`](../backend/src/app/api/public/site-enrollment/route.ts) | `POST` جهاز فرع · HTTPS ومهمة مؤقتة |
 | [`/api/public/stats`](../backend/src/app/api/public/stats/route.ts) | `GET` — |
 | [`/api/public/upload-registration`](../backend/src/app/api/public/upload-registration/route.ts) | `POST` ويب |
 

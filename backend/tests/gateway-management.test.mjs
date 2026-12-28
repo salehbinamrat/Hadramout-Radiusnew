@@ -74,6 +74,7 @@ test('dashboard blocks foreign origins, revoked permissions and unpreviewed appl
     '@/server/middleware/rate-limit':{rateLimit:async()=>false},
     '@/lib/parse-body':{parseBody:async(req,schema)=>({data:schema.parse(await req.json())})},
     '@/server/cache/redis':{},'@/server/crypto/secret-vault':{},'@/server/services/network/remote-site-planner':planner,
+    '@/server/services/network/site-enrollment':{enrollmentCommand:require('zod').z.never()},
     '@/server/services/network/gateway-registry':{...registry,gateways:async()=>[g],exclusive:async(id,f)=>f()},
   });
   const before=calls.length;
@@ -122,4 +123,42 @@ test('private NAS setup only adds and removes its own destination, including a r
   rows[0].address='10.80.4.10';
   await assert.rejects(send(),/SERVICE_CONFLICT/);
   assert.equal(writes.length,2);
+});
+
+test('temporary registration sends a fixed JSON POST and can retry without writing RouterOS settings',()=>{
+  const v7={...site,apiPort:8729};
+  const enroll={site:site.id,origin:'https://join.example.test',request:'d'.repeat(48),resend:false};
+  const text=planner.gatewayBootstrap(v7,pub,enroll);
+  assert.ok(text.includes('url="https://join.example.test/api/public/site-enrollment" http-method=post check-certificate=yes http-max-redirect-count=0'));
+  assert.ok(text.includes('http-data=$hrBody output=user as-value'));
+  assert.ok(text.includes('dst-port=8729'));
+  assert.equal(text.split(enroll.request).length,2);
+  assert.doesNotMatch(text,/private-key|password|0\.0\.0\.0|hotspot|pppoe|:parse|:execute|\/import|\/nat|\/radius|http:\/\//i);
+  const retry=planner.gatewayBootstrap(v7,pub,{...enroll,resend:true});
+  assert.match(retry,/Review site peer/);
+  assert.doesNotMatch(retry,/\/(?:add|remove|enable|set)\b/);
+  for(const origin of ['http://join.example.test','https://join.example.test?a','https://127.0.0.1','https://a.b/c',
+    'https://join.example.test"','https://a.local','https://user@join.example.test','https://host.test\n']){
+    assert.throws(()=>planner.gatewayBootstrap(v7,pub,{...enroll,origin}),/INVALID_ENROLLMENT/);
+  }
+  for(const fields of [{existingPeer:true},{kind:'relay'},{apiPort:8728}]){
+    assert.throws(()=>planner.gatewayBootstrap({...v7,...fields},pub,enroll),/INVALID_ENROLLMENT/);
+  }
+});
+
+test('API-SSL verifies the certificate even without a direct WireGuard key on a relay',async()=>{
+  const clients=[];
+  const settings=load('server/services/router-settings',{
+    'node-routeros':{RouterOSAPI:class{
+      constructor(opts){clients.push(opts);}
+      async connect(){throw Error('untrusted');}
+      async close(){}
+    }},
+    '@/server/crypto/secret-vault':{decryptSecretSafe:s=>s},
+  });
+  const input={ipAddress:site.tunnelIp,port:8729,username:'fixture',password:'synthetic'};
+  assert.equal(await settings.verifyRouterApi(input),false);
+  assert.equal(await settings.verifyRouterApi(input,peer),false);
+  assert.equal(clients.length,2);
+  assert.ok(clients.every(opts=>opts.tls.rejectUnauthorized));
 });

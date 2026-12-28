@@ -117,7 +117,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
     wgPort: '51820',
     wgPublicKey: '',
     existingPeer: false,
-    apiPort: '8728',
+    apiPort: gateway ? '8729' : '8728',
     coaPort: '3799',
     apiUsername: '',
     apiPassword: '',
@@ -206,7 +206,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
 
   const handleSlotChange = (rawSlot: string) => {
     const clean = rawSlot.replace(/[^\d]/g, '').slice(0, 3);
-    const prefix = derivePrefix(awsOnly ? form.hubTunnelIp : form.dellTunnelIp || form.hubTunnelIp);
+    const prefix = derivePrefix(gateway?.hub || (awsOnly ? form.hubTunnelIp : form.dellTunnelIp || form.hubTunnelIp));
     setForm((prev) => ({
       ...prev,
       slot: clean,
@@ -237,7 +237,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
           dellTunnelIp: awsOnly ? undefined : form.dellTunnelIp,
           wgInterface: form.wgInterface,
           wgPort: Number(form.wgPort) || 51820,
-          apiPort: Number(form.apiPort) || 8728,
+          apiPort: Number(form.apiPort) || (gateway ? 8729 : 8728),
           coaPort: Number(form.coaPort) || 3799,
           apiUsername: form.apiUsername.trim() || null,
           apiPassword: form.apiPassword || null,
@@ -544,6 +544,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
           )}
           <label>
             منفذ API للراوتر
+            {gateway&&<small>التسجيل التلقائي المباشر يتطلب API-SSL على 8729 بشهادة موثوقة تطابق عنوان النفق. اترك الحساب فارغًا حتى تطابق الجهاز.</small>}
             <input
               dir="ltr"
               inputMode="numeric"

@@ -13,6 +13,18 @@ class Service(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def do_POST(self):
+        size = int(self.headers.get('Content-Length', '0'))
+        self.send_response(200)
+        self.end_headers()
+        if (self.server.label == 'api' and self.path == '/api/public/site-enrollment'
+                and self.headers.get('Host') == 'join.example.org'
+                and self.headers.get('Content-Type') == 'application/json'
+                and self.headers.get('X-Real-IP') == '127.0.0.1'
+                and self.headers.get('X-Forwarded-Proto') == 'https'
+                and not self.headers.get('X-Forwarded-Host') and self.rfile.read(size) == b'{}'):
+            self.wfile.write(b'ACCEPTED')
+
     def do_GET(self):
         self.send_response(200)
         self.end_headers()
@@ -27,19 +39,23 @@ def port():
 
 def run(root, tmp, web, api):
     public = 'portal.example.org'
-    http, https = port(), port()
-    assert http != https
+    http, https, registration = port(), port(), port()
+    assert len({http, https, registration}) == 3
     env = dict(PATH=os.environ['PATH'], HOME=str(tmp), VPS_DOMAIN=public,
                INSTALL_LOG='/dev/null', INSTALL_LOG_INITIALIZED='true')
     def checked(*args):
         return subprocess.check_output(args, env=env, cwd=tmp, text=True, timeout=10, stderr=subprocess.PIPE)
     checked('openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1',
-            '-nodes', '-days', '1', '-subj', '/CN=' + public, '-addext', 'subjectAltName=DNS:' + public,
+            '-nodes', '-days', '1', '-subj', '/CN=' + public, '-addext', 'subjectAltName=DNS:' + public + ',DNS:join.example.org',
             '-keyout', 'privkey.pem', '-out', 'fullchain.pem')
     original = checked('bash', '-c', 'source "$1"; aws_nginx_site', 'gateway',
                        str(root/'frontend/vps-install/install-nginx.sh'))
     upload = (root/'deploy/nginx/uploads.inc').read_text()
     text = original.replace('include /etc/nginx/snippets/salfanet-uploads.conf;', upload)
+    ingress = (root/'deploy/nginx/site-enrollment.conf.template').read_text()
+    ingress = ingress.replace('__ENROLLMENT_DNS__', 'join.example.org')
+    ingress = ingress.replace('__DELL_TUNNEL_IP__:8443', f'127.0.0.1:{registration}')
+    text += '\n' + ingress.replace('/etc/letsencrypt/live/join.example.org/', str(tmp)+'/')
     # Redirect filesystem paths and network endpoints only. Nothing is installed.
     text = text.replace('/var/log/nginx/', str(tmp)+'/').replace('/var/www/salfanet-radius/', str(tmp)+'/')
     text = text.replace(f'/etc/letsencrypt/live/{public}/', str(tmp)+'/')
@@ -83,6 +99,22 @@ def run(root, tmp, web, api):
                     assert error.returncode == (52 if plain else 35)
                 else:
                     raise AssertionError('unexpected host accepted')
+            route = '/api/public/site-enrollment'
+
+            def join(path=route, *args):
+                return checked('curl', '-q', '--noproxy', '*', '--max-time', '4', '--cacert', 'fullchain.pem',
+                               '-sS', '-w', ' %{http_code}', '--resolve', f'join.example.org:{registration}:127.0.0.1',
+                               '-H', 'Content-Type: application/json', '-H', 'X-Real-IP: 10.1.1.1',
+                               '-H', 'X-Forwarded-Host: ignored', '-d', '{}', *args,
+                               f'https://join.example.org:{registration}{path}')
+
+            assert join() == 'ACCEPTED 200'
+            for path in ('/admin/login', '/api/network/gateways', '/api/health', route+'?x=1'):
+                assert join(path).endswith(' 404')
+            assert join(route, '-X', 'GET').endswith(' 405')
+            assert join(route, '-H', 'Cookie: fixture=yes').endswith(' 403')
+            assert join(route, '-d', 'x'*513).endswith(' 413')
+            print('PASS dedicated TLS registration, exact POST, size limit, isolated headers and no dashboard')
             print('PASS Nginx 308, HTTPS, frontend, auth, API, private upload, default host refusal')
         finally:
             server.terminate()

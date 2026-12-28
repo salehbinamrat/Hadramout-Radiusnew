@@ -115,3 +115,7 @@
  .hr-management .hr-path b{width:100%}
  .hr-management input:not([type=checkbox]),.hr-management select,.hr-management textarea{font-size:16px}
 }
+.hr-management .hr-enroll{margin-block:14px;overflow-wrap:anywhere;min-width:0;grid-template-columns:minmax(0,1fr)}
+.hr-management .hr-enroll :is(h4,p,.hr-actions){margin-block:4px}
+.hr-management .hr-enroll input[name=code]{font:600 1.05rem monospace;letter-spacing:.1em;text-transform:uppercase}
+.hr-management .hr-enroll pre{max-height:20rem;overflow:auto;user-select:all}

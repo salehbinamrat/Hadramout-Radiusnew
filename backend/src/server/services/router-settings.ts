@@ -72,7 +72,7 @@ export async function verifyRouterApi(settings: Pick<Editable, 'ipAddress' | 'us
     client = new RouterOSAPI({
       host: settings.ipAddress, user: settings.username, password: decryptSecretSafe(settings.password),
       port: settings.port, timeout: 5,
-      ...(expectedPeer && settings.port===8729 && {tls:{rejectUnauthorized:true}}),
+      ...(settings.port===8729 && {tls:{rejectUnauthorized:true}}),
     });
     await client.connect();
     const identity = await client.write('/system/identity/print');

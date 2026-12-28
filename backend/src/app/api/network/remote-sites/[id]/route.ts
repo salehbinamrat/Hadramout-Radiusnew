@@ -481,6 +481,7 @@ export async function DELETE(
           await tx.remoteSite.findFirst({ where: { routerId, id: { not: id } }, select: { id: true } })
         )) return false;
       }
+      if (site.onboardingMode.startsWith('gw_')) await tx.appFlag.deleteMany({where:{key:{in:['links.join.'+id,'links.preview.'+id]}}});
       await tx.remoteSite.delete({ where: { id, updatedAt: site.updatedAt, routerId } });
       if (opts.removeRouterRecord && routerId) await tx.router.delete({ where: { id: routerId } });
       return true;

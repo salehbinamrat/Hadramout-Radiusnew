@@ -1,0 +1,41 @@
+# Optional, reviewed once on the central host. Replace both placeholders before nginx -t.
+# Use a dedicated private listener behind an authorized TCP/TLS pass-through.
+# Do not include this template in the general dashboard server.
+limit_req_zone $binary_remote_addr zone=hr_registration:1m rate=2r/s;
+server {
+    listen __DELL_TUNNEL_IP__:8443 ssl default_server;
+    ssl_reject_handshake on;
+    return 404;
+}
+server {
+    listen __DELL_TUNNEL_IP__:8443 ssl;
+    server_name __ENROLLMENT_DNS__;
+    ssl_certificate /etc/letsencrypt/live/__ENROLLMENT_DNS__/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/__ENROLLMENT_DNS__/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    access_log off;
+    client_header_timeout 8s;
+    client_body_timeout 8s;
+    client_max_body_size 512;
+    location = /api/public/site-enrollment {
+        if ($request_method != POST) { return 405; }
+        if ($request_uri != /api/public/site-enrollment) { return 404; }
+        if ($http_cookie != "") { return 403; }
+        if ($http_authorization != "") { return 403; }
+        if ($http_origin != "") { return 403; }
+        if ($http_content_encoding != "") { return 415; }
+        limit_req zone=hr_registration burst=12 nodelay;
+        limit_req_status 429;
+        proxy_cache off;
+        proxy_pass_request_headers off;
+        proxy_set_header Host $host;
+        proxy_set_header Content-Type $content_type;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_connect_timeout 3s;
+        proxy_read_timeout 10s;
+        proxy_pass http://127.0.0.1:3001/api/public/site-enrollment;
+    }
+    location / { return 404; }
+}

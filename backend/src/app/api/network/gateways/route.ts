@@ -10,6 +10,7 @@ import { encryptSecret } from '@/server/crypto/secret-vault';
 import { gatewayBootstrap, deriveSubnetPrefix } from '@/server/services/network/remote-site-planner';
 import { command, conflicts, decode, endpoint, exclusive, gateways, identifier, interfaceName,
   label, matches, pack, prefix, publicKey, sameOrigin, type Gateway } from '@/server/services/network/gateway-registry';
+import { enrollmentCommand, enrollmentPrefix, enrollmentStatus, enrollmentOrigin, manageEnrollment } from '@/server/services/network/site-enrollment';
 
 const siteCommand=z.object({
   action:z.enum(['edit','transfer','preview','apply','suspend','rollback','revoke','attach','detach']),
@@ -22,7 +23,7 @@ const schema=z.union([
   z.object({action:z.literal('pair'),descriptor:z.string().trim().max(768).regex(/^[A-Za-z0-9_-]+={0,2}$/),
     iface:interfaceName,name:label,host:endpoint,authorized:z.literal(true)}).strict(),
   z.object({action:z.enum(['health','unpair','rename']),id:identifier,name:label.optional(),authorized:z.literal(true)}).strict(),
-  siteCommand,
+  siteCommand, enrollmentCommand,
 ]);
 const json=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
 const fail=(error:string,status=409)=>json({error},status);
@@ -35,15 +36,18 @@ export async function GET() {
   const auth=await requireGlobalOperation(requirePermission('routers.view'));
   if(!auth.authorized) return auth.response;
   try {
-    const [list,sites,events]=await Promise.all([gateways(),
+    const [list,sites,requests,events]=await Promise.all([gateways(),
       prisma.remoteSite.findMany({where:{onboardingMode:{startsWith:'gw_'}},orderBy:{slot:'asc'}}),
+      prisma.appFlag.findMany({where:{key:{startsWith:enrollmentPrefix}}}),
       prisma.activityLog.findMany({where:{module:'network',action:{startsWith:'GATEWAY_'}},
         take:12,orderBy:{createdAt:'desc'},select:{createdAt:true,action:true,status:true,description:true}})]);
-    return json({gateways:list.map(g=>({...publicGateway(g),sites:sites.filter(s=>s.onboardingMode===g.id).map(s=>({
+    const tasks=new Map(requests.map(row=>[row.key,row]));
+    return json({registrationConfigured:!!enrollmentOrigin(),gateways:list.map(g=>({...publicGateway(g),sites:sites.filter(s=>s.onboardingMode===g.id).map(s=>({
       id:s.id,name:s.name,status:s.status,lastVerifiedAt:s.lastVerifiedAt,updatedAt:s.updatedAt,
       ip:s.tunnelIp,nas:s.nasSourceIp,kind:s.kind,key:s.wgPublicKey,existing:s.existingPeer,api:s.apiPort,
       applied:s.dellApplied,radius:s.radiusEnabled,route:s.lastReturnRouteOk,authenticated:s.lastApiReachable,
       accounting:s.lastRadiusValidated,age:s.lastHandshakeAgeSec,
+      enrollment:enrollmentStatus(tasks.get(enrollmentPrefix+s.id),g,s),
       bootstrap:matches(g,s)?gatewayBootstrap({...s,kind:s.kind==='relay'?'relay':'v7'},g.public):'',
     }))})),events,standalone:process.env.RADIUSPLUS_DEPLOYMENT_MODE==='aws'});
   } catch {return fail('تعذّر قراءة سجل البوابات. راجع سلامة السجل.');}
@@ -101,6 +105,9 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>) {
   }
   if(!editable) return fail('أوقف RADIUS وأكمل المزامنة قبل تغيير الربط.');
   if(body.action==='edit'||body.action==='transfer') {
+    if(s.status==='pending_bootstrap' && enrollmentStatus(
+      await prisma.appFlag.findUnique({where:{key:enrollmentPrefix+s.id}}) ?? undefined,g,s)?.pending)
+      return fail('ألغِ مهمة التسجيل قبل تعديل الموقع أو إدخال المفتاح يدويًا.');
     if((body.key||body.action==='transfer') && (s.dellApplied || s.existingPeer || !['saved','suspended','pending_bootstrap'].includes(s.status)))
       return fail('أوقف الربط المُدار قبل تبديل المفتاح أو النقل.');
     if(body.password && !process.env.SECRETS_ENCRYPTION_KEY) return fail('يلزم تجهيز تشفير الأسرار قبل إدخال بيانات API.');
@@ -121,6 +128,7 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>) {
         await tx.router.update({where:{id:s.routerId,authMode:'local',nasname:s.nasSourceIp,ipAddress:s.nasSourceIp},
           data:{ipAddress:nas,nasname:nas,name:body.name,...(body.username&&{username:body.username,password:encryptSecret(body.password!)})}});
       }
+      await tx.appFlag.deleteMany({where:{key:enrollmentPrefix+s.id}});
       await tx.remoteSite.update({where,data:{...blank,name:body.name,wgPublicKey:moving?null:body.key,
         onboardingMode:dest.id,hubTunnelIp:dest.hub,dellTunnelIp:dest.dell,wgInterface:dest.iface,
         hubPublicIp:dest.host,wgPort:dest.port,tunnelIp:ip,nasSourceIp:nas,
@@ -167,6 +175,10 @@ export async function POST(req:NextRequest) {
       if(pairing) return provision(pairing);
       const g=(await gateways()).find(item=>item.id===id);
       if(!g) return fail('البوابة غير موجودة.',404);
+      if(body.action==='issue' || body.action==='approve' || body.action==='cancel') {
+        const result=await manageEnrollment(g,body);
+        return result ? json(result) : fail('تحقّق من رمز المطابقة وصلاحية المهمة وإعدادات الموقع. حدّث السجل قبل إعادة المحاولة.');
+      }
       if('siteId' in body) return operate(g,body);
       if(body.action==='health') return json({info:await command(g,'health'),message:'وصل رد موثّق من الوكيل.'});
       if(body.action==='rename' && body.name){
