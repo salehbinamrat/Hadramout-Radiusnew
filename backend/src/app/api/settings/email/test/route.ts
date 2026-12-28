@@ -1,4 +1,4 @@
-import { getErrorMessage } from '@/lib/error-utils';
+import { z, parseBody } from '@/lib/parse-body';
 import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
 import { EmailService } from '@/server/services/notifications/email.service';
@@ -9,22 +9,15 @@ export async function POST(request: NextRequest) {
     const authCheck = await requirePermission('settings.edit');
     if (!authCheck.authorized) return authCheck.response;
 
-    const body = await request.json();
-    const { email } = body;
-
-    if (!email) {
-      return NextResponse.json(
-        { error: 'Email address is required' },
-        { status: 400 }
-      );
-    }
-
-    const result = await EmailService.sendTest(email);
+    const parsed = await parseBody(request,z.object({email:z.string().trim().max(254).email()}));
+    if (parsed.error) return parsed.error;
+    const result = await EmailService.sendTest(parsed.data.email);
 
     if (result.success) {
       return NextResponse.json({
         success: true,
-        message: 'Test email sent successfully',
+        message: 'قبل خادم البريد رسالة الاختبار.',
+        warning: result.warning,
         messageId: result.messageId,
       });
     } else {
@@ -37,9 +30,9 @@ export async function POST(request: NextRequest) {
       );
     }
   } catch (error: unknown) {
-    logError('Test email error:', error);
+    logError('Test email error:', error instanceof Error ? error.name : 'unknown');
     return NextResponse.json(
-      { success: false, error: getErrorMessage(error) },
+      { success: false, error: 'تعذّر تأكيد إرسال رسالة الاختبار.' },
       { status: 500 }
     );
   }
