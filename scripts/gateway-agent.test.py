@@ -61,6 +61,15 @@ class Lab(unittest.TestCase):
             '[Interface]\n[Peer]\nPublicKey = '+self.unrelated+'\nAllowedIPs = 192.168.9.77/32\n'
             '[Peer]\nPublicKey = '+owner+'\nAllowedIPs = '+remote+'/32\n')
 
+    def test_health_reports_local_helper_version_independently(self):
+        self.host(self.g, False)
+        with patch.object(m, 'call', return_value={'ok': True, 'version': '1.1.0',
+                         'dellVersion': '9.9.9', 'secret': 'placeholder', 'recovery': 0}):
+            info = m.bridge(dict(authorized=True, gateway=self.g, op='health'))
+        self.assertEqual(info['dellVersion'], m.VERSION)
+        self.assertEqual(info['version'], '1.1.0')
+        self.assertNotIn('secret', info)
+
     def run_tool(self, *args, stdin=None):
         if args[0]=='wg':
             _, op, dev, field, *more = args

@@ -18,6 +18,8 @@ const scoped=(path,values)=>{
 };
 let healthy=false;
 let recovery=null;
+let dellVersion=null;
+let hubAge=600;
 let inspectError=null;
 let lostReply=false;
 let blockEdit=false;
@@ -65,8 +67,8 @@ scoped('@/server/services/network/remote-site-helper',{
     if(p.op==='inspect'&&inspectError)return {ok:false,code:inspectError};
     const existing=p.site?.existing===true;
     if(p.op==='inspect'&&!allowDuringInspection)canManage=false;
-    return {ok:true,version:'1.0.1',recovery,dellRecovery:0,ready:healthy&&!existing,adopted:existing,dellAge,pending,
-      age:healthy?1:600,routes:true,firewall:!existing&&firewall,token:'not-for-client'};
+    return {ok:true,version:'1.1.0',dellVersion,recovery,dellRecovery:0,ready:healthy&&!existing,adopted:existing,dellAge,pending,
+      age:p.op==='health'?hubAge:healthy?1:600,routes:true,firewall:!existing&&firewall,token:'not-for-client'};
   },
 });
 const api=require('@/app/api/network/gateways/route');
@@ -101,7 +103,15 @@ test('hybrid registry and remote-site lifecycle use real isolated MariaDB record
   assert.equal((await health()).recovery,1);
   assert.equal((await history()).status,'warning');
   recovery=0;
-  assert.equal((await health()).dellRecovery,0);
+  assert.equal((await health()).recoverySupported,false);
+  assert.equal((await history()).status,'warning');
+  dellVersion='1.1.1';
+  assert.equal((await health()).dellVersion,'1.1.1');
+  assert.equal((await history()).status,'warning');
+  hubAge=2;
+  const ready=await health();
+  assert.equal(ready.recoverySupported,true);
+  assert.equal(ready.dellRecovery,0);
   assert.equal((await history()).status,'success');
   const input={gatewayId:id,name:'المكلا',slot:3,kind:'v7',tunnelIp:'10.80.10.3',hubPublicIp:pair.host,hubTunnelIp:d.hub,
     dellTunnelIp:d.dell,wgInterface:pair.iface,wgPort:d.port,apiPort:8729,apiUsername:'lab',apiPassword:'synth-password',routerOsVersion:'v7'};

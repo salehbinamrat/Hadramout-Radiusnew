@@ -216,6 +216,10 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
 
   const handleCreateSite = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy || (gateway && !window.confirm(
+      'حجز الموقع «'+form.name+'» عبر «'+gateway.name+'» على '+form.tunnelIp+
+      '/32؟ سيُحفظ سجل الراوتر للإدارة فقط دون تطبيق الربط أو تفعيل RADIUS.'
+    ))) return;
     setBusy(true);
     setNotice(null);
     try {

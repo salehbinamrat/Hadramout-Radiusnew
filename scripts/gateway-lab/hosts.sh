@@ -37,6 +37,7 @@ if op=='isolate':
 if op=='unpair_confirm':
     assert result == {'ok':True,'revoked':True,'confirmed':True}
 if op=='health':
+    assert result['dellVersion']==m.VERSION and result['version']==m.VERSION
     assert result['dellRecovery']==int(failed) and result['recovery']==0
 if op=='inspect':
     assert result['ready'] and result['routes'] and result['firewall'], result

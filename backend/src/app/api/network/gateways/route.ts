@@ -278,8 +278,8 @@ export async function POST(req:NextRequest) {
       if('siteId' in body) return operate(g,body,auth.userId);
       if(body.action==='health'){
         const info=await command(g,'health');
-        incomplete=info.recovery!==0 || info.dellRecovery!==0 || !info.version;
-        return json({info,message:incomplete?'وصل رد الوكيل. راجع حالة الاستعادة.':'وصل رد موثّق من الوكيل.'});
+        incomplete=info.recovery!==0 || info.dellRecovery!==0 || !info.recoverySupported || info.age===null || info.age>180;
+        return json({info,message:incomplete?'وصل رد الوكيل. راجع الإصدار والمصافحة وحالة الاستعادة.':'وصل رد موثّق من الوكيل.'});
       }
       if(body.action==='rename' && body.name){
         await prisma.appFlag.update({where:{key:prefix+id},data:{value:pack({...g,name:body.name})}});

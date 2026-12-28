@@ -88,6 +88,10 @@ export async function command(g:Gateway,op:'pair'|'health'|'unpair'|'preview'|'i
   if(!res.ok) throw Error(/^[A-Z_]{2,40}$/.test(res.code||'')?res.code:'UNAVAILABLE');
   if(op==='unpair' && (res.revoked!==true || res.confirmed!==true)) throw Error('RECEIPT_REQUIRED');
   const count=(n:unknown)=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0?n:null;
+  const version=(v:unknown)=>typeof v==='string'&&/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(v)?v:null;
+  const agentVersion=version(res.version),dellVersion=version(res.dellVersion);
+  // Both hosts need the 1.1 recovery protocol. Never infer a helper version from a remote reply.
+  const recoveryProtocol=(v:string|null)=>!!v && /^1\.[1-9]\d*\.\d+$/.test(v);
   const age=count(res.age),dellAge=count(res.dellAge);
   const legsFresh=age!==null && dellAge!==null && age<=180 && dellAge<=180;
   const adopted=s?.existingPeer===true && res.adopted===true;
@@ -97,9 +101,11 @@ export async function command(g:Gateway,op:'pair'|'health'|'unpair'|'preview'|'i
   return {ready,adopted,
     ...(op==='isolate'?{dellClosed:res.dellClosed===true,gatewayClosed:res.gatewayClosed===true}:{}),
     readOnlyPath:adopted&&path&&op==='inspect',routes:res.routes===true,firewall:res.firewall===true,age,dellAge,
-    ...(op==='health'||op==='pair'?{recovery:count(res.recovery),dellRecovery:count(res.dellRecovery)}:{}),
-    rx:count(res.rx),tx:count(res.tx),pending:res.pending===true,sites:count(res.sites),version:
-      typeof res.version==='string'&&/^\d+\.\d+\.\d+$/.test(res.version)?res.version:null};
+    ...(op==='health'||op==='pair'?{
+      recovery:count(res.recovery),dellRecovery:count(res.dellRecovery),dellVersion,
+      recoverySupported:recoveryProtocol(agentVersion)&&recoveryProtocol(dellVersion),
+    }:{}),
+    rx:count(res.rx),tx:count(res.tx),pending:res.pending===true,sites:count(res.sites),version:agentVersion};
 }
 // Surface only a reviewed category. Never forward host errors or command output.
 export function gatewayFault(error:unknown){

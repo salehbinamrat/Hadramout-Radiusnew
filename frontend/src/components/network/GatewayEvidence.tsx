@@ -1,5 +1,5 @@
 export type TransportReport={
-  version?:string|null;recovery?:number|null;dellRecovery?:number|null;rx:number|null;tx:number|null;age:number|null;dellAge:number|null;
+  version?:string|null;dellVersion?:string|null;recoverySupported?:boolean;recovery?:number|null;dellRecovery?:number|null;rx:number|null;tx:number|null;age:number|null;dellAge:number|null;
   routes:boolean;firewall:boolean;pending:boolean
 };
 export type GatewayCheck={
@@ -84,21 +84,25 @@ export function GatewayEvidence({checks:c,slot,now}:{checks:GatewayCheck;slot:nu
 }
 
 
-export function AgentHealth({info,at}:{info:TransportReport;at:number}){
+export function AgentHealth({info,at,now}:{info:TransportReport;at:number;now:number}){
   const unknown=info.recovery==null||info.dellRecovery==null;
   const failed=Number(info.recovery)>0||Number(info.dellRecovery)>0;
+  const warning=failed?'تعذّرت استعادة بعض المواقع. افحص كل موقع متأثر قبل إعادة الربط. لا تستبدل قواعد خارج إدارة النظام.':
+    unknown?'بيانات الاستعادة غير مكتملة. راجع إصدار الوكيل ومساعد الخادم.':
+    !info.dellVersion||!info.version?'لم يصل إصدار الطرفين. تحقّق من تجهيز المساعد والوكيل قبل التجربة.':
+    !info.recoverySupported?'لم يتأكد دعم الاستعادة على الطرفين. راجع توافق الإصدارين قبل التجربة.':
+    !recent(new Date(at).toISOString(),info.age,now)?'مصافحة البوابة قديمة أو غير متاحة. أعد فحص الوكيل قبل الربط.':'';
   return <div className="hr-snippet-card hr-evidence" role="status">
     <h4>استجابة الوكيل · {new Date(at).toLocaleTimeString('ar')}</h4>
-    <div className={failed||unknown||!info.version?'hr-warning':'hr-good'}>
-      {failed?'تعذّرت استعادة بعض المواقع. افحص كل موقع متأثر قبل إعادة الربط. لا تستبدل قواعد خارج إدارة النظام.':
-        unknown||!info.version?'بيانات الاستعادة غير مكتملة. راجع إصدار الوكيل ومساعد الخادم.':
-          'ردّ الوكيل ولم يسجّل تعثّرًا في الاستعادة.'}
+    <div className={warning?'hr-warning':'hr-good'}>
+      {warning||'ردّ الوكيل ولم يسجّل تعثّرًا في الاستعادة.'}
     </div>
     <small>حالات الاستعادة غير المحسومة على هذه البوابة فقط</small>
     <div className="hr-status-grid">
       <div className="hr-status-box"><small>على Dell</small><strong>{quantity(info.dellRecovery)}</strong></div>
       <div className="hr-status-box"><small>على البوابة</small><strong>{quantity(info.recovery)}</strong></div>
-      <div className="hr-status-box"><small>عمر المصافحة</small><strong>{quantity(info.age,' ث')}</strong></div>
+      <div className="hr-status-box"><small>عمر المصافحة عند الفحص</small><strong>{quantity(info.age,' ث')}</strong></div>
+      <div className="hr-status-box"><small>إصدار مساعد Dell</small><strong>{info.dellVersion||'غير متوفر'}</strong></div>
       <div className="hr-status-box"><small>إصدار الوكيل</small><strong>{info.version||'غير متوفر'}</strong></div>
     </div>
     <small>{info.rx!=null&&info.tx!=null&&<>استلام {quantity(info.rx,' بايت')} · إرسال {quantity(info.tx,' بايت')}. </>}تحقّق من اتصال كل موقع بشكل مستقل.</small>
