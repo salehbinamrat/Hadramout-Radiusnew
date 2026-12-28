@@ -90,26 +90,37 @@ async function exercise(){
     mark('review')
     await click('تحديث الآن')
     if(mode==='interrupted'){
-      // The real server accepts the request, but the phone never receives its ACK.
+      // Let Chromium send the original authenticated same-origin request. Drop
+      // only its response at the browser boundary, after the real server replies.
+      mark('intercept')
+      const cdp=await page.context().newCDPSession(page)
       const {promise,resolve,reject}=Promise.withResolvers()
-      await page.route(endpoint,async route=>{
-          if(route.request().method()!=='POST') return route.continue()
-          try {
-            const response=await route.fetch({headers:await route.request().allHeaders(),timeout:65000})
-            const sent=route.request().postDataJSON()
-            assert.equal(response.status(),202)
-            assert.equal((await response.json()).status.operationId,sent.operationId)
-            await route.abort('connectionreset')
-            resolve(sent)
-          } catch(error){reject(error)}
+      cdp.on('Fetch.requestPaused',async event=>{
+        try {
+          const {requestId,request,responseStatusCode}=event
+          if(request.method!=='POST'||request.url!==endpoint){
+            await cdp.send('Fetch.continueRequest',{requestId})
+            return
+          }
+          mark('response.'+responseStatusCode)
+          await cdp.send('Fetch.failRequest',{requestId,errorReason:'ConnectionReset'})
+          resolve(responseStatusCode)
+        } catch(error){reject(error)}
       })
-      mark('lost-response')
-      const [sent]=await Promise.all([
+      await cdp.send('Fetch.enable',{patterns:[{urlPattern:endpoint,requestStage:'Response'}]})
+      mark('dispatch-lost')
+      const [status,post]=await Promise.all([
         Promise.race([promise,page.waitForTimeout(70000).then(()=>{throw Error('No dispatch')})]),
+        page.waitForRequest(r=>r.url()===endpoint && r.method()==='POST',{timeout:35000}),
         click('نعم، حدّث الآن'),
       ])
+      assert.equal(status,202)
+      const sent=post.postDataJSON()
       assert.equal(sent.targetCommit,release.commit)
+      mark('lost-confirmation')
+      await cdp.detach()
       await page.reload()
+      mark('reload-status')
       const resumed=await (await page.request.get(endpoint+'?action=status')).json()
       assert.equal(resumed.status.operationId,sent.operationId)
       assert.equal(resumed.status.phase,'running')
