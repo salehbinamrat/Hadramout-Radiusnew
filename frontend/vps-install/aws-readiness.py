@@ -1,5 +1,6 @@
 """Read-only checks for a direct, single-address AWS lab. No AWS credentials required."""
 from http.client import HTTPConnection, HTTPException
+import hashlib
 import ipaddress
 import json
 import os
@@ -9,6 +10,7 @@ import socket
 import ssl
 import subprocess
 import sys
+import time
 
 PRIVATE = tuple(ipaddress.ip_network(net) for net in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'))
 DOMAIN = re.compile(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}')
@@ -99,9 +101,22 @@ def request(port, path, domain=None):
         conn.close()
 
 
+def boot_evidence():
+    # Same kernel signal as phase5a. Never save the host's raw boot UUID.
+    try:
+        value = Path('/proc/sys/kernel/random/boot_id').read_text(encoding='ascii').strip().lower()
+    except (OSError, UnicodeError):
+        return None
+    if not re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}', value):
+        return None
+    fingerprint = hashlib.sha256(('radiusnew-aws-boot:' + value).encode('ascii')).hexdigest()
+    return {'fingerprint': fingerprint, 'sampledAt': int(time.time())}
+
+
 def runtime(env, sha):
     report = inspect(env)
     report['revision'] = sha
+    report['boot'] = boot_evidence()
     checks = report['checks']
 
     def healthy(port, host=None):

@@ -141,6 +141,26 @@ with patch.dict(verify.__globals__,{'LIVE':folder,'CA':folder/'ca.pem'}):
   }
 });
 
+test('runtime separates boots without saving raw Linux identifiers and tolerates unavailable boot evidence',()=>{
+  checkPython(`
+evidence=lab['boot_evidence']
+first='99999999-2222-4444-aaaa-123456789012'
+with patch.object(Path,'read_text',return_value=first):
+    result=evidence()
+    assert first not in json.dumps(result)
+    assert len(result['fingerprint'])==64 and result['sampledAt']>0
+    assert evidence()['fingerprint']==result['fingerprint']
+with patch.object(Path,'read_text',return_value=first.upper()):
+    assert evidence()['fingerprint']==result['fingerprint']
+with patch.object(Path,'read_text',return_value=first.replace('9','8')):
+    assert evidence()['fingerprint']!=result['fingerprint']
+with patch.object(Path,'read_text',return_value='not a boot ID'):
+    assert evidence() is None
+with patch.object(Path,'read_text',side_effect=OSError()):
+    assert evidence() is None
+`);
+});
+
 test('post-boot requires both local revisions, the HTTPS upstream, a fixed redirect and every service',()=>{
   checkPython(`
 runtime = lab['runtime']
@@ -154,7 +174,7 @@ with patch.dict(runtime.__globals__, {'request':reply,'command':lambda *args:'ac
     'inspect':lambda env:dict(release='HOLD',checks={'domain':True})}):
     good=runtime(os.environ,sha)
     assert good['status']=='PASS' and good['release']=='HOLD'
-    assert 'PRIVATE' not in json.dumps(good)
+    assert 'PRIVATE' not in json.dumps(good) and 'boot' in good
     assert runtime(os.environ,'b'*40)['status']=='REVIEW'
     for failed in (3000,3001,443,80):
         def unavailable(port,*args):

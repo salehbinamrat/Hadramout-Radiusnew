@@ -372,7 +372,24 @@ try {
     await sheet.locator('#runtime-result').filter({hasText:'اجتاز الملف'}).waitFor();
     await upload('reboot',{...runtime,revision:'b'.repeat(40)});
     await sheet.locator('#reboot-result').filter({hasText:'غير متوافق'}).waitFor();
-    await upload('reboot',{...runtime,status:'REVIEW',checks:{...runtime.checks,freeradius:false}});
+    await upload('reboot',runtime);
+    await sheet.locator('#boot-result').filter({hasText:'بيانات الإقلاع'}).waitFor();
+    const first={...runtime,boot:{fingerprint:'c'.repeat(64),sampledAt:1710000000}};
+    const second={...runtime,boot:{fingerprint:'d'.repeat(64),sampledAt:1710000555}};
+    await upload('runtime',first);
+    await upload('reboot',first);
+    await sheet.locator('#boot-result').filter({hasText:'الإقلاع نفسه'}).waitFor();
+    const [duplicate]=await Promise.all([sheet.waitForEvent('download'),sheet.locator('footer button').click()]);
+    assert.equal(JSON.parse(await readFile(await duplicate.path(),'utf8')).aws.reboot,'review');
+    await upload('reboot',second);
+    await sheet.locator('#boot-result').filter({hasText:'اختلفت بصمتا'}).waitFor();
+    await upload('runtime',{...first,boot:{...first.boot,sampledAt:1710000600}});
+    await sheet.locator('#boot-result').filter({hasText:'ترتيب'}).waitFor();
+    await upload('runtime',{...first,boot:{...first.boot,extra:'PRIVATE'}});
+    await sheet.locator('#runtime-result').filter({hasText:'غير متوافق'}).waitFor();
+    await upload('runtime',first);
+    await sheet.locator('#boot-result').filter({hasText:'اختلفت بصمتا'}).waitFor();
+    await upload('reboot',{...second,status:'REVIEW',checks:{...runtime.checks,freeradius:false}});
     await sheet.locator('#reboot-result').filter({hasText:'FreeRADIUS'}).waitFor();
     assert.equal(await sheet.locator('#s2').inputValue(),'pending');
     assert.equal(await sheet.locator('select').count(),18);
@@ -380,7 +397,7 @@ try {
     const [exported]=await Promise.all([sheet.waitForEvent('download'),
       sheet.getByRole('button',{name:'تنزيل ملخص المراجعة'}).click()]);
     const journal=await readFile(await exported.path(),'utf8');
-    assert.doesNotMatch(journal,/PRIVATE|private-name|tlsFiles|nginx/);
+    assert.doesNotMatch(journal,/PRIVATE|private-name|tlsFiles|nginx|fingerprint|sampledAt|c{64}|d{64}/);
     assert.deepEqual(JSON.parse(journal).aws,{preflight:'invalid',runtime:'local-pass',reboot:'review'});
     assert.equal(JSON.parse(journal).release,'HOLD');
     assert.equal(JSON.parse(journal).code,runtime.revision);
