@@ -1,12 +1,12 @@
-import { getErrorMessage } from '@/lib/error-utils';
 import { logInfo, logError, logWarn } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
 import { execFile } from 'child_process';
 import * as fs from 'fs/promises';
 import { promisify } from 'util';
+import { requireGlobalOperation } from '@/server/middleware/operation-access';
 import { requirePermission } from '@/server/middleware/api-auth';
 import { prisma } from '@/server/db/client';
-import { clearIsolationSettingsCache } from '@/server/services/isolation.service';
+import { getCidrRange, isolationFields, IsolationInputError, isolationTarget, legacyIsolationRoutes, saveIsolationSettings, validIsolationRate } from '@/server/services/isolation.service';
 import { isValidIpv4, isValidIpv4Cidr } from '@/lib/image-magic';
 import { logActivity } from '@/server/services/activity-log.service';
 
@@ -66,28 +66,12 @@ async function syncIsolationRouteOnVps(oldPool: string | null, newPool: string):
 
 // GET - Get isolation settings
 export async function GET(_request: NextRequest) {
-  const authCheck = await requirePermission('settings.view');
+  const authCheck = await requireGlobalOperation(requirePermission('settings.view'));
   if (!authCheck.authorized) return authCheck.response;
   try {
     logInfo('[Isolation API] GET request received');
     
-    const company = await prisma.company.findFirst({
-      select: {
-        isolationEnabled: true,
-        isolationIpPool: true,
-        isolationServerIp: true,
-        isolationRateLimit: true,
-        isolationRedirectUrl: true,
-        isolationMessage: true,
-        isolationAllowDns: true,
-        isolationAllowPayment: true,
-        isolationNotifyWhatsapp: true,
-        isolationNotifyEmail: true,
-        gracePeriodDays: true,
-        postpaidIsolirMode: true,
-        baseUrl: true,
-      }
-    });
+    const company = await prisma.company.findFirst({select:isolationFields});
 
     logInfo('[Isolation API] Company found:', company ? 'Yes' : 'No');
 
@@ -98,133 +82,45 @@ export async function GET(_request: NextRequest) {
       }, { status: 404 });
     }
 
+    const pool = company.isolationIpPool ?? '192.168.200.0/24';
+    let ipRangeInfo = null;
+    try { ipRangeInfo = getCidrRange(pool); } catch { /* Leave settings editable for correction. */ }
+    const billingAddress = isolationTarget(company.isolationServerIp, pool);
+    const valid = validIsolationRate(company.isolationRateLimit ?? '64k/64k');
     return NextResponse.json({
       success: true,
-      data: company
-    });
+      data: { ...company, ipRangeInfo: valid ? ipRangeInfo : null, billingAddress, standalone: !legacyIsolationRoutes() }
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error: unknown) {
     logError('[Isolation API] Get isolation settings error:', error);
     return NextResponse.json({
       success: false,
-      error: getErrorMessage(error)
+      error: 'تعذر الوصول إلى إعدادات العزل.'
     }, { status: 500 });
   }
 }
 
 // PUT - Update isolation settings
 export async function PUT(request: NextRequest) {
-  const authCheck = await requirePermission('settings.edit');
+  const authCheck = await requireGlobalOperation(requirePermission('settings.edit'));
   if (!authCheck.authorized) return authCheck.response;
   try {
-    const body = await request.json();
-    
-    const {
-      isolationEnabled,
-      isolationIpPool,
-      isolationServerIp,
-      isolationRateLimit,
-      isolationRedirectUrl,
-      isolationMessage,
-      isolationAllowDns,
-      isolationAllowPayment,
-      isolationNotifyWhatsapp,
-      isolationNotifyEmail,
-      gracePeriodDays,
-      postpaidIsolirMode
-    } = body;
-
-    // Validate IP pool format (basic validation)
-    if (isolationIpPool && (typeof isolationIpPool !== 'string' || !isValidIpv4Cidr(isolationIpPool))) {
-      return NextResponse.json({
-        success: false,
-        error: 'Invalid IP pool format. Use CIDR notation (e.g., 192.168.200.0/24)'
-      }, { status: 400 });
-    }
-
-    // Validate server IP (plain IPv4)
-    if (isolationServerIp && (typeof isolationServerIp !== 'string' || !isValidIpv4(isolationServerIp))) {
-      return NextResponse.json({
-        success: false,
-        error: 'Invalid server IP format. Use a plain IPv4 address (e.g., 103.151.140.110)'
-      }, { status: 400 });
-    }
-
-    if (isolationRateLimit && !isolationRateLimit.match(/^\d+[kmg]?\/\d+[kmg]?$/i)) {
-      return NextResponse.json({
-        success: false,
-        error: 'Invalid rate limit format. Use format like: 64k/64k, 1M/1M'
-      }, { status: 400 });
-    }
-
-    if (gracePeriodDays !== undefined && gracePeriodDays !== null &&
-        (!Number.isInteger(gracePeriodDays) || gracePeriodDays < 0 || gracePeriodDays > 30)) {
-      return NextResponse.json({
-        success: false,
-        error: 'فترة السماح يجب أن تكون بين 0 و30 يوماً'
-      }, { status: 400 });
-    }
-
-    const company = await prisma.company.findFirst();
-
-    if (!company) {
-      return NextResponse.json({
-        success: false,
-        error: 'Company not found'
-      }, { status: 404 });
-    }
-
-    const updated = await prisma.company.update({
-      where: { id: company.id },
-      data: {
-        isolationEnabled: isolationEnabled ?? company.isolationEnabled,
-        isolationIpPool: isolationIpPool ?? company.isolationIpPool,
-        isolationServerIp: isolationServerIp !== undefined ? (isolationServerIp || null) : company.isolationServerIp,
-        isolationRateLimit: isolationRateLimit ?? company.isolationRateLimit,
-        isolationRedirectUrl: isolationRedirectUrl ?? company.isolationRedirectUrl,
-        isolationMessage: isolationMessage ?? company.isolationMessage,
-        isolationAllowDns: isolationAllowDns ?? company.isolationAllowDns,
-        isolationAllowPayment: isolationAllowPayment ?? company.isolationAllowPayment,
-        isolationNotifyWhatsapp: isolationNotifyWhatsapp ?? company.isolationNotifyWhatsapp,
-        isolationNotifyEmail: isolationNotifyEmail ?? company.isolationNotifyEmail,
-        gracePeriodDays: gracePeriodDays ?? company.gracePeriodDays,
-        ...((postpaidIsolirMode === 'DUE_DATE' || postpaidIsolirMode === 'PAYMENT_DATE') && { postpaidIsolirMode }),
-      }
-    });
-
-    // Upsert all three isolir attributes: DELETE+INSERT to prevent duplicates.
-    // radgroupreply has no UNIQUE constraint, so ON DUPLICATE KEY UPDATE would keep adding rows.
-    const rateLimit = isolationRateLimit ?? company.isolationRateLimit ?? '64k/64k';
-    const poolName = 'pool-isolir';
-    await prisma.$transaction([
-      prisma.$executeRaw`DELETE FROM radgroupreply WHERE groupname = 'isolir' AND attribute = 'Mikrotik-Rate-Limit'`,
-      prisma.$executeRaw`INSERT INTO radgroupreply (groupname, attribute, op, value) VALUES ('isolir', 'Mikrotik-Rate-Limit', ':=', ${rateLimit})`,
-      prisma.$executeRaw`DELETE FROM radgroupreply WHERE groupname = 'isolir' AND attribute = 'Mikrotik-Group'`,
-      prisma.$executeRaw`INSERT INTO radgroupreply (groupname, attribute, op, value) VALUES ('isolir', 'Mikrotik-Group', ':=', 'isolir')`,
-      prisma.$executeRaw`DELETE FROM radgroupreply WHERE groupname = 'isolir' AND attribute = 'Framed-Pool'`,
-      prisma.$executeRaw`INSERT INTO radgroupreply (groupname, attribute, op, value) VALUES ('isolir', 'Framed-Pool', ':=', ${poolName})`,
-      prisma.$executeRaw`DELETE FROM radgroupreply WHERE groupname = 'isolir' AND attribute = 'Mikrotik-Address-List'`,
-      prisma.$executeRaw`INSERT INTO radgroupreply (groupname, attribute, op, value) VALUES ('isolir', 'Mikrotik-Address-List', ':=', 'isolir')`,
-    ]);
-
+    const {updated,oldPool} = await saveIsolationSettings(await request.json());
+    const finalPool = updated.isolationIpPool;
     await logActivity({
       userId: authCheck.userId,
       username: (authCheck.session?.user as { username?: string })?.username || 'Admin',
       userRole: (authCheck.session?.user as { role?: string })?.role,
       action: 'UPDATE_ISOLATION_SETTINGS',
-      description: `تحديث إعدادات العزل (Pool: ${isolationIpPool ?? company.isolationIpPool ?? 'default'})`,
+      description: `تحديث إعدادات العزل (Pool: ${finalPool ?? 'default'})`,
       module: 'settings',
       status: 'success',
       request,
     }).catch(() => {});
 
-    // Clear isolation settings cache so cron picks up new values immediately
-    clearIsolationSettingsCache();
-
-    // Sync VPS kernel route if isolation pool CIDR changed (fire-and-forget, non-fatal)
-    const oldPool = company.isolationIpPool ?? null;
-    const finalPool = isolationIpPool ?? oldPool;
-    if (finalPool) {
-      syncIsolationRouteOnVps(oldPool, finalPool).catch(console.error);
+    // A standalone AWS host has no implicit PPP route, VPN file or firewall changes.
+    if (legacyIsolationRoutes() && finalPool && finalPool !== oldPool) {
+      syncIsolationRouteOnVps(oldPool, finalPool).catch(error => logError('Isolation route failed',error));
     }
 
     return NextResponse.json({
@@ -233,10 +129,11 @@ export async function PUT(request: NextRequest) {
       data: updated
     });
   } catch (error: unknown) {
+    if (error instanceof IsolationInputError) return NextResponse.json({success:false,error:error.message},{status:400});
     logError('Update isolation settings error:', error);
     return NextResponse.json({
       success: false,
-      error: getErrorMessage(error)
+      error: 'تعذر الوصول إلى إعدادات العزل.'
     }, { status: 500 });
   }
 }

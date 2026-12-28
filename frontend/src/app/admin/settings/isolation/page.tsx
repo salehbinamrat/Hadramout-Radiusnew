@@ -27,6 +27,7 @@ import {
 import { NumberInput } from '@/components/ui/number-input';
 
 interface IsolationSettings {
+  standalone?: boolean;
   isolationEnabled: boolean;
   isolationIpPool: string;
   isolationServerIp: string;
@@ -163,6 +164,10 @@ export default function IsolationSettingsPage() {
         <Loader2 className="w-12 h-12 animate-spin text-brand-500 dark:text-brand-500 dark:drop- relative z-10" />
       </div>
     );
+  }
+
+  if (!queryData?.success || !queryData.data) {
+    return <p role="alert" className="rounded-xl border border-border bg-card p-4 text-foreground">تعذر تحميل إعدادات العزل. راجع الصلاحيات والاتصال قبل الحفظ.</p>;
   }
 
   return (
@@ -306,7 +311,9 @@ export default function IsolationSettingsPage() {
                 className="w-full px-3 py-1.5 text-sm border border-border rounded-lg focus:ring-2 focus:ring-primary dark:bg-input dark:text-foreground font-mono"
               />
               <p className="text-[11px] text-muted-foreground mt-0.5">
-                {t('isolation.serverIpHint')}
+                {queryData.data.standalone
+                  ? 'أدخل عنوان IPv4 لخادم الفوترة خارج نطاق العزل، وتحقق من وصول الراوتر إليه. حفظ الإعدادات لا يغيّر مسارات AWS أو جدار الحماية.'
+                  : t('isolation.serverIpHint')}
               </p>
             </div>
 

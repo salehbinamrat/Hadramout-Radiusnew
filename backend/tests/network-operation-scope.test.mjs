@@ -561,3 +561,99 @@ test('manual cloud backup refuses unencrypted fallback and isolated drill record
     else process.env.BACKUP_ENCRYPTION_ENABLED=prior;
   }
 });
+
+function isolationLab(t) {
+  const f = fixture();
+  const before = process.env.RADIUSPLUS_DEPLOYMENT_MODE;
+  t.after(() => {
+    if (before == null) delete process.env.RADIUSPLUS_DEPLOYMENT_MODE;
+    else process.env.RADIUSPLUS_DEPLOYMENT_MODE = before;
+  });
+  process.env.RADIUSPLUS_DEPLOYMENT_MODE = 'aws';
+  const company = {id:'only',isolationEnabled:true,isolationIpPool:'10.20.5.128/28',isolationRateLimit:'1M/1M',
+    isolationServerIp:null, bankAccounts:'private'};
+  const db = f.deps['@/server/db/client'].prisma;
+  db.company = {
+    findFirst:async()=>company,
+    findUniqueOrThrow:async()=>company,
+    update:async({data,select})=>{
+      const row = {...company,...data};
+      return select ? Object.fromEntries(Object.keys(select).map(k=>[k,row[k]])) : row;
+    },
+  };
+  db.router.findUnique=async()=>({id:'west',name:'west',nasname:'10.32.0.5',vpnClientId:'legacy',
+    vpnClient:{vpnIp:'10.32.0.5',vpnType:'WIREGUARD',vpnServer:{subnet:'10.32.0.0/24'}}});
+  db.$queryRaw=async()=>[{id:company.id}];
+  db.radgroupreply={deleteMany:async()=>({count:0}), createMany:async()=>({count:4})};
+  db.$transaction=async work=>typeof work==='function'?work(db):Promise.all(work);
+  f.deps.child_process.execFile = (name,args,opts,done)=>{f.events.push(name);done(null,{stdout:''})};
+  Object.assign(f.deps,{
+    'server-only':{},'node:os':require('node:os'),
+    '@/server/logger':{logInfo(){},logError(){},logWarn(){}},
+    '@/lib/timezone':{formatWIB:()=>''},
+    '@/server/services/activity-log.service':{logActivity:async()=>{}},
+    '@/lib/error-utils':{getErrorMessage:()=>''},
+  });
+  f.deps['@/server/network/radius-endpoint']=moduleFrom('server/network/radius-endpoint',f.deps);
+  f.deps['@/lib/image-magic']=moduleFrom('lib/image-magic',f.deps);
+  const service = f.deps['@/server/services/isolation.service']=moduleFrom('server/services/isolation.service',f.deps);
+  const global=()=>{ f.actor.role=f.session.user.role='SUPER_ADMIN'; };
+  return {...f,company,db,service,global};
+}
+
+test('AWS preview requires a saved billing address, never a legacy VPN or URL override', async t=>{
+  const f=isolationLab(t);
+  const script=f.route('network/routers/[id]/setup-isolir').POST;
+  for (const ip of [null,'127.0.0.1','169.254.4.4','0.0.0.0','localhost','10.20.5.132']){
+    f.company.isolationServerIp=ip;
+    const r=await script(f.request,target('west'));
+    assert.equal(r.status,409,String(ip));
+    assert.equal((await r.json()).script,undefined);
+  }
+  f.company.isolationServerIp='10.31.4.10';
+  f.company.isolationAllowDns=false;
+  const response=await script(f.request,target('west'));
+  assert.equal(response.status,200);
+  const data=await response.json();
+  assert.equal(data.config.billingServer,'10.31.4.10');
+  assert.equal(data.config.poolRange,'10.20.5.130-10.20.5.142');
+  assert.doesNotMatch(data.script,/dst-port=53|wg0|10\.32\.0\.1\b/);
+  process.env.RADIUSPLUS_DEPLOYMENT_MODE='hybrid';
+  assert.equal((await (await script(f.request,target('west'))).json()).config.billingServer,'10.32.0.1');
+  process.env.RADIUSPLUS_DEPLOYMENT_MODE='aws';
+  f.global();
+  f.company.isolationServerIp=null;
+  const preview=f.route('admin/settings/isolation/mikrotik-script').GET;
+  const req={url:'https://example.org/?billingIp=10.1.1.4'};
+  assert.equal((await preview(req)).status,409);
+  f.company.isolationServerIp='10.31.4.10';
+  f.service.clearIsolationSettingsCache();
+  const generated=await (await preview(req)).json();
+  assert.match(generated.script,/to-addresses=10\.31\.4\.10 /);
+  assert.doesNotMatch(generated.script,/YOUR_RADIUS|10\.1\.1\.4|\/ppp aaa/);
+});
+
+test('isolation range respects subnet boundaries and never substitutes another pool',t=>{
+  const {service:s}=isolationLab(t);
+  assert.deepEqual(s.getCidrRange('10.5.8.0/24'),{startIp:'10.5.8.100',endIp:'10.5.8.200',gateway:'10.5.8.1'});
+  assert.deepEqual(s.getCidrRange('10.5.8.252/30'),{startIp:'10.5.8.254',endIp:'10.5.8.254',gateway:'10.5.8.253'});
+  for(const cidr of ['10.0.0.1/24','0.0.0.0/0','10.0.0.0/31','10.0.0.0/32','invalid'])
+    assert.throws(()=>s.getCidrRange(cidr));
+});
+
+test('both isolation writes enforce global scope and AWS saves never probe ppp0 or expose company data',async t=>{
+  const f=isolationLab(t);
+  for(const route of ['settings/isolation','admin/settings/isolation']){
+    const handler=f.route(route);
+    f.actor.role=f.session.user.role='TECHNICIAN';
+    assert.equal((await handler.PUT(f.request)).status,403);
+    assert.deepEqual(f.events,[]);
+    f.global();
+    for(const data of [{isolationServerIp:'127.0.0.1'},{isolationRateLimit:'1M/1M extra'},{isolationIpPool:'10.0.0.3/24'}])
+      assert.equal((await handler.PUT({json:async()=>data})).status,400);
+    const r=await handler.PUT({json:async()=>({isolationIpPool:'10.11.12.0/29'})});
+    assert.equal(r.status,200);
+    assert.doesNotMatch(await r.text(),/bankAccounts/);
+    assert.deepEqual(f.events,[]);
+  }
+});
