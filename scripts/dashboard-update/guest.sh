@@ -241,12 +241,23 @@ else
       grep -q '"step":"stage"' "$state/status.json"
       grep -q "\"targetCommit\":\"$target\"" "$state/status.json"
       test ! -e "$state/private/swap.journal"
+      # Target only the guest's verified supervisor while Next.js is building.
+      # The full cgroup test remains in safe-update/systemd-request-test.sh.
+      part=worker
+      worker=$(systemctl show -p MainPID --value hadramout-update.service)
+      [[ "$worker" =~ ^[1-9][0-9]*$ && "$worker" -gt 1 ]]
+      mapfile -d '' -t args <"/proc/$worker/cmdline"
+      [[ ${#args[@]} == 2 && ${args[0]} == /bin/bash && ${args[1]} == /usr/local/lib/hadramout-update/worker.sh ]]
+      test "$(systemctl show -p MainPID --value hadramout-update.service)" = "$worker"
       part=stop
-      systemctl kill --signal=KILL hadramout-update.service
+      kill -s KILL "$worker"
       for i in {1..45}; do
         if systemctl is-failed --quiet hadramout-update.service && grep -q '"errorCode":"interrupted"' "$state/status.json"; then break; fi
         sleep 1
       done
+      systemctl is-failed --quiet hadramout-update.service
+      test "$(systemctl show -p ExecMainStatus --value hadramout-update.service)" = 9
+      test ! -e "/proc/$worker"
       grep -q '"phase":"error"' "$state/status.json"
       grep -q '"errorCode":"interrupted"' "$state/status.json"
       test ! -e "$state/private/swap.journal"
