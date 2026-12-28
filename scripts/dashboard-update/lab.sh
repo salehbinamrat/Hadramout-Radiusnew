@@ -38,7 +38,7 @@ sudo touch root/etc/resolv.conf
 for stage in install verify; do
   echo "$stage" | sudo tee root/etc/update-test >/dev/null
   rc=0
-  sudo timeout 3000 systemd-nspawn --quiet --boot --settings=no --private-network --register=no \
+  sudo timeout 3000 systemd-nspawn --quiet --boot --settings=no --private-network --capability=CAP_IPC_LOCK --register=no \
     --link-journal=no --resolv-conf=off --console=pipe --machine=hr-update-lab -D "$work/root" >console 2>&1 || rc=$?
   if [[ $rc != 0 || ! -f root/opt/"$stage".passed ]]; then
     phase=$(sudo cat root/opt/result 2>/dev/null || echo boot)

@@ -33,6 +33,14 @@ radius() {
 cd "$app"
 base=$(as_app git rev-parse HEAD)
 marker "$stage"
+for unit in mariadb redis-server nginx freeradius; do
+  if ! systemctl start "$unit" || ! systemctl is-active --quiet "$unit"; then
+    part="$unit.$(systemctl show "$unit" -p Result --value).$(systemctl show "$unit" -p ExecMainStatus --value)"
+    false
+  fi
+done
+part=socket
+mariadb --no-defaults --protocol=socket -uroot -e 'SELECT 1'
 if [[ $stage == install ]]; then
   part=database
   mkdir -p /etc/wireguard /etc/letsencrypt
@@ -40,7 +48,7 @@ if [[ $stage == install ]]; then
   install -d -o salfanet -g salfanet logs /var/data/salfanet/{baileys_auth,uploads}
   cp deploy/ecosystem.config.js ecosystem.config.js
   secret=$(openssl rand -hex 24)
-  mariadb -uroot <<SQL
+  mariadb --no-defaults --protocol=socket -uroot <<SQL
 CREATE DATABASE update_lab CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER 'lab'@'127.0.0.1' IDENTIFIED BY '$secret';
 GRANT ALL PRIVILEGES ON update_lab.* TO 'lab'@'127.0.0.1';
@@ -112,7 +120,15 @@ NGINX
   systemctl start pm2-salfanet
   live "$base"
   part=supervisor
-  bash "$installer" --configure-updates /root/authorization "$(sha256sum </root/authorization/publisher.pem | cut -d' ' -f1)"
+  if ! bash "$installer" --configure-updates /root/authorization "$(sha256sum </root/authorization/publisher.pem | cut -d' ' -f1)" >/opt/provision; then
+    if grep -qx INSTALL_AUTHORIZATION=PASS /opt/provision; then
+      part=installed-host
+      if ! as_app git diff --quiet HEAD; then part=installed-dirty; fi
+      if as_app git ls-files --others --exclude-standard | grep -Ev '^(ecosystem.config.js|INSTALLATION_INFO.txt)$' | grep . >/dev/null; then part=installed-extra; fi
+      if [[ -d /etc/hadramout-update ]]; then part=apply; fi
+    fi
+    false
+  fi
   sha256sum .env ecosystem.config.js /etc/wireguard/synthetic.conf /etc/hadramout-update/publisher.pem >/root/snapshot
   printf 'Debian %s, Node %s, pnpm %s, systemd %s, %s, base %s\n' "$(cat /etc/debian_version)" \
     "$(node -v)" "$(pnpm -v)" "$(systemctl --version | head -1)" "$(mariadb --version)" "$base" >/opt/evidence
