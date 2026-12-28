@@ -208,6 +208,9 @@ test('Phase 1 | admin cash, activation & automatic renewal', async t => {
       const {issues}=await runFinancialReconciliation();
       const orphans=issues.filter(i=>i.type==='orphan_payment' && i.entityId.startsWith(uid));
       assert.deepEqual(orphans.map(i=>i.entityId).sort(),[uid+'completed',uid+'reversed']);
+      await db.invoice.update({where:{id:uid+'reversed'},data:{status:'PAID'}});
+      const check=await runFinancialReconciliation();
+      assert.ok(check.issues.some(i=>i.type==='orphan_payment' && i.entityId===uid+'reversed'));
     });
   } finally {
     const users={startsWith:prefix};

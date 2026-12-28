@@ -21,7 +21,7 @@ test('M03: finance and balance are corrected as a unit after independent review'
   for (const id of [reviewer, clerk]) {
     await db.adminUser.create({ data: { id, username: id, password: randomUUID(), name: 'Lab', role: 'SUPER_ADMIN' } });
   }
-  const amount = 3000, reason = 'تسجيل قبض لم يتم بالخطأ';
+  const amount = 10000, reason = 'تسجيل قبض لم يتم بالخطأ';
   const expiredAt = new Date('2030-04-09T07:30:00.000Z');
   const entry = async (collector: boolean) => {
     const userId = randomUUID(), invoiceId = randomUUID(), invoiceNumber = 'TOPUP-' + invoiceId;
@@ -47,16 +47,30 @@ test('M03: finance and balance are corrected as a unit after independent review'
       return { user, invoice, payment, ledger, logs };
     };
     const before = await snapshot();
-    assert.equal(before.user.balance, 3150);
+    assert.equal(before.user.balance, amount + 150);
     assert.deepEqual(before.user.expiredAt, expiredAt);
     assert.equal(before.ledger.length, 1);
     return { input, snapshot, before, userId, paidAt };
   };
 
+  await t.test('10,000 YER repeated with the same invoice identity creates one receipt and one credit', async () => {
+    const { input, snapshot, before, paidAt } = await entry(false);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const retry = await db.$transaction(tx => settleInvoice(tx, {
+        invoiceId: input.invoiceId, expectedAmount: amount, method: 'cash', paymentMethod: 'cash',
+        actorId: clerk, notes: 'Lab', paidAt,
+      }));
+      assert.equal(retry.state, 'replay');
+    }
+    assert.equal(await db.payment.count({ where: { invoiceId: input.invoiceId } }), 1);
+    assert.equal(before.ledger[0].amount, 10000);
+    assert.deepEqual(await snapshot(), before);
+  });
+
   await t.test('independent reviewer, amount and reason are mandatory; late audit failure rolls back', async () => {
     const { input, snapshot, before } = await entry(false);
     await assert.rejects(reverseCashTopup(db, input, clerk), ReversalConflict);
-    await assert.rejects(reverseCashTopup(db, { ...input, amount: 3001 }, reviewer), ReversalConflict);
+    await assert.rejects(reverseCashTopup(db, { ...input, amount: amount + 1 }, reviewer), ReversalConflict);
     await assert.rejects(reverseCashTopup(db, { ...input, reason: ' ' }, reviewer), ReversalConflict);
     const fault = db.$extends({query: { activityLog: { async create() { throw Error('AUDIT_FAULT'); } }}});
     await assert.rejects(reverseCashTopup(fault as unknown as PrismaClient, input, reviewer), /AUDIT_FAULT/);
@@ -80,6 +94,9 @@ test('M03: finance and balance are corrected as a unit after independent review'
       assert.equal(ledger.length, 2);
       assert.deepEqual(ledger[0], before.ledger[0]);
       assert.ok(isReconciledReversal({ ...payment, invoice }, ledger));
+      assert.equal(isReconciledReversal({ ...payment, invoice }, [...ledger, ledger[0]]), false);
+      assert.equal(isReconciledReversal({ ...payment, invoice },
+        [ledger[0], { ...ledger[1], pppoeUserId: randomUUID() }]), false);
       assert.equal(ledger.reduce((sum, row) => sum + row.amount, 0), 0);
       assert.equal(logs.length, 1);
       assert.equal(logs[0].userId, reviewer);
