@@ -98,6 +98,11 @@ radius_packet() {
   if [[ $n == 0 ]]; then src=127.0.0.1; dst=127.0.0.1; host=dell; fi
   if [[ $kind == acct ]]; then port=1813; fi
   local dir=/run/hr-radius result rc=0
+  # On radclient 3.2.7, -r 1 can terminate before polling for a response
+  # when the clock ticks during send. Exercise that edge on loopback with
+  # the one-second pacing option. A positive exchange still gets ONE send.
+  local -a pacing=()
+  if [[ $n == 0 && $expected == Access-Accept ]]; then pacing=(-n 1); fi
   result=$({
     printf 'User-Name = "gateway-test"\nNAS-IP-Address = %s\nMessage-Authenticator = 0x00\n' "$src"
     if [[ $kind == acct ]]; then
@@ -105,9 +110,9 @@ radius_packet() {
     else
       printf 'User-Password = "%s"\n' "$value"
     fi
-  } | on "$host" radclient -s -d "$dir" -S "$dir/nas$n" -r 1 -t 4 "$dst:$port" "$kind" 2>&1) || rc=$?
+  } | on "$host" radclient -s -d "$dir" -S "$dir/nas$n" -r 2 -t 4 "${pacing[@]}" "$dst:$port" "$kind" 2>&1) || rc=$?
   if [[ $expected == timeout ]]; then
-    if (( rc != 1 )) || ! grep -q '^Sent Access-Request ' <<<"$result" ||
+    if (( rc != 1 )) || [[ $(grep -c '^Sent Access-Request ' <<<"$result") != 2 ]] ||
        ! grep -Eq '^[[:space:]]*Lost[[:space:]]*:[[:space:]]*1$' <<<"$result" ||
        grep -q '^Received ' <<<"$result"; then
       echo "Expected one unanswered request on NAS $n" >&2
@@ -115,12 +120,82 @@ radius_packet() {
     fi
     return 0
   fi
-  # A timeout or a malformed reply must never count as an Access-Reject.
-  if ! grep -q "^Received $expected " <<<"$result" ||
-     { [[ $expected != Access-Reject ]] && ((rc != 0)); }; then
-    echo "Missing $expected on NAS $n ($kind)" >&2
+  check_reply "$n" "$expected" "$result" "$rc"
+}
+
+check_reply() {
+  local n=$1 expected=$2 result=$3 rc=$4
+  # A retry on a successful path, malformed reply or empty exit 0 fails.
+  if [[ $(grep -c '^Sent ' <<<"$result") != 1 ]] ||
+     [[ $(grep -c "^Received $expected " <<<"$result") != 1 ]] ||
+     ! grep -Eq '^[[:space:]]*Lost[[:space:]]*:[[:space:]]*0$' <<<"$result" ||
+     { ((rc != 0)) && [[ $expected != Access-Reject && $expected != Disconnect-NAK ]]; }; then
+    echo "Expected $expected on the first send to test NAS $n (client exit $rc)" >&2
     return 1
   fi
+}
+
+# Synthetic NAS, only on the private address of the isolated guest.
+control_start() {
+  local n=$1 dir="/run/hr-control-$1" service_ip="10.91.$1.3" source_ip="10.91.$1.2"
+  install -d -m 0750 -g freerad "$dir"
+  touch "$dir/dictionary"
+  cat >"$dir/radiusd.conf" <<CONF
+libdir = /usr/lib/freeradius
+proxy_requests = no
+security {
+  user = freerad
+  group = freerad
+  allow_core_dumps = no
+  reject_delay = 0
+}
+modules {
+  always reject {
+    rcode = reject
+  }
+  always ok {
+    rcode = ok
+  }
+}
+client central {
+  ipaddr = $source_ip
+  secret = $(cat "/run/hr-radius/nas$n")
+}
+listen {
+  type = coa
+  ipaddr = $service_ip
+  port = 3799
+  virtual_server = nas
+}
+server nas {
+  recv-coa {
+    if (&User-Name != "gateway-test" || &NAS-IP-Address != $service_ip || &Acct-Session-Id != "lab-session-$n") {
+      reject
+    }
+    ok
+  }
+  send-coa {
+    ok
+  }
+}
+CONF
+  chown root:freerad "$dir/radiusd.conf"
+  chmod 640 "$dir/radiusd.conf"
+  on "site$n" freeradius -f -l stdout -d "$dir" >"$dir/log" 2>&1 </dev/null &
+  local pid=$! i
+  for ((i=0; i<60; i++)); do
+    if grep -q 'Ready to process requests' "$dir/log"; then return 0; fi
+    kill -0 "$pid" || break
+    sleep 0.25
+  done
+  echo "control start failed for fixture $n"
+  return 1
+}
+control_request(){
+  local n=$1 session=$2 kind=$3 expected=$4 dst="10.91.$1.3" response rc=0
+  response=$(printf 'User-Name = "gateway-test"\nNAS-IP-Address = %s\nAcct-Session-Id = "lab-session-%s"\nMessage-Authenticator = 0x00\n' "$dst" "$session" | on dell radclient -s -r 2 -t 4 -d /run/hr-radius -S "/run/hr-radius/nas$n" "$dst:3799" "$kind" 2>&1) || rc=$?
+  check_reply "$n" "$expected" "$response" "$rc"
+  echo "PASS $expected from isolated test NAS $n session selector $session"
 }
 
 radius_flow() {
@@ -140,12 +215,21 @@ radius_flow() {
     radius_packet "$n" acct Accounting-Response Interim-Update "$((n*100))"
   done
   echo 'PASS FreeRADIUS accepts and rejects, both tunnels carry accounting'
+  # The control endpoints validate targeting and protocol responses only.
+  # They do not emulate the termination of a real subscriber session.
+  control_start 1
+  control_start 2
+  control_request 1 2 disconnect Disconnect-NAK
+  control_request 2 1 disconnect Disconnect-NAK
+  control_request 1 1 coa CoA-ACK
+  control_request 1 1 disconnect Disconnect-ACK
   # Isolate only the disposable first hub. The local service and second NAS
   # must still work without any application or gateway reconfiguration.
   on hub1 ip link set eth0 down
   radius_packet 1 auth timeout guest-only
   radius_packet 0 auth Access-Accept guest-only
   radius_packet 2 auth Access-Accept guest-only
+  control_request 2 2 coa CoA-ACK
   radius_packet 2 acct Accounting-Response Stop 270
   on hub1 ip link set eth0 up
   sleep 6
