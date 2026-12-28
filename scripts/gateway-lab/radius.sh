@@ -1,6 +1,7 @@
 # Sourced by the isolated guest only. Test real RADIUS packets on the paths
 # managed by hr_gateway. The PAP fixture is not the application's SQL policy.
 [[ -x /usr/bin/execlab && -d /var/lib/hub2/root && -f /lab/test ]] || exit 72
+source /lab/denial.sh
 
 radius_start() {
   local dir=/run/hr-radius n ip kind port
@@ -103,24 +104,42 @@ radius_packet() {
   # the one-second pacing option. A positive exchange still gets ONE send.
   local -a pacing=()
   if [[ $n == 0 && $expected == Access-Accept ]]; then pacing=(-n 1); fi
-  result=$({
-    printf 'User-Name = "gateway-test"\nNAS-IP-Address = %s\nMessage-Authenticator = 0x00\n' "$src"
-    if [[ $kind == acct ]]; then
-      printf 'Acct-Session-Id = "shared-lab-id"\nAcct-Status-Type = %s\nAcct-Input-Octets = %s\n' "$value" "$octets"
-    else
-      printf 'User-Password = "%s"\n' "$value"
+  local round counts decision
+  if [[ $n == 1 && $kind == auth ]]; then start_auth_probe; fi
+  for round in 1 2; do
+    rc=0
+    result=$({
+      printf 'User-Name = "gateway-test"\nNAS-IP-Address = %s\nMessage-Authenticator = 0x00\n' "$src"
+      if [[ $kind == acct ]]; then
+        printf 'Acct-Session-Id = "shared-lab-id"\nAcct-Status-Type = %s\nAcct-Input-Octets = %s\n' "$value" "$octets"
+      else
+        printf 'User-Password = "%s"\n' "$value"
+      fi
+    } | on "$host" radclient -s -d "$dir" -S "$dir/nas$n" -r 2 -t 4 "${pacing[@]}" "$dst:$port" "$kind" 2>&1) || rc=$?
+    if [[ $expected != timeout ]]; then
+      check_reply "$n" "$expected" "$result" "$rc"
+      if [[ $n == 1 && $kind == auth ]]; then
+        # A real positive exchange must exercise all three counters.
+        counts=$(auth_counts)
+        [[ $counts == '1 1 1' ]]
+        stop_auth_probe
+      fi
+      return 0
     fi
-  } | on "$host" radclient -s -d "$dir" -S "$dir/nas$n" -r 2 -t 4 "${pacing[@]}" "$dst:$port" "$kind" 2>&1) || rc=$?
-  if [[ $expected == timeout ]]; then
-    if (( rc != 1 )) || [[ $(grep -c '^Sent Access-Request ' <<<"$result") != 2 ]] ||
-       ! grep -Eq '^[[:space:]]*Lost[[:space:]]*:[[:space:]]*1$' <<<"$result" ||
-       grep -q '^Received ' <<<"$result"; then
-      echo "Expected one unanswered request on NAS $n" >&2
-      return 1
-    fi
-    return 0
-  fi
-  check_reply "$n" "$expected" "$result" "$rc"
+    counts=$(auth_counts)
+    decision=$(denial_result "$rc" "$result" "$round" "$counts")
+    echo "RADIUS denial $decision round $round exit $rc packets $counts"
+    case "$decision" in
+      pass) stop_auth_probe; return 0 ;;
+      incomplete)
+        # Keep the first probes installed through the full final response
+        # window. A late datagram fails; the next trial must still lose one.
+        sleep 4
+        [[ $(auth_counts) == '2 0 0' ]] || return 1 ;;
+      *) return 1 ;;
+    esac
+  done
+  return 1
 }
 
 check_reply() {
