@@ -128,6 +128,15 @@ try{
     }
     await button('+ إضافة موقع بعيد').click();
     await page.getByLabel('اسم الموقع البعيد').fill('المكلا');
+    const transport=page.getByLabel(/إصدار MikroTik وطريقة الربط/);
+    const clipped=await transport.evaluate(select=>{
+      const ctx=document.createElement('canvas').getContext('2d');
+      const style=getComputedStyle(select);
+      ctx.font=[style.fontWeight,style.fontSize,style.fontFamily].join(' ');
+      const available=select.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-24;
+      return Array.from(select.options).filter(o=>ctx.measureText(o.text).width>available).map(o=>o.value);
+    });
+    assert.deepEqual(clipped,[],'transport names must fit beside the native dropdown arrow');
     await page.waitForFunction(()=>Array.from(document.querySelectorAll('input')).some(input=>input.value==='10.85.1.3'));
     await fits();
     await button('+ حفظ الموقع البعيد وتوليد الخطوات').click();
