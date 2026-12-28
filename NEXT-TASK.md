@@ -1,8 +1,8 @@
 # نقطة الاستئناف بعد فحوص المراحل 53–60
 
-[تأهيل النسخة المجمّعة قبل التنصيب](docs/audit/PREINSTALL-QUALIFICATION-AR.md) يتضمن نتائج الاعتماديات والمحاسبة والتجميد والبريد. تُربط نتائج GitHub برأس طلب المراجعة. الدمج والتنصيب بانتظار اعتماد المالك.
-
 ## الاستئناف المعتمد · الربط الهجين عبر لوحة الإدارة
+
+[تأهيل النسخة المجمّعة قبل التنصيب](docs/audit/PREINSTALL-QUALIFICATION-AR.md) يتضمن نتائج الاعتماديات والمحاسبة والتجميد والبريد. تُربط نتائج GitHub برأس طلب المراجعة. الدمج والتنصيب بانتظار اعتماد المالك.
 
 دُمج [طلب المراجعة 7](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/7) في إيداع واحد `4bbdd764c0c74f01e5d311295101496ab9400dfe`. نجحت فحوص الطلب الإلزامية الـ69 ومجموعات GitHub الاثنتا عشرة على main، ومنها [الإقلاع على Debian 12 و13](https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52290587564) و[مختبر البوابات](https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/52290587556/job/161712892196). انظر [قرارات الإغلاق والعزل](docs/audit/GATEWAY-RECOVERY-AR.md).
 

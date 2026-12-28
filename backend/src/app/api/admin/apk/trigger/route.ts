@@ -739,11 +739,12 @@ async function writeProjectToDisk(
   };
 
   let logoConverted = false;
-  if (logoPath && existsSync(logoPath)) {
+  // Company logos live on the runtime upload volume, outside the build inputs.
+  if (logoPath && existsSync(/*turbopackIgnore: true*/ logoPath)) {
     // 1) Try sharp (bundled with Next.js — no external dependencies needed)
     try {
       const sharp = (await import('sharp')).default;
-      const logoBuffer = readFileSync(logoPath);
+      const logoBuffer = readFileSync(/*turbopackIgnore: true*/ logoPath);
       for (const [density, size] of Object.entries(densitySizes)) {
         const resized = await sharp(logoBuffer)
           .resize(size, size, { fit: 'contain', background: { r: 255, g: 255, b: 255, alpha: 1 } })
