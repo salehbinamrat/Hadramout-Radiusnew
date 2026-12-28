@@ -1,4 +1,4 @@
-import { gateways, matches, sameOrigin } from '@/server/services/network/gateway-registry';
+import { gateways, matches, publicKey, sameOrigin } from '@/server/services/network/gateway-registry';
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'node:crypto';
 import { z } from 'zod';
@@ -154,6 +154,7 @@ export async function POST(req: NextRequest) {
     if (!allowed.authorized) return allowed.response;
     if (!sameOrigin(req) || input.awsOnly || !input.registerRouter || !input.routerOsVersion || input.name.length>36 ||
         (input.apiPassword && !process.env.SECRETS_ENCRYPTION_KEY) ||
+        (input.wgPublicKey && !publicKey.safeParse(input.wgPublicKey).success) ||
         (input.existingPeer && !input.wgPublicKey) || (input.kind==='v7' && !/^v?7(?:\.|$)/.test(input.routerOsVersion)))
       return NextResponse.json({error:'راجع ربط البوابة وإصدار الراوتر ومفتاح النظير القائم.'},{status:400});
   }
@@ -218,7 +219,7 @@ export async function POST(req: NextRequest) {
         const list=await gateways(tx);
         const g=list.find(item=>item.id===input.gatewayId);
         if(!g || !matches(g,{...input,dellTunnelIp}) ||
-           list.some(item=>endpoints.includes(item.hub)||endpoints.includes(item.dell)) ||
+           list.some(item=>endpoints.includes(item.hub)||endpoints.includes(item.dell)||item.public===input.wgPublicKey) ||
            (input.wgPublicKey && await tx.remoteSite.findFirst({where:{wgPublicKey:input.wgPublicKey}}))) return null;
       }
       const collision = await tx.remoteSite.findFirst({

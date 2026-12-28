@@ -9,7 +9,7 @@ import { invalidateKey, CACHE_KEYS } from '@/server/cache/redis';
 import { encryptSecret } from '@/server/crypto/secret-vault';
 import { gatewayBootstrap, deriveSubnetPrefix } from '@/server/services/network/remote-site-planner';
 import { command, conflicts, freshManagement, decode, endpoint, exclusive, gateways, identifier, interfaceName,
-  label, matches, pack, prefix, publicKey, sameOrigin, type Gateway } from '@/server/services/network/gateway-registry';
+  label, matches, pack, prefix, publicKey, rememberRetirement, retiredKey, sameOrigin, type Gateway } from '@/server/services/network/gateway-registry';
 import { enrollmentCommand, enrollmentPrefix, enrollmentStatus, enrollmentOrigin, manageEnrollment } from '@/server/services/network/site-enrollment';
 
 const siteCommand=z.object({
@@ -73,6 +73,14 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>) {
   if(!s || s.onboardingMode!==g.id || !matches(g,s) || s.updatedAt.toISOString()!==body.revision) return fail(stale);
   const where={id:s.id,updatedAt:s.updatedAt,onboardingMode:g.id};
   const editable=!s.radiusEnabled && s.status!=='radius_pending';
+  if(s.status==='revoked'){
+    if(body.action==='revoke')return json({message:'سُحب الربط سابقًا.'});
+    if(body.action!=='edit'||!body.key||body.key===s.wgPublicKey)
+      return fail('سُحب هذا الربط. طابق مفتاحًا عامًا جديدًا للموقع قبل إعادة الربط.');
+  }
+  if(s.status==='recovering' && s.wgPublicKey && body.action!=='revoke' &&
+     await prisma.appFlag.findUnique({where:{key:retiredKey(s.id,s.wgPublicKey)}}))
+    return fail('طلب السحب لم يُحسم. أعد سحب الربط قبل أي تغيير آخر.');
   if(body.action==='preview') {
     const info=await command(g,'preview',s);
     if(!s.existingPeer){
@@ -104,10 +112,10 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>) {
   }
   if(!editable) return fail('أوقف RADIUS وأكمل المزامنة قبل تغيير الربط.');
   if(body.action==='edit'||body.action==='transfer') {
-    if(s.status==='pending_bootstrap' && enrollmentStatus(
+    if(['pending_bootstrap','revoked'].includes(s.status) && enrollmentStatus(
       await prisma.appFlag.findUnique({where:{key:enrollmentPrefix+s.id}}) ?? undefined,g,s)?.pending)
       return fail('ألغِ مهمة التسجيل قبل تعديل الموقع أو إدخال المفتاح يدويًا.');
-    if((body.key||body.action==='transfer') && (s.dellApplied || s.existingPeer || !['saved','suspended','pending_bootstrap'].includes(s.status)))
+    if((body.key||body.action==='transfer') && (s.dellApplied || s.existingPeer || !['saved','suspended','pending_bootstrap','revoked'].includes(s.status)))
       return fail('أوقف الربط المُدار قبل تبديل المفتاح أو النقل.');
     if(body.password && !process.env.SECRETS_ENCRYPTION_KEY) return fail('يلزم تجهيز تشفير الأسرار قبل إدخال بيانات API.');
     if(Boolean(body.username)!==Boolean(body.password) || (body.username&&!s.routerId)) return fail('أدخل بيانات حساب الإدارة معًا.');
@@ -117,7 +125,10 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>) {
     const ip=moving?deriveSubnetPrefix(dest.hub)+String(s.slot):s.tunnelIp;
     const nas=moving?ip:s.nasSourceIp;
     const ok=await prisma.$transaction(async tx=>{
-      if(moving && !(await gateways(tx)).some(v=>v.id===dest.id)) return false;
+      const registry=await gateways(tx);
+      if(moving && !registry.some(v=>v.id===dest.id)) return false;
+      if(body.key&&(registry.some(v=>v.public===body.key)||
+        await tx.appFlag.findUnique({where:{key:retiredKey(s.id,body.key)}})))return false;
       if(await tx.remoteSite.findFirst({where:{id:{not:s.id},OR:[{tunnelIp:{in:[ip,nas]}},{nasSourceIp:{in:[ip,nas]}},
         ...(body.key?[{wgPublicKey:body.key}]:[])]}})) return false;
       if([dest.hub,dest.dell].includes(ip)||await tx.router.findFirst({where:{...(s.routerId&&{id:{not:s.routerId}}),
@@ -127,6 +138,7 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>) {
         await tx.router.update({where:{id:s.routerId,authMode:'local',nasname:s.nasSourceIp,ipAddress:s.nasSourceIp},
           data:{ipAddress:nas,nasname:nas,name:body.name,...(body.username&&{username:body.username,password:encryptSecret(body.password!)})}});
       }
+      if(s.status==='revoked'&&s.wgPublicKey)await rememberRetirement(tx,s.id,s.wgPublicKey);
       await tx.appFlag.deleteMany({where:{key:enrollmentPrefix+s.id}});
       await tx.remoteSite.update({where,data:{...blank,name:body.name,wgPublicKey:moving?null:body.key,
         onboardingMode:dest.id,hubTunnelIp:dest.hub,dellTunnelIp:dest.dell,wgInterface:dest.iface,
@@ -134,7 +146,7 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>) {
         status:moving?'pending_bootstrap':s.dellApplied?'configured':body.key?'saved':s.status}});
       return true;
     },{isolationLevel:'Serializable'});
-    if(!ok) return fail('تعارض عنوان أو سجل محاسبة سابق. لم نغيّر الموقع.');
+    if(!ok) return fail('راجع العنوان وسجل المحاسبة وتأكد من أن المفتاح متاح ولم يُسحب لهذا الموقع. لم نغيّر الموقع.');
     await invalidateKey(CACHE_KEYS.routers).catch(()=>undefined);
     return json({message:moving?'حُجز عنوان البوابة الجديدة. يلزم تسجيل الراوتر من جديد بعد فصل الربط القديم.':'حُفظ التعديل. أعد المعاينة والفحص.'});
   }
@@ -146,11 +158,19 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>) {
   }
   // Reserve the exact revision before I/O. On timeout a visible recovery state blocks
   // key/address changes and deletion until re-apply or scoped removal succeeds.
-  const held=await prisma.remoteSite.update({where,data:{...blank,status:'recovering'}});
+  if(!s.wgPublicKey)return fail('أكمل تسجيل مفتاح الموقع أولًا.');
+  // A timeout after either host has removed the peer must not allow re-applying the retired key.
+  const hold={where,data:{...blank,status:'recovering'}};
+  const held=body.action==='revoke'?await prisma.$transaction(async tx=>{
+    const locked=await tx.remoteSite.update(hold);
+    await rememberRetirement(tx,s.id,s.wgPublicKey!);
+    return locked;
+  }):await prisma.remoteSite.update(hold);
   await command(g,body.action,s);
   const active=body.action==='apply';
   await prisma.remoteSite.update({where:{id:s.id,updatedAt:held.updatedAt},data:{
     dellApplied:active,dellAppliedAt:active?new Date():null,status:active?'configured':body.action==='revoke'?'revoked':'suspended'}});
+  if(body.action==='revoke')return json({message:'سُحب الربط. يتطلب تسجيل الموقع من جديد مفتاحًا مختلفًا.'});
   return json({message:active?'طُبّقت قواعد الإدارة على الطرفين. افحص الاتصال الآن.':'أزيلت إضافات الموقع عن الطرفين. بقي السجل محفوظًا.'});
 }
 
@@ -168,6 +188,7 @@ export async function POST(req:NextRequest) {
     const audit=await prisma.activityLog.create({data:{userId:check.userId,username:check.session.user.email||'admin',
       action:'GATEWAY_'+body.action.toUpperCase(),module:'network',status:'warning',
       description:id+('siteId' in body?' / '+body.siteId:'')}});
+    let incomplete=false;
     const result=await exclusive(id,async()=>{
       const auth=await requireGlobalOperation(requirePermission('routers.manage'));
       if(!auth.authorized || auth.userId!==check.userId) return fail('انتهى التفويض.',403);
@@ -179,7 +200,11 @@ export async function POST(req:NextRequest) {
         return result ? json(result) : fail('تحقّق من رمز المطابقة وصلاحية المهمة وإعدادات الموقع. حدّث السجل قبل إعادة المحاولة.');
       }
       if('siteId' in body) return operate(g,body);
-      if(body.action==='health') return json({info:await command(g,'health'),message:'وصل رد موثّق من الوكيل.'});
+      if(body.action==='health'){
+        const info=await command(g,'health');
+        incomplete=info.recovery!==0 || info.dellRecovery!==0 || !info.version;
+        return json({info,message:incomplete?'وصل رد الوكيل. راجع حالة الاستعادة.':'وصل رد موثّق من الوكيل.'});
+      }
       if(body.action==='rename' && body.name){
         await prisma.appFlag.update({where:{key:prefix+id},data:{value:pack({...g,name:body.name})}});
         return json({message:'حُفظ اسم البوابة.'});
@@ -189,7 +214,7 @@ export async function POST(req:NextRequest) {
       await prisma.appFlag.delete({where:{key:prefix+id}});
       return json({message:'سُحب اعتماد الوكيل. بقي نفق Dell قائمًا.'});
     });
-    await prisma.activityLog.update({where:{id:audit.id},data:{status:result.ok?'success':'error'}});
+    await prisma.activityLog.update({where:{id:audit.id},data:{status:result.ok?(incomplete?'warning':'success'):'error'}});
     return result;
   } catch(err) {
     const code=err instanceof Error && /^[A-Z_]{2,40}$/.test(err.message)?err.message:'CHECK_REQUIRED';

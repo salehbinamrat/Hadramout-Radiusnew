@@ -17,6 +17,9 @@ const scoped=(path,values)=>{
   require.cache[filename]={filename,id:filename,exports:values,loaded:true};
 };
 let healthy=false;
+let recovery=null;
+let inspectError=null;
+let lostReply=false;
 let dellAge=2;
 let canManage=true;
 let allowDuringInspection=true;
@@ -41,9 +44,11 @@ scoped('@/server/services/network/remote-site-helper',{
     calls++;
     assert.equal(p.action,'gateway');
     hostOps.push(p.op);
+    if(p.op==='revoke'&&lostReply)return {ok:false,code:'GATEWAY_UNAVAILABLE'};
+    if(p.op==='inspect'&&inspectError)return {ok:false,code:inspectError};
     const existing=p.site?.existing===true;
     if(p.op==='inspect'&&!allowDuringInspection)canManage=false;
-    return {ok:true,version:'1.0.0',ready:healthy&&!existing,adopted:existing,dellAge,pending,
+    return {ok:true,version:'1.0.1',recovery,dellRecovery:0,ready:healthy&&!existing,adopted:existing,dellAge,pending,
       age:healthy?1:600,routes:true,firewall:!existing&&firewall,token:'not-for-client'};
   },
 });
@@ -71,9 +76,21 @@ test('hybrid registry and remote-site lifecycle use real isolated MariaDB record
   const pair={action:'pair',name:'بوابة محايدة',host:'8.8.4.4',iface:'hrwg',descriptor:Buffer.from(JSON.stringify(d)).toString('base64url'),authorized:true};
   const {id}=await check(api.POST(req(pair)));
   await check(api.POST(req(pair)),409);
+  const health=async()=> (await check(api.POST(req({id,action:'health',authorized:true})))).info;
+  const history=()=>prisma.activityLog.findFirst({where:{action:'GATEWAY_HEALTH'},orderBy:{createdAt:'desc'}});
+  assert.equal((await health()).recovery,null);
+  assert.equal((await history()).status,'warning');
+  recovery=1;
+  assert.equal((await health()).recovery,1);
+  assert.equal((await history()).status,'warning');
+  recovery=0;
+  assert.equal((await health()).dellRecovery,0);
+  assert.equal((await history()).status,'success');
   const input={gatewayId:id,name:'المكلا',slot:3,kind:'v7',tunnelIp:'10.80.10.3',hubPublicIp:pair.host,hubTunnelIp:d.hub,
     dellTunnelIp:d.dell,wgInterface:pair.iface,wgPort:d.port,apiPort:8729,apiUsername:'lab',apiPassword:'synth-password',routerOsVersion:'v7'};
   await check(sites.POST(req({...input,tunnelIp:'10.80.12.3'})),409);
+  await check(sites.POST(req({...input,wgPublicKey:owner})),409);
+  await check(sites.POST(req({...input,wgPublicKey:'A'.repeat(43)+'='})),400);
   const {site}=await check(sites.POST(req(input)),201);
   const info=await check(api.GET());
   assert.ok(info.gateways[0].sites[0].bootstrap.includes(owner));
@@ -163,6 +180,14 @@ test('hybrid registry and remote-site lifecycle use real isolated MariaDB record
   assert.equal(probes,0);
   await patch('enable_radius',409);
   healthy=true;
+  inspectError='FIREWALL_DRIFT';
+  const drift=(await verify()).checks;
+  assert.equal(drift.fault,'FIREWALL_DRIFT');
+  assert.equal(drift.apiChecked,false);
+  assert.equal(drift.actuallyConnected,false);
+  inspectError='UNREVIEWED_HOST_DETAIL';
+  assert.equal((await verify()).checks.fault,'UNAVAILABLE');
+  inspectError=null;
   assert.equal((await verify()).checks.actuallyConnected,true);
   assert.equal(probes,1);
   dellAge=181;
@@ -216,8 +241,41 @@ test('hybrid registry and remote-site lifecycle use real isolated MariaDB record
   await post('edit',{key:pub()});
   await post('preview');
   await post('apply');
+  const retired=(await read()).wgPublicKey;
+  lostReply=true;
+  await post('revoke',{},409);
+  const afterTimeout=calls;
+  assert.equal((await read()).status,'recovering');
+  await post('preview',{},409);
+  await post('edit',{key:pub()},409);
+  await post('apply',{},409);
+  assert.equal(calls,afterTimeout);
+  lostReply=false;
   await post('revoke');
+  const afterRevoke=calls;
+  await post('preview',{},409);
+  await post('apply',{},409);
+  await post('suspend',{},409);
+  await post('edit',{key:retired},409);
+  assert.equal(calls,afterRevoke,'retired link must not be sent back to the helper');
+  const renewed=await issue();
+  await join(renewed,retired,{status:404});
+  const replacement=pub();
+  const renewalCode=await join(renewed,replacement);
+  await post('approve',{generation:renewed.generation,code:renewalCode});
+  assert.equal((await read()).wgPublicKey,replacement);
+  assert.equal((await read()).status,'saved');
+  await post('edit',{key:retired},409);
+  await post('apply',{},409);
+  assert.equal(calls,afterRevoke);
+  await post('preview');
+  await post('apply');
+  await post('revoke');
+  await post('edit',{key:retired},409);
+  await post('edit',{key:pub()});
+  assert.equal((await read()).radiusEnabled,false);
   await check(selected.DELETE(req({authorized:true},'DELETE'),ctx));
+  assert.equal(await prisma.appFlag.count({where:{key:{startsWith:'links.retired.'+site.id+'.'}}}),0);
   const adopted=(await check(sites.POST(req({...input,name:'قائم',slot:4,tunnelIp:'10.80.10.4',
     existingPeer:true,wgPublicKey:pub()})),201)).site;
   const existingCtx={params:Promise.resolve({id:adopted.id})};

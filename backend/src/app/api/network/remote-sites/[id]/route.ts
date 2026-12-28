@@ -1,4 +1,4 @@
-import { gateways, command, exclusive, freshManagement, inspectSite, sameOrigin } from '@/server/services/network/gateway-registry';
+import { gateways, command, exclusive, freshManagement, inspectSite, retiredPrefix, sameOrigin } from '@/server/services/network/gateway-registry';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/server/db/client';
@@ -492,7 +492,9 @@ export async function DELETE(
           await tx.remoteSite.findFirst({ where: { routerId, id: { not: id } }, select: { id: true } })
         )) return false;
       }
-      if (site.onboardingMode.startsWith('gw_')) await tx.appFlag.deleteMany({where:{key:{in:['links.join.'+id,'links.preview.'+id,'links.accounting.'+id]}}});
+      if (site.onboardingMode.startsWith('gw_')) await tx.appFlag.deleteMany({where:{OR:[
+        {key:{in:['links.join.'+id,'links.preview.'+id,'links.accounting.'+id]}},{key:{startsWith:retiredPrefix(id)}},
+      ]}});
       await tx.remoteSite.delete({ where: { id, updatedAt: site.updatedAt, routerId } });
       if (opts.removeRouterRecord && routerId) await tx.router.delete({ where: { id: routerId } });
       return true;

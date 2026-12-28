@@ -3,7 +3,7 @@ import type { appFlag, Prisma, remoteSite } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '@/server/db/client';
 import { gatewayBootstrap, validEnrollmentOrigin } from './remote-site-planner';
-import { gateways, identifier, matches, publicKey, type Gateway } from './gateway-registry';
+import { gateways, identifier, matches, publicKey, rememberRetirement, retiredKey, type Gateway } from './gateway-registry';
 
 export const enrollmentPrefix = 'links.join.';
 const ttl = 10 * 60 * 1000;
@@ -37,8 +37,9 @@ function binding(g:Gateway,s:remoteSite,origin:string) {
 }
 
 function eligible(g:Gateway,s:remoteSite) {
-  return s.onboardingMode===g.id && matches(g,s) && s.status==='pending_bootstrap' && s.kind==='v7' &&
-    s.apiPort===8729 && s.tunnelIp===s.nasSourceIp && !!s.routerId && !s.existingPeer && !s.wgPublicKey &&
+  const enrolling=(s.status==='pending_bootstrap' && !s.wgPublicKey) || (s.status==='revoked' && !!s.wgPublicKey);
+  return s.onboardingMode===g.id && matches(g,s) && enrolling && s.kind==='v7' &&
+    s.apiPort===8729 && s.tunnelIp===s.nasSourceIp && !!s.routerId && !s.existingPeer &&
     !s.dellApplied && !s.radiusEnabled;
 }
 
@@ -79,7 +80,8 @@ export async function receiveCandidate(input:z.infer<typeof submission>,origin:s
     const site=await tx.remoteSite.findUnique({where:{id:input.site}});
     if (!site) return null;
     const g=(await gateways(tx)).find(v=>v.id===site.onboardingMode);
-    if (!g || input.key===g.public) return null;
+    if (!g || input.key===g.public || input.key===site.wgPublicKey ||
+        await tx.appFlag.findUnique({where:{key:retiredKey(site.id,input.key)}})) return null;
     const task=active(row,g,site,origin);
     if (!task) return null;
     if (!task.keys.includes(input.key)) {
@@ -119,11 +121,13 @@ export async function manageEnrollment(g:Gateway,body:z.infer<typeof enrollmentC
     const selected=task.keys.filter(k=>timingSafeEqual(Buffer.from(receipt(task.hash,k)),Buffer.from(body.code)));
     if (selected.length!==1) return null;
     const wgPublicKey=selected[0];
-    if ((await gateways(tx)).some(v=>v.public===wgPublicKey) ||
+    if (await tx.appFlag.findUnique({where:{key:retiredKey(site.id,wgPublicKey)}}) ||
+        (await gateways(tx)).some(v=>v.public===wgPublicKey) ||
         await tx.remoteSite.findFirst({where:{wgPublicKey}})) return null;
     const router=await tx.router.findUnique({where:{id:site.routerId!}});
     if (!router?.isActive || router.authMode!=='local' || router.nasname!==site.nasSourceIp ||
         router.ipAddress!==site.nasSourceIp || router.port!==site.apiPort || task.expiresAt<=Date.now()) return null;
+    if(site.status==='revoked' && site.wgPublicKey)await rememberRetirement(tx,site.id,site.wgPublicKey);
     await tx.remoteSite.update({where:{id:site.id,updatedAt:site.updatedAt,onboardingMode:g.id},
       data:{wgPublicKey,status:'saved',lastVerifiedAt:null,lastHandshakeAgeSec:null,lastReturnRouteOk:false,
         lastApiReachable:false,lastRadiusValidated:false}});

@@ -22,7 +22,7 @@ from pathlib import Path
 WG_DIR = Path('/etc/wireguard')
 ROOT = Path('/var/lib/hadramout-links')
 PORT = 48961
-VERSION = '1.0.0'
+VERSION = '1.0.1'
 ACTIONS = ('health', 'inspect', 'preview', 'apply', 'suspend', 'rollback', 'revoke', 'unpair')
 NETWORKS = tuple(map(ipaddress.ip_network, ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')))
 
@@ -295,6 +295,17 @@ def states():
             yield state
 
 
+def recovery_count(g):
+    ident = gateway(g)
+    return sum(read(path.name) == ident for path in ROOT.glob('hr_*.recovery'))
+
+
+def settled(name, active):
+    if read(name + '.recovery') is not None:
+        save(name + '.recovery', None)
+    return {'applied': active}
+
+
 def change(g, s, server, action):
     validate(g, s)
     name = table(s)
@@ -312,9 +323,9 @@ def change(g, s, server, action):
         if old['s']['id'] != s['id']:
             require(old['s']['key'] != s['key'] and
                     not set(addresses(old['s'])).intersection(addresses(s)), 'SITE_CONFLICT')
-    if pending and pending.get('digest') is None:
-        pending = state
-    actual = plan(g, s, server, pending or state)
+    # An intent is a lock, never proof that an existing peer, filter or route belongs to us.
+    owned = pending if pending and pending.get('digest') else state
+    actual = plan(g, s, server, owned)
     if action in ('preview', 'inspect'):
         require(not pending or action == 'preview', 'RECOVERY_REQUIRED')
         return {**actual, 'managed': bool(state and state['s'] == s),
@@ -322,14 +333,17 @@ def change(g, s, server, action):
     require(not s['existing'], 'READ_ONLY_ADOPTION')
     require(action in ('apply', 'suspend', 'rollback', 'revoke'))
     active = action == 'apply'
-    if not active and not state and not pending:
-        return {'applied': False}
+    if not active and not owned:
+        # plan() above rejected any conflicting live or persistent resources.
+        if pending:
+            save(name + '.pending', None)
+        return settled(name, False)
     if active and not pending and state and state['s'] == s and all(actual[k] for k in ('peer', 'routes', 'firewall')):
-        return {'applied': True}
+        return settled(name, True)
     save(name + '.backup', state)
-    save(name + '.pending', {'g': g, 's': s, 'active': active, 'digest': (pending or state or {}).get('digest')})
+    save(name + '.pending', {'g': g, 's': s, 'active': active, 'digest': (owned or {}).get('digest')})
     try:
-        following = reconcile(g, s, server, pending or state, active)
+        following = reconcile(g, s, server, owned, active)
     except Exception:
         # If recovery itself fails the journal survives. Never restore a whole interface.
         previous = reconcile(g, state['s'] if state else s, server, None, bool(state))
@@ -338,18 +352,29 @@ def change(g, s, server, action):
         raise
     save(name + '.json', following)
     save(name + '.pending', None)
-    return {'applied': active}
+    return settled(name, active)
 
 
 def restore(server):
-    # A sidecar persists additions without allowing wg-quick to rewrite unrelated peers.
-    for path in ROOT.glob('hr_*.pending'):
-        pending = read(path.name)
-        if pending:
-            committed = read(path.stem + '.json')
-            change(pending['g'], (committed or pending)['s'], server, 'apply' if committed else 'rollback')
-    for item in list(states()):
-        change(item['g'], item['s'], server, 'apply')
+    # Resolve incomplete transactions first, once per site. A missing interface
+    # or an externally edited table must not block unrelated sites at startup.
+    pending = sorted(path.stem for path in ROOT.glob('hr_*.pending') if read(path.name))
+    names = dict.fromkeys(pending + sorted(path.stem for path in ROOT.glob('hr_*.json')))
+    failures = 0
+    for name in names:
+        committed = read(name + '.json')
+        item = committed or read(name + '.pending')
+        if not item:
+            continue
+        require(name == table(item['s']), 'STATE_IDENTITY')
+        ident = gateway(item['g'])
+        try:
+            change(item['g'], item['s'], server, 'apply' if committed else 'rollback')
+        except (ValueError, OSError, subprocess.TimeoutExpired):
+            # Preserve the journal and the original config. Only a count goes over the wire.
+            save(name + '.recovery', ident)
+            failures += 1
+    return failures
 
 
 def report(g, action, site):
@@ -360,7 +385,8 @@ def report(g, action, site):
         save('auth', {'revoked': True})
         return {'revoked': True}
     if action == 'health':
-        return {'version': VERSION, 'sites': len(list(states())), **evidence(g['iface'], pub)}
+        return {'version': VERSION, 'sites': len(list(states())), 'recovery': recovery_count(g),
+                **evidence(g['iface'], pub)}
     require(Path('/proc/sys/net/ipv4/ip_forward').read_text().strip() == '1', 'FORWARD_DISABLED')
     return change(g, site, True, action)
 
@@ -508,7 +534,10 @@ def bridge(payload):
         result = call(g, op)
         if op == 'unpair':
             save(ident, None)
-        return {k: result[k] for k in ('ok', 'revoked', 'version', 'age', 'sites', 'rx', 'tx') if k in result}
+        info = {k: result[k] for k in ('ok', 'revoked', 'version', 'age', 'sites', 'rx', 'tx', 'recovery') if k in result}
+        if op == 'health':
+            info['dellRecovery'] = recovery_count(g)
+        return info
     s = payload['site']
     validate(g, s)
     local = change(g, s, False, 'preview' if op != 'inspect' else 'inspect')
@@ -547,7 +576,7 @@ def main(args):
     require(os.geteuid() == 0 and not ROOT.is_symlink() and ROOT.stat().st_uid == 0 and ROOT.stat().st_mode & 0o077 == 0)
     with lock():
         if args == ['restore']:
-            restore(False)
+            require(not restore(False), 'RESTORE_INCOMPLETE')
             return
         if len(args) == 4 and args[0] == 'init':
             _, iface, hub, dell = args
@@ -566,7 +595,9 @@ def main(args):
         require(args == ['serve'])
         g = read('gateway')
         require(anchor(g, True)[0] == read('dell'), 'DELL_IDENTITY')
-        restore(True)
+        # Keep the authenticated channel available to inspect and recover individual sites.
+        if restore(True):
+            print('RESTORE_INCOMPLETE', file=sys.stderr, flush=True)
     serve(g)
 
 

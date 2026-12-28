@@ -1,4 +1,4 @@
-import { inspectSite, sameOrigin } from '@/server/services/network/gateway-registry';
+import { gatewayFault, inspectSite, sameOrigin } from '@/server/services/network/gateway-registry';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/server/db/client';
 import { createLogger } from '@/server/logger';
@@ -57,7 +57,11 @@ export async function POST(
     }
     if(managed && (!sameOrigin(req)||(!site.dellApplied&&!readOnly)||site.status==='recovering'))
       return NextResponse.json({error:'طبّق إعدادات الإدارة أولاً.'},{status:409});
-    const remote=managed ? await inspectSite(site).catch(()=>null) : null;
+    let fault:ReturnType<typeof gatewayFault>|null=null;
+    const remote=managed ? await inspectSite(site).catch(error=>{
+      fault=gatewayFault(error);
+      return null;
+    }) : null;
     // Hybrid L2TP terminates at the gateway. The local return leg is
     // WireGuard there, but a standalone AWS server sees the PPP peer itself.
     const directPpp = site.kind === 'v6_l2tp' && site.onboardingMode.startsWith('aws_');
@@ -193,7 +197,7 @@ export async function POST(
       {
         site: updated,
         checks: {
-          ...(managed && {gateway:remote}),
+          ...(managed && {gateway:remote,fault}),
           observedAt,readOnly,apiPermitted,apiExpected,
           configurationSaved: true,
           dellApplied: updated.dellApplied,

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Prisma, remoteSite } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '@/server/db/client';
@@ -10,7 +10,16 @@ export const identifier = z.string().regex(/^gw_[a-f0-9]{24}$/);
 export const interfaceName = z.string().trim().refine(isValidWgInterface);
 export const endpoint = z.string().trim().refine(isPublicIpv4);
 export const label = z.string().trim().min(2).max(36).regex(/^[\p{L}\p{N} ._-]+$/u);
-export const publicKey = z.string().trim().refine(k=>isValidWgPublicKey(k) && !/^A+=$/.test(k));
+export const publicKey = z.string().trim().refine(k=>isValidWgPublicKey(k) && !/^A+=$/.test(k) &&
+  Buffer.from(k,'base64').toString('base64')===k);
+export const retiredPrefix=(siteId:string)=>'links.retired.'+siteId+'.';
+export function retiredKey(siteId:string,key:string){
+  return retiredPrefix(siteId)+createHash('sha256').update(Buffer.from(key,'base64')).digest('base64url');
+}
+export async function rememberRetirement(tx:Pick<Prisma.TransactionClient,'appFlag'>,siteId:string,key:string){
+  const flag=retiredKey(siteId,key);
+  await tx.appFlag.upsert({where:{key:flag},create:{key:flag,value:'1'},update:{value:'1'}});
+}
 const privateIp = z.string().trim().refine(isPrivateIpv4);
 const descriptor = z.object({hub:privateIp,dell:privateIp,iface:interfaceName,public:publicKey,
   pin:z.string().regex(/^[0-9a-f]{64}$/),port:z.number().int().min(1024).max(65535)}).strict();
@@ -83,9 +92,29 @@ export async function command(g:Gateway,op:'pair'|'health'|'unpair'|'preview'|'i
   // Existing peers are inspected without claiming ownership of their external firewall.
   const ready=path && s?.existingPeer===false && res.adopted===false && res.ready===true && res.firewall===true;
   return {ready,adopted,readOnlyPath:adopted&&path&&op==='inspect',routes:res.routes===true,firewall:res.firewall===true,age,dellAge,
+    ...(op==='health'||op==='pair'?{recovery:count(res.recovery),dellRecovery:count(res.dellRecovery)}:{}),
     rx:count(res.rx),tx:count(res.tx),pending:res.pending===true,sites:count(res.sites),version:
       typeof res.version==='string'&&/^\d+\.\d+\.\d+$/.test(res.version)?res.version:null};
 }
+// Surface only a reviewed category. Never forward host errors or command output.
+export function gatewayFault(error:unknown){
+  switch(error instanceof Error ? error.message : ''){
+    case 'FIREWALL_DRIFT': return 'FIREWALL_DRIFT';
+    case 'ROUTE_CONFLICT': case 'ROUTE_OVERLAP': case 'ANCHOR_ROUTE': return 'ROUTE_CONFLICT';
+    case 'FORWARD_DISABLED': return 'FORWARD_DISABLED';
+    case 'RECOVERY_REQUIRED': return 'RECOVERY_REQUIRED';
+    case 'PERSISTENCE_UNKNOWN': case 'PERSISTENT_CONFLICT': case 'PERSISTENT_KEY':
+    case 'SAVE_CONFIG': case 'PEER_CONFIG': return 'PERSISTENCE';
+    case 'PEER_CONFLICT': case 'SITE_CONFLICT': case 'ADOPTION_MISMATCH':
+    case 'KEY_COLLISION': case 'OWNER_CHANGED': return 'PEER_CONFLICT';
+    case 'PIN_MISMATCH': case 'GATEWAY_IDENTITY': case 'DELL_IDENTITY': case 'LOCAL_IDENTITY':
+    case 'ANCHOR_KEY': case 'NOT_PAIRED': case 'REVOKED': case 'IDENTITY': return 'IDENTITY';
+    case 'LOCK_BUSY': return 'BUSY';
+    case 'HELPER_NOT_INSTALLED': return 'HELPER_NOT_INSTALLED';
+    default: return 'UNAVAILABLE';
+  }
+}
+
 export async function inspectSite(s:remoteSite) {
   const g=(await gateways()).find(g=>g.id===s.onboardingMode);
   if(!g) throw Error('MISSING_GATEWAY');

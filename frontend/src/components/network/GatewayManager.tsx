@@ -2,7 +2,7 @@
 
 import {useCallback,useEffect,useState} from 'react';
 import {apiAdmin} from '@/lib/api';
-import {GatewayEvidence,recent,type GatewayCheck,type TransportReport as Report} from './GatewayEvidence';
+import {AgentHealth,GatewayEvidence,recent,type GatewayCheck,type TransportReport as Report} from './GatewayEvidence';
 import {RemoteSiteWizard} from './RemoteSiteWizard';
 
 type Pending={generation:string;expiresAt:number;candidates:number};
@@ -138,8 +138,9 @@ export function GatewayManager(){
       if(action==='preview' && s)setPreview(s.id+s.updatedAt);
       if(result.id)setChosen(result.id);
       if(action==='transfer')setChosen(String(fields.destination));
-      if(action!=='verify')setMessage(result.message||'تم تحديث السجل.');
-      else if(!result.checks||!result.site)setProblem('نتيجة الفحص ناقصة. أعد المحاولة.');
+      if(action==='verify'||action==='health'){
+        if(action==='verify'?(!result.checks||!result.site):!info)setProblem('نتيجة الفحص ناقصة. أعد المحاولة.');
+      }else setMessage(result.message||'تم تحديث السجل.');
       return result;
     }catch(err){setProblem(err instanceof Error?err.message:'تعذّر تأكيد العملية. حدّث حالة الموقع.');}
     finally{await load();setBusy(false);}
@@ -188,6 +189,7 @@ export function GatewayManager(){
               <button disabled={busy} onClick={()=>run('health')}>فحص الوكيل</button>
               <button className="hr-primary" disabled={busy} aria-expanded={adding} onClick={()=>setAdding(!adding)}>{adding?'إغلاق النموذج':'+ إضافة موقع بعيد'}</button>
             </div>
+            {details&&report?.who===g.id&&<AgentHealth info={details} at={report.at}/>}
             <details key={g.id}><summary>هوية البوابة وإدارتها</summary>
               <p dir="ltr">{g.id} · {g.hub}<br/>{g.public}</p>
               <form className="hr-actions" onSubmit={e=>submit(e,'rename','تغيير اسم البوابة؟')}>
@@ -208,11 +210,12 @@ export function GatewayManager(){
           {s&&<section className="hr-step" key={s.id+s.updatedAt}>
             <h3><span>٣</span> تسجيل {s.name} والتحقق</h3>
             <p>المصدر <bdi>{s.nas}/32</bdi> · إدارة API عبر المنفذ {s.api} من Dell فقط.</p>
+            {s.status==='revoked'&&<p className="hr-warning">سُحب الربط. يلزم مفتاح عام جديد لهذا الموقع. إذا كانت واجهة الراوتر موجودة، اطلب من الفني تدوير مفتاحها ثم إعادة إرسال المفتاح العام. لا تشغّل سكربت إنشاء واجهة ثانية.</p>}
             {s.enrollment?<SiteEnrollment registration={s.enrollment} site={s} gateway={g.name} busy={busy} run={run} now={now} refresh={load}/>:
               s.kind==='v7'&&s.status==='pending_bootstrap'&&!s.existing&&<p className="hr-warning">{!data.registrationConfigured
                 ?'التسجيل التلقائي يحتاج تجهيز نطاق HTTPS مخصص مرة واحدة. يمكنك مطابقة المفتاح العام يدويًا عبر قناة موثوقة.'
                 :'يتطلب التسجيل التلقائي منفذ API-SSL ‏8729 وشهادة موثوقة. يتوفر التسجيل اليدوي لهذا الموقع.'}</p>}
-            {!s.applied&&!s.existing&&!s.key&&!s.enrollment?.pending&&s.status!=='revoked'&&<details open={!s.enrollment}>
+            {!s.applied&&!s.existing&&(!s.key||s.status==='revoked')&&!s.enrollment?.pending&&<details open={!s.enrollment}>
               <summary>{s.enrollment?'بديل يدوي · سكربت دون تسجيل تلقائي':s.kind==='v7'?'سكربت التهيئة الأولية للمايكروتيك':'إعداد وسيط Linux المعتمد'}</summary>
               <p>{s.kind==='v7'?'بعد التحقق من دعم WireGuard وعدم تعارض العنوان، أرسل النص للفني ليشغّله مرة واحدة على الراوتر. لا يفعّل خدمة API أو يغيّر حسابات المشتركين.':'هذا مقطع للوسيط فقط. يلزم مسار عودة آمن ومختبر.'} اطلب من الفني المفتاح العام فقط.</p>
               <pre dir="ltr">{s.bootstrap}</pre>
@@ -226,7 +229,7 @@ export function GatewayManager(){
               <form onSubmit={e=>submit(e,'edit','حفظ هوية الموقع وبيانات الإدارة؟')}>
                 <div className="hr-grid">
                   <label>اسم الموقع<input name="name" defaultValue={s.name} required maxLength={36}/></label>
-                  {!s.applied&&!s.existing&&<label>المفتاح العام من الفني<input name="key" required dir="ltr" autoComplete="off" defaultValue={s.key||''} maxLength={44}/></label>}
+                  {!s.applied&&!s.existing&&<label>المفتاح العام من الفني<input name="key" required dir="ltr" autoComplete="off" defaultValue={s.status==='revoked'?'':s.key||''} maxLength={44}/></label>}
                   <label>حساب API الخاص بالراوتر<input name="username" dir="ltr" autoComplete="off"/></label>
                   <label>كلمة مرور جديدة للحساب<input name="password" dir="ltr" type="password" autoComplete="new-password"/></label>
                 </div>
@@ -235,7 +238,7 @@ export function GatewayManager(){
                 <div className="hr-actions"><button disabled={busy}>حفظ بيانات الموقع</button></div>
               </form>
             </details>}
-            {s.key&&<>
+            {s.key&&s.status!=='revoked'&&<>
               {!s.existing&&<p>آخر فحص {s.lastVerifiedAt?new Date(s.lastVerifiedAt).toLocaleString('ar'):'لم يُجرَ'} · عمر أقدم مصافحة حينها {age(s.age)}</p>}
               {!s.existing&&s.lastVerifiedAt&&inspection?.who!==s.id&&<div className="hr-status-grid">
                 {[['مسار العودة',s.route],['مصادقة API',s.authenticated],['وصول المحاسبة',s.accounting]].map(([text,val])=>
@@ -270,19 +273,18 @@ export function GatewayManager(){
               {!s.existing&&(s.applied||s.status==='recovering')?<div className="hr-actions">
                 <button disabled={busy} onClick={()=>run('suspend',{},'إيقاف ربط الإدارة لهذا الموقع فقط؟')}>إيقاف الموقع</button>
                 <button disabled={busy} onClick={()=>run('rollback',{},'إزالة إضافات الربط والعودة إلى ما قبل التسجيل؟')}>التراجع عن الربط</button>
-                <button disabled={busy} onClick={()=>run('revoke',{},'سحب النظير ومساراته من الطرفين؟')}>سحب الربط</button>
+                <button disabled={busy} onClick={()=>run('revoke',{},'سحب النظير ومساراته من الطرفين ومنع إعادة استخدام المفتاح في هذا السجل؟ للإيقاف المؤقت اختر إيقاف الموقع.')}>سحب الربط</button>
               </div>:<>
-                {s.kind==='v7'&&!s.existing&&data.gateways.length>1&&<form onSubmit={e=>submit(e,'transfer','إعادة تخصيص العنوان وتسجيل الراوتر على بوابة أخرى؟ يحتاج الراوتر تهيئة من جديد.')}>
+                {s.kind==='v7'&&!s.existing&&s.status!=='revoked'&&data.gateways.length>1&&<form onSubmit={e=>submit(e,'transfer','إعادة تخصيص العنوان وتسجيل الراوتر على بوابة أخرى؟ يحتاج الراوتر تهيئة من جديد.')}>
                   <label>نقل إلى<select name="destination">{data.gateways.filter(o=>o.id!==g.id).map(o=><option value={o.id} key={o.id}>{o.name}</option>)}</select></label>
                   <button disabled={busy}>نقل الموقع المتوقف</button></form>}
                 <button disabled={busy} onClick={()=>run('delete',{},'حذف سجل الموقع فقط مع إبقاء سجل NAS والتاريخ؟')}>حذف سجل الموقع</button>
               </>}
             </details>}
           </section>}
-          {details&&report&&<section className="hr-step" aria-live="polite">
+          {details&&report&&report.who===s?.id&&<section className="hr-step" aria-live="polite">
             <h3>تشخيص النقل · {new Date(report.at).toLocaleTimeString('ar')}</h3>
-            {details.version?<p>الوكيل {details.version} · {details.version==='1.0.0'?'إصدار البروتوكول المعتمد هنا':'راجع توافق الإصدار'} · فحص التحديثات الخارجية غير متاح</p>:
-            <p>المسارات {yes(details.routes)} · قواعد العزل {yes(details.firewall)} · مصافحة Dell {age(details.dellAge)} {details.pending?'· يلزم استرداد العملية':''}</p>}
+            <p>المسارات {yes(details.routes)} · قواعد العزل {s?.existing?'خارج الإدارة':yes(details.firewall)} · مصافحة Dell {age(details.dellAge)} {details.pending?'· يلزم استرداد العملية':''}</p>
             <p>المصافحة {age(details.age)} · استلام {details.rx??'—'} بايت · إرسال {details.tx??'—'} بايت</p>
           </section>}
         </>}

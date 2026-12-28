@@ -197,3 +197,70 @@ test('central and site proof require matching ownership and cannot authorize cha
   response={...response,adopted:false};
   assert.equal((await command(g,'inspect',peer)).readOnlyPath,false);
 });
+
+test('API-SSL checks trust, private endpoint identity and the enrolled peer using the installed driver',async t=>{
+  // Loopback only. Substitute the ephemeral port and lab CA, leaving verification enabled.
+  const {createServer}=await import('node:tls');
+  const {execFileSync}=await import('node:child_process');
+  const {mkdtempSync,rmSync}=await import('node:fs');
+  const {tmpdir}=await import('node:os');
+  const {join}=await import('node:path');
+  const {RouterOSAPI}=require('node-routeros');
+  const dir=mkdtempSync(join(tmpdir(),'hr-api-tls-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  function endpoint(ip){
+    execFileSync('openssl',['req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:prime256v1','-nodes',
+      '-days','1','-subj','/CN=fixture','-addext','subjectAltName=IP:'+ip,
+      '-keyout','lab.key','-out','lab.crt'],{cwd:dir,stdio:'ignore',timeout:10000});
+    return {cert:readFileSync(join(dir,'lab.crt')),key:readFileSync(join(dir,'lab.key'))};
+  }
+  const correct=endpoint('127.0.0.1'),mismatch=endpoint('127.0.0.2');
+  const commands=[];
+  const server=createServer(correct,socket=>{
+    let input=Buffer.alloc(0),words=[];
+    socket.on('data',chunk=>{
+      input=Buffer.concat([input,chunk]);
+      while(input.length && input.length>input[0]){
+        const n=input[0];
+        assert.ok(n<128,'short ASCII fixture words only');
+        if(n)words.push(input.subarray(1,n+1).toString());
+        input=input.subarray(n+1);
+        if(n)continue;
+        const command=words[0],tag=words.find(w=>w.startsWith('.tag='));
+        words=[];
+        commands.push(command);
+        const reply=(type,...fields)=>Buffer.concat([
+          ...[type,tag,...fields].map(w=>Buffer.concat([Buffer.of(w.length),Buffer.from(w)])),Buffer.of(0)]);
+        const done=reply('!done');
+        if(command==='/login')socket.write(done);
+        else if(command==='/system/identity/print')socket.write(Buffer.concat([reply('!re','=name=lab'),done]));
+        else if(command==='/interface/wireguard/print')socket.write(Buffer.concat([reply('!re','=public-key='+peer,'=disabled=false'),done]));
+        else assert.fail('unexpected device operation');
+      }
+    });
+  });
+  await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
+  t.after(()=>server.close());
+  let trust=false;
+  class Fixture extends RouterOSAPI{
+    constructor(options){
+      assert.equal(options.port,8729);
+      assert.equal(options.tls.rejectUnauthorized,true);
+      super({...options,port:server.address().port,tls:{...options.tls,...(trust&&{ca:[correct.cert,mismatch.cert]})}});
+    }
+  }
+  const {verifyRouterApi}=load('server/services/router-settings',{
+    'node-routeros':{RouterOSAPI:Fixture},'@/server/crypto/secret-vault':{decryptSecretSafe:v=>v},
+  });
+  const account={ipAddress:'127.0.0.1',port:8729,username:'lab',password:'synthetic'};
+  assert.equal(await verifyRouterApi(account,peer),false);
+  trust=true;
+  server.setSecureContext(mismatch);
+  assert.equal(await verifyRouterApi(account,peer),false);
+  assert.deepEqual(commands,[],'login must wait for certificate trust and endpoint validation');
+  server.setSecureContext(correct);
+  assert.equal(await verifyRouterApi(account,pub),false);
+  assert.equal(await verifyRouterApi(account,peer),true);
+  const read=['/login','/system/identity/print','/interface/wireguard/print'];
+  assert.deepEqual(commands,[...read,...read]);
+});

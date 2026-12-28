@@ -232,6 +232,75 @@ class Lab(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.bridge(dict(authorized=True,gateway=g,site={**s,'cmd':'bad'},op='preview'))
 
+    def test_cold_start_one_unavailable_gateway_must_not_block_the_other(self):
+        good, site2 = sample(2)
+        for g, site in ((self.g, self.s), (good, site2)):
+            self.host(g, False)
+            m.change(g, site, False, 'apply')
+            self.host(g, False)
+        self.routes.clear()
+        self.tables.clear()
+        # Simulate a missing first interface during Dell boot.
+        original = m.run
+        def unavailable(*args, **kwargs):
+            if self.g['iface'] in args:
+                raise ValueError('TOOL_FAILED')
+            return original(*args, **kwargs)
+        with patch.object(m, 'run', unavailable):
+            failed = m.restore(False)
+        self.assertIn(site2['ip']+'/32', self.routes)
+        self.assertEqual(failed, 1)
+        self.assertEqual(m.recovery_count(self.g), 1)
+        self.assertEqual(m.recovery_count(good), 0)
+        self.assertIsNotNone(m.read(m.table(self.s)+'.json'))
+        m.change(self.g, self.s, False, 'apply')
+        self.assertEqual(m.recovery_count(self.g), 0)
+        self.assertEqual(len(self.routes), 2)
+
+    def test_drift_does_not_block_other_sites_or_get_overwritten(self):
+        g,s = self.g,self.s
+        other = {**s,'id':'second','ip':'10.60.1.4','nas':'10.60.1.4','key':key(91)}
+        for item in (s,other):
+            m.change(g,item,True,'apply')
+        # Make the first committed site encountered by restore inconsistent.
+        first,second = [item['s'] for item in m.states()]
+        self.tables[m.table(first)]='external rules'
+        self.tables.pop(m.table(second))
+        self.routes.clear()
+        self.host(g)
+        failures=m.restore(True)
+        self.assertEqual(failures,1)
+        self.assertEqual(self.tables[m.table(first)],'external rules')
+        self.assertIn(second['ip']+'/32',self.routes)
+        self.assertNotIn(first['ip']+'/32',self.routes)
+        m.save('dell',self.hub_peer)
+        self.assertEqual(m.report(g,'health',None)['recovery'],1)
+        self.assertEqual(m.change(g,second,True,'inspect')['peer'],True)
+        self.assertEqual(m.restore(True),1)
+        self.assertEqual(m.recovery_count(g),1)
+
+    def test_uncommitted_intent_is_not_ownership_or_a_permanent_lock(self):
+        g,s=self.g,self.s
+        name=m.table(s)
+        intent={'g':g,'s':s,'digest':None,'active':True}
+        m.save(name+'.pending',intent)
+        before=json.dumps(self.live,sort_keys=True)
+        self.assertTrue(m.change(g,s,True,'preview')['pending'])
+        with self.assertRaisesRegex(ValueError,'RECOVERY_REQUIRED'):
+            m.change(g,s,True,'inspect')
+        m.restore(True)
+        self.assertIsNone(m.read(name+'.pending'))
+        self.assertEqual(json.dumps(self.live,sort_keys=True),before)
+        self.assertEqual(self.tables,{})
+        self.assertEqual(self.routes,{})
+        m.save(name+'.pending',intent)
+        self.tables[name]='unrecognized'
+        self.assertEqual(m.restore(True),1)
+        self.assertEqual(self.tables[name],'unrecognized')
+        self.assertEqual(m.read(name+'.pending'),intent)
+        with self.assertRaisesRegex(ValueError,'FIREWALL_DRIFT'):
+            m.change(g,s,True,'rollback')
+
     def test_real_tls_fingerprint_before_body(self):
         import socket
         import threading
