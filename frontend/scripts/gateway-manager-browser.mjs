@@ -3,6 +3,7 @@ import {build} from 'esbuild';
 import {chromium} from 'playwright';
 import {strict as assert} from 'node:assert';
 import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 const root=path.resolve(process.argv[2]||'.','frontend');
 const bundle=await build({
   stdin:{contents:[
@@ -11,6 +12,7 @@ const bundle=await build({
     "import './src/components/network/cloud-gateway.css'",
     "createRoot(document.getElementById('root')).render(<GatewayManager/>)",
   ].join(';'),resolveDir:root,loader:'tsx'},
+  nodePaths:[fileURLToPath(new URL('./node_modules/',import.meta.url))],
   bundle:true,write:false,jsx:'automatic',platform:'browser',format:'iife',outfile:'management.js',
   define:{'process.env':'{}'},
   plugins:[{name:'fixture',setup(builder){

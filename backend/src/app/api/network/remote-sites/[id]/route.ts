@@ -278,6 +278,8 @@ export async function PATCH(
             (router && router.updatedAt > site.lastVerifiedAt))) {
           return NextResponse.json({error:'تحقق من مسار العودة واتصال API بعد آخر تعديل وخلال آخر خمس دقائق.'},{status:409});
         }
+        if (managed && !enabling && await prisma.appFlag.findUnique({where:{key:'links.radius.'+site.id}}))
+          return NextResponse.json({error:'أزل مدخل RADIUS المُدار من الراوتر أولًا.'},{status:409});
         if (managed && enabling && !retry && !(await inspectSite(site)).ready)
           return NextResponse.json({error:'تغيّر اتصال الموقع. أعد التحقق من الطرفين.'},{status:409});
         if (!managed && !retry && !standalone && site.dellApplied) {
@@ -385,10 +387,10 @@ export async function PATCH(
         });
 
         return NextResponse.json({
-          site: { ...updated, router: updated.router ? { id: updated.router.id, name: updated.router.name, authMode: updated.router.authMode } : null, snippets },
+          site: { ...updated, router: updated.router ? { id: updated.router.id, name: updated.router.name, authMode: updated.router.authMode } : null, snippets:managed?null:snippets },
           warning: radiusSyncWarning,
           syncPending: Boolean(radiusSyncWarning),
-          message: radiusSyncWarning ?? (enabling
+          message: radiusSyncWarning ?? (managed && enabling ? 'جهُز طرف الخادم. أعد فحص الاتصال قبل تجهيز مدخل الراوتر.' : enabling
             ? 'تم تفعيل وضع RADIUS لهذا الموقع فقط. أدخل السر عبر قناة التجهيز المصرّح بها فقط. لا تعرض اللوحة السر.'
             : 'تمت إعادة الموقع إلى وضع الإدارة فقط (Management-Only).'),
         }, { status: radiusSyncWarning ? 202 : 200 });

@@ -15,7 +15,7 @@ const api='/api/network/gateways';
 const states:Record<string,string>={saved:'محفوظ',pending_bootstrap:'بانتظار تسجيل الراوتر',configured:'مُهيّأ • يلزم الفحص',
   connected:'متصل',degraded:'اتصال جزئي',disconnected:'انقطع الاتصال',suspended:'موقوف',recovering:'لم يكتمل التطبيق • يلزم الاسترداد',
   radius_pending:'مزامنة RADIUS معلّقة',revoked:'سُحب الربط'};
-const actions:Record<string,string>={pair:'اقتران',unpair:'سحب اعتماد',health:'فحص الوكيل',rename:'تعديل الاسم',edit:'تعديل الموقع',
+const actions:Record<string,string>={attach:'تجهيز وجهة RADIUS',detach:'سحب وجهة RADIUS',pair:'اقتران',unpair:'سحب اعتماد',health:'فحص الوكيل',rename:'تعديل الاسم',edit:'تعديل الموقع',
   apply:'تطبيق',preview:'معاينة',suspend:'إيقاف',revoke:'سحب ربط',rollback:'تراجع',transfer:'نقل'};
 const yes=(value:boolean)=>value?'تم التحقق':'غير مثبت';
 const age=(seconds:number|null)=>seconds==null?'غير متوفرة':seconds+' ث';
@@ -53,7 +53,7 @@ export function GatewayManager(){
   },[load]);
   async function run(action:string,fields:Record<string,string>={},confirmText=''){
     if(busy || (confirmText&&!window.confirm(confirmText)))return;
-    const siteAction=['preview','edit','apply','suspend','revoke','transfer','rollback'].includes(action);
+    const siteAction=['preview','edit','apply','suspend','revoke','transfer','rollback','attach','detach'].includes(action);
     const radius=action.endsWith('_radius');
     const body=action==='verify'?{}:action==='delete'?{authorized:true,removeRouterRecord:false,removeFromDell:false}:
       radius?{action,authorized:true}:{action,authorized:true,...(action!=='pair'&&{id:g?.id}),
@@ -173,6 +173,14 @@ export function GatewayManager(){
               {preview===s.id+s.updatedAt&&<p>المفتاح العام <bdi>{s.key}</bdi> · {s.existing?'قراءة فقط':'مسار حصري وقواعد عزل على الطرفين. لا تغيير في NAT أو المسار الافتراضي.'}</p>}
               {s.applied&&<div className="hr-actions"><button disabled={busy||(!s.radius&&!s.authenticated&&s.status!=='radius_pending')}
                 onClick={()=>run(s.status==='radius_pending'?'retry_radius':s.radius?'disable_radius':'enable_radius',{},'تأكيد تغيير وضع RADIUS بشكل مستقل لهذا المصدر فقط؟')}>{s.status==='radius_pending'?'إعادة مزامنة RADIUS':s.radius?'إيقاف RADIUS':'تفعيل RADIUS'}</button></div>}
+              {s.radius&&s.kind==='v7'&&s.status!=='radius_pending'&&<details>
+                <summary>إدارة مدخل RADIUS على الراوتر</summary>
+                <p>أعد فحص الاتصال أولاً. ينقل الخادم السر عبر النفق دون عرضه. تبقى إعدادات HotSpot وPPP وCoA مستقلة. لن نغيّر مدخلاً سابقًا أو ملف مشترك.</p>
+                {(['hotspot','ppp'] as const).map(service=><div key={service} className="hr-actions">
+                  <button disabled={busy||!s.authenticated} onClick={()=>run('attach',{service},'إضافة وجهة RADIUS للخدمة '+service+' على '+s.name+'؟ قد تستخدمها الملفات المفعّلة سابقًا.')}>تجهيز {service}</button>
+                  <button disabled={busy||!s.authenticated} onClick={()=>run('detach',{service},'سحب المدخل المُدار فقط لخدمة '+service+'؟ تحقّق من عدم اعتماد المشتركين عليه.')}>سحب مدخل {service}</button>
+                </div>)}
+              </details>}
             </>}
             {!s.radius&&s.status!=='radius_pending'&&<details>
               <summary>الإيقاف والنقل والاسترداد</summary>

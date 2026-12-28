@@ -89,7 +89,7 @@ export async function POST(
         apiChecked = true;
         apiReachable = await verifyRouterApi({
           ipAddress: site.nasSourceIp, port: site.apiPort, username: router.username, password: router.password,
-        });
+        }, managed && site.kind==='v7' ? site.wgPublicKey ?? undefined : undefined);
       }
     }
 

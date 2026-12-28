@@ -12,9 +12,10 @@ import { command, conflicts, decode, endpoint, exclusive, gateways, identifier, 
   label, matches, pack, prefix, publicKey, sameOrigin, type Gateway } from '@/server/services/network/gateway-registry';
 
 const siteCommand=z.object({
-  action:z.enum(['edit','transfer','preview','apply','suspend','rollback','revoke']),
+  action:z.enum(['edit','transfer','preview','apply','suspend','rollback','revoke','attach','detach']),
   siteId:z.string().cuid(),revision:z.string().datetime(),id:identifier,authorized:z.literal(true),
   name:label.optional(),key:publicKey.optional(),destination:identifier.optional(),
+  service:z.enum(['hotspot','ppp']).optional(),
   username:z.string().trim().min(1).max(120).optional(),password:z.string().min(1).max(191).optional(),
 }).strict();
 const schema=z.union([
@@ -77,6 +78,26 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>) {
     }
     return json({info,message:s.existingPeer?'تطابقت هوية النظير القائم والمسارات. لم نعدّلها.':
       'فحصنا العناوين والمفاتيح والمسارات على الطرفين. راجع النطاق قبل التطبيق.'});
+  }
+  if(body.action==='attach'||body.action==='detach'){
+    if(!s.routerId || !s.radiusEnabled || s.status!=='connected' || s.kind!=='v7'|| !s.dellApplied ||
+       !s.lastVerifiedAt || !s.lastApiReachable || !s.lastReturnRouteOk || +s.lastVerifiedAt>Date.now() ||
+       Date.now()- +s.lastVerifiedAt>180000 || !body.service || !(await command(g,'inspect',s)).ready)
+      return fail('يلزم اتصال موثّق بالراوتر وخادم RADIUS مفعّل وفحص حديث.');
+    const router=await prisma.router.findUnique({where:{id:s.routerId}});
+    if(!router || router.updatedAt>s.lastVerifiedAt) return fail(stale);
+    const marker='links.radius.'+s.id;
+    const existing=await prisma.appFlag.findUnique({where:{key:marker}});
+    if(existing && existing.value!==body.service) return fail('الخدمة المحددة تختلف عن الربط المسجّل.');
+    if(!existing && body.action==='detach')return fail('لا يوجد مدخل تحت إدارة هذا الموقع.');
+    const auth=await requireGlobalOperation(requirePermission('routers.manage'));
+    if(!auth.authorized) return auth.response;
+    const {provisionDestination}=await import('@/server/services/mikrotik/gateway-radius');
+    // Store intent first. A lost reply cannot orphan a live entry or permit a transfer.
+    if(!existing)await prisma.appFlag.create({data:{key:marker,value:body.service}});
+    await provisionDestination(s,router,body.service,body.action==='detach');
+    if(body.action==='detach')await prisma.appFlag.delete({where:{key:marker}});
+    return json({message:body.action==='attach'?'قُرئ مدخل الخادم على الراوتر. يلزم إثبات الدخول والمحاسبة بعد تفعيل الخدمة في الموقع.':'تأكد غياب المدخل الخاص بالموقع.'});
   }
   if(!editable) return fail('أوقف RADIUS وأكمل المزامنة قبل تغيير الربط.');
   if(body.action==='edit'||body.action==='transfer') {

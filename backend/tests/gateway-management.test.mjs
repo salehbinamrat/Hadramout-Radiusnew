@@ -88,3 +88,38 @@ test('dashboard blocks foreign origins, revoked permissions and unpreviewed appl
   assert.match((await response.json()).error,/معاينة/);
   assert.equal(calls.length,before);
 });
+
+test('private NAS setup only adds and removes its own destination, including a repeated request',async()=>{
+  const {updateDestination}=load('server/services/mikrotik/gateway-radius',{
+    'node-routeros':{},'@/server/crypto/secret-vault':{},
+  });
+  let rows=[];
+  const writes=[];
+  const mock=async (op,params)=>{
+    if(op==='/radius/print'){
+      assert.ok(!params.join('').includes('secret'));
+      return rows;
+    }
+    writes.push(op);
+    if(op==='/radius/add'){
+      assert.ok(params.includes('=address='+site.dellTunnelIp));
+      assert.ok(params.includes('=src-address='+site.nasSourceIp));
+      rows.push({'.id':'*1',address:site.dellTunnelIp,'src-address':site.nasSourceIp,
+        'authentication-port':'1812','accounting-port':'1813',service:'hotspot',comment:'hr-managed-'+site.id,disabled:'false'});
+    }else if(op==='/radius/remove'){
+      assert.deepEqual(params,['=.id=*1']);
+      rows=rows.filter(r=>r['.id']!=='*1');
+    }
+    return [];
+  };
+  const send=(remove=false)=>updateDestination(mock,site,'a'.repeat(32),'hotspot',remove);
+  await send();await send();await send(true);await send(true);
+  assert.deepEqual(writes,['/radius/add','/radius/remove']);
+  rows=[{'.id':'*A',address:site.dellTunnelIp,comment:'not ours',service:'hotspot'}];
+  await assert.rejects(send(),/RADIUS_OWNER/);
+  await send(true);
+  assert.equal(rows.length,1);
+  rows[0].address='10.80.4.10';
+  await assert.rejects(send(),/SERVICE_CONFLICT/);
+  assert.equal(writes.length,2);
+});

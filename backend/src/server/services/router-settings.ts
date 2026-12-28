@@ -65,17 +65,23 @@ export function changedRouterFields(current: router, values: z.infer<typeof upda
 }
 
 /** A failed probe must never expose transport diagnostics or leave a socket open. */
-export async function verifyRouterApi(settings: Pick<Editable, 'ipAddress' | 'username' | 'port' | 'password'>) {
+export async function verifyRouterApi(settings: Pick<Editable, 'ipAddress' | 'username' | 'port' | 'password'>, expectedPeer?:string) {
   if (!settings.username || !settings.password) return false;
   let client: RouterOSAPI | undefined;
   try {
     client = new RouterOSAPI({
       host: settings.ipAddress, user: settings.username, password: decryptSecretSafe(settings.password),
       port: settings.port, timeout: 5,
+      ...(expectedPeer && settings.port===8729 && {tls:{rejectUnauthorized:true}}),
     });
     await client.connect();
     const identity = await client.write('/system/identity/print');
-    return !!identity?.[0]?.name;
+    if (!identity?.[0]?.name) return false;
+    if (expectedPeer) {
+      const interfaces = await client.write('/interface/wireguard/print',['=.proplist=public-key,disabled']);
+      return interfaces.filter(r=>r['public-key']===expectedPeer && ['false','no'].includes(String(r.disabled))).length===1;
+    }
+    return true;
   } catch {
     return false;
   } finally {
