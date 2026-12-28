@@ -80,7 +80,7 @@ test('dashboard blocks foreign origins, revoked permissions and unpreviewed appl
   const before=calls.length;
   const origin=new URL(process.env.NEXTAUTH_URL||'https://panel.test').origin;
   const request=from=>new Request(origin+'/api/network/gateways',{method:'POST',headers:{origin:from},
-    body:JSON.stringify({id:g.id,authorized:true,action:'apply',siteId:site.id,revision:site.updatedAt.toISOString()})});
+    body:JSON.stringify({id:g.id,authorized:true,action:'apply',routerRevision:null,siteId:site.id,revision:site.updatedAt.toISOString()})});
   assert.equal((await api.POST(request(origin))).status,403);
   allowed=true;
   assert.equal((await api.POST(request('https://other.test'))).status,403);
@@ -216,6 +216,7 @@ test('API-SSL checks trust, private endpoint identity and the enrolled peer usin
   }
   const correct=endpoint('127.0.0.1'),mismatch=endpoint('127.0.0.2');
   const commands=[];
+  let destination=false;
   const server=createServer(correct,socket=>{
     let input=Buffer.alloc(0),words=[];
     socket.on('data',chunk=>{
@@ -227,6 +228,7 @@ test('API-SSL checks trust, private endpoint identity and the enrolled peer usin
         input=input.subarray(n+1);
         if(n)continue;
         const command=words[0],tag=words.find(w=>w.startsWith('.tag='));
+        const args=words.slice(1).filter(w=>w!==tag);
         words=[];
         commands.push(command);
         const reply=(type,...fields)=>Buffer.concat([
@@ -235,7 +237,23 @@ test('API-SSL checks trust, private endpoint identity and the enrolled peer usin
         if(command==='/login')socket.write(done);
         else if(command==='/system/identity/print')socket.write(Buffer.concat([reply('!re','=name=lab'),done]));
         else if(command==='/interface/wireguard/print')socket.write(Buffer.concat([reply('!re','=public-key='+peer,'=disabled=false'),done]));
-        else assert.fail('unexpected device operation');
+        else if(command==='/radius/print'){
+          assert.doesNotMatch(args.join(','),/secret/);
+          const row=reply('!re','=.id=*1','=address='+site.dellTunnelIp,'=src-address=127.0.0.1',
+            '=service=hotspot','=authentication-port=1812','=accounting-port=1813',
+            '=comment=hr-managed-'+site.id,'=disabled=false');
+          socket.write(Buffer.concat([destination?row:reply('!empty'),done]));
+        }else if(command==='/radius/add'){
+          assert.equal(destination,false);
+          assert.ok(args.includes('=src-address=127.0.0.1') && args.includes('=address='+site.dellTunnelIp));
+          assert.ok(args.includes('=service=hotspot') && args.includes('=comment=hr-managed-'+site.id));
+          destination=true;
+          socket.write(done);
+        }else if(command==='/radius/remove'){
+          assert.deepEqual(args,['=.id=*1']);
+          destination=false;
+          socket.write(done);
+        }else assert.fail('unexpected device operation');
       }
     });
   });
@@ -263,4 +281,27 @@ test('API-SSL checks trust, private endpoint identity and the enrolled peer usin
   assert.equal(await verifyRouterApi(account,peer),true);
   const read=['/login','/system/identity/print','/interface/wireguard/print'];
   assert.deepEqual(commands,[...read,...read]);
+
+  // Exercise the full destination operation over TLS, including empty results
+  // and idempotent retries, without contacting an actual router.
+  const {provisionDestination}=load('server/services/mikrotik/gateway-radius',{
+    'node-routeros':{RouterOSAPI:Fixture},'@/server/crypto/secret-vault':{decryptSecret:v=>v},
+  });
+  const device={...account,id:'lab',nasname:account.ipAddress,isActive:true,authMode:'radius',ports:1812,secret:'x'.repeat(32)};
+  const binding={...site,routerId:device.id,nasSourceIp:device.nasname,apiPort:account.port};
+  const apply=(remove=false,key=peer)=>provisionDestination({...binding,wgPublicKey:key},device,'hotspot',remove);
+  commands.length=0;
+  server.setSecureContext(mismatch);
+  await assert.rejects(apply(),/RADIUS_UNCONFIRMED/);
+  assert.deepEqual(commands,[]);
+  server.setSecureContext(correct);
+  await assert.rejects(apply(false,pub),/RADIUS_UNCONFIRMED/);
+  assert.deepEqual(commands,['/login','/interface/wireguard/print']);
+  await apply();
+  await apply();
+  assert.equal(destination,true);
+  await apply(true);
+  await apply(true);
+  assert.equal(destination,false);
+  assert.deepEqual(commands.filter(c=>c==='/radius/add'||c==='/radius/remove'),['/radius/add','/radius/remove']);
 });

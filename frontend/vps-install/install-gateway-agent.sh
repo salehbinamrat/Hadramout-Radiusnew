@@ -7,8 +7,15 @@ for tool in ip nft wg openssl python3 systemctl; do command -v "$tool" >/dev/nul
 dir=$(dirname "$(realpath "$0")")
 lib=/usr/local/lib/hadramout-links
 state=/var/lib/hadramout-links
+# Serialize both installers. Reject a conflicting role before writing the
+# helper, its sudo policy, the shared module or any existing host state.
+exec 9>/run/hadramout-links-install.lock
+flock -n 9
+for root in "$lib" "$state"; do
+  [[ ! -L $root && ( ! -e $root || -d $root ) ]]
+done
+[[ ! -e $state/dell-host && ! -L $state/dell-host ]] || { echo "Dell role detected. VPS agent installation refused." >&2; exit 1; }
 install -d -m 700 "$lib" "$state"
-[[ ! -L $state && ! -e $state/dell-host ]]
 install -m 700 "$dir/hr_gateway.py" "$lib/verified.tmp"
 printf '%s  %s\n' "$4" "$lib/verified.tmp" | sha256sum -c - >&2
 mv -f "$lib/verified.tmp" "$lib/hr_gateway.py"

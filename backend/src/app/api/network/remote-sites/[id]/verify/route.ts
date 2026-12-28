@@ -1,4 +1,4 @@
-import { gatewayFault, inspectSite, sameOrigin } from '@/server/services/network/gateway-registry';
+import { gatewayFault, inspectSite, matchesGatewayTarget, sameOrigin } from '@/server/services/network/gateway-registry';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/server/db/client';
 import { createLogger } from '@/server/logger';
@@ -41,21 +41,21 @@ export async function POST(
     const observedAt = new Date();
     const managed=site.onboardingMode?.startsWith('gw_');
     const readOnly=Boolean(managed && site.existingPeer);
-    if (readOnly) {
+    if (managed) {
       const operator=await requireGlobalOperation(requirePermission('routers.manage'));
       if (!operator.authorized) return operator.response;
       if (operator.userId!==authCheck.userId || !sameOrigin(req)) return NextResponse.json({error:'انتهى التفويض.'},{status:403});
-      // A read-only API login still uses the saved operator account. Bind consent
-      // to the version shown on the phone, before contacting either host.
       const consent=await req.json().catch(()=>null);
-      if (consent?.readOnly!==true || Object.keys(consent).length!==2 ||
-          consent.revision!==site.updatedAt.toISOString())
-        return NextResponse.json({error:'حدّث الموقع وأكّد فحص القراءة فقط.'},{status:409});
+      if (!matchesGatewayTarget(consent,site) || Object.keys(consent).length!==(readOnly?4:3) ||
+          (readOnly && consent.readOnly!==true))
+        return NextResponse.json({error:'تغيّر الموقع أو الراوتر. حدّث السجل وأكّد الفحص من جديد.'},{status:409});
+    }
+    if (readOnly) {
       if (site.dellApplied || site.radiusEnabled || site.status!=='saved' || !site.wgPublicKey ||
           !site.routerId || site.router?.authMode!=='local')
         return NextResponse.json({error:'تحقق من ربط النظير الخارجي وحالة الموقع.'},{status:409});
     }
-    if(managed && (!sameOrigin(req)||(!site.dellApplied&&!readOnly)||['recovering','isolating','isolated','stopping'].includes(site.status)))
+    if(managed && ((!site.dellApplied&&!readOnly)||['recovering','isolating','isolated','stopping'].includes(site.status)))
       return NextResponse.json({error:'طبّق إعدادات الإدارة أولاً.'},{status:409});
     let fault:ReturnType<typeof gatewayFault>|null=null;
     const remote=managed ? await inspectSite(site).catch(error=>{
@@ -110,13 +110,15 @@ export async function POST(
         select: { id: true },
       });
       if (!conflict) {
-        if (readOnly) {
+        // The helper can take seconds. Revalidate the same operator and both
+        // records after the round trip, before using the stored credentials.
+        if (managed) {
           const grant=await requireGlobalOperation(requirePermission('routers.manage'));
           if (!grant.authorized || grant.userId!==authCheck.userId)
             return NextResponse.json({error:'انتهى التفويض.'},{status:403});
-          const unchanged=await prisma.remoteSite.findFirst({where:{id,updatedAt:site.updatedAt,routerId:site.routerId,
+          const unchanged=await prisma.remoteSite.findFirst({where:{id,updatedAt:site.updatedAt,routerId:site.routerId,onboardingMode:site.onboardingMode,
             router:{is:{id:router.id,updatedAt:router.updatedAt}}},select:{id:true}});
-          if(!unchanged)return NextResponse.json({error:'تغيرت بيانات النظير. أعد الفحص.'},{status:409});
+          if(!unchanged)return NextResponse.json({error:'تغيّرت بيانات الربط. حدّث السجل وأعد الفحص.'},{status:409});
         }
         apiChecked = true;
         apiReachable = await verifyRouterApi({
@@ -177,11 +179,16 @@ export async function POST(
     };
     // An external peer stays owned by its operator. Neither configuration nor
     // cached management / RADIUS authorization is written for this diagnostic.
+    if(managed){
+      const current=await requireGlobalOperation(requirePermission('routers.manage'));
+      if(!current.authorized || current.userId!==authCheck.userId)
+        return NextResponse.json({error:'انتهى التفويض أثناء الفحص.'},{status:403});
+    }
     let updated;
     if(readOnly){
       updated=await prisma.remoteSite.findFirst({where:observation.where,
         select:{id:true,status:true,updatedAt:true,dellApplied:true,radiusEnabled:true}});
-      if (!updated) return NextResponse.json({error:'تغيرت بيانات النظير. أعد الفحص.'},{status:409});
+      if (!updated) return NextResponse.json({error:'تغيّرت بيانات الربط. حدّث السجل وأعد الفحص.'},{status:409});
       await prisma.activityLog.create({data:{userId:authCheck.userId,username:authCheck.session.user.email||'admin',
         module:'network',action:'GATEWAY_INSPECT',description:site.onboardingMode+' / '+site.id,
         status:computedStatus==='connected'?'success':'warning'}});

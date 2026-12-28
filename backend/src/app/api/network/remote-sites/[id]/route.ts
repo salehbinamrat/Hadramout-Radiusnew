@@ -1,4 +1,4 @@
-import { gateways, command, exclusive, freshManagement, inspectSite, retiredPrefix, sameOrigin } from '@/server/services/network/gateway-registry';
+import { gateways, command, exclusive, freshManagement, inspectSite, matchesGatewayTarget, retiredPrefix, sameOrigin } from '@/server/services/network/gateway-registry';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/server/db/client';
@@ -20,7 +20,11 @@ import { invokeRemoteSiteHelper } from '@/server/services/network/remote-site-he
 
 const log = createLogger('api:network:remote-sites:id');
 
+const gatewayTarget = {
+  gatewayId:z.string().optional(),revision:z.string().optional(),routerRevision:z.string().nullable().optional(),
+};
 const patchSchema = z.object({
+  ...gatewayTarget,
   action: z.enum([
     'update_meta',
     'preview_dell',
@@ -38,6 +42,7 @@ const patchSchema = z.object({
 });
 
 const deleteSchema = z.object({
+  ...gatewayTarget,
   removeFromDell: z.boolean().default(false),
   removeRouterRecord: z.boolean().default(false),
   authorized: z.boolean().default(false),
@@ -123,6 +128,9 @@ export async function PATCH(
   if (managed) {
     const allowed = await requireGlobalOperation(requirePermission('routers.manage'));
     if(!allowed.authorized) return allowed.response;
+    if(allowed.userId!==authCheck.userId)return NextResponse.json({error:'انتهى التفويض.'},{status:403});
+    if (!matchesGatewayTarget(body,site))
+      return NextResponse.json({error:'تغيّر هدف طلب RADIUS. حدّث الموقع وأعد الفحص.'},{status:409});
     if (!sameOrigin(req) || !body.action.endsWith('_radius') || site.existingPeer || !site.dellApplied || ['recovering','isolating','isolated','stopping'].includes(site.status))
       return NextResponse.json({error:'استخدم إدارة البوابات السحابية لإتمام الربط الموثّق أولاً.'},{status:409});
   }
@@ -282,6 +290,16 @@ export async function PATCH(
           return NextResponse.json({error:'أزل مدخل RADIUS المُدار من الراوتر أولًا.'},{status:409});
         if (managed && enabling && !retry && (!freshManagement(site) || !(await inspectSite(site)).ready || !freshManagement(site)))
           return NextResponse.json({error:'تغيّر اتصال الموقع. أعد التحقق من الطرفين.'},{status:409});
+        // Inspection and lock acquisition can outlive the original grants.
+        const allowed=async()=>{
+          for(const permission of ['routers.edit','routers.manage'] as const){
+            const grant=await requireGlobalOperation(requirePermission(permission));
+            if(!grant.authorized || grant.userId!==authCheck.userId)return false;
+          }
+          return true;
+        };
+        if(managed && !await allowed())
+          return NextResponse.json({error:'انتهى تفويض تغيير RADIUS. لم يُحفظ الطلب.'},{status:403});
         if (!managed && !retry && !standalone && site.dellApplied) {
           const helperRes = await invokeRemoteSiteHelper(
             {
@@ -317,7 +335,8 @@ export async function PATCH(
             });
           }
           return tx.remoteSite.update({
-            where: { id, updatedAt: site.updatedAt, routerId: site.routerId },
+            where: { id, updatedAt: site.updatedAt, routerId: site.routerId,
+              ...(managed && retry && router && {router:{is:{updatedAt:router.updatedAt}}}) },
             data: {
               status: 'radius_pending',
               radiusEnabled: enabling,
@@ -337,7 +356,18 @@ export async function PATCH(
           if(managed){
             const g=(await gateways()).find(g=>g.id===site.onboardingMode);
             if(!g) throw Error('MISSING_GATEWAY');
+            // Each external step may outlive the grant or NAS snapshot. Leave the
+            // existing pending intent visible if either changes between steps.
+            const checkPending=async()=>{
+              if(!await allowed() || !await prisma.remoteSite.findFirst({
+                where:{id,updatedAt:pending.updatedAt,status:'radius_pending',onboardingMode:g.id,
+                  routerId:pending.routerId,router:pending.router?{is:{updatedAt:pending.router.updatedAt}}:null},
+                select:{id:true},
+              }))throw Error('SYNC_REVIEW_REQUIRED');
+            };
+            await checkPending();
             await command(g,'apply',pending);
+            await checkPending();
           }
           await reloadFreeRadius();
           // Commit the receipt boundary with the successful reload, never with the pending intent.
@@ -430,7 +460,7 @@ export async function DELETE(
   if (!authCheck.authorized) return authCheck.response;
 
   const { id } = await context.params;
-  const site = await prisma.remoteSite.findUnique({ where: { id }, include: { router: { select: { authMode: true } } } });
+  const site = await prisma.remoteSite.findUnique({ where: { id }, include: { router: { select: { authMode: true, updatedAt:true } } } });
   if (!site) {
     return NextResponse.json({ error: 'الموقع البعيد غير موجود.' }, { status: 404 });
   }
@@ -442,6 +472,9 @@ export async function DELETE(
   if(site.onboardingMode.startsWith('gw_')){
     const allowed = await requireGlobalOperation(requirePermission('routers.manage'));
     if(!allowed.authorized) return allowed.response;
+    if(allowed.userId!==authCheck.userId)return NextResponse.json({error:'انتهى التفويض.'},{status:403});
+    if(!matchesGatewayTarget(opts,site))
+      return NextResponse.json({error:'تغيّرت بيانات الموقع أو الراوتر. راجع السجل قبل الحذف.'},{status:409});
     if(!sameOrigin(req)||opts.removeFromDell||site.dellApplied||
       !['saved','revoked','pending_bootstrap','suspended'].includes(site.status) ||
       await prisma.appFlag.findUnique({where:{key:'links.radius.'+site.id}}))
@@ -496,7 +529,8 @@ export async function DELETE(
       if (site.onboardingMode.startsWith('gw_')) await tx.appFlag.deleteMany({where:{OR:[
         {key:{in:['links.join.'+id,'links.preview.'+id,'links.accounting.'+id,'links.isolation.'+id]}},{key:{startsWith:retiredPrefix(id)}},
       ]}});
-      await tx.remoteSite.delete({ where: { id, updatedAt: site.updatedAt, routerId } });
+      await tx.remoteSite.delete({ where: { id, updatedAt: site.updatedAt, routerId,
+        ...(site.onboardingMode.startsWith('gw_') && site.router && {router:{is:{updatedAt:site.router.updatedAt}}}) } });
       if (opts.removeRouterRecord && routerId) await tx.router.delete({ where: { id: routerId } });
       return true;
     }, { isolationLevel: 'Serializable' });

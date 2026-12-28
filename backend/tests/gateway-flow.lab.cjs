@@ -33,9 +33,11 @@ let allowDuringInspection=true;
 let pending=false;
 let firewall=true;
 const hostOps=[];
-let failSync=false;
+let failSync=false, revokeDuringApply=false, reloads=0;
 let probes=0;
 let calls=0;
+let localSetup={ok:true,action:'gateway-preflight',host:true,dellVersion:'1.1.1',
+  tools:{wg:true,ip:true,nft:true,token:'not-for-client'},token:'not-for-client'};
 let throttled=false;
 scoped('@/server/middleware/api-auth',{requirePermission:async p=>(p==='routers.manage'&&!canManage)||(p==='routers.edit'&&blockEdit)?
   {authorized:false,response:Response.json({error:'denied'},{status:403})}:principal});
@@ -43,7 +45,7 @@ scoped('@/server/middleware/operation-access',{requireGlobalOperation:async p=>p
 scoped('@/server/middleware/rate-limit',{RateLimitPresets:{strict:{}},rateLimit:async()=>throttled});
 scoped('@/server/cache/redis',{invalidateKey:async()=>{},CACHE_KEYS:{routers:'routers'}});
 scoped('@/server/services/activity-log.service',{logActivity:async()=>{}});
-scoped('@/server/services/radius/freeradius.service',{reloadFreeRadius:async()=>{if(failSync)throw Error('offline');}});
+scoped('@/server/services/radius/freeradius.service',{reloadFreeRadius:async()=>{reloads++;if(failSync)throw Error('offline');}});
 scoped('@/server/services/mikrotik/gateway-radius',{provisionDestination:async(s,router,service,remove)=>{
   assert.equal(s.radiusEnabled,false);
   assert.equal(router.authMode,'local');
@@ -58,6 +60,11 @@ scoped('@/server/services/network/remote-site-helper',{
     calls++;
     assert.equal(p.action,'gateway');
     hostOps.push(p.op);
+    if(p.op==='preflight'){
+      assert.deepEqual(p,{action:'gateway',op:'preflight',authorized:true});
+      return localSetup;
+    }
+    if(p.op==='apply' && revokeDuringApply)blockEdit=true;
     if(p.op==='isolate'){
       assert.equal(p.site.radius,false);
       return {ok:true,dellClosed:localClosed,gatewayClosed};
@@ -93,6 +100,35 @@ test('hybrid registry and remote-site lifecycle use real isolated MariaDB record
   const owner=pub();
   const d={pin:randomBytes(32).toString('hex'),hub:'10.80.10.1',dell:'10.80.10.2',iface:'wg1',port:51820,public:owner};
   const pair={action:'pair',name:'بوابة محايدة',host:'8.8.4.4',iface:'hrwg',descriptor:Buffer.from(JSON.stringify(d)).toString('base64url'),authorized:true};
+  const setupRequest={action:'preflight',authorized:true};
+  const preflight=async()=>(await check(api.POST(req(setupRequest)))).setup;
+  const completeSetup=localSetup;
+  canManage=false;
+  await check(api.POST(req(setupRequest)),403);
+  canManage=true;
+  await check(api.POST(req({...setupRequest,id:'gw_'+'a'.repeat(24)})),422);
+  process.env.RADIUSPLUS_DEPLOYMENT_MODE='aws';
+  await check(api.POST(req(setupRequest)),403);
+  delete process.env.RADIUSPLUS_DEPLOYMENT_MODE;
+  assert.equal(calls,0);
+  assert.deepEqual(await preflight(),{helper:true,dellVersion:'1.1.1',host:true,
+    tools:{wg:true,ip:true,nft:true},vault:true,enrollment:true,complete:true});
+  const vault=process.env.SECRETS_ENCRYPTION_KEY,origin=process.env.HR_GATEWAY_ENROLLMENT_ORIGIN;
+  process.env.SECRETS_ENCRYPTION_KEY='  ';
+  assert.equal((await preflight()).complete,false);
+  process.env.SECRETS_ENCRYPTION_KEY=vault;
+  process.env.HR_GATEWAY_ENROLLMENT_ORIGIN=process.env.NEXTAUTH_URL;
+  assert.equal((await preflight()).complete,false);
+  process.env.HR_GATEWAY_ENROLLMENT_ORIGIN=origin;
+  for(const drift of [{tools:{wg:true,ip:true,nft:false}},{ok:false},{host:false},{dellVersion:'not-for-client'},
+      {action:'preflight'},{dellVersion:'1.0.0'},{tools:{wg:true,ip:true,nft:'true'}}]){
+    localSetup={...completeSetup,...drift};
+    assert.equal((await preflight()).complete,false);
+  }
+  assert.ok(hostOps.every(op=>op==='preflight'));
+  assert.equal(await prisma.activityLog.count({where:{action:'GATEWAY_PREFLIGHT',status:'success'}}),1);
+  assert.equal(await prisma.activityLog.count({where:{action:'GATEWAY_PREFLIGHT',status:'warning'}}),calls-1);
+  localSetup=completeSetup;
   const {id}=await check(api.POST(req(pair)));
   await check(api.POST(req(pair)),409);
   const health=async()=> (await check(api.POST(req({id,action:'health',authorized:true})))).info;
@@ -126,9 +162,15 @@ test('hybrid registry and remote-site lifecycle use real isolated MariaDB record
   assert.notEqual((await prisma.router.findUnique({where:{id:site.routerId}})).password,input.apiPassword);
   const ctx={params:Promise.resolve({id:site.id})};
   const read=()=>prisma.remoteSite.findUniqueOrThrow({where:{id:site.id}});
-  const post=async(action,other={},status=200)=>check(api.POST(req({id,siteId:site.id,revision:(await read()).updatedAt.toISOString(),
-    action,authorized:true,...other})),status);
-  const patch=(action,status)=>check(selected.PATCH(req({action,authorized:true},'PATCH'),ctx),status);
+  const target=async (siteId=site.id)=>{
+    const row=await prisma.remoteSite.findUniqueOrThrow({where:{id:siteId},include:{router:{select:{updatedAt:true}}}});
+    return {gatewayId:row.onboardingMode,revision:row.updatedAt.toISOString(),routerRevision:row.router?.updatedAt.toISOString()??null};
+  };
+  const post=async(action,other={},status=200)=>{
+    const {revision,routerRevision}=await target();
+    return check(api.POST(req({id,siteId:site.id,revision,routerRevision,action,authorized:true,...other})),status);
+  };
+  const patch=async(action,status,binding)=>check(selected.PATCH(req({action,authorized:true,...(binding??await target())},'PATCH'),ctx),status);
   await patch('apply_dell',409);
   const before=calls;
   const issue=(resend=false,status=200)=>post('issue',{resend},status);
@@ -146,6 +188,13 @@ test('hybrid registry and remote-site lifecycle use real isolated MariaDB record
     else assert.equal(value,'');
     return value;
   };
+  const previous=await issue();
+  const oldCode=await join(previous,pub());
+  const reviseNas=()=>prisma.router.update({where:{id:site.routerId},data:{updatedAt:new Date(Date.now()-30000)}});
+  await reviseNas();
+  await post('approve',{generation:previous.generation,code:oldCode},409);
+  await join(previous,pub(),{status:404});
+  assert.equal((await check(api.GET())).gateways[0].sites[0].enrollment.pending,null);
   const ticket=await issue();
   await issue(false,409);
   await post('edit',{key:pub()},409);
@@ -185,7 +234,7 @@ test('hybrid registry and remote-site lifecycle use real isolated MariaDB record
   assert.equal((await read()).wgPublicKey,null);
   await post('approve',{generation:active.generation,code:cancelled},409);
   assert.equal(calls,before);
-  const approveBody={id,authorized:true,action:'approve',siteId:site.id,revision:(await read()).updatedAt.toISOString(),
+  const approveBody={id,authorized:true,routerRevision:(await target()).routerRevision,action:'approve',siteId:site.id,revision:(await read()).updatedAt.toISOString(),
     generation:active.generation,code};
   const results=await Promise.all([api.POST(req(approveBody)),api.POST(req(approveBody))]);
   assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
@@ -199,10 +248,21 @@ test('hybrid registry and remote-site lifecycle use real isolated MariaDB record
   assert.equal(await prisma.activityLog.count({where:{action:'GATEWAY_APPROVE',status:'success'}}),1);
   await post('apply',{},409);
   await post('preview');
+  const priorNas=(await target()).routerRevision;
+  const seen=calls;
+  principal.userId='second-admin';
+  await post('apply',{},409);
+  principal.userId='owner';
+  await reviseNas();
+  await post('edit',{name:'غير معتمد',routerRevision:priorNas},409);
+  await post('apply',{routerRevision:priorNas},409);
+  await post('apply',{},409);
+  assert.equal(calls,seen);
+  await post('preview');
   await post('apply');
   await post('apply',{},409);
   await post('edit',{key:pub()},409);
-  const verify=()=>check(verification.POST(req({}),ctx));
+  const verify=async(status=200,binding)=>check(verification.POST(req(binding??await target()),ctx),status);
   assert.equal((await verify()).checks.actuallyConnected,false);
   assert.equal(probes,0);
   await patch('enable_radius',409);
@@ -215,6 +275,21 @@ test('hybrid registry and remote-site lifecycle use real isolated MariaDB record
   inspectError='UNREVIEWED_HOST_DETAIL';
   assert.equal((await verify()).checks.fault,'UNAVAILABLE');
   inspectError=null;
+  const captured=await target();
+  const beforeCheck=calls;
+  await verify(409,{...captured,gatewayId:'gw_'+'f'.repeat(24)});
+  await verify(409,{...captured,revision:new Date(0).toISOString()});
+  await verify(409,{});
+  canManage=false;
+  await verify(403);
+  canManage=true;
+  assert.equal(calls,beforeCheck);
+  allowDuringInspection=false;
+  await verify(403);
+  assert.equal(probes,0);
+  allowDuringInspection=true;
+  canManage=true;
+  assert.deepEqual(await target(),captured);
   assert.equal((await verify()).checks.actuallyConnected,true);
   assert.equal(probes,1);
   dellAge=181;
@@ -231,8 +306,27 @@ test('hybrid registry and remote-site lifecycle use real isolated MariaDB record
   await prisma.remoteSite.update({where:{id:site.id},data:{lastHandshakeAgeSec:175,lastVerifiedAt:new Date(Date.now()-10000)}});
   await patch('enable_radius',409);
   assert.equal((await verify()).checks.actuallyConnected,true);
+  const verified=await target();
+  const fromInventory=(await check(api.GET())).gateways[0].sites[0];
+  assert.equal(fromInventory.routerRevision,verified.routerRevision);
+  await patch('enable_radius',409,captured);
+  await patch('enable_radius',409,{...verified,gatewayId:'gw_'+'f'.repeat(24)});
+  await patch('enable_radius',409,{});
+  allowDuringInspection=false;
+  await patch('enable_radius',403);
+  allowDuringInspection=true;
+  canManage=true;
+  assert.equal((await read()).radiusEnabled,false);
+  assert.equal((await prisma.router.findUniqueOrThrow({where:{id:site.routerId}})).authMode,'local');
+  await new Promise(done=>setTimeout(done,12));
+  await prisma.router.update({where:{id:site.routerId},data:{name:'lab replacement'}});
+  await verify(409,verified);
+  const stale=(await check(api.GET())).gateways[0].sites[0];
+  assert.equal(stale.authenticated,false,'prior management proof does not follow changed router data');
+  assert.equal((await verify()).checks.actuallyConnected,true);
   failSync=true;
   await patch('enable_radius',202);
+  await patch('retry_radius',409,verified);
   assert.equal((await read()).status,'radius_pending');
   await post('suspend',{},409);
   const packet={acctsessionid:'reused-session',username:'lab',nasipaddress:input.tunnelIp,calledstationid:'',callingstationid:'',
@@ -242,7 +336,16 @@ test('hybrid registry and remote-site lifecycle use real isolated MariaDB record
   await receipt(input.tunnelIp);
   await new Promise(done=>setTimeout(done,15));
   failSync=false;
+  const beforeReloads=reloads;
+  revokeDuringApply=true;
+  assert.equal((await patch('retry_radius',202)).syncPending,true);
+  assert.equal(reloads,beforeReloads,'do not reload FreeRADIUS after losing edit authorization');
+  assert.equal((await read()).status,'radius_pending');
+  assert.equal(await prisma.appFlag.findUnique({where:{key:'links.accounting.'+site.id}}),null);
+  blockEdit=false;
+  revokeDuringApply=false;
   await patch('retry_radius',200);
+  assert.equal(reloads,beforeReloads+1);
   assert.equal((await read()).onboardingMode,id);
   assert.equal((await verify()).checks.radiusValidated,false,'a receipt before successful NAS sync cannot qualify');
   await receipt('10.80.10.99');
@@ -373,12 +476,13 @@ test('hybrid registry and remote-site lifecycle use real isolated MariaDB record
   await post('edit',{key:retired},409);
   await post('edit',{key:pub()});
   assert.equal((await read()).radiusEnabled,false);
-  await check(selected.DELETE(req({authorized:true},'DELETE'),ctx));
+  await check(selected.DELETE(req({authorized:true,...captured},'DELETE'),ctx),409);
+  await check(selected.DELETE(req({authorized:true,...await target()},'DELETE'),ctx));
   assert.equal(await prisma.appFlag.count({where:{key:{startsWith:'links.retired.'+site.id+'.'}}}),0);
   const adopted=(await check(sites.POST(req({...input,name:'قائم',slot:4,tunnelIp:'10.80.10.4',
     existingPeer:true,wgPublicKey:pub()})),201)).site;
   const existingCtx={params:Promise.resolve({id:adopted.id})};
-  const consent={readOnly:true,revision:adopted.updatedAt};
+  const consent={readOnly:true,...await target(adopted.id)};
   const inspect=(status=200)=>check(verification.POST(req(consent),existingCtx),status);
   const snapshot=await prisma.remoteSite.findUniqueOrThrow({where:{id:adopted.id}});
   const offset=hostOps.length;
@@ -407,16 +511,16 @@ test('hybrid registry and remote-site lifecycle use real isolated MariaDB record
   await check(selected.PATCH(req({action:'enable_radius',authorized:true},'PATCH'),existingCtx),409);
   assert.deepEqual(await prisma.remoteSite.findUniqueOrThrow({where:{id:adopted.id}}),snapshot);
   assert.deepEqual(hostOps.slice(offset),['inspect','inspect','inspect']);
-  await check(selected.DELETE(req({authorized:true},'DELETE'),existingCtx));
+  await check(selected.DELETE(req({authorized:true,...await target(adopted.id)},'DELETE'),existingCtx));
   const plain=(await check(sites.POST(req({...input,name:'نظير آخر',slot:5,tunnelIp:'10.80.10.5',
     existingPeer:true,apiPort:8728,wgPublicKey:pub()})),201)).site;
   const plainCtx={params:Promise.resolve({id:plain.id})};
-  const tunnelOnly=(await check(verification.POST(req({readOnly:true,revision:plain.updatedAt}),plainCtx))).checks;
+  const tunnelOnly=(await check(verification.POST(req({readOnly:true,...await target(plain.id)}),plainCtx))).checks;
   assert.equal(tunnelOnly.transportReady,true);
   assert.equal(tunnelOnly.apiPermitted,false);
   assert.equal(tunnelOnly.actuallyConnected,false);
   assert.equal(probes,previousProbes+1);
-  await check(selected.DELETE(req({authorized:true},'DELETE'),plainCtx));
+  await check(selected.DELETE(req({authorized:true,...await target(plain.id)},'DELETE'),plainCtx));
   await check(api.POST(req({id,action:'unpair',authorized:true})),409);
   assert.equal((await check(api.GET())).gateways[0].unpairPending,true);
   await check(sites.POST(req(input)),409);

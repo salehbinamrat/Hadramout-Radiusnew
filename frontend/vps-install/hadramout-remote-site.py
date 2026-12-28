@@ -618,6 +618,17 @@ def dispatch(payload: dict) -> dict:
         if root.stat().st_mode & 0o077:
             raise PermissionError("gateway storage permissions")
         gateway = runpy.run_path(str(module))
+        if payload.get("op") == "preflight":
+            if set(payload) != {"action", "op", "authorized"} or payload["authorized"] is not True:
+                raise PermissionError("invalid local check")
+            # Never discover a tunnel, load its configuration or call the gateway during setup.
+            marker = root / "dell-host"
+            host = marker.is_file() and not marker.is_symlink() and not os.path.lexists(root / "gateway")
+            if host:
+                trusted(marker)
+            return {"ok": True, "action": "gateway-preflight", "dellVersion": gateway["VERSION"],
+                    "host": host, "tools": {name: bool(shutil.which(name, path=BIN_PATH))
+                                            for name in ("wg", "ip", "nft")}}
         try:
             with gateway["lock"]():
                 return gateway["bridge"](payload)

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import type { remoteSite } from '@prisma/client';
 import { z } from 'zod';
@@ -9,19 +10,20 @@ import { parseBody } from '@/lib/parse-body';
 import { invalidateKey, CACHE_KEYS } from '@/server/cache/redis';
 import { encryptSecret } from '@/server/crypto/secret-vault';
 import { gatewayBootstrap, deriveSubnetPrefix } from '@/server/services/network/remote-site-planner';
-import { isolationPrefix, unpairPrefix, command, conflicts, freshManagement, decode, endpoint, exclusive, gateways, identifier, interfaceName,
+import { gatewayPreflight, isolationPrefix, unpairPrefix, command, conflicts, freshManagement, decode, endpoint, exclusive, gateways, identifier, interfaceName,
   label, matches, pack, prefix, publicKey, rememberRetirement, retiredKey, sameOrigin, type Gateway } from '@/server/services/network/gateway-registry';
 import { enrollmentCommand, enrollmentPrefix, enrollmentStatus, enrollmentOrigin, manageEnrollment } from '@/server/services/network/site-enrollment';
 
 const siteCommand=z.object({
   action:z.enum(['edit','transfer','preview','apply','suspend','rollback','revoke','attach','detach','isolate']),
   confirmIsolation:z.literal(true).optional(),
-  siteId:z.string().cuid(),revision:z.string().datetime(),id:identifier,authorized:z.literal(true),
+  siteId:z.string().cuid(),routerRevision:z.string().datetime().nullable(),revision:z.string().datetime(),id:identifier,authorized:z.literal(true),
   name:label.optional(),key:publicKey.optional(),destination:identifier.optional(),
   service:z.enum(['hotspot','ppp']).optional(),
   username:z.string().trim().min(1).max(120).optional(),password:z.string().min(1).max(191).optional(),
 }).strict();
 const schema=z.union([
+  z.object({action:z.literal('preflight'),authorized:z.literal(true)}).strict(),
   z.object({action:z.literal('pair'),descriptor:z.string().trim().max(768).regex(/^[A-Za-z0-9_-]+={0,2}$/),
     iface:interfaceName,name:label,host:endpoint,authorized:z.literal(true)}).strict(),
   z.object({action:z.enum(['health','unpair','rename']),id:identifier,name:label.optional(),authorized:z.literal(true)}).strict(),
@@ -39,7 +41,8 @@ export async function GET() {
   if(!auth.authorized) return auth.response;
   try {
     const [list,sites,requests,events]=await Promise.all([gateways(),
-      prisma.remoteSite.findMany({where:{onboardingMode:{startsWith:'gw_'}},orderBy:{slot:'asc'}}),
+      prisma.remoteSite.findMany({where:{onboardingMode:{startsWith:'gw_'}},orderBy:{slot:'asc'},
+        include:{router:{select:{updatedAt:true,isActive:true,nasname:true,ipAddress:true,port:true,authMode:true}}}}),
       prisma.appFlag.findMany({where:{OR:[enrollmentPrefix,isolationPrefix,unpairPrefix,'links.radius.'].map(startsWith=>({key:{startsWith}}))}}),
       prisma.activityLog.findMany({where:{module:'network',action:{startsWith:'GATEWAY_'}},
         take:12,orderBy:{createdAt:'desc'},select:{createdAt:true,action:true,status:true,description:true}})]);
@@ -48,16 +51,23 @@ export async function GET() {
       const service=tasks.get('links.radius.'+id)?.value;
       return service==='hotspot'||service==='ppp'?service:null;
     };
-    return json({registrationConfigured:!!enrollmentOrigin(),gateways:list.map(g=>({...publicGateway(g),unpairPending:tasks.has(unpairPrefix+g.id),sites:sites.filter(s=>s.onboardingMode===g.id).map(s=>({
-      id:s.id,name:s.name,status:s.status,lastVerifiedAt:s.lastVerifiedAt,updatedAt:s.updatedAt,
-      ip:s.tunnelIp,nas:s.nasSourceIp,kind:s.kind,key:s.wgPublicKey,existing:s.existingPeer,api:s.apiPort,
-      slot:s.slot,applied:s.dellApplied,radius:s.radiusEnabled,route:s.lastReturnRouteOk,authenticated:s.lastApiReachable,
-      accounting:s.lastRadiusValidated,age:s.lastHandshakeAgeSec,
-      cleanup:s.radiusEnabled?null:cleanupService(s.id),
-      isolation:['isolating','isolated'].includes(s.status)?isolationEvidence(tasks.get(isolationPrefix+s.id)?.value):null,
-      enrollment:enrollmentStatus(tasks.get(enrollmentPrefix+s.id),g,s),
-      bootstrap:matches(g,s)?gatewayBootstrap({...s,kind:s.kind==='relay'?'relay':'v7'},g.public):'',
-    }))})),events,standalone:process.env.RADIUSPLUS_DEPLOYMENT_MODE==='aws'});
+    return json({registrationConfigured:!!enrollmentOrigin(),gateways:list.map(g=>({...publicGateway(g),unpairPending:tasks.has(unpairPrefix+g.id),sites:sites.filter(s=>s.onboardingMode===g.id).map(s=>{
+      const router=s.router;
+      const current=!!(router?.isActive && router.nasname===s.nasSourceIp && router.ipAddress===s.nasSourceIp &&
+        router.port===s.apiPort && router.authMode===(s.radiusEnabled?'radius':'local') &&
+        s.lastVerifiedAt && router.updatedAt<=s.lastVerifiedAt);
+      return {
+        routerRevision:router?.updatedAt??null,
+        id:s.id,name:s.name,status:s.status,lastVerifiedAt:s.lastVerifiedAt,updatedAt:s.updatedAt,
+        ip:s.tunnelIp,nas:s.nasSourceIp,kind:s.kind,key:s.wgPublicKey,existing:s.existingPeer,api:s.apiPort,
+        slot:s.slot,applied:s.dellApplied,radius:s.radiusEnabled,route:s.lastReturnRouteOk,authenticated:current&&s.lastApiReachable,
+        accounting:current&&s.lastRadiusValidated,age:s.lastHandshakeAgeSec,
+        cleanup:s.radiusEnabled?null:cleanupService(s.id),
+        isolation:['isolating','isolated'].includes(s.status)?isolationEvidence(tasks.get(isolationPrefix+s.id)?.value):null,
+        enrollment:enrollmentStatus(tasks.get(enrollmentPrefix+s.id),g,s),
+        bootstrap:matches(g,s)?gatewayBootstrap({...s,kind:s.kind==='relay'?'relay':'v7'},g.public):'',
+      };
+    })})),events,standalone:process.env.RADIUSPLUS_DEPLOYMENT_MODE==='aws'});
   } catch {return fail('تعذّر قراءة سجل البوابات. راجع سلامة السجل.');}
 }
 
@@ -83,7 +93,7 @@ function isolationEvidence(value?:string|null) {
 
 // The router may be offline. Disable the central NAS and its managed overlay
 // independently, retaining the router-side marker until authenticated cleanup.
-async function isolate(g:Gateway,s:remoteSite,actor:string) {
+async function isolate(g:Gateway,s:remoteSite,actor:string,routerRevision:string|null) {
   const allowed=async()=>{
     for(const permission of ['routers.edit','routers.manage'] as const){
       const auth=await requireGlobalOperation(requirePermission(permission));
@@ -98,7 +108,7 @@ async function isolate(g:Gateway,s:remoteSite,actor:string) {
   const key=isolationPrefix+s.id;
   const pending=await prisma.$transaction(async tx=>{
     const router=await tx.router.findUnique({where:{id:routerId}});
-    if(!router || router.ipAddress!==s.nasSourceIp || router.nasname!==s.nasSourceIp ||
+    if(!router || router.updatedAt.toISOString()!==routerRevision || router.ipAddress!==s.nasSourceIp || router.nasname!==s.nasSourceIp ||
        router.port!==s.apiPort || router.authMode!==(s.radiusEnabled?'radius':'local') ||
        await tx.remoteSite.findFirst({where:{id:{not:s.id},routerId:router.id}}) ||
        await tx.router.findFirst({where:{id:{not:router.id},OR:[{nasname:s.nasSourceIp},{ipAddress:s.nasSourceIp}]}}))
@@ -133,8 +143,12 @@ async function isolate(g:Gateway,s:remoteSite,actor:string) {
 }
 
 async function operate(g:Gateway,body:z.infer<typeof siteCommand>,actor:string) {
-  const s=await prisma.remoteSite.findUnique({where:{id:body.siteId}});
-  if(!s || s.onboardingMode!==g.id || !matches(g,s) || s.updatedAt.toISOString()!==body.revision) return fail(stale);
+  const s=await prisma.remoteSite.findUnique({where:{id:body.siteId},include:{router:{select:{updatedAt:true}}}});
+  if(!s || s.onboardingMode!==g.id || !matches(g,s) || s.updatedAt.toISOString()!==body.revision ||
+     (s.router?.updatedAt.toISOString()??null)!==body.routerRevision) return fail(stale);
+  // Proof of preview is short-lived, one-use and specific to both the operator and the reviewed NAS.
+  const previewKey=createHash('sha256').update(JSON.stringify(
+    [actor,g.id,s.id,s.routerId,body.revision,body.routerRevision])).digest('hex');
   const where={id:s.id,updatedAt:s.updatedAt,onboardingMode:g.id};
   const editable=!s.radiusEnabled && s.status!=='radius_pending';
   if(s.status==='revoked'){
@@ -147,7 +161,7 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>,actor:string) 
     return fail('طلب السحب لم يُحسم. أعد سحب الربط قبل أي تغيير آخر.');
   if(s.status==='stopping' && !['suspend','rollback','revoke'].includes(body.action))
     return fail('أكمل إيقاف الربط قبل متابعة التعديل.');
-  if(body.action==='isolate')return body.confirmIsolation===true?isolate(g,s,actor):fail('يلزم تأكيد العزل الطارئ.',403);
+  if(body.action==='isolate')return body.confirmIsolation===true?isolate(g,s,actor,body.routerRevision):fail('يلزم تأكيد العزل الطارئ.',403);
   if(s.status==='isolating')return fail('أكمل العزل الطارئ أولاً.');
   const cleanup=!s.radiusEnabled && !s.existingPeer && s.kind==='v7' &&
     !!(await prisma.appFlag.findUnique({where:{key:'links.radius.'+s.id}}));
@@ -158,8 +172,8 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>,actor:string) 
     const info=await command(g,'preview',s);
     if(!s.existingPeer){
       await prisma.appFlag.upsert({where:{key:'links.preview.'+s.id},
-        create:{key:'links.preview.'+s.id,value:body.revision},
-        update:{value:body.revision,createdAt:new Date()}});
+        create:{key:'links.preview.'+s.id,value:previewKey},
+        update:{value:previewKey,createdAt:new Date()}});
     }
     return json({info,message:s.existingPeer?'تطابقت هوية النظير القائم والمسارات. لم نعدّلها.':
       'فحصنا العناوين والمفاتيح والمسارات على الطرفين. راجع النطاق قبل التطبيق.'});
@@ -169,7 +183,7 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>,actor:string) 
        !s.lastVerifiedAt || !freshManagement(s) || !body.service || !(await command(g,'inspect',s)).ready)
       return fail(cleanup?'أعد ربط الإدارة وافحص اتصال الراوتر قبل تنظيف المدخل.':'يلزم اتصال موثّق بالراوتر وخادم RADIUS مفعّل وفحص حديث.');
     const router=await prisma.router.findUnique({where:{id:s.routerId}});
-    if(!router || router.authMode!==(s.radiusEnabled?'radius':'local') || router.updatedAt>s.lastVerifiedAt || !freshManagement(s)) return fail(stale);
+    if(!router || router.updatedAt.toISOString()!==body.routerRevision || router.authMode!==(s.radiusEnabled?'radius':'local') || router.updatedAt>s.lastVerifiedAt || !freshManagement(s)) return fail(stale);
     const marker='links.radius.'+s.id;
     const existing=await prisma.appFlag.findUnique({where:{key:marker}});
     if(existing && existing.value!==body.service) return fail('الخدمة المحددة تختلف عن الربط المسجّل.');
@@ -209,7 +223,8 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>,actor:string) 
         OR:[{nasname:nas},{ipAddress:nas}]}})) return false;
       if(s.routerId){
         if(moving && await tx.radacct.findFirst({where:{nasipaddress:s.nasSourceIp}})) return false;
-        await tx.router.update({where:{id:s.routerId,authMode:'local',nasname:s.nasSourceIp,ipAddress:s.nasSourceIp},
+        if(!s.router)return false;
+        await tx.router.update({where:{id:s.routerId,updatedAt:s.router.updatedAt,authMode:'local',nasname:s.nasSourceIp,ipAddress:s.nasSourceIp},
           data:{ipAddress:nas,nasname:nas,name:body.name,...(body.username&&{username:body.username,password:encryptSecret(body.password!)})}});
       }
       if(s.status==='revoked'&&s.wgPublicKey)await rememberRetirement(tx,s.id,s.wgPublicKey);
@@ -226,15 +241,15 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>,actor:string) 
   }
   if(s.existingPeer) return fail('النظير القائم للفحص فقط.');
   if(body.action==='apply') {
-    const ticket=await prisma.appFlag.deleteMany({where:{key:'links.preview.'+s.id,value:body.revision,
-      createdAt:{gte:new Date(Date.now()-300000)}}});
+    const ticket=await prisma.appFlag.deleteMany({where:{key:'links.preview.'+s.id,value:previewKey,
+      createdAt:{gte:new Date(Date.now()-300000),lte:new Date()}}});
     if(ticket.count!==1) return fail('أعد معاينة هذا الإصدار قبل التطبيق خلال خمس دقائق.');
   }
   // Reserve the exact revision before I/O. On timeout a visible recovery state blocks
   // key/address changes and deletion until re-apply or scoped removal succeeds.
   if(!s.wgPublicKey)return fail('أكمل تسجيل مفتاح الموقع أولًا.');
   // A timeout after either host has removed the peer must not allow re-applying the retired key.
-  const hold={where,data:{...blank,status:['suspend','rollback'].includes(body.action)?'stopping':'recovering'}};
+  const hold={where:{...where,router:s.router?{is:{updatedAt:s.router.updatedAt}}:null},data:{...blank,status:['suspend','rollback'].includes(body.action)?'stopping':'recovering'}};
   const held=body.action==='revoke'?await prisma.$transaction(async tx=>{
     const locked=await tx.remoteSite.update(hold);
     await rememberRetirement(tx,s.id,s.wgPublicKey!);
@@ -257,6 +272,14 @@ export async function POST(req:NextRequest) {
   if(parsed.error) return parsed.error;
   const body=parsed.data;
   try {
+    if(body.action==='preflight'){
+      const setup=await gatewayPreflight(!!enrollmentOrigin());
+      const auth=await requireGlobalOperation(requirePermission('routers.manage'));
+      if(!auth.authorized || auth.userId!==check.userId)return fail('انتهى التفويض.',403);
+      await prisma.activityLog.create({data:{userId:check.userId,username:check.session.user.email||'admin',
+        action:'GATEWAY_PREFLIGHT',module:'network',status:setup.complete?'success':'warning',description:'Dell'}});
+      return json({setup});
+    }
     const pairing=body.action==='pair'?decode(body.descriptor,body.iface,body.name,body.host):null;
     const id='id' in body?body.id:pairing!.id;
     const audit=await prisma.activityLog.create({data:{userId:check.userId,username:check.session.user.email||'admin',

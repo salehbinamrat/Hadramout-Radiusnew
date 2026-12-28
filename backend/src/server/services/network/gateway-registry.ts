@@ -28,6 +28,16 @@ const descriptor = z.object({hub:privateIp,dell:privateIp,iface:interfaceName,pu
 export type Gateway = z.infer<typeof descriptor> & {id:string;name:string;host:string};
 type Db = Pick<Prisma.TransactionClient,'appFlag'>;
 
+// Bind the action shown on the phone to the site and NAS snapshots sent in inventory.
+// A missing revision is distinct from a site explicitly reported without an assigned NAS.
+export function matchesGatewayTarget(input:unknown,
+  site:Pick<remoteSite,'onboardingMode'|'updatedAt'> & {router:{updatedAt:Date}|null}) {
+  if(!input || typeof input!=='object' || Array.isArray(input))return false;
+  const target=input as Record<string,unknown>;
+  return target.gatewayId===site.onboardingMode && target.revision===site.updatedAt.toISOString()
+    && target.routerRevision===(site.router?.updatedAt.toISOString()??null);
+}
+
 export function sameOrigin(req:Request) {
   try {
     return req.headers.get('origin') === new URL(process.env.NEXTAUTH_URL || req.url).origin &&
@@ -78,6 +88,22 @@ export function freshManagement(s:Pick<remoteSite,'lastVerifiedAt'|'lastHandshak
     elapsed>=0 && age!==null && Number.isSafeInteger(age) && age>=0 && age*1000+elapsed<=180000;
 }
 
+const version=(v:unknown)=>typeof v==='string'&&/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(v)?v:null;
+const recoveryProtocol=(v:string|null)=>!!v && /^1\.[1-9]\d*\.\d+$/.test(v);
+
+export async function gatewayPreflight(enrollment:boolean) {
+  const reply=await invokeRemoteSiteHelper({action:'gateway',op:'preflight',authorized:true},false);
+  // Only the installed local helper can attest its version. Do not expose raw helper responses.
+  const local=reply.ok===true && reply.action==='gateway-preflight';
+  const dellVersion=local?version(reply.dellVersion):null;
+  const tools=local?z.object({wg:z.boolean(),ip:z.boolean(),nft:z.boolean()}).safeParse(reply.tools).data:undefined;
+  const vault=(process.env.SECRETS_ENCRYPTION_KEY||'').trim().length>=16;
+  const helper=recoveryProtocol(dellVersion);
+  const host=local && reply.host===true;
+  const complete=helper && host && !!(tools?.wg && tools.ip && tools.nft) && vault && enrollment;
+  return {helper,host,dellVersion,tools:tools??null,vault,enrollment,complete};
+}
+
 export async function command(g:Gateway,op:'pair'|'health'|'unpair'|'preview'|'inspect'|'apply'|'rollback'|'suspend'|'revoke'|'isolate',s?:remoteSite) {
   if(process.env.RADIUSPLUS_DEPLOYMENT_MODE==='aws' || (s && (!matches(g,s) || s.onboardingMode!==g.id || !s.wgPublicKey)))
     throw Error('BINDING');
@@ -88,10 +114,8 @@ export async function command(g:Gateway,op:'pair'|'health'|'unpair'|'preview'|'i
   if(!res.ok) throw Error(/^[A-Z_]{2,40}$/.test(res.code||'')?res.code:'UNAVAILABLE');
   if(op==='unpair' && (res.revoked!==true || res.confirmed!==true)) throw Error('RECEIPT_REQUIRED');
   const count=(n:unknown)=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0?n:null;
-  const version=(v:unknown)=>typeof v==='string'&&/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(v)?v:null;
   const agentVersion=version(res.version),dellVersion=version(res.dellVersion);
   // Both hosts need the 1.1 recovery protocol. Never infer a helper version from a remote reply.
-  const recoveryProtocol=(v:string|null)=>!!v && /^1\.[1-9]\d*\.\d+$/.test(v);
   const age=count(res.age),dellAge=count(res.dellAge);
   const legsFresh=age!==null && dellAge!==null && age<=180 && dellAge<=180;
   const adopted=s?.existingPeer===true && res.adopted===true;

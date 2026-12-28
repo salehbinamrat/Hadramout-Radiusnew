@@ -51,13 +51,19 @@ try{
       window.revokedFixture=()=>Object.assign(g.sites[0],{cleanup:null,isolation:null,radius:false,updatedAt:'8',existing:false,applied:false,status:'revoked',
         enrollment:automatic?{origin:'https://join.example.test',pending:null}:null});
       window.changeRevision=()=>{g.sites[0].updatedAt='7';};
+      window.changeNas=()=>Object.assign(g.sites[0],{routerRevision:'router-2',authenticated:false});
       window.fixture=async (path,opts)=>{
         if(!opts) return path.endsWith('/gateways')?structuredClone({registrationConfigured:automatic,gateways:window.inventory,events:[]}):
           {sites:[],nextSuggestedSlot:3,helperInstalled:true,preflight:{ok:true}};
         const body=JSON.parse(opts.body);
         window.sent.push(body);
+        if(body.action==='preflight'){
+          const ok=window.sent.filter(r=>r.action==='preflight').length>1;
+          return {setup:{helper:true,host:true,dellVersion:'1.1.1',tools:{wg:true,ip:true,nft:ok},
+            vault:true,enrollment:automatic,complete:ok&&automatic}};
+        }
         if(path.endsWith('/remote-sites')){
-          g.sites=[{id:'site',slot:3,name:body.name,ip:body.tunnelIp,nas:body.nasSourceIp,kind:body.kind,api:body.apiPort,
+          g.sites=[{id:'site',slot:3,routerRevision:'router-1',name:body.name,ip:body.tunnelIp,nas:body.nasSourceIp,kind:body.kind,api:body.apiPort,
             updatedAt:'1',enrollment:automatic?{origin:'https://join.example.test',pending:null}:null,key:null,bootstrap:'/interface/wireguard/add name=hr-site-3',status:'pending_bootstrap'}];
           return {site:g.sites[0]};
         }
@@ -88,6 +94,14 @@ try{
             gateway:{age:3,dellAge:5,routes:true,firewall:!s.existing,rx:123,tx:21,unrelated:'DO_NOT_EXPORT'},
             apiPermitted:true,apiExpected:true,apiChecked:true,apiReachable:true,transportReady:true,returnRouteReady:true,
             radiusEnabled:false,radiusValidated:false,accountingReceivedAt:null}};
+        }
+        if(body.action==='enable_radius'){
+          Object.assign(s,{updatedAt:'radius1',routerRevision:'router-3',status:'radius_pending',radius:true,authenticated:false});
+          return {message:'مزامنة تجريبية معلّقة',syncPending:true};
+        }
+        if(body.action==='retry_radius'){
+          Object.assign(s,{updatedAt:'radius2',status:'configured'});
+          return {message:'تمت مزامنة المختبر',syncPending:false};
         }
         if(body.action==='isolate'){
           const retry=s.status==='isolating';
@@ -172,6 +186,13 @@ try{
     assert.ok(await button('تطبيق الربط').isDisabled());
     await button('معاينة الطرفين').click();
     await page.getByText(/تنتهي المعاينة عند/).waitFor();
+    await page.evaluate(()=>window.changeNas());
+    await button('تحديث السجل').click();
+    await page.getByText(/تنتهي المعاينة عند/).waitFor({state:'hidden'});
+    assert.ok(await button('تطبيق الربط').isDisabled());
+    await page.evaluate(()=>{window.inventory.at(-1).sites[0].routerRevision='router-1';});
+    await button('تحديث السجل').click();
+    await button('معاينة الطرفين').click();
     await page.clock.fastForward(315000);
     assert.ok(await button('تطبيق الربط').isDisabled());
     await page.getByText(/انتهت المعاينة/).waitFor();
@@ -201,7 +222,7 @@ try{
     await button('تحديث السجل').click();
     await button('فحص الاتصال للقراءة فقط').click();
     await page.getByText(/لم تتغير إعدادات النظير/).waitFor();
-    assert.deepEqual(await page.evaluate(()=>window.sent.at(-1)),{readOnly:true,revision:'6'});
+    assert.deepEqual(await page.evaluate(()=>window.sent.at(-1)),{readOnly:true,revision:'6',gatewayId:'gw_'+'a'.repeat(24),routerRevision:'router-1'});
     await page.getByText('خارج الإدارة').waitFor();
     await fits();
     for(const action of ['تفعيل RADIUS','تطبيق الربط','إيقاف الموقع']) assert.equal(await button(action).count(),0);
@@ -214,7 +235,7 @@ try{
     await page.getByText(/تغيّر سجل الموقع/).waitFor();
     assert.equal(await button('تنزيل تقرير الفحص').count(),0);
     assert.deepEqual(errors,[]);
-    assert.deepEqual(await page.evaluate(()=>window.sent.map(r=>r.action??'-')),['-',...(automatic?['issue','cancel','issue','approve','approve']:[]),'edit','preview','preview','apply','-','suspend','-','-']);
+    assert.deepEqual(await page.evaluate(()=>window.sent.map(r=>r.action??'-')),['-',...(automatic?['issue','cancel','issue','approve','approve']:[]),'edit','preview','preview','preview','apply','-','suspend','-','-']);
     for(const phrase of ['بيانات الاستعادة غير مكتملة','تعذّرت استعادة بعض المواقع','لم يصل إصدار الطرفين','لم يسجّل تعثّرًا']){
       await button('فحص الوكيل').click();
       await page.locator('.hr-evidence').filter({hasText:phrase}).waitFor();
@@ -244,6 +265,24 @@ try{
     assert.deepEqual(actions.map(r=>r.action??'-'),['isolate','isolate','preview','apply','-','detach']);
     assert.ok(actions.slice(0,2).every(r=>r.authorized&&r.confirmIsolation&&r.siteId&&r.revision));
     assert.equal(actions.at(-1).service,'hotspot');
+    assert.ok(actions.every(action=>action.routerRevision==='router-1'));
+    await button('التحقق من الاتصال').click();
+    await button('تنزيل تقرير الفحص').waitFor();
+    const bound={gatewayId:'gw_'+'a'.repeat(24),revision:'13',routerRevision:'router-1'};
+    assert.deepEqual(await page.evaluate(()=>window.sent.at(-1)),bound);
+    await page.evaluate(()=>window.changeNas());
+    await button('تحديث السجل').click();
+    await page.getByText(/تغيّر سجل الموقع أو الراوتر/).waitFor();
+    assert.equal(await button('تنزيل تقرير الفحص').count(),0);
+    assert.ok(await button('تفعيل RADIUS').isDisabled());
+    await button('التحقق من الاتصال').click();
+    await button('تفعيل RADIUS').click();
+    await page.getByRole('alert').filter({hasText:'مزامنة تجريبية معلّقة'}).waitFor();
+    await page.getByText(/لم يكتمل تفعيل RADIUS/).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.sent.at(-1)),{...bound,revision:'4',routerRevision:'router-2',action:'enable_radius',authorized:true});
+    await button('إعادة مزامنة RADIUS').click();
+    await page.getByText('تمت مزامنة المختبر').waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.sent.at(-1)),{...bound,revision:'radius1',routerRevision:'router-3',action:'retry_radius',authorized:true});
     await fits();
     await page.evaluate(()=>window.revokedFixture());
     await button('تحديث السجل').click();
@@ -277,6 +316,19 @@ try{
     assert.equal(await page.getByLabel('اسم الموقع البعيد').count(),0);
     assert.equal(await page.evaluate(()=>window.sent.length),requests);
     assert.ok(await page.evaluate(()=>window.sent.every(r=>![r.id,r.gatewayId].includes('gw_'+'b'.repeat(24)))));
+    await fits();
+    assert.deepEqual(errors,[]);
+    await button('فحص تجهيز الخادم').click();
+    await page.getByText('ينقص الخادم nft').waitFor();
+    await page.getByText('تجهيز الخادم للسكربت غير مكتمل').waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.sent.at(-1)),{action:'preflight',authorized:true});
+    await fits();
+    await page.evaluate(()=>{window.inventory=[];});
+    await button('تحديث السجل').click();
+    assert.equal(await page.getByRole('region',{name:'نتيجة فحص الخادم'}).count(),0);
+    await button('فحص تجهيز الخادم').click();
+    await page.getByText(automatic?'اكتملت متطلبات الخادم المحلية للسكربت':'راجع إعداد نطاق التسجيل').waitFor();
+    assert.equal(await page.getByText('ينقص الخادم nft').count(),0);
     await fits();
     assert.deepEqual(errors,[]);
     console.log('PASS Mukalla dashboard RTL',automatic?'script':'manual',width,dark?'dark':'light');
