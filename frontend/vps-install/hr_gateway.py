@@ -247,8 +247,8 @@ def reconcile(g, s, server, before, active):
     desired = [ip + '/32' for ip in addresses(s)]
     target = s['key'] if server else g['public']
     present = fingerprint(s)
-    if before and present:
-        require(before['digest'] == present, 'FIREWALL_DRIFT')
+    if present:
+        require(before and before['digest'] == present, 'FIREWALL_DRIFT')
     remove = 'delete table inet ' + table(s) + '\n' if present else ''
     if active:
         run('nft', '-f', '-', stdin=remove + firewall(g, s, server))
@@ -346,7 +346,13 @@ def change(g, s, server, action):
         following = reconcile(g, s, server, owned, active)
     except Exception:
         # If recovery itself fails the journal survives. Never restore a whole interface.
-        previous = reconcile(g, state['s'] if state else s, server, None, bool(state))
+        # Another operator may have changed a table, route or peer after preview.
+        # Recheck ownership against the last recorded write before undoing it.
+        journal = read(name + '.pending')
+        last = journal if journal and journal.get('digest') else state
+        previous_site = state['s'] if state else s
+        plan(g, previous_site, server, last)
+        previous = reconcile(g, previous_site, server, last, bool(state)) if last else None
         save(name + '.json', previous)
         save(name + '.pending', None)
         raise

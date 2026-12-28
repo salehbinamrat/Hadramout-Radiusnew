@@ -188,6 +188,31 @@ class Lab(unittest.TestCase):
         self.assertNotIn(self.s['key'],self.live[self.g['iface']]['peers'])
         m.change(self.g,self.s,True,'apply')
 
+    def test_failed_apply_cannot_undo_external_edits_during_compensation(self):
+        g,s=self.g,self.s
+        name=m.table(s)
+        # An independent administrator edits the table after our commit to nft
+        # but before route installation returns an error.
+        def interrupted(*args,stdin=None):
+            if args[:4]==('ip','-4','route','add'):
+                self.tables[name]+='external-change'
+                raise ValueError('INTERRUPTED')
+            return self.run_tool(*args,stdin=stdin)
+        with patch.object(m, 'run', interrupted):
+            with self.assertRaises(ValueError) as failure:
+                m.change(g,s,True,'apply')
+        self.assertTrue(self.tables.get(name,'').endswith('external-change'))
+        self.assertEqual(str(failure.exception),'FIREWALL_DRIFT')
+        self.assertIsNotNone(m.read(name+'.pending'))
+        self.assertEqual(m.restore(True),1)
+        self.assertTrue(self.tables[name].endswith('external-change'))
+        # The administrator explicitly restores the expected table, then retries.
+        self.tables[name]=self.tables[name].removesuffix('external-change')
+        self.assertEqual(m.restore(True),0)
+        self.assertIsNone(m.read(name+'.pending'))
+        self.assertNotIn(s['key'],self.live[g['iface']]['peers'])
+        self.assertNotIn(name,self.tables)
+
     def test_one_time_enrollment_expiry_auth_replay_revocation(self):
         g=self.g
         m.save('gateway',g)
