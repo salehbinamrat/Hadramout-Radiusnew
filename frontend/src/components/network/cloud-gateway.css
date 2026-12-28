@@ -100,3 +100,18 @@
 .hr-management small{display:block}
 .hr-management .hr-step details{margin-block:8px}
 @media(max-width:560px){.hr-management .hr-actions>*{flex:1 1 100%}.hr-management .hr-step{padding:12px}}
+.hr-management .hr-inner{padding-top:16px}
+.hr-management details[open]>summary:after{content:'−'}
+.hr-management input[type=password],.hr-management input[type=text],.hr-management textarea{
+ display:block;width:100%;padding:10px 12px;border:1px solid var(--hr-rule);border-radius:10px;
+ min-height:44px;margin-top:5px;background:var(--hr-paper);color:var(--hr-ink);font:inherit
+}
+.hr-management textarea{min-height:100px;resize:vertical}
+.hr-management :is(button,a,summary,input,select,textarea):focus-visible{outline:3px solid var(--hr-accent);outline-offset:3px}
+.hr-management .hr-step details>summary{min-height:44px}
+.hr-management .hr-step details[open]>summary{color:var(--hr-accent)}
+@media(max-width:560px){
+ .hr-management .hr-path{flex-direction:column;gap:6px}
+ .hr-management .hr-path b{width:100%}
+ .hr-management input:not([type=checkbox]),.hr-management select,.hr-management textarea{font-size:16px}
+}

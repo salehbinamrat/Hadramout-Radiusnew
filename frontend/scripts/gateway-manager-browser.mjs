@@ -73,6 +73,14 @@ try{
     const sent=await page.evaluate(()=>window.sent[0]);
     assert.equal(sent.gatewayId,'gw_'+'a'.repeat(24));assert.equal(sent.awsOnly,false);
     assert.equal(sent.dellTunnelIp,'10.85.1.2');assert.equal(sent.tunnelIp,'10.85.1.3');
+    const password=await page.getByLabel('كلمة مرور جديدة للحساب').evaluate(el=>{
+      const css=getComputedStyle(el);
+      return {height:el.getBoundingClientRect().height,background:css.backgroundColor,
+        panel:getComputedStyle(el.closest('main')).backgroundColor,text:css.color};
+    });
+    assert.ok(password.height>=44);
+    assert.equal(password.background,password.panel);
+    assert.notEqual(password.background,password.text);
     await page.getByLabel('المفتاح العام من الفني').fill('A'.repeat(42)+'E=');
     await button('حفظ بيانات الموقع').click();
     await button('تطبيق الربط').waitFor();
