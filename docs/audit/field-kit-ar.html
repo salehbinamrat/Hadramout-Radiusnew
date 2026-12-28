@@ -14,16 +14,20 @@ button{background:#164fa4;color:white;font-weight:bold;cursor:pointer}select{wid
 @media print{button,progress{display:none}body{padding:0;font-size:10pt}section{break-inside:avoid}}
 </style></head><body><header><h1>سجل التأهيل الميداني</h1>
 <p>مختبر منفصل فقط · الإنتاج معلّق. لا تجارب على شبكة حقيقية دون إذن مستقل. ابدأ بلقطة تراجع. أوقف التجربة إذا تأثر مشترك أو اختلف قيد مالي.</p>
-<small>نسخة main المطلوبة للسجل <bdi id="revision">4456e9ac592a51503157489d608df9b792327038</bdi></small>
+<small>نسخة main المطلوبة للسجل <bdi id="revision">234b345112e1f8bcd53bd3c2a1a679c37e4b0c5d</bdi></small>
 <p>الاختيارات تبقى في هذه الصفحة حتى إغلاقها. نزّل الملخص قبل المغادرة. لا تجمع الصفحة أسرارًا أو صورًا ولا ترسل شيئًا إلى الخادم.</p>
 <noscript>فعّل JavaScript لحفظ ملخص اختياراتك أو اطبع القائمة.</noscript></header>
 <main><section><h2>1 · بيئة Debian</h2><p>قبل التركيب شغّل فحص الجرد على Debian 13 كمستخدم عادي. راجع المعمارية والمساحة والساعة وأي تثبيت جزئي. أوقف التجربة عند ظهور issues. كرر التركيب على جهاز Debian 12 منفصل وفق دليل التثبيت.</p><p><strong>الدليل المطلوب</strong> تقرير الجرد، نسخة النظام ونتيجة الإقلاع ومنع أي اتصال بالإنتاج.</p><label>حالة التجربة 1<select id="s1"><option value="pending">لم تُنفّذ</option><option value="observed">لوحظت النتيجة وتحتاج مراجعة</option><option value="failed">فشلت</option><option value="blocked">متعذّرة</option></select></label></section><section><h2>2 · استقلال AWS</h2><p>استخدم مثيل مختبر جديد بلا وصول إلى Dell. طابق نمط الخادم الفعلي مع AWS. اختيار المخطط وحده لا يعيد ضبط الخادم. افتح /admin/network/vpn-client ثم «فحص الخادم الآن». راجع حالة الخدمات من /admin/network/health. افتح النطاق من هاتف خارجي دون تثبيت شهادة.</p><p><strong>الدليل المطلوب</strong> شهادة موثوقة وتاريخ التجديد، تسجيل دخول وعمل المحاسبة والعامل والنسخ في غياب Dell، وفشل الوصول العام إلى منافذ الإدارة الخاصة.</p><details>
 <summary>قراءة فحوص AWS المحلية</summary>
-<p>اختر ملفات أداة aws-readiness.py. القراءة محليّة، ولا تُسجَّل النتيجة تلقائيًا. طابق البصمة مع التثبيت قبل اختيار حالة التجربة.</p>
+<p>اختر ملفات أداة aws-readiness.py. يبقى محتواها محليًا ويُحفظ في الملخص وضع كل فحص فقط. طابق البصمة مع التثبيت قبل اختيار حالة التجربة.</p>
 <label>قبل التثبيت · aws.json<input type="file" accept=".json,application/json" id="preflight"></label>
 <p role="status" id="preflight-result"></p>
 <label>بعد الإقلاع · runtime.json<input type="file" accept=".json,application/json" id="runtime"></label>
 <p role="status" id="runtime-result"></p>
+<label>بعد إعادة التشغيل · reboot.json<input type="file" accept=".json,application/json" id="reboot"></label>
+<p role="status" id="reboot-result"></p>
+<p role="status" id="boot-result"></p>
+<p>راجع توقيت الإقلاعين في سجل الخادم. تطابق نتائج الملفين لا يُثبت حدوث إعادة التشغيل. لا ترفق أي ملف بيئة.</p>
 </details><label>حالة التجربة 2<select id="s2"><option value="pending">لم تُنفّذ</option><option value="observed">لوحظت النتيجة وتحتاج مراجعة</option><option value="failed">فشلت</option><option value="blocked">متعذّرة</option></select></label></section><section><h2>3 · VPN والمسارات</h2><p>من /admin/network/vpn-client راجع عنوان كل موقع وتداخل الشبكات ومسار العودة وحالة النظير. قارن جدول التوجيه قبل وبعد في المختبر. افحص بديل الشبكة الخاصة للأجهزة الأقدم.</p><p><strong>الدليل المطلوب</strong> اتصال في الاتجاهين وعزل المواقع مع ثبات WAN وNAT وPCC والمسار الافتراضي. لا تغيّر إعدادات العميل.</p><label>حالة التجربة 3<select id="s3"><option value="pending">لم تُنفّذ</option><option value="observed">لوحظت النتيجة وتحتاج مراجعة</option><option value="failed">فشلت</option><option value="blocked">متعذّرة</option></select></label></section><section><h2>4 · راوتران مستقلان</h2><p>سمِّ الجهازين A وB في سجل التجربة. راجع الهوية والإصدار والإمكانات وأسرارًا مستقلة في /admin/network/routers ثم /admin/freeradius/status. اختبر رفض موقع خارج النطاق بحساب تجريبي.</p><p><strong>الدليل المطلوب</strong> مصدران مختلفان ومالكان محددان. لا تُرفق الأسرار أو عناوين الأجهزة.</p><label>حالة التجربة 4<select id="s4"><option value="pending">لم تُنفّذ</option><option value="observed">لوحظت النتيجة وتحتاج مراجعة</option><option value="failed">فشلت</option><option value="blocked">متعذّرة</option></select></label></section><section><h2>5 · Hotspot</h2><p>من /admin/hotspot/voucher ولّد كرتًا تجريبيًا بباقته. جرّب الدخول من كل NAS على حدة ثم ارفض كرتًا موقوفًا.</p><p><strong>الدليل المطلوب</strong> قبول ورفض متوقعان وحد السرعة والوقت والبيانات والجلسات كما في الباقة.</p><label>حالة التجربة 5<select id="s5"><option value="pending">لم تُنفّذ</option><option value="observed">لوحظت النتيجة وتحتاج مراجعة</option><option value="failed">فشلت</option><option value="blocked">متعذّرة</option></select></label></section><section><h2>6 · PPPoE</h2><p>بحساب مختبر منفصل كرر الدخول على A ثم B وراجع /admin/sessions/pppoe. جرب حد التزامن وحسابًا من فرع مختلف.</p><p><strong>الدليل المطلوب</strong> لا يُقبل تجاوز الحد أو النطاق ولا يحصل تداخل مع كرت يحمل اسمًا مشابهًا.</p><label>حالة التجربة 6<select id="s6"><option value="pending">لم تُنفّذ</option><option value="observed">لوحظت النتيجة وتحتاج مراجعة</option><option value="failed">فشلت</option><option value="blocked">متعذّرة</option></select></label></section><section><h2>7 · التجوال</h2><p>انقل الكرت بعد نهاية جلسة A إلى B المصرح له. كرر بباقتين، إحداهما تمنع التجوال.</p><p><strong>الدليل المطلوب</strong> لا إعادة لتفعيل أول دخول أو بيع جديد، والوقت والرصيد المتبقيان مطابقان للسياسة.</p><label>حالة التجربة 7<select id="s7"><option value="pending">لم تُنفّذ</option><option value="observed">لوحظت النتيجة وتحتاج مراجعة</option><option value="failed">فشلت</option><option value="blocked">متعذّرة</option></select></label></section><section><h2>8 · المحاسبة</h2><p>طابق Start ثم Interim ثم Stop في /admin/sessions مع عدادات كل NAS. كرر حدثًا متأخرًا ومكررًا في المختبر المعزول فقط.</p><p><strong>الدليل المطلوب</strong> الدلتا الصحيحة لكل جلسة، ولا ينقص الرصيد مرتين ولا يعاد فتح السجل المغلق.</p><label>حالة التجربة 8<select id="s8"><option value="pending">لم تُنفّذ</option><option value="observed">لوحظت النتيجة وتحتاج مراجعة</option><option value="failed">فشلت</option><option value="blocked">متعذّرة</option></select></label></section><section><h2>9 · الفصل والتأخر</h2><p>حدد صف جلسة اختبار واحدًا. سجل قبول الطلب ورفضه ثم تحقق من اختفائه وسبب النهاية. جرّب تأخير تحديث وجلسة أحدث بالاسم نفسه.</p><p><strong>الدليل المطلوب</strong> ACK وحده غير كافٍ. لا تُغلق الجلسة الأخرى أو الجلسة الحية ولا تعتبر غياب الرد نجاحًا.</p><label>حالة التجربة 9<select id="s9"><option value="pending">لم تُنفّذ</option><option value="observed">لوحظت النتيجة وتحتاج مراجعة</option><option value="failed">فشلت</option><option value="blocked">متعذّرة</option></select></label></section><section><h2>10 · انقطاع واسترجاع</h2><p>بإذن خاص للمختبر فقط اختبر غياب Stop وإعادة تشغيل NAS ثم RADIUS والتحويل إلى الاحتياطي. لا تنفّذ مطابقة جماعية في شبكة حقيقية.</p><p><strong>الدليل المطلوب</strong> حفظ العدادات، عدم تكرار البيع، وتحرير القفل بالدليل مع بقاء الجلسات الحية.</p><label>حالة التجربة 10<select id="s10"><option value="pending">لم تُنفّذ</option><option value="observed">لوحظت النتيجة وتحتاج مراجعة</option><option value="failed">فشلت</option><option value="blocked">متعذّرة</option></select></label></section><section><h2>11 · تجميد الكرت</h2><p>قِس وقت وصلاحية وبيانات كرتين قبل التعليق. جمّد الأول وأوقف الثاني دون تجميد، تحقق من منع الدخول والفصل ثم الاستئناف مرتين.</p><p><strong>الدليل المطلوب</strong> تعويض مدة الأول مرة واحدة فقط وبقاء استهلاكهما وعدم تعويض الثاني. راجع سجل المسؤول.</p><label>حالة التجربة 11<select id="s11"><option value="pending">لم تُنفّذ</option><option value="observed">لوحظت النتيجة وتحتاج مراجعة</option><option value="failed">فشلت</option><option value="blocked">متعذّرة</option></select></label></section><section><h2>12 · الفواتير والطباعة</h2><p>بحساب مختبر أعد نفس طلب شحن 10,000 ريال يمني بهوية عملية واحدة. راجع الدفتر والإيصال، ثم اطبع بطاقة عربية وامسح QR على هاتف.</p><p><strong>الدليل المطلوب</strong> قيد ودفعة واحدة ورصيد صحيح، مطابقة القالب والمقاس والهامش والرمز. لا تستخدم مالًا حقيقيًا.</p><label>حالة التجربة 12<select id="s12"><option value="pending">لم تُنفّذ</option><option value="observed">لوحظت النتيجة وتحتاج مراجعة</option><option value="failed">فشلت</option><option value="blocked">متعذّرة</option></select></label></section><section><h2>13 · النسخ والاستعادة</h2><p>من /admin/settings/database أنشئ نسخة مشفرة في المختبر. استعدها في جهاز مؤقت منفصل. طابق أعداد السجلات والأرصدة وآخر قيد، ثم جرّب نسخة مبتورة.</p><p><strong>الدليل المطلوب</strong> رفض الملف المبتور، سلامة البيانات، وتسجيل زمن التعافي وفارق آخر معاملة بالدقائق. لا ترفق النسخة أو المفتاح.</p><label>حالة التجربة 13<select id="s13"><option value="pending">لم تُنفّذ</option><option value="observed">لوحظت النتيجة وتحتاج مراجعة</option><option value="failed">فشلت</option><option value="blocked">متعذّرة</option></select></label></section><section><h2>14 · الترقية والتراجع</h2><p>على نسخة مؤقتة ممتلئة احتفظ بلقطة سليمة، اتبع دليل الترقية وراجع الهجرات ثم الإقلاع بلا إنترنت والتراجع.</p><p><strong>الدليل المطلوب</strong> ثبات المبالغ والبيانات والتهيئة وتوثيق مدة الانقطاع. لا تعتبر تراجع الكود استعادة لقاعدة البيانات.</p><label>حالة التجربة 14<select id="s14"><option value="pending">لم تُنفّذ</option><option value="observed">لوحظت النتيجة وتحتاج مراجعة</option><option value="failed">فشلت</option><option value="blocked">متعذّرة</option></select></label></section><section><h2>15 · تطبيقات الجوال</h2><p>لكل من المدير والمشترك والوكيل والمحصّل والفني استخدم حسابًا مستقلًا. جرّب الدخول والصلاحيات وقطع الشبكة والعودة والإشعارات والتحديث اليدوي وتسجيل الخروج وإبطال الجلسة.</p><p><strong>الدليل المطلوب</strong> سجل نتيجة كل دور على حدة. لا تكرار للأثر المالي ولا صلاحيات زائدة ولا بقاء بيانات بعد الخروج.</p><label>حالة التجربة 15<select id="s15"><option value="pending">لم تُنفّذ</option><option value="observed">لوحظت النتيجة وتحتاج مراجعة</option><option value="failed">فشلت</option><option value="blocked">متعذّرة</option></select></label></section><section><h2>16 · الهوائيات</h2><p>من /admin/antennas استخدم وصول قراءة مصرحًا إلى LiteBeam وPowerBeam. قارن airOS والإشارة والضجيج وCCQ والمعدلات والتاريخ مع الجهاز.</p><p><strong>الدليل المطلوب</strong> تطابق القيم وتسجيل الانقطاع والتعافي دون الاعتماد على MikroTik.</p><label>حالة التجربة 16<select id="s16"><option value="pending">لم تُنفّذ</option><option value="observed">لوحظت النتيجة وتحتاج مراجعة</option><option value="failed">فشلت</option><option value="blocked">متعذّرة</option></select></label></section><section><h2>17 · Starlink</h2><p>من /admin/network/starlink قارن هوية كل طرفية والتأخير والفقد والسرعات والتوافر والانقطاعات بالمصدر المعتمد.</p><p><strong>الدليل المطلوب</strong> عدم خلط الطرفيات وظهور غير متاح عند غياب القياس. لا تعديل للمسارات.</p><label>حالة التجربة 17<select id="s17"><option value="pending">لم تُنفّذ</option><option value="observed">لوحظت النتيجة وتحتاج مراجعة</option><option value="failed">فشلت</option><option value="blocked">متعذّرة</option></select></label></section><section><h2>18 · إلغاء التفويض</h2><p>في المختبر علّق تنفيذ مهمة تخص مشتركًا ثم اسحب صلاحية الموظف أو انقله إلى فرع آخر قبل تنفيذها. راجع سجل المهمة.</p><p><strong>الدليل المطلوب</strong> لا أمر على الجهاز ولا تسليم إشعار لوجهة خاطئة. تظل المهمة للمراجعة مع سبب واضح.</p><label>حالة التجربة 18<select id="s18"><option value="pending">لم تُنفّذ</option><option value="observed">لوحظت النتيجة وتحتاج مراجعة</option><option value="failed">فشلت</option><option value="blocked">متعذّرة</option></select></label></section></main>
 <footer><output aria-live="polite"></output><progress aria-label="بنود مسجلة"></progress>
 <button type="button">تنزيل ملخص المراجعة</button></footer><script>
@@ -31,29 +35,59 @@ const initial={mode:'وضع الاستضافة',domain:'النطاق',staticIPv4
  bound:'ربط العنوان بواجهة نشطة',dns:'تطابق DNS',tlsFiles:'الشهادة والمفتاح'};
 const runtime={...initial,webCommit:'بصمة الواجهة',apiAndDb:'الخادم والقاعدة',httpsApiAndDb:'بوابة HTTPS',redirect:'التحويل إلى HTTPS',
  nginx:'Nginx',mariadb:'MariaDB',freeradius:'FreeRADIUS','pm2-salfanet':'خدمة PM2'};
-for(const [id,labels] of [['preflight',initial],['runtime',runtime]]){
+const aws={preflight:'missing',runtime:'missing',reboot:'missing'};
+const boots={runtime:null,reboot:null};
+const bootResult=document.getElementById('boot-result');
+const download=document.querySelector('footer button');
+function validBoot(value){
+ return value===null||(value && typeof value==='object' && Object.keys(value).length===2 &&
+  typeof value.fingerprint==='string' && /^[a-f0-9]{64}$/.test(value.fingerprint) &&
+  Number.isSafeInteger(value.sampledAt) && value.sampledAt>0);
+}
+function compareBoots(){
+ if(aws.runtime!=='local-pass'||aws.reboot!=='local-pass')return 'يلزم اجتياز فحصَي التشغيل قبل مقارنة الإقلاعين.';
+ if(!boots.runtime||!boots.reboot)return 'تنقص بيانات الإقلاع. استخدم أداة الحزمة الحالية لكل فحص.';
+ if(boots.runtime.fingerprint===boots.reboot.fingerprint)return 'التقريران من الإقلاع نفسه. راجع الملفين.';
+ if(boots.runtime.sampledAt>=boots.reboot.sampledAt)return 'راجع ترتيب التقريرين وضبط ساعة الخادم.';
+ return '';
+}
+function updateDownload(){
+ download.disabled=Object.values(aws).includes('reading');
+ bootResult.textContent=aws.reboot==='missing'||download.disabled?'':compareBoots()||
+  'اختلفت بصمتا الإقلاع بالترتيب المتوقع. تحقّق من سجل المثيل نفسه في AWS.';
+}
+for(const [id,labels] of [['preflight',initial],['runtime',runtime],['reboot',runtime]]){
  const input=document.getElementById(id), result=document.getElementById(id+'-result');
  let last=0;
  input.onchange=async()=>{
   const seq=++last,file=input.files[0];
   result.textContent='';
+  if(id!=='preflight')boots[id]=null;
+  aws[id]=file?'reading':'missing';
+  updateDownload();
   if(!file)return;
   try{
    if(file.size>8192)throw Error();
    const report=JSON.parse(await file.text());
    if(seq!==last)return;
    const revision=document.getElementById('revision').textContent;
+   const withBoot=id!=='preflight'&&Object.hasOwn(report,'boot');
+   if(withBoot&&!validBoot(report.boot))throw Error();
    if(report.schema!=='radiusnew-aws/v1'||report.release!=='HOLD'||
-     report.revision!==(id==='runtime'?revision:undefined)||
-     Object.keys(report).length!==(id==='runtime'?5:4)||
+     report.revision!==(id==='preflight'?undefined:revision)||
+     Object.keys(report).length!==(id==='preflight'?4:withBoot?6:5)||
      Object.keys(report.checks).length!==Object.keys(labels).length||
      !Object.keys(labels).every(key=>typeof report.checks[key]==='boolean'))throw Error();
    const missing=Object.keys(labels).filter(key=>!report.checks[key]);
    if(report.status!==(missing.length?'REVIEW':'PASS'))throw Error();
+   if(withBoot)boots[id]=report.boot;
+   aws[id]=missing.length?'review':'local-pass';
    result.textContent=missing.length?'راجع '+missing.map(key=>labels[key]).join('، '):'اجتاز الملف الفحوص المحلية. ما زال الاختبار من خارج الخادم مطلوبًا.';
   }catch{
-   if(seq===last)result.textContent='ملف غير متوافق أو بصمة مختلفة. اختر التقرير الصحيح لهذه المرحلة والنسخة.';
-  }
+   if(seq!==last)return;
+   aws[id]='invalid';
+   result.textContent='ملف غير متوافق أو بصمة مختلفة. اختر التقرير الصحيح لهذه المرحلة والنسخة.';
+  }finally{updateDownload();}
  };
 }
 const fields=[...document.querySelectorAll('select')],bar=document.querySelector('progress');
@@ -63,8 +97,10 @@ function show(){
  document.querySelector('output').textContent='بنود ذات نتيجة أو عائق '+n+' من '+fields.length+' · لا تمثل نسبة نجاح';
 }
 document.addEventListener('change',show);show();
-document.querySelector('button').onclick=()=>{
+download.onclick=()=>{
+ if(download.disabled)return;
  const data={schema:'radiusnew-field-v1',code:document.getElementById('revision').textContent,release:'HOLD',
+ aws:{...aws,reboot:aws.reboot==='local-pass'&&compareBoots()?'review':aws.reboot},
  recorded:new Date().toISOString(),items:fields.map((x,i)=>({id:i+1,state:['observed','failed','blocked'].includes(x.value)?x.value:'pending'}))};
  const link=document.createElement('a');
  link.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));

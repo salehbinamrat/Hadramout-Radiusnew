@@ -40,6 +40,8 @@ install_system_packages() {
         procps \
         psmisc \
         iproute2 \
+        wireguard-tools \
+        nftables \
         iptables \
         kmod \
         bind9-dnsutils \

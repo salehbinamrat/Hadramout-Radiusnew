@@ -101,6 +101,7 @@ export function CloudGatewayPanel({initialHost='',expanded=false,initialPair=fal
     <summary><span className="hr-icon" aria-hidden="true">⇄</span><span><b>ربط بوابة VPS مستقلة</b>
       <small>WireGuard للمواقع مع راديوس محلي أو سحابي</small></span><span className="hr-badge">تخطيط محلي</span></summary>
     <div className="hr-inner">
+      <a className="hr-button" href="/admin/network/gateways">إدارة البوابات السحابية · ربط راوتر من الجوال</a>
       <div className="hr-modes" role="group" aria-label="طريقة ربط البوابة">
         <button type="button" aria-pressed={mode==='planner'} onClick={()=>setMode('planner')}>بوابة ومواقع بعيدة</button>
         <button type="button" dir="ltr" aria-pressed={mode==='pair'} onClick={()=>setMode('pair')}>AWS Lightsail + Dell</button>

@@ -1,0 +1,273 @@
+"""Disposable protocol, targeting, drift and interrupted replay checks. No real network."""
+import base64
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import ssl
+import subprocess
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+path = Path(__file__).resolve().parents[1] / 'frontend/vps-install/hr_gateway.py'
+spec = importlib.util.spec_from_file_location('agent', path)
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+
+
+def key(i):
+    return base64.b64encode(bytes([i])*32).decode()
+
+
+def sample(n):
+    prefix = f'10.60.{n}.'
+    g = dict(hub=prefix+'1', dell=prefix+'2', iface=f'hrwg{n}', port=51820,
+             public=key(n), pin=hashlib.sha256(key(n).encode()).hexdigest())
+    site = dict(id='site_'+str(n), ip=prefix+'3', nas=prefix+'3', api=8728, coa=3799,
+                radius=False, existing=False, key=key(n+50))
+    return g, site
+
+
+class Lab(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.dir = Path(temp.name)
+        self.g, self.s = sample(1)
+        self.env = patch.multiple(m, ROOT=self.dir, WG_DIR=self.dir)
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.hub_peer = key(120)
+        self.unrelated = key(101)
+        self.live = {}
+        self.tables = {}
+        self.routes = {}
+        self.stamp = int(time.time())
+        self.fail = False
+        self.inject = patch.object(m, 'run', self.run_tool)
+        self.inject.start()
+        self.addCleanup(self.inject.stop)
+        self.host(self.g)
+
+    def host(self, g, server=True):
+        local = g['hub' if server else 'dell']
+        remote = g['dell' if server else 'hub']
+        owner = self.hub_peer if server else g['public']
+        self.live[g['iface']] = dict(g=g, local=local, server=server,
+            peers={self.unrelated: ['192.168.9.77/32'],owner:[remote+'/32']})
+        (self.dir/(g['iface']+'.conf')).write_text(
+            '[Interface]\n[Peer]\nPublicKey = '+self.unrelated+'\nAllowedIPs = 192.168.9.77/32\n'
+            '[Peer]\nPublicKey = '+owner+'\nAllowedIPs = '+remote+'/32\n')
+
+    def run_tool(self, *args, stdin=None):
+        if args[0]=='wg':
+            _, op, dev, field, *more = args
+            host = self.live[dev]
+            peers = host['peers']
+            if op=='show':
+                if field=='public-key':
+                    return host['g']['public'] if host['server'] else self.hub_peer
+                if field=='listen-port':
+                    return '51820'
+                if field=='allowed-ips':
+                    return '\n'.join(k+'\t'+' '.join(v) for k,v in peers.items())
+                if field in ('latest-handshakes','transfer'):
+                    return '\n'.join(k+'\t'+(str(self.stamp) if field=='latest-handshakes' else '10\t20') for k in peers)
+            if op=='set' and field=='peer':
+                pub, action, *values = more
+                if action=='remove':
+                    del peers[pub]
+                else:
+                    self.assertEqual(action,'allowed-ips')
+                    peers[pub]=values[0].split(',')
+                return ''
+        if args[0]=='nft':
+            if args[1]=='list':
+                return '\n'.join('table inet '+name for name in self.tables)
+            if args[1]=='-n':
+                return self.tables[args[-1]]
+            if args[1]=='-f':
+                if stdin.startswith('delete'):
+                    first,stdin = stdin.split('\n',1)
+                    del self.tables[first.split()[-1]]
+                if stdin:
+                    self.tables[stdin.split()[2]]=stdin
+                return ''
+        if args[:4]==('ip','-j','-4','addr'):
+            return json.dumps([{'addr_info':[{'local':self.live[args[-1]]['local']}]}])
+        if args[:4]==('ip','-j','-4','route'):
+            if 'get' in args:
+                dev=next(dev for dev,data in self.live.items() if data['local']==args[-1])
+                return json.dumps([{'dev':dev}])
+            if 'match' in args:
+                return '[]'
+            return json.dumps(self.routes.get(args[-1],[]))
+        if args[:3]==('ip','-4','route'):
+            if args[3]=='add':
+                if self.fail:
+                    self.fail=False
+                    raise ValueError('INTERRUPTED')
+                self.routes[args[4]]=[{'dev':args[6],'protocol':242}]
+            else:
+                del self.routes[args[4]]
+            return ''
+        self.fail_tool(args)
+
+    def fail_tool(self,args):
+        raise AssertionError(args)
+
+    def test_two_gateways_idempotence_radius_reboot_suspend_remove(self):
+        for n in (1,2):
+            g,s=sample(n)
+            self.host(g)
+            before=(self.dir/(g['iface']+'.conf')).read_bytes()
+            for _ in range(2):
+                m.change(g,s,True,'apply')
+            self.assertEqual(m.change(g,s,True,'inspect')['rx'],10)
+            self.assertNotIn('1812',self.tables[m.table(s)])
+            s['radius']=True
+            m.change(g,s,True,'apply')
+            self.assertIn('1812',self.tables[m.table(s)])
+            self.assertIn('drop',self.tables[m.table(s)])
+            self.assertEqual(before,(self.dir/(g['iface']+'.conf')).read_bytes())
+        self.host(self.g)
+        self.routes.clear()
+        self.tables.clear()
+        m.restore(True)
+        self.assertEqual(len(self.tables),2)
+        m.change(self.g,self.s,True,'suspend')
+        self.assertEqual(len(self.routes),1)
+        self.assertEqual(self.live[self.g['iface']]['peers'][self.unrelated],['192.168.9.77/32'])
+        m.change(self.g,self.s,True,'apply')
+        m.change(self.g,self.s,True,'revoke')
+        self.assertEqual(len(self.tables),1)
+
+    def test_dell_targets_exact_owner_and_restores(self):
+        self.host(self.g,False)
+        m.change(self.g,self.s,False,'apply')
+        nets=self.live[self.g['iface']]['peers']
+        self.assertEqual(nets[self.g['public']],['10.60.1.1/32','10.60.1.3/32'])
+        self.assertEqual(nets[self.unrelated],['192.168.9.77/32'])
+        m.change(self.g,self.s,False,'rollback')
+        self.assertEqual(nets[self.g['public']],['10.60.1.1/32'])
+
+    def test_reject_collision_key_drift_and_unowned_route(self):
+        g,s=self.g,self.s
+        self.routes[s['ip']+'/32']=[{'dev':'other'}]
+        with self.assertRaisesRegex(ValueError,'ROUTE_CONFLICT'):
+            m.change(g,s,True,'preview')
+        self.routes.clear()
+        m.change(g,s,True,'apply')
+        with self.assertRaisesRegex(ValueError,'SITE_CONFLICT'):
+            m.change(g,{**s,'id':'other'},True,'apply')
+        with self.assertRaisesRegex(ValueError,'OWNER_CHANGED'):
+            m.change(g,{**s,'key':key(202)},True,'revoke')
+        self.tables[m.table(s)]+='drift'
+        with self.assertRaisesRegex(ValueError,'FIREWALL_DRIFT'):
+            m.change(g,s,True,'apply')
+
+    def test_adoption_read_only_and_overlap(self):
+        g,s=self.g,self.s
+        peers=self.live[g['iface']]['peers']
+        peers[s['key']]=[s['ip']+'/32']
+        s['existing']=True
+        self.assertTrue(m.change(g,s,True,'preview')['adopted'])
+        with self.assertRaisesRegex(ValueError,'READ_ONLY'):
+            m.change(g,s,True,'revoke')
+        peers[self.unrelated]=['10.60.1.0/24']
+        with self.assertRaisesRegex(ValueError,'PEER_CONFLICT'):
+            m.change(g,s,True,'preview')
+
+    def test_interruption_compensates_new_peer_route_and_filter(self):
+        self.fail=True
+        with self.assertRaisesRegex(ValueError,'INTERRUPTED'):
+            m.change(self.g,self.s,True,'apply')
+        self.assertFalse(self.tables or self.routes)
+        self.assertNotIn(self.s['key'],self.live[self.g['iface']]['peers'])
+        m.change(self.g,self.s,True,'apply')
+
+    def test_one_time_enrollment_expiry_auth_replay_revocation(self):
+        g=self.g
+        m.save('gateway',g)
+        m.save('dell',self.hub_peer)
+        m.save('auth',{'token':'a'*64,'until':600})
+        msg={'action':'challenge','id':m.gateway(g)}
+        with self.assertRaisesRegex(ValueError,'EXPIRED'):
+            m.receive(msg,601)
+        token=m.receive(msg,3)['token']
+        join=dict(msg,action='enroll',token=token,secret='b'*64)
+        self.assertTrue(m.receive(join.copy(),4)['paired'])
+        with self.assertRaises(ValueError):
+            m.receive(join,4)
+        def auth(op,nonce,secret='b'*64):
+            data=dict(msg,action=op,nonce=nonce*32,site=None,at=5)
+            return {**data,'mac':m.signed(secret,data)}
+        with self.assertRaisesRegex(ValueError,'DENIED'):
+            m.receive(auth('health','1','c'*64),5)
+        with self.assertRaisesRegex(ValueError,'STALE'):
+            m.receive(auth('health','1'),100)
+        self.assertNotIn('secret',m.receive(auth('health','1'),5))
+        with self.assertRaisesRegex(ValueError,'REPLAY'):
+            m.receive(auth('health','1'),6)
+        with self.assertRaises(ValueError):
+            m.receive(auth('shell','2'),7)
+        m.receive(auth('unpair','3'),8)
+        with self.assertRaisesRegex(ValueError,'REVOKED'):
+            m.receive(auth('health','4'),9)
+
+    def test_stale_future_and_unbound_handshake_never_ready(self):
+        g,s=self.g,self.s
+        self.host(g,False)
+        m.change(g,s,False,'apply')
+        for n in (181,-3,0):
+            self.stamp=int(time.time())-n
+            remote={**m.change(g,s,False,'inspect'),'age':n if n>=0 else None}
+            with patch.object(m,'call',return_value=remote):
+                result=m.bridge(dict(authorized=True,gateway=g,site=s,op='inspect'))
+                self.assertEqual(result['ready'],n==0)
+        with self.assertRaises(ValueError):
+            m.bridge(dict(authorized=False,gateway=g,site=s,op='apply'))
+        with self.assertRaises(ValueError):
+            m.bridge(dict(authorized=True,gateway=g,site={**s,'cmd':'bad'},op='preview'))
+
+    def test_real_tls_fingerprint_before_body(self):
+        import socket
+        import threading
+        cert=self.dir/'cert'
+        priv=self.dir/'key'
+        subprocess.run(['openssl','req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:prime256v1',
+                        '-nodes','-days','1','-subj','/CN=lab','-keyout',str(priv),'-out',str(cert)],
+                       check=True,capture_output=True)
+        pin=hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.read_text())).hexdigest()
+        ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(cert,priv)
+        received=[]
+        with socket.socket() as listener:
+            listener.bind(('127.0.0.1',0))
+            listener.listen()
+            def serve():
+                for _ in range(2):
+                    conn,_=listener.accept()
+                    with ctx.wrap_socket(conn,server_side=True) as tls:
+                        try:
+                            received.append(tls.recv(4096))
+                        except (BrokenPipeError,ConnectionResetError):
+                            received.append(b"")
+                        if received[-1]:
+                            tls.sendall(b'HTTP/1.0 200 OK\r\nContent-Length: 11\r\n\r\n{"ok":true}')
+            thread=threading.Thread(target=serve,daemon=True)
+            thread.start()
+            g={**self.g,'dell':'127.0.0.1','hub':'127.0.0.1'}
+            with patch.object(m,'PORT',listener.getsockname()[1]),patch.object(m,'bind'):
+                with self.assertRaisesRegex(ValueError,'PIN_MISMATCH'):
+                    m.rpc(g,{'test':'private'})
+                self.assertTrue(m.rpc(dict(g,pin=pin),{'test':'private'})['ok'])
+            thread.join(4)
+        self.assertEqual(received[0],b'')
+        self.assertIn(b'private',received[1])
+
+
+if __name__=='__main__':
+    unittest.main(verbosity=2)

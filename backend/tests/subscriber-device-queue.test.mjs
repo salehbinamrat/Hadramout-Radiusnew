@@ -73,6 +73,9 @@ const lab = (operation = 'sync_mikrotik_create', payload = {}) => {
   const mocks = {
     '../auth/permissions': { hasPermission: async () => state.canEdit },
     '../auth/tenant-scope': load('../auth/tenant-scope', {}),
+    './notifications/email.service': { EmailService: {sendAdminCreateUser: device} },
+    './notifications/whatsapp-templates.service': { sendAdminCreateUser: async data =>
+      (await device(data)).success ? 'whatsapp sent' : 'unconfirmed' },
     './radius/freeradius.service': { reloadFreeRadius: async () => state.calls.push('reload') },
     'server-only': {}, '@prisma/client': {}, '@/server/db/client': { prisma: db },
     '@/server/crypto/secret-vault': { decryptSecret: s => s },
@@ -301,9 +304,70 @@ test('legacy static IP updates read the bound IP and new values from the owner, 
   assert.equal(await args.current(), false);
 });
 
+function welcome(operation = 'send_email', approval = false) {
+  const authority = { actorId:'staff', permission:approval ? 'customers.edit' : 'customers.create', issuedAt:Date.now(),
+    targets:[{routerId:'assigned',areaId:'a'}] };
+  const s = lab(operation,{template:'admin_create_user', authority,
+    data:{username:'account',routerId:'assigned',areaId:'a',email:'lab@example.invalid',customerPhone:'lab'},
+    idempotencyKey:(approval?'approve':'create')+'_user_'+(operation==='send_email'?'email_':'')+'owner'});
+  s.user.email = 'lab@example.invalid';
+  s.user.phone = 'lab';
+  s.db.company = {findFirst:()=>({name:'lab'})};
+  s.db.adminUser = {findUnique:()=>({id:'staff',role:'ADMIN',isActive:true,areaId:'a',collectorRouterIds:['assigned']})};
+  s.canEdit = true;
+  return s;
+}
+
+test('welcome delivery is tied to the operator, operation, channel and subscriber on every attempt',async()=>{
+  for(const op of ['send_email','send_wa']) for(const issue of ['missing','channel','owner','grant','revoked','allowed','approved']){
+    const s=welcome(op,issue==='approved');
+    const p=s.task.payload;
+    if(issue==='missing') delete p.authority;
+    if(issue==='channel') p.idempotencyKey=op==='send_wa'?'create_user_email_owner':'create_user_owner';
+    if(issue==='owner') p.idempotencyKey+='2';
+    if(issue==='grant') p.authority.permission='customers.isolate';
+    if(issue==='revoked'){
+      let reads=0;
+      Object.defineProperty(s,'canEdit',{get(){return ++reads===1;}});
+    }
+    const sent=['allowed','approved'].includes(issue);
+    await s.run();
+    assert.equal(s.calls.length,Number(sent),op+' '+issue);
+    assert.equal(s.task.status,sent?'SUCCESS':'FAILED');
+    assert.equal(s.task.nextRetryAt,null);
+    assert.equal((await s.run()).processed,0);
+  }
+});
+
+test('an uncertain welcome delivery goes to review without logging the provider response or sending it again',async()=>{
+  for(const op of ['send_email','send_wa']) {
+    const s=welcome(op);
+    s.error='private delivery error';
+    await s.run();
+    assert.equal(s.calls.length,1);
+    assert.equal(s.task.status,'FAILED');
+    assert.equal(s.task.lastError,'NOTICE_UNCONFIRMED');
+    assert.equal(s.task.nextRetryAt,null);
+    assert.equal(await s.service.manualRetryTask(s.task.id),false);
+  }
+});
+
+test('a lost queue commit after confirmed delivery does not resend credentials',async()=>{
+  const s=welcome();
+  const change=s.db.externalTask.updateMany;
+  s.db.externalTask.updateMany=args=>{
+    if(args.data.status==='SUCCESS') throw Error('db unavailable');
+    return change(args);
+  };
+  await s.run();
+  assert.equal(s.calls.length,1);
+  assert.equal(s.task.status,'FAILED');
+  assert.equal(s.task.lastError,'NOTICE_UNCONFIRMED');
+  assert.equal(s.task.nextRetryAt,null);
+});
+
 test('a welcome notification cannot follow a changed address or revoked subscriber', async () => {
-  const s = lab('send_email', { template: 'admin_create_user', data: { username: 'account', email: 'old@example.invalid' },
-    idempotencyKey: 'create_user_email_owner' });
+  const s = welcome();
   s.user.email = 'new@example.invalid';
   assert.equal((await s.run()).failed, 1);
   assert.equal(s.task.status, 'FAILED');
@@ -487,5 +551,26 @@ test('collector promise dispatch revalidates role, assignment, outstanding bill 
     assert.ok(reads>=2,change);
     assert.equal(s.calls.length,Number(change==='allowed'),change);
     if(change!=='allowed') assert.equal(s.task.status,'FAILED',change);
+  }
+});
+
+test('re-enqueueing an already sent welcome, active claim or uncertain delivery preserves the original row', async () => {
+  for (const op of ['send_wa','send_email']) for (const status of ['SUCCESS','FAILED','PROCESSING','PENDING']) {
+    const s=welcome(op);
+    s.task.status=status;
+    const original=structuredClone(s.task);
+    await s.service.enqueueTask(s.db,'pppoe_user',s.user.id,op,{...s.task.payload, data:{email:'other@example.invalid'}});
+    assert.deepEqual(s.task,original);
+  }
+});
+
+test('a stale local delete does not rediscover or delete a current subscriber on the device',async()=>{
+  for(const operation of ['sync_mikrotik_delete','sync_mikrotik_hotspot_delete','sync_mikrotik_arp_delete']){
+    const s=lab(operation);
+    s.user.connectionType=operation.includes('_arp_')?'STATIC_IP':operation.includes('_hotspot_')?'HOTSPOT':'PPPOE';
+    await s.run();
+    assert.equal(s.task.status,'FAILED');
+    assert.equal(s.task.nextRetryAt,null);
+    assert.equal(s.calls.length,0);
   }
 });

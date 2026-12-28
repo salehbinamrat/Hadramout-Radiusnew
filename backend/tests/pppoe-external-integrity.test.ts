@@ -86,22 +86,30 @@ describe('Phase 4 — PPPoE Workflow & External Side Effect Hardening', () => {
       expect(content).toContain('reload_radius');
     });
 
-    it('MikroTik delete must be idempotent (skip if not found)', () => {
+    // The worker scenarios in subscriber-device-queue.test.mjs execute these
+    // paths. Check the wiring here without relying on prose in comments.
+    it('MikroTik deletion requires ownership review before any provider call', () => {
       const content = readFile('server/services/external-task-processor.service.ts');
-      expect(content).toContain('not found');
-      expect(content).toContain('idempotent skip');
+      const guard = content.indexOf("action === 'delete'");
+      expect(guard).toBeGreaterThan(0);
+      expect(content.slice(guard,content.indexOf('manageArpEntry'))).toContain("throw new ReviewRequired('DEVICE_OWNERSHIP_REVIEW')");
     });
 
-    it('MikroTik create must be idempotent (skip if already exists)', () => {
+    it('MikroTik create must have explicit acknowledgement before completion', () => {
       const content = readFile('server/services/external-task-processor.service.ts');
-      expect(content).toContain('already exists');
-      expect(content).toContain('idempotent skip');
+      const dispatch = content.indexOf('managePppSecret(');
+      const confirmed = content.indexOf("return 'LOCAL_SYNC_CONFIRMED'");
+      expect(dispatch).toBeGreaterThan(0);
+      expect(confirmed).toBeGreaterThan(dispatch);
+      expect(content.slice(dispatch,confirmed)).toContain("if (!result.success) throw Error('LOCAL_SYNC_UNCONFIRMED')");
     });
 
-    it('WhatsApp must check idempotency key before sending', () => {
+    it('WhatsApp identity is checked before delivery and an existing welcome cannot be reset', () => {
       const content = readFile('server/services/external-task-processor.service.ts');
-      expect(content).toContain('idempotencyKey');
-      expect(content).toContain('already sent');
+      const enqueue = readFile('server/services/external-task.service.ts');
+      expect(content).toContain('task.payload.idempotencyKey !== `${verb}_user_${channel}${task.entityId}`');
+      expect(content).toContain("throw new ReviewRequired('NOTICE_AUTHORITY_INVALID')");
+      expect(enqueue).toMatch(/previous\.idempotencyKey !== payload\.idempotencyKey[^}]+return;\s*}\s*const reset =/);
     });
 
     it('processor must use claimTask for atomic claiming', () => {

@@ -211,6 +211,7 @@ const menuGroups: MenuGroup[] = [
           { titleKey: 'nav.routerNas', href: '/admin/network/routers', requiredPermission: 'routers.view' },
           { titleKey: 'nav.networkInventory', href: '/admin/network/inventory', requiredPermission: 'routers.view' },
           { titleKey: 'nav.vpnServer', href: '/admin/network/vpn-server', requiredPermission: 'vpn.view' },
+          { titleKey: 'nav.cloudGateways', href: '/admin/network/gateways', requiredPermission: 'routers.view' },
           { titleKey: 'nav.vpnClient', href: '/admin/network/vpn-client', requiredPermission: 'vpn.view' },
         ],
       },

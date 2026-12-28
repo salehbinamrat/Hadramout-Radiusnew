@@ -238,6 +238,7 @@
 | [`/admin/network/routers`](../frontend/src/app/admin/network/routers/page.tsx) | الراوترات / NAS | 25 | 18 | 2 | 9 | 0 |
 | [`/admin/network/starlink`](../frontend/src/app/admin/network/starlink/page.tsx) | إدارة أجهزة ستارلينك | 9 | 5 | 1 | 0 | 3 |
 | [`/admin/network/unified-map`](../frontend/src/app/admin/network/unified-map/page.tsx) | خريطة الشبكة | 7 | 1 | 0 | 3 | 0 |
+| [`/admin/network/gateways`](../frontend/src/app/admin/network/gateways/page.tsx) | إدارة البوابات السحابية | 0 | 0 | 0 | 0 | 0 |
 | [`/admin/network/vpn-client`](../frontend/src/app/admin/network/vpn-client/page.tsx) | عميل VPN | 22 | 13 | 1 | 16 | 0 |
 | [`/admin/network/vpn-server`](../frontend/src/app/admin/network/vpn-server/page.tsx) | خادم VPN | 36 | 12 | 1 | 16 | 1 |
 | [`/admin/sessions`](../frontend/src/app/admin/sessions/page.tsx) | — | 13 | 9 | 0 | 4 | 2 |
@@ -444,6 +445,7 @@
 | `/admin/network/routers` | `GET/POST/PUT/DELETE /api/network/routers`<br>`POST /api/network/routers/status`<br>`POST /api/network/routers/test-gateway`<br>`POST /api/network/routers/test`<br>`POST /api/network/routers/:arg/setup-radius` | — |
 | `/admin/network/starlink` | — | 51، 82، 100 |
 | `/admin/network/unified-map` | `GET /api/network/nodes`<br>`GET /api/customers/with-location`<br>`GET /api/network/connections` | — |
+| `/admin/network/gateways` | `GET/POST /api/network/gateways`<br>`GET/POST /api/network/remote-sites`<br>`PATCH/DELETE /api/network/remote-sites/[id]`<br>`POST /api/network/remote-sites/[id]/verify` | [المكوّن](../frontend/src/components/network/GatewayManager.tsx) |
 | `/admin/network/vpn-client` | `GET/POST/DELETE/PUT/PATCH /api/network/vpn-client`<br>`GET/POST/PATCH /api/network/vps-wg-peer`<br>`GET /api/network/vps-l2tp-info`<br>`POST /api/network/vpn-routing`<br>`PATCH/POST /api/network/vps-l2tp-peer` | — |
 | `/admin/network/vpn-server` | `GET/PUT/POST/DELETE /api/network/vpn-server`<br>`GET /api/network/vpn-client`<br>`POST /api/network/vpn-server/l2tp-control`<br>`POST /api/network/vpn-server/pptp-control`<br>`GET/POST /api/network/vps-wg-peer`<br>`POST /api/network/vpn-server/test` | 723 |
 | `/admin/sessions` | `GET /api/sessions`<br>`GET /api/network/routers`<br>`GET /api/sessions/export` | 191، 218 |

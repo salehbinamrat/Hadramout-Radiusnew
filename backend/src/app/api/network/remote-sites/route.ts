@@ -1,3 +1,4 @@
+import { gateways, matches, sameOrigin } from '@/server/services/network/gateway-registry';
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'node:crypto';
 import { z } from 'zod';
@@ -26,6 +27,7 @@ import {
 const log = createLogger('api:network:remote-sites');
 
 const createRemoteSiteSchema = z.object({
+  gatewayId: z.string().regex(/^gw_[0-9a-f]{24}$/).optional(),
   name: z.string().trim().min(2).max(120),
   slot: z.coerce.number().int().min(3).max(254),
   kind: z.enum(['v7', 'v6_l2tp', 'relay']).default('v7'),
@@ -107,7 +109,7 @@ export async function GET() {
       });
       return {
         ...site,
-        snippets,
+        snippets: site.onboardingMode.startsWith('gw_') ? null : snippets,
       };
     });
 
@@ -147,7 +149,15 @@ export async function POST(req: NextRequest) {
   if (input.awsOnly && input.dellTunnelIp && input.dellTunnelIp !== input.hubTunnelIp)
     return NextResponse.json({error:'لا تضف عنوان خادم آخر عند اختيار AWS فقط.'},{status:400});
   const dellTunnelIp = input.awsOnly ? input.hubTunnelIp : (input.dellTunnelIp ?? '');
-  const onboardingMode = input.awsOnly ? 'aws_management_only' : 'management_only';
+  if (input.gatewayId) {
+    const allowed = await requireGlobalOperation(requirePermission('routers.manage'));
+    if (!allowed.authorized) return allowed.response;
+    if (!sameOrigin(req) || input.awsOnly || !input.registerRouter || !input.routerOsVersion || input.name.length>36 ||
+        (input.apiPassword && !process.env.SECRETS_ENCRYPTION_KEY) ||
+        (input.existingPeer && !input.wgPublicKey) || (input.kind==='v7' && !/^v?7(?:\.|$)/.test(input.routerOsVersion)))
+      return NextResponse.json({error:'راجع ربط البوابة وإصدار الراوتر ومفتاح النظير القائم.'},{status:400});
+  }
+  const onboardingMode = input.gatewayId ?? (input.awsOnly ? 'aws_management_only' : 'management_only');
 
   try {
     const existingSites = await prisma.remoteSite.findMany({
@@ -204,6 +214,13 @@ export async function POST(req: NextRequest) {
     const routerId = input.registerRouter ? `remote-site-${input.slot}-${crypto.randomBytes(4).toString('hex')}` : null;
 
     const created = await prisma.$transaction(async (tx) => {
+      if(input.gatewayId) {
+        const list=await gateways(tx);
+        const g=list.find(item=>item.id===input.gatewayId);
+        if(!g || !matches(g,{...input,dellTunnelIp}) ||
+           list.some(item=>endpoints.includes(item.hub)||endpoints.includes(item.dell)) ||
+           (input.wgPublicKey && await tx.remoteSite.findFirst({where:{wgPublicKey:input.wgPublicKey}}))) return null;
+      }
       const collision = await tx.remoteSite.findFirst({
         where: { OR: [{tunnelIp:{in:endpoints}}, {nasSourceIp:{in:endpoints}},
           {hubTunnelIp:{in:endpoints}}, {dellTunnelIp:{in:endpoints}},
@@ -255,7 +272,7 @@ export async function POST(req: NextRequest) {
           apiPort: input.apiPort,
           coaPort: input.coaPort,
           routerId,
-          status: 'configured',
+          status: input.gatewayId ? (input.wgPublicKey?'saved':'pending_bootstrap') : 'configured',
           notes: input.notes || null,
         },
         include: {
@@ -319,8 +336,8 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json(
       {
-        site: { ...created, snippets },
-        message: input.awsOnly ? 'حُفظ الموقع على AWS بوضع الإدارة فقط. تحقق من مسار العودة قبل تفعيل RADIUS.' : 'تم حفظ إعدادات الموقع البعيد بوضع الإدارة فقط. انتقل إلى معاينة خادم Dell ثم نسخ أوامر AWS والراوتر.',
+        site: { ...created, snippets:input.gatewayId?null:snippets },
+        message: input.gatewayId?'حُجز العنوان للإدارة فقط. تابع تسجيل المفتاح العام وفحص الاتصال.':input.awsOnly ? 'حُفظ الموقع على AWS بوضع الإدارة فقط. تحقق من مسار العودة قبل تفعيل RADIUS.' : 'تم حفظ إعدادات الموقع البعيد بوضع الإدارة فقط. انتقل إلى معاينة خادم Dell ثم نسخ أوامر AWS والراوتر.',
       },
       { status: 201, headers: { 'Cache-Control': 'private, no-store' } },
     );

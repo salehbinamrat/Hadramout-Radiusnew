@@ -25,12 +25,23 @@ test('Real encrypted dump, isolated import, failed SQL and offline re-export', a
       assert.doesNotMatch(output, /^DROP TABLE/im)
       const copied = await withRestoreWorkspace(tmp => verifyCopy(tmp, exportTo, '.sql', schema))
       assert.deepEqual(copied.counts, proof.counts)
+      // A dump can have a correct trailer and schema while a referenced row
+      // was lost during export. Re-enabling FK checks does not rescan rows.
+      for (const [table, key] of [['hotspot_profiles','p5-wifi'], ['transaction_categories','p5-income']]) {
+        const altered = output.replace(/-- Dump completed on [^\n]+/, end =>
+          `SET FOREIGN_KEY_CHECKS=0;\nDELETE FROM ${table} WHERE id='${key}';\nSET FOREIGN_KEY_CHECKS=1;\n${end}`)
+        assert.notEqual(altered,output)
+        await withScratchFile(dir, async damaged => {
+          await damaged.writeFile(altered)
+          await assert.rejects(withRestoreWorkspace(tmp => verifyCopy(tmp, damaged, '.sql', schema)), /المحاسبة/)
+        })
+      }
     })
   }))
   // A critical backup omits log rows but must preserve the accounting triggers.
   await withRestoreWorkspace(dir => withScratchFile(dir, async file => {
-    await dumpDatabase(dir, file, true, 'critical')
-    const proof = await verifyCopy(dir, file, '.enc', schema)
+    const { sha256 } = await dumpDatabase(dir, file, true, 'critical')
+    const proof = await verifyCopy(dir, file, '.enc', schema, {sha256})
     assert.equal(proof.encrypted, true)
     assert.deepEqual(proof.counts, {subscribers:1, invoices:2, payments:1, transactions:1, cards:2, sessions:0})
   }))

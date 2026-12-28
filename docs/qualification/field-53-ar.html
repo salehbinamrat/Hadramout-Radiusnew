@@ -46,7 +46,8 @@ summary{font-weight:700;color:var(--teal);cursor:pointer;padding:.6rem 0}details
 </details>
 <label for="sha">بصمة Git الكاملة للنسخة المختبرة · 40 خانة</label>
 <input id="sha" dir="ltr" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Git SHA">
-<small id="identity"></small>
+<p>بصمة main لهذه الحزمة <bdi dir="ltr" id="expected-revision" style="overflow-wrap:anywhere">234b345112e1f8bcd53bd3c2a1a679c37e4b0c5d</bdi></p>
+<small id="revision-result" role="status"></small>
 </section>
 <section>
 <h2>٢. سجّل المحاولات على كل راوتر</h2>
@@ -196,9 +197,11 @@ function summarize(r) {
   return {start:r.start,checkedAt:r.checkedAt,...counts,reasons};
 }
 function render() {
-  const valid = /^(?!0{40}$)[a-f0-9]{40}$/i.test(byId('sha').value);
+  const sha = byId('sha').value.toLowerCase();
+  const valid = /^(?!0{40}$)[a-f0-9]{40}$/.test(sha) && sha === byId('expected-revision').textContent;
   const duplicate = [...attempts.a].some(key=>attempts.b.has(key));
-  byId('identity').textContent = valid ? 'طابق البصمة يدويًا مع الخادم. لم يتم الاتصال به.' : 'أدخل البصمة من سجل التثبيت لتمكين الحفظ.';
+  byId('revision-result').textContent = valid ? 'تطابق الإدخال مع الحزمة. لم يجرِ اتصال بالخادم.' :
+    sha ? 'البصمة غير مطابقة. راجع سجل الخادم واستخدم حزمة النسخة المثبّتة.' : 'أدخل البصمة من سجل التثبيت لتمكين الحفظ.';
   byId('save').disabled = !valid || duplicate || pending.size>0 || invalid.size>0;
   byId('warning').textContent = invalid.size ? 'تعذر إدراج ملف محدد. استبدله أو أزله لحفظ ملخص جزئي.' :
     duplicate ? 'يظهر التقرير نفسه أو محاولة مشتركة في التقريرين. طابق وقت المحاولة ومرجعها وراجع الجهازين. يمكنك إزالة أحد الملفين لحفظ ملخص جزئي.' :
@@ -253,6 +256,7 @@ for (const slot of ['a','b']) {
 }
 byId('sha').oninput=render;
 byId('save').onclick=()=>{
+  render();
   if (byId('save').disabled) return;
   const record = {purpose:'field-observations-only',release:'HOLD',reportedRevision:byId('sha').value.toLowerCase(),
     recordedAt:new Date().toISOString(),reports,observations:Object.fromEntries(tasks.map(([id])=>[id,byId(id).value]))};

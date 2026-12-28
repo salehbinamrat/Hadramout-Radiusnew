@@ -84,7 +84,10 @@ function derivePrefix(ip: string): string {
   return parts.length === 4 ? `${parts[0]}.${parts[1]}.${parts[2]}.` : '';
 }
 
-export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string }) {
+interface GatewayChoice {id:string;name:string;host:string;hub:string;dell:string;iface:string;port:number}
+export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
+  initialHost?:string;gateway?:GatewayChoice;onSaved?:(id:string)=>void
+}) {
   const [loading, setLoading] = useState(true);
   const [helperInstalled, setHelperInstalled] = useState(false);
   const [preflight, setPreflight] = useState<PreflightData | null>(null);
@@ -98,7 +101,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
   const [authorizeRadius, setAuthorizeRadius] = useState(false);
 
   const [serverAwsOnly, setServerAwsOnly] = useState(false);
-  const [awsOnly, setAwsOnly] = useState(true);
+  const [awsOnly, setAwsOnly] = useState(false);
   const [form, setForm] = useState({
     name: '',
     slot: '3',
@@ -114,7 +117,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
     wgPort: '51820',
     wgPublicKey: '',
     existingPeer: false,
-    apiPort: '8728',
+    apiPort: gateway ? '8729' : '8728',
     coaPort: '3799',
     apiUsername: '',
     apiPassword: '',
@@ -130,12 +133,20 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
       if (data.awsOnly) setAwsOnly(true);
       setHelperInstalled(Boolean(data.helperInstalled));
       setPreflight(data.preflight ?? null);
-      setSites(data.sites || []);
+      const visible=(data.sites||[]).filter(s=>!s.onboardingMode?.startsWith('gw_'));
+      setSites(visible);
 
       // Auto-populate discovered topology safely without hard-coding example IPs
       const disc = data.preflight?.discovered;
       const nextSlot = data.nextSuggestedSlot ?? 3;
       setForm((prev) => {
+        if(gateway) {
+          const prefix=derivePrefix(gateway.hub);
+          const occupied=new Set(data.sites.flatMap(s=>[s.tunnelIp,s.nasSourceIp]).concat([gateway.hub,gateway.dell]));
+          const address=Array.from({length:252},(_,i)=>prefix+(i+3)).find(ip=>!occupied.has(ip));
+          return {...prev,slot:String(nextSlot),wgInterface:gateway.iface,hubPublicIp:gateway.host,
+            wgPort:String(gateway.port),hubTunnelIp:gateway.hub,dellTunnelIp:gateway.dell,tunnelIp:address||''};
+        }
         const endpointParts = (disc?.hubEndpoint || '').split(':');
         const discoveredHubIp = endpointParts[0] || prev.hubPublicIp;
         const discoveredPort = endpointParts[1] || prev.wgPort;
@@ -156,7 +167,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
         };
       });
 
-      setSelectedId(current => data.sites?.some(site => site.id === current) ? current : data.sites?.[0]?.id ?? null);
+      setSelectedId(current => visible.some(site => site.id === current) ? current : visible[0]?.id ?? null);
       setDellPreview(null);
       setAuthorizeDell(false);
       setAuthorizeRadius(false);
@@ -165,7 +176,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [gateway]);
 
   useEffect(() => {
     void loadSites();
@@ -195,7 +206,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
 
   const handleSlotChange = (rawSlot: string) => {
     const clean = rawSlot.replace(/[^\d]/g, '').slice(0, 3);
-    const prefix = derivePrefix(awsOnly ? form.hubTunnelIp : form.dellTunnelIp || form.hubTunnelIp);
+    const prefix = derivePrefix(gateway?.hub || (awsOnly ? form.hubTunnelIp : form.dellTunnelIp || form.hubTunnelIp));
     setForm((prev) => ({
       ...prev,
       slot: clean,
@@ -211,6 +222,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
       const res = await apiAdmin<{ site: RemoteSiteItem; message: string }>('/api/network/remote-sites', {
         method: 'POST',
         body: JSON.stringify({
+          gatewayId:gateway?.id,
           name: form.name,
           slot: Number(form.slot),
           kind: form.kind,
@@ -225,7 +237,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
           dellTunnelIp: awsOnly ? undefined : form.dellTunnelIp,
           wgInterface: form.wgInterface,
           wgPort: Number(form.wgPort) || 51820,
-          apiPort: Number(form.apiPort) || 8728,
+          apiPort: Number(form.apiPort) || (gateway ? 8729 : 8728),
           coaPort: Number(form.coaPort) || 3799,
           apiUsername: form.apiUsername.trim() || null,
           apiPassword: form.apiPassword || null,
@@ -235,6 +247,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
       });
       setNotice({ tone: 'good', text: res.message || 'تم حفظ الموقع البعيد بنجاح.' });
       setForm((prev) => ({ ...prev, name: '', wgPublicKey: '', apiPassword: '', notes: '', exactVersion: '', nasSourceIp: '', apiUsername: '' }));
+      onSaved?.(res.site.id);
       setSelectedId(res.site.id);
       setDellPreview(null);
       setAuthorizeDell(false);
@@ -373,7 +386,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
         </b>
         <span>⇄</span>
         <b>
-          AWS Hub
+          {gateway?.name || 'AWS Hub'}
           <small>{hubDisplay}</small>
         </b>
         {!standalone && <><span>⇄</span>
@@ -384,7 +397,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
       </div>
 
       {/* Dell Local Helper Status */}
-      {standalone ? <p>خدمات الموقع على AWS مباشرة. راجع النفق ومسار العودة قبل تفعيل المصادقة.</p> : <div className={helperInstalled ? 'hr-good' : 'hr-warning'} style={{ marginTop: 12 }}>
+      {gateway ? null : standalone ? <p>خدمات الموقع على AWS مباشرة. راجع النفق ومسار العودة قبل تفعيل المصادقة.</p> : <div className={helperInstalled ? 'hr-good' : 'hr-warning'} style={{ marginTop: 12 }}>
         <strong>
           {helperInstalled
             ? 'الخدمة المحلية المقيّدة على خادم Dell جاهزة'
@@ -415,19 +428,20 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
         </p>
 
         <div className="hr-grid">
-          <label>
+          {!gateway && <label>
             استضافة الموقع الجديد
             <select disabled={serverAwsOnly} value={awsOnly?'aws':'hybrid'} onChange={e=>setAwsOnly(e.target.value==='aws')}>
               <option value="aws">AWS فقط</option>
-              <option value="hybrid">بوابة AWS مع Dell</option>
+              <option value="hybrid">بوابة VPS مع Dell</option>
             </select>
-          </label>
+          </label>}
           <label>
             اسم الموقع البعيد
             <input
               type="text"
               required
-              placeholder="فرع تريم الشرقي"
+              maxLength={gateway?36:120}
+              placeholder={gateway?"المكلا":"فرع تريم الشرقي"}
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
             />
@@ -444,7 +458,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
             >
               <option value="v7.15+">RouterOS مع WireGuard ودعم Message-Authenticator</option>
               <option value="v7">RouterOS مع WireGuard مباشر (تحقّق من دعم الخصائص)</option>
-              <option value="v6-l2tp">RouterOS مع نفق L2TP/IPsec مباشر إلى AWS</option>
+              {!gateway&&<option value="v6-l2tp">RouterOS مع نفق L2TP/IPsec مباشر إلى AWS</option>}
               <option value="any-relay">أي إصدار من RouterOS أو إصدار غير معروف عبر وسيط Linux</option>
             </select>
           </label>
@@ -486,7 +500,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
               />
             </label>
           )}
-          <label>
+          {!gateway&&<><label>
             عنوان IPv4 العام لبوابة AWS
             <input
               dir="ltr"
@@ -516,6 +530,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
               onChange={(e) => setForm({ ...form, dellTunnelIp: e.target.value })}
             />
           </label>}
+          </>}
           {form.kind !== 'v6_l2tp' && (
             <label>
               المفتاح العام لـ WireGuard (اختياري — لا تدخل المفتاح الخاص أبداً)
@@ -529,6 +544,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
           )}
           <label>
             منفذ API للراوتر
+            {gateway&&<small>التسجيل التلقائي المباشر يتطلب API-SSL على 8729 بشهادة موثوقة تطابق عنوان النفق. اترك الحساب فارغًا حتى تطابق الجهاز.</small>}
             <input
               dir="ltr"
               inputMode="numeric"
@@ -569,6 +585,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
         <label className="hr-confirm">
           <input
             type="checkbox"
+            disabled={Boolean(gateway)}
             checked={form.registerRouter}
             onChange={(e) => setForm({ ...form, registerRouter: e.target.checked })}
           />
@@ -582,6 +599,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
         </div>
       </form>
 
+      {!gateway && <>
       {/* Step 2: Saved Remote Sites & Lifecycle */}
       <div className="hr-step">
         <h3>
@@ -812,6 +830,7 @@ export function RemoteSiteWizard({ initialHost = '' }: { initialHost?: string })
           </div>
         </>
       )}
+      </>}
     </div>
   );
 }

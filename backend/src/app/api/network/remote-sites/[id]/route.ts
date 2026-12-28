@@ -1,3 +1,4 @@
+import { gateways, command, exclusive, inspectSite, sameOrigin } from '@/server/services/network/gateway-registry';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/server/db/client';
@@ -72,7 +73,7 @@ export async function GET(
     return NextResponse.json({ error: 'الموقع البعيد غير موجود.' }, { status: 404 });
   }
 
-  const snippets = generateRemoteSiteSnippets({
+  const snippets = site.onboardingMode.startsWith('gw_') ? null : generateRemoteSiteSnippets({
     name: site.name,
     slot: site.slot,
     kind: (site.kind === 'relay' ? 'relay' : site.kind === 'v6_l2tp' ? 'v6_l2tp' : 'v7') as RemoteSiteKind,
@@ -118,6 +119,13 @@ export async function PATCH(
   }
 
   const body = parsed.data;
+  const managed = site.onboardingMode.startsWith('gw_');
+  if (managed) {
+    const allowed = await requireGlobalOperation(requirePermission('routers.manage'));
+    if(!allowed.authorized) return allowed.response;
+    if (!sameOrigin(req) || !body.action.endsWith('_radius') || site.existingPeer || !site.dellApplied || site.status==='recovering')
+      return NextResponse.json({error:'استخدم إدارة البوابات السحابية لإتمام الربط الموثّق أولاً.'},{status:409});
+  }
   const standalone = site.onboardingMode.startsWith('aws_');
   const restricted = standalone || process.env.RADIUSPLUS_DEPLOYMENT_MODE === 'aws';
   if (restricted && (body.action.endsWith('_dell') || body.action === 'reconnect' ||
@@ -128,7 +136,7 @@ export async function PATCH(
   if (site.status === 'radius_pending' && body.action !== 'retry_radius' && body.action !== 'disable_radius') {
     return NextResponse.json({error:'أكمل مزامنة RADIUS المعلّقة أولًا.'},{status:409});
   }
-  try {
+  const perform = async () => {
     switch (body.action) {
       case 'update_meta': {
         if (body.wgPublicKey && !isValidWgPublicKey(body.wgPublicKey)) {
@@ -265,12 +273,16 @@ export async function PATCH(
             (retry && router.authMode !== (enabling ? 'radius' : 'local'))))) {
           return NextResponse.json({error:'تحقق من ربط الراوتر وعنوانه ووضع المصادقة ثم أعد الفحص.'},{status:409});
         }
-        if (enabling && !retry && standalone && (!site.lastReturnRouteOk || !site.lastApiReachable || !site.lastVerifiedAt ||
+        if (enabling && !retry && (standalone || managed) && (!site.lastReturnRouteOk || !site.lastApiReachable || !site.lastVerifiedAt ||
             +site.lastVerifiedAt > Date.now() || Date.now()- +site.lastVerifiedAt > 300000 ||
             (router && router.updatedAt > site.lastVerifiedAt))) {
           return NextResponse.json({error:'تحقق من مسار العودة واتصال API بعد آخر تعديل وخلال آخر خمس دقائق.'},{status:409});
         }
-        if (!retry && !standalone && site.dellApplied) {
+        if (managed && !enabling && await prisma.appFlag.findUnique({where:{key:'links.radius.'+site.id}}))
+          return NextResponse.json({error:'أزل مدخل RADIUS المُدار من الراوتر أولًا.'},{status:409});
+        if (managed && enabling && !retry && !(await inspectSite(site)).ready)
+          return NextResponse.json({error:'تغيّر اتصال الموقع. أعد التحقق من الطرفين.'},{status:409});
+        if (!managed && !retry && !standalone && site.dellApplied) {
           const helperRes = await invokeRemoteSiteHelper(
             {
               action: 'apply_site',
@@ -309,7 +321,7 @@ export async function PATCH(
             data: {
               status: 'radius_pending',
               radiusEnabled: enabling,
-              onboardingMode: (standalone ? 'aws_' : '') + (enabling ? 'radius_enabled' : 'management_only'),
+              onboardingMode: managed ? site.onboardingMode : (standalone ? 'aws_' : '') + (enabling ? 'radius_enabled' : 'management_only'),
               lastRadiusValidated: false, lastVerifiedAt: null, lastApiReachable: false,
               lastReturnRouteOk: false, lastHandshakeAgeSec: null,
             },
@@ -322,6 +334,11 @@ export async function PATCH(
         let radiusSyncWarning: string | null = null;
         let updated = pending;
         try {
+          if(managed){
+            const g=(await gateways()).find(g=>g.id===site.onboardingMode);
+            if(!g) throw Error('MISSING_GATEWAY');
+            await command(g,'apply',pending);
+          }
           await reloadFreeRadius();
           updated = await prisma.remoteSite.update({
             where: {
@@ -370,15 +387,18 @@ export async function PATCH(
         });
 
         return NextResponse.json({
-          site: { ...updated, router: updated.router ? { id: updated.router.id, name: updated.router.name, authMode: updated.router.authMode } : null, snippets },
+          site: { ...updated, router: updated.router ? { id: updated.router.id, name: updated.router.name, authMode: updated.router.authMode } : null, snippets:managed?null:snippets },
           warning: radiusSyncWarning,
           syncPending: Boolean(radiusSyncWarning),
-          message: radiusSyncWarning ?? (enabling
+          message: radiusSyncWarning ?? (managed && enabling ? 'جهُز طرف الخادم. أعد فحص الاتصال قبل تجهيز مدخل الراوتر.' : enabling
             ? 'تم تفعيل وضع RADIUS لهذا الموقع فقط. أدخل السر عبر قناة التجهيز المصرّح بها فقط. لا تعرض اللوحة السر.'
             : 'تمت إعادة الموقع إلى وضع الإدارة فقط (Management-Only).'),
         }, { status: radiusSyncWarning ? 202 : 200 });
       }
     }
+  };
+  try {
+    return await (managed ? exclusive(site.onboardingMode,perform) : perform());
   } catch (err: unknown) {
     if (['P2025','P2034'].includes((err as {code?:string})?.code ?? '')) {
       return NextResponse.json({error:'تغيّرت بيانات الموقع أو الراوتر. راجع حالة المسار وحدّث القائمة.'},{status:409});
@@ -408,6 +428,13 @@ export async function DELETE(
   if (!parsed.success || !parsed.data.authorized)
     return NextResponse.json({error:'أكّد تفويض حذف الموقع.'},{status:403});
   const opts = parsed.data;
+  if(site.onboardingMode.startsWith('gw_')){
+    const allowed = await requireGlobalOperation(requirePermission('routers.manage'));
+    if(!allowed.authorized) return allowed.response;
+    if(!sameOrigin(req)||opts.removeFromDell||site.dellApplied||
+      !['saved','revoked','pending_bootstrap','suspended'].includes(site.status))
+      return NextResponse.json({error:'اسحب ربط الموقع من البوابة أولاً.'},{status:409});
+  }
   if (opts.removeFromDell && (site.onboardingMode.startsWith('aws_') || process.env.RADIUSPLUS_DEPLOYMENT_MODE === 'aws'))
     return NextResponse.json({error:'التشغيل المستقل لا يعدّل خادمًا محليًا.'},{status:409});
 
@@ -454,6 +481,7 @@ export async function DELETE(
           await tx.remoteSite.findFirst({ where: { routerId, id: { not: id } }, select: { id: true } })
         )) return false;
       }
+      if (site.onboardingMode.startsWith('gw_')) await tx.appFlag.deleteMany({where:{key:{in:['links.join.'+id,'links.preview.'+id]}}});
       await tx.remoteSite.delete({ where: { id, updatedAt: site.updatedAt, routerId } });
       if (opts.removeRouterRecord && routerId) await tx.router.delete({ where: { id: routerId } });
       return true;

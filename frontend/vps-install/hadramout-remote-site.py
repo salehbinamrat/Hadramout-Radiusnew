@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shlex
 import shutil
 import stat
@@ -608,6 +609,26 @@ def dispatch(payload: dict) -> dict:
     if not isinstance(payload, dict):
         raise ValueError("Payload must be a JSON object")
     action = payload.get("action")
+    if action == "gateway":
+        module = Path("/usr/local/lib/hadramout-links/hr_gateway.py")
+        root = Path("/var/lib/hadramout-links")
+        trusted(module.parent)
+        trusted(module)
+        trusted(root)
+        if root.stat().st_mode & 0o077:
+            raise PermissionError("gateway storage permissions")
+        gateway = runpy.run_path(str(module))
+        try:
+            with gateway["lock"]():
+                return gateway["bridge"](payload)
+        except Exception as exc:
+            return {"ok": False, "code": gateway["error_code"](exc)}
+    if action in {"rollback", "apply_site", "remove_site"}:
+        # Legacy whole-interface restoration cannot prove ownership of managed overlays.
+        for path in Path("/var/lib/hadramout-links").glob("gw_*"):
+            cred = json.loads(path.read_text())
+            if cred and cred["g"]["iface"] == payload.get("iface", "hrwg"):
+                raise PermissionError("managed gateway interface")
     if action not in ALLOWED_ACTIONS:
         raise ValueError(f"Unsupported action: {action}")
     if action == "preflight":

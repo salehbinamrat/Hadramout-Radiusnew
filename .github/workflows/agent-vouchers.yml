@@ -121,6 +121,11 @@ jobs:
             exit "$result"
           fi
 
+      - name: Verify hybrid site lifecycle with migrated MariaDB
+        if: matrix.lab == 'admin-assignment'
+        working-directory: backend
+        run: node --conditions=react-server --import tsx --test tests/gateway-flow.lab.cjs
+
   # A skipped dependency by itself can satisfy GitHub's required checks.
   qualify-agent-vouchers:
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')

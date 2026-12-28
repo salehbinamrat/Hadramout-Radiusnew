@@ -16,6 +16,9 @@ const { outputFiles } = await build({
       routers={[{id:'n',name:'المختبر'}]} globalAdmin={false}/>
       <section id="paused"><VoucherAccess card={{id:'a',code:'lab',status:'ACTIVE',
         pausedAt:new Date().toISOString(),disconnectState:'awaiting_stop'}}
+        canManage={false} refresh={()=>{}}/></section>
+      <section id="review-stop"><VoucherAccess card={{id:'b',code:'lab-b',status:'ACTIVE',
+        pausedAt:new Date().toISOString(),disconnectState:'pending'}}
         canManage={false} refresh={()=>{}}/></section></>)
   `,
     resolveDir: root,
@@ -218,6 +221,8 @@ try {
       .getByText(/بانتظار المحاسبة النهائية/)
       .waitFor();
     assert.equal(await p.locator('#paused button').count(), 0);
+    await p.locator('#review-stop').getByText(/الفصل غير مؤكد.*سجل المحاسبة/).waitFor();
+    assert.equal(await p.locator('#review-stop button').count(), 0);
     await p.locator('summary').filter({ hasText: 'مطابقة الكروت' }).click();
     assert.equal(await p.locator('option[value="*"]').count(), 0);
     await p.locator('select').selectOption('n');
@@ -273,6 +278,12 @@ try {
     await sheet.locator('#sha').fill('0'.repeat(40));
     assert.ok(await save.isDisabled());
     await sheet.locator('#sha').fill('b'.repeat(40));
+    assert.ok(await save.isDisabled(), 'never label a different build as this kit');
+    const fieldRevision=await sheet.locator('#expected-revision').textContent();
+    await sheet.locator('#sha').fill(fieldRevision.toUpperCase());
+    assert.ok(await save.isEnabled());
+    assert.equal(await sheet.locator('#identity').count(),1);
+    await sheet.locator('select#identity').selectOption('observed');
     const upload = (id, file) => sheet.locator('#'+id).setInputFiles({
       name: 'private-name.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)),
     });
@@ -331,6 +342,9 @@ try {
     assert.doesNotMatch(summary,/feed1234|private-name|beef|9007199254740993|aarch64|existing-or-partial|192\.0/);
     const record = JSON.parse(summary);
     assert.equal(record.release,'HOLD');
+    assert.equal(record.reportedRevision,fieldRevision);
+    assert.equal(record.observations.identity,'observed');
+    assert.equal(Object.keys(record.observations).length,11);
     assert.equal(record.observations.disconnectA,'issue');
     assert.equal(record.observations.disconnectB,'unrun');
     assert.equal(record.reports.a.ackWithoutEnd,1);
@@ -348,6 +362,7 @@ try {
     const runtime={...preflight,revision:await sheet.locator('#revision').textContent(),
       checks:{...preflight.checks,webCommit:true,apiAndDb:true,httpsApiAndDb:true,redirect:true,
         nginx:true,mariadb:true,freeradius:true,'pm2-salfanet':true}};
+    assert.equal(runtime.revision,fieldRevision);
     await upload('preflight',preflight);
     await sheet.locator('#preflight-result').filter({hasText:'اجتاز الملف'}).waitFor();
     await upload('preflight',{...preflight,checks:{...preflight.checks,bound:false}});
@@ -360,13 +375,35 @@ try {
     await sheet.locator('#runtime-result').filter({hasText:'غير متوافق'}).waitFor();
     await upload('runtime',runtime);
     await sheet.locator('#runtime-result').filter({hasText:'اجتاز الملف'}).waitFor();
+    await upload('reboot',{...runtime,revision:'b'.repeat(40)});
+    await sheet.locator('#reboot-result').filter({hasText:'غير متوافق'}).waitFor();
+    await upload('reboot',runtime);
+    await sheet.locator('#boot-result').filter({hasText:'بيانات الإقلاع'}).waitFor();
+    const first={...runtime,boot:{fingerprint:'c'.repeat(64),sampledAt:1710000000}};
+    const second={...runtime,boot:{fingerprint:'d'.repeat(64),sampledAt:1710000555}};
+    await upload('runtime',first);
+    await upload('reboot',first);
+    await sheet.locator('#boot-result').filter({hasText:'الإقلاع نفسه'}).waitFor();
+    const [duplicate]=await Promise.all([sheet.waitForEvent('download'),sheet.locator('footer button').click()]);
+    assert.equal(JSON.parse(await readFile(await duplicate.path(),'utf8')).aws.reboot,'review');
+    await upload('reboot',second);
+    await sheet.locator('#boot-result').filter({hasText:'اختلفت بصمتا'}).waitFor();
+    await upload('runtime',{...first,boot:{...first.boot,sampledAt:1710000600}});
+    await sheet.locator('#boot-result').filter({hasText:'ترتيب'}).waitFor();
+    await upload('runtime',{...first,boot:{...first.boot,extra:'PRIVATE'}});
+    await sheet.locator('#runtime-result').filter({hasText:'غير متوافق'}).waitFor();
+    await upload('runtime',first);
+    await sheet.locator('#boot-result').filter({hasText:'اختلفت بصمتا'}).waitFor();
+    await upload('reboot',{...second,status:'REVIEW',checks:{...runtime.checks,freeradius:false}});
+    await sheet.locator('#reboot-result').filter({hasText:'FreeRADIUS'}).waitFor();
     assert.equal(await sheet.locator('#s2').inputValue(),'pending');
     assert.equal(await sheet.locator('select').count(),18);
     assert.ok(await sheet.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     const [exported]=await Promise.all([sheet.waitForEvent('download'),
       sheet.getByRole('button',{name:'تنزيل ملخص المراجعة'}).click()]);
     const journal=await readFile(await exported.path(),'utf8');
-    assert.doesNotMatch(journal,/PRIVATE|private-name|tlsFiles|nginx/);
+    assert.doesNotMatch(journal,/PRIVATE|private-name|tlsFiles|nginx|fingerprint|sampledAt|c{64}|d{64}/);
+    assert.deepEqual(JSON.parse(journal).aws,{preflight:'invalid',runtime:'local-pass',reboot:'review'});
     assert.equal(JSON.parse(journal).release,'HOLD');
     assert.equal(JSON.parse(journal).code,runtime.revision);
     await sheet.close();

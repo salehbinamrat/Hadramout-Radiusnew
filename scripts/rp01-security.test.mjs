@@ -153,3 +153,90 @@ with patch('os.path.exists', return_value=True):
 `]);
   assert.equal(result.status, 0, result.stderr);
 });
+
+test('RP-01 AWS routes two private NAS through a separate interface and keeps SSH on management', () => {
+  const result = run('python3', ['-I', '-B', '-c', `
+import json, os, runpy
+from unittest.mock import patch
+check = runpy.run_path('frontend/vps-install/security-policy.py')['check_firewall']
+os.environ.update(RADIUSPLUS_DEPLOYMENT_MODE='aws', RADIUSPLUS_INTERFACE='ens5',
+                  RADIUSPLUS_ADMIN_IPV4='192.0.2.55', RADIUSPLUS_NAS_INTERFACE='wg0',
+                  RADIUS_SERVER_IP='10.7.0.1', RADIUSPLUS_NAS_IPV4='10.7.0.2,10.7.0.3')
+def rule(source, dev, proto, port):
+    return f'-A ufw-user-input -s {source}/32 -i {dev} -p {proto} -m {proto} --dport {port} -j ACCEPT'
+entries = [rule('192.0.2.55','ens5','tcp',p) for p in (2244,80,443)]
+entries += [rule(ip,'wg0','udp',p) for ip in ('10.7.0.2','10.7.0.3') for p in (1812,1813)]
+values = {'ens5':'2: ens5 inet 172.31.0.42/24 scope global ens5',
+          'wg0':'6: wg0 inet 10.7.0.1/24 scope global wg0',
+          'ss':'LISTEN 0 128 172.31.0.42:2244 0.0.0.0:* users:(("sshd",pid=2))',
+          'ufw':'Status: active\\nDefault: deny (incoming), allow (outgoing)',
+          'ufw-user-input':'\\n'.join(entries), 'ufw6-user-input':'-N ufw6-user-input'}
+for nas in ('10.7.0.2','10.7.0.3'):
+    values[nas]=json.dumps([{'dst':nas,'dev':'wg0','from':'10.7.0.1'}])
+lookups=[]
+def read(cmd,*args):
+    if cmd=='ip':
+        if args[:4]==('-j','-4','route','get'):
+            assert args[5:]==('from','10.7.0.1')
+            lookups.append(args[4])
+            return values[args[4]]
+        assert args[:5]==('-o','-4','addr','show','dev')
+        return values[args[5]]
+    if cmd in ('ss','ufw'):return values[cmd]
+    assert cmd in ('iptables','ip6tables') and args[0]=='-S'
+    prefix='ufw6' if cmd=='ip6tables' else 'ufw'
+    chain=args[-1]
+    if chain=='INPUT':return f'-P INPUT DROP\\n-A INPUT -j {prefix}-before-input'
+    if chain.endswith('-before-input'):return f'-A {chain} -j {prefix}-user-input'
+    return values[chain]
+check.__globals__['read']=read
+def reject():
+    try:check([2244])
+    except ValueError:return
+    raise AssertionError('invalid network accepted')
+with patch('os.path.exists', return_value=True):
+    check([2244])
+    assert lookups==['10.7.0.2','10.7.0.3']
+    lab=check.__globals__['lab_routes']
+    assert lab()==dict(schema='radiusnew-nas-routes/v1',release='HOLD',status='PASS',
+                       checks=dict(pair=True,interface=True,returnRoutes=True))
+    for value in ['none','10.7.0.2','10.7.0.2,10.7.0.2','10.7.0.2,10.7.0.3,10.7.0.4']:
+        with patch.dict(os.environ,RADIUSPLUS_NAS_IPV4=value):
+            assert lab()['status']=='REVIEW' and not lab()['checks']['pair']
+    with patch.dict(values,{'10.7.0.3':values['10.7.0.3'].replace('wg0','ens5')}):
+        result=lab()
+        assert result['status']=='REVIEW' and not result['checks']['returnRoutes']
+        assert not any(item in json.dumps(result) for item in ('ens5','wg0','10.7.0.3','10.7.0.1'))
+    with patch.dict(values,{'ufw':'Status: inactive'}):
+        assert lab()['status']=='PASS'
+        reject()
+    for key, value in [
+        ('RADIUSPLUS_NAS_INTERFACE','lo'), ('RADIUSPLUS_NAS_INTERFACE','wg0+'),
+        ('RADIUSPLUS_NAS_INTERFACE',''), ('RADIUS_SERVER_IP','10.7.0.8'),
+        ('RADIUSPLUS_NAS_IPV4','10.7.0.1'), ('RADIUSPLUS_NAS_IPV4','10.7.0.2,10.7.0.2'),
+        ('RADIUSPLUS_NAS_IPV4','none'), ('RADIUSPLUS_NAS_IPV4','8.8.8.8')]:
+        with patch.dict(os.environ,{key:value}):reject()
+    for key, value in [
+        ('wg0',''), ('ss',values['ss'].replace('172.31.0.42','10.7.0.1')),
+        ('10.7.0.3','[]'), ('10.7.0.2','null'), ('10.7.0.2','{}'),
+        ('10.7.0.3',values['10.7.0.3'].replace('wg0','ens5')),
+        ('10.7.0.2',values['10.7.0.2'].replace('10.7.0.1','172.31.0.42')),
+        ('10.7.0.2',values['10.7.0.2'].replace('10.7.0.2','10.7.0.3')),
+        ('ufw-user-input',values['ufw-user-input'].replace('wg0','ens5')),
+        ('ufw-user-input',values['ufw-user-input']+'\\n'+rule('10.7.0.2','ens5','udp',1812)),
+        ('ufw-user-input',values['ufw-user-input'].replace('ens5','wg0')),
+        ('ufw-user-input','\\n'.join(entries[:-1]))]:
+        with patch.dict(values,{key:value}):reject()
+`]);
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test('RP-01 unprivileged NAS preflight reports missing inputs without opening the firewall', () => {
+  const result = run('python3', ['-I','-B','frontend/vps-install/security-policy.py','lab-routes']);
+  assert.equal(result.status,1);
+  assert.equal(result.stderr,'');
+  assert.deepEqual(JSON.parse(result.stdout), {
+    schema:'radiusnew-nas-routes/v1',release:'HOLD',status:'REVIEW',
+    checks:{pair:false,interface:false,returnRoutes:false},
+  });
+});

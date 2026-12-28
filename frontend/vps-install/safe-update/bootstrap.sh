@@ -53,5 +53,6 @@ printf '%s ALL=(root) NOPASSWD: /usr/local/sbin/hadramout-update-request\n' "$us
 visudo -cf "$rule" >/dev/null
 install -m 440 "$rule" /etc/sudoers.d/hadramout-update
 rm -f "$rule"
+bash "$ROOT/frontend/vps-install/install-remote-site-helper.sh" "$user"
 systemctl daemon-reload
 echo 'تم تجهيز المشرف. لم يبدأ التحديث. استخدم المعرف والبصمة المعتمدين.'

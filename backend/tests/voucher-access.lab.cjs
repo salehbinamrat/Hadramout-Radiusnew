@@ -20,7 +20,8 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
   const scope={userId:root,username:root,role:'ADMIN',isGlobal:true,isDenied:false,allowedRouterIds:null,allowedAreaId:null};
   const ip='192.0.2.37', user=root+'a', cold=root+'b', other=root+'c', foreign=root+'d';
   const capped=root+'e', multi=root+'f';
-  const names=[user,cold,other,foreign,capped,multi];
+  const guard=root+'guard', timed=root+'time';
+  const names=[user,cold,other,foreign,capped,multi,guard,timed];
   const when = Date.now(), deadline=new Date(when+3600000), firstLoginAt=new Date(when-7200000);
   const card=id=>db.hotspotVoucher.findUniqueOrThrow({where:{id}});
   const live=username=>db.radacct.count({where:{username,acctstoptime:null}});
@@ -86,7 +87,8 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
     await assert.rejects(act('resume',1),{code:'CONFLICT'});
     await assert.rejects(act('retry',1),{code:'CONFLICT'});
     release();
-    assert.equal((await retry).disconnectState,'confirmed');
+    const retried=await retry;
+    assert.equal(retried.disconnectState,'confirmed');
     assert.deepEqual(sent,['s1','s2','s2']);
     const recorded = await db.radacct.findMany({where:{username:user}});
     assert.equal(+recorded.find(s=>s.acctsessionid==='s1').receivedAt,+delayed.receivedAt);
@@ -211,6 +213,49 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
     assert.equal(await db.activityLog.count({where:{userId:root,action:'VOUCHER_RESUME'}}),4);
     assert.equal(await db.activityLog.count({where:{userId:root,action:'ACCESS_APPROVED'}}),2);
     assert.equal(await db.activityLog.count({where:{userId:root,action:'ACCESS_REJECTED'}}),1);
+    await t.test('receipt totals never report open rows as measured disconnects', async () => {
+      assert.equal(paused.confirmed,0,'one ACK and one rejection with both sessions still open');
+      assert.equal(paused.acknowledged,1);
+      assert.equal(retried.confirmed,1);
+      assert.equal(retried.acknowledged,1);
+      const logs=await db.activityLog.findMany({where:{userId:root,action:'VOUCHER_DISCONNECT'}});
+      const audit=logs.map(row=>JSON.parse(row.metadata)).find(row=>row.voucherId===user&&row.remaining===2);
+      assert.equal(audit.confirmed,0);
+      assert.equal(audit.acknowledged,1);
+    });
+    await t.test('cleanup during transport cannot turn an ACK into a verified Stop',async()=>{
+      const row=await session(guard,'guarded');
+      const result=await act('pause',0,guard,async()=>{
+        await db.radacct.update({where:{radacctid:row.radacctid},data:{
+          acctstoptime:new Date(),acctterminatecause:'Stale-Session-Cleanup'}});
+        return {success:true};
+      });
+      assert.notEqual(result.disconnectState,'confirmed');
+      assert.equal(result.confirmed,0);
+      assert.equal(result.acknowledged,1);
+      assert.equal(result.remaining,0);
+      assert.equal((await card(guard)).disconnectState,result.disconnectState);
+      assert.equal((await access(guard))['control:Auth-Type'],'Reject');
+    });
+    await t.test('two hours on hold restore exactly 90 minutes once, leaving the usage counters intact',async context=>{
+      const row=await session(timed,'timed');
+      await db.radacct.update({where:{radacctid:row.radacctid},data:{acctstoptime:new Date(),acctterminatecause:'User-Request'}});
+      const before=await db.radacct.findUniqueOrThrow({where:{radacctid:row.radacctid}});
+      const clock=Date.now();
+      const seconds=90*60;
+      await db.hotspotVoucher.update({where:{id:timed},data:{expiresAt:new Date(clock+seconds*1000)}});
+      context.mock.timers.enable({apis:['Date'],now:clock});
+      await act('pause',0,timed);
+      assert.equal((await access(timed))['control:Auth-Type'],'Reject');
+      context.mock.timers.tick(2*3600*1000);
+      await act('resume',1,timed);
+      assert.equal(+(await card(timed)).expiresAt-Date.now(),seconds*1000);
+      await assert.rejects(act('resume',1,timed),{code:'CONFLICT'});
+      assert.equal(+(await card(timed)).expiresAt-Date.now(),seconds*1000);
+      assert.equal(Number((await access(timed))['reply:Session-Timeout']),seconds);
+      assert.deepEqual(await db.radacct.findUniqueOrThrow({where:{radacctid:row.radacctid}}),before);
+      assert.equal(await db.activityLog.count({where:{userId:root,action:'VOUCHER_RESUME',metadata:{contains:timed}}}),1);
+    });
     await t.test('a delayed accounting Stop must belong to this pause and its NAS', async () => {
       const { POST:accounting } = require('../src/app/api/radius/accounting/route.ts');
       const event=async (uniqueSessionId,nasIp=ip,username=foreign) => {
@@ -240,6 +285,7 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
       const untrusted=await close('other-nas',peer);
       assert.equal(await event(untrusted,peer),'pending','unknown NAS');
       assert.equal(await event(untrusted),'pending','wrong source for SQL session');
+      assert.equal(await event(await close('reboot',ip,'NAS-Reboot')),'pending','a NAS reboot is not a measured disconnect');
       assert.equal(await event(await close('cleanup',ip,'NAS-Reboot-Cleanup')),'pending','a local cleanup is not NAS evidence');
       assert.equal(await event(await close('future',ip,'User-Request',new Date(when+3600000))),'pending',
         'a future timestamp cannot prove the last session ended');

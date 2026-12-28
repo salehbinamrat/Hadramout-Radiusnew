@@ -1,7 +1,7 @@
 import type { Prisma, hotspotVoucher } from '@prisma/client';
 import { prisma } from '@/server/db/client';
 import { intersectRouterScope, type OperatorScope } from '@/server/auth/tenant-scope';
-import { disconnectSessions, sessionFields } from './radius/verified-disconnect';
+import { disconnectSessions, measuredSessionEnd, sessionFields, stopFields } from './radius/verified-disconnect';
 import { voucherCalendarDeadlineMs } from '@/lib/voucher-calendar-validity';
 import { normalizeVoucherCreationMode } from '@/lib/voucher-creation-mode';
 import { sendDisconnectRequest } from './radius/coa.service';
@@ -111,31 +111,42 @@ export async function disconnectExpiredVoucherSessions(send: Send = sendDisconne
 
 async function disconnect(v: hotspotVoucher, actor: Actor, send: Send) {
   const token = v.pauseAttempt;
-  if (!token) throw conflict();
+  const pausedAt = v.pausedAt;
+  if (!token || !pausedAt) throw conflict();
   const live = openSessions(v.code);
-  const acknowledged = new Set<bigint>();
-  const confirmed = await disconnectSessions({ voucherId: v.id, username: v.code, routerId: v.routerId, createdAt: v.createdAt }, send, async () => Boolean(await prisma.hotspotVoucher.findFirst({
+  const selected = await prisma.radacct.findMany({
+    where: live, orderBy: { radacctid: 'asc' }, take: 32, select: sessionFields,
+  });
+  const receipts = new Set<bigint>();
+  await disconnectSessions({ voucherId: v.id, username: v.code, routerId: v.routerId, createdAt: v.createdAt }, send, async () => Boolean(await prisma.hotspotVoucher.findFirst({
     where: { id: v.id, pauseAttempt: token, pausedAt: { not: null }, pauseLeaseUntil: { gt: new Date(Date.now() + 25000) } },
     select: { id: true },
-  })), undefined, acknowledged);
+  })), selected, receipts);
   return prisma.$transaction(async tx => {
     // Serialize the final snapshot with the Stop callback. An ACK for a row
     // closed during transport cannot count towards another, still-open session.
     await tx.$queryRaw`SELECT id FROM hotspot_vouchers WHERE id=${v.id} FOR UPDATE`;
     const remaining = await tx.radacct.count({ where: live });
-    const outstanding = remaining && acknowledged.size ? await tx.radacct.count({
-      where: { ...live, radacctid: { notIn: [...acknowledged] } },
+    const acknowledged = receipts.size;
+    const outstanding = remaining && acknowledged ? await tx.radacct.count({
+      where: { ...live, radacctid: { notIn: [...receipts] } },
     }) : remaining;
+    // An ACK can precede accounting, or arrive after a synthetic cleanup. Match
+    // the original snapshot in one bounded read and never infer a Stop from absence.
+    const closed = acknowledged ? await tx.radacct.findMany({
+      where: { radacctid: { in: [...receipts] }, acctstoptime: { not: null } }, select: stopFields,
+    }) : [];
+    const confirmed = closed.filter(end => selected.some(row => measuredSessionEnd(row, end, pausedAt))).length;
     const disconnectState = remaining
       ? outstanding ? 'pending' : 'awaiting_stop'
-      : confirmed ? 'confirmed' : 'idle';
+      : !selected.length ? 'idle' : confirmed === selected.length ? 'confirmed' : 'pending';
     const changed = await tx.hotspotVoucher.updateMany({
       where: { id: v.id, pauseAttempt: token, pauseRevision: v.pauseRevision, pausedAt: { not: null } },
       data: { pauseAttempt: null, pauseLeaseUntil: null, disconnectState },
     });
     if (!changed.count) throw conflict();
-    await audit(tx, actor, v.id, 'VOUCHER_DISCONNECT', 'نتيجة فصل جلسات الكرت', { confirmed, remaining, disconnectState, revision: v.pauseRevision });
-    return { paused: true, revision: v.pauseRevision, disconnectState, confirmed, remaining, outstanding };
+    await audit(tx, actor, v.id, 'VOUCHER_DISCONNECT', 'نتيجة فصل جلسات الكرت', { acknowledged, confirmed, remaining, disconnectState, revision: v.pauseRevision });
+    return { paused: true, revision: v.pauseRevision, disconnectState, acknowledged, confirmed, remaining, outstanding };
   });
 }
 

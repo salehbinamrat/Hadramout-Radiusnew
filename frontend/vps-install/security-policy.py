@@ -1,5 +1,6 @@
 """Inspect Debian UFW's live user chains. Never activate or rewrite a host firewall."""
 import ipaddress
+import json
 import os
 import re
 import shlex
@@ -56,26 +57,86 @@ def check_rules(rules, required, protected):
         raise ValueError()
 
 
-def check_firewall(ports):
-    interface = os.environ['RADIUSPLUS_INTERFACE']
+def interface_addresses(interface):
     if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}', interface) or interface == 'lo':
         raise ValueError()
     links = read('ip', '-o', '-4', 'addr', 'show', 'dev', interface, 'up', 'scope', 'global')
     local = {line.split()[3].split('/')[0] for line in links.splitlines()}
     if not local:
         raise ValueError()
+    return local
+
+
+def check_private_routes(interface, local, sources):
+    # Query the kernel only. A route lookup sends no packet to the router and
+    # does not prove that a tunnel or its remote peer is up.
+    private = tuple(ipaddress.ip_network(cidr) for cidr in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'))
+    radius = os.environ.get('RADIUS_SERVER_IP', '')
+    if radius not in local or not sources:
+        raise ValueError()
+    for ip in [radius, *sources]:
+        if not any(ipaddress.IPv4Address(ip) in network for network in private):
+            raise ValueError()
+    for ip in sources:
+        routes = json.loads(read('ip', '-j', '-4', 'route', 'get', ip, 'from', radius))
+        if not isinstance(routes, list) or len(routes) != 1 or not isinstance(routes[0], dict):
+            raise ValueError()
+        path = routes[0]
+        if (path.get('dev') != interface or path.get('from') != radius or path.get('dst') != ip or
+                path.get('type', 'unicast') != 'unicast'):
+            raise ValueError()
+
+
+def nas_sources():
+    nas = os.environ['RADIUSPLUS_NAS_IPV4']
+    sources = [] if nas == 'none' else [address(ip) for ip in nas.split(',')]
+    if len(set(sources)) != len(sources):
+        raise ValueError()
+    return sources
+
+
+def lab_routes():
+    # Ordinary-user preflight, independent of sshd and UFW. A passing result
+    # can never stand in for the installer's separate privileged firewall gate.
+    report = {'schema': 'radiusnew-nas-routes/v1', 'release': 'HOLD',
+              'status': 'REVIEW', 'checks': {'pair': False, 'interface': False, 'returnRoutes': False}}
+    try:
+        sources = nas_sources()
+        if len(sources) != 2:
+            return report
+        report['checks']['pair'] = True
+        interface = os.environ['RADIUSPLUS_NAS_INTERFACE']
+        local = interface_addresses(interface)
+        if local.intersection(sources) or os.environ.get('RADIUS_SERVER_IP') not in local:
+            return report
+        report['checks']['interface'] = True
+        check_private_routes(interface, local, sources)
+        report['checks']['returnRoutes'] = True
+        report['status'] = 'PASS'
+    except (KeyError, ValueError, IndexError, OSError, subprocess.SubprocessError):
+        pass
+    return report
+
+
+def check_firewall(ports):
+    interface = os.environ['RADIUSPLUS_INTERFACE']
+    local = interface_addresses(interface)
     bindings = {line.split()[3] for line in read('ss', '-H', '-4', '-lntp').splitlines()
                 if '"sshd"' in line}
     if any(not any(f'{ip}:{port}' in bindings for ip in local | {'0.0.0.0'}) for port in ports):
         raise ValueError()
     admin = address(os.environ['RADIUSPLUS_ADMIN_IPV4'])
-    nas = os.environ['RADIUSPLUS_NAS_IPV4']
-    sources = [] if nas == 'none' else [address(ip) for ip in nas.split(',')]
-    if local.intersection([admin, *sources]) or len(set(sources)) != len(sources):
+    sources = nas_sources()
+    nas_interface = os.environ.get('RADIUSPLUS_NAS_INTERFACE', interface)
+    nas_local = local if nas_interface == interface else interface_addresses(nas_interface)
+    if (local | nas_local).intersection([admin, *sources]):
         raise ValueError()
+    # Legacy installations keep their original single-interface checks.
+    if 'RADIUSPLUS_NAS_INTERFACE' in os.environ:
+        check_private_routes(nas_interface, nas_local, sources)
     tcp = set(ports) | {80, 443}
     required = {(admin + '/32', interface, 'tcp', port) for port in tcp}
-    required.update((ip + '/32', interface, 'udp', port) for ip in sources for port in (1812, 1813))
+    required.update((ip + '/32', nas_interface, 'udp', port) for ip in sources for port in (1812, 1813))
     protected = {('tcp', port) for port in tcp | {3000, 3001, 3306, 6379, 7557, 8080}}
     protected.update(('udp', port) for port in (1812, 1813, 3799))
     status = read('ufw', 'status', 'verbose')
@@ -101,6 +162,10 @@ def check_firewall(ports):
 
 
 if __name__ == '__main__':
+    if sys.argv[1:] == ['lab-routes']:
+        result = lab_routes()
+        print(json.dumps(result))
+        sys.exit(0 if result['status'] == 'PASS' else 1)
     try:
         active = ssh_ports()
         if sys.argv[1:] == ['firewall']:

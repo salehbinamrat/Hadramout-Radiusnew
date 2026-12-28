@@ -9,11 +9,8 @@ import { logInfo, logError } from '@/server/logger';
  * 4. Negative balance detection
  * 5. Collector payments missing from Riwayat Transaksi — written in (backfill)
  *
- * Note: The transaction model does not have a userId field, so we cannot
- * directly reconcile user.balance against sum(transactions). Instead, we
- * focus on invoice-payment integrity, which is the most critical financial
- * consistency check. Balance reconciliation would require adding userId
- * to the transaction model (deferred — schema change).
+ * Reversed cash topups require consistent invoice, receipt, subscriber and ledger evidence.
+ * Historical snapshots do not represent the subscriber's current wallet.
  */
 import 'server-only';
 import { prisma } from '@/server/db/client';
@@ -89,21 +86,24 @@ export async function runFinancialReconciliation(): Promise<ReconciliationResult
       }
     })
     await pages(after => tx.payment.findMany({
-      where:{status:{in:['completed','reversed']},invoice:{status:{not:'PAID'}},...(after && {id:{gt:after}})},
-      select:{id:true,invoiceId:true,status:true,amount:true,
-        invoice:{select:{invoiceNumber:true,status:true,amount:true,invoiceType:true}}},
+      where:{OR:[{status:'completed',invoice:{status:{not:'PAID'}}},{status:'reversed'}],...(after && {id:{gt:after}})},
+      select:{id:true,invoiceId:true,status:true,amount:true,method:true,gatewayId:true,paidAt:true,notes:true,
+        invoice:{select:{invoiceNumber:true,status:true,amount:true,invoiceType:true,userId:true,paymentMethod:true,
+          paidAt:true,paidById:true,settlementConfirmedAt:true,settlementConfirmedById:true}}},
       orderBy:{id:'asc'},take:size,
     }), async rows => {
       const refs = rows.filter(p=>p.status==='reversed').flatMap(p=>
         ['INV-'+p.invoice.invoiceNumber,'REV-'+p.invoice.invoiceNumber])
       const entries = refs.length ? await tx.transaction.findMany({
         where:{reference:{in:refs}},
-        select:{id:true,reference:true,categoryId:true,amount:true,type:true,notes:true,createdBy:true},
+        select:{id:true,reference:true,categoryId:true,amount:true,type:true,notes:true,createdBy:true,pppoeUserId:true,date:true},
       }) : []
       for (const p of rows) {
         if (isReconciledReversal(p,entries)) continue
         issues.push({type:'orphan_payment', entityId:p.id, entityLabel:p.invoice.invoiceNumber,
-          details:`Payment ${p.id} for invoice ${p.invoice.invoiceNumber} but invoice status is ${p.invoice.status}`,
+          details:p.status==='reversed'
+            ? 'تحتاج عملية عكس الشحن إلى مطابقة الفاتورة والإيصال وهوية المشترك والقيدين.'
+            : `Payment ${p.id} for invoice ${p.invoice.invoiceNumber} but invoice status is ${p.invoice.status}`,
           severity:'warning'})
       }
     })

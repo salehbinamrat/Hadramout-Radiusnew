@@ -1,0 +1,13 @@
+SHA	phase	file
+daf72943bb5e52d91faabbe554ce59ea8092d219	57	backend/src/server/services/external-task-processor.service.ts
+daf72943bb5e52d91faabbe554ce59ea8092d219	57	backend/tests/subscriber-device-queue.test.mjs
+bf9865e5ad1fbd29836ed8d56c6b023dd6f67872	58	backend/src/server/services/backup-mariadb.ts
+bf9865e5ad1fbd29836ed8d56c6b023dd6f67872	58	backend/src/server/services/backup.service.ts
+bf9865e5ad1fbd29836ed8d56c6b023dd6f67872	58	backend/tests/backup-recovery.lab.mjs
+bf9865e5ad1fbd29836ed8d56c6b023dd6f67872	58	backend/tests/backup-stream.test.mjs
+bf9865e5ad1fbd29836ed8d56c6b023dd6f67872	58	backend/tests/stability-and-controls.test.mjs
+60264f1fdf9a5e7a6a63a77d16e9e189254b16c1	59	frontend/scripts/lightsail-pair-browser.mjs
+60264f1fdf9a5e7a6a63a77d16e9e189254b16c1	59	frontend/src/components/network/CloudHealth.tsx
+9c86c4bd3918d732371de9d8a23e33cff550b8d4	60	backend/src/server/services/external-task.service.ts
+9c86c4bd3918d732371de9d8a23e33cff550b8d4	60	backend/tests/pppoe-external-integrity.test.ts
+9c86c4bd3918d732371de9d8a23e33cff550b8d4	60	backend/tests/subscriber-device-queue.test.mjs

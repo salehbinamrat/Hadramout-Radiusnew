@@ -1,11 +1,13 @@
-import type { Prisma, PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient, transaction, payment, invoice } from '@prisma/client';
 import { ADEN_OFFSET_MS } from './aden-period.ts';
 
 type Input = { invoiceId: string; invoiceNumber: string; amount: number; reason: string };
-type Entry = { id: string; type: string; categoryId: string; reference: string | null; notes: string | null;
-  amount: number; createdBy: string | null };
-type Payment = { id: string; invoiceId: string; amount: number; status: string;
-  invoice: { invoiceNumber: string; status: string; amount: number; invoiceType: string } };
+type Entry = Pick<transaction, 'id' | 'type' | 'categoryId' | 'reference' | 'notes' | 'amount' |
+  'createdBy' | 'pppoeUserId' | 'date'>;
+type Payment = Pick<payment, 'id' | 'invoiceId' | 'amount' | 'status' | 'method' | 'gatewayId' | 'paidAt' | 'notes'> & {
+  invoice: Pick<invoice, 'invoiceNumber' | 'status' | 'amount' | 'invoiceType' | 'userId' | 'paymentMethod' |
+    'paidAt' | 'paidById' | 'settlementConfirmedAt' | 'settlementConfirmedById'>;
+};
 
 export class ReversalConflict extends Error {}
 
@@ -25,20 +27,35 @@ function adenDay(date: Date) {
 export function isReconciledReversal(payment: Payment, entries: Entry[]): boolean {
   const { invoice, invoiceId, amount } = payment;
   if (invoice.status !== 'CANCELLED' || invoice.invoiceType !== 'TOPUP' || payment.status !== 'reversed' ||
-      amount <= 0 || invoice.amount !== amount) return false;
+      !Number.isSafeInteger(amount) || amount <= 0 || invoice.amount !== amount || !invoice.userId ||
+      invoice.paymentMethod !== 'cash' || payment.gatewayId !== null || !['cash', 'collector_cash'].includes(payment.method) ||
+      invoice.settlementConfirmedAt !== null || invoice.settlementConfirmedById !== null ||
+      !invoice.paidAt || !payment.paidAt || +invoice.paidAt !== +payment.paidAt) return false;
   const original = entries.filter(e => e.reference === 'INV-' + invoice.invoiceNumber);
   const opposite = entries.filter(e => e.reference === 'REV-' + invoice.invoiceNumber);
   if (original.length !== 1 || opposite.length !== 1) return false;
   const [source] = original;
   const [reverse] = opposite;
+  // Compare the two historical snapshots. Later legitimate credits may have changed today's balance.
+  const receipt = metadata(payment.notes);
   const info = metadata(reverse.notes);
-  return source.amount === amount && reverse.amount === -amount && source.type === 'INCOME' &&
+  if (source.pppoeUserId !== invoice.userId || reverse.pppoeUserId !== invoice.userId ||
+      !source.date || +source.date !== +payment.paidAt || !reverse.date || !Number.isFinite(+reverse.date) ||
+      reverse.date < payment.paidAt || adenDay(reverse.date) !== adenDay(payment.paidAt)) return false;
+  return receipt.v === 1 && receipt.kind === 'TOPUP' && receipt.userId === invoice.userId &&
+    receipt.actorId === source.createdBy && receipt.credit === amount &&
+    typeof receipt.before === 'number' && Number.isSafeInteger(receipt.before) && receipt.before >= 0 &&
+    Number.isSafeInteger(receipt.after) && receipt.before + amount === receipt.after &&
+    (payment.method !== 'collector_cash' || receipt.actorId === invoice.paidById) &&
+    info.userId === invoice.userId && info.invoiceNumber === invoice.invoiceNumber && info.amount === amount &&
+    info.before === receipt.after && info.after === receipt.before && info.reviewerId !== invoice.paidById &&
+    source.amount === amount && reverse.amount === -amount && source.type === 'INCOME' &&
     reverse.type === 'INCOME' && source.categoryId === reverse.categoryId &&
     info.kind === 'CASH_TOPUP_REVERSAL' && info.v === 1 && info.invoiceId === invoiceId &&
     info.paymentId === payment.id && info.originalTransactionId === source.id &&
     !!reverse.createdBy && info.reviewerId === reverse.createdBy &&
     typeof info.actorId === 'string' && !!info.actorId && source.createdBy === info.actorId && info.actorId !== info.reviewerId &&
-    typeof info.reason === 'string' && info.reason.trim().length >= 5;
+    typeof info.reason === 'string' && info.reason.trim().length >= 5 && info.reason.trim().length <= 300;
 }
 
 /**
@@ -152,9 +169,12 @@ export async function reverseCashTopup(db: PrismaClient, input: Input, reviewerI
     return { reference, invoiceNumber, amount };
   }, { isolationLevel: 'Serializable' }).catch((error: unknown) => {
     // MariaDB can reject a second SELECT FOR UPDATE before it sees CANCELLED.
-    const dbError = error as { code?: string; meta?: { code?: string } } | null;
+    const dbError = error as { code?: string; meta?: {
+      code?: string; driverAdapterError?: { cause?: { originalCode?: string } };
+    } } | null;
+    const driverCode = dbError?.meta?.code ?? dbError?.meta?.driverAdapterError?.cause?.originalCode;
     if (dbError?.code === 'P2034' || (dbError?.code === 'P2010' &&
-        ['1020', '1205', '1213'].includes(String(dbError.meta?.code)))) {
+        ['1020', '1205', '1213'].includes(String(driverCode)))) {
       throw new ReversalConflict('تغيّر السجل أثناء المراجعة. حدّث الفاتورة قبل إعادة المحاولة.');
     }
     throw error;

@@ -30,7 +30,10 @@ const bundle=await build({
         if(options?.method==='POST' && path.startsWith('/api/backup/')){
           window.jobs.push([path,JSON.parse(options.body)]);
           if(path==='/api/backup/create')return {success:true,encrypted:true};
-          if(path==='/api/backup/drill')return {success:true,verifiedBytes:42,sha256:window.badProof?null:'a'.repeat(64)};
+          if(path==='/api/backup/drill')return {success:true,verifiedBytes:42,sha256:window.badProof?null:'a'.repeat(64),
+            encrypted:true,scope:window.partial?'critical':'full',historyMatched:!window.legacy,
+            counts:{subscribers:1,invoices:2,payments:1,transactions:1,cards:window.badCount?-1:2,sessions:window.partial?0:3},
+            filename:'PRIVATE',schema:'b'.repeat(64)};
         }
         if(path!=='/api/network/remote-sites'||options)throw Error('unexpected action');
         window.siteReads++;
@@ -162,6 +165,9 @@ try {
     await selected.waitFor();
     const wizard=page.locator('.hr-remote-wizard');
     const hosting=wizard.getByLabel('استضافة الموقع الجديد');
+    assert.equal(await hosting.inputValue(),'hybrid');
+    assert.equal(await wizard.getByLabel(/عنوان نفق خادم Dell/).count(),1);
+    await hosting.selectOption('aws');
     assert.equal(await hosting.inputValue(),'aws');
     assert.equal(await wizard.getByLabel(/عنوان نفق خادم Dell/).count(),0);
     await hosting.selectOption('hybrid');
@@ -224,11 +230,27 @@ try {
     await page.getByText(/نجح التحقق في قاعدة معزولة/).waitFor();
     assert.deepEqual(await page.evaluate(()=>window.jobs),[
       ['/api/backup/create',{scope:'full',requireEncryption:true}],['/api/backup/drill',{}]]);
-    await page.evaluate(()=>{window.badProof=true;});
+    await page.getByText(/طابقت البصمة سجل النسخة/).waitFor({timeout:2500});
+    await page.getByText(/الجلسات 3/).waitFor();
+    await page.evaluate(()=>{window.partial=true;window.legacy=true;});
+    page.once('dialog',dialog=>dialog.accept());
+    await drill.click();
+    await page.getByText(/لا تشمل سجلات الجلسات/).waitFor();
+    await page.getByText(/تعذّرت مطابقة البصمة/).waitFor();
+    assert.doesNotMatch(await page.locator('.hr-step[aria-label="صحة الخادم"]').innerText(),/PRIVATE|الجلسات 3|طابقت البصمة سجل النسخة/);
+    await page.evaluate(()=>{window.badCount=true;});
     page.once('dialog',dialog=>dialog.accept());
     await drill.click();
     await page.getByText(/لم يتأكد نجاح الاستيراد/).waitFor();
-    await page.evaluate(()=>{window.denyRead=true;});
+    await page.evaluate(()=>{window.badCount=false;window.badProof=true;});
+    page.once('dialog',dialog=>dialog.accept());
+    await drill.click();
+    await page.getByText(/لم يتأكد نجاح الاستيراد/).waitFor();
+    await page.evaluate(()=>{window.denyRead=true;window.badProof=false;});
+    page.once('dialog',dialog=>dialog.accept());
+    await drill.click();
+    await page.getByText(/للإدارة العامة فقط/).waitFor();
+    assert.equal(await page.getByText(/نجح التحقق في قاعدة معزولة/).count(),0);
     await btn('فحص الخادم الآن').click();
     await page.getByRole('alert').waitFor();
     assert.equal(await btn('تنزيل تقرير منقّح').count(),0);
