@@ -1,3 +1,4 @@
+import { retryVoucherTransaction } from '../services/voucher-transaction';
 import { accrueVoucher, shareKeys } from './agent-accrual';
 import type { PrismaClient } from '@prisma/client';
 import { distributionAccess, tree } from '@/server/auth/agent-distribution';
@@ -11,7 +12,9 @@ export class SaleConflict extends Error {
 // One terminal cash receipt per prepaid voucher. The issuance debit and
 // agentSale commission already exist. Activation must not book them again.
 export async function registerCashSale(db: PrismaClient, agentId: string, voucherId: string, expectedPrice: number) {
-  return db.$transaction(async tx => {
+  // Always start a fresh transaction, recheck access and look up the original
+  // receipt before any mutation. No external side effects in this callback.
+  return retryVoucherTransaction(() => db.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM agents WHERE id = ${agentId} FOR UPDATE`;
     const agent = await tx.agent.findUnique({where:{id:agentId},include:tree});
     if (!agent?.routerId || !distributionAccess(agent).canSell) {
@@ -66,5 +69,5 @@ export async function registerCashSale(db: PrismaClient, agentId: string, vouche
       metadata:JSON.stringify({routerId:agent.routerId,batchCode:v.batchCode,voucherIds:[v.id],price,fee}),
     }});
     return {id, price, soldAt, replayed:false};
-  },{isolationLevel:'Serializable'});
+  },{isolationLevel:'Serializable'}));
 }

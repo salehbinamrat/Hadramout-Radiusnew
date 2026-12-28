@@ -1,3 +1,4 @@
+import { retryVoucherTransaction } from './voucher-transaction.ts';
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { voucherInputError } from './voucher-deletion.ts';
@@ -77,19 +78,7 @@ export async function reserveFreeCodes(
   throw exhausted();
 }
 
-export async function retryVoucherIssue<T>(run: () => Promise<T>): Promise<T> {
-  for (let n = 0; ; n++) {
-    try {
-      return await run();
-    } catch (error) {
-      const db = error as { code?: string; meta?: {
-        code?: string; driverAdapterError?: { cause?: { originalCode?: string } };
-      } };
-      const driverCode = db.meta?.code ?? db.meta?.driverAdapterError?.cause?.originalCode;
-      const conflict = db.code === 'P2002' || db.code === 'P2034' ||
-        (db.code === 'P2010' && ['1020', '1205', '1213'].includes(driverCode ?? ''));
-      if (!conflict || n >= 3) throw error;
-      await new Promise(resolve => setTimeout(resolve, 60 * (n + 1)));
-    }
-  }
+export function retryVoucherIssue<T>(run: () => Promise<T>): Promise<T> {
+  // Issuance can choose a new unused code if another transaction reserved it.
+  return retryVoucherTransaction(run, { retryReservationCollision: true });
 }
