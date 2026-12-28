@@ -159,18 +159,27 @@ rp_postboot() {
     local root=$1 user=salfanet cfg=/etc/hadramout-update marker=/run/hadramout-update-verified.pem
     local sha key
     sha=$(runuser -u "$user" -- git -C /var/www/salfanet-radius rev-parse HEAD)
+    echo 'POSTBOOT=runtime'
     rp_installed_host "$root" "$sha" "$user"
+    echo 'POSTBOOT=user'
     [[ $(cat "$cfg/app-user") = "$user" ]]
     rp_guard_directory "$cfg"
+    echo 'POSTBOOT=pin'
     key=$(rp_public_pin "$cfg/publisher.pem")
     [[ $(stat -c '%u:%a' "$cfg/publisher.pem") = 0:644 ]]
+    echo 'POSTBOOT=boot-marker'
     [[ -f "$marker" && ! -L "$marker" && $(stat -c '%u:%a' "$marker") = 0:644 ]] &&
         cmp -s "$cfg/publisher.pem" "$marker" || rp_stop 'لم تثبت الاستعادة بعد إقلاع PM2.'
+    echo 'POSTBOOT=units'
     rp_check_units "$user"
+    echo 'POSTBOOT=recovery'
     systemctl is-active --quiet hadramout-update-recover.service
     [[ $(systemctl show "hadramout-update-verify@$user.service" -p Result --value) = success ]]
+    echo 'POSTBOOT=policy'
     visudo -cf /etc/sudoers.d/hadramout-update >/dev/null
+    echo 'POSTBOOT=permission'
     sudo -n -l -U "$user" /usr/local/sbin/hadramout-update-request >/dev/null
+    echo 'POSTBOOT=host'
     (cd / && bash "$root/frontend/vps-install/safe-update/host-readiness.sh")
     printf 'RECOVERY_BOOT=PASS\nPUBLISHER_SHA256=%s\n' "$key"
 }

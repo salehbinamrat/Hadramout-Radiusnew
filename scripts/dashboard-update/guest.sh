@@ -62,6 +62,9 @@ if [[ $stage == install ]]; then
   openssl rand -hex 32 >/var/lib/hadramout-links/synthetic
   install -d -o salfanet -g salfanet logs /var/data/salfanet/{baileys_auth,uploads}
   cp deploy/ecosystem.config.js ecosystem.config.js
+  # PM2 resurrects the saved per-process environment rather than re-reading
+  # the unit's environment. Pass the fixture public CA at initial spawn too.
+  printf '\nfor (const app of module.exports.apps) app.env.NODE_EXTRA_CA_CERTS = "/opt/tls.crt";\n' >> ecosystem.config.js
   secret=$(openssl rand -hex 24)
   mariadb --no-defaults --protocol=socket -uroot <<SQL
 CREATE DATABASE update_lab CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -128,7 +131,7 @@ NGINX
   # Trust only in this isolated, no-NIC test machine. Keep TLS verification enabled.
   install -d /etc/systemd/system/{hadramout-update,pm2-salfanet}.service.d
   for service in hadramout-update pm2-salfanet; do
-    printf '[Service]\nEnvironment=NODE_USE_SYSTEM_CA=1\n' >"/etc/systemd/system/$service.service.d/fixture.conf"
+    printf '[Service]\nEnvironment=NODE_EXTRA_CA_CERTS=/opt/tls.crt\n' >"/etc/systemd/system/$service.service.d/fixture.conf"
   done
   part=pm2
   cd "$app"
@@ -159,8 +162,23 @@ else
   part=readiness
   live "$base"
   test -f /run/hadramout-update-verified.pem
-  if ! bash "$installer" --check-updates >/opt/report; then
+  # A live HTTP listener may precede the other two PM2 workers and the
+  # oneshot verifier. Require two complete clean reads without mutations.
+  passes=0
+  for i in {1..12}; do
+    if bash "$installer" --check-updates >/opt/report 2>/opt/pre-error; then
+      passes=$((passes+1))
+      if (( passes == 2 )); then break; fi
+    else
+      passes=0
+    fi
+    sleep 3
+  done
+  if (( passes != 2 )); then
     part="precheck.$(awk -F= '$2=="HOLD"{print $1;exit}' /opt/report)"
+    if grep -q 'PM2' /opt/pre-error; then part="$part.pm2"; fi
+    if grep -qi 'sudo' /opt/pre-error; then part="$part.sudo"; fi
+    part="$part.$(awk -F= '$1=="POSTBOOT"{s=$2}END{print s}' /opt/report)"
     false
   fi
   grep -qx RESULT=PRECHECK_ONLY /opt/report
@@ -180,6 +198,9 @@ else
     cd "$app"
     part="git.$kind"
     as_app git ls-remote --exit-code origin refs/tags/server-approved | grep "$target"
+    part="signature.$kind"
+    digest=$(node -p 'require("/opt/release.json").archiveSha256')
+    NODE_EXTRA_CA_CERTS=/opt/tls.crt node /usr/local/lib/hadramout-update/verify-approval.mjs "$target" "$digest" >/dev/null
     part="browser.$kind"
     if ! as_app node "$lab/browser.mjs" "$kind"; then
       part="$part.$(cat /home/salfanet/step || echo start)"

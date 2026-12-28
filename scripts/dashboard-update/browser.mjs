@@ -50,7 +50,9 @@ if(mode==='seed'){
     await page.goto(origin+'/admin/system')
     const offer=await (await offerResponse).json()
     const failed=Object.keys(offer.checks||{}).filter(k=>!offer.checks[k])
-    mark('preflight.'+failed.join('.')+'.tag'+offer.tagPresent+'.offer'+offer.hasUpdate)
+    const reasons=['توقيع','وسم','جلب','تاريخ','مخطط','متوافق','الترقية','تغيير','بصمة','الإصدار','التغييرات']
+    const reason=reasons.findIndex(key=>offer.reason?.includes(key))
+    mark('preflight.'+failed.join('.')+'.tag'+offer.tagPresent+'.offer'+offer.hasUpdate+'.reason'+reason)
     assert.equal(offer.approval?.commit,release.commit)
     assert.equal(offer.ready,true)
     assert.equal(offer.installedVersion,release.fromVersion)
