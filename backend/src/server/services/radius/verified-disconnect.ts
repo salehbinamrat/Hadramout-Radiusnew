@@ -75,6 +75,22 @@ async function sendForVoucher(
   });
 }
 
+export const stopFields = {
+  ...sessionFields, acctstoptime: true, acctupdatetime: true, acctterminatecause: true,
+} as const;
+type ClosedRow = Prisma.radacctGetPayload<{ select: typeof stopFields }>;
+
+// This certifies an observed end for this exact session, not why the session ended.
+// FreeRADIUS can record a Stop with whole-second precision.
+export function measuredSessionEnd(row: SessionRow, closed: ClosedRow, since?: Date) {
+  if (!row.acctstarttime || !closed.acctstoptime || !sameSession(row, closed)) return false;
+  const stop = +closed.acctstoptime;
+  if (since && stop < +since && stop !== Math.floor(+since / 1000) * 1000) return false;
+  return stop >= +row.acctstarttime && stop <= Date.now() &&
+    (!closed.acctupdatetime || (+closed.acctupdatetime >= +row.acctstarttime && +closed.acctupdatetime <= stop)) &&
+    !['NAS-Reboot','NAS-Reboot-Cleanup','Stale-Session-Cleanup','Session-Timeout-Cron'].includes(closed.acctterminatecause);
+}
+
 // A positive Disconnect reply proves receipt, not the final counters. Never
 // synthesize a Stop here. SQL accounting may complete before or after the ACK.
 async function hasAdministrativeStop(row: SessionRow, evidence?: DisconnectEvidence) {
@@ -86,7 +102,7 @@ async function hasAdministrativeStop(row: SessionRow, evidence?: DisconnectEvide
       framedipaddress: row.framedipaddress, acctstarttime: row.acctstarttime,
       acctstoptime: { not: null },
     },
-    select: { ...sessionFields, acctstoptime: true, acctupdatetime: true, acctterminatecause: true },
+    select: stopFields,
   });
   if (!closed?.acctstoptime || !sameSession(row, closed)) {
     if (evidence) {
@@ -97,10 +113,7 @@ async function hasAdministrativeStop(row: SessionRow, evidence?: DisconnectEvide
     }
     return false;
   }
-  const stop = +closed.acctstoptime;
-  const valid = stop >= +row.acctstarttime && stop <= Date.now() &&
-    (!closed.acctupdatetime || (+closed.acctupdatetime >= +row.acctstarttime && +closed.acctupdatetime <= stop)) &&
-    !['NAS-Reboot','NAS-Reboot-Cleanup','Stale-Session-Cleanup','Session-Timeout-Cron'].includes(closed.acctterminatecause);
+  const valid = measuredSessionEnd(row, closed);
   if (valid && evidence) {
     evidence.accounting = closed.acctterminatecause === 'Admin-Reset' ? 'administrative-stop' : 'stop';
     evidence.retry = 'none';

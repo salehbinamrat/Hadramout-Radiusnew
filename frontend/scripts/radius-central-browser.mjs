@@ -16,6 +16,9 @@ const { outputFiles } = await build({
       routers={[{id:'n',name:'المختبر'}]} globalAdmin={false}/>
       <section id="paused"><VoucherAccess card={{id:'a',code:'lab',status:'ACTIVE',
         pausedAt:new Date().toISOString(),disconnectState:'awaiting_stop'}}
+        canManage={false} refresh={()=>{}}/></section>
+      <section id="review-stop"><VoucherAccess card={{id:'b',code:'lab-b',status:'ACTIVE',
+        pausedAt:new Date().toISOString(),disconnectState:'pending'}}
         canManage={false} refresh={()=>{}}/></section></>)
   `,
     resolveDir: root,
@@ -218,6 +221,8 @@ try {
       .getByText(/بانتظار المحاسبة النهائية/)
       .waitFor();
     assert.equal(await p.locator('#paused button').count(), 0);
+    await p.locator('#review-stop').getByText(/الفصل غير مؤكد.*سجل المحاسبة/).waitFor();
+    assert.equal(await p.locator('#review-stop button').count(), 0);
     await p.locator('summary').filter({ hasText: 'مطابقة الكروت' }).click();
     assert.equal(await p.locator('option[value="*"]').count(), 0);
     await p.locator('select').selectOption('n');

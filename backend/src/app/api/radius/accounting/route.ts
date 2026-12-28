@@ -113,7 +113,7 @@ export async function POST(request: NextRequest) {
                r.acctstoptime=TIMESTAMPADD(MICROSECOND,-MICROSECOND(v.pausedAt),v.pausedAt)))
             AND r.acctsessionid<>'' AND r.acctsessionid NOT LIKE 'hs-sync-%'
             AND r.acctsessionid NOT LIKE 'mt-sync-%'
-            AND r.acctterminatecause NOT IN ('NAS-Reboot-Cleanup','Stale-Session-Cleanup','Session-Timeout-Cron')
+            AND r.acctterminatecause NOT IN ('NAS-Reboot','NAS-Reboot-Cleanup','Stale-Session-Cleanup','Session-Timeout-Cron')
             AND NOT EXISTS (SELECT 1 FROM radacct a WHERE a.username=v.code AND a.acctstoptime IS NULL)`;
       }
       if (voucher?.pausedAt && normalizedStatus !== 'stop') {

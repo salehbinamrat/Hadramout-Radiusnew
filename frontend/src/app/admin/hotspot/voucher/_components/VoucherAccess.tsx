@@ -13,7 +13,7 @@ const labels = { pause: 'تعليق وتجميد المدة', stop: 'إيقاف 
 type Action = keyof typeof labels
 const explain = {
   pause: 'سيُمنع الدخول وتُطلب مغادرة جميع الجلسات. تُحفظ المدة المتبقية حتى التفعيل. إذا حُدّد تاريخ انتهاء قبل أول استخدام، يبقى ثابتًا.',
-  stop: 'سيُمنع الدخول وتُفصل الجلسات مع استمرار احتساب الصلاحية. اختر التعليق إذا أردت حفظ المدة.',
+  stop: 'سيُمنع الدخول ويُطلب فصل الجلسات مع استمرار احتساب الصلاحية. اختر التعليق إذا أردت حفظ المدة.',
   resume: 'يُسمح بالدخول مجددًا بعد إغلاق الجلسات المعلّقة. يستطيع المشترك إعادة الاتصال بنفس بيانات الكرت. لا يتغير الاستهلاك السابق.',
   retry: 'ستتم محاولة فصل الجلسات التي ما زالت مفتوحة فقط. لن يتغير وقت التعليق.',
 }
@@ -47,7 +47,9 @@ export function VoucherAccess({card, canManage, refresh}: {card: AccessCard; can
         throw new Error('تعذّر مطابقة النتيجة. حدّث القائمة.')
       if (reply.disconnectState === 'awaiting_stop')
         setNotice('أكّد الراوتر طلب الفصل. انتظر المحاسبة النهائية ثم حدّث القائمة. يمكن إعادة إرسال الطلب بعد 5 دقائق إذا بقيت الجلسة مفتوحة.')
-      else if (reply.remaining) setNotice('الكرت موقوف. عدد الجلسات التي لم يؤكّد الراوتر فصلها ' + (reply.outstanding ?? reply.remaining) + '. راجع المحاسبة ثم أعد المحاولة بعد 30 ثانية.')
+      else if (reply.disconnectState === 'pending' && reply.remaining === 0)
+        setNotice('لا توجد جلسات مفتوحة في السجل، لكن نهاية الاتصال غير موثّقة. تحقّق من الراوتر قبل التفعيل.')
+      else if (reply.remaining) setNotice('الكرت موقوف. عدد الجلسات التي لم يُقرّ الراوتر بطلب فصلها ' + (reply.outstanding ?? reply.remaining) + '. راجع المحاسبة ثم أعد المحاولة بعد 30 ثانية.')
       setChoice(undefined)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'تعذّر تأكيد النتيجة. حدّث القائمة.')
@@ -64,6 +66,7 @@ export function VoucherAccess({card, canManage, refresh}: {card: AccessCard; can
       {card.pauseFreeze && !fixedCutoff && <p>المتبقي <bdi className="font-mono">{balance(card.frozenMs)}</bdi></p>}
       <p>{working ? 'جارٍ التحقق من الفصل' : card.disconnectState === 'confirmed' ? 'أُغلقت سجلات الجلسات. راجع سبب النهاية في المحاسبة.' :
         card.disconnectState === 'awaiting_stop' ? 'أكّد الراوتر طلب الفصل · بانتظار المحاسبة النهائية' :
+        card.disconnectState === 'pending' ? 'الفصل غير مؤكد. راجع الجلسة في الراوتر وسجل المحاسبة.' :
         card.disconnectState === 'idle' ? 'لا جلسات مفتوحة' : 'الفصل غير مؤكد'}</p>
     </div>}
     {notice && card.pausedAt && ['pending','awaiting_stop'].includes(card.disconnectState ?? '') && <p role="status">{notice}</p>}
