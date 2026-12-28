@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import os from 'node:os';
-import { hostReadiness } from '@/server/network/cloud-readiness';
+import { awsHostNeedsReview, hostReadiness } from '@/server/network/cloud-readiness';
 import { statfs } from 'node:fs/promises';
 import { prisma } from '@/server/db/client';
 import { requireAnyPermission } from '@/server/middleware/api-auth';
@@ -221,7 +221,8 @@ export async function GET() {
   const summary = {
     overallStatus: !dbHealthy ? 'critical'
       : !inventory || !routersReport.some(r => r.isActive) || routersReport.some(r => r.isActive && r.severity !== 'healthy') ||
-          (isGlobal && (backup === undefined || drill === undefined)) ? 'degraded' : 'healthy',
+          (isGlobal && (backup === undefined || drill === undefined || awsHostNeedsReview(host) ||
+            (!host && process.env.RADIUSPLUS_DEPLOYMENT_MODE === 'aws'))) ? 'degraded' : 'healthy',
     totalRouters: inventory?.length ?? null,
     healthyRouters: inventory ? routersReport.filter(r => r.severity === 'healthy').length : null,
     degradedRouters: inventory ? routersReport.filter(r => r.severity === 'degraded').length : null,

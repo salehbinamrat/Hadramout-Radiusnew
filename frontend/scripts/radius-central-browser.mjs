@@ -40,9 +40,44 @@ const { outputFiles } = await build({
     },
   ],
 });
+const isolation = await build({
+  stdin:{contents:`
+    import {createRoot} from 'react-dom/client';
+    import Preview from './src/app/admin/settings/isolation/mikrotik/page';
+    const root=createRoot(document.getElementById('root'));
+    window.preview = data=>{ window.settings=data; root.render(<Preview/>); };
+  `,resolveDir:root,loader:'tsx'},
+  bundle:true,jsx:'automatic',write:false,format:'iife',platform:'browser',
+  tsconfig:path.join(root,'tsconfig.json'),define:{'process.env.NODE_ENV':'"production"'},
+  plugins:[{name:'preview',setup(b){
+    b.onResolve({filter:/^@\//},()=>({path:'settings',namespace:'fixture'}));
+    b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:`
+      export const useTranslation=()=>({t:key=>key});
+      export const useToast=()=>({addToast(){}});
+      export const useApiQuery=()=>({data:{success:true,data:window.settings}});
+      export const formatWIB=()=>'lab';
+    `}));
+  }}],
+});
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
   for (const width of [360, 768, 1280, 1440]) {
+    const preview=await browser.newPage({viewport:{width,height:850}});
+    await preview.setContent('<html dir="rtl"><div id="root"></div></html>');
+    await preview.addScriptTag({content:isolation.outputFiles[0].text});
+    const data={isolationEnabled:true,isolationIpPool:'10.20.5.128/28',isolationRateLimit:'1M/1M',
+      ipRangeInfo:{startIp:'10.20.5.130',endIp:'10.20.5.142',gateway:'10.20.5.129'},
+      billingAddress:null,standalone:true,baseUrl:'https://panel.invalid'};
+    await preview.evaluate(d=>window.preview(d),data);
+    await preview.getByRole('alert').waitFor();
+    assert.equal(await preview.locator('button').count(),0);
+    await preview.evaluate(d=>window.preview(d),{...data,billingAddress:'10.31.4.10'});
+    await preview.getByText('معاينة AWS فقط').waitFor();
+    const rules=await preview.locator('pre').allTextContents();
+    assert.match(rules.join('\n'),/10\.20\.5\.130-10\.20\.5\.142/);
+    assert.match(rules.join('\n'),/to-addresses=10\.31\.4\.10 /);
+    assert.doesNotMatch(rules.join('\n'),/panel\.invalid|dst-port=53\b|Redirect HTTPS|api\.midtrans\.com/);
+    await preview.close();
     const p = await browser.newPage({ viewport: { width, height: 900 } });
     const errors = [];
     p.setDefaultTimeout(6000);
@@ -305,6 +340,35 @@ try {
     assert.equal(record.reports.a.reasons.includes('ack-without-end'),true);
     assert.equal(record.reports.a.reasons.includes('unmatched'),true);
     assert.equal(record.reports.b.reasons.includes('count-mismatch'),false);
+    await sheet.goto('about:blank');
+    await sheet.setContent(await readFile(new URL('../../docs/audit/field-kit-ar.html',import.meta.url),'utf8'));
+    await sheet.locator('summary').click();
+    const preflight={schema:'radiusnew-aws/v1',release:'HOLD',status:'PASS',
+      checks:{mode:true,domain:true,staticIPv4:true,privateRadius:true,bound:true,dns:true,tlsFiles:true}};
+    const runtime={...preflight,revision:await sheet.locator('#revision').textContent(),
+      checks:{...preflight.checks,webCommit:true,apiAndDb:true,httpsApiAndDb:true,redirect:true,
+        nginx:true,mariadb:true,freeradius:true,'pm2-salfanet':true}};
+    await upload('preflight',preflight);
+    await sheet.locator('#preflight-result').filter({hasText:'اجتاز الملف'}).waitFor();
+    await upload('preflight',{...preflight,checks:{...preflight.checks,bound:false}});
+    await sheet.locator('#preflight-result').filter({hasText:'غير متوافق'}).waitFor();
+    await upload('runtime',{...runtime,revision:'0'.repeat(40)});
+    await sheet.locator('#runtime-result').filter({hasText:'غير متوافق'}).waitFor();
+    await upload('runtime',{...runtime,status:'REVIEW',checks:{...runtime.checks,httpsApiAndDb:false}});
+    await sheet.locator('#runtime-result').filter({hasText:'بوابة HTTPS'}).waitFor();
+    await upload('runtime',{...runtime,credentials:'PRIVATE'});
+    await sheet.locator('#runtime-result').filter({hasText:'غير متوافق'}).waitFor();
+    await upload('runtime',runtime);
+    await sheet.locator('#runtime-result').filter({hasText:'اجتاز الملف'}).waitFor();
+    assert.equal(await sheet.locator('#s2').inputValue(),'pending');
+    assert.equal(await sheet.locator('select').count(),18);
+    assert.ok(await sheet.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    const [exported]=await Promise.all([sheet.waitForEvent('download'),
+      sheet.getByRole('button',{name:'تنزيل ملخص المراجعة'}).click()]);
+    const journal=await readFile(await exported.path(),'utf8');
+    assert.doesNotMatch(journal,/PRIVATE|private-name|tlsFiles|nginx/);
+    assert.equal(JSON.parse(journal).release,'HOLD');
+    assert.equal(JSON.parse(journal).code,runtime.revision);
     await sheet.close();
     assert.deepEqual(errors, []);
     await p.close();

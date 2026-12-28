@@ -2,7 +2,7 @@
 
 ## الاستئناف المعتمد · 27 ديسمبر 2026
 
-> [الجولة الثامنة](docs/audit/ROUND-8-AR.md) · الإصلاحات حتى `d636047` ضمن [الطلب 4](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/4). طابق نتائج GitHub مع آخر بصمة قبل أي قرار. الإنتاج والدمج معلّقان. ما يلي سجل تاريخي.
+> [الجولة التاسعة](docs/audit/ROUND-9-AR.md) · دُمج الطلب 4 في `4456e9a` ونجحت مسارات GitHub الاثنا عشر. إصلاحات AWS والعزل حتى `8adfdab` في فرع المراجعة. الإنتاج معلّق. ابدأ [بجرد Debian 13 على AWS](docs/qualification/aws-debian13-ar.md) فقط. بقية الملاحظات تخصّ الجولات السابقة.
 
 [الجولة السادسة](docs/qualification/round-6-ar.md) توثّق متابعة [الطلب 4](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/4) وإصلاح تشخيص الفصل الإداري ومراجعة مسارات البوابة. يبقى الدمج بقرار المالك والقبول الميداني معلّقًا.
 

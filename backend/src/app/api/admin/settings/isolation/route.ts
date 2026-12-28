@@ -1,14 +1,15 @@
-﻿import { logError } from '@/server/logger';
+import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/server/db/client';
+import { requireGlobalOperation } from '@/server/middleware/operation-access';
 import { requirePermission } from '@/server/middleware/api-auth';
-import { clearIsolationSettingsCache, getCidrRange } from '@/server/services/isolation.service';
+import { getCidrRange, IsolationInputError, saveIsolationSettings } from '@/server/services/isolation.service';
 
 // GET - Get current isolation settings
 export async function GET(_request: NextRequest) {
   try {
     // Verify admin authentication
-    const authCheck = await requirePermission('settings.view');
+    const authCheck = await requireGlobalOperation(requirePermission('settings.view'));
     if (!authCheck.authorized) return authCheck.response;
     const _session = authCheck.session;
 
@@ -66,109 +67,12 @@ export async function GET(_request: NextRequest) {
 export async function PUT(request: NextRequest) {
   try {
     // Verify admin authentication
-    const authCheck = await requirePermission('settings.edit');
+    const authCheck = await requireGlobalOperation(requirePermission('settings.edit'));
     if (!authCheck.authorized) return authCheck.response;
     const _session = authCheck.session;
 
-    const body = await request.json();
-    const {
-      isolationEnabled,
-      isolationIpPool,
-      isolationServerIp,
-      isolationRateLimit,
-      isolationRedirectUrl,
-      isolationAllowDns,
-      isolationAllowPayment,
-      isolationNotifyWhatsapp,
-      isolationNotifyEmail,
-      isolationWhatsappTemplateId,
-      isolationEmailTemplateId,
-      isolationHtmlTemplateId,
-    } = body;
-
-    if (isolationIpPool) {
-      const cidrRegex = /^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\/(?:[0-9]|[1-2][0-9]|3[0-2])$/;
-      if (!cidrRegex.test(isolationIpPool)) {
-        return NextResponse.json({
-          success: false,
-          error: 'Invalid IP pool format. Use CIDR notation (e.g., 192.168.200.0/24)'
-        }, { status: 400 });
-      }
-    }
-
-    // Validate server IP (plain IPv4 only — MikroTik NAT requires IP)
-    if (isolationServerIp && !isolationServerIp.match(/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/)) {
-      return NextResponse.json({
-        success: false,
-        error: 'Invalid server IP format. Use a plain IPv4 address (e.g., 103.151.140.110)'
-      }, { status: 400 });
-    }
-
-    // Validate rate limit format (basic check)
-    if (isolationRateLimit) {
-      const rateLimitRegex = /^\d+[kmgKMG]?\/\d+[kmgKMG]?/;
-      if (!rateLimitRegex.test(isolationRateLimit)) {
-        return NextResponse.json({
-          success: false,
-          error: 'Invalid rate limit format. Use format like "128k/128k" or "1M/1M"'
-        }, { status: 400 });
-      }
-    }
-
-    const updatedCompany = await prisma.company.updateMany({
-      data: {
-        isolationEnabled,
-        isolationIpPool,
-        isolationServerIp: isolationServerIp !== undefined ? (isolationServerIp || null) : undefined,
-        isolationRateLimit,
-        isolationRedirectUrl,
-        isolationAllowDns,
-        isolationAllowPayment,
-        isolationNotifyWhatsapp,
-        isolationNotifyEmail,
-        isolationWhatsappTemplateId,
-        isolationEmailTemplateId,
-        isolationHtmlTemplateId,
-      }
-    });
-
-    if (updatedCompany.count === 0) {
-      return NextResponse.json({
-        success: false,
-        error: 'Failed to update settings'
-      }, { status: 500 });
-    }
-
-    // Upsert RADIUS group configuration for 'isolir' (creates rows if they don't exist yet)
-    const rateLimit = isolationRateLimit ?? '64k/64k';
-    await prisma.$executeRaw`
-      INSERT INTO radgroupreply (groupname, attribute, op, value)
-      VALUES ('isolir', 'Mikrotik-Rate-Limit', ':=', ${rateLimit})
-      ON DUPLICATE KEY UPDATE value = ${rateLimit}
-    `;
-    await prisma.$executeRaw`
-      INSERT INTO radgroupreply (groupname, attribute, op, value)
-      VALUES ('isolir', 'Mikrotik-Group', ':=', 'isolir')
-      ON DUPLICATE KEY UPDATE value = 'isolir'
-    `;
-    await prisma.$executeRaw`
-      INSERT INTO radgroupreply (groupname, attribute, op, value)
-      VALUES ('isolir', 'Framed-Pool', ':=', 'pool-isolir')
-      ON DUPLICATE KEY UPDATE value = 'pool-isolir'
-    `;
-
-    // Clear cache so new settings take effect immediately
-    clearIsolationSettingsCache();
-
-    let ipRangeInfo = null;
-    try {
-      if (isolationIpPool) {
-        ipRangeInfo = getCidrRange(isolationIpPool);
-      }
-    } catch (error) {
-      logError('Error parsing IP range:', error);
-    }
-
+    const {updated} = await saveIsolationSettings(await request.json(), true);
+    const ipRangeInfo = updated.isolationIpPool ? getCidrRange(updated.isolationIpPool) : null;
     return NextResponse.json({
       success: true,
       message: 'Isolation settings updated successfully',
@@ -176,6 +80,7 @@ export async function PUT(request: NextRequest) {
     });
 
   } catch (error: unknown) {
+    if (error instanceof IsolationInputError) return NextResponse.json({success:false,error:error.message},{status:400});
     logError('Update isolation settings error:', error);
     return NextResponse.json(
       { success: false, error: 'Internal server error' },

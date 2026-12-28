@@ -1,12 +1,13 @@
 import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
+import { requireGlobalOperation } from '@/server/middleware/operation-access';
 import { requirePermission } from '@/server/middleware/api-auth';
 import { prisma } from '@/server/db/client';
 import { applyPostpaidIsolirMode, isIsolirMode } from '@/server/services/billing/postpaid-isolir.service';
 
 /** GET: how many POSTPAID customers are on each mode, for the confirmation. */
 export async function GET() {
-  const authCheck = await requirePermission('settings.view');
+  const authCheck = await requireGlobalOperation(requirePermission('settings.view'));
   if (!authCheck.authorized) return authCheck.response;
 
   const groups = await prisma.pppoeUser.groupBy({
@@ -20,7 +21,7 @@ export async function GET() {
 
 /** POST { mode }: moves every POSTPAID customer to that mode. */
 export async function POST(request: NextRequest) {
-  const authCheck = await requirePermission('settings.edit');
+  const authCheck = await requireGlobalOperation(requirePermission('settings.edit'));
   if (!authCheck.authorized) return authCheck.response;
 
   try {

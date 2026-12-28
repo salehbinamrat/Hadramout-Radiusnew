@@ -1,18 +1,19 @@
-﻿import { logError } from '@/server/logger';
+import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
+import { requireGlobalOperation } from '@/server/middleware/operation-access';
 import { requirePermission } from '@/server/middleware/api-auth';
-import { getIsolationSettings, getCidrRange } from '@/server/services/isolation.service';
+import { getIsolationSettings, getCidrRange, isolationTarget, legacyIsolationRoutes, validIsolationRate } from '@/server/services/isolation.service';
 import { formatWIB } from '@/lib/timezone';
 
 // GET - Generate MikroTik script based on current isolation settings
 export async function GET(request: NextRequest) {
   try {
     // Verify admin authentication
-    const authCheck = await requirePermission('settings.view');
+    const authCheck = await requireGlobalOperation(requirePermission('settings.view'));
     if (!authCheck.authorized) return authCheck.response;
     const _session = authCheck.session;
 
-    const settings = await getIsolationSettings();
+    const settings = await getIsolationSettings(true);
     
     if (!settings.isolationEnabled) {
       return NextResponse.json({
@@ -21,18 +22,17 @@ export async function GET(request: NextRequest) {
       }, { status: 400 });
     }
 
-    const ipRange = getCidrRange(settings.isolationIpPool);
-    
-    // Extract rate limit values
-    let rateLimit = settings.isolationRateLimit;
-    const rateParts = rateLimit.split('/');
-    const uploadLimit = rateParts[0] || '128k';
-    const downloadLimit = rateParts[1] || '128k';
-
-    // Get billing server IP: use stored isolationServerIp first, then query param, then placeholder
+    const legacy = legacyIsolationRoutes();
     const { searchParams } = new URL(request.url);
-    const billingServerIp = settings.isolationServerIp || searchParams.get('billingIp') || 'YOUR_BILLING_SERVER_IP';
-    const isolationPageIp = settings.isolationServerIp || searchParams.get('isolationIp') || billingServerIp;
+    const billingServerIp = isolationTarget(settings.isolationServerIp ||
+      (legacy && searchParams.get('billingIp')), settings.isolationIpPool);
+    const isolationPageIp = isolationTarget(settings.isolationServerIp ||
+      (legacy && searchParams.get('isolationIp')) || billingServerIp, settings.isolationIpPool);
+    const invalid = () => NextResponse.json({success:false,error:'راجع عنوان الفوترة ونطاق العزل وسرعته.'},{status:409});
+    if (!billingServerIp || !isolationPageIp || !validIsolationRate(settings.isolationRateLimit)) return invalid();
+    let ipRange;
+    try { ipRange = getCidrRange(settings.isolationIpPool); } catch { return invalid(); }
+    const [uploadLimit,downloadLimit] = settings.isolationRateLimit.split('/');
 
     // Generate MikroTik script
     const script = `# MikroTik Isolation System Configuration
@@ -60,8 +60,8 @@ add name=isolir local-address=${ipRange.gateway} remote-address=pool-isolir \\
 # ============================================
 # 3. Firewall Rules for Isolation
 # ============================================
-${settings.isolationAllowDns ? `# Allow DNS queries for isolated users
 /ip firewall filter
+${settings.isolationAllowDns ? `# Allow DNS queries for isolated users
 add action=accept chain=forward comment="Allow DNS for isolated users" \\
     dst-port=53 protocol=udp src-address=${settings.isolationIpPool}
 
@@ -102,7 +102,7 @@ add action=dst-nat chain=dstnat comment="عزل المشترك بتحويل طل
 # يحتاج الخادم إلى عنوان المشترك الأصلي للتحويل إلى ‎/isolated.
 
 # ============================================
-# 5. RADIUS Configuration  
+${legacy ? `# 5. RADIUS Configuration
 # ============================================
 # Note: Update YOUR_RADIUS_SERVER_IP and YOUR_RADIUS_SECRET
 /radius
@@ -131,7 +131,7 @@ add action=memory topics=radius
 # 1. Replace YOUR_RADIUS_SERVER_IP with your actual RADIUS server IP
 # 2. Replace YOUR_RADIUS_SECRET with your actual RADIUS secret
 # 3. Verify IP ranges don't conflict with existing networks
-# 4. Test isolation by moving a test user to 'isolir' group in RADIUS`;
+# 4. Test isolation by moving a test user to 'isolir' group in RADIUS` : '# راجع إعدادات RADIUS والفصل من صفحة الراوتر. لا تعدّلها ضمن قواعد العزل.'}`;
 
     return NextResponse.json({
       success: true,
@@ -144,7 +144,7 @@ add action=memory topics=radius
         allowPayment: settings.isolationAllowPayment,
         redirectUrl: settings.isolationRedirectUrl
       }
-    });
+    }, {headers:{'Cache-Control':'private, no-store'}});
 
   } catch (error: unknown) {
     logError('Generate MikroTik script error:', error);

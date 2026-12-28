@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { Copy, Download, CheckCircle, AlertCircle, Code, BookOpen, Server, Wifi, Shield, Loader2 } from 'lucide-react';
 import { useToast } from '@/components/cyberpunk/CyberToast';
@@ -12,31 +12,35 @@ interface IsolationSettings {
   isolationServerIp: string;
   isolationRateLimit: string;
   baseUrl: string;
+  billingAddress: string | null;
+  ipRangeInfo: {startIp:string; endIp:string; gateway:string} | null;
+  standalone: boolean;
+  isolationAllowDns: boolean;
+  isolationAllowPayment: boolean;
+  isolationEnabled: boolean;
 }
 
 export default function MikroTikSetupPage() {
   const { t } = useTranslation();
   const { addToast } = useToast();
-  const { data: queryData, isLoading: loading } = useApiQuery<{ success: boolean; data: IsolationSettings }>('/api/settings/isolation', { staleTime: 300000 });
-  const [settings, setSettings] = useState<IsolationSettings>({
-    isolationIpPool: '192.168.200.0/24',
-    isolationServerIp: '',
-    isolationRateLimit: '64k/64k',
-    baseUrl: '',
-  });
+  const {data:queryData, isLoading:loading, isError, isFetching} = useApiQuery<{success:boolean;data:IsolationSettings}>('/api/settings/isolation', { staleTime: 0 });
   const [copied, setCopied] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (queryData?.success) {
-      setSettings({
-        isolationIpPool: queryData.data.isolationIpPool || '192.168.200.0/24',
-        isolationServerIp: queryData.data.isolationServerIp || '',
-        isolationRateLimit: queryData.data.isolationRateLimit || '64k/64k',
-        baseUrl: queryData.data.baseUrl || '',
-      });
-    }
-  }, [queryData]);
-
+  if (loading || isFetching) {
+    return <div className="flex min-h-[60vh] items-center justify-center"><Loader2 className="h-9 w-9 animate-spin text-primary" aria-label="تحميل إعدادات العزل" /></div>;
+  }
+  const settings = queryData?.data;
+  if (isError || !queryData?.success || !settings?.ipRangeInfo || !settings.billingAddress || settings.isolationEnabled === false) {
+    return <section dir="rtl" role="alert" className="mx-auto max-w-xl rounded-xl border border-border bg-card p-5 text-foreground">
+      <h1 className="mb-2 flex items-center gap-2 text-lg font-semibold"><AlertCircle className="h-5 w-5" />تعذّر تجهيز معاينة العزل</h1>
+      <p className="text-sm leading-7">{isError || !settings ? 'تعذرت قراءة الإعدادات. راجع الاتصال وصلاحيات الحساب.' :
+        'يلزم تفعيل العزل وتحديد عنوان الخادم بصيغة IPv4 خارج نطاق العزل ومراجعة سرعة الباقة وعنوان الشبكة. لا يُستخدم عنوان اللوحة بديلًا.'}</p>
+      <a className="mt-3 inline-block text-primary underline" href="/admin/settings/isolation">العودة إلى إعدادات العزل</a>
+    </section>;
+  }
+  const {startIp, endIp, gateway} = settings.ipRangeInfo;
+  const billing = settings.billingAddress;
+  const externalPayment = !settings.standalone && settings.isolationAllowPayment;
   const copyToClipboard = async (text: string, label: string) => {
     const fallbackCopy = (str: string): boolean => {
       try {
@@ -83,41 +87,18 @@ export default function MikroTikSetupPage() {
     URL.revokeObjectURL(url);
   };
 
-  // Extract IP range from CIDR
-  const getIpRange = (cidr: string) => {
-    const [network] = cidr.split('/');
-    const parts = network.split('.');
-    parts[3] = '100';
-    const start = parts.join('.');
-    parts[3] = '200';
-    const end = parts.join('.');
-    return `${start}-${end}`;
-  };
-
-  // Gateway IP = first usable IP of the subnet (e.g. 192.168.200.1)
-  const getGatewayIp = (cidr: string) => {
-    const [network] = cidr.split('/');
-    const parts = network.split('.');
-    parts[3] = '1';
-    return parts.join('.');
-  };
-
-  const _getNetworkAddress = (cidr: string) => {
-    return cidr.split('/')[0].replace(/\.\d+$/, '.0/24');
-  };
-
   // Script 1: IP Pool
   const ipPoolScript = `/ip pool
-add name=pool-isolir ranges=${getIpRange(settings.isolationIpPool)} comment="IP Pool for isolated users"`;
+add name=pool-isolir ranges=${startIp}-${endIp} comment="IP Pool for isolated users"`;
 
   // Script 2: PPP Profile
   // local-address = gateway IP (router side of PPP link), MUST be an IP not a pool name
   // remote-address = pool name for client IP assignment
   const pppProfileScript = `/ppp profile
 add name=isolir \\
-    local-address=${getGatewayIp(settings.isolationIpPool)} \\
+    local-address=${gateway} \\
     remote-address=pool-isolir \\
-    rate-limit=${settings.isolationRateLimit} \\
+    rate-limit=${settings.isolationRateLimit ?? '64k/64k'} \\
     use-mpls=no use-compression=no use-encryption=no \\
     comment="Profile for isolated users"`;
 
@@ -136,18 +117,6 @@ add name=isolir \\
 # /ip firewall address-list remove [find list=isolir]`;
 
   // Script 3: Firewall Filter (Allow DNS & Payment)
-  // Get server IP: use stored isolationServerIp first, fall back to extracting from baseUrl
-  const getServerIp = () => {
-    if (settings.isolationServerIp) return settings.isolationServerIp;
-    if (!settings.baseUrl) return 'YOUR_SERVER_IP';
-    try {
-      const url = new URL(settings.baseUrl);
-      return url.hostname;
-    } catch {
-      return 'YOUR_SERVER_IP';
-    }
-  };
-
   const firewallFilterScript = `/ip firewall filter
 # مهم: أضف القواعد التالية قبل قاعدة DROP الموجودة مسبقًا!
 # استخدم: /ip firewall filter move [rule-id] destination=[index-before-drop]
@@ -169,14 +138,14 @@ add chain=forward \\
     action=accept \\
     comment="Allow return traffic to isolated users"
 
-# [2] السماح باستعلامات DNS للمشترك المعزول
+${settings.isolationAllowDns ? `# [2] السماح باستعلامات DNS للمشترك المعزول
 add chain=forward \\
     src-address-list=isolir \\
     protocol=udp dst-port=53 \\
     action=accept \\
     comment="Allow DNS for isolated users"
 
-# [3] Allow ICMP (ping)
+` : ''}# [3] Allow ICMP (ping)
 add chain=forward \\
     src-address-list=isolir \\
     protocol=icmp \\
@@ -184,22 +153,22 @@ add chain=forward \\
     comment="Allow ping for isolated users"
 
 # [4] السماح بالوصول إلى خادم الفوترة (صفحة العزل والسداد)
-# مهم: استبدل ${getServerIp()} بعنوان IP خادمك الفعلي!
+# مهم: تحقق من الوصول إلى خادم الفوترة ${billing}
 # جدار MikroTik لا يدعم أسماء النطاقات، بل عناوين IP فقط!
 add chain=forward \\
     src-address-list=isolir \\
-    dst-address=${getServerIp()} \\
+    dst-address=${billing} protocol=tcp dst-port=80,443 \\
     action=accept \\
-    comment="Allow access to billing server - REPLACE WITH SERVER IP!"
+    comment="Allow web access to billing server"
 
-# [5] السماح بالوصول إلى بوابة الدفع
+${externalPayment ? `# [5] السماح بالوصول إلى بوابة الدفع
 add chain=forward \\
     src-address-list=isolir \\
     dst-address-list=payment-gateways \\
     action=accept \\
     comment="Allow access to payment gateways"
 
-# [6] حظر بقية الوصول إلى الإنترنت
+` : ''}# [6] حظر بقية الوصول إلى الإنترنت
 add chain=forward \\
     src-address-list=isolir \\
     action=drop \\
@@ -284,28 +253,26 @@ add list=payment-gateways address=api.qris.id comment="QRIS API"
   // Script 5: Firewall NAT (Redirect to Landing Page)
   const firewallNatScript = `/ip firewall nat
 # إعادة توجيه HTTP إلى صفحة العزل
-# مهم: استبدل ${getServerIp()} بعنوان IP خادمك الفعلي!
+# مهم: تحقق من الوصول إلى خادم الفوترة ${billing}
 # استخدام src-address-list=isolir لمزيد من الدقة
 add chain=dstnat \\
     src-address-list=isolir \\
     protocol=tcp dst-port=80 \\
-    dst-address=!${getServerIp()} \\
-    dst-address-list=!payment-gateways \\
-    action=dst-nat \\
-    to-addresses=${getServerIp()} \\
+    dst-address=!${billing} \\
+    ${externalPayment ? 'dst-address-list=!payment-gateways ' : ''}action=dst-nat \\
+    to-addresses=${billing} \\
     to-ports=80 \\
     comment="Redirect HTTP to isolation page"
 
-# إعادة توجيه HTTPS إلى صفحة العزل
+${!settings.standalone ? `# إعادة توجيه HTTPS إلى صفحة العزل
 add chain=dstnat \\
     src-address-list=isolir \\
     protocol=tcp dst-port=443 \\
-    dst-address=!${getServerIp()} \\
-    dst-address-list=!payment-gateways \\
-    action=dst-nat \\
-    to-addresses=${getServerIp()} \\
+    dst-address=!${billing} \\
+    ${externalPayment ? 'dst-address-list=!payment-gateways ' : ''}action=dst-nat \\
+    to-addresses=${billing} \\
     to-ports=443 \\
-    comment="Redirect HTTPS to isolation page"`;
+    comment="Redirect HTTPS to isolation page"` : ''}`;
 
   // Script 6: Address List (Alternative approach) - REMOVED, use payment gateway list instead
 
@@ -317,7 +284,7 @@ add chain=dstnat \\
 # ============================================
 # 
 # IMPORTANT NOTES:
-# 1. استبدل ${getServerIp()} بعنوان IP خادمك!
+# 1. تحقق من عنوان الفوترة ${billing}
 #    مثال: 103.xxx.xxx.xxx (عنوان IP العام للخادم)
 # 2. جدار MikroTik لا يدعم أسماء النطاقات، بل IP فقط!
 # 3. تُحل نطاقات بوابة الدفع تلقائيًا إلى عناوين IP
@@ -330,7 +297,7 @@ ${ipPoolScript}
 
 ${pppProfileScript}
 
-${paymentGatewayScript}
+${externalPayment ? paymentGatewayScript : ''}
 
 ${firewallFilterScript}
 
@@ -343,13 +310,13 @@ ${firewallNatScript}
 # بعد تشغيل هذا السكربت:
 # 1. يُضاف المشترك المعزول إلى قائمة 'isolir' تلقائيًا عبر RADIUS
 # 2. يضيف النظام IP عبر API فور العزل دون انتظار إعادة الاتصال
-# 3. حدّ السرعة ${settings.isolationRateLimit}
+# 3. حدّ السرعة ${settings.isolationRateLimit ?? '64k/64k'}
 # 4. يقتصر وصول المشترك على:
-#    - DNS (port 53)
+${settings.isolationAllowDns ? '#    - DNS (port 53)' : ''}
 #    - ICMP (ping)
-#    - خادم الفوترة (${getServerIp()}) - استبدله بعنوان IP خادمك!
-#    - Payment gateway (Midtrans, Xendit, Duitku)
-# 5. تُحوَّل جميع طلبات HTTP/HTTPS إلى خادم الفوترة
+#    - خادم الفوترة (${billing})
+${externalPayment ? '#    - Payment gateway (Midtrans, Xendit, Duitku)' : ''}
+# 5. تحوّل القواعد طلبات ${settings.standalone ? 'HTTP' : 'HTTP/HTTPS'} المشمولة إلى خادم الفوترة
 # 
 # طريقة الاختبار
 # 1. سجّل الدخول عبر PPPoE بحساب مشترك معزول
@@ -364,14 +331,6 @@ ${firewallNatScript}
 # - إذا لم يُعد التوجيه: راجع ترتيب قواعد NAT
 # 
 # ============================================`;
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <Loader2 className="w-12 h-12 animate-spin text-brand-500 dark:text-brand-500 dark:drop- relative z-10" />
-      </div>
-    );
-  }
 
   return (
     <div className="bg-background relative">
@@ -400,42 +359,10 @@ ${firewallNatScript}
           </div>
         </div>
 
-        {/* IMPORTANT WARNING BOX - only shown when server IP is not explicitly configured */}
-        {!settings.isolationServerIp && (
-        <div className="bg-red-500/10 border border-red-500/50 rounded-lg p-4 mb-4">
-          <div className="flex items-start gap-3">
-            <AlertCircle className="w-6 h-6 text-rose-700 dark:text-rose-400 flex-shrink-0 mt-0.5" />
-            <div className="flex-1">
-              <h3 className="font-bold text-foreground mb-2 flex items-center gap-2">
-                عنوان IP الخادم غير مضبوط بعد!
-              </h3>
-              <div className="space-y-2 text-sm text-muted-foreground/90">
-                <p>
-                  <strong>جدار MikroTik الناري لا يدعم اسم النطاق (Hostname)</strong>، بل يقبل عنوان IP فقط!
-                </p>
-                <p>
-                  يستخدم السكربت حاليًا: <code className="bg-black/30 px-2 py-0.5 rounded text-red-500">{getServerIp()}</code> (مأخوذ من الرابط الأساسي، وقد يكون اسم نطاق وليس IP)
-                </p>
-                <p>
-                  <strong className="text-rose-700 dark:text-rose-400">اضبط «عنوان IP الخادم (لـ MikroTik NAT)» في صفحة إعدادات العزل لضمان صحة السكربت!</strong>
-                </p>
-                <ul className="list-disc list-inside space-y-1 ml-4">
-                  <li>مثال صحيح: <code className="bg-black/30 px-2 py-0.5 rounded text-green-500">192.0.2.10</code></li>
-                  <li>مثال غير صحيح: <code className="bg-black/30 px-2 py-0.5 rounded text-red-500">billing.example.org</code></li>
-                </ul>
-                <p className="mt-3">
-                  <strong>تحديد عنوان الخادم</strong>
-                </p>
-                <ul className="list-disc list-inside space-y-1 ml-4">
-                  <li><strong>IP مباشر:</strong> عنوان IP العام للخادم أو الراوتر</li>
-                  <li>عند استخدام VPN، اختر عنوان الخادم داخل النفق بعد التأكد من إمكانية الوصول إليه من الراوتر.</li>
-                  <li>عند استخدام Cloudflare Tunnel، قد يشير النطاق إلى عناوين Cloudflare المشتركة. استخدم عنوان خادم الفوترة الذي يستطيع الراوتر الوصول إليه مباشرةً.</li>
-                </ul>
-              </div>
-            </div>
-          </div>
-        </div>
-        )}
+        {settings.standalone && <aside className="mb-4 rounded-lg border border-border bg-card p-4 text-sm leading-7 text-foreground">
+          <strong>معاينة AWS فقط</strong> · تحقّق من توجيه شبكة العزل إلى خادم الفوترة ومن صلاحية شهادة النطاق.
+          لا تغيّر المعاينة إعدادات الراوتر. لا تطبّقها على شبكة المشتركين دون مراجعة واعتماد.
+        </aside>}
 
         <div className="grid md:grid-cols-2 gap-4 mb-4">
           {/* Current Settings */}
@@ -461,7 +388,7 @@ ${firewallNatScript}
               </div>
               <div>
                 <span className="text-muted-foreground dark:text-muted-foreground">Base URL:</span>
-                <p className="font-mono font-semibold text-primary">{settings.baseUrl || 'Not configured'}</p>
+                <p className="font-mono font-semibold text-primary">{settings.baseUrl || 'غير محدد'}</p>
               </div>
             </div>
           </div>
@@ -591,7 +518,7 @@ ${firewallNatScript}
               description={t('isolation.tutorialStep5Desc')}
               code={`/ppp active print
 /log print where topics~"ppp"
-/ip firewall connection print where src-address~"192.168.200"`}
+/ip firewall address-list print where list=isolir`}
             />
           </div>
         </div>
