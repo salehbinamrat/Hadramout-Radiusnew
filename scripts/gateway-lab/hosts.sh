@@ -32,6 +32,10 @@ g['iface']='hr'+n
 site={'id':'site'+n+'-'+slot,'api':8728,'coa':3799,'key':pub,'ip':'10.91.'+n+'.'+slot,'nas':'10.91.'+n+'.'+slot,'radius':mode=='radius','existing':False}
 result=m.bridge({'op':op,'gateway':g,'site':site,'authorized':True})
 assert result['ok']
+if op=='isolate':
+    assert result['dellClosed'] and result['gatewayClosed']
+if op=='unpair_confirm':
+    assert result == {'ok':True,'revoked':True,'confirmed':True}
 if op=='health':
     assert result['dellRecovery']==int(failed) and result['recovery']==0
 if op=='inspect':
@@ -170,6 +174,29 @@ tcp dell 10.91.1.4
 on dell nft delete chain inet "$table" lab_drift
 request 1 apply "$first"
 request 1 health "$first"
+# Simulate an interrupted local close after removing the owned overlay but
+# before replacing the old committed state. Restore must never reopen site 3.
+on dell python3 -B - <<'PY'
+import sys
+sys.path.insert(0,'/lab')
+import hr_gateway as m
+class Interrupted(BaseException): pass
+with m.lock():
+    old=next(v for v in m.states() if v['s']['id']=='site1-4')
+    name=m.table(old['s'])
+    original=m.save
+    def cut(filename,value):
+        if filename==name+'.json' and value is None:
+            raise Interrupted
+        original(filename,value)
+    m.save=cut
+    try: m.change(old['g'],old['s'],False,'suspend')
+    except Interrupted: pass
+    else: raise AssertionError
+    assert m.read(name+'.pending')['active'] is False
+PY
+on dell python3 -I /lab/hr_gateway.py restore
+test -z "$(on dell ip route show exact 10.91.1.4/32)"
 request 1 suspend "$third" 4
 test -z "$(on dell ip route show exact 10.91.1.4/32)"
 tcp dell 10.91.1.3
@@ -182,6 +209,10 @@ if on site1 python3 -c "import socket;socket.create_connection(('10.91.2.3',8728
 request 1 suspend "$(public site1 wg0)"
 test "$(on hub1 wg show wg0 peers)" = "$(public dell hr1)"
 test -z "$(on dell ip route show exact 10.91.1.3/32)"
+request 2 inspect "$(public site2 wg0)"
+request 1 isolate "$first"
+request 1 unpair_confirm "$first"
+request 1 unpair_confirm "$first"
 request 2 inspect "$(public site2 wg0)"
 request 2 rollback "$(public site2 wg0)"
 echo 'PASS Debian 13 dual WireGuard, TLS enrollment, real private TCP, isolation and scoped rollback'

@@ -64,7 +64,7 @@ test('registry validates public descriptors and rejects aliasing, CIDR collision
 });
 test('dashboard blocks foreign origins, revoked permissions and unpreviewed apply before helper I/O',async()=>{
   const db={activityLog:{create:async()=>({id:'audit'}),update:async()=>{}},remoteSite:{findUnique:async()=>site},
-    appFlag:{deleteMany:async()=>({count:0})}};
+    appFlag:{findUnique:async()=>null,deleteMany:async()=>({count:0})}};
   let allowed=false;
   const api=load('app/api/network/gateways/route',{
     'next/server':{NextResponse:Response},'@/server/db/client':{prisma:db},

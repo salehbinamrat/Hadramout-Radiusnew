@@ -7,18 +7,18 @@ import {RemoteSiteWizard} from './RemoteSiteWizard';
 
 type Pending={generation:string;expiresAt:number;candidates:number};
 type Registration={origin:string;pending:Pending|null};
-type Site={slot:number;enrollment?:Registration|null;id:string;name:string;status:string;ip:string;nas:string;api:number;key:string|null;bootstrap:string;
+type Site={isolation?:{dell:boolean;gateway:boolean;nas:boolean}|null;cleanup?:'hotspot'|'ppp'|null;slot:number;enrollment?:Registration|null;id:string;name:string;status:string;ip:string;nas:string;api:number;key:string|null;bootstrap:string;
   existing:boolean;kind:string;applied:boolean;radius:boolean;route:boolean;authenticated:boolean;accounting:boolean;
   age:number|null;updatedAt:string;lastVerifiedAt:string|null};
-type Gateway={id:string;name:string;host:string;hub:string;dell:string;port:number;pool:string;iface:string;public:string;sites:Site[]};
+type Gateway={unpairPending?:boolean;id:string;name:string;host:string;hub:string;dell:string;port:number;pool:string;iface:string;public:string;sites:Site[]};
 type Inventory={registrationConfigured?:boolean;gateways:Gateway[];standalone:boolean;events:{status:string;action:string;createdAt:string;description:string}[]};
 type Result={generation?:string;script?:string;expiresAt?:number;id?:string;message?:string;info?:Report;site?:{updatedAt:string};checks?:GatewayCheck};
 const api='/api/network/gateways';
 const states:Record<string,string>={saved:'محفوظ',pending_bootstrap:'بانتظار تسجيل الراوتر',configured:'مُهيّأ • يلزم الفحص',
   connected:'متصل',degraded:'اتصال جزئي',disconnected:'انقطع الاتصال',suspended:'موقوف',recovering:'لم يكتمل التطبيق • يلزم الاسترداد',
-  radius_pending:'مزامنة RADIUS معلّقة',revoked:'سُحب الربط'};
+  stopping:'الإيقاف معلّق',isolating:'العزل غير مكتمل',isolated:'معزول',radius_pending:'مزامنة RADIUS معلّقة',revoked:'سُحب الربط'};
 const actions:Record<string,string>={inspect:'فحص للقراءة فقط',issue:'إصدار مهمة تسجيل',approve:'اعتماد مفتاح جهاز',cancel:'إلغاء مهمة تسجيل',attach:'تجهيز وجهة RADIUS',detach:'سحب وجهة RADIUS',pair:'اقتران',unpair:'سحب اعتماد',health:'فحص الوكيل',rename:'تعديل الاسم',edit:'تعديل الموقع',
-  apply:'تطبيق',preview:'معاينة',suspend:'إيقاف',revoke:'سحب ربط',rollback:'تراجع',transfer:'نقل'};
+  isolate:'عزل طارئ',apply:'تطبيق',preview:'معاينة',suspend:'إيقاف',revoke:'سحب ربط',rollback:'تراجع',transfer:'نقل'};
 const yes=(value:boolean)=>value?'تم التحقق':'غير مثبت';
 const age=(seconds:number|null)=>seconds==null?'غير متوفرة':seconds+' ث';
 function fresh(s:Site,now:number){
@@ -118,7 +118,7 @@ export function GatewayManager(){
   },[load]);
   async function run(action:string,fields:Record<string,string|boolean>={},confirmText=''):Promise<Result|undefined>{
     if(busy || (confirmText&&!window.confirm(confirmText)))return;
-    const siteAction=['issue','approve','cancel','preview','edit','apply','suspend','revoke','transfer','rollback','attach','detach'].includes(action);
+    const siteAction=['issue','approve','cancel','preview','edit','apply','suspend','revoke','transfer','rollback','attach','detach','isolate'].includes(action);
     const radius=action.endsWith('_radius');
     const body=action==='verify'?(s?.existing?{readOnly:true,revision:s.updatedAt}:{}):action==='delete'?{authorized:true,removeRouterRecord:false,removeFromDell:false}:
       radius?{action,authorized:true}:{action,authorized:true,...(action!=='pair'&&{id:g?.id}),
@@ -186,19 +186,20 @@ export function GatewayManager(){
             <div className="hr-path" dir="ltr"><b>Dell<small>{g.dell} · {g.iface}</small></b>⇄
               <b>{g.name}<small>{g.host}:{g.port}</small></b>⇄<b>WireGuard<small>{g.pool}</small></b></div>
             <div className="hr-actions">
-              <button disabled={busy} onClick={()=>run('health')}>فحص الوكيل</button>
-              <button className="hr-primary" disabled={busy} aria-expanded={adding} onClick={()=>setAdding(!adding)}>{adding?'إغلاق النموذج':'+ إضافة موقع بعيد'}</button>
+              <button disabled={busy||g.unpairPending} onClick={()=>run('health')}>فحص الوكيل</button>
+              <button className="hr-primary" disabled={busy||g.unpairPending} aria-expanded={adding} onClick={()=>setAdding(!adding)}>{adding?'إغلاق النموذج':'+ إضافة موقع بعيد'}</button>
             </div>
             {details&&report?.who===g.id&&<AgentHealth info={details} at={report.at}/>}
-            <details key={g.id}><summary>هوية البوابة وإدارتها</summary>
+            {g.unpairPending&&<p className="hr-warning" role="status">سحب اعتماد الوكيل قيد التحقق. أعد المحاولة لاسترجاع النتيجة دون إعادة منح الصلاحية. تأكد من تحديث الوكيل والمساعد إلى 1.1.0 أو أحدث.</p>}
+            <details key={g.id} open={g.unpairPending||undefined}><summary>هوية البوابة وإدارتها</summary>
               <p dir="ltr">{g.id} · {g.hub}<br/>{g.public}</p>
               <form className="hr-actions" onSubmit={e=>submit(e,'rename','تغيير اسم البوابة؟')}>
                 <label>الاسم<input name="name" defaultValue={g.name} maxLength={36} required/></label>
-                <button disabled={busy}>حفظ الاسم</button></form>
-              <button disabled={busy||g.sites.length>0} onClick={()=>run('unpair',{},'سحب اعتماد الوكيل يتطلب اقترانًا جديدًا. متابعة؟')}>سحب اعتماد الوكيل</button>
+                <button disabled={busy||g.unpairPending}>حفظ الاسم</button></form>
+              <button disabled={busy||g.sites.length>0} onClick={()=>run('unpair',{},'سحب اعتماد الوكيل يتطلب اقترانًا جديدًا. متابعة؟')}>{g.unpairPending?'متابعة سحب الاعتماد':'سحب اعتماد الوكيل'}</button>
             </details>
           </section>
-          {adding&&<RemoteSiteWizard key={g.id} gateway={g} onSaved={id=>{setSelected(id);setAdding(false);setMessage('حُجز العنوان. تابع تسجيل الموقع أدناه.');void load();}}/>}
+          {adding&&!g.unpairPending&&<RemoteSiteWizard key={g.id} gateway={g} onSaved={id=>{setSelected(id);setAdding(false);setMessage('حُجز العنوان. تابع تسجيل الموقع أدناه.');void load();}}/>}
           <section className="hr-step">
             <h3><span>٢</span> المواقع البعيدة</h3>
             {!s&&<p>لم تُضف مواقع لهذه البوابة بعد.</p>}
@@ -210,6 +211,26 @@ export function GatewayManager(){
           {s&&<section className="hr-step" key={s.id+s.updatedAt}>
             <h3><span>٣</span> تسجيل {s.name} والتحقق</h3>
             <p>المصدر <bdi>{s.nas}/32</bdi> · إدارة API عبر المنفذ {s.api} من Dell فقط.</p>
+            {s.isolation&&<div role="status">
+              <p className="hr-warning">{s.status==='isolated'?'أُغلق مسار الموقع. لا تعِد الربط إلا بتفويض جديد.':'لم يكتمل العزل. أعد المحاولة حتى يتأكد الإغلاق على الطرفين وتكتمل مزامنة الخادم.'}</p>
+              <div className="hr-status-grid">
+                <div className="hr-status-box"><small>إغلاق مسار Dell</small><strong>{yes(s.isolation.dell)}</strong></div>
+                <div className="hr-status-box"><small>إغلاق مسار البوابة</small><strong>{yes(s.isolation.gateway)}</strong></div>
+                <div className="hr-status-box"><small>مزامنة حذف NAS</small><strong>{yes(s.isolation.nas)}</strong></div>
+              </div>
+            </div>}
+            {!s.existing&&s.key&&(s.applied||s.status==='isolating')&&!['recovering','stopping'].includes(s.status)&&
+              <div className="hr-actions"><button disabled={busy} onClick={()=>run('isolate',{confirmIsolation:true},
+                'أفوّض عزل '+s.name+' ('+s.nas+') الآن. سيُغلق مسار الإدارة ويُوقف قبول RADIUS لهذا الموقع وقد تتأثر خدمته. سيبقى تنظيف الراوتر معلّقًا عند انقطاعه. متابعة؟')}>
+                {s.status==='isolating'?'إعادة محاولة العزل':'عزل طارئ للموقع'}
+              </button></div>}
+            {s.cleanup&&s.status!=='isolating'&&<>
+              <p className="hr-warning">مدخل {s.cleanup} على الراوتر بانتظار التنظيف. أعد ربط الإدارة فقط عند أمان الموقع ثم تحقّق من الاتصال واسحب المدخل قبل تفعيل RADIUS أو نقل الموقع.</p>
+              <div className="hr-actions"><button disabled={busy||!fresh(s,now)} onClick={()=>run('detach',{service:s.cleanup||''},
+                'أفوّض إزالة المدخل المُدار من '+s.name+' فقط مع إبقاء RADIUS متوقفًا.')}>تنظيف المدخل المعلّق</button></div>
+            </>}
+            {s.status==='stopping'&&<div className="hr-actions"><button disabled={busy} onClick={()=>run('suspend',{},'متابعة إغلاق المسار على الطرفين؟')}>متابعة الإيقاف</button></div>}
+            {!['isolating','stopping'].includes(s.status)&&<>
             {s.status==='revoked'&&<p className="hr-warning">سُحب الربط. يلزم مفتاح عام جديد لهذا الموقع. إذا كانت واجهة الراوتر موجودة، اطلب من الفني تدوير مفتاحها ثم إعادة إرسال المفتاح العام. لا تشغّل سكربت إنشاء واجهة ثانية.</p>}
             {s.enrollment?<SiteEnrollment registration={s.enrollment} site={s} gateway={g.name} busy={busy} run={run} now={now} refresh={load}/>:
               s.kind==='v7'&&s.status==='pending_bootstrap'&&!s.existing&&<p className="hr-warning">{!data.registrationConfigured
@@ -224,7 +245,7 @@ export function GatewayManager(){
                 catch{setProblem('حدّد النص وانسخه يدويًا.');}
               }}>نسخ نص التهيئة</button></div>
             </details>}
-            {!s.radius&&!s.enrollment?.pending&&s.status!=='radius_pending'&&<details open={!s.key&&!s.enrollment}>
+            {!s.radius&&(!s.cleanup||s.applied)&&!s.enrollment?.pending&&s.status!=='radius_pending'&&<details open={!s.key&&!s.enrollment}>
               <summary>المفتاح العام وبيانات الإدارة</summary>
               <form onSubmit={e=>submit(e,'edit','حفظ هوية الموقع وبيانات الإدارة؟')}>
                 <div className="hr-grid">
@@ -252,12 +273,12 @@ export function GatewayManager(){
               <div className="hr-actions">
                 <button disabled={busy} onClick={()=>run('preview')}>{s.existing?'معاينة مسارات النظير':'معاينة الطرفين'}</button>
                 {!s.existing&&!s.radius&&s.status!=='radius_pending'&&<button className="hr-primary" disabled={busy||preview!==s.id+s.updatedAt}
-                  onClick={()=>run('apply',{},'أفوّض إضافة مسار '+s.nas+'/32 وقواعد الإدارة على Dell والبوابة لهذا الموقع فقط.')}>{s.applied||s.status==='suspended'?'إعادة الربط':'تطبيق الربط'}</button>}
+                  onClick={()=>run('apply',{},'أفوّض إضافة مسار '+s.nas+'/32 وقواعد الإدارة على Dell والبوابة لهذا الموقع فقط.')}>{s.status==='isolated'||s.cleanup?'إعادة ربط الإدارة فقط':s.applied||s.status==='suspended'?'إعادة الربط':'تطبيق الربط'}</button>}
                 {s.existing?<button disabled={busy} onClick={()=>run('verify',{},'فحص المسار القائم، ومحاولة المصادقة ببيانات الإدارة المحفوظة عبر API-SSL عند استيفاء الشروط؟ لن تتغير الإعدادات.')}>فحص الاتصال للقراءة فقط</button>:
                   s.applied&&<button disabled={busy} onClick={()=>run('verify')}>التحقق من الاتصال</button>}
               </div>
               {preview===s.id+s.updatedAt&&<p>المفتاح العام <bdi>{s.key}</bdi> · {s.existing?'قراءة فقط':'مسار حصري وقواعد عزل على الطرفين. لا تغيير في NAT أو المسار الافتراضي.'}</p>}
-              {!s.existing&&s.applied&&<div className="hr-actions"><button disabled={busy||(!s.radius&&!fresh(s,now)&&s.status!=='radius_pending')}
+              {!s.existing&&s.applied&&!s.cleanup&&<div className="hr-actions"><button disabled={busy||(!s.radius&&!fresh(s,now)&&s.status!=='radius_pending')}
                 onClick={()=>run(s.status==='radius_pending'?'retry_radius':s.radius?'disable_radius':'enable_radius',{},'تأكيد تغيير وضع RADIUS بشكل مستقل لهذا المصدر فقط؟')}>{s.status==='radius_pending'?'إعادة مزامنة RADIUS':s.radius?'إيقاف RADIUS':'تفعيل RADIUS'}</button></div>}
               {!s.existing&&s.radius&&s.kind==='v7'&&s.status!=='radius_pending'&&<details>
                 <summary>إدارة مدخل RADIUS على الراوتر</summary>
@@ -268,9 +289,9 @@ export function GatewayManager(){
                 </div>)}
               </details>}
             </>}
-            {!s.radius&&s.status!=='radius_pending'&&<details>
+            {!s.radius&&!s.cleanup&&s.status!=='radius_pending'&&<details>
               <summary>الإيقاف والنقل والاسترداد</summary>
-              {!s.existing&&(s.applied||s.status==='recovering')?<div className="hr-actions">
+              {!s.existing&&(s.applied||s.status==='recovering'||s.status==='isolated')?<div className="hr-actions">
                 <button disabled={busy} onClick={()=>run('suspend',{},'إيقاف ربط الإدارة لهذا الموقع فقط؟')}>إيقاف الموقع</button>
                 <button disabled={busy} onClick={()=>run('rollback',{},'إزالة إضافات الربط والعودة إلى ما قبل التسجيل؟')}>التراجع عن الربط</button>
                 <button disabled={busy} onClick={()=>run('revoke',{},'سحب النظير ومساراته من الطرفين ومنع إعادة استخدام المفتاح في هذا السجل؟ للإيقاف المؤقت اختر إيقاف الموقع.')}>سحب الربط</button>
@@ -281,6 +302,7 @@ export function GatewayManager(){
                 <button disabled={busy} onClick={()=>run('delete',{},'حذف سجل الموقع فقط مع إبقاء سجل NAS والتاريخ؟')}>حذف سجل الموقع</button>
               </>}
             </details>}
+            </>}
           </section>}
           {details&&report&&report.who===s?.id&&<section className="hr-step" aria-live="polite">
             <h3>تشخيص النقل · {new Date(report.at).toLocaleTimeString('ar')}</h3>

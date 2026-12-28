@@ -123,7 +123,7 @@ export async function PATCH(
   if (managed) {
     const allowed = await requireGlobalOperation(requirePermission('routers.manage'));
     if(!allowed.authorized) return allowed.response;
-    if (!sameOrigin(req) || !body.action.endsWith('_radius') || site.existingPeer || !site.dellApplied || site.status==='recovering')
+    if (!sameOrigin(req) || !body.action.endsWith('_radius') || site.existingPeer || !site.dellApplied || ['recovering','isolating','isolated','stopping'].includes(site.status))
       return NextResponse.json({error:'استخدم إدارة البوابات السحابية لإتمام الربط الموثّق أولاً.'},{status:409});
   }
   const standalone = site.onboardingMode.startsWith('aws_');
@@ -278,7 +278,7 @@ export async function PATCH(
             (router && router.updatedAt > site.lastVerifiedAt))) {
           return NextResponse.json({error:'تحقق من مسار العودة واتصال API بعد آخر تعديل وخلال آخر خمس دقائق.'},{status:409});
         }
-        if (managed && !enabling && await prisma.appFlag.findUnique({where:{key:'links.radius.'+site.id}}))
+        if (managed && (!enabling || !site.radiusEnabled) && await prisma.appFlag.findUnique({where:{key:'links.radius.'+site.id}}))
           return NextResponse.json({error:'أزل مدخل RADIUS المُدار من الراوتر أولًا.'},{status:409});
         if (managed && enabling && !retry && (!freshManagement(site) || !(await inspectSite(site)).ready || !freshManagement(site)))
           return NextResponse.json({error:'تغيّر اتصال الموقع. أعد التحقق من الطرفين.'},{status:409});
@@ -443,7 +443,8 @@ export async function DELETE(
     const allowed = await requireGlobalOperation(requirePermission('routers.manage'));
     if(!allowed.authorized) return allowed.response;
     if(!sameOrigin(req)||opts.removeFromDell||site.dellApplied||
-      !['saved','revoked','pending_bootstrap','suspended'].includes(site.status))
+      !['saved','revoked','pending_bootstrap','suspended'].includes(site.status) ||
+      await prisma.appFlag.findUnique({where:{key:'links.radius.'+site.id}}))
       return NextResponse.json({error:'اسحب ربط الموقع من البوابة أولاً.'},{status:409});
   }
   if (opts.removeFromDell && (site.onboardingMode.startsWith('aws_') || process.env.RADIUSPLUS_DEPLOYMENT_MODE === 'aws'))
@@ -493,7 +494,7 @@ export async function DELETE(
         )) return false;
       }
       if (site.onboardingMode.startsWith('gw_')) await tx.appFlag.deleteMany({where:{OR:[
-        {key:{in:['links.join.'+id,'links.preview.'+id,'links.accounting.'+id]}},{key:{startsWith:retiredPrefix(id)}},
+        {key:{in:['links.join.'+id,'links.preview.'+id,'links.accounting.'+id,'links.isolation.'+id]}},{key:{startsWith:retiredPrefix(id)}},
       ]}});
       await tx.remoteSite.delete({ where: { id, updatedAt: site.updatedAt, routerId } });
       if (opts.removeRouterRecord && routerId) await tx.router.delete({ where: { id: routerId } });

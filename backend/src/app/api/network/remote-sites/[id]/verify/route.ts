@@ -55,7 +55,7 @@ export async function POST(
           !site.routerId || site.router?.authMode!=='local')
         return NextResponse.json({error:'تحقق من ربط النظير الخارجي وحالة الموقع.'},{status:409});
     }
-    if(managed && (!sameOrigin(req)||(!site.dellApplied&&!readOnly)||site.status==='recovering'))
+    if(managed && (!sameOrigin(req)||(!site.dellApplied&&!readOnly)||['recovering','isolating','isolated','stopping'].includes(site.status)))
       return NextResponse.json({error:'طبّق إعدادات الإدارة أولاً.'},{status:409});
     let fault:ReturnType<typeof gatewayFault>|null=null;
     const remote=managed ? await inspectSite(site).catch(error=>{

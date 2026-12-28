@@ -5,6 +5,8 @@ import { prisma } from '@/server/db/client';
 import { invokeRemoteSiteHelper } from './remote-site-helper';
 import { deriveSubnetPrefix, isPrivateIpv4, isPublicIpv4, isValidWgInterface, isValidWgPublicKey } from './remote-site-planner';
 
+export const unpairPrefix='links.unpair.';
+export const isolationPrefix='links.isolation.';
 export const prefix = 'gateway.v1.';
 export const identifier = z.string().regex(/^gw_[a-f0-9]{24}$/);
 export const interfaceName = z.string().trim().refine(isValidWgInterface);
@@ -76,14 +78,15 @@ export function freshManagement(s:Pick<remoteSite,'lastVerifiedAt'|'lastHandshak
     elapsed>=0 && age!==null && Number.isSafeInteger(age) && age>=0 && age*1000+elapsed<=180000;
 }
 
-export async function command(g:Gateway,op:'pair'|'health'|'unpair'|'preview'|'inspect'|'apply'|'rollback'|'suspend'|'revoke',s?:remoteSite) {
+export async function command(g:Gateway,op:'pair'|'health'|'unpair'|'preview'|'inspect'|'apply'|'rollback'|'suspend'|'revoke'|'isolate',s?:remoteSite) {
   if(process.env.RADIUSPLUS_DEPLOYMENT_MODE==='aws' || (s && (!matches(g,s) || s.onboardingMode!==g.id || !s.wgPublicKey)))
     throw Error('BINDING');
   const gateway={hub:g.hub,dell:g.dell,iface:g.iface,port:g.port,pin:g.pin,public:g.public};
   const site=s && {id:s.id,ip:s.tunnelIp,nas:s.nasSourceIp,key:s.wgPublicKey,api:s.apiPort,coa:s.coaPort,
     existing:s.existingPeer,radius:s.radiusEnabled};
-  const res=await invokeRemoteSiteHelper({action:'gateway',op,authorized:true,gateway,site}, !['inspect','preview','health'].includes(op));
+  const res=await invokeRemoteSiteHelper({action:'gateway',op:op==='unpair'?'unpair_confirm':op,authorized:true,gateway,site}, !['inspect','preview','health'].includes(op));
   if(!res.ok) throw Error(/^[A-Z_]{2,40}$/.test(res.code||'')?res.code:'UNAVAILABLE');
+  if(op==='unpair' && (res.revoked!==true || res.confirmed!==true)) throw Error('RECEIPT_REQUIRED');
   const count=(n:unknown)=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0?n:null;
   const age=count(res.age),dellAge=count(res.dellAge);
   const legsFresh=age!==null && dellAge!==null && age<=180 && dellAge<=180;
@@ -91,7 +94,9 @@ export async function command(g:Gateway,op:'pair'|'health'|'unpair'|'preview'|'i
   const path=legsFresh && res.routes===true && res.pending===false;
   // Existing peers are inspected without claiming ownership of their external firewall.
   const ready=path && s?.existingPeer===false && res.adopted===false && res.ready===true && res.firewall===true;
-  return {ready,adopted,readOnlyPath:adopted&&path&&op==='inspect',routes:res.routes===true,firewall:res.firewall===true,age,dellAge,
+  return {ready,adopted,
+    ...(op==='isolate'?{dellClosed:res.dellClosed===true,gatewayClosed:res.gatewayClosed===true}:{}),
+    readOnlyPath:adopted&&path&&op==='inspect',routes:res.routes===true,firewall:res.firewall===true,age,dellAge,
     ...(op==='health'||op==='pair'?{recovery:count(res.recovery),dellRecovery:count(res.dellRecovery)}:{}),
     rx:count(res.rx),tx:count(res.tx),pending:res.pending===true,sites:count(res.sites),version:
       typeof res.version==='string'&&/^\d+\.\d+\.\d+$/.test(res.version)?res.version:null};
@@ -125,7 +130,7 @@ export async function inspectSite(s:remoteSite) {
 export async function exclusive<T>(id:string,work:()=>Promise<T>):Promise<T> {
   const key='links.lock.'+identifier.parse(id);
   const value=randomUUID();
-  await prisma.appFlag.deleteMany({where:{key,createdAt:{lt:new Date(Date.now()-180000)}}});
+  await prisma.appFlag.deleteMany({where:{key,createdAt:{lt:new Date(Date.now()-300000)}}});
   await prisma.appFlag.create({data:{key,value}});
   try {return await work();}
   finally {await prisma.appFlag.deleteMany({where:{key,value}});}

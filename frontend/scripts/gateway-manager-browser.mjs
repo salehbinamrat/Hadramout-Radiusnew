@@ -38,7 +38,9 @@ try{
         public:'a'.repeat(43)+'=',pool:'10.85.1.0/24',port:51820,sites:[]};
       window.sent=[];
       window.existingFixture=()=>Object.assign(g.sites[0],{updatedAt:'6',existing:true,applied:false,status:'saved'});
-      window.revokedFixture=()=>Object.assign(g.sites[0],{updatedAt:'8',existing:false,applied:false,status:'revoked',
+      window.offline=()=>Object.assign(g.sites[0],{updatedAt:'10',key:'A'.repeat(42)+'E=',existing:false,applied:true,
+        radius:true,status:'disconnected',authenticated:false,route:false,enrollment:null});
+      window.revokedFixture=()=>Object.assign(g.sites[0],{cleanup:null,isolation:null,radius:false,updatedAt:'8',existing:false,applied:false,status:'revoked',
         enrollment:automatic?{origin:'https://join.example.test',pending:null}:null});
       window.changeRevision=()=>{g.sites[0].updatedAt='7';};
       window.fixture=async (path,opts)=>{
@@ -77,6 +79,12 @@ try{
             apiPermitted:true,apiExpected:true,apiChecked:true,apiReachable:true,transportReady:true,returnRouteReady:true,
             radiusEnabled:false,radiusValidated:false,accountingReceivedAt:null}};
         }
+        if(body.action==='isolate'){
+          const retry=s.status==='isolating';
+          Object.assign(s,{updatedAt:retry?'12':'11',status:retry?'isolated':'isolating',applied:false,radius:false,
+            isolation:{dell:true,gateway:retry,nas:true},cleanup:'hotspot'});
+        }
+        if(body.action==='detach')Object.assign(s,{cleanup:null,updatedAt:'13'});
         if(body.action==='suspend'){s.status='suspended';s.applied=false;s.updatedAt='5';}
         return {message:'تم تحديث السجل'};
       };
@@ -179,6 +187,28 @@ try{
       await page.locator('.hr-evidence').filter({hasText:phrase}).waitFor();
       await fits();
     }
+    await page.evaluate(()=>{window.drift=false;window.offline();});
+    await button('تحديث السجل').click();
+    await button('عزل طارئ للموقع').click();
+    await button('إعادة محاولة العزل').waitFor();
+    assert.equal(await button('معاينة الطرفين').count(),0);
+    assert.equal(await button('تفعيل RADIUS').count(),0);
+    assert.equal(await page.locator('.hr-status-box').filter({hasText:'إغلاق مسار البوابة'}).locator('strong').innerText(),'غير مثبت');
+    await fits();
+    await button('إعادة محاولة العزل').click();
+    await page.getByText('معزول',{exact:true}).waitFor();
+    assert.ok(await button('تنظيف المدخل المعلّق').isDisabled());
+    assert.ok(await button('إعادة ربط الإدارة فقط').isDisabled());
+    await button('معاينة الطرفين').click();
+    await button('إعادة ربط الإدارة فقط').click();
+    await button('التحقق من الاتصال').click();
+    await button('تنظيف المدخل المعلّق').click();
+    await button('تفعيل RADIUS').waitFor();
+    const actions=await page.evaluate(()=>window.sent.slice(-6));
+    assert.deepEqual(actions.map(r=>r.action??'-'),['isolate','isolate','preview','apply','-','detach']);
+    assert.ok(actions.slice(0,2).every(r=>r.authorized&&r.confirmIsolation&&r.siteId&&r.revision));
+    assert.equal(actions.at(-1).service,'hotspot');
+    await fits();
     await page.evaluate(()=>window.revokedFixture());
     await button('تحديث السجل').click();
     await page.getByText(/يلزم مفتاح عام جديد لهذا الموقع/).waitFor();

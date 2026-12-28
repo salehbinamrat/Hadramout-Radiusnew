@@ -1,4 +1,4 @@
-import { gateways, matches, publicKey, sameOrigin } from '@/server/services/network/gateway-registry';
+import { unpairPrefix, gateways, matches, publicKey, sameOrigin } from '@/server/services/network/gateway-registry';
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'node:crypto';
 import { z } from 'zod';
@@ -218,7 +218,7 @@ export async function POST(req: NextRequest) {
       if(input.gatewayId) {
         const list=await gateways(tx);
         const g=list.find(item=>item.id===input.gatewayId);
-        if(!g || !matches(g,{...input,dellTunnelIp}) ||
+        if(!g || await tx.appFlag.findUnique({where:{key:unpairPrefix+g.id}}) || !matches(g,{...input,dellTunnelIp}) ||
            list.some(item=>endpoints.includes(item.hub)||endpoints.includes(item.dell)||item.public===input.wgPublicKey) ||
            (input.wgPublicKey && await tx.remoteSite.findFirst({where:{wgPublicKey:input.wgPublicKey}}))) return null;
       }
