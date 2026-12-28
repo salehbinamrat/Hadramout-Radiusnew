@@ -58,6 +58,15 @@ export function matches(g:Gateway,s:Binding) {
     deriveSubnetPrefix(g.hub)===deriveSubnetPrefix(s.tunnelIp) && Number(s.tunnelIp.split('.')[3])>=3 &&
     Number(s.tunnelIp.split('.')[3])<255;
 }
+// This is the older of the two legs at observation time. Include the time since the
+// observation before allowing any follow-up operation based on cached API evidence.
+export function freshManagement(s:Pick<remoteSite,'lastVerifiedAt'|'lastHandshakeAgeSec'|'lastApiReachable'|'lastReturnRouteOk'|'status'>,now=Date.now()) {
+  const age=s.lastHandshakeAgeSec;
+  const elapsed=s.lastVerifiedAt ? now-s.lastVerifiedAt.getTime() : -1;
+  return s.status==='connected' && s.lastApiReachable && s.lastReturnRouteOk &&
+    elapsed>=0 && age!==null && Number.isSafeInteger(age) && age>=0 && age*1000+elapsed<=180000;
+}
+
 export async function command(g:Gateway,op:'pair'|'health'|'unpair'|'preview'|'inspect'|'apply'|'rollback'|'suspend'|'revoke',s?:remoteSite) {
   if(process.env.RADIUSPLUS_DEPLOYMENT_MODE==='aws' || (s && (!matches(g,s) || s.onboardingMode!==g.id || !s.wgPublicKey)))
     throw Error('BINDING');
@@ -67,7 +76,13 @@ export async function command(g:Gateway,op:'pair'|'health'|'unpair'|'preview'|'i
   const res=await invokeRemoteSiteHelper({action:'gateway',op,authorized:true,gateway,site}, !['inspect','preview','health'].includes(op));
   if(!res.ok) throw Error(/^[A-Z_]{2,40}$/.test(res.code||'')?res.code:'UNAVAILABLE');
   const count=(n:unknown)=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0?n:null;
-  return {ready:res.ready===true,routes:res.routes===true,firewall:res.firewall===true,age:count(res.age),dellAge:count(res.dellAge),
+  const age=count(res.age),dellAge=count(res.dellAge);
+  const legsFresh=age!==null && dellAge!==null && age<=180 && dellAge<=180;
+  const adopted=s?.existingPeer===true && res.adopted===true;
+  const path=legsFresh && res.routes===true && res.pending===false;
+  // Existing peers are inspected without claiming ownership of their external firewall.
+  const ready=path && s?.existingPeer===false && res.adopted===false && res.ready===true && res.firewall===true;
+  return {ready,adopted,readOnlyPath:adopted&&path&&op==='inspect',routes:res.routes===true,firewall:res.firewall===true,age,dellAge,
     rx:count(res.rx),tx:count(res.tx),pending:res.pending===true,sites:count(res.sites),version:
       typeof res.version==='string'&&/^\d+\.\d+\.\d+$/.test(res.version)?res.version:null};
 }

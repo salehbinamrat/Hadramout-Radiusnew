@@ -2,30 +2,32 @@
 
 import {useCallback,useEffect,useState} from 'react';
 import {apiAdmin} from '@/lib/api';
+import {GatewayEvidence,recent,type GatewayCheck,type TransportReport as Report} from './GatewayEvidence';
 import {RemoteSiteWizard} from './RemoteSiteWizard';
 
 type Pending={generation:string;expiresAt:number;candidates:number};
 type Registration={origin:string;pending:Pending|null};
-type Site={enrollment?:Registration|null;id:string;name:string;status:string;ip:string;nas:string;api:number;key:string|null;bootstrap:string;
+type Site={slot:number;enrollment?:Registration|null;id:string;name:string;status:string;ip:string;nas:string;api:number;key:string|null;bootstrap:string;
   existing:boolean;kind:string;applied:boolean;radius:boolean;route:boolean;authenticated:boolean;accounting:boolean;
   age:number|null;updatedAt:string;lastVerifiedAt:string|null};
 type Gateway={id:string;name:string;host:string;hub:string;dell:string;port:number;pool:string;iface:string;public:string;sites:Site[]};
 type Inventory={registrationConfigured?:boolean;gateways:Gateway[];standalone:boolean;events:{status:string;action:string;createdAt:string;description:string}[]};
-type Report={version?:string;rx:number;tx:number;age:number|null;dellAge:number|null;routes:boolean;firewall:boolean;pending:boolean};
-type Result={generation?:string;script?:string;expiresAt?:number;id?:string;message?:string;info?:Report;checks?:{gateway?:Report;actuallyConnected:boolean}};
+type Result={generation?:string;script?:string;expiresAt?:number;id?:string;message?:string;info?:Report;site?:{updatedAt:string};checks?:GatewayCheck};
 const api='/api/network/gateways';
 const states:Record<string,string>={saved:'محفوظ',pending_bootstrap:'بانتظار تسجيل الراوتر',configured:'مُهيّأ • يلزم الفحص',
   connected:'متصل',degraded:'اتصال جزئي',disconnected:'انقطع الاتصال',suspended:'موقوف',recovering:'لم يكتمل التطبيق • يلزم الاسترداد',
   radius_pending:'مزامنة RADIUS معلّقة',revoked:'سُحب الربط'};
-const actions:Record<string,string>={issue:'إصدار مهمة تسجيل',approve:'اعتماد مفتاح جهاز',cancel:'إلغاء مهمة تسجيل',attach:'تجهيز وجهة RADIUS',detach:'سحب وجهة RADIUS',pair:'اقتران',unpair:'سحب اعتماد',health:'فحص الوكيل',rename:'تعديل الاسم',edit:'تعديل الموقع',
+const actions:Record<string,string>={inspect:'فحص للقراءة فقط',issue:'إصدار مهمة تسجيل',approve:'اعتماد مفتاح جهاز',cancel:'إلغاء مهمة تسجيل',attach:'تجهيز وجهة RADIUS',detach:'سحب وجهة RADIUS',pair:'اقتران',unpair:'سحب اعتماد',health:'فحص الوكيل',rename:'تعديل الاسم',edit:'تعديل الموقع',
   apply:'تطبيق',preview:'معاينة',suspend:'إيقاف',revoke:'سحب ربط',rollback:'تراجع',transfer:'نقل'};
 const yes=(value:boolean)=>value?'تم التحقق':'غير مثبت';
 const age=(seconds:number|null)=>seconds==null?'غير متوفرة':seconds+' ث';
+function fresh(s:Site,now:number){
+  return !s.existing && s.applied && s.authenticated && s.route && s.status==='connected' && recent(s.lastVerifiedAt,s.age,now);
+}
 function status(s:Site,now:number){
-  const elapsed=now-Date.parse(s.lastVerifiedAt||'');
-  const recent=elapsed>=0 && elapsed<=180000 && s.age!==null && s.age>=0 && elapsed+s.age*1000<=180000;
+  if(s.existing)return 'نظير قائم · قراءة فقط';
   if(s.status==='connected'){
-    if(!recent||!s.authenticated||!s.route)return 'أعد فحص الاتصال';
+    if(!fresh(s,now))return 'أعد فحص الاتصال';
     return s.radius&&s.accounting?'متصل • وصلت محاسبة RADIUS':'متصل للإدارة';
   }
   return states[s.status]||'يلزم الفحص';
@@ -99,6 +101,7 @@ export function GatewayManager(){
   const [message,setMessage]=useState('');
   const [problem,setProblem]=useState('');
   const [report,setReport]=useState<{who:string;value:Report;at:number}>();
+  const [inspection,setInspection]=useState<{who:string;revision:string;checks:GatewayCheck}>();
   const [preview,setPreview]=useState('');
   const [now,setNow]=useState(0);
   const [adding,setAdding]=useState(false);
@@ -117,22 +120,26 @@ export function GatewayManager(){
     if(busy || (confirmText&&!window.confirm(confirmText)))return;
     const siteAction=['issue','approve','cancel','preview','edit','apply','suspend','revoke','transfer','rollback','attach','detach'].includes(action);
     const radius=action.endsWith('_radius');
-    const body=action==='verify'?{}:action==='delete'?{authorized:true,removeRouterRecord:false,removeFromDell:false}:
+    const body=action==='verify'?(s?.existing?{readOnly:true,revision:s.updatedAt}:{}):action==='delete'?{authorized:true,removeRouterRecord:false,removeFromDell:false}:
       radius?{action,authorized:true}:{action,authorized:true,...(action!=='pair'&&{id:g?.id}),
         ...(siteAction&&{siteId:s?.id,revision:s?.updatedAt}),...fields};
-    setBusy(true);setMessage('');setProblem('');setPreview('');setReport(undefined);
+    setBusy(true);setMessage('');setProblem('');setPreview('');setReport(undefined);setInspection(undefined);
     try{
       const payload=JSON.stringify(body);
       const result=action==='verify'?await apiAdmin<Result>(`/api/network/remote-sites/${s?.id}/verify`,{method:'POST',body:payload}):
         radius?await apiAdmin<Result>(`/api/network/remote-sites/${s?.id}`,{method:'PATCH',body:payload}):
         action==='delete'?await apiAdmin<Result>(`/api/network/remote-sites/${s?.id}`,{method:'DELETE',body:payload}):
         await apiAdmin<Result>('/api/network/gateways',{method:'POST',body:payload});
-      const info=result.info??result.checks?.gateway;
+      if(action==='verify' && s && result.checks && result.site){
+        setInspection({who:s.id,revision:result.site.updatedAt,checks:result.checks});
+      }
+      const info=result.info;
       if(info)setReport({who:(action==='health'||action==='pair'?result.id||g?.id:s?.id)||'',value:info,at:Date.now()});
       if(action==='preview' && s)setPreview(s.id+s.updatedAt);
       if(result.id)setChosen(result.id);
       if(action==='transfer')setChosen(String(fields.destination));
-      setMessage(result.message||(result.checks?.actuallyConnected?'تأكد اتصال الإدارة.':action==='verify'?'لم يثبت اتصال الإدارة. راجع الأدلة أدناه.':'تم تحديث السجل.'));
+      if(action!=='verify')setMessage(result.message||'تم تحديث السجل.');
+      else if(!result.checks||!result.site)setProblem('نتيجة الفحص ناقصة. أعد المحاولة.');
       return result;
     }catch(err){setProblem(err instanceof Error?err.message:'تعذّر تأكيد العملية. حدّث حالة الموقع.');}
     finally{await load();setBusy(false);}
@@ -172,7 +179,7 @@ export function GatewayManager(){
         {g&&<>
           <section className="hr-step">
             <h3><span>١</span> اختر البوابة</h3>
-            <label>البوابات المسجّلة<select value={g.id} disabled={busy} onChange={e=>{setChosen(e.target.value);setPreview('');setAdding(false);setMessage('');setReport(undefined);}}>
+            <label>البوابات المسجّلة<select value={g.id} disabled={busy} onChange={e=>{setChosen(e.target.value);setPreview('');setAdding(false);setMessage('');setReport(undefined);setInspection(undefined);}}>
               {data.gateways.map(item=><option key={item.id} value={item.id}>{item.name} · {item.sites.length} مواقع</option>)}
             </select></label>
             <div className="hr-path" dir="ltr"><b>Dell<small>{g.dell} · {g.iface}</small></b>⇄
@@ -195,7 +202,7 @@ export function GatewayManager(){
             {!s&&<p>لم تُضف مواقع لهذه البوابة بعد.</p>}
             <div className="hr-remote-list">{g.sites.map(site=><button key={site.id} disabled={busy}
               className={'hr-remote-card '+(s?.id===site.id?'is-selected':'')} aria-pressed={s?.id===site.id}
-              onClick={()=>{setSelected(site.id);setPreview('');setReport(undefined);setMessage('');}}>
+              onClick={()=>{setSelected(site.id);setPreview('');setReport(undefined);setInspection(undefined);setMessage('');}}>
               <b>{site.name}<small dir="ltr">{site.ip}</small></b><span>{status(site,now)}</span></button>)}</div>
           </section>
           {s&&<section className="hr-step" key={s.id+s.updatedAt}>
@@ -229,30 +236,38 @@ export function GatewayManager(){
               </form>
             </details>}
             {s.key&&<>
-              <p>آخر فحص {s.lastVerifiedAt?new Date(s.lastVerifiedAt).toLocaleString('ar'):'لم يُجرَ'} · عمر المصافحة عند الفحص {age(s.age)}</p>
-              <div className="hr-status-grid">{[['مسار العودة',s.route],['مصادقة API',s.authenticated],['وصول المحاسبة',s.accounting]].map(([text,val])=>
-                <div key={String(text)} className="hr-status-box"><small>{String(text)}</small><strong>{yes(Boolean(val))}</strong></div>)}</div>
+              {!s.existing&&<p>آخر فحص {s.lastVerifiedAt?new Date(s.lastVerifiedAt).toLocaleString('ar'):'لم يُجرَ'} · عمر أقدم مصافحة حينها {age(s.age)}</p>}
+              {!s.existing&&s.lastVerifiedAt&&inspection?.who!==s.id&&<div className="hr-status-grid">
+                {[['مسار العودة',s.route],['مصادقة API',s.authenticated],['وصول المحاسبة',s.accounting]].map(([text,val])=>
+                  <div key={String(text)} className="hr-status-box"><small>{String(text)}</small>
+                    <strong>{recent(s.lastVerifiedAt,s.age,now)?yes(Boolean(val)):'يلزم الفحص'}</strong>
+                  </div>)}
+              </div>}
+              {inspection?.who===s.id && (inspection.revision===s.updatedAt
+                ?<GatewayEvidence checks={inspection.checks} slot={s.slot} now={now}/>
+                :<p className="hr-warning">تغيّر سجل الموقع. أعد الفحص.</p>)}
               <div className="hr-actions">
-                <button disabled={busy} onClick={()=>run('preview')}>{s.existing?'فحص النظير القائم دون تعديل':'معاينة الطرفين'}</button>
+                <button disabled={busy} onClick={()=>run('preview')}>{s.existing?'معاينة مسارات النظير':'معاينة الطرفين'}</button>
                 {!s.existing&&!s.radius&&s.status!=='radius_pending'&&<button className="hr-primary" disabled={busy||preview!==s.id+s.updatedAt}
                   onClick={()=>run('apply',{},'أفوّض إضافة مسار '+s.nas+'/32 وقواعد الإدارة على Dell والبوابة لهذا الموقع فقط.')}>{s.applied||s.status==='suspended'?'إعادة الربط':'تطبيق الربط'}</button>}
-                {s.applied&&<button disabled={busy} onClick={()=>run('verify')}>التحقق من الاتصال</button>}
+                {s.existing?<button disabled={busy} onClick={()=>run('verify',{},'فحص المسار القائم، ومحاولة المصادقة ببيانات الإدارة المحفوظة عبر API-SSL عند استيفاء الشروط؟ لن تتغير الإعدادات.')}>فحص الاتصال للقراءة فقط</button>:
+                  s.applied&&<button disabled={busy} onClick={()=>run('verify')}>التحقق من الاتصال</button>}
               </div>
               {preview===s.id+s.updatedAt&&<p>المفتاح العام <bdi>{s.key}</bdi> · {s.existing?'قراءة فقط':'مسار حصري وقواعد عزل على الطرفين. لا تغيير في NAT أو المسار الافتراضي.'}</p>}
-              {s.applied&&<div className="hr-actions"><button disabled={busy||(!s.radius&&!s.authenticated&&s.status!=='radius_pending')}
+              {!s.existing&&s.applied&&<div className="hr-actions"><button disabled={busy||(!s.radius&&!fresh(s,now)&&s.status!=='radius_pending')}
                 onClick={()=>run(s.status==='radius_pending'?'retry_radius':s.radius?'disable_radius':'enable_radius',{},'تأكيد تغيير وضع RADIUS بشكل مستقل لهذا المصدر فقط؟')}>{s.status==='radius_pending'?'إعادة مزامنة RADIUS':s.radius?'إيقاف RADIUS':'تفعيل RADIUS'}</button></div>}
-              {s.radius&&s.kind==='v7'&&s.status!=='radius_pending'&&<details>
+              {!s.existing&&s.radius&&s.kind==='v7'&&s.status!=='radius_pending'&&<details>
                 <summary>إدارة مدخل RADIUS على الراوتر</summary>
                 <p>أعد فحص الاتصال أولاً. ينقل الخادم السر عبر النفق دون عرضه. تبقى إعدادات HotSpot وPPP وCoA مستقلة. لن نغيّر مدخلاً سابقًا أو ملف مشترك.</p>
                 {(['hotspot','ppp'] as const).map(service=><div key={service} className="hr-actions">
-                  <button disabled={busy||!s.authenticated} onClick={()=>run('attach',{service},'إضافة وجهة RADIUS للخدمة '+service+' على '+s.name+'؟ قد تستخدمها الملفات المفعّلة سابقًا.')}>تجهيز {service}</button>
-                  <button disabled={busy||!s.authenticated} onClick={()=>run('detach',{service},'سحب المدخل المُدار فقط لخدمة '+service+'؟ تحقّق من عدم اعتماد المشتركين عليه.')}>سحب مدخل {service}</button>
+                  <button disabled={busy||!fresh(s,now)} onClick={()=>run('attach',{service},'إضافة وجهة RADIUS للخدمة '+service+' على '+s.name+'؟ قد تستخدمها الملفات المفعّلة سابقًا.')}>تجهيز {service}</button>
+                  <button disabled={busy||!fresh(s,now)} onClick={()=>run('detach',{service},'سحب المدخل المُدار فقط لخدمة '+service+'؟ تحقّق من عدم اعتماد المشتركين عليه.')}>سحب مدخل {service}</button>
                 </div>)}
               </details>}
             </>}
             {!s.radius&&s.status!=='radius_pending'&&<details>
               <summary>الإيقاف والنقل والاسترداد</summary>
-              {(s.applied||s.status==='recovering')?<div className="hr-actions">
+              {!s.existing&&(s.applied||s.status==='recovering')?<div className="hr-actions">
                 <button disabled={busy} onClick={()=>run('suspend',{},'إيقاف ربط الإدارة لهذا الموقع فقط؟')}>إيقاف الموقع</button>
                 <button disabled={busy} onClick={()=>run('rollback',{},'إزالة إضافات الربط والعودة إلى ما قبل التسجيل؟')}>التراجع عن الربط</button>
                 <button disabled={busy} onClick={()=>run('revoke',{},'سحب النظير ومساراته من الطرفين؟')}>سحب الربط</button>

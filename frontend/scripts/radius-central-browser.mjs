@@ -397,7 +397,11 @@ try {
     await upload('reboot',{...second,status:'REVIEW',checks:{...runtime.checks,freeradius:false}});
     await sheet.locator('#reboot-result').filter({hasText:'FreeRADIUS'}).waitFor();
     assert.equal(await sheet.locator('#s2').inputValue(),'pending');
-    assert.equal(await sheet.locator('select').count(),18);
+    assert.equal(await sheet.locator('select[id^=s]').count(),18);
+    assert.equal(await sheet.locator('#hybrid select').count(),5);
+    await sheet.locator('#hybrid-enroll').selectOption('failed');
+    await sheet.locator('#hybrid-identity').selectOption('observed');
+    await sheet.locator('#hybrid-accounting').selectOption('blocked');
     assert.ok(await sheet.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     const [exported]=await Promise.all([sheet.waitForEvent('download'),
       sheet.getByRole('button',{name:'تنزيل ملخص المراجعة'}).click()]);
@@ -406,6 +410,8 @@ try {
     assert.deepEqual(JSON.parse(journal).aws,{preflight:'invalid',runtime:'local-pass',reboot:'review'});
     assert.equal(JSON.parse(journal).release,'HOLD');
     assert.equal(JSON.parse(journal).code,runtime.revision);
+    assert.deepEqual(JSON.parse(journal).hybrid,{identity:'observed',enroll:'failed',management:'pending',accounting:'blocked',recovery:'pending'});
+    assert.deepEqual(JSON.parse(journal).items,Array.from({length:18},(_,i)=>({id:i+1,state:'pending'})));
     await sheet.close();
     assert.deepEqual(errors, []);
     await p.close();

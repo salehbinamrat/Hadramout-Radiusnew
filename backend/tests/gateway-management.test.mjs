@@ -162,3 +162,38 @@ test('API-SSL verifies the certificate even without a direct WireGuard key on a 
   assert.equal(clients.length,2);
   assert.ok(clients.every(opts=>opts.tls.rejectUnauthorized));
 });
+
+test('gateway freshness expires with the oldest handshake, even just after a login',()=>{
+  const now=Date.now();
+  const evidence={status:'connected',lastHandshakeAgeSec:170,lastVerifiedAt:new Date(now-10000),
+    lastApiReachable:true,lastReturnRouteOk:true};
+  assert.equal(registry.freshManagement(evidence,now),true);
+  assert.equal(registry.freshManagement(evidence,now+1),false);
+  for(const change of [{lastHandshakeAgeSec:null},{lastHandshakeAgeSec:-1},{lastHandshakeAgeSec:1.25},
+    {lastVerifiedAt:null},{lastVerifiedAt:new Date(now+1)},{lastApiReachable:false},{lastReturnRouteOk:false},
+    {status:'radius_pending'},{status:'suspended'}]){
+    assert.equal(registry.freshManagement({...evidence,...change},now),false);
+  }
+});
+
+test('central and site proof require matching ownership and cannot authorize changes to adopted peers',async()=>{
+  const good={ok:true,ready:true,adopted:false,routes:true,firewall:true,pending:false,age:180,dellAge:0};
+  let response=good;
+  const {command}=load('server/services/network/gateway-registry',{
+    '@/server/db/client':{},'./remote-site-planner':planner,
+    './remote-site-helper':{invokeRemoteSiteHelper:async()=>response},
+  });
+  assert.equal((await command(g,'inspect',site)).ready,true);
+  for(const change of [{dellAge:181},{age:181},{dellAge:undefined},{age:-1},{age:'8'},{dellAge:null},
+    {pending:true},{pending:undefined},{adopted:true},{firewall:false},{routes:false},{ready:false}]){
+    response={...good,...change};
+    assert.equal((await command(g,'inspect',site)).ready,false,JSON.stringify(change));
+  }
+  const peer={...site,existingPeer:true};
+  response={...good,adopted:true,firewall:false,ready:false};
+  assert.equal((await command(g,'preview',peer)).readOnlyPath,false);
+  assert.equal((await command(g,'inspect',peer)).readOnlyPath,true);
+  assert.equal((await command(g,'inspect',peer)).ready,false);
+  response={...response,adopted:false};
+  assert.equal((await command(g,'inspect',peer)).readOnlyPath,false);
+});

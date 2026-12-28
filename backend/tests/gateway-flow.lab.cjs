@@ -17,11 +17,18 @@ const scoped=(path,values)=>{
   require.cache[filename]={filename,id:filename,exports:values,loaded:true};
 };
 let healthy=false;
+let dellAge=2;
+let canManage=true;
+let allowDuringInspection=true;
+let pending=false;
+let firewall=true;
+const hostOps=[];
 let failSync=false;
 let probes=0;
 let calls=0;
 let throttled=false;
-scoped('@/server/middleware/api-auth',{requirePermission:async()=>principal});
+scoped('@/server/middleware/api-auth',{requirePermission:async p=>p==='routers.manage'&&!canManage?
+  {authorized:false,response:Response.json({error:'denied'},{status:403})}:principal});
 scoped('@/server/middleware/operation-access',{requireGlobalOperation:async p=>p});
 scoped('@/server/middleware/rate-limit',{RateLimitPresets:{strict:{}},rateLimit:async()=>throttled});
 scoped('@/server/cache/redis',{invalidateKey:async()=>{},CACHE_KEYS:{routers:'routers'}});
@@ -33,7 +40,11 @@ scoped('@/server/services/network/remote-site-helper',{
   invokeRemoteSiteHelper:async p=>{
     calls++;
     assert.equal(p.action,'gateway');
-    return {ok:true,version:'1.0.0',ready:healthy,age:healthy?1:600,routes:true,firewall:true,token:'not-for-client'};
+    hostOps.push(p.op);
+    const existing=p.site?.existing===true;
+    if(p.op==='inspect'&&!allowDuringInspection)canManage=false;
+    return {ok:true,version:'1.0.0',ready:healthy&&!existing,adopted:existing,dellAge,pending,
+      age:healthy?1:600,routes:true,firewall:!existing&&firewall,token:'not-for-client'};
   },
 });
 const api=require('@/app/api/network/gateways/route');
@@ -51,7 +62,8 @@ const check=async(p,code=200)=>{
   assert.equal(response.status,code,content.error||'unexpected response');
   return content;
 };
-test('hybrid registry and remote-site lifecycle use real isolated MariaDB records',async()=>{
+test('hybrid registry and remote-site lifecycle use real isolated MariaDB records',async t=>{
+  t.after(()=>prisma.$disconnect());
   assert.equal(await prisma.remoteSite.count(),0);
   const pub=()=>randomBytes(32).toString('base64');
   const owner=pub();
@@ -153,14 +165,52 @@ test('hybrid registry and remote-site lifecycle use real isolated MariaDB record
   healthy=true;
   assert.equal((await verify()).checks.actuallyConnected,true);
   assert.equal(probes,1);
+  dellAge=181;
+  assert.equal((await verify()).checks.actuallyConnected,false,'old central handshake must block login');
+  assert.equal(probes,1);
+  dellAge=2;
+  pending=true;
+  assert.equal((await verify()).checks.apiChecked,false);
+  pending=false;
+  firewall=false;
+  assert.equal((await verify()).checks.apiChecked,false);
+  firewall=true;
+  assert.equal((await verify()).checks.actuallyConnected,true);
+  await prisma.remoteSite.update({where:{id:site.id},data:{lastHandshakeAgeSec:175,lastVerifiedAt:new Date(Date.now()-10000)}});
+  await patch('enable_radius',409);
+  assert.equal((await verify()).checks.actuallyConnected,true);
   failSync=true;
   await patch('enable_radius',202);
   assert.equal((await read()).status,'radius_pending');
   await post('suspend',{},409);
+  const packet={acctsessionid:'reused-session',username:'lab',nasipaddress:input.tunnelIp,calledstationid:'',callingstationid:'',
+    acctterminatecause:'',framedipaddress:'',receivedAt:new Date()};
+  const receipt=async address=>prisma.radacct.create({data:{...packet,nasipaddress:address,
+    receivedAt:new Date(),acctuniqueid:randomBytes(16).toString('hex')}});
+  await receipt(input.tunnelIp);
+  await new Promise(done=>setTimeout(done,15));
   failSync=false;
   await patch('retry_radius',200);
   assert.equal((await read()).onboardingMode,id);
+  assert.equal((await verify()).checks.radiusValidated,false,'a receipt before successful NAS sync cannot qualify');
+  await receipt('10.80.10.99');
   assert.equal((await verify()).checks.radiusValidated,false);
+  await new Promise(done=>setTimeout(done,20));
+  const fresh=await receipt(input.tunnelIp);
+  const proof=(await verify()).checks;
+  assert.equal(proof.radiusValidated,true);
+  assert.equal(proof.accountingReceivedAt,fresh.receivedAt.toISOString());
+  assert.doesNotMatch(JSON.stringify(proof),/reused-session|username|password/i);
+  await prisma.appFlag.delete({where:{key:'links.accounting.'+site.id}});
+  assert.equal((await verify()).checks.radiusValidated,false,'first check after upgrade starts a new observation window');
+  assert.equal((await verify()).checks.radiusValidated,false);
+  await new Promise(done=>setTimeout(done,20));
+  await receipt(input.tunnelIp);
+  assert.equal((await verify()).checks.radiusValidated,true);
+  await patch('disable_radius',200);
+  assert.equal((await verify()).checks.radiusValidated,false);
+  await patch('enable_radius',200);
+  assert.equal((await verify()).checks.radiusValidated,false,'do not reuse the first activation after re-enabling');
   await patch('disable_radius',200);
   await post('suspend');
   await post('edit',{key:pub()});
@@ -168,10 +218,51 @@ test('hybrid registry and remote-site lifecycle use real isolated MariaDB record
   await post('apply');
   await post('revoke');
   await check(selected.DELETE(req({authorized:true},'DELETE'),ctx));
+  const adopted=(await check(sites.POST(req({...input,name:'قائم',slot:4,tunnelIp:'10.80.10.4',
+    existingPeer:true,wgPublicKey:pub()})),201)).site;
+  const existingCtx={params:Promise.resolve({id:adopted.id})};
+  const consent={readOnly:true,revision:adopted.updatedAt};
+  const inspect=(status=200)=>check(verification.POST(req(consent),existingCtx),status);
+  const snapshot=await prisma.remoteSite.findUniqueOrThrow({where:{id:adopted.id}});
+  const offset=hostOps.length;
+  const previousProbes=probes;
+  await check(verification.POST(req({}),existingCtx),409);
+  await check(verification.POST(req({...consent,revision:'old'}),existingCtx),409);
+  canManage=false;
+  await inspect(403);
+  canManage=true;
+  assert.equal(hostOps.length,offset);
+  dellAge=185;
+  assert.equal((await inspect()).checks.apiChecked,false);
+  assert.equal(probes,previousProbes);
+  dellAge=1;
+  allowDuringInspection=false;
+  await inspect(403);
+  assert.equal(probes,previousProbes,'revocation during inspection must prevent credentials being sent');
+  allowDuringInspection=true;
+  canManage=true;
+  const existingReport=await inspect();
+  assert.equal(existingReport.checks.readOnly,true);
+  assert.equal(existingReport.checks.actuallyConnected,true);
+  assert.equal(existingReport.checks.dellApplied,false);
+  assert.equal(existingReport.checks.radiusEnabled,false);
+  assert.equal(probes,previousProbes+1);
+  await check(selected.PATCH(req({action:'enable_radius',authorized:true},'PATCH'),existingCtx),409);
+  assert.deepEqual(await prisma.remoteSite.findUniqueOrThrow({where:{id:adopted.id}}),snapshot);
+  assert.deepEqual(hostOps.slice(offset),['inspect','inspect','inspect']);
+  await check(selected.DELETE(req({authorized:true},'DELETE'),existingCtx));
+  const plain=(await check(sites.POST(req({...input,name:'نظير آخر',slot:5,tunnelIp:'10.80.10.5',
+    existingPeer:true,apiPort:8728,wgPublicKey:pub()})),201)).site;
+  const plainCtx={params:Promise.resolve({id:plain.id})};
+  const tunnelOnly=(await check(verification.POST(req({readOnly:true,revision:plain.updatedAt}),plainCtx))).checks;
+  assert.equal(tunnelOnly.transportReady,true);
+  assert.equal(tunnelOnly.apiPermitted,false);
+  assert.equal(tunnelOnly.actuallyConnected,false);
+  assert.equal(probes,previousProbes+1);
+  await check(selected.DELETE(req({authorized:true},'DELETE'),plainCtx));
   await check(api.POST(req({id,action:'unpair',authorized:true})));
   assert.equal((await check(api.GET())).gateways.length,0);
   assert.equal(await prisma.remoteSite.count(),0);
   assert.equal((await prisma.router.findUniqueOrThrow({where:{id:site.routerId}})).authMode,'local');
   assert.equal(await prisma.appFlag.count({where:{key:{startsWith:'links.lock.'}}}),0);
-  await prisma.$disconnect();
 });

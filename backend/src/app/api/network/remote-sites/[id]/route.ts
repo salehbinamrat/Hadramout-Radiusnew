@@ -1,4 +1,4 @@
-import { gateways, command, exclusive, inspectSite, sameOrigin } from '@/server/services/network/gateway-registry';
+import { gateways, command, exclusive, freshManagement, inspectSite, sameOrigin } from '@/server/services/network/gateway-registry';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/server/db/client';
@@ -280,7 +280,7 @@ export async function PATCH(
         }
         if (managed && !enabling && await prisma.appFlag.findUnique({where:{key:'links.radius.'+site.id}}))
           return NextResponse.json({error:'أزل مدخل RADIUS المُدار من الراوتر أولًا.'},{status:409});
-        if (managed && enabling && !retry && !(await inspectSite(site)).ready)
+        if (managed && enabling && !retry && (!freshManagement(site) || !(await inspectSite(site)).ready || !freshManagement(site)))
           return NextResponse.json({error:'تغيّر اتصال الموقع. أعد التحقق من الطرفين.'},{status:409});
         if (!managed && !retry && !standalone && site.dellApplied) {
           const helperRes = await invokeRemoteSiteHelper(
@@ -340,17 +340,28 @@ export async function PATCH(
             await command(g,'apply',pending);
           }
           await reloadFreeRadius();
-          updated = await prisma.remoteSite.update({
-            where: {
-              id, updatedAt: pending.updatedAt, status: 'radius_pending', radiusEnabled: enabling,
-              routerId: site.routerId,
-              ...(pending.router && { router: { is: {
-                updatedAt: pending.router.updatedAt, nasname: site.nasSourceIp,
-                authMode: enabling ? 'radius' : 'local', ...(enabling && { isActive: true }),
-              } } }),
-            },
-            data: { status: 'configured' },
-            include: { router: { select: { id:true, name:true, authMode:true, updatedAt:true } } },
+          // Commit the receipt boundary with the successful reload, never with the pending intent.
+          updated = await prisma.$transaction(async tx => {
+            const synced = await tx.remoteSite.update({
+              where: {
+                id, updatedAt: pending.updatedAt, status: 'radius_pending', radiusEnabled: enabling,
+                routerId: site.routerId,
+                ...(pending.router && { router: { is: {
+                  updatedAt: pending.router.updatedAt, nasname: site.nasSourceIp,
+                  authMode: enabling ? 'radius' : 'local', ...(enabling && { isActive: true }),
+                } } }),
+              },
+              data: { status: 'configured' },
+              include: { router: { select: { id:true, name:true, authMode:true, updatedAt:true } } },
+            });
+            if (managed) {
+              const key='links.accounting.'+site.id;
+              if (enabling) {
+                const data={createdAt:synced.updatedAt,value:site.routerId};
+                await tx.appFlag.upsert({where:{key},create:{key,...data},update:data});
+              } else await tx.appFlag.deleteMany({where:{key}});
+            }
+            return synced;
           });
         } catch {
           radiusSyncWarning = 'حُفظ الطلب ولم تتأكد مزامنة تعريفات NAS. حدّث القائمة وأعد المزامنة قبل الاعتماد على التغيير.';
@@ -481,7 +492,7 @@ export async function DELETE(
           await tx.remoteSite.findFirst({ where: { routerId, id: { not: id } }, select: { id: true } })
         )) return false;
       }
-      if (site.onboardingMode.startsWith('gw_')) await tx.appFlag.deleteMany({where:{key:{in:['links.join.'+id,'links.preview.'+id]}}});
+      if (site.onboardingMode.startsWith('gw_')) await tx.appFlag.deleteMany({where:{key:{in:['links.join.'+id,'links.preview.'+id,'links.accounting.'+id]}}});
       await tx.remoteSite.delete({ where: { id, updatedAt: site.updatedAt, routerId } });
       if (opts.removeRouterRecord && routerId) await tx.router.delete({ where: { id: routerId } });
       return true;

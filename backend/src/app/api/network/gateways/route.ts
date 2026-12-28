@@ -8,7 +8,7 @@ import { parseBody } from '@/lib/parse-body';
 import { invalidateKey, CACHE_KEYS } from '@/server/cache/redis';
 import { encryptSecret } from '@/server/crypto/secret-vault';
 import { gatewayBootstrap, deriveSubnetPrefix } from '@/server/services/network/remote-site-planner';
-import { command, conflicts, decode, endpoint, exclusive, gateways, identifier, interfaceName,
+import { command, conflicts, freshManagement, decode, endpoint, exclusive, gateways, identifier, interfaceName,
   label, matches, pack, prefix, publicKey, sameOrigin, type Gateway } from '@/server/services/network/gateway-registry';
 import { enrollmentCommand, enrollmentPrefix, enrollmentStatus, enrollmentOrigin, manageEnrollment } from '@/server/services/network/site-enrollment';
 
@@ -45,7 +45,7 @@ export async function GET() {
     return json({registrationConfigured:!!enrollmentOrigin(),gateways:list.map(g=>({...publicGateway(g),sites:sites.filter(s=>s.onboardingMode===g.id).map(s=>({
       id:s.id,name:s.name,status:s.status,lastVerifiedAt:s.lastVerifiedAt,updatedAt:s.updatedAt,
       ip:s.tunnelIp,nas:s.nasSourceIp,kind:s.kind,key:s.wgPublicKey,existing:s.existingPeer,api:s.apiPort,
-      applied:s.dellApplied,radius:s.radiusEnabled,route:s.lastReturnRouteOk,authenticated:s.lastApiReachable,
+      slot:s.slot,applied:s.dellApplied,radius:s.radiusEnabled,route:s.lastReturnRouteOk,authenticated:s.lastApiReachable,
       accounting:s.lastRadiusValidated,age:s.lastHandshakeAgeSec,
       enrollment:enrollmentStatus(tasks.get(enrollmentPrefix+s.id),g,s),
       bootstrap:matches(g,s)?gatewayBootstrap({...s,kind:s.kind==='relay'?'relay':'v7'},g.public):'',
@@ -85,11 +85,10 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>) {
   }
   if(body.action==='attach'||body.action==='detach'){
     if(!s.routerId || !s.radiusEnabled || s.status!=='connected' || s.kind!=='v7'|| !s.dellApplied ||
-       !s.lastVerifiedAt || !s.lastApiReachable || !s.lastReturnRouteOk || +s.lastVerifiedAt>Date.now() ||
-       Date.now()- +s.lastVerifiedAt>180000 || !body.service || !(await command(g,'inspect',s)).ready)
+       !s.lastVerifiedAt || !freshManagement(s) || !body.service || !(await command(g,'inspect',s)).ready)
       return fail('يلزم اتصال موثّق بالراوتر وخادم RADIUS مفعّل وفحص حديث.');
     const router=await prisma.router.findUnique({where:{id:s.routerId}});
-    if(!router || router.updatedAt>s.lastVerifiedAt) return fail(stale);
+    if(!router || router.updatedAt>s.lastVerifiedAt || !freshManagement(s)) return fail(stale);
     const marker='links.radius.'+s.id;
     const existing=await prisma.appFlag.findUnique({where:{key:marker}});
     if(existing && existing.value!==body.service) return fail('الخدمة المحددة تختلف عن الربط المسجّل.');
