@@ -77,6 +77,7 @@ export async function processExternalTasks(): Promise<{
 export async function processSingleTask(id: string): Promise<'success' | 'failed' | 'no_task' | 'deferred'> {
   const task = await claimTask(prisma, id);
   if (!task) return 'no_task';
+  let deliveredWelcome = false;
 
   try {
     const result = await executeTask(task);
@@ -84,10 +85,17 @@ export async function processSingleTask(id: string): Promise<'success' | 'failed
       if (!await deferPaymentNotice(task.id, task.claimAt)) throw new Error('Payment claim changed');
       return 'deferred';
     }
+    deliveredWelcome = result === 'NOTICE_SENT' && (task.operation === 'send_wa' || task.operation === 'send_email');
     if (!await markTaskSuccess(task.id, task.claimAt, result)) throw new Error('External task claim no longer owned');
     logInfo(`[ExternalTask] ✅ ${task.operation} for ${task.entityType}:${task.entityId} — ${result}`);
     return 'success';
   } catch (error: unknown) {
+    if (deliveredWelcome) {
+      // Completion may have committed despite the lost response. This CAS
+      // cannot overwrite a success or another worker's claim.
+      await markTaskForReview(task.id, task.claimAt, 'NOTICE_UNCONFIRMED');
+      return 'failed';
+    }
     if (error instanceof ReviewRequired && task.entityType === 'pppoe_user') {
       await markTaskForReview(task.id, task.claimAt, getErrorMessage(error));
       return 'failed';
@@ -147,6 +155,17 @@ async function executeTask(task: ClaimedTask): Promise<string | null> {
 // their own revision/ownership checks and do not originate from an admin.
 async function verifyAuthority(task: ClaimedTask) {
   const auth = task.payload.authority;
+  // Both producers of welcome messages bind their operator, action and
+  // recipient. A missing binding cannot be treated as a scheduled system job.
+  if (task.operation === 'send_email' || task.operation === 'send_wa') {
+    const verb = auth?.permission === 'customers.create' ? 'create' :
+      auth?.permission === 'customers.edit' ? 'approve' : null;
+    const channel = task.operation === 'send_email' ? 'email_' : '';
+    if (!verb || auth.targets?.length !== 1 ||
+        task.payload.idempotencyKey !== `${verb}_user_${channel}${task.entityId}`) {
+      throw new ReviewRequired('NOTICE_AUTHORITY_INVALID');
+    }
+  }
   if (auth === undefined && task.operation !== 'reload_radius') return;
   const now = Date.now();
   if (!auth || typeof auth.actorId !== 'string' || !auth.actorId.trim() ||
@@ -407,16 +426,17 @@ async function executeWelcome(task: ClaimedTask): Promise<string> {
     const company = await prisma.company.findFirst({ select: { name: true, phone: true } });
     if (!await current()) throw new ReviewRequired('NOTICE_TARGET_CHANGED');
     const result = await EmailService.sendAdminCreateUser({ ...common, email: user.email!,
-      companyName: company?.name || '', companyPhone: company?.phone || '' });
-    if (!result.success) throw Error('NOTICE_UNCONFIRMED');
+      companyName: company?.name || '', companyPhone: company?.phone || '' }).catch(() => null);
+    if (!result?.success) throw new ReviewRequired('NOTICE_UNCONFIRMED');
   } else {
     const { sendAdminCreateUser } = await import('./notifications/whatsapp-templates.service');
     if (!await current()) throw new ReviewRequired('NOTICE_TARGET_CHANGED');
     const result = await sendAdminCreateUser({ ...common, customerPhone: user.phone!,
-      customerId: user.customerId || undefined, expiredAt: user.expiredAt || undefined });
+      customerId: user.customerId || undefined, expiredAt: user.expiredAt || undefined }).catch(() => null);
     if (result === 'template inactive') return 'NOTICE_TEMPLATE_INACTIVE';
-    if (result !== 'whatsapp sent') throw Error('NOTICE_UNCONFIRMED');
+    if (result !== 'whatsapp sent') throw new ReviewRequired('NOTICE_UNCONFIRMED');
   }
-  // The unique outbox identity prevents replay of an already sent notice (idempotent skip).
+  // A transport timeout can occur after delivery. Only a confirmed response
+  // completes the claim. An ambiguous delivery requires manual reconciliation.
   return 'NOTICE_SENT';
 }
