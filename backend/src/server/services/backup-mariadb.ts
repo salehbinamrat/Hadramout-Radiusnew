@@ -199,11 +199,21 @@ async function inspectCopy(dir: string, sql: FileHandle, expected: string, expor
       '--skip-reconnect', '--default-character-set=utf8mb4'], writer.password, sql)
     if (await schema(writer) !== expected) throw Error('لم يتطابق مخطط النسخة مع القاعدة الحالية.')
     await command('mariadb-check', [...writer.args.slice(0, -1), '--check', '--quick', 'restored'], writer.password)
+    // A full dump temporarily disables FK checks. Re-enabling them does not
+    // validate rows already imported. Stop at the first broken link, and
+    // allow genuine NULL references from historic SET NULL relationships.
     const result = await query(writer, `
       SELECT (SELECT COUNT(*) FROM pppoe_users), (SELECT COUNT(*) FROM invoices),
         (SELECT COUNT(*) FROM payments), (SELECT COUNT(*) FROM transactions),
         (SELECT COUNT(*) FROM hotspot_vouchers), (SELECT COUNT(*) FROM radacct),
-        (SELECT COUNT(*) FROM payments p LEFT JOIN invoices i ON p.invoiceId=i.id WHERE i.id IS NULL);
+        (EXISTS(SELECT 1 FROM payments p LEFT JOIN invoices i ON p.invoiceId=i.id WHERE i.id IS NULL)
+          OR EXISTS(SELECT 1 FROM invoices i LEFT JOIN pppoe_users u ON i.userId=u.id WHERE i.userId IS NOT NULL AND u.id IS NULL)
+          OR EXISTS(SELECT 1 FROM transactions t LEFT JOIN transaction_categories c ON t.categoryId=c.id WHERE c.id IS NULL)
+          OR EXISTS(SELECT 1 FROM transactions t LEFT JOIN pppoe_users u ON t.pppoe_user_id=u.id WHERE t.pppoe_user_id IS NOT NULL AND u.id IS NULL)
+          OR EXISTS(SELECT 1 FROM hotspot_vouchers v LEFT JOIN hotspot_profiles p ON v.profileId=p.id WHERE p.id IS NULL)
+          OR EXISTS(SELECT 1 FROM hotspot_vouchers v LEFT JOIN nas n ON v.routerId=n.id WHERE v.routerId IS NOT NULL AND n.id IS NULL)
+          OR EXISTS(SELECT 1 FROM hotspot_vouchers v LEFT JOIN agents a ON v.agentId=a.id WHERE v.agentId IS NOT NULL AND a.id IS NULL)
+          OR EXISTS(SELECT 1 FROM hotspot_vouchers v LEFT JOIN voucher_orders o ON v.orderId=o.id WHERE v.orderId IS NOT NULL AND o.id IS NULL));
     `)
     if (!/^([0-9]+\t){6}0$/.test(result)) throw Error('تعذّر التحقق من جداول المشتركين والمحاسبة.')
     const [subscribers, invoices, payments, transactions, cards, sessions] = result.split('\t').map(Number)
@@ -240,7 +250,7 @@ export async function withRestoreWorkspace<T>(run: (dir: string) => Promise<T>) 
 }
 
 export async function verifyCopy(dir: string, archive: FileHandle, suffix: string, expected: string,
-  recovery?: { sha256: string; exportTo: FileHandle }) {
+  recovery?: { sha256: string; exportTo?: FileHandle }) {
   return withScratchFile(dir, async sql => {
     const proof = await readBackup(dir, archive, suffix, sql)
     if (recovery && recovery.sha256 !== proof.sha256) throw Error('فشل تطابق بصمة البيانات.')

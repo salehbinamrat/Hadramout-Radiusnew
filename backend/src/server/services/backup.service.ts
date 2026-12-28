@@ -294,13 +294,21 @@ export async function runBackupRestoreDrill(actor?: { userId: string; username: 
     const archive = await openArchive(latest.filepath)
     try {
       const expected = await liveSchema()
-      const proof = await withRestoreWorkspace(dir => verifyCopy(dir, archive, latest.filename, expected))
-      const messageAr = 'نجح استيراد النسخة في مثيل MariaDB معزول وتطابق المخطط.'
+      // Legacy backups can lack a recorded plaintext digest. Distinguish an
+      // isolated import from verification against the specific history row.
+      const historyMatched = latest.sha256 !== null
+      const proof = await withRestoreWorkspace(dir => latest.sha256 === null
+        ? verifyCopy(dir, archive, latest.filename, expected)
+        : verifyCopy(dir, archive, latest.filename, expected, { sha256: latest.sha256 }))
+      const scope = latest.scope
+      const messageAr = historyMatched
+        ? 'نجح الاستيراد المعزول وتطابقت بصمة البيانات مع سجل النسخة.'
+        : 'نجح الاستيراد المعزول ولا تتوفر بصمة سابقة للمطابقة.'
       await logActivity({
         ...(actor ?? {username:'system'}), action: 'backup_restore_drill', module: 'system', description: messageAr,
-        status: 'success', metadata: { filename, ...proof },
+        status: 'success', metadata: { filename, scope, historyMatched, ...proof },
       })
-      return { success: true, filename, ...proof, messageAr }
+      return { success: true, filename, scope, historyMatched, ...proof, messageAr }
     } finally {
       await archive.close()
     }

@@ -55,3 +55,10 @@ test('Backup preview streams exactly one file, rejects mixed versions and trunca
     assert.deepEqual(await readdir(dir), [])
   })
 })
+
+test('a different intact archive cannot pass a history-bound drill, even without an offline export', async () => {
+  await withRestoreWorkspace(async dir => withScratchFile(dir, async archive => {
+    await archive.writeFile('-- MariaDB dump\nCREATE TABLE lab (id INT);\n-- Dump completed on 2026-12-21\n')
+    await assert.rejects(verifyCopy(dir, archive, '.sql', 'unused', {sha256:'a'.repeat(64)}), /بصمة البيانات/)
+  }))
+})
