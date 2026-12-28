@@ -59,6 +59,8 @@ bash frontend/vps-install/install-radiusplus-debian.sh --check --updates /root/r
 bash frontend/vps-install/install-radiusplus-debian.sh --env vm --updates /root/radiusplus-transfer "$PIN"
 ```
 
+   توقّف إذا لم يخرج أمر الفحص بنجاح ويعرض `INSTALL_AUTHORIZATION=PASS` مع البصمة المتوقعة. في تجربة قراءة على نسخة GitHub من `bd1ccee` مع إذن محلي مؤقت، قُبلت البصمة الصحيحة ورُفضت الخاطئة برمز خروج 1 دون تشخيص ثم قُبلت الصحيحة مجددًا. قد يتجاوز الخروج الصريح داخل دالة التحقق مصيدة ERR. يُظهر المثبّت في المتابعة تحذير HOLD عند هذا الخروج قبل كتابة ملفات المشرف. لا تعاود التنصيب لمجرد غياب العلامة.
+
 4. بعد إعادة الإقلاع المخطط لها نفّذ مرة واحدة من نفس المجلد الأمر التالي. طابق `PUBLISHER_SHA256` وابحث عن `RECOVERY_BOOT=PASS` و`RESULT=PRECHECK_ONLY`. لا ينفذ هذا الأمر تحديثًا.
 
 ```bash

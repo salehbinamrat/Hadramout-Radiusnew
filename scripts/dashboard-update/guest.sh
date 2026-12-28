@@ -146,6 +146,13 @@ NGINX
   systemctl daemon-reload
   systemctl start pm2-salfanet
   live "$base"
+  part=pin
+  if bash "$installer" --configure-updates /root/authorization "$(printf '%064d' 0)" >/opt/wrong-pin 2>&1; then
+    false
+  fi
+  grep -q '^HOLD  تحقق من إذن التثبيت' /opt/wrong-pin
+  test ! -e /etc/hadramout-update
+  test ! -e /usr/local/lib/hadramout-update
   part=supervisor
   if ! bash "$installer" --configure-updates /root/authorization "$(sha256sum </root/authorization/publisher.pem | cut -d' ' -f1)" >/opt/provision; then
     if grep -qx INSTALL_AUTHORIZATION=PASS /opt/provision; then
