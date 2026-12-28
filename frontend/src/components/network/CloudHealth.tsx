@@ -59,11 +59,37 @@ function measurements(data:Health) {
   };
 }
 
+const restoredTables = ['subscribers','invoices','payments','transactions','cards','sessions'] as const;
+type Proof = {
+  success:boolean; encrypted?:boolean; scope?:string; historyMatched?:boolean;
+  verifiedBytes?:number; sha256?:string; schema?:string;
+  counts?:Record<typeof restoredTables[number],number>;
+};
+
+function drillSummary(result:Proof) {
+  const {counts,scope,historyMatched,encrypted,sha256,schema,verifiedBytes}=result;
+  if (result.success!==true || !Number.isSafeInteger(verifiedBytes) || typeof verifiedBytes!=='number' || verifiedBytes<=0 ||
+      typeof sha256!=='string' || !/^[a-f0-9]{64}$/i.test(sha256) ||
+      typeof schema!=='string' || !/^[a-f0-9]{64}$/i.test(schema) ||
+      typeof historyMatched!=='boolean' || typeof encrypted!=='boolean' ||
+      (scope!=='full' && scope!=='critical') || !counts ||
+      !restoredTables.every(k=>Number.isSafeInteger(counts[k]) && counts[k]>=0)) throw Error('Unconfirmed');
+  return {
+    warning: !historyMatched || !encrypted || scope==='critical',
+    scope: scope==='critical'?'نسخة حرجة لا تشمل سجلات الجلسات والأنشطة.':'نسخة كاملة.',
+    match: historyMatched?'طابقت البصمة سجل النسخة.':'تعذّرت مطابقة البصمة لغيابها من السجل القديم.',
+    encryption: encrypted?'النسخة مشفّرة.':'تنبيه، النسخة غير مشفّرة.',
+    totals: 'المشتركون '+counts.subscribers+' · الفواتير '+counts.invoices+' · المدفوعات '+counts.payments+
+      ' · القيود '+counts.transactions+' · الكروت '+counts.cards+(scope==='full'?' · الجلسات '+counts.sessions:''),
+  };
+}
+
 export function CloudHealth() {
   const [snapshot,setSnapshot]=useState<ReturnType<typeof measurements>|null>(null);
   const [pending,setPending]=useState(false);
   const [error,setError]=useState('');
   const lock=useRef(false);
+  const [proof,setProof]=useState<ReturnType<typeof drillSummary>|null>(null);
   const [notice,setNotice]=useState('');
   async function maintenance(action:'create'|'drill') {
     if (lock.current || pending || !snapshot) return;
@@ -71,30 +97,31 @@ export function CloudHealth() {
     if (!window.confirm(create ? 'إنشاء نسخة محلية كاملة ومشفّرة على الخادم الحالي؟' :
       'اختبار آخر نسخة ناجحة في قاعدة معزولة دون استبدال بيانات الخادم؟')) return;
     lock.current=true;
-    setPending(true); setNotice(''); setError('');
+    setPending(true); setNotice(''); setError(''); setProof(null);
     try {
-      const result=await apiAdmin<{success:boolean;encrypted?:boolean;verifiedBytes?:number;sha256?:string}>(
+      const result=await apiAdmin<Proof>(
         create?'/api/backup/create':'/api/backup/drill',
         {method:'POST', body:JSON.stringify(create?{scope:'full',requireEncryption:true}:{})},
       );
-      if (!result.success || (create ? !result.encrypted :
-          !(Number(result.verifiedBytes)>0 && /^[a-f0-9]{64}$/i.test(result.sha256 ?? '')))) {
-        throw Error('Unconfirmed');
+      if(create && (result.success!==true || result.encrypted!==true)) throw Error('Unconfirmed');
+      const summary=create?null:drillSummary(result);
+      // Do not retain or redisplay privileged counts if the refresh loses access.
+      if (await inspect()) {
+        setProof(summary);
+        setNotice(create?'تم إنشاء نسخة محلية مشفّرة. تحقّق من الوجهة الخارجية بشكل مستقل.':
+          'نجح التحقق في قاعدة معزولة. بقيت بيانات الخادم دون تغيير.');
       }
-      setNotice(create?'تم إنشاء نسخة محلية مشفّرة. تحقّق من الوجهة الخارجية بشكل مستقل.':
-        'نجح التحقق في قاعدة معزولة. بقيت بيانات الخادم دون تغيير.');
-      await inspect();
     } catch {
       setError(create?'لم يتأكد إنشاء النسخة المشفّرة. راجع مفتاح النسخ والسجل قبل التكرار.':
         'لم يتأكد نجاح الاستيراد المعزول. راجع سجل اختبار الاستعادة.');
     } finally { lock.current=false; setPending(false); }
   }
   async function inspect() {
-    setPending(true); setSnapshot(null); setError('');
+    setPending(true); setSnapshot(null); setError(''); setProof(null);
     try {
       const data=await apiAdmin<Health>('/api/admin/system/health-center');
-      if (!data.scope.isGlobal) setError('قراءة موارد الخادم متاحة للإدارة العامة فقط.');
-      else setSnapshot(measurements(data));
+      if (data.scope.isGlobal!==true) setError('قراءة موارد الخادم متاحة للإدارة العامة فقط.');
+      else { setSnapshot(measurements(data)); return true; }
     } catch { setError('تعذرت قراءة حالة الخادم. تحقق من الاتصال والصلاحيات ثم أعد المحاولة.'); }
     finally { setPending(false); }
   }
@@ -115,7 +142,10 @@ export function CloudHealth() {
         <button type="button" disabled={pending} onClick={()=>maintenance('drill')}>اختبار آخر نسخة</button>
       </>}
     </div>
-    {notice && <p role="status" className="hr-good">{notice}</p>}
+    {notice && <div role="status" className={proof?.warning?'hr-warning':'hr-good'}>
+      <p>{notice}</p>
+      {proof && <><p>{proof.scope} {proof.encryption} {proof.match}</p><p>{proof.totals}</p></>}
+    </div>}
     {error && <p role="alert" className="hr-warning">{error}</p>}
     {snapshot && <dl className="hr-grid" aria-live="polite">{Object.entries(snapshot).map(([key,item])=>
       <div key={key} className="hr-status-box" style={{minWidth:0,overflowWrap:'anywhere'}}><dt>{key}</dt><dd style={{margin:0}}><bdi>{item}</bdi></dd></div>)}</dl>}
