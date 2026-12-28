@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createRequire} from 'node:module';
+import {readFileSync} from 'node:fs';
+import ts from 'typescript';
+import * as planner from '../src/server/services/network/remote-site-planner.ts';
+
+const require=createRequire(import.meta.url);
+function load(file,deps) {
+  const txt=readFileSync(new URL('../src/'+file+'.ts',import.meta.url),'utf8');
+  const code=ts.transpileModule(txt,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+  const exports={};
+  new Function('exports','require',code)(exports,k=>{
+    if(k==='zod'||k==='node:crypto') return require(k);
+    if(Object.hasOwn(deps,k)) return deps[k];
+    throw Error('unexpected dependency '+k);
+  });
+  return exports;
+}
+const pub=Buffer.alloc(32,17).toString('base64');
+const peer=Buffer.alloc(32,20).toString('base64');
+const descriptor={public:pub,pin:'c'.repeat(64),iface:'wg0',port:51820,hub:'10.40.8.1',dell:'10.40.8.2'};
+const encode=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
+const calls=[];
+const registry=load('server/services/network/gateway-registry',{
+  '@/server/db/client':{},'./remote-site-planner':planner,'./remote-site-helper':{invokeRemoteSiteHelper:async data=>{
+    calls.push(data);return {ok:true,secret:'NEVER_RETURN',token:'NEVER_RETURN',ready:false,rx:12,version:'1.0.0'};
+  }},
+});
+const g=registry.decode(encode(descriptor),'hrwg','البوابة الأولى','8.8.4.4');
+const site={id:'c'+'r'.repeat(24),name:'المكلا',wgPublicKey:peer,onboardingMode:g.id,slot:3,kind:'v7',hubPublicIp:g.host,
+  hubTunnelIp:g.hub,dellTunnelIp:g.dell,wgPort:g.port,wgInterface:g.iface,apiPort:8728,coaPort:3799,tunnelIp:'10.40.8.3',
+  nasSourceIp:'10.40.8.3',radiusEnabled:false,existingPeer:false,updatedAt:new Date()};
+test('Mukalla first contact emits only a scoped RouterOS v7 setup with a locally generated key',()=>{
+  const src=planner.gatewayBootstrap({...site,name:'do not interpolate'},pub);
+  assert.match(src,/wireguard\/add name=hr-site-3 disabled=yes/);
+  assert.match(src,/allowed-address=10\.40\.8\.2\/32/);
+  assert.match(src,/dst-address=10\.40\.8\.2\/32/);
+  assert.match(src,/wireguard\/enable/);
+  assert.match(src,/on-error=/);
+  assert.ok(src.includes(pub));
+  assert.doesNotMatch(src,/private-key|^\/radius|secret|password|0\.0\.0\.0|\/nat|hotspot|pppoe|sudo|ssh|<HUB|do not interpolate/i);
+  for(const update of [{kind:'v6_l2tp'},{dellTunnelIp:'10.1.1.1\n'},{hubPublicIp:'127.0.0.1'},{apiPort:22}]){
+    assert.throws(()=>planner.gatewayBootstrap({...site,...update},pub));
+  }
+  assert.doesNotMatch(planner.gatewayBootstrap({...site,existingPeer:true},pub),/\/add|wireguard\/enable/);
+  assert.doesNotMatch(planner.gatewayBootstrap({...site,kind:'relay',nasSourceIp:'192.168.9.1'},pub),/\/interface\/wireguard|PPTP/);
+});
+test('registry validates public descriptors and rejects aliasing, CIDR collisions and wrong bindings',async()=>{
+  assert.ok(registry.pack(g).length<=255);
+  assert.equal(g.iface,'hrwg');
+  assert.ok(registry.conflicts({...g,id:'x',public:peer,hub:'10.40.8.4',host:'8.8.8.8',dell:'10.40.8.5'},[g]));
+  assert.ok(!registry.matches(g,{...site,tunnelIp:'10.40.9.3'}));
+  for(const fields of [{hub:'127.0.0.1'},{dell:g.hub},{secret:'bad'},{iface:'bad name'},{pin:'short'}]){
+    assert.throws(()=>registry.decode(encode({...descriptor,...fields}),'hrwg','موقع','8.8.4.4'));
+  }
+  await assert.rejects(registry.command(g,'apply',{...site,wgInterface:'wg9'}));
+  const info=await registry.command(g,'inspect',site);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].site.radius,false);
+  assert.equal(info.ready,false);
+  assert.equal(info.rx,12);
+  assert.doesNotMatch(JSON.stringify(info),/NEVER_RETURN/);
+});
+test('dashboard blocks foreign origins, revoked permissions and unpreviewed apply before helper I/O',async()=>{
+  const db={activityLog:{create:async()=>({id:'audit'}),update:async()=>{}},remoteSite:{findUnique:async()=>site},
+    appFlag:{deleteMany:async()=>({count:0})}};
+  let allowed=false;
+  const api=load('app/api/network/gateways/route',{
+    'next/server':{NextResponse:Response},'@/server/db/client':{prisma:db},
+    '@/server/middleware/api-auth':{requirePermission:async p=>({authorized:allowed&&p==='routers.manage',userId:'admin',
+      session:{user:{email:'test'}},response:Response.json({},{status:403})})},
+    '@/server/middleware/operation-access':{requireGlobalOperation:p=>p},
+    '@/server/middleware/rate-limit':{rateLimit:async()=>false},
+    '@/lib/parse-body':{parseBody:async(req,schema)=>({data:schema.parse(await req.json())})},
+    '@/server/cache/redis':{},'@/server/crypto/secret-vault':{},'@/server/services/network/remote-site-planner':planner,
+    '@/server/services/network/gateway-registry':{...registry,gateways:async()=>[g],exclusive:async(id,f)=>f()},
+  });
+  const before=calls.length;
+  const origin=new URL(process.env.NEXTAUTH_URL||'https://panel.test').origin;
+  const request=from=>new Request(origin+'/api/network/gateways',{method:'POST',headers:{origin:from},
+    body:JSON.stringify({id:g.id,authorized:true,action:'apply',siteId:site.id,revision:site.updatedAt.toISOString()})});
+  assert.equal((await api.POST(request(origin))).status,403);
+  allowed=true;
+  assert.equal((await api.POST(request('https://other.test'))).status,403);
+  const response=await api.POST(request(origin));
+  assert.equal(response.status,409);
+  assert.match((await response.json()).error,/معاينة/);
+  assert.equal(calls.length,before);
+});

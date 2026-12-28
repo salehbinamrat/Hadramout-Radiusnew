@@ -34,6 +34,9 @@ install_system_packages() {
         git \
         build-essential \
         software-properties-common \
+        iproute2 \
+        wireguard-tools \
+        nftables \
         ufw \
         nginx \
         certbot \

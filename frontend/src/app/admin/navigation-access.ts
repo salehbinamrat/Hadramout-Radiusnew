@@ -3,7 +3,7 @@
 type Entry = { href?: string; requiredPermission?: string; hiddenFromNavigation?: boolean };
 const globalRoutes = [
   '/admin/freeradius', '/admin/ippool', '/admin/management', '/admin/system',
-  '/admin/network/vpn-client', '/admin/network/vpn-server', '/admin/network/customers',
+  '/admin/network/gateways', '/admin/network/vpn-client', '/admin/network/vpn-server', '/admin/network/customers',
   '/admin/settings/cron', '/admin/settings/database', '/admin/settings/cloudflare-tunnel',
   '/admin/notifications', '/admin/push-notifications', '/admin/technicians', '/admin/collectors', '/admin/collector-settlements',
 ];

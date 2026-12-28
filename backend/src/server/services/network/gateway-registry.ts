@@ -1,0 +1,88 @@
+import { randomUUID } from 'node:crypto';
+import type { Prisma, remoteSite } from '@prisma/client';
+import { z } from 'zod';
+import { prisma } from '@/server/db/client';
+import { invokeRemoteSiteHelper } from './remote-site-helper';
+import { deriveSubnetPrefix, isPrivateIpv4, isPublicIpv4, isValidWgInterface, isValidWgPublicKey } from './remote-site-planner';
+
+export const prefix = 'gateway.v1.';
+export const identifier = z.string().regex(/^gw_[a-f0-9]{24}$/);
+export const interfaceName = z.string().trim().refine(isValidWgInterface);
+export const endpoint = z.string().trim().refine(isPublicIpv4);
+export const label = z.string().trim().min(2).max(36).regex(/^[\p{L}\p{N} ._-]+$/u);
+export const publicKey = z.string().trim().refine(k=>isValidWgPublicKey(k) && !/^A+=$/.test(k));
+const privateIp = z.string().trim().refine(isPrivateIpv4);
+const descriptor = z.object({hub:privateIp,dell:privateIp,iface:interfaceName,public:publicKey,
+  pin:z.string().regex(/^[0-9a-f]{64}$/),port:z.number().int().min(1024).max(65535)}).strict();
+export type Gateway = z.infer<typeof descriptor> & {id:string;name:string;host:string};
+type Db = Pick<Prisma.TransactionClient,'appFlag'>;
+
+export function sameOrigin(req:Request) {
+  try {
+    return req.headers.get('origin') === new URL(process.env.NEXTAUTH_URL || req.url).origin &&
+      ['same-origin',null].includes(req.headers.get('sec-fetch-site')) &&
+      process.env.RADIUSPLUS_DEPLOYMENT_MODE !== 'aws';
+  } catch {return false;}
+}
+
+export function decode(value:string,iface:string,name:string,host:string):Gateway {
+  const g=descriptor.parse(JSON.parse(Buffer.from(value,'base64url').toString('utf8')));
+  if (g.hub===g.dell) throw Error('IDENTITY');
+  return {...g,iface:interfaceName.parse(iface),name:label.parse(name),host:endpoint.parse(host),id:'gw_'+g.pin.slice(0,24)};
+}
+
+// Compact public metadata only. No tokens or local file paths in the application database.
+export function pack(g:Gateway) {
+  const value=JSON.stringify([g.name,g.host,g.hub,g.dell,g.iface,g.port,g.public,g.pin]);
+  if (value.length>255) throw Error('SIZE');
+  return value;
+}
+export async function gateways(db:Db=prisma) {
+  const rows=await db.appFlag.findMany({where:{key:{startsWith:prefix}},orderBy:{key:'asc'}});
+  return rows.map(row=>{
+    const [name,host,hub,dell,iface,port,pub,pin]=JSON.parse(row.value||'');
+    const value=Buffer.from(JSON.stringify({hub,dell,iface,port,public:pub,pin})).toString('base64url');
+    const g=decode(value,iface,name,host);
+    if(row.key!==prefix+g.id) throw Error('IDENTITY');
+    return g;
+  });
+}
+export function conflicts(g:Gateway,list:Gateway[]) {
+  return list.some(o=>o.public===g.public || o.id===g.id || o.dell===g.dell || o.dell===g.hub || g.dell===o.hub ||
+    deriveSubnetPrefix(g.hub)===deriveSubnetPrefix(o.hub) || (g.host===o.host && g.port===o.port));
+}
+type Binding = Pick<remoteSite,'hubPublicIp'|'hubTunnelIp'|'dellTunnelIp'|'wgInterface'|'wgPort'|'apiPort'|'coaPort'|'kind'|'tunnelIp'>;
+export function matches(g:Gateway,s:Binding) {
+  return g.hub===s.hubTunnelIp && g.host===s.hubPublicIp && g.dell===s.dellTunnelIp && g.iface===s.wgInterface &&
+    g.port===s.wgPort && (s.kind==='v7'||s.kind==='relay') && [s.apiPort,s.coaPort].every(n=>n>=1024&&n!==48961) &&
+    deriveSubnetPrefix(g.hub)===deriveSubnetPrefix(s.tunnelIp) && Number(s.tunnelIp.split('.')[3])>=3 &&
+    Number(s.tunnelIp.split('.')[3])<255;
+}
+export async function command(g:Gateway,op:'pair'|'health'|'unpair'|'preview'|'inspect'|'apply'|'rollback'|'suspend'|'revoke',s?:remoteSite) {
+  if(process.env.RADIUSPLUS_DEPLOYMENT_MODE==='aws' || (s && (!matches(g,s) || s.onboardingMode!==g.id || !s.wgPublicKey)))
+    throw Error('BINDING');
+  const gateway={hub:g.hub,dell:g.dell,iface:g.iface,port:g.port,pin:g.pin,public:g.public};
+  const site=s && {id:s.id,ip:s.tunnelIp,nas:s.nasSourceIp,key:s.wgPublicKey,api:s.apiPort,coa:s.coaPort,
+    existing:s.existingPeer,radius:s.radiusEnabled};
+  const res=await invokeRemoteSiteHelper({action:'gateway',op,authorized:true,gateway,site}, !['inspect','preview','health'].includes(op));
+  if(!res.ok) throw Error(/^[A-Z_]{2,40}$/.test(res.code||'')?res.code:'UNAVAILABLE');
+  const count=(n:unknown)=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0?n:null;
+  return {ready:res.ready===true,routes:res.routes===true,firewall:res.firewall===true,age:count(res.age),dellAge:count(res.dellAge),
+    rx:count(res.rx),tx:count(res.tx),pending:res.pending===true,sites:count(res.sites),version:
+      typeof res.version==='string'&&/^\d+\.\d+\.\d+$/.test(res.version)?res.version:null};
+}
+export async function inspectSite(s:remoteSite) {
+  const g=(await gateways()).find(g=>g.id===s.onboardingMode);
+  if(!g) throw Error('MISSING_GATEWAY');
+  return command(g,'inspect',s);
+}
+
+// Serialize the brief synchronous RPC across application workers. A crashed process cannot hold it indefinitely.
+export async function exclusive<T>(id:string,work:()=>Promise<T>):Promise<T> {
+  const key='links.lock.'+identifier.parse(id);
+  const value=randomUUID();
+  await prisma.appFlag.deleteMany({where:{key,createdAt:{lt:new Date(Date.now()-180000)}}});
+  await prisma.appFlag.create({data:{key,value}});
+  try {return await work();}
+  finally {await prisma.appFlag.deleteMany({where:{key,value}});}
+}

@@ -827,6 +827,7 @@
 | [`/api/backup/drill`](../backend/src/app/api/backup/drill/route.ts) | `POST` |
 | [`/api/backup/gdrive/test`](../backend/src/app/api/backup/gdrive/test/route.ts) | `POST` |
 | [`/api/backup/gdrive/upload`](../backend/src/app/api/backup/gdrive/upload/route.ts) | `POST` |
+| [`/api/network/gateways`](../backend/src/app/api/network/gateways/route.ts) | `GET`، `POST` |
 | [`/api/network/remote-sites/[id]`](../backend/src/app/api/network/remote-sites/%5Bid%5D/route.ts) | `DELETE`، `GET`، `PATCH` |
 | [`/api/network/remote-sites/[id]/verify`](../backend/src/app/api/network/remote-sites/%5Bid%5D/verify/route.ts) | `POST` |
 | [`/api/network/remote-sites`](../backend/src/app/api/network/remote-sites/route.ts) | `GET`، `POST` |

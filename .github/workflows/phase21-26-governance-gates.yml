@@ -35,6 +35,11 @@ jobs:
       - name: Run master Phases 21-26 governance gate suite
         run: bash scripts/run-phases-21-26-gates.sh
 
+      - name: Verify hybrid management with isolated WireGuard gateways
+        run: |
+          python3 -I -B scripts/gateway-agent.test.py
+          bash scripts/gateway-wire.lab.sh
+
   docker-production-build:
     name: Verify Production Dockerfiles (Node 22 + pnpm)
     runs-on: ubuntu-latest

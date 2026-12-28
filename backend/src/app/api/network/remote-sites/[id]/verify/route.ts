@@ -1,3 +1,4 @@
+import { inspectSite, sameOrigin } from '@/server/services/network/gateway-registry';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/server/db/client';
 import { createLogger } from '@/server/logger';
@@ -39,11 +40,18 @@ export async function POST(
 
   try {
     const observedAt = new Date();
+    const managed=site.onboardingMode?.startsWith('gw_');
+    if(managed && (!sameOrigin(req)||!site.dellApplied||site.status==='recovering'))
+      return NextResponse.json({error:'طبّق إعدادات الإدارة أولاً.'},{status:409});
+    const remote=managed ? await inspectSite(site).catch(()=>null) : null;
     // Hybrid L2TP terminates at the gateway. The local return leg is
     // WireGuard there, but a standalone AWS server sees the PPP peer itself.
     const directPpp = site.kind === 'v6_l2tp' && site.onboardingMode.startsWith('aws_');
     const targets = site.kind === 'relay' ? [site.tunnelIp, site.nasSourceIp] : [site.tunnelIp];
-    const probe = await invokeRemoteSiteHelper(
+    const probe = managed ? {
+      ok:remote?.ready===true,code:'CHECK_GATEWAY',live:{interfaceUp:remote?.ready,siteHandshakeAgeSec:remote?.age},
+      sites:Object.fromEntries(targets.map(ip=>[ip,{inAllowedIps:remote?.ready,returnRouteReady:remote?.routes}]))
+    } : await invokeRemoteSiteHelper(
       {
         action: 'status',
         iface: site.wgInterface,
@@ -98,7 +106,7 @@ export async function POST(
           receivedAt: window },
         select: { radacctid: true },
       });
-      radiusValidated = Boolean(recentAcct);
+      radiusValidated = Boolean(recentAcct) && (!managed || (transportReady && apiReachable));
     }
 
     // Compute honest connection state (never conflate saved config with connected!)
@@ -130,6 +138,7 @@ export async function POST(
       {
         site: updated,
         checks: {
+          ...(managed && {gateway:remote}),
           configurationSaved: true,
           dellApplied: updated.dellApplied,
           transport: directPpp ? 'ppp' : 'wireguard',

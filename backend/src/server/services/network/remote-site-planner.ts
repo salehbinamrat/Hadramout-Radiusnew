@@ -393,3 +393,50 @@ export function generateRemoteSiteSnippets(input: RemoteSitePlanInput): RemoteSi
     dellSummarySteps,
   };
 }
+
+// A gateway descriptor contains public values only. Never interpolate a site name, note,
+// password, private key or an unparsed version into RouterOS source.
+export function gatewayBootstrap(site: Pick<RemoteSitePlanInput,
+  'slot'|'tunnelIp'|'nasSourceIp'|'hubPublicIp'|'dellTunnelIp'|'apiPort'|'wgPort'|'kind'|'existingPeer'>,
+  hubKey: string) {
+  const {slot,tunnelIp:ip,nasSourceIp:nas,hubPublicIp:host,dellTunnelIp:dell,apiPort:api,wgPort:port} = site;
+  if (!isValidWgPublicKey(hubKey) || !isPublicIpv4(host) || ![ip,nas,dell].every(isPrivateIpv4) ||
+      [hubKey,ip,nas,host,dell].some(value=>value.trim()!==value) ||
+      !Number.isInteger(slot) || slot<3 || slot>254 ||
+      ![api,port].every(n=>Number.isInteger(n) && n>=1024 && n<=65535)) throw Error('INVALID_PLAN');
+  if (site.existingPeer) return 'نظير قائم للفحص فقط. لا تنشئ واجهة أخرى. أدخل المفتاح العام الحالي.';
+  if (site.kind==='relay') return [
+    'وسيط Linux معتمد فقط. احتفظ بالمفتاح الخاص على الوسيط وأرسل مفتاحه العام للمسؤول.',
+    'عنوان الوسيط '+ip+'/32. اسمح بمرور '+nas+'/32 فقط مع مسار عودة نحو '+dell+'/32 دون NAT.',
+    '[Peer]','PublicKey = '+hubKey,'Endpoint = '+host+':'+port,'AllowedIPs = '+dell+'/32','PersistentKeepalive = 25',
+  ].join('\n');
+  if (site.kind!=='v7' || nas!==ip || ip===dell) throw Error('UNSUPPORTED');
+  const dev='hr-site-'+slot;
+  const filter='/ip/firewall/filter/add chain=input action=accept in-interface='+dev+' src-address='+dell+
+    '/32 dst-address='+ip+'/32 protocol=tcp dst-port='+api+' comment="'+dev+'-api"';
+  return [
+    '{',
+    ':if ([:pick [/system/resource/get version] 0 2] != "7.") do={ :error "Check RouterOS v7 and WireGuard" }',
+    ':if ([:len [/interface/find where name="'+dev+'"]] > 0) do={ :error "Existing interface - stop" }',
+    ':if ([:len [/ip/address/find where address~"^'+ip.replaceAll('.','[.]')+'/"]] > 0) do={ :error "Address in use" }',
+    ':if ([:len [/ip/route/find where dst-address="'+dell+'/32"]] > 0) do={ :error "Existing host route" }',
+    '/interface/wireguard/add name='+dev+' disabled=yes comment="'+dev+'"',
+    ':do {',
+    '  /ip/address/add address='+ip+'/32 interface='+dev+' comment="'+dev+'"',
+    '  /interface/wireguard/peers/add interface='+dev+' public-key="'+hubKey+'" endpoint-address='+host+
+      ' endpoint-port='+port+' allowed-address='+dell+'/32 persistent-keepalive=25s comment="'+dev+'"',
+    '  /ip/route/add dst-address='+dell+'/32 gateway='+dev+' comment="'+dev+'"',
+    '  :local hrInput [/ip/firewall/filter/find where chain=input]',
+    '  :if ([:len $hrInput] > 0) do={ '+filter+' place-before=($hrInput->0) } else={ '+filter+' }',
+    '  /interface/wireguard/enable [find where name="'+dev+'"]',
+    '  :put [/interface/wireguard/get [find where name="'+dev+'"] public-key]',
+    '} on-error={',
+    '  /ip/firewall/filter/remove [find where in-interface="'+dev+'" and comment="'+dev+'-api"]',
+    '  /ip/route/remove [find where gateway="'+dev+'" and comment="'+dev+'"]',
+    '  /ip/address/remove [find where interface="'+dev+'" and comment="'+dev+'"]',
+    '  /interface/wireguard/peers/remove [find where interface="'+dev+'"]',
+    '  /interface/wireguard/remove [find where name="'+dev+'"]',
+    '  :error "Site setup failed - inspect before retry"',
+    '}','}',
+  ].join('\n');
+}

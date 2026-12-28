@@ -165,6 +165,9 @@ try {
     await selected.waitFor();
     const wizard=page.locator('.hr-remote-wizard');
     const hosting=wizard.getByLabel('استضافة الموقع الجديد');
+    assert.equal(await hosting.inputValue(),'hybrid');
+    assert.equal(await wizard.getByLabel(/عنوان نفق خادم Dell/).count(),1);
+    await hosting.selectOption('aws');
     assert.equal(await hosting.inputValue(),'aws');
     assert.equal(await wizard.getByLabel(/عنوان نفق خادم Dell/).count(),0);
     await hosting.selectOption('hybrid');
