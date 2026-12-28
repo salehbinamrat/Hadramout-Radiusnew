@@ -553,3 +553,24 @@ test('collector promise dispatch revalidates role, assignment, outstanding bill 
     if(change!=='allowed') assert.equal(s.task.status,'FAILED',change);
   }
 });
+
+test('re-enqueueing an already sent welcome, active claim or uncertain delivery preserves the original row', async () => {
+  for (const op of ['send_wa','send_email']) for (const status of ['SUCCESS','FAILED','PROCESSING','PENDING']) {
+    const s=welcome(op);
+    s.task.status=status;
+    const original=structuredClone(s.task);
+    await s.service.enqueueTask(s.db,'pppoe_user',s.user.id,op,{...s.task.payload, data:{email:'other@example.invalid'}});
+    assert.deepEqual(s.task,original);
+  }
+});
+
+test('a stale local delete does not rediscover or delete a current subscriber on the device',async()=>{
+  for(const operation of ['sync_mikrotik_delete','sync_mikrotik_hotspot_delete','sync_mikrotik_arp_delete']){
+    const s=lab(operation);
+    s.user.connectionType=operation.includes('_arp_')?'STATIC_IP':operation.includes('_hotspot_')?'HOTSPOT':'PPPOE';
+    await s.run();
+    assert.equal(s.task.status,'FAILED');
+    assert.equal(s.task.nextRetryAt,null);
+    assert.equal(s.calls.length,0);
+  }
+});

@@ -127,7 +127,8 @@ function supersededDisconnect(previous: Prisma.JsonValue, next: ExternalTaskPayl
 /**
  * Enqueue an external task. Uses upsert to enforce idempotency:
  * if a task for the same (entityType, entityId, operation) already exists,
- * it resets to PENDING only when no worker currently owns the task.
+ * mutable device syncs reset to PENDING only when no worker owns the task.
+ * A welcome is a one-time event per subscriber and channel.
  * A concurrent update of a PROCESSING task is rejected so the enclosing transaction can roll back.
  * This ensures re-enqueue after state changes (e.g. authMode change, connectionType change)
  * actually triggers a new sync, not silently skipped.
@@ -169,6 +170,14 @@ export async function enqueueTask(
     update: {},
     select: { status: true, payload: true, updatedAt: true },
   });
+  // The upsert inserted a new welcome or found the original. Never reset
+  // already sent messages, replace the recipient, or reopen a review hold.
+  if (entityType === 'pppoe_user' && (operation === 'send_wa' || operation === 'send_email')) {
+    if (!previous || typeof previous !== 'object' || Array.isArray(previous) ||
+        typeof payload.idempotencyKey !== 'string' || !payload.idempotencyKey ||
+        previous.idempotencyKey !== payload.idempotencyKey) throw Error('NOTICE_IDENTITY_CONFLICT');
+    return;
+  }
   const reset = await tx.externalTask.updateMany({
     where: { id, status: { not: 'PROCESSING' }, ...(disconnect && { updatedAt }) },
     data: {
