@@ -80,8 +80,10 @@ function CustomerDetailContent({ customer, onClose, actions, children, onSaveLoc
   const mounted = useRef(false);
 
   useEffect(() => {
+    // Invalidate a reading from an earlier mount, including a Strict Mode remount.
+    ++gpsGeneration.current;
     mounted.current = true;
-    return () => { mounted.current = false; ++gpsGeneration.current; };
+    return () => { mounted.current = false; };
   }, []);
 
   const invalidateGps = () => {

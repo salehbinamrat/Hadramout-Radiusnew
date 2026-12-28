@@ -20,21 +20,41 @@ allowBuilds:
   'unrs-resolver': true
 # Transitive dependency pins for known vulnerabilities that the direct
 # dependency's own semver range doesn't reach (see `pnpm audit`). Each
-# entry here is the lowest version that fixes the relevant advisory.
+# entry is constrained to the applicable dependency family where needed.
 overrides:
   # next-auth (4.24.x) pins its own nodemailer internally, independent of
   # our direct dependency — collapses both to one patched version. Unused
   # in practice (this app's authOptions never configures next-auth's
   # EmailProvider), but pnpm audit flags it regardless since it's present
   # in node_modules.
-  nodemailer: ^9.1.1
-  qs: ^6.16.0
+  nodemailer: ^10.1.4
+  qs: ^6.16.1
   fast-uri: ^3.1.6
   js-yaml: ^4.3.2
   serialize-javascript: ^7.0.3
   deepmerge-ts: ^8.0.0
   uuid: ^11.1.1
-  minimatch: ^10.2.6
+  minimatch: ^11.0.8
+  # Keep compatibility boundaries explicit for nested drivers and build tools.
+  '@prisma/adapter-mariadb>mariadb': 3.5.4
+  'dompurify': 3.5.0
+  'source-map-js': 1.2.2
+  'proxy-addr': 2.0.8
+  'music-metadata': 11.16.0
+  'vite': 6.4.6
+  'body-parser': 1.20.9
+  'fast-xml-parser': 5.12.1
+  'effect': 3.22.1
+  '@joshwooding/vite-plugin-react-docgen-typescript>glob': 15.0.16
+  'cross-spawn': 7.1.1
+  'faye-websocket>websocket-driver': 0.8.3
+  'ws': 8.23.0
+  'terser': 5.51.3
+  'protobufjs': 7.6.6
+  'exceljs>unzipper': 0.12.5
+  'semver@7': 7.8.6
+  'semver@6': 6.3.2
+  'es-toolkit': 1.53.1
 
 patchedDependencies:
   node-routeros@1.6.9: backend/patches/node-routeros-1.6.9.patch

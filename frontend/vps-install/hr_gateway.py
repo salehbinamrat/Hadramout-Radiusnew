@@ -22,7 +22,7 @@ from pathlib import Path
 WG_DIR = Path('/etc/wireguard')
 ROOT = Path('/var/lib/hadramout-links')
 PORT = 48961
-VERSION = '1.1.0'
+VERSION = '1.1.1'
 ACTIONS = ('health', 'inspect', 'preview', 'apply', 'suspend', 'rollback', 'revoke', 'unpair')
 NETWORKS = tuple(map(ipaddress.ip_network, ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')))
 
@@ -635,7 +635,7 @@ def bridge(payload):
     if op == 'health':
         result = call(g, op)
         info = {k: result[k] for k in ('ok', 'version', 'age', 'sites', 'rx', 'tx', 'recovery') if k in result}
-        return {**info, 'dellRecovery': recovery_count(g)}
+        return {**info, 'dellVersion': VERSION, 'dellRecovery': recovery_count(g)}
     s = payload['site']
     validate(g, s)
     local = change(g, s, False, 'preview' if op != 'inspect' else 'inspect')

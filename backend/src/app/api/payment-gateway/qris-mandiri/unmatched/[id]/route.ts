@@ -74,7 +74,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
       try {
         await settleOrder(pending.orderId, 'settlement', 'qris_own', 'manual_reconcile', now, pending.id, pending.baseAmount);
-      } catch (e) {
+      } catch {
         // Settlement failed: keep the log open as an error so it can be retried.
         await prisma.webhookLog.updateMany({
           where: { id, status: { in: ['unmatched', 'ambiguous', 'error'] } },

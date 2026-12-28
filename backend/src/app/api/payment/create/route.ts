@@ -85,7 +85,7 @@ export async function POST(request: NextRequest) {
         );
       }
       body = result.data;
-    } catch (parseError) {
+    } catch {
       pinoLogError('[Payment Create] Failed to parse request body:');
       return NextResponse.json(
         { error: 'Invalid request body' },
@@ -128,7 +128,7 @@ export async function POST(request: NextRequest) {
             returnPath: order.paymentToken ? `/evoucher/pay/${order.paymentToken}` : undefined,
           });
           return NextResponse.json(qrisResponse(qris));
-        } catch (e) {
+        } catch {
           return NextResponse.json({ error: 'تعذر إنشاء طلب الدفع' }, { status: 400 });
         }
       }
@@ -201,7 +201,7 @@ export async function POST(request: NextRequest) {
           returnPath: invoice.paymentToken ? `/pay/${invoice.paymentToken}` : undefined,
         });
         return NextResponse.json(qrisResponse(qris));
-      } catch (e) {
+      } catch {
         return NextResponse.json({ error: 'تعذر إنشاء طلب الدفع' }, { status: 400 });
       }
     }
@@ -239,7 +239,7 @@ export async function POST(request: NextRequest) {
             success: true,
           }
         });
-      } catch (logError) {
+      } catch {
         pinoLogError('Failed to create webhook log:');
       }
 
@@ -315,7 +315,7 @@ export async function POST(request: NextRequest) {
 
         snapToken = result.token;
         paymentUrl = result.redirect_url || '';
-      } catch (error) {
+      } catch {
         pinoLogError('[Midtrans] Payment creation error:');
         return NextResponse.json(
           { error: 'Failed to create Midtrans payment' },
@@ -342,7 +342,7 @@ export async function POST(request: NextRequest) {
         if (!paymentUrl) {
           pinoLogError('[Xendit] No payment URL in response:');
         }
-      } catch (error) {
+      } catch {
         pinoLogError('[Xendit] Payment creation error:');
         return NextResponse.json(
           { error: 'Failed to create Xendit payment' },
@@ -419,7 +419,7 @@ export async function POST(request: NextRequest) {
 
 
         }
-      } catch (error) {
+      } catch {
         pinoLogError('[Tripay] Payment creation error:');
         return NextResponse.json(
           { error: 'Failed to create Tripay payment' },
@@ -477,7 +477,7 @@ export async function POST(request: NextRequest) {
           success: true
         }
       });
-    } catch (logError) {
+    } catch {
       pinoLogError('Failed to create webhook log:');
     }
 
@@ -490,7 +490,7 @@ export async function POST(request: NextRequest) {
       qrString: qrString || undefined // Include QR string if available (Duitku QRIS)
     });
 
-  } catch (error) {
+  } catch {
     pinoLogError('❌ Payment creation error:');
     return NextResponse.json(
       { 
@@ -562,7 +562,7 @@ async function createVoucherPayment(order: any, gateway: string) {
       const transaction = await snap.createTransaction(parameter);
       snapToken = transaction.token;
       paymentUrl = transaction.redirect_url;
-    } catch (error) {
+    } catch {
       pinoLogError('[Midtrans] Payment creation error:');
       return NextResponse.json(
         { error: 'Failed to create Midtrans payment' },
@@ -598,7 +598,7 @@ async function createVoucherPayment(order: any, gateway: string) {
       });
 
       paymentUrl = (invoice as any).invoice_url || (invoice as any).invoiceUrl || '';
-    } catch (error) {
+    } catch {
       pinoLogError('[Xendit] Payment creation error:');
       return NextResponse.json(
         { error: 'Failed to create Xendit payment' },
@@ -629,7 +629,7 @@ async function createVoucherPayment(order: any, gateway: string) {
       paymentUrl = result.paymentUrl;
       qrString = result.qrString || '';
 
-    } catch (error) {
+    } catch {
       pinoLogError('[Duitku] Payment creation error:');
       return NextResponse.json(
         { error: 'Failed to create Duitku payment' },
@@ -670,7 +670,7 @@ async function createVoucherPayment(order: any, gateway: string) {
 
 
       }
-    } catch (error) {
+    } catch {
       pinoLogError('[Tripay] Payment creation error:');
       return NextResponse.json(
         { error: 'Failed to create Tripay payment' },
@@ -700,7 +700,7 @@ async function createVoucherPayment(order: any, gateway: string) {
       }
     });
 
-  } catch (logError) {
+  } catch {
     pinoLogError('Failed to create webhook log:');
   }
 

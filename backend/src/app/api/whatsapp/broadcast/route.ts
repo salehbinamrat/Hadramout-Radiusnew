@@ -63,14 +63,6 @@ function formatBankAccountsForWA(bankAccounts: unknown): string {
   return `━━━━━━━━━━━━━━━━━━━━━━\n🏦 *التحويل اليدوي إلى الحساب:*\n${lines.join('\n\n')}`;
 }
 
-interface BroadcastRequest {
-  userIds: string[];
-  message: string;
-  subject?: string; // For email
-  channel?: 'whatsapp' | 'email' | 'both'; // Optional, defaults to 'whatsapp'
-  delay?: number; // Delay in ms between each message (default 2000ms)
-}
-
 export async function POST(request: NextRequest) {
   try {
     const authCheck = await requirePermission('whatsapp.broadcast');

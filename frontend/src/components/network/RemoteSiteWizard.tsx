@@ -216,6 +216,10 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
 
   const handleCreateSite = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy || (gateway && !window.confirm(
+      'حجز الموقع «'+form.name+'» عبر «'+gateway.name+'» على '+form.tunnelIp+
+      '/32؟ سيُحفظ سجل الراوتر للإدارة فقط دون تطبيق الربط أو تفعيل RADIUS.'
+    ))) return;
     setBusy(true);
     setNotice(null);
     try {
@@ -456,17 +460,23 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
                 setForm({ ...form, routerOsVersion: ver, kind, exactVersion: '' });
               }}
             >
-              <option value="v7.15+">RouterOS مع WireGuard ودعم Message-Authenticator</option>
-              <option value="v7">RouterOS مع WireGuard مباشر (تحقّق من دعم الخصائص)</option>
-              {!gateway&&<option value="v6-l2tp">RouterOS مع نفق L2TP/IPsec مباشر إلى AWS</option>}
-              <option value="any-relay">أي إصدار من RouterOS أو إصدار غير معروف عبر وسيط Linux</option>
+              <option value="v7.15+">WireGuard (7.15+)</option>
+              <option value="v7">WireGuard مباشر</option>
+              {!gateway&&<option value="v6-l2tp">L2TP/IPsec إلى AWS</option>}
+              <option value="any-relay">وسيط Linux</option>
             </select>
+            <small>
+              {form.kind === 'relay' ? 'للإصدارات القديمة أو غير المعروفة، يتولى وسيط Linux النفق عبر مسار خاص.'
+                : form.kind === 'v6_l2tp' ? 'تحقّق من توافق الجهاز مع نفق L2TP المحمي بـ IPsec قبل الربط المباشر.'
+                : form.routerOsVersion === 'v7.15+' ? 'تحقّق من دعم WireGuard وMessage-Authenticator على الجهاز قبل التفعيل.'
+                : 'تحقّق من دعم WireGuard على الراوتر. للإصدارات القديمة أو غير المعروفة اختر وسيط Linux.'}
+            </small>
           </label>
           <label>
             رقم إصدار RouterOS (اختياري)
             <input dir="ltr" autoComplete="off" placeholder="6.49.17 / 7.18.2" maxLength={80}
               value={form.exactVersion} onChange={(e) => setForm({ ...form, exactVersion: e.target.value })} />
-            <small>اختر طريقة يدعمها الجهاز. يتولى وسيط Linux النفق إذا غاب الدعم المباشر. اختبر RADIUS والمحاسبة والفصل كلًا على حدة.</small>
+            <small>رقم الإصدار وحده لا يثبت التوافق. اختبر RADIUS والمحاسبة والفصل كلًا على حدة.</small>
           </label>
           <label>
             رقم الموقع الفريد (3–254)

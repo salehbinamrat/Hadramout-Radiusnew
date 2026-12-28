@@ -7,7 +7,8 @@ import { gateways, identifier, matches, publicKey, rememberRetirement, retiredKe
 
 export const enrollmentPrefix = 'links.join.';
 const ttl = 10 * 60 * 1000;
-const common = {id:identifier, siteId:z.string().cuid(), revision:z.string().datetime(), authorized:z.literal(true)};
+type EnrollmentSite=remoteSite & {router:{updatedAt:Date}|null};
+const common = {id:identifier,routerRevision:z.string().datetime(), siteId:z.string().cuid(), revision:z.string().datetime(), authorized:z.literal(true)};
 const generation = z.string().regex(/^[A-Za-z0-9_-]{16}$/);
 export const enrollmentCommand = z.discriminatedUnion('action', [
   z.object({...common, action:z.literal('issue'), resend:z.boolean()}).strict(),
@@ -32,8 +33,8 @@ export function enrollmentOrigin() {
   } catch { return null; }
 }
 
-function binding(g:Gateway,s:remoteSite,origin:string) {
-  return digest(JSON.stringify([origin,g.id,g.public,s.id,s.updatedAt,s.routerId,s.tunnelIp,s.apiPort,s.slot]));
+function binding(g:Gateway,s:EnrollmentSite,origin:string) {
+  return digest(JSON.stringify([origin,g.id,g.public,s.id,s.updatedAt,s.routerId,s.router?.updatedAt,s.tunnelIp,s.apiPort,s.slot]));
 }
 
 function eligible(g:Gateway,s:remoteSite) {
@@ -43,7 +44,7 @@ function eligible(g:Gateway,s:remoteSite) {
     !s.dellApplied && !s.radiusEnabled;
 }
 
-function active(row:appFlag|undefined,g:Gateway,s:remoteSite,origin:string) {
+function active(row:appFlag|undefined,g:Gateway,s:EnrollmentSite,origin:string) {
   if (!row || row.key!==enrollmentPrefix+s.id || !eligible(g,s)) return null;
   const expiresAt=+row.createdAt+ttl;
   const now=Date.now();
@@ -53,7 +54,7 @@ function active(row:appFlag|undefined,g:Gateway,s:remoteSite,origin:string) {
   return {hash,plan,keys,expiresAt};
 }
 
-export function enrollmentStatus(row:appFlag|undefined,g:Gateway,s:remoteSite) {
+export function enrollmentStatus(row:appFlag|undefined,g:Gateway,s:EnrollmentSite) {
   const origin=enrollmentOrigin();
   if (!origin || !eligible(g,s)) return null;
   const current=active(row,g,s,origin);
@@ -77,7 +78,7 @@ export async function receiveCandidate(input:z.infer<typeof submission>,origin:s
   return prisma.$transaction(async tx=>{
     const row=await lock(tx,key);
     if (!row || record.parse(JSON.parse(row.value || ''))[0]!==digest(input.request)) return null;
-    const site=await tx.remoteSite.findUnique({where:{id:input.site}});
+    const site=await tx.remoteSite.findUnique({where:{id:input.site},include:{router:{select:{updatedAt:true}}}});
     if (!site) return null;
     const g=(await gateways(tx)).find(v=>v.id===site.onboardingMode);
     if (!g || input.key===g.public || input.key===site.wgPublicKey ||
@@ -99,8 +100,9 @@ export async function manageEnrollment(g:Gateway,body:z.infer<typeof enrollmentC
   const key=enrollmentPrefix+body.siteId;
   return prisma.$transaction(async tx=>{
     const row=await lock(tx,key);
-    const site=await tx.remoteSite.findUnique({where:{id:body.siteId}});
-    if (!site || !eligible(g,site) || site.updatedAt.toISOString()!==body.revision) return null;
+    const site=await tx.remoteSite.findUnique({where:{id:body.siteId},include:{router:{select:{updatedAt:true}}}});
+    if (!site || !eligible(g,site) || site.updatedAt.toISOString()!==body.revision ||
+        site.router?.updatedAt.toISOString()!==body.routerRevision) return null;
     const task=active(row,g,site,origin);
     if (body.action==='issue') {
       if (task) return null;

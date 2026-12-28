@@ -7,7 +7,15 @@ import { formatWIB, getCurrentTimezone } from '@/lib/timezone';
 const nodemailer = require('nodemailer');
 
 function getErrorMessage(error: unknown): string {
-  return error instanceof Error ? getErrorMessage(error) : String(error);
+  // SMTP errors may include the envelope, user or raw server response.
+  const code=error && typeof error==='object' && 'code' in error ? error.code : null;
+  switch (code) {
+    case 'EAUTH': return 'تعذّرت مصادقة حساب البريد. راجع إعدادات الخادم.';
+    case 'EENVELOPE': return 'رفض خادم البريد عنوان المرسل أو المستلم.';
+    case 'ETIMEDOUT': case 'ECONNECTION': case 'ESOCKET':
+      return 'لم يتأكد قبول الرسالة. راجع اتصال خادم البريد قبل إعادة المحاولة.';
+    default: return 'تعذّر تأكيد إرسال البريد. راجع إعدادات الخدمة.';
+  }
 }
 
 export interface EmailOptions {
@@ -16,6 +24,36 @@ export interface EmailOptions {
   subject: string;
   html: string;
   text?: string;
+}
+
+async function recordAttempt(options: EmailOptions, failure?: string) {
+  try {
+    await prisma.emailHistory.create({data:{
+      id:secureRandomId(), toEmail:options.to, toName:options.toName || null,
+      subject:options.subject, body:options.html, status:failure ? 'failed' : 'sent',
+      ...(failure && {error:failure}),
+    }});
+    return true;
+  } catch {
+    // A persistence failure cannot reverse SMTP acceptance or justify a second send.
+    logWarn('[Email] Could not persist notification history');
+    return false;
+  }
+}
+
+async function deliver(options: EmailOptions, send: () => Promise<{messageId:string}>) {
+  let info;
+  try {
+    info = await send();
+  } catch (error: unknown) {
+    const message=getErrorMessage(error);
+    logError('[Email] Send error:', message);
+    await recordAttempt(options,message);
+    return {success:false as const,error:message};
+  }
+  const saved=await recordAttempt(options);
+  return {success:true as const,messageId:info.messageId,
+    ...(!saved && {warning:'قبل الخادم الرسالة وتعذّر حفظ السجل. لا تعد إرسالها لهذا السبب.'})};
 }
 
 export const EmailService = {
@@ -59,119 +97,41 @@ export const EmailService = {
    * Send email
    */
   async send(options: EmailOptions) {
-    try {
+    return deliver(options, async () => {
       const { transporter, settings } = await this.createTransporter();
-
-      const info = await transporter.sendMail({
-        from: `"${settings.fromName}" <${settings.fromEmail}>`,
-        to: options.toName ? `"${options.toName}" <${options.to}>` : options.to,
+      return transporter.sendMail({
+        from: {name:settings.fromName, address:settings.fromEmail},
+        to: options.toName ? {name:options.toName,address:options.to} : options.to,
         subject: options.subject,
         text: options.text,
         html: options.html,
       });
-
-      await prisma.emailHistory.create({
-        data: {
-          id: secureRandomId(),
-          toEmail: options.to,
-          toName: options.toName || null,
-          subject: options.subject,
-          body: options.html,
-          status: 'sent',
-        },
-      });
-
-      logInfo('[Email] Sent successfully:', info.messageId);
-      return { success: true, messageId: info.messageId };
-    } catch (error: unknown) {
-      logError('[Email] Send error:', error);
-
-      try {
-        await prisma.emailHistory.create({
-          data: {
-            id: secureRandomId(),
-            toEmail: options.to,
-            toName: options.toName || null,
-            subject: options.subject,
-            body: options.html,
-            status: 'failed',
-            error: getErrorMessage(error),
-          },
-        });
-      } catch (historyError) {
-        logError('[Email] Failed to save history:', historyError);
-      }
-
-      return { success: false, error: getErrorMessage(error) };
-    }
+    });
   },
 
   /**
    * Send test email (bypass enabled check for testing)
    */
   async sendTest(toEmail: string) {
-    try {
+    const options = {
+      to:toEmail,
+      subject:'رسالة اختبار من نظام حضرموت راديوس',
+      text:'هذه رسالة اختبار بريد إلكتروني من نظام إشعارات حضرموت راديوس.',
+      html:this.generateTestEmail(),
+    };
+    return deliver(options, async () => {
       const settings = await this.getSettings();
-      
-      if (!settings) {
-        throw new Error('Email settings not found. Please configure email settings first.');
-      }
-
-      // Create transporter without checking enabled status (for testing)
+      if (!settings) throw new Error('Missing email settings');
       const transporter = nodemailer.createTransport({
         host: settings.smtpHost,
         port: settings.smtpPort,
         secure: settings.smtpSecure,
-        auth: {
-          user: settings.smtpUser,
-          pass: decryptSecret(settings.smtpPassword),
-        },
+        auth: {user:settings.smtpUser,pass:decryptSecret(settings.smtpPassword)},
       });
-
-      const html = this.generateTestEmail();
-
-      const info = await transporter.sendMail({
-        from: `"${settings.fromName}" <${settings.fromEmail}>`,
-        to: toEmail,
-        subject: 'رسالة اختبار من نظام حضرموت راديوس',
-        text: 'هذه رسالة اختبار بريد إلكتروني من نظام إشعارات حضرموت راديوس.',
-        html,
+      return transporter.sendMail({
+        ...options, from:{name:settings.fromName,address:settings.fromEmail},
       });
-
-      await prisma.emailHistory.create({
-        data: {
-          id: secureRandomId(),
-          toEmail,
-          toName: null,
-          subject: 'رسالة اختبار من نظام حضرموت راديوس',
-          body: html,
-          status: 'sent',
-        },
-      });
-
-      logInfo('[Email] Test email sent successfully:', info.messageId);
-      return { success: true, messageId: info.messageId };
-    } catch (error: unknown) {
-      logError('[Email] Test email error:', error);
-
-      try {
-        await prisma.emailHistory.create({
-          data: {
-            id: secureRandomId(),
-            toEmail,
-            toName: null,
-            subject: 'رسالة اختبار من نظام حضرموت راديوس',
-            body: this.generateTestEmail(),
-            status: 'failed',
-            error: getErrorMessage(error),
-          },
-        });
-      } catch (historyError) {
-        logError('[Email] Failed to save test history:', historyError);
-      }
-
-      return { success: false, error: getErrorMessage(error) };
-    }
+    });
   },
 
   /**

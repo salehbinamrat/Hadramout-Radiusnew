@@ -63,6 +63,7 @@ interface EmailTemplatesResponse {
 }
 
 interface EmailTestResponse {
+  warning?: string;
   success: boolean;
   error?: string;
 }
@@ -330,7 +331,9 @@ export default function EmailSettingsPage() {
         body: JSON.stringify({ email: testEmail }),
       });
 
-      if (data.success) {
+      if (data.success && data.warning) {
+        addToast({ type: 'warning', title: t('emailSettings.test.title'), description: data.warning });
+      } else if (data.success) {
         addToast({ type: 'success', title: t('emailSettings.test.success'), description: t('emailSettings.test.successDesc').replace('{email}', testEmail) });
       } else {
         addToast({ type: 'error', title: t('emailSettings.test.failed'), description: data.error });

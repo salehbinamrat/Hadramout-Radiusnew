@@ -44,7 +44,7 @@ let currentTimezone: string = WIB_TIMEZONE;
 /**
  * Set the current timezone (called from company settings)
  */
-export function setCurrentTimezone(timezone: string) {
+export function setCurrentTimezone(_timezone: string) {
   currentTimezone = 'Asia/Aden';
 }
 

@@ -28,7 +28,11 @@ try{
     await page.clock.install();
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
-    page.on('dialog',dialog=>dialog.accept());
+    let cancelled='';
+    page.on('dialog',dialog=>{
+      if(!cancelled){cancelled=dialog.message();return dialog.dismiss();}
+      return dialog.accept();
+    });
     await page.route('**/*',route=>{errors.push(route.request().url());return route.abort();});
     page.setDefaultTimeout(5000);
     await page.setContent('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>body{font-family:Arial,sans-serif;background:'+
@@ -36,6 +40,10 @@ try{
     await page.evaluate(automatic=>{
       const g={id:'gw_'+'a'.repeat(24),name:'بوابة ساحل حضرموت',host:'8.8.4.4',hub:'10.85.1.1',dell:'10.85.1.2',iface:'hrwg',
         public:'a'.repeat(43)+'=',pool:'10.85.1.0/24',port:51820,sites:[]};
+      const other={...g,id:'gw_'+'b'.repeat(24),name:'AWS الاختبارية',hub:'10.85.2.1',iface:'hrlab',dell:'10.85.2.2',pool:'10.85.2.0/24',sites:[]};
+      window.inventory=automatic?[other,g]:[g];
+      window.replaceGateway=()=>{window.inventory=[other];};
+      window.replaceSite=()=>{g.sites=[{...g.sites[0],id:'unrelated',name:'موقع ثانٍ',updatedAt:'44',enrollment:null}];};
       window.sent=[];
       window.existingFixture=()=>Object.assign(g.sites[0],{updatedAt:'6',existing:true,applied:false,status:'saved'});
       window.offline=()=>Object.assign(g.sites[0],{updatedAt:'10',key:'A'.repeat(42)+'E=',existing:false,applied:true,
@@ -43,20 +51,27 @@ try{
       window.revokedFixture=()=>Object.assign(g.sites[0],{cleanup:null,isolation:null,radius:false,updatedAt:'8',existing:false,applied:false,status:'revoked',
         enrollment:automatic?{origin:'https://join.example.test',pending:null}:null});
       window.changeRevision=()=>{g.sites[0].updatedAt='7';};
+      window.changeNas=()=>Object.assign(g.sites[0],{routerRevision:'router-2',authenticated:false});
       window.fixture=async (path,opts)=>{
-        if(!opts) return path.endsWith('/gateways')?structuredClone({registrationConfigured:automatic,gateways:[g],events:[]}):
+        if(!opts) return path.endsWith('/gateways')?structuredClone({registrationConfigured:automatic,gateways:window.inventory,events:[]}):
           {sites:[],nextSuggestedSlot:3,helperInstalled:true,preflight:{ok:true}};
         const body=JSON.parse(opts.body);
         window.sent.push(body);
+        if(body.action==='preflight'){
+          const ok=window.sent.filter(r=>r.action==='preflight').length>1;
+          return {setup:{helper:true,host:true,dellVersion:'1.1.1',tools:{wg:true,ip:true,nft:ok},
+            vault:true,enrollment:automatic,complete:ok&&automatic}};
+        }
         if(path.endsWith('/remote-sites')){
-          g.sites=[{id:'site',slot:3,name:body.name,ip:body.tunnelIp,nas:body.nasSourceIp,kind:body.kind,api:body.apiPort,
+          g.sites=[{id:'site',slot:3,routerRevision:'router-1',name:body.name,ip:body.tunnelIp,nas:body.nasSourceIp,kind:body.kind,api:body.apiPort,
             updatedAt:'1',enrollment:automatic?{origin:'https://join.example.test',pending:null}:null,key:null,bootstrap:'/interface/wireguard/add name=hr-site-3',status:'pending_bootstrap'}];
           return {site:g.sites[0]};
         }
         const s=g.sites[0];
         if(body.action==='health'){
           const recovery=window.sent.filter(x=>x.action==='health').length;
-          return {info:{version:'1.0.1',age:3,dellRecovery:0,recovery:recovery===1?null:recovery===2?1:0}};
+          return {info:{version:'1.1.0',dellVersion:recovery===3?null:'1.1.1',recoverySupported:recovery!==3,
+            age:3,dellRecovery:0,recovery:recovery===1?null:recovery===2?1:0}};
         }
         if(body.action==='issue'){
           s.enrollment.pending={generation:'0123456789abcdef',expiresAt:Date.now()+600000,candidates:2};
@@ -68,6 +83,7 @@ try{
           s.enrollment=null;s.key='A'.repeat(42)+'E=';s.updatedAt='2';s.status='saved';
         }
         if(body.action==='edit'){s.key=body.key;s.updatedAt='2';s.status='saved';}
+        if(body.action==='preview')return {info:{routes:false,firewall:false,pending:false}};
         if(body.action==='apply'){s.applied=true;s.updatedAt='3';s.status='configured';}
         if(path.endsWith('/verify')){
           const observedAt=new Date().toISOString();
@@ -78,6 +94,14 @@ try{
             gateway:{age:3,dellAge:5,routes:true,firewall:!s.existing,rx:123,tx:21,unrelated:'DO_NOT_EXPORT'},
             apiPermitted:true,apiExpected:true,apiChecked:true,apiReachable:true,transportReady:true,returnRouteReady:true,
             radiusEnabled:false,radiusValidated:false,accountingReceivedAt:null}};
+        }
+        if(body.action==='enable_radius'){
+          Object.assign(s,{updatedAt:'radius1',routerRevision:'router-3',status:'radius_pending',radius:true,authenticated:false});
+          return {message:'مزامنة تجريبية معلّقة',syncPending:true};
+        }
+        if(body.action==='retry_radius'){
+          Object.assign(s,{updatedAt:'radius2',status:'configured'});
+          return {message:'تمت مزامنة المختبر',syncPending:false};
         }
         if(body.action==='isolate'){
           const retry=s.status==='isolating';
@@ -95,10 +119,29 @@ try{
     }
     const button=name=>page.getByRole('button',{name,exact:true});
     const fits=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+    if(automatic){
+      const selection=page.getByLabel('البوابات المسجّلة');
+      await selection.waitFor();
+      assert.equal(await selection.inputValue(),'');
+      assert.equal(await button('+ إضافة موقع بعيد').count(),0);
+      await selection.selectOption('gw_'+'a'.repeat(24));
+    }
     await button('+ إضافة موقع بعيد').click();
     await page.getByLabel('اسم الموقع البعيد').fill('المكلا');
+    const transport=page.getByLabel(/إصدار MikroTik وطريقة الربط/);
+    const clipped=await transport.evaluate(select=>{
+      const ctx=document.createElement('canvas').getContext('2d');
+      const style=getComputedStyle(select);
+      ctx.font=[style.fontWeight,style.fontSize,style.fontFamily].join(' ');
+      const available=select.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-24;
+      return Array.from(select.options).filter(o=>ctx.measureText(o.text).width>available).map(o=>o.value);
+    });
+    assert.deepEqual(clipped,[],'transport names must fit beside the native dropdown arrow');
     await page.waitForFunction(()=>Array.from(document.querySelectorAll('input')).some(input=>input.value==='10.85.1.3'));
     await fits();
+    await button('+ حفظ الموقع البعيد وتوليد الخطوات').click();
+    assert.match(cancelled,/المكلا.*بوابة ساحل حضرموت.*10\.85\.1\.3\/32/);
+    assert.equal(await page.evaluate(()=>window.sent.length),0);
     await button('+ حفظ الموقع البعيد وتوليد الخطوات').click();
     await page.getByText(automatic?/التسجيل بالسكربت ومطابقة الجهاز/:/سكربت التهيئة الأولية/).waitFor();
     await fits();
@@ -128,6 +171,14 @@ try{
       await button('تطبيق الربط').waitFor();
       assert.equal(await button('نسخ سكربت التسجيل').count(),0);
       assert.equal(await page.locator('main').innerText().then(v=>v.includes('012345ABCDEF')),false);
+      await page.getByText('المفتاح العام وبيانات الإدارة',{exact:true}).click();
+      await page.getByLabel('حساب API الخاص بالراوتر').fill('lab');
+      await page.getByLabel('كلمة مرور جديدة للحساب').fill('fixture-only');
+      await button('حفظ بيانات الموقع').click();
+      const edited=await page.evaluate(()=>window.sent.at(-1));
+      assert.equal(edited.key,'A'.repeat(42)+'E=');
+      assert.equal(edited.username,'lab');
+      assert.equal(await page.getByLabel('كلمة مرور جديدة للحساب').inputValue(),'');
     }else{
     const password=await page.getByLabel('كلمة مرور جديدة للحساب').evaluate(el=>{
       const css=getComputedStyle(el);
@@ -142,6 +193,18 @@ try{
     }
     await button('تطبيق الربط').waitFor();
     assert.ok(await button('تطبيق الربط').isDisabled());
+    await button('معاينة الطرفين').click();
+    await page.getByText(/تنتهي المعاينة عند/).waitFor();
+    await page.evaluate(()=>window.changeNas());
+    await button('تحديث السجل').click();
+    await page.getByText(/تنتهي المعاينة عند/).waitFor({state:'hidden'});
+    assert.ok(await button('تطبيق الربط').isDisabled());
+    await page.evaluate(()=>{window.inventory.at(-1).sites[0].routerRevision='router-1';});
+    await button('تحديث السجل').click();
+    await button('معاينة الطرفين').click();
+    await page.clock.fastForward(315000);
+    assert.ok(await button('تطبيق الربط').isDisabled());
+    await page.getByText(/انتهت المعاينة/).waitFor();
     await button('معاينة الطرفين').click();
     await button('تطبيق الربط').click();
     await button('التحقق من الاتصال').waitFor();
@@ -168,7 +231,7 @@ try{
     await button('تحديث السجل').click();
     await button('فحص الاتصال للقراءة فقط').click();
     await page.getByText(/لم تتغير إعدادات النظير/).waitFor();
-    assert.deepEqual(await page.evaluate(()=>window.sent.at(-1)),{readOnly:true,revision:'6'});
+    assert.deepEqual(await page.evaluate(()=>window.sent.at(-1)),{readOnly:true,revision:'6',gatewayId:'gw_'+'a'.repeat(24),routerRevision:'router-1'});
     await page.getByText('خارج الإدارة').waitFor();
     await fits();
     for(const action of ['تفعيل RADIUS','تطبيق الربط','إيقاف الموقع']) assert.equal(await button(action).count(),0);
@@ -181,12 +244,15 @@ try{
     await page.getByText(/تغيّر سجل الموقع/).waitFor();
     assert.equal(await button('تنزيل تقرير الفحص').count(),0);
     assert.deepEqual(errors,[]);
-    assert.deepEqual(await page.evaluate(()=>window.sent.map(r=>r.action??'-')),['-',...(automatic?['issue','cancel','issue','approve','approve']:['edit']),'preview','apply','-','suspend','-','-']);
-    for(const phrase of ['بيانات الاستعادة غير مكتملة','تعذّرت استعادة بعض المواقع','لم يسجّل تعثّرًا']){
+    assert.deepEqual(await page.evaluate(()=>window.sent.map(r=>r.action??'-')),['-',...(automatic?['issue','cancel','issue','approve','approve']:[]),'edit','preview','preview','preview','apply','-','suspend','-','-']);
+    for(const phrase of ['بيانات الاستعادة غير مكتملة','تعذّرت استعادة بعض المواقع','لم يصل إصدار الطرفين','لم يسجّل تعثّرًا']){
       await button('فحص الوكيل').click();
       await page.locator('.hr-evidence').filter({hasText:phrase}).waitFor();
       await fits();
     }
+    await page.clock.fastForward(195000);
+    await page.getByText(/مصافحة البوابة قديمة/).waitFor();
+    assert.equal(await page.locator('.hr-evidence .hr-good').count(),0);
     await page.evaluate(()=>{window.drift=false;window.offline();});
     await button('تحديث السجل').click();
     await button('عزل طارئ للموقع').click();
@@ -208,6 +274,24 @@ try{
     assert.deepEqual(actions.map(r=>r.action??'-'),['isolate','isolate','preview','apply','-','detach']);
     assert.ok(actions.slice(0,2).every(r=>r.authorized&&r.confirmIsolation&&r.siteId&&r.revision));
     assert.equal(actions.at(-1).service,'hotspot');
+    assert.ok(actions.every(action=>action.routerRevision==='router-1'));
+    await button('التحقق من الاتصال').click();
+    await button('تنزيل تقرير الفحص').waitFor();
+    const bound={gatewayId:'gw_'+'a'.repeat(24),revision:'13',routerRevision:'router-1'};
+    assert.deepEqual(await page.evaluate(()=>window.sent.at(-1)),bound);
+    await page.evaluate(()=>window.changeNas());
+    await button('تحديث السجل').click();
+    await page.getByText(/تغيّر سجل الموقع أو الراوتر/).waitFor();
+    assert.equal(await button('تنزيل تقرير الفحص').count(),0);
+    assert.ok(await button('تفعيل RADIUS').isDisabled());
+    await button('التحقق من الاتصال').click();
+    await button('تفعيل RADIUS').click();
+    await page.getByRole('alert').filter({hasText:'مزامنة تجريبية معلّقة'}).waitFor();
+    await page.getByText(/لم يكتمل تفعيل RADIUS/).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.sent.at(-1)),{...bound,revision:'4',routerRevision:'router-2',action:'enable_radius',authorized:true});
+    await button('إعادة مزامنة RADIUS').click();
+    await page.getByText('تمت مزامنة المختبر').waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.sent.at(-1)),{...bound,revision:'radius1',routerRevision:'router-3',action:'retry_radius',authorized:true});
     await fits();
     await page.evaluate(()=>window.revokedFixture());
     await button('تحديث السجل').click();
@@ -219,6 +303,41 @@ try{
       await page.getByLabel('رمز المطابقة من الفني').waitFor();
       assert.equal(await button('تطبيق الربط').count(),0);
     }
+    await fits();
+    assert.deepEqual(errors,[]);
+    const requests=await page.evaluate(()=>window.sent.length);
+    await page.evaluate(()=>window.replaceSite());
+    await button('تحديث السجل').click();
+    await page.getByText(/الموقع المختار غير متاح/).waitFor();
+    assert.equal(await page.locator('.hr-remote-card[aria-pressed=true]').count(),0);
+    assert.equal(await button('حفظ بيانات الموقع').count(),0);
+    await button('+ إضافة موقع بعيد').click();
+    await page.getByLabel('اسم الموقع البعيد').fill('فرع تجريبي');
+    await page.evaluate(()=>window.replaceGateway());
+    await button('تحديث السجل').click();
+    await page.getByText(/لم تعد البوابة المختارة/).waitFor();
+    const gateways=page.getByLabel('البوابات المسجّلة');
+    assert.equal(await gateways.inputValue(),'');
+    assert.equal(await page.getByLabel('اسم الموقع البعيد').count(),0);
+    assert.equal(await button('+ إضافة موقع بعيد').count(),0);
+    await gateways.selectOption('gw_'+'b'.repeat(24));
+    await button('+ إضافة موقع بعيد').waitFor();
+    assert.equal(await page.getByLabel('اسم الموقع البعيد').count(),0);
+    assert.equal(await page.evaluate(()=>window.sent.length),requests);
+    assert.ok(await page.evaluate(()=>window.sent.every(r=>![r.id,r.gatewayId].includes('gw_'+'b'.repeat(24)))));
+    await fits();
+    assert.deepEqual(errors,[]);
+    await button('فحص تجهيز الخادم').click();
+    await page.getByText('ينقص الخادم nft').waitFor();
+    await page.getByText('تجهيز الخادم للسكربت غير مكتمل').waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.sent.at(-1)),{action:'preflight',authorized:true});
+    await fits();
+    await page.evaluate(()=>{window.inventory=[];});
+    await button('تحديث السجل').click();
+    assert.equal(await page.getByRole('region',{name:'نتيجة فحص الخادم'}).count(),0);
+    await button('فحص تجهيز الخادم').click();
+    await page.getByText(automatic?'اكتملت متطلبات الخادم المحلية للسكربت':'راجع إعداد نطاق التسجيل').waitFor();
+    assert.equal(await page.getByText('ينقص الخادم nft').count(),0);
     await fits();
     assert.deepEqual(errors,[]);
     console.log('PASS Mukalla dashboard RTL',automatic?'script':'manual',width,dark?'dark':'light');

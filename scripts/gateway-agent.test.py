@@ -51,6 +51,25 @@ class Lab(unittest.TestCase):
         self.addCleanup(self.inject.stop)
         self.host(self.g)
 
+    def test_local_preflight_never_discovers_or_contacts_peers(self):
+        spec = importlib.util.spec_from_file_location('helper', path.with_name('hadramout-remote-site.py'))
+        helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(helper)
+        payload = dict(action='gateway', op='preflight', authorized=True)
+        with patch.object(helper, 'trusted'), patch.object(helper, 'Path', return_value=self.dir), \
+                patch.object(helper.runpy, 'run_path', return_value={'VERSION': m.VERSION}), \
+                patch.object(helper.shutil, 'which', side_effect=lambda name, path: name != 'nft'), \
+                patch.object(helper, 'run', side_effect=AssertionError('no commands')):
+            self.assertFalse(helper.dispatch(payload)['host'])
+            (self.dir/'dell-host').touch()
+            self.assertEqual(helper.dispatch(payload), dict(ok=True, host=True, dellVersion=m.VERSION,
+                action='gateway-preflight', tools={'wg': True, 'ip': True, 'nft': False}))
+            (self.dir/'gateway').touch()
+            self.assertFalse(helper.dispatch(payload)['host'])
+            for invalid in (dict(authorized=1), dict(authorized=False), dict(gateway=self.g), dict(command='wg')):
+                with self.assertRaises(PermissionError):
+                    helper.dispatch({**payload, **invalid})
+
     def host(self, g, server=True):
         local = g['hub' if server else 'dell']
         remote = g['dell' if server else 'hub']
@@ -60,6 +79,15 @@ class Lab(unittest.TestCase):
         (self.dir/(g['iface']+'.conf')).write_text(
             '[Interface]\n[Peer]\nPublicKey = '+self.unrelated+'\nAllowedIPs = 192.168.9.77/32\n'
             '[Peer]\nPublicKey = '+owner+'\nAllowedIPs = '+remote+'/32\n')
+
+    def test_health_reports_local_helper_version_independently(self):
+        self.host(self.g, False)
+        with patch.object(m, 'call', return_value={'ok': True, 'version': '1.1.0',
+                         'dellVersion': '9.9.9', 'secret': 'placeholder', 'recovery': 0}):
+            info = m.bridge(dict(authorized=True, gateway=self.g, op='health'))
+        self.assertEqual(info['dellVersion'], m.VERSION)
+        self.assertEqual(info['version'], '1.1.0')
+        self.assertNotIn('secret', info)
 
     def run_tool(self, *args, stdin=None):
         if args[0]=='wg':

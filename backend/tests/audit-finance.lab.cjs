@@ -25,7 +25,7 @@ test('customer deposit receipt and reconciliation',async t=>{
  const id=randomUUID(), requestId=randomUUID()
  const ctx={params:Promise.resolve({id})}
  const input={requestId,amount:1000,paymentMethod:'CASH'}
- const send=(data=input)=>POST(new NextRequest('http://localhost/api/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),ctx)
+ const send=(data=input,recipient=ctx)=>POST(new NextRequest('http://localhost/api/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),recipient)
  await db.pppoeUser.create({data:{id,username:id,name:'trial',phone:'',password:randomUUID(),balance:0}})
  try{
   await t.test('one receipt for concurrent retries and a lost reply',async()=>{
@@ -65,6 +65,40 @@ test('customer deposit receipt and reconciliation',async t=>{
    allowed=false
    assert.equal((await send()).status,404)
    assert.equal((await GET(null,ctx)).status,404)
+  })
+  await t.test('10,000 YER with one operation ID credits once across contention, lost replies and revoked scope',async()=>{
+   const customer=randomUUID()
+   const recipient={params:Promise.resolve({id:customer})}
+   const deposit=data=>send(data,recipient)
+   await db.pppoeUser.create({data:{id:customer,username:customer,name:'replay',phone:'',password:randomUUID(),balance:0}})
+   const payment={...input,requestId:randomUUID(),amount:10_000}
+   const balance=async()=>(await db.pppoeUser.findUniqueOrThrow({where:{id:customer}})).balance
+   allowed=true
+   try{
+    const responses=await Promise.all(Array.from({length:6},()=>deposit(payment)))
+    const receipts=[]
+    for(const response of responses){
+     assert.equal(response.status,200)
+     receipts.push((await response.json()).data)
+    }
+    const receiptId=receipts[0].receiptId
+    assert.equal(receipts.filter(r=>!r.replayed).length,1)
+    assert.ok(receipts.every(r=>r.receiptId===receiptId && r.amount===10_000 && r.newBalance===10_000))
+    allowed=false
+    assert.equal((await deposit(payment)).status,404)
+    allowed=true
+    const retried=(await (await deposit(payment)).json()).data
+    assert.equal(retried.replayed,true)
+    assert.equal(retried.receiptId,receiptId)
+    assert.equal((await deposit({...payment,paymentMethod:'TRANSFER'})).status,409)
+    const rows=await db.transaction.findMany({where:{pppoeUserId:customer},select:{id:true,createdBy:true,amount:true}})
+    assert.deepEqual(rows,[{id:receiptId,createdBy:actor,amount:10_000}])
+    assert.equal(await balance(),10_000)
+   }finally{
+    allowed=false
+    await db.transaction.deleteMany({where:{pppoeUserId:customer}})
+    await db.pppoeUser.delete({where:{id:customer}})
+   }
   })
   await t.test('collector repair survives a write failure, worker exit and overlapping retries',async()=>{
    const {fork}=require('node:child_process')

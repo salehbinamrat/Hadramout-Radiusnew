@@ -1,5 +1,5 @@
 export type TransportReport={
-  version?:string|null;recovery?:number|null;dellRecovery?:number|null;rx:number|null;tx:number|null;age:number|null;dellAge:number|null;
+  version?:string|null;dellVersion?:string|null;recoverySupported?:boolean;recovery?:number|null;dellRecovery?:number|null;rx:number|null;tx:number|null;age:number|null;dellAge:number|null;
   routes:boolean;firewall:boolean;pending:boolean
 };
 export type GatewayCheck={
@@ -84,23 +84,57 @@ export function GatewayEvidence({checks:c,slot,now}:{checks:GatewayCheck;slot:nu
 }
 
 
-export function AgentHealth({info,at}:{info:TransportReport;at:number}){
+export function AgentHealth({info,at,now}:{info:TransportReport;at:number;now:number}){
   const unknown=info.recovery==null||info.dellRecovery==null;
   const failed=Number(info.recovery)>0||Number(info.dellRecovery)>0;
+  const warning=failed?'تعذّرت استعادة بعض المواقع. افحص كل موقع متأثر قبل إعادة الربط. لا تستبدل قواعد خارج إدارة النظام.':
+    unknown?'بيانات الاستعادة غير مكتملة. راجع إصدار الوكيل ومساعد الخادم.':
+    !info.dellVersion||!info.version?'لم يصل إصدار الطرفين. تحقّق من تجهيز المساعد والوكيل قبل التجربة.':
+    !info.recoverySupported?'لم يتأكد دعم الاستعادة على الطرفين. راجع توافق الإصدارين قبل التجربة.':
+    !recent(new Date(at).toISOString(),info.age,now)?'مصافحة البوابة قديمة أو غير متاحة. أعد فحص الوكيل قبل الربط.':'';
   return <div className="hr-snippet-card hr-evidence" role="status">
     <h4>استجابة الوكيل · {new Date(at).toLocaleTimeString('ar')}</h4>
-    <div className={failed||unknown||!info.version?'hr-warning':'hr-good'}>
-      {failed?'تعذّرت استعادة بعض المواقع. افحص كل موقع متأثر قبل إعادة الربط. لا تستبدل قواعد خارج إدارة النظام.':
-        unknown||!info.version?'بيانات الاستعادة غير مكتملة. راجع إصدار الوكيل ومساعد الخادم.':
-          'ردّ الوكيل ولم يسجّل تعثّرًا في الاستعادة.'}
+    <div className={warning?'hr-warning':'hr-good'}>
+      {warning||'ردّ الوكيل ولم يسجّل تعثّرًا في الاستعادة.'}
     </div>
     <small>حالات الاستعادة غير المحسومة على هذه البوابة فقط</small>
     <div className="hr-status-grid">
       <div className="hr-status-box"><small>على Dell</small><strong>{quantity(info.dellRecovery)}</strong></div>
       <div className="hr-status-box"><small>على البوابة</small><strong>{quantity(info.recovery)}</strong></div>
-      <div className="hr-status-box"><small>عمر المصافحة</small><strong>{quantity(info.age,' ث')}</strong></div>
+      <div className="hr-status-box"><small>عمر المصافحة عند الفحص</small><strong>{quantity(info.age,' ث')}</strong></div>
+      <div className="hr-status-box"><small>إصدار مساعد Dell</small><strong>{info.dellVersion||'غير متوفر'}</strong></div>
       <div className="hr-status-box"><small>إصدار الوكيل</small><strong>{info.version||'غير متوفر'}</strong></div>
     </div>
     <small>{info.rx!=null&&info.tx!=null&&<>استلام {quantity(info.rx,' بايت')} · إرسال {quantity(info.tx,' بايت')}. </>}تحقّق من اتصال كل موقع بشكل مستقل.</small>
   </div>;
+}
+
+export type HostSetup={
+  helper:boolean;host:boolean;dellVersion:string|null;tools:{wg:boolean;ip:boolean;nft:boolean}|null;
+  vault:boolean;enrollment:boolean;complete:boolean;
+};
+
+export function HostSetupReport({setup}:{setup:HostSetup & {started:number}}){
+  const tools=setup.tools;
+  const missing=tools?(['wg','ip','nft'] as const).filter(name=>!tools[name]):[];
+  const rows=[
+    ['مساعد Dell',setup.helper?setup.dellVersion:'يلزم التحقق من التثبيت أو الإصدار'],
+    ['دور الخادم',setup.host?'خادم Dell الهجين':'غير مؤكّد'],
+    ['أدوات الشبكة',!tools?'تعذّر الفحص':missing.length?'ينقص الخادم '+missing.join('، '):'wg · ip · nft'],
+    ['مفتاح التشفير المخصص',setup.vault?'مضبوط':'يلزم إعداد آمن'],
+    ['التسجيل بالسكربت',setup.enrollment?'الإعداد المحلي مكتمل':'راجع إعداد نطاق التسجيل'],
+    ['بداية الفحص بتوقيت جهازك',new Date(setup.started).toLocaleString('ar',{dateStyle:'short',timeStyle:'short'})],
+  ];
+  return <section className="hr-step" aria-label="نتيجة فحص الخادم" role="region">
+    <p role="status" className={setup.complete?'hr-good':'hr-warning'}>
+      {setup.complete?'اكتملت متطلبات الخادم المحلية للسكربت':'تجهيز الخادم للسكربت غير مكتمل'}
+    </p>
+    <div className="hr-status-grid">
+      {rows.map(([name,value])=><div key={name} className="hr-status-box"><small>{name}</small><strong>{value}</strong></div>)}
+    </div>
+    {(!setup.host||!setup.helper||!tools||missing.length>0)&&<p>اطلب مراجعة حزمة التثبيت المصرّح بها على Dell قبل الربط. أبقِ النفق القائم كما هو.</p>}
+    {!setup.vault&&<p>راجع إعداد التشفير مع مسؤول الخادم. لا تستبدل المفتاح المستخدم لحفظ البيانات السابقة.</p>}
+    {!setup.enrollment&&<p>يتطلب التسجيل الآلي نطاق HTTPS منفصلًا عن اللوحة وإعدادات جلسة صالحة. يظل التسجيل بالمفتاح العام متاحًا عند استيفاء بقية المتطلبات.</p>}
+    <small>هذا فحص محلي عند الطلب. لم يُختبر الوصول العام وشهادة التسجيل أو اتصال البوابة والراوتر أو RADIUS.</small>
+  </section>;
 }

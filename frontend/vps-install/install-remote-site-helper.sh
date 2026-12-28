@@ -8,6 +8,19 @@ uid=$(id -u "$user")
 [[ $uid != 0 ]]
 command -v visudo >/dev/null
 dir=$(dirname "$(realpath "$0")")
+lib=/usr/local/lib/hadramout-links
+state=/var/lib/hadramout-links
+# Serialize both installers. Reject a conflicting role before writing the
+# helper, its sudo policy, the shared module or any existing host state.
+exec 9>/run/hadramout-links-install.lock
+flock -n 9
+for root in "$lib" "$state"; do
+  [[ ! -L $root && ( ! -e $root || -d $root ) ]]
+done
+for marker in gateway cert.pem key.pem; do
+  [[ ! -e $state/$marker && ! -L $state/$marker ]] || { echo "VPS role detected. Dell helper installation refused." >&2; exit 1; }
+done
+[[ ! -L $state/dell-host && -f $dir/hr_gateway.py && -f $dir/hadramout-remote-site.py ]]
 target=/usr/local/sbin/hadramout-remote-site
 temp=$(mktemp)
 trap 'unlink "$temp"' EXIT
@@ -17,13 +30,8 @@ trap 'unlink "$temp"' EXIT
 } >"$temp"
 visudo -cf "$temp"
 install -o root -g root -m 0755 "$dir/hadramout-remote-site.py" "$target"
-install -o root -g root -m 0440 "$temp" /etc/sudoers.d/hadramout-remote-site
 install -d -o root -g root -m 0700 /var/backups/hadramout-remote-site
-echo "Installed $target and /etc/sudoers.d/hadramout-remote-site for user $user"
-lib=/usr/local/lib/hadramout-links
-state=/var/lib/hadramout-links
 install -d -m 0700 -o root -g root "$lib" "$state"
-[[ ! -L $state && ! -e $state/gateway ]]
 install -m 0600 /dev/null "$state/dell-host"
 install -m 0700 -o root -g root "$dir/hr_gateway.py" "$lib/hr_gateway.py"
 if [[ -d /run/systemd/system ]]; then
@@ -46,3 +54,5 @@ EOF
   systemctl daemon-reload
   systemctl enable hadramout-links.service
 fi
+install -o root -g root -m 0440 "$temp" /etc/sudoers.d/hadramout-remote-site
+echo "Installed $target and /etc/sudoers.d/hadramout-remote-site for user $user"

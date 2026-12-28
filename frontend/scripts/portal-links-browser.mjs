@@ -17,7 +17,7 @@ const bundle = await build({
   nodePaths:[path.join(path.dirname(fileURLToPath(import.meta.url)), 'node_modules')],
   tsconfig: path.join(frontend,'tsconfig.json'),
   bundle: true, write: false, jsx: 'automatic', platform: 'browser',
-  define: {'process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_API_URL':'""'},
+  define: {'process.env':'{}','process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_API_URL':'""'},
 });
 const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || undefined});
 try {

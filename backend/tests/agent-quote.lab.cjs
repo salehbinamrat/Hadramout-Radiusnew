@@ -270,6 +270,21 @@ test('M15 | one reviewed agent quote, charge and batch', async t => {
         await assert.rejects(sell(),{status:403});
         await setAgent({canSell:true});
         await assert.rejects(sell(201),{status:409});
+        // A rolled-back attempt is never authority to retry a revoked sale.
+        let attempts=0;
+        const revoked={
+          async $transaction(...args){
+            if (++attempts===1) {
+              await setAgent({canSell:false});
+              throw Object.assign(new Error('fixture'),{name:'DriverAdapterError',cause:{originalCode:'1020'}});
+            }
+            return db.$transaction(...args);
+          },
+        };
+        await assert.rejects(registerCashSale(revoked,agentId,card.id,200),{status:403});
+        assert.equal(attempts,2);
+        assert.equal(await db.activityLog.count({where:{id:reference}}),0);
+        await setAgent({canSell:true});
         await db.transactionCategory.createMany({data:categories,skipDuplicates:true});
         const replies=await Promise.all([sell(),sell(),sell()]);
         assert.equal(replies.filter(x=>!x.replayed).length,1);

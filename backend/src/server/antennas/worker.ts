@@ -345,7 +345,7 @@ export async function sample(
         )
       await events(tx, n, rules, at, c.alerts && !maintaining(n, at))
       if (!pull) return true
-      const { stations: unused, ...metrics } = m
+      const { stations: _stations, ...metrics } = m
       await tx.antennaSample.createMany({
         data: { nodeId: n.id, at: new Date(measurementAt), metrics: json(metrics) },
       })

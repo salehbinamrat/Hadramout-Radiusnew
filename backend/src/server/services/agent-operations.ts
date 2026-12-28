@@ -74,7 +74,7 @@ export async function agentStatement(id:string, routerId:string, page:number, mo
     WHERE s.agentId=${id} AND v.routerId=${routerId} AND s.paymentStatus IN ('PAID','UNPAID')`;
   return {
     page,hasMore,earned:Number(fees?.earned ?? 0),paid:Number(fees?.paid ?? 0),
-    operations:operations.map(({actor,...op})=>op),
+    operations:operations.map(({actor:_actor,...op})=>op),
     series:rows.map(r=>({period:r.bucket,amount:Number(r.amount ?? 0),missing:Number(r.missing)})),
   };
 }

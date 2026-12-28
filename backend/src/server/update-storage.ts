@@ -71,7 +71,8 @@ export function updateStorage(
       const stat = statfsSync(dir, { bigint: true })
       return Number((stat.bavail * stat.bsize) / 1048576n)
     }
-    const retained = readdirSync(appParent, { withFileTypes: true }).filter(
+    // Inspect retained releases on the running host only, never trace the build workspace.
+    const retained = readdirSync(/*turbopackIgnore: true*/ appParent, { withFileTypes: true }).filter(
       (d) => d.isDirectory() && /^\.hadramout-previous-[a-f0-9]{40}-\d+$/.test(d.name),
     ).length
     const appMiB = mib(appParent)

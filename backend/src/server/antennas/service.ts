@@ -118,6 +118,8 @@ export async function readPanel(db: Db, a: Access, params: URLSearchParams) {
     ? Prisma.empty
     : Prisma.sql` AND routerId IN (${Prisma.join(a.scope.allowedRouterIds!)})`
   const area = a.scope.allowedAreaId ? Prisma.sql` AND areaId=${a.scope.allowedAreaId}` : Prisma.empty
+  // MariaDB exposes binary-collated JSON as Bytes in some Prisma adapters.
+  // Return UTF-8 text without changing the stored document or loading stations.
   const fleet = which
     ? []
     : await db.$queryRaw<
@@ -132,7 +134,9 @@ export async function readPanel(db: Db, a: Access, params: URLSearchParams) {
           latest: string | null
         }>
       >(Prisma.sql`
- SELECT id,name,routerId,areaId,state,mac,config,JSON_REMOVE(latest,'$.stations') AS latest
+ SELECT id,name,routerId,areaId,state,mac,
+   CAST(config AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci AS config,
+   CAST(JSON_REMOVE(latest,'$.stations') AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci AS latest
  FROM antenna_nodes WHERE state <> 'ARCHIVED' ${network} ${area} ORDER BY id LIMIT 1001`)
   const overview = fleet.slice(0, 1000).map((n) => {
     const c = config.parse(typeof n.config === 'string' ? JSON.parse(n.config) : n.config)
@@ -230,7 +234,7 @@ export async function readPanel(db: Db, a: Access, params: URLSearchParams) {
         ...metrics,
         ...(detail && a.grants.includes('diagnostics') ? { fieldSeries } : {}),
         ...(detail && a.grants.includes('view_stations')
-          ? { stations: stations?.map(({ counter, ...station }) => station) ?? null }
+          ? { stations: stations?.map(({ counter: _counter, ...station }) => station) ?? null }
           : {}),
       },
       health: stale ? { score: null, reasons: [] } : health(metrics, settings),

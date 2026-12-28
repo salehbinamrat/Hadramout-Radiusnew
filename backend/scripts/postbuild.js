@@ -82,3 +82,30 @@ const excelDir = path.join(readerDir, 'node_modules/exceljs/dist');
 fs.mkdirSync(excelDir, { recursive: true });
 fs.copyFileSync('node_modules/exceljs/dist/exceljs.min.js', path.join(excelDir, 'exceljs.min.js'));
 fs.copyFileSync('node_modules/exceljs/LICENSE', path.join(excelDir, '../LICENSE'));
+
+// Exercise the traced Node dependency used by the API (not the file reader's
+// browser bundle or a fallback to the development workspace).
+async function verifyStandaloneWorkbook() {
+  const modules = path.join(standaloneDir, '.next/node_modules');
+  const aliases = fs.readdirSync(modules).filter(name => /^exceljs(?:-[a-f0-9]+)?$/.test(name));
+  if (!aliases.length) throw new Error('Missing standalone ExcelJS module');
+  const root = fs.realpathSync('.next/standalone') + path.sep;
+  for (const alias of aliases) {
+    const entry = fs.realpathSync(require.resolve(path.resolve(modules, alias)));
+    if (!entry.startsWith(root)) throw new Error('ExcelJS resolves outside standalone');
+    const { Workbook } = require(entry);
+    const original = new Workbook();
+    original.addWorksheet('المكلا').addRow(['إيداع', 10000]);
+    const imported = new Workbook();
+    await imported.xlsx.load(await original.xlsx.writeBuffer());
+    const row = imported.getWorksheet('المكلا')?.getRow(1);
+    if (row?.getCell(1).value !== 'إيداع' || row.getCell(2).value !== 10000) {
+      throw new Error('Standalone ExcelJS workbook round trip failed');
+    }
+  }
+  console.log('[postbuild] verified standalone Arabic XLSX export and import');
+}
+verifyStandaloneWorkbook().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

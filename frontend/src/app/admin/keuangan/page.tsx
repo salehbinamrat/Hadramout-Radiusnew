@@ -200,9 +200,9 @@ export default function KeuanganPage() {
     !!startDate !== !!endDate || (startDate !== "" && endDate < startDate);
   const selectionVersion = useRef(0);
   useEffect(() => {
-    selectionVersion.current++;
+    const version = ++selectionVersion.current;
     setSelectedIds(new Set());
-    return () => { selectionVersion.current++; };
+    return () => { selectionVersion.current = version + 1; };
   }, [filters, searchQuery, startDate, endDate, transactionsData]);
   useEffect(() => {
     if (!hasMore || blocked) return;

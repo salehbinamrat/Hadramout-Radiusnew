@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { useEffect, useState } from 'react';
 import { Check, Copy, ExternalLink, KeyRound, QrCode } from 'lucide-react';
 
@@ -33,7 +34,7 @@ function AppPairing({ portal, url }: { portal: PortalKey; url: string }) {
       {error ? <p role="alert">{error}</p> : !result ? <p role="status">جارٍ تجهيز الرمز…</p> : <>
         <p>امسح الرمز من التطبيق أو انسخ بيانات الربط والصقها في إعداد الخادم.</p>
         {local && <p>اتصل بالشبكة المحلية وأدخل بصمة الربط من شاشة الخادم عند أول اتصال.</p>}
-        <img src={result.qr} alt={'رمز ربط ' + PORTALS[portal].label} width={local ? 440 : 300} className="mx-auto h-auto max-w-full rounded bg-white" />
+        <Image unoptimized loading="eager" src={result.qr} alt={'رمز ربط ' + PORTALS[portal].label} width={local ? 440 : 300} height={local ? 440 : 300} className="mx-auto h-auto max-w-full rounded bg-white" />
         <button type="button" className="min-h-10 rounded-md border border-border bg-card px-3 font-medium" onClick={async () =>
           setNotice(await copyLink(result.payload) ? 'تم نسخ بيانات الربط' : 'انسخ النص يدويًا من الحقل أدناه.')}>نسخ بيانات الربط</button>
         <p role="status">{notice}</p>
