@@ -294,7 +294,7 @@ async function handleAgentDeposit(
           newBalance: updatedBalance,
         },
       });
-    } catch (logError) {
+    } catch {
       pinoLogError('[Agent Deposit] Activity log error:');
     }
 
@@ -310,7 +310,7 @@ async function handleAgentDeposit(
           phone: deposit.agent.phone,
           message: message
         });
-      } catch (waError) {
+      } catch {
         pinoLogError('[Agent Deposit] WhatsApp error:');
       }
     }
@@ -374,7 +374,7 @@ async function handleAgentDeposit(
             },
           });
         }
-      } catch (emailError) {
+      } catch {
         pinoLogError('[Agent Deposit] Email error:');
       }
     }

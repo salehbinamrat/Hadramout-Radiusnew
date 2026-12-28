@@ -230,7 +230,7 @@ export async function readPanel(db: Db, a: Access, params: URLSearchParams) {
         ...metrics,
         ...(detail && a.grants.includes('diagnostics') ? { fieldSeries } : {}),
         ...(detail && a.grants.includes('view_stations')
-          ? { stations: stations?.map(({ counter, ...station }) => station) ?? null }
+          ? { stations: stations?.map(({ counter: _counter, ...station }) => station) ?? null }
           : {}),
       },
       health: stale ? { score: null, reasons: [] } : health(metrics, settings),

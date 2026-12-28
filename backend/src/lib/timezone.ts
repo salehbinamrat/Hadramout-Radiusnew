@@ -54,7 +54,7 @@ const DB_TIMEZONE_CACHE_TTL = 60 * 1000; // 1 minute cache
 /**
  * Set the current timezone (called from company settings)
  */
-export function setCurrentTimezone(timezone: string) {
+export function setCurrentTimezone(_timezone: string) {
   currentTimezone = 'Asia/Aden';
   dbTimezoneCache = 'Asia/Aden';
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { useState, useEffect } from 'react';
 import {
   Shield,
@@ -400,7 +401,7 @@ export default function SecuritySettingsPage() {
           {qrCode && (
             <div className="flex justify-center">
               <div className="p-3 bg-white rounded-2xl shadow-sm">
-                <img src={qrCode} alt="رمز QR للمصادقة الثنائية" className="w-52 h-52" />
+                <Image unoptimized loading="eager" src={qrCode} width={208} height={208} alt="رمز QR للمصادقة الثنائية" className="w-52 h-52" />
               </div>
             </div>
           )}

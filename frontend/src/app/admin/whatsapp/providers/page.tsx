@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { useState, useEffect, useRef } from 'react';
 import { MessageSquare, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -759,7 +760,7 @@ export default function WhatsAppProvidersPage() {
             ) : qrImage ? (
               <>
                 <div className="p-3 bg-white rounded-lg ">
-                  <img src={qrImage} alt="QR Code" width={192} height={192} className="w-48 h-48" />
+                  <Image unoptimized loading="eager" src={qrImage} alt="رمز ربط واتساب" width={192} height={192} className="w-48 h-48" />
                 </div>
                 <p className="text-[11px] text-muted-foreground text-center">{t('whatsapp.scanWhatsapp')}</p>
                 <div className="flex items-center gap-2 text-[11px] text-amber-400">

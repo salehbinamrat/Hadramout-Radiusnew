@@ -1,4 +1,5 @@
 "use client";
+import Image from 'next/image';
 import { useEffect, useState } from 'react';
 import { copyLink, localAddress, PORTALS, type PortalKey } from '@/lib/mobile-portal';
 import Link from 'next/link';
@@ -93,7 +94,7 @@ export default function MobileAppsPage() {
         </> : <p>يشترط الربط العادي شهادة يثق بها الهاتف وتتضمن عنوان الشبكة. تغيير بادئة العنوان إلى HTTPS وحده لا يجهز الشهادة.</p>}
       </div>}
       <Button onClick={generate} disabled={busy || !origin.trim() || needsDomain}>{busy?'جارٍ الإنشاء…':'إنشاء رمز الربط'}</Button>
-      {pairing && <div className="space-y-3"><img src={pairing.qr} alt="رمز QR لعنوان الخادم دون بيانات اعتماد" width={lan && local ? 440 : 300} height={lan && local ? 440 : 300} className="h-auto max-w-full rounded-lg border bg-white"/><textarea dir="ltr" readOnly value={pairing.payload} aria-label="بيانات الربط" className="w-full rounded-lg border border-border p-2"/><div className="flex flex-wrap items-center gap-4">
+      {pairing && <div className="space-y-3"><Image unoptimized loading="eager" src={pairing.qr} alt="رمز QR لعنوان الخادم دون بيانات اعتماد" width={lan && local ? 440 : 300} height={lan && local ? 440 : 300} className="h-auto max-w-full rounded-lg border bg-white"/><textarea dir="ltr" readOnly value={pairing.payload} aria-label="بيانات الربط" className="w-full rounded-lg border border-border p-2"/><div className="flex flex-wrap items-center gap-4">
         <Button variant="outline" onClick={copy}>نسخ بيانات الربط</Button>
         <a href={pairing.qr} download="hadramout-pairing.png" className="text-sm font-semibold underline">تنزيل صورة الرمز</a>
       </div></div>}

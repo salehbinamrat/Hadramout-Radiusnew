@@ -391,7 +391,7 @@ export async function POST(request: Request) {
             response: JSON.stringify({ error: 'Webhook processing failed' })
           }
         });
-      } catch (logError) {
+      } catch {
         pinoLogError('[Webhook] تعذر تسجيل حالة المعالجة');
       }
     }
