@@ -146,6 +146,15 @@ try {
     await field('family').selectOption(width===393?'v6':'v7');
     await field('ipAddress').fill('192.168.88.2');
     await page.getByLabel(/استخدام عنوان الإدارة مصدرًا/).check();
+    await page.getByRole('button',{name:'توليد سر فريد'}).click();
+    assert.equal(await field('secret').getAttribute('type'),'text');
+    assert.ok(await field('secret').evaluate(input=>input.value.length===48));
+    await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+    await page.locator('[name=secret][type=password]').waitFor();
+    await page.getByRole('button',{name:'إظهار السر مؤقتًا'}).click();
+    assert.equal(await field('secret').getAttribute('type'),'text');
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await page.locator('[name=secret][type=password]').waitFor();
     const key=crypto.randomUUID();
     await field('secret').fill(key);
     await form.locator('details summary').click();

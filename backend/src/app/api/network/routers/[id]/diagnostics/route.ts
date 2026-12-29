@@ -254,12 +254,20 @@ export async function GET(
     authPort:router.ports,accountingPort:direct.accountingPort});
   const network = await requirePermission('network.view');
   const canObserve = network.authorized && network.userId === auth.userId;
+  const historyFields={id:true,intent:true,state:true,createdAt:true,updatedAt:true,actorId:true,expiresAt:true} as const;
   const [traffic, historyRows, returnIssue] = await Promise.all([
     canObserve ? fieldCheck(prisma,id,[router.nasname],+recent).catch(()=>null) : null,
     prisma.routerProvision.findMany({where:{routerId:id},orderBy:{createdAt:'desc'},take:20,
-      select:{id:true,intent:true,state:true,createdAt:true,updatedAt:true,actorId:true,expiresAt:true}}).catch(()=>null),
+      select:historyFields}).catch(()=>null),
     config?.success ? pathIssue(config.data,host,router.nasname,expectedPort) : null,
   ]);
+  // Later previews must not push a pending recovery out of the visible log.
+  if(operatorScope.isGlobal&&historyRows?.length===20){
+    const pending=await prisma.routerProvision.findFirst({where:{routerId:id,actorId:auth.userId,intent:'local-hotspot',
+      state:{in:['LAN_RUNNING','LAN_REVIEW','LAN_RECOVERABLE']},expiresAt:{gt:new Date()}},
+      orderBy:{updatedAt:'desc'},select:historyFields}).catch(()=>null);
+    if(pending&&!historyRows.some(item=>item.id===pending.id))historyRows.push(pending);
+  }
   // The guided round reads the oldest 30 in order. Never present a truncated round as current.
   const sample=traffic?.truncated ? undefined : traffic?.samples.at(-1);
   // Only disclose a packet already scoped to this NAS by fieldCheck. Never
@@ -312,7 +320,10 @@ export async function GET(
             direct.accountingPort===1813&&direct.syncedAt&&router.port===8729))),
         tcp:supported?apiProbe.ok:null, version:routerOsInspection?.version||null,
         history:historyRows?.map(({actorId,expiresAt,...item})=>({...item,
-          ...(item.state==='LAN_APPLIED'&&{canUndo:actorId===auth.userId&&expiresAt>new Date()})}))??null,
+          ...(['LAN_APPLIED','LAN_RECOVERABLE'].includes(item.state)&&
+            {canUndo:operatorScope.isGlobal&&actorId===auth.userId&&expiresAt>new Date()}),
+          ...(['LAN_REVIEW','LAN_RUNNING'].includes(item.state)&&
+            {canReview:operatorScope.isGlobal&&actorId===auth.userId&&expiresAt>new Date()})}))??null,
       },
       readOnly: true,
       noProductionMutation: true,

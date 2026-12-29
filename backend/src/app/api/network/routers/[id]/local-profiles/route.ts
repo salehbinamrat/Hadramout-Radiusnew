@@ -8,11 +8,11 @@ import {requireRouterOperation} from '@/server/middleware/operation-access';
 import {rateLimit,RateLimitPresets} from '@/server/middleware/rate-limit';
 import {acquireCronLock,releaseCronLock} from '@/server/services/cron-lock.service';
 import {decryptSecret,encryptSecret} from '@/server/crypto/secret-vault';
-import {pathIssue,directConnection} from '@/server/services/network/direct-radius';
+import {pathIssue,directConnection,safeNasKey} from '@/server/services/network/direct-radius';
 import {radiusServerAddress} from '@/server/network/radius-endpoint';
 import {prepareLanRadius} from '@/server/services/radius/freeradius.service';
 import {withRouterDeadline} from '@/server/services/mikrotik/transport';
-import {applyLan,checkSelection,choices,inspectLan,restoreLan,LanIssue,
+import {applyLan,assertCurrent,checkSelection,choices,inspectLan,restoreLan,reviewLan,LanIssue,
   type LanBinding,type LanChange,type LanState,type Talk} from '@/server/services/mikrotik/local-hotspot';
 
 const schema=z.discriminatedUnion('action',[
@@ -20,6 +20,7 @@ const schema=z.discriminatedUnion('action',[
   z.object({action:z.literal('apply'),operation:z.string().uuid(),approved:z.literal(true),
     externalConfirmed:z.literal(true).optional(),confirmPpp:z.literal(true).optional(),
     selected:z.array(z.string().regex(/^\*[A-Fa-f0-9]{1,16}$/)).max(32)}).strict(),
+  z.object({action:z.literal('review'),operation:z.string().uuid()}).strict(),
   z.object({action:z.literal('rollback'),operation:z.string().uuid(),approved:z.literal(true)}).strict(),
 ]);
 const errors:Record<string,string>={
@@ -28,7 +29,7 @@ const errors:Record<string,string>={
   PPP_SCOPE:'يلزم تأكيد الأثر العام على كل خدمات PPP قبل التطبيق.',
   LOCAL_SERVER:'راجع وجهة الراديوس المحلية واحتمال استخدام User Manager. لن نعطّلها.',
   READ:'تعذّرت قراءة إعدادات الخدمة كاملة. راجع صلاحية القراءة وإصدار RouterOS.',
-  SOURCE:'مصدر NAS المسجّل غير مفعّل على هذا الراوتر. راجع العنوان قبل الربط.',
+  SOURCE:'يجب أن يظهر مصدر NAS مرة واحدة على عنوان صالح ومفعّل في الراوتر. راجع العنوان قبل الربط.',
   EMPTY:'لا يوجد بروفايل مرتبط بخادم Hotspot على هذا الراوتر.',
   CONFLICT:'توجد وجهة راديوس متعارضة. راجعها في WinBox. لم نستبدل إعدادك.',
   SELECTION:'اختر من البروفايلات المعروضة فقط، بحد أقصى 32 بروفايلًا.',
@@ -38,6 +39,7 @@ const errors:Record<string,string>={
   SYNC:'لم تتأكد مزامنة FreeRADIUS. راجع أداة المزامنة ثم أعد المحاولة.',
   LEGACY:'حدّث أداة مزامنة NAS على الخادم لدعم التحقق من الجدار قبل التفعيل.',
   PATH:'مسار الراوتر غير معتمد في جدار الخادم. راجع الواجهة ومصدر NAS وعنوان الخدمة.',
+  PENDING:'توجد عملية ربط لم يتأكد اكتمالها. على منفّذها مراجعتها أولًا من صفحة الراوتر.',
   RESTORED:'تعذّر إتمام الربط. تأكدنا من عودة إعدادات الراوتر إلى حالتها السابقة.',
   REVIEW:'تعذّر تأكيد حالة الجهاز. راجع الوجهة والبروفايلات في WinBox قبل أي محاولة أخرى.',
 };
@@ -62,7 +64,13 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>
   if(!token)return reply({error:'هناك إعداد قيد التنفيذ لهذا الراوتر.'},409);
   const actorId=auth.userId;
   let claimed:string|undefined;
+  let sealed:string|undefined;
   let api:RouterOSAPI|undefined;
+  const closeRouter=async()=>{
+    const client=api;
+    api=undefined;
+    try{if(client)await withRouterDeadline(Promise.resolve(client.close()),1000)}catch{/* socket already closed */}
+  };
   try{
     const router=await prisma.router.findUnique({where:{id},include:{connection:true,remoteSites:{select:{id:true}}}});
     const c=router?.connection;
@@ -86,6 +94,10 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>
       if(!grant.authorized||!grant.isGlobal||grant.userId!==actorId||Date.now()>=expires||
         !await prisma.router.findFirst({where:{id,updatedAt:router.updatedAt,isActive:true,authMode:'radius',
           connection:c?{is:{revision:c.revision}}:null,remoteSites:{none:{}},vpnClientId:null},select:{id:true}})||
+        // A database timeout can follow a committed final update. Never undo
+        // that result if the operation is no longer ours to complete.
+        (claimed&&!await prisma.routerProvision.findFirst({where:{id:claimed,routerId:id,intent,actorId,state:'LAN_RUNNING'},
+          select:{id:true}}))||
         !await prisma.cronLock.findFirst({where:{jobKey:key,ownerToken:token,expiresAt:{gt:new Date(Date.now()+10000)}}}))
         throw new LanIssue('STALE');
     };
@@ -129,19 +141,49 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>
       return reply({operation,identity:before.identity,server:binding.server,source:binding.source,
         existing:!!before.entry,profiles:choices(before),ppp:before.ppp,version,disconnect});
     }
-    const rollback=request.action==='rollback';
-    const where={...owner,id:request.operation,state:rollback?'LAN_APPLIED':'LAN_PREVIEW',expiresAt:{gt:new Date()}};
+    const operation=request.operation;
+    const states=request.action==='apply'?['LAN_PREVIEW']:
+      request.action==='review'?['LAN_REVIEW','LAN_RUNNING']:['LAN_APPLIED','LAN_RECOVERABLE'];
+    const where={...owner,id:operation,state:{in:states},expiresAt:{gt:new Date()}};
     const record=await prisma.routerProvision.findFirst({where});
     if(!record?.snapshot)throw new LanIssue('STALE');
     expires=record.expiresAt.getTime();
     const snapshot=JSON.parse(decryptSecret(record.snapshot));
-    const before:LanState=rollback?snapshot.after:snapshot;
-    if(JSON.stringify(before.binding)!==JSON.stringify(binding))throw new LanIssue('STALE');
-    await guard();
+    // A pre-checkpoint interruption can only be closed if it still matches
+    // the original preview. It cannot grant permission to remove anything.
+    const saved:LanChange=snapshot.binding?{before:snapshot,after:snapshot,selected:[]}:snapshot;
+    const before:LanState=saved.before;
+    if([before,saved.after].some(state=>JSON.stringify(state?.binding)!==JSON.stringify(binding)))
+      throw new LanIssue('STALE');
+    const match={...where,state:record.state,snapshot:record.snapshot};
+    if(request.action==='review'){
+      const state=await reviewLan(await connect(),saved);
+      await guard();
+      const reviewed=await prisma.routerProvision.updateMany({where:{...match,expiresAt:{gt:new Date()}},
+        data:{state,...(state==='LAN_RESTORED'&&{snapshot:null})}});
+      if(reviewed.count!==1)throw new LanIssue('STALE');
+      return reply({state,operation,message:state==='LAN_RESTORED'?
+        'طابقت الإعدادات الحالة الأصلية. أُغلقت المراجعة دون كتابة على الراوتر.':
+        'طابقت الإعدادات آخر خطوة مؤكدة. يمكنك استعادة الحالة الأصلية بعد التأكيد. لم نغيّر الراوتر.'});
+    }
     let ingress:string|undefined;
     if(request.action==='apply'){
       if(Boolean(before.ppp)!==Boolean(request.confirmPpp))throw new LanIssue('PPP_SCOPE');
       checkSelection(before,request.selected);
+      if(!before.entry&&!safeNasKey(decryptSecret(router.secret)))throw new LanIssue('SECRET');
+    }
+    // Do not stack changes over an unresolved operation, even from a second
+    // administrator. Reviews and restoration never provision a NAS or firewall.
+    const pending=await prisma.routerProvision.findFirst({where:{routerId:id,intent,
+      state:{in:['LAN_RUNNING','LAN_REVIEW','LAN_RECOVERABLE']},expiresAt:{gt:new Date()}},
+      orderBy:{updatedAt:'desc'},select:{id:true}});
+    if(pending&&pending.id!==operation)throw new LanIssue('PENDING');
+    if(request.action==='apply'){
+      // The NAS helper can outlive a RouterOS idle timeout. Release the
+      // inspection socket and establish fresh trusted TLS after sync.
+      await assertCurrent(await connect(),before);
+      await closeRouter();
+      await guard();
       try{ingress=await prepareLanRadius(binding.source,binding.server)}
       catch{throw new LanIssue('SYNC')}
       if(ingress==='legacy')throw new LanIssue('LEGACY');
@@ -150,30 +192,44 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>
         return reply({state:'EXTERNAL',message:'لم تؤكد أداة الخادم قاعدة الجدار. فعّل ربط UFW الموثوق أو أكّد أن مسؤول الشبكة سمح لهذا المصدر وحده على UDP 1812 و1813.'});
     }
     const talk=await connect();
-    const taken=await prisma.routerProvision.updateMany({where:{...where,expiresAt:{gt:new Date()}},data:{state:'LAN_RUNNING'}});
+    await assertCurrent(talk,saved.after);
+    // The original, short approval expiry remains in guard(). Only the
+    // encrypted recovery record survives for a day. Undo never renews it.
+    sealed=request.action==='apply'?encryptSecret(JSON.stringify({...saved,selected:request.selected})):record.snapshot;
+    await guard();
+    const taken=await prisma.routerProvision.updateMany({where:{...match,expiresAt:{gt:new Date()}},
+      data:{state:'LAN_RUNNING',snapshot:sealed,...(request.action==='apply'&&{expiresAt:new Date(Date.now()+86400000)})}});
     if(taken.count!==1)throw new LanIssue('STALE');
-    claimed=request.operation;
+    claimed=operation;
+    const persist=async(state:string,change?:LanChange)=>{
+      const next=change?encryptSecret(JSON.stringify(change)):null;
+      await guard();
+      const result=await prisma.routerProvision.updateMany({
+        where:{...owner,id:operation,state:'LAN_RUNNING',snapshot:sealed,expiresAt:{gt:new Date()}},
+        data:{state,snapshot:next}});
+      if(result.count!==1)throw new LanIssue('STALE');
+      sealed=next??undefined;
+    };
+    const checkpoint=(change:LanChange)=>persist('LAN_RUNNING',change);
     if(request.action==='rollback'){
-      await restoreLan(talk,snapshot as LanChange,guard);
-      await prisma.routerProvision.update({where:{id:claimed},data:{state:'LAN_RESTORED',snapshot:null}});
+      await restoreLan(talk,saved,guard,checkpoint);
+      await persist('LAN_RESTORED');
       return reply({state:'LAN_RESTORED',message:'استعدنا إعدادات الخدمة والوجهة السابقة. بقي تسجيل الراوتر على الخادم.'});
     }
     const changed=await applyLan(talk,before,request.selected,()=>decryptSecret(router.secret),guard,async change=>{
-      const kept=JSON.stringify(change.before)===JSON.stringify(change.after);
-      await prisma.routerProvision.update({where:{id:request.operation},data:{
-        state:kept?'LAN_KEPT':'LAN_APPLIED',snapshot:kept?null:encryptSecret(JSON.stringify(change)),
-        expiresAt:new Date(Date.now()+86400000)}});
-    });
+      const kept=change.before===change.after;
+      await persist(kept?'LAN_KEPT':'LAN_APPLIED',kept?undefined:change);
+    },checkpoint);
     return reply({state:changed?'LAN_APPLIED':'LAN_KEPT',operation:request.operation,ingress,
       message:changed?'تأكد حفظ الوجهة وإعدادات الخدمة. جرّب دخولًا من الراوتر للتحقق من المصادقة والمحاسبة.':
         'إعداد الراوتر مطابق. لم نكرر الكتابة. جرّب دخولًا من الراوتر للتحقق من المصادقة والمحاسبة.'});
   }catch(err){
     const code=err instanceof LanIssue?err.message:claimed?'REVIEW':'READ';
-    if(claimed)await prisma.routerProvision.updateMany({where:{id:claimed,state:'LAN_RUNNING'},
-      data:{state:code==='RESTORED'?'LAN_RESTORED':'LAN_REVIEW'}}).catch(()=>{});
+    if(claimed)await prisma.routerProvision.updateMany({where:{id:claimed,actorId,routerId:id,intent,state:'LAN_RUNNING',snapshot:sealed},
+      data:code==='RESTORED'?{state:'LAN_RESTORED',snapshot:null}:{state:'LAN_REVIEW'}}).catch(()=>{});
     return reply({error:errors[code]||errors.REVIEW},409);
   }finally{
-    try{if(api)await withRouterDeadline(Promise.resolve(api.close()),1000)}catch{/* socket already closed */}
+    await closeRouter();
     await releaseCronLock(key,token);
   }
 }

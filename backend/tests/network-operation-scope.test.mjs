@@ -228,6 +228,11 @@ test('preparing a script on an assigned router cannot create global RADIUS defau
   const endpoint = await import('../src/server/network/radius-endpoint.ts');
   f.deps['@/server/network/radius-endpoint'] = { ...endpoint, radiusServerAddress: () => '10.0.3.39' };
   f.deps['@/server/crypto/secret-vault'].decryptSecret = () => 'synthetic';
+  const network=await import('../src/server/services/network/direct-radius.ts');
+  let routeAvailable=true;
+  f.deps['@/server/services/network/direct-radius']={...network,pathIssue:(config,host,src,port)=>
+    network.pathIssue(config,host,src,port,[{address:'192.168.88.4',mask:'255.255.255.0',dev:'lan'}],
+      async dst=>({dst,dev:routeAvailable?'lan':'other'}))};
   const run = f.route('network/routers/[id]/setup-radius').POST;
   const preview = (body)=>run({json:async()=>body},target('west'));
   const hotspot={service:'hotspot',server:'hs-vlan24 home',profile:'hsprof2'};
@@ -253,14 +258,27 @@ test('preparing a script on an assigned router cannot create global RADIUS defau
   const ppp=(await (await preview({service:'ppp',confirmPpp:true})).json()).script;
   assert.match(ppp,/service=ppp /);
   assert.doesNotMatch(ppp,/hotspot|remove/);
-  db.router.findUnique=async()=>({id:'west',isActive:true,nasname:'192.168.88.1',
-    connection:{source:'192.168.88.1',method:'LAN_DIRECT',serverIp:'192.168.88.4',service:'both',syncedAt:new Date()}});
+  const local={id:'west',isActive:true,nasname:'192.168.88.1',ipAddress:'192.168.88.2',ports:1812,coaPort:3799,
+    connection:{source:'192.168.88.1',method:'LAN_DIRECT',serverIp:'192.168.88.4',service:'both',accountingPort:1813,syncedAt:new Date()}};
+  db.router.findUnique=async()=>local;
+  assert.equal((await preview(hotspot)).status,409);
+  f.deps['@/server/crypto/secret-vault'].decryptSecret=()=> 'synthetic-key-fixture';
+  routeAvailable=false;
+  assert.equal((await preview(hotspot)).status,409);
+  routeAvailable=true;
+  for(const patch of [{vpnClientId:'old'},{connection:{...local.connection,accountingPort:1812}},
+    {connection:{...local.connection,backupIp:'invalid'}}]){
+    db.router.findUnique=async()=>({...local,...patch});
+    assert.equal((await preview(hotspot)).status,409);
+  }
+  db.router.findUnique=async()=>local;
   for(const payload of [hotspot,{service:'ppp',confirmPpp:true}]){
     const direct=await (await preview(payload)).json();
     assert.ok(direct.requiresLocalSecret);
     assert.equal(direct.globalPpp,payload.service==='ppp');
     assert.match(direct.script,/hrSecret\] < 16/);
     assert.match(direct.script,/192\[\.\]168\[\.\]88\[\.\]1\//);
+    assert.match(direct.script,/disabled=no and invalid=no and address~.*!= 1/);
     assert.match(direct.script,/Review existing RADIUS service[\s\S]+\/radius add /);
     assert.doesNotMatch(JSON.stringify(direct),/synthetic/);
   }

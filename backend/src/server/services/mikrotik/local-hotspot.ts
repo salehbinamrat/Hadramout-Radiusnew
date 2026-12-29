@@ -1,4 +1,5 @@
 // RouterOS API words only. Never accept raw RouterOS commands or names from the browser.
+import {isDeepStrictEqual} from 'node:util';
 type Row=Record<string,string>;
 export type Talk=(path:string, args:string[])=>Promise<Row[]>;
 export type LanBinding={
@@ -7,15 +8,16 @@ export type LanBinding={
 };
 type Profile={id:string;name:string;servers:string[];radius:boolean;accounting:boolean;interval:string};
 type Ppp={radius:boolean;accounting:boolean;interval:string};
-export type LanState={binding:LanBinding;identity:string;entry:string|null;profiles:Profile[];ppp?:Ppp};
+export type LanState={binding:LanBinding;identity:string;entry:string|null;entryOptions?:string;profiles:Profile[];ppp?:Ppp};
 const services=(b:LanBinding)=>b.service==='both'?['hotspot','ppp']:[b.service??'hotspot'];
 export type LanChange={before:LanState;after:LanState;selected:string[]};
 type Guard=()=>Promise<void>;
+type Checkpoint=(change:LanChange)=>Promise<void>;
 export class LanIssue extends Error {}
 function stop(reason:string):never { throw new LanIssue(reason); }
 const idPattern=/^\*[A-Fa-f0-9]{1,16}$/;
 const compare=(a:string,b:string)=>a<b?-1:a>b?1:0;
-const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
+const same=isDeepStrictEqual;
 const marker=(b:LanBinding)=>'hr-local-'+b.routerId;
 function flag(value:string) {
   if(['true','yes'].includes(value))return true;
@@ -32,10 +34,11 @@ async function read(talk:Talk,path:string,fields:string){
   return rows;
 }
 
-async function destination(talk:Talk,b:LanBinding) {
-  const rows=await read(talk,'/radius','.id,comment,address,service,src-address,authentication-port,accounting-port,called-id,domain,disabled');
+async function destination(talk:Talk,b:LanBinding,added=false) {
+  const rows=await read(talk,'/radius','.id,comment,address,service,src-address,authentication-port,accounting-port,called-id,domain,disabled,timeout,protocol,accounting-backup,realm,require-message-auth');
   const wanted=services(b);
   let entry:string|null=null;
+  let entryOptions:string|undefined;
   for(const row of rows){
     const ours=row.comment===marker(b);
     const actual=row.service?.split(',').map(s=>s.trim()).sort(compare);
@@ -48,8 +51,16 @@ async function destination(talk:Talk,b:LanBinding) {
       row['authentication-port']!=='1812'||row['accounting-port']!=='1813'||flag(row.disabled))
       stop('CONFLICT');
     entry=row['.id'];
+    // Only capture named non-secret settings. Include operator edits even when
+    // RouterOS keeps the same internal id and ownership comment.
+    const timeout=['00:00:03','3000ms','3s'].includes(row.timeout)?'3s':row.timeout;
+    if(added&&(timeout!=='3s'||row.realm))stop('VERIFY');
+    if((row.protocol&&row.protocol!=='udp')||(row['accounting-backup']&&flag(row['accounting-backup'])))
+      stop('CONFLICT');
+    if((timeout&&timeout!=='3s')||row.realm||row['require-message-auth'])
+      entryOptions=JSON.stringify([timeout,row.realm,row['require-message-auth']]);
   }
-  return entry;
+  return {entry,...(entryOptions&&{entryOptions})};
 }
 
 function intervalOf(value:string) {
@@ -77,15 +88,15 @@ export async function inspectLan(talk:Talk,binding:LanBinding):Promise<LanState>
   if(identities.length!==1)stop('READ');
   const identity=label(identities[0].name);
   const ips=await read(talk,'/ip/address','address,disabled,invalid');
-  if(!ips.some(r=>r.address?.split('/')[0]===binding.source&&!flag(r.disabled)&&
-    (r.invalid===undefined||!flag(r.invalid))))stop('SOURCE');
-  const entry=await destination(talk,binding);
-  const base={binding,identity,entry};
+  if(ips.filter(r=>r.address?.split('/')[0]===binding.source&&!flag(r.disabled)&&
+    (r.invalid===undefined||!flag(r.invalid))).length!==1)stop('SOURCE');
+  const base={binding,identity,...await destination(talk,binding)};
   const ppp=binding.service?await readPpp(talk):undefined;
   if(binding.service==='ppp')return {...base,profiles:[],ppp};
   const servers=await read(talk,'/ip/hotspot','name,profile');
   const rows=await read(talk,'/ip/hotspot/profile','.id,name,use-radius,radius-accounting,radius-interim-update');
-  if(new Set(rows.map(r=>r.name)).size!==rows.length||new Set(rows.map(r=>r['.id'])).size!==rows.length||
+  if(new Set(servers.map(s=>s.name)).size!==servers.length||
+    new Set(rows.map(r=>r.name)).size!==rows.length||new Set(rows.map(r=>r['.id'])).size!==rows.length||
     servers.some(s=>!s.name||!rows.some(r=>r.name===s.profile)))stop('READ');
   const profiles=rows.map(r=>{
     const id=r['.id'],name=label(r.name),interval=intervalOf(r['radius-interim-update']);
@@ -120,72 +131,96 @@ export async function assertCurrent(talk:Talk,state:LanState) {
   if(!same(state,await inspectLan(talk,state.binding)))stop('STALE');
 }
 
+// RouterOS offers no cross-command transaction. Recheck the live inventory
+// after waiting for the database, then verify the lease and permission again.
+async function beforeWrite(talk:Talk,current:LanState,guard:Guard){
+  await guard();
+  await assertCurrent(talk,current);
+  await guard();
+}
+
+// A review never writes to RouterOS. A matching initial state needs no undo.
+// Never infer ownership from a comment or from a command that timed out.
+export async function reviewLan(talk:Talk,{before,after}:LanChange){
+  const actual=await inspectLan(talk,before.binding);
+  if(same(actual,before))return 'LAN_RESTORED';
+  if(same(actual,after))return 'LAN_RECOVERABLE';
+  return stop('REVIEW');
+}
+
 // Restore only after proving the current state still matches this operation.
 // Reverse profile writes before deleting a destination owned by this operation.
-export async function restoreLan(talk:Talk,change:LanChange,guard:Guard) {
+export async function restoreLan(talk:Talk,change:LanChange,guard:Guard,checkpoint:Checkpoint) {
   const {before,after,selected}=change;
   let current=after;
-  await assertCurrent(talk,current);
+  const verified=async()=>{
+    await assertCurrent(talk,current);
+    await checkpoint({...change,after:current});
+  };
   if(before.ppp&&!same(before.ppp,current.ppp)){
-    await guard();
+    await beforeWrite(talk,current,guard);
     await setPpp(talk,before.ppp);
     current={...current,ppp:before.ppp};
-    await assertCurrent(talk,current);
+    await verified();
   }
   for(const id of [...selected].reverse()){
     const old=before.profiles.find(p=>p.id===id);
     if(!old||same(old,current.profiles.find(p=>p.id===id)))continue;
-    await guard();
+    await beforeWrite(talk,current,guard);
     await setProfile(talk,old);
     current={...current,profiles:current.profiles.map(p=>p.id===id?old:p)};
-    await assertCurrent(talk,current);
+    await verified();
   }
   if(!before.entry&&current.entry){
-    await guard();
+    await beforeWrite(talk,current,guard);
     await talk('/radius/remove',['=.id='+current.entry]);
   }
   await assertCurrent(talk,before);
+  await guard();
 }
 
 export async function applyLan(talk:Talk,before:LanState,selected:string[],key:()=>string,guard:Guard,
-  save:(change:LanChange)=>Promise<void>){
+  save:Checkpoint,checkpoint:Checkpoint){
   const profiles=planned(before,selected);
-  await assertCurrent(talk,before);
   let current=before;
   const change=()=>({before,after:current,selected});
+  const verified=async()=>{
+    await assertCurrent(talk,current);
+    await checkpoint(change());
+  };
   let writing=false;
   try{
     if(!before.entry){
       const b=before.binding;
       const secret=key();
       if(!/^[A-Za-z0-9_!@%+=.-]{16,96}$/.test(secret))stop('SECRET');
-      await guard();
+      await beforeWrite(talk,current,guard);
       writing=true;
       await talk('/radius/add',['=address='+b.server,'=src-address='+b.source,'=service='+services(b).join(','),
         '=authentication-port=1812','=accounting-port=1813','=timeout=3s','=secret='+secret,'=comment='+marker(b)]);
-      const entry=await destination(talk,b);
-      if(!entry)stop('VERIFY');
-      current={...current,entry};
-      await assertCurrent(talk,current);
+      const added=await destination(talk,b,true);
+      if(!added.entry)stop('VERIFY');
+      current={...current,...added};
+      await verified();
     }
     for(const id of selected){
       const next=profiles.find(p=>p.id===id)!;
       if(same(next,current.profiles.find(p=>p.id===id)))continue;
-      await guard();
+      await beforeWrite(talk,current,guard);
       writing=true;
       await setProfile(talk,next);
       current={...current,profiles:current.profiles.map(p=>p.id===id?next:p)};
-      await assertCurrent(talk,current);
+      await verified();
     }
     const target:Ppp={radius:true,accounting:true,interval:'5m'};
     if(before.ppp&&!same(before.ppp,target)){
-      await guard();
-      await assertCurrent(talk,current);
+      await beforeWrite(talk,current,guard);
       writing=true;
       await setPpp(talk,target);
       current={...current,ppp:target};
-      await assertCurrent(talk,current);
+      await verified();
     }
+    await assertCurrent(talk,current);
     await guard();
     await save(change());
     return writing;
@@ -193,7 +228,7 @@ export async function applyLan(talk:Talk,before:LanState,selected:string[],key:(
     if(!writing)throw error;
     // A trap or transport timeout can follow a completed write. Never guess
     // ownership of an unconfirmed entry or overwrite a concurrent operator edit.
-    try{await restoreLan(talk,change(),guard)}catch{stop('REVIEW')}
+    try{await restoreLan(talk,change(),guard,checkpoint)}catch{stop('REVIEW')}
     stop('RESTORED');
   }
 }

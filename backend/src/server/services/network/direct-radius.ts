@@ -29,13 +29,25 @@ export function localServers(interfaces = networkInterfaces()) {
       .map(row=>({dev, address:row.address, mask:row.netmask,tunnel:/^(?:wg|tun|tap|tailscale|zerotier|ppp|ipsec|zt\w{6})/i.test(dev)})));
 }
 
-type Path = { dev?:string; gateway?:string; type?:string; dst?:string };
+type Path = { dev?:string; gateway?:string; type?:string; dst?:string; prefix?:string };
+// Require a private route containing this target. An aggregate covering
+// public addresses is not proof of a private path. Honour /31 and /32.
+export function privateRouteMask(prefix:string,target:string) {
+  const [base,width='32',extra]=prefix.split('/');
+  if(extra!==undefined||!privateHost(base)||!privateHost(target)||!/^([1-9]|[12][0-9]|3[0-2])$/.test(width))
+    return null;
+  const size=Number(width);
+  if(size<(base.startsWith('10.')?8:base.startsWith('172.')?12:16))return null;
+  const mask=-1<<(32-size);
+  if((bits(target)&mask)!==bits(base))return null;
+  return [24,16,8,0].map(n=>(mask>>>n)&255).join('.');
+}
 async function lookup(source:string, server:string): Promise<Path> {
   const {stdout} = await promisify(execFile)('/usr/sbin/ip',['-j','-4','route','get',source,'from',server],{timeout:2000,maxBuffer:8192});
   const match=await promisify(execFile)('/usr/sbin/ip',['-j','-4','route','get','fibmatch',source,'from',server],{timeout:2000,maxBuffer:8192});
   const prefix=JSON.parse(match.stdout)[0]?.dst;
-  if(!prefix || prefix==='default' || !privateHost(prefix.split('/')[0])) throw Error('PRIVATE_ROUTE');
-  return JSON.parse(stdout)[0];
+  if(!prefix)throw Error('PRIVATE_ROUTE');
+  return {...JSON.parse(stdout)[0],prefix};
 }
 function bits(ip:string) {
   return ip.split('.').reduce((n,b)=>(n<<8)|Number(b),0);
@@ -46,18 +58,26 @@ export async function pathIssue(c:z.infer<typeof directConnection>, management:s
     hosts:{address:string;dev:string;mask:string;tunnel?:boolean}[]=localServers(), route=lookup) {
   const host=hosts.find(h=>h.address===c.serverIp);
   if (!host) return 'اختر عنوانًا خاصًا موجودًا على واجهة الخادم.';
+  if(hosts.filter(h=>h.address===c.serverIp).length!==1)
+    return 'عنوان الخدمة موجود على أكثر من واجهة. حدّد عنوانًا فريدًا قبل الربط.';
   if (c.method==='LAN_DIRECT' && host.tunnel) return 'اختر واجهة الشبكة المحلية أو انتقل إلى شبكة خاصة موجهة.';
   if (![management,source].every(ip=>privateHost(ip)&&!hosts.some(h=>h.address===ip)))
     return 'راجع عنوان الإدارة ومصدر NAS. استخدم عنوانين خاصين بالراوتر دون عناوين الخادم.';
   if (new Set([c.authPort,c.accountingPort,coa]).size!==3) return 'افصل منافذ المصادقة والمحاسبة والفصل.';
-  if(c.backupIp && (!c.sharedBackupConfirmed || [management,source,c.serverIp].includes(c.backupIp)))
+  if(c.backupIp && (!c.sharedBackupConfirmed || [management,source].includes(c.backupIp) || hosts.some(h=>h.address===c.backupIp)))
     return 'أكد مشاركة الاحتياطي لنفس قاعدة الحسابات والسجل المركزي واختر وجهة مختلفة.';
   for (const target of new Set([source,management,...(c.backupIp?[c.backupIp]:[])])) {
     try {
       const result = await route(target,c.serverIp);
       if (!result.dev || result.dev==='lo' || (result.type && result.type!=='unicast') || result.dst !== target ||
           (result.gateway && !privateHost(result.gateway))) throw new Error();
-      if(!result.gateway && result.dev===host.dev && !usableHost(target,host.mask))
+      const mask=result.prefix===undefined?undefined:privateRouteMask(result.prefix,target);
+      if(mask===null)throw new Error();
+      // For a routed network on an interface with several IPs, the mask
+      // of the service IP can differ from the mask of the actual link.
+      const onServiceLink=result.dev===host.dev&&((bits(target)^bits(host.address))&bits(host.mask))===0;
+      const linkMask=mask??(onServiceLink?host.mask:undefined);
+      if(!result.gateway&&linkMask&&!usableHost(target,linkMask))
         return 'العنوان محجوز للشبكة أو للبث. راجع القناع وعنوان الجهاز.';
       if (c.method==='LAN_DIRECT' && target!==c.backupIp) {
         const mask=bits(host.mask), addr=bits(target);

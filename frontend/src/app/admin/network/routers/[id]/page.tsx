@@ -15,10 +15,16 @@ type Report={
   sessions:number|null;stale:number|null;
   localProfiles?:boolean;
   packetEvidence?:{state:'OBSERVED'|'NOT_SEEN'|'UNAVAILABLE';source?:string;declared:'MATCH'|'DIFFERENT'|'UNKNOWN'};
-  history:null|{id:string;intent:string;state:string;updatedAt:string;canUndo?:boolean}[];
+  history:null|{id:string;intent:string;state:string;updatedAt:string;canUndo?:boolean;canReview?:boolean}[];
 };
 type Detail={connectionReport:Report;checkedAt:string;checks:{id:string;titleAr:string;detailAr:string}[]};
 const tabs=['نظرة عامة','الاتصال','الراديوس','المحاسبة','الجلسات النشطة','النفق','التشخيص','الإعدادات','سجل العمليات'];
+const operations:Record<string,string>={
+  LAN_PREVIEW:'معاينة محفوظة',LAN_RUNNING:'قيد التنفيذ أو بانتظار التحقق',
+  LAN_APPLIED:'تم حفظ الإعدادات',LAN_KEPT:'الإعدادات مطابقة دون تغيير',
+  LAN_REVIEW:'تعذّر التأكد من آخر خطوة',LAN_RECOVERABLE:'تطابقت آخر خطوة مؤكدة',
+  LAN_RESTORED:'تأكدت مطابقة الإعدادات الأصلية',
+};
 const css='inline-block rounded-xl border px-4 py-3 hover:bg-muted disabled:opacity-60';
 const time=(value?:string|null)=>value?new Date(value).toLocaleString('ar'):'لم يتم اختباره';
 function Item({label,value,hint}:{label:string;value:string|number;hint?:string}){
@@ -86,6 +92,7 @@ export default function RouterDetails(){
   },[read]);
   const r=detail?.connectionReport;
   const c=r?.connection;
+  const partial=r?.history?.find(h=>h.canUndo&&h.state==='LAN_RECOVERABLE');
   const packet=r?.packetEvidence;
   function download(){
     // Deliberate allow-list. Do not serialize inspection, raw error or client records.
@@ -147,14 +154,16 @@ export default function RouterDetails(){
         {detail?.checks.filter(check=>check.id!=='api_tcp'||r.tcp!=null).map(check=><Item key={check.id} label={check.titleAr} value={check.detailAr}/>)}
         <button className={css} onClick={()=>select(7)}>إصلاح مشاكل الربط</button></>}
       {tab===7&&<section className="space-y-4">
-        {r.localProfiles&&<LocalProfiles key={r.id} id={r.id} previous={r.history?.find(h=>h.canUndo)?.id} refresh={()=>void read()}/>}
+        {r.localProfiles&&<LocalProfiles key={r.id} id={r.id} reviewId={r.history?.find(h=>h.canReview)?.id}
+          previous={partial?.id??r.history?.find(h=>h.canUndo)?.id} partial={!!partial} refresh={()=>void read()}/>}
         {c&&<Provision r={r} refresh={()=>void read()}/>}
         {r.localProfiles&&!c&&<p>للراوتر المسجّل سابقًا، راجع في «تعديل الراوتر» عنوان الإدارة ومصدر الراديوس على شبكة الخادم واختر 8729 بعد تهيئة API-SSL. لا تضف الجهاز مرة ثانية.</p>}
         {(!r.localProfiles||!c)&&<><a className={css} href={'/admin/network/routers?script='+encodeURIComponent(id)}>معاينة السكربت اليدوي</a>
         <p>راجع مصدر NAS والخدمة والمنافذ أعلاه. أدخل السر على الجهاز فقط. تحقق من اسم الخادم وملف الهوتسبوت أو إعداد PPP قبل التنفيذ.</p></>}
       </section>}
       {tab===8&&<section>{!r.history?'تعذر التحقق':!r.history.length?'لا توجد عمليات إعداد مسجلة.':r.history.map(h=>
-        <Item key={h.id} label={time(h.updatedAt)} value={h.intent+' · '+h.state} hint={h.id}/>)}</section>}
+        <Item key={h.id} label={time(h.updatedAt)} value={operations[h.state]??(h.intent+' · '+h.state)}
+          hint={h.canReview?'راجع العملية من الإعدادات دون تعديل الراوتر':h.canUndo?'يمكنك الاستعادة من الإعدادات':h.id}/>)}</section>}
     </>}
   </main>
 }

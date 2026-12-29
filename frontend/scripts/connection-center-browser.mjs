@@ -30,7 +30,7 @@ try{
     const page=await browser.newPage({viewport:{width,height:820},isMobile:width<600,hasTouch:width<600});
     page.setDefaultTimeout(5000);
     const actions=[],plans=[],requests=[];
-    let errors=0,multiple=false;
+    let errors=0,multiple=false,recovery='';
     page.on('pageerror',()=>errors++);
     await page.route('**/*',async route=>{
       const req=route.request(),p=new URL(req.url()).pathname;
@@ -46,6 +46,10 @@ try{
       if(p.endsWith('/local-profiles')){
         const body=req.postDataJSON();
         requests.push(body);
+        if(body.action==='review'||body.action==='rollback'){
+          recovery=body.action==='review'?'LAN_RECOVERABLE':'LAN_RESTORED';
+          return json({operation:'paused',state:recovery,message:body.action==='review'?'تطابقت آخر خطوة مؤكدة':'اكتملت الاستعادة في المحاكاة'});
+        }
         if(body.action==='preview')return json({operation:'local',identity:'فرع التجربة',source:'172.21.0.8',server:'172.21.0.1',
           version:'6.49.24',disconnect:{enabled:true,port:1700,expected:3799},profiles:[],ppp:{radius:false,accounting:true,interval:'0s'}});
         return json({state:'LAN_APPLIED',message:'اعتمدت الخطة في المحاكاة'});
@@ -59,7 +63,9 @@ try{
       }
       if(p.endsWith('/diagnostics'))return json({data:{checkedAt:new Date(),checks:[],connectionReport:{
         id:'lab',name:'الفرع',source:'172.21.0.2',host:'172.21.0.3',method:'LAN_DIRECT',ports:[1812,1813,3799],
-        sessions:0,stale:0,tcp:true,management:'تعذر التحقق',authState:'يعمل',registration:'يعمل',accounting:'بانتظار المحاسبة',history:[],
+        sessions:0,stale:0,tcp:true,management:'تعذر التحقق',authState:'يعمل',registration:'يعمل',accounting:'بانتظار المحاسبة',localProfiles:!!recovery,
+        history:recovery?[{id:'paused',intent:'local-hotspot',state:recovery,updatedAt:new Date(),
+          canReview:recovery==='LAN_REVIEW',canUndo:recovery==='LAN_RECOVERABLE'}]:[],
         route:'يعمل',tunnel:'غير مطلوب',connection:{serverIp:'172.21.0.1',service:'hotspot',managed:true,revision:1},
       }}});
       if(p.endsWith('/provision')){
@@ -196,9 +202,26 @@ try{
     await button(/إلغاء والاحتفاظ/).click();
     await page.waitForFunction(()=>!document.body.innerText.includes('أوافق على إضافة'));
     assert.deepEqual(actions,[['preview',false],['cancel',false]]);
+    recovery='LAN_REVIEW';
+    const count=requests.length;
+    await open('/test');
+    await button('سجل العمليات').click();
+    await page.getByText('تعذّر التأكد من آخر خطوة').waitFor();
+    await fits();
+    await button('الإعدادات').click();
+    await button('مراجعة العملية دون تعديل').waitFor();
+    assert.equal(await button('استعادة إعدادات الربط').count(),0);
+    await button('مراجعة العملية دون تعديل').click();
+    await button('استعادة إعدادات الربط').click();
+    await fits();
+    assert.deepEqual(requests.slice(count),[{action:'review',operation:'paused'}]);
+    await button('تأكيد الاستعادة').click();
+    await page.getByText('اكتملت الاستعادة في المحاكاة').waitFor();
+    assert.deepEqual(requests.slice(count+1),[{action:'rollback',operation:'paused',approved:true}]);
+    await button('قراءة البروفايلات').waitFor();
     await fits();
     assert.equal(errors,0);
-    console.log('PASS',width,'RTL, direct fields, v7 ↔ v6, AWS PPP without WG fields, independent results, preview and cancellation');
+    console.log('PASS',width,'RTL, direct fields, v7 ↔ v6, AWS PPP without WG fields, independent results, preview, cancellation and confirmed recovery');
     await page.close();
   }
 } finally {await browser.close()}
