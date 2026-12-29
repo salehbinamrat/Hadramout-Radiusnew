@@ -4020,7 +4020,45 @@ model remoteSite {
   @@map("remote_sites")
 }
 
+// One installation is one administrative scope. Operators restricted to a
+// branch cannot access the organisation-wide Starlink directory.
+model starlinkAccount {
+  id String @id @default(cuid())
+  tenant String @db.Char(64)
+  number String? @db.VarChar(64)
+  @@unique([tenant,number])
+  devices starlinkProfile[]
+  sessions starlinkBrowser[]
+  @@map("starlink_accounts")
+}
+
+model starlinkBrowser {
+  id String @id @default(uuid())
+  accountId String
+  account starlinkAccount @relation(fields:[accountId],references:[id],onDelete:Cascade)
+  operatorId String
+  installation String @db.Char(64)
+  state String @default("SIGNED_OUT") @db.VarChar(24)
+  verifiedAt DateTime?
+  updatedAt DateTime @default(now()) @updatedAt
+  @@unique([accountId, operatorId, installation], map:"uq_starlink_browser")
+  @@map("starlink_browsers")
+}
+
 model starlinkProfile {
+  tenant String? @db.Char(64)
+  accountId String?
+  account starlinkAccount? @relation(fields:[accountId],references:[id])
+  region String? @db.VarChar(100)
+  kit String? @db.VarChar(64)
+  @@unique([tenant,kit])
+  serviceLine String? @db.VarChar(100)
+  subscription String? @db.VarChar(100)
+  invoices Json?
+  source String? @db.VarChar(24)
+  archivedAt DateTime?
+  syncLease DateTime?
+  syncFailed Boolean @default(false)
   id                 String            @id @default(cuid())
   name               String            @db.VarChar(150)
   phone              String?           @db.VarChar(40)
@@ -4056,6 +4094,13 @@ model starlinkProfile {
 }
 
 model antennaRebootSchedule {
+  rule Json?
+  attemptAt DateTime?
+  sentAt DateTime?
+  priorUptime Float?
+  confirmedAt DateTime?
+  confirmedCount Int @default(0)
+  @@index([lastRebootStatus,attemptAt], map:"idx_reboot_pending")
   id                String      @id @default(cuid())
   nodeId            String      @unique(map: "uniq_antenna_reboot_node") @map("node_id")
   deviceOs          String      @default("airos") @map("device_os") @db.VarChar(24)

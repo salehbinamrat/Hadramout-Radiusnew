@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ageLabel } from '../../../../lib/device-observation';
-import { SatelliteDish, RefreshCw, Plus, ExternalLink, Pencil } from 'lucide-react';
+import { SatelliteDish, RefreshCw, Plus, Pencil } from 'lucide-react';
 import { ApiError, apiAdmin } from '@/lib/api';
 import { useApiQuery, useQueryClient } from '@/lib/api/hooks';
 import { useAdminPermissions } from '../../admin-context';
@@ -51,7 +51,12 @@ function coordinate(value:string) {
 }
 
 export default function StarlinkPage(){
-  const editor = useAdminPermissions().includes('network.edit');
+  const permissions = useAdminPermissions();
+  if (!permissions.includes('network.view')) return <main dir="rtl"><StarlinkProfilesPanel /></main>;
+  return <StarlinkInventory editor={permissions.includes('network.edit')} profiles={permissions.includes('starlink.view')} />;
+}
+
+function StarlinkInventory({editor, profiles}: {editor:boolean; profiles:boolean}) {
   const cache=useQueryClient();
   const [search,setSearch]=useState('');
   const [filter,setFilter]=useState({page:1,q:''});
@@ -208,11 +213,7 @@ export default function StarlinkPage(){
       <div><h1 className="flex items-center gap-2 text-xl font-bold"><SatelliteDish className="h-6 w-6 text-primary"/>إدارة أجهزة ستارلينك</h1><p className="mt-1 text-sm text-muted-foreground">سجل الأجهزة والمواقع ومسارات الوصول إلى إدارة الصحون.</p></div>
       <div className="flex flex-wrap gap-2"><button className={button} disabled={busy||isFetching} onClick={() => { setProbes({}); setFailures({}); setMessage(''); void refetch(); }}><RefreshCw className="inline h-4 w-4"/> تحديث السجل</button>{canEdit&&<button className={button+' ao-gradient-primary text-white'} disabled={busy||!!error||!valid} onClick={()=>open()}><Plus className="inline h-4 w-4"/> إضافة جهاز</button>}</div>
     </div>
-    <StarlinkProfilesPanel canEdit={canEdit} terminals={terminals.map(t => ({ id: t.id, name: t.name, site: t.site }))} />
-    <section className="ao-card p-4 space-y-2"><p className="text-sm font-semibold">إدارة Starlink الرسمية</p><div className="flex flex-wrap gap-3 text-sm">
-      <a className="underline" href="https://www.starlink.com/account" target="_blank" rel="noopener noreferrer">فتح حساب ستارلينك <ExternalLink className="inline h-4 w-4"/></a>
-      <a className="underline" href="https://play.google.com/store/apps/details?id=com.starlink.mobile" target="_blank" rel="noopener noreferrer">تطبيق ستارلينك الرسمي (Android)</a>
-    </div><p className="text-xs text-muted-foreground">لا تُحفظ كلمات مرور حساب ستارلينك هنا. فتح جهاز بعينه داخل التطبيق يحتاج دعماً رسمياً وتسجيل دخول منفصلاً.</p></section>
+    {profiles && <StarlinkProfilesPanel />}
     <section className="ao-card p-4 text-sm text-muted-foreground">
       <p>يقيس فحص الوصول زمن فتح منفذ الإدارة فقط. لا تقيس هذه الفحوص جودة الإنترنت أو سرعته أو فقد الحزم. الموقع المسجل يدوي وليس تتبع GPS حياً.</p>
       <p className="mt-2">مصدر إعداد الهوية · {configuration?.source === 'inventory'

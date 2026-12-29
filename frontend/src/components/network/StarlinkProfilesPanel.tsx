@@ -1,1010 +1,626 @@
-'use client';
-
-import { useMemo, useState, type FormEvent } from 'react';
-import {
-  CheckCircle2,
-  CreditCard,
-  ExternalLink,
-  LogOut,
-  MessageCircle,
-  MoreVertical,
-  Pencil,
-  Phone,
-  Plus,
-  RefreshCw,
-  Search,
-  Trash2,
-  X,
-} from 'lucide-react';
-import { apiAdmin } from '@/lib/api';
-import { useApiQuery, useQueryClient } from '@/lib/api/hooks';
-
-const PROFILES_ENDPOINT = '/api/network/starlink/profiles';
-
-export type StarlinkBillingStatus = 'UNKNOWN' | 'PAID' | 'OVERDUE';
-
-export interface StarlinkProfileItem {
-  id: string;
-  name: string;
-  phone: string | null;
-  starlinkEmail: string | null;
-  accountNumber: string | null;
-  accountHolder: string | null;
-  billingStatus: StarlinkBillingStatus;
-  balanceDue: number | null;
-  currency: string;
-  currencySymbol: string | null;
-  formattedAmount: string;
-  dueDate: string | null;
-  lastSyncedAt: string | null;
-  needsUpdate: boolean;
-  portalSessionState: string;
-  syncMode?: string;
-  hasSavedSession?: boolean;
-  sessionExpiresAt?: string | null;
-  enterpriseClientId?: string | null;
-  monthlyUsageGb?: number | null;
-  servicePlan?: string | null;
-  terminalId: string | null;
-  terminalName: string | null;
-  terminalSite: string | null;
-  notes: string | null;
-  whatsappUrl: string | null;
-  createdAt: string;
-  updatedAt: string;
+'use client'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Plus, Satellite, RefreshCw, MessageCircle, Search } from 'lucide-react'
+import { apiAdmin } from '@/lib/api'
+const path = '/api/network/starlink/profiles'
+const label = {
+  PAID: 'مدفوع',
+  SOON: 'قريب الاستحقاق',
+  TODAY: 'مستحق اليوم',
+  OVERDUE: 'متأخر',
+  DUE: 'مستحق لاحقًا',
+  UNKNOWN: 'غير معروف',
 }
-
-interface ProfilesResponse {
-  success: boolean;
-  profiles: StarlinkProfileItem[];
-  counts: {
-    all: number;
-    paid: number;
-    overdue: number;
-    unknown: number;
-    needsUpdate: number;
-  };
-  contacts: Array<{ name: string; phone: string }>;
+const tabs = { ALL: 'الكل', ...label, STALE: 'يحتاج تحديث', ARCHIVE: 'الأرشيف' }
+type Filter = keyof typeof tabs
+type Invoice = { reference?: string; amount: number; currency: string; due?: string }
+type Row = {
+  id: string
+  name: string
+  phone?: string
+  accountNumber?: string
+  group?: string
+  region?: string
+  kit?: string
+  notes?: string
+  serviceLine?: string
+  subscription?: string
+  terminalId?: string
+  servicePlan?: string
+  invoices?: Invoice[]
+  version: string
+  billingStatus: keyof typeof label
+  balanceDue: number | null
+  currency: string
+  days: number | null
+  dueDate?: string
+  lastSyncedAt?: string
+  needsUpdate: boolean
+  enterprise: boolean
+  archived: boolean
+  whatsapp?: string
+  source?: string
+  syncFailed: boolean
 }
-
-interface StarlinkProfilesPanelProps {
-  canEdit: boolean;
-  terminals?: Array<{ id: string; name: string; site: string }>;
+type Action = 'add' | 'edit' | 'link' | 'invoice' | 'open' | 'details'
+type Popup = { action: Action; row?: Row }
+const field = 'min-w-0 w-full rounded-xl border border-border bg-background px-3 py-2'
+const button =
+  'rounded-xl border border-border px-3 py-2 text-sm font-semibold hover:bg-muted disabled:opacity-50'
+const green = 'rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50'
+const date = (t?: string) => t?.slice(0, 10)
+const match = (r: Row, f: Filter) =>
+  r.archived ? f === 'ARCHIVE' : f === 'ALL' || r.billingStatus === f || (f === 'STALE' && r.needsUpdate)
+function totals(items: Row[]) {
+  const accounts = new Set<string>(),
+    services = new Set<string>(),
+    bills = new Set<string>(),
+    sum = new Map<string, number>()
+  for (const r of items) {
+    if (r.archived) continue
+    if (r.group) accounts.add(r.group)
+    if (r.subscription) services.add(r.group + '|' + r.subscription)
+    const key =
+      r.source === 'ENTERPRISE'
+        ? r.group
+        : r.invoices?.[0]?.reference
+          ? r.group + '|' + r.invoices[0].reference
+          : r.id
+    if (key && !bills.has(key) && r.balanceDue != null) {
+      bills.add(key)
+      sum.set(r.currency, (sum.get(r.currency) ?? 0) + Math.round(r.balanceDue * 100))
+    }
+  }
+  return { accounts: accounts.size, services: services.size, sum: [...sum] }
 }
-
-const STATUS_META: Record<
-  StarlinkBillingStatus,
-  { label: string; badgeClass: string; ringColor: string }
-> = {
-  PAID: {
-    label: 'مدفوع',
-    badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-200',
-    ringColor: '#10b981',
-  },
-  OVERDUE: {
-    label: 'متأخر',
-    badgeClass: 'bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-200',
-    ringColor: '#ef4444',
-  },
-  UNKNOWN: {
-    label: 'غير معروف',
-    badgeClass: 'bg-zinc-100 text-zinc-700 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-200',
-    ringColor: '#a1a1aa',
-  },
-};
-
-function formatDaysAgo(iso: string | null): string {
-  if (!iso) return 'لم يُحدَّث بعد';
-  const diffMs = Date.now() - Date.parse(iso);
-  if (!Number.isFinite(diffMs) || diffMs < 0) return 'الآن';
-  const mins = Math.floor(diffMs / 60000);
-  if (mins < 2) return 'الآن';
-  if (mins < 60) return `منذ ${mins} دقيقة`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `منذ ${hours} ساعة`;
-  const days = Math.floor(hours / 24);
-  return `منذ ${days} يوم`;
-}
-
-function formatDueDate(iso: string | null): string {
-  if (!iso) return '-';
-  const d = new Date(iso);
-  if (!Number.isFinite(d.getTime())) return '-';
-  return d.toISOString().slice(0, 10);
-}
-
-function ringProgress(profile: StarlinkProfileItem): { pct: number; label: string } {
-  if (profile.billingStatus === 'PAID') {
-    if (profile.dueDate) {
-      const daysLeft = Math.ceil((Date.parse(profile.dueDate) - Date.now()) / 86400000);
-      if (daysLeft > 0) {
-        return { pct: Math.min(100, Math.max(12, Math.round((daysLeft / 30) * 100))), label: `${daysLeft} يوم` };
+export function StarlinkProfilesPanel() {
+  const [rows, set] = useState<Row[]>([]),
+    [permissions, grant] = useState<string[]>([])
+  const [search, find] = useState(''),
+    [filter, select] = useState<Filter>('ALL')
+  const [checked, check] = useState<string[]>([]),
+    [note, say] = useState(''),
+    [busy, wait] = useState(false)
+  const [popup, show] = useState<Popup>(),
+    [queue, enqueue] = useState<Row[]>([]),
+    [progress, step] = useState([0, 0])
+  const modal = useRef<HTMLDialogElement>(null),
+    seq = useRef(0)
+  const can = (p: string) => permissions.includes(p)
+  async function load(q: string) {
+    const n = ++seq.current
+    try {
+      const r = await apiAdmin<{ profiles: Row[]; grants: string[] }>(path + '?q=' + encodeURIComponent(q), {
+        cache: 'no-store',
+      })
+      if (seq.current === n) {
+        set(r.profiles)
+        grant(r.grants)
+      }
+    } catch {
+      if (seq.current === n) {
+        set([])
+        grant([])
+        say('تعذّر تحميل حسابات ستارلينك. راجع صلاحية العرض والاتصال.')
       }
     }
-    return { pct: 100, label: 'مدفوع' };
   }
-  if (profile.billingStatus === 'OVERDUE') {
-    return { pct: 100, label: 'متأخر' };
+  useEffect(() => {
+    const t = setTimeout(() => void load(search), 280)
+    return () => {
+      clearTimeout(t)
+    }
+  }, [search])
+  useEffect(() => {
+    if (popup) modal.current?.showModal()
+  }, [popup])
+  const selected = popup?.row
+  const totalsNow = totals(rows)
+  const list = rows.filter((r) => match(r, filter))
+  const active = rows.filter((r) => !r.archived)
+  const stale = active.filter((r) => r.needsUpdate)
+  const chosen = active.filter((r) => checked.includes(r.id))
+  const patch = (r: Row, action: string, data: object = {}) =>
+    apiAdmin<{ join?: boolean }>(`/api/network/starlink/profiles/${r.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ version: r.version, action, ...data }),
+    })
+  function close() {
+    show(undefined)
+    enqueue([])
+    step([0, 0])
   }
-  return { pct: 0, label: 'غير معروف' };
-}
-
-export function StarlinkProfilesPanel({ canEdit, terminals = [] }: StarlinkProfilesPanelProps) {
-  const queryClient = useQueryClient();
-  const [statusTab, setStatusTab] = useState<'ALL' | StarlinkBillingStatus>('ALL');
-  const [searchText, setSearchText] = useState('');
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [notice, setNotice] = useState('');
-
-  // Add Modal (Simple 2-field Starlink Cash modal)
-  const [addModalOpen, setAddModalOpen] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newPhone, setNewPhone] = useState('');
-  const [contactPickerOpen, setContactPickerOpen] = useState(false);
-  const [contactSearch, setContactSearch] = useState('');
-  const [savingAdd, setSavingAdd] = useState(false);
-
-  // Portal Sync / Quick Update Modal
-  const [syncTarget, setSyncTarget] = useState<StarlinkProfileItem | null>(null);
-  const [rawPortalText, setRawPortalText] = useState('');
-  const [manualStatus, setManualStatus] = useState<StarlinkBillingStatus>('UNKNOWN');
-  const [manualBalance, setManualBalance] = useState('');
-  const [manualCurrency, setManualCurrency] = useState('USD');
-  const [manualDueDate, setManualDueDate] = useState('');
-  const [manualPhone, setManualPhone] = useState('');
-  const [manualTerminalId, setManualTerminalId] = useState('');
-  const [enterpriseClientId, setEnterpriseClientId] = useState('');
-  const [enterpriseClientSecret, setEnterpriseClientSecret] = useState('');
-  const [syncingEnterprise, setSyncingEnterprise] = useState(false);
-  const [syncing, setSyncing] = useState(false);
-
-  const { data, isFetching, refetch } = useApiQuery<ProfilesResponse>(PROFILES_ENDPOINT, {
-    staleTime: 0,
-    queryOptions: { retry: 0 },
-  });
-
-  const profiles = useMemo(() => data?.success && Array.isArray(data.profiles) ? data.profiles : [], [data]);
-  const counts = data?.counts ?? { all: 0, paid: 0, overdue: 0, unknown: 0, needsUpdate: 0 };
-  const contacts = useMemo(() => data?.contacts ?? [], [data?.contacts]);
-
-  const filteredProfiles = useMemo(() => {
-    const q = searchText.trim().toLowerCase();
-    return profiles.filter((p) => {
-      if (statusTab !== 'ALL' && p.billingStatus !== statusTab) return false;
-      if (!q) return true;
-      return (
-        p.name.toLowerCase().includes(q) ||
-        (p.phone ?? '').toLowerCase().includes(q) ||
-        (p.accountNumber ?? '').toLowerCase().includes(q) ||
-        (p.accountHolder ?? '').toLowerCase().includes(q)
-      );
-    });
-  }, [profiles, statusTab, searchText]);
-
-  const filteredContacts = useMemo(() => {
-    const q = contactSearch.trim().toLowerCase();
-    if (!q) return contacts.slice(0, 25);
-    return contacts
-      .filter((c) => c.name.toLowerCase().includes(q) || c.phone.includes(q))
-      .slice(0, 25);
-  }, [contacts, contactSearch]);
-
-  function openSyncModal(profile: StarlinkProfileItem) {
-    setOpenMenuId(null);
-    setSyncTarget(profile);
-    setRawPortalText('');
-    setManualStatus(profile.billingStatus);
-    setManualBalance(profile.balanceDue !== null ? String(profile.balanceDue) : '');
-    setManualCurrency(profile.currency || 'USD');
-    setManualDueDate(profile.dueDate ? profile.dueDate.slice(0, 10) : '');
-    setManualPhone(profile.phone ?? '');
-    setManualTerminalId(profile.terminalId ?? '');
-    setEnterpriseClientId(profile.enterpriseClientId ?? '');
-    setEnterpriseClientSecret('');
-  }
-
-  function openStarlinkPortalWindow(path = '/account/home') {
-    if (typeof window === 'undefined') return;
-    window.open(
-      `https://www.starlink.com${path}`,
-      'starlink_portal_session',
-      'noopener,noreferrer,width=460,height=780'
-    );
-  }
-
-  async function handleAddProfile(e: FormEvent) {
-    e.preventDefault();
-    if (!canEdit || savingAdd || !newName.trim()) return;
-    setSavingAdd(true);
-    setNotice('');
+  async function request(work: () => Promise<void>) {
+    if (busy) return
+    wait(true)
+    say('')
     try {
-      const res = await apiAdmin<{ success: boolean; profile: StarlinkProfileItem }>(PROFILES_ENDPOINT, {
-        method: 'POST',
-        body: JSON.stringify({
-          name: newName.trim(),
-          phone: newPhone.trim() || null,
-        }),
-      });
-      if (!res?.success || !res.profile) throw new Error('لم يتم حفظ ملف ستارلينك.');
-      setAddModalOpen(false);
-      setNewName('');
-      setNewPhone('');
-      setContactPickerOpen(false);
-      setNotice(`تمت إضافة الملف «${res.profile.name}». يمكنك الآن تسجيل الدخول لحساب ستارلينك للتحديث.`);
-      await queryClient.invalidateQueries({ queryKey: [PROFILES_ENDPOINT] });
-      // Immediately open the Starlink Portal Sync flow just like Starlink Cash!
-      openSyncModal(res.profile);
-    } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'تعذّرت إضافة ملف ستارلينك.');
+      await work()
+      await load(search)
+    } catch (e) {
+      say(e instanceof Error ? e.message : 'تعثرت العملية، أعد المحاولة')
     } finally {
-      setSavingAdd(false);
+      wait(false)
     }
   }
-
-  async function handleSyncSnapshot(e: FormEvent) {
-    e.preventDefault();
-    if (!canEdit || !syncTarget || syncing) return;
-    setSyncing(true);
-    setNotice('');
-    try {
-      const hasRaw = rawPortalText.trim().length > 0;
-      const body = hasRaw
-        ? {
-            action: 'sync_snapshot',
-            rawText: rawPortalText,
-            phone: manualPhone.trim() || undefined,
-            terminalId: manualTerminalId || null,
-          }
-        : {
-            action: 'update',
-            billingStatus: manualStatus,
-            balanceDue: manualBalance.trim() === '' ? null : Number(manualBalance),
-            currency: manualCurrency,
-            dueDate: manualDueDate.trim() || null,
-            phone: manualPhone.trim() || null,
-            terminalId: manualTerminalId || null,
-          };
-
-      const res = await apiAdmin<{ success: boolean; profile: StarlinkProfileItem }>(
-        `${PROFILES_ENDPOINT}/${syncTarget.id}`,
-        {
-          method: 'PATCH',
-          body: JSON.stringify(body),
+  function nextManual(pending: Row[]) {
+    if (!pending.length) {
+      close()
+      return
+    }
+    const [row, ...tail] = pending
+    enqueue(tail)
+    show({ action: row.group ? 'invoice' : 'link', row })
+  }
+  async function refresh(items: Row[]) {
+    const manual = items.filter((r) => !r.enterprise || !r.group)
+    const official = [
+      ...new Map(items.filter((r) => r.enterprise && r.group).map((r) => [r.group, r])).values(),
+    ]
+    const total = official.length + manual.length
+    step([0, total])
+    let done = 0,
+      bad = 0
+    for (const r of official) {
+      try {
+        await patch(r, 'sync_enterprise')
+      } catch {
+        bad++
+      }
+      step([++done, total])
+    }
+    if (bad) say('تعذر التحقق من ' + bad + ' حساب. احتفظنا بآخر بيانات مؤكدة.')
+    nextManual(manual)
+  }
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const v = Object.fromEntries(new FormData(e.currentTarget))
+    await request(async () => {
+      const r = selected
+      if (!r) {
+        const created = await apiAdmin<{ profile: Row }>(path, { method: 'POST', body: JSON.stringify(v) })
+        show({ action: 'open', row: created.profile })
+        return
+      }
+      if (popup?.action === 'link') {
+        const payload = { number: v.number, confirmed: true }
+        if ((await patch(r, 'link', payload)).join) {
+          if (!confirm('هذا الحساب معتمد لجهاز آخر. هل تريد إضافة الجهاز لنفس الحساب؟')) return
+          await patch(r, 'link', { ...payload, join: true })
         }
-      );
-      if (!res?.success) throw new Error('تعذّر تحديث الملف.');
-      setSyncTarget(null);
-      setNotice(`تم تحديث ملف «${res.profile.name}» بنجاح.`);
-      await queryClient.invalidateQueries({ queryKey: [PROFILES_ENDPOINT] });
-    } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'تعذّر تحديث ملف ستارلينك.');
-    } finally {
-      setSyncing(false);
-    }
+        const res = await apiAdmin<{ profile: Row }>(`/api/network/starlink/profiles/${r.id}`, {
+          cache: 'no-store',
+        })
+        show({ action: 'invoice', row: res.profile })
+        return
+      }
+      if (popup?.action === 'invoice') {
+        await patch(r, 'billing', {
+          confirmed: true,
+          number: v.number,
+          invoice: {
+            amount: Number(v.amount),
+            currency: String(v.currency).toUpperCase(),
+            due: v.due || null,
+            reference: v.reference,
+          },
+        })
+        step(([i, n]) => [i + 1, n])
+        nextManual(queue)
+      } else {
+        await patch(r, 'update', v)
+        close()
+      }
+    })
   }
-
-  async function handleEnterpriseSync(profile: StarlinkProfileItem) {
-    if (!canEdit || syncingEnterprise) return;
-    setSyncingEnterprise(true);
-    setNotice('');
-    try {
-      const payload: Record<string, string> = { action: 'sync_enterprise' };
-      if (enterpriseClientId.trim()) payload.enterpriseClientId = enterpriseClientId.trim();
-      if (enterpriseClientSecret.trim()) payload.enterpriseClientSecret = enterpriseClientSecret.trim();
-      const res = await apiAdmin<{ success: boolean; profile: StarlinkProfileItem }>(
-        `${PROFILES_ENDPOINT}/${profile.id}`,
-        { method: 'PATCH', body: JSON.stringify(payload) }
-      );
-      if (!res?.success) throw new Error('تعذّرت مزامنة Enterprise API.');
-      setSyncTarget(null);
-      setNotice(`تمت المزامنة عبر Starlink Enterprise Billing API v2 لملف «${res.profile.name}».`);
-      await queryClient.invalidateQueries({ queryKey: [PROFILES_ENDPOINT] });
-    } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'تعذّرت مزامنة Enterprise API.');
-    } finally {
-      setSyncingEnterprise(false);
-    }
+  const progressBar = progress[1] > 0 && (
+    <div>
+      <progress className="w-full" max={progress[1]} value={progress[0]} /> {progress.join(' / ')}
+    </div>
+  )
+  const titles = {
+    open: 'فتح الحساب الرسمي',
+    link: 'ربط الحساب يدويًا',
+    add: 'إضافة جهاز',
+    edit: 'تعديل الجهاز',
+    details: 'الاشتراكات والفواتير',
+    invoice: 'تأكيد الفاتورة يدويًا',
   }
-
-  async function handleSignOut(profile: StarlinkProfileItem) {
-    if (!canEdit) return;
-    setOpenMenuId(null);
-    try {
-      await apiAdmin(`${PROFILES_ENDPOINT}/${profile.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ action: 'sign_out' }),
-      });
-      setNotice(`تم تسجيل الخروج من جلسة «${profile.name}».`);
-      await queryClient.invalidateQueries({ queryKey: [PROFILES_ENDPOINT] });
-    } catch {
-      setNotice('تعذّر تحديث حالة الجلسة.');
-    }
-  }
-
-  async function handleDelete(profile: StarlinkProfileItem) {
-    if (!canEdit) return;
-    setOpenMenuId(null);
-    try {
-      await apiAdmin(`${PROFILES_ENDPOINT}/${profile.id}`, { method: 'DELETE' });
-      setSelectedIds((prev) => prev.filter((id) => id !== profile.id));
-      setNotice(`تم حذف ملف «${profile.name}».`);
-      await queryClient.invalidateQueries({ queryKey: [PROFILES_ENDPOINT] });
-    } catch {
-      setNotice('تعذّر حذف الملف.');
-    }
-  }
-
-  function startBatchUpdate() {
-    const nextNeed =
-      profiles.find((p) => selectedIds.includes(p.id)) ?? profiles.find((p) => p.needsUpdate);
-    if (nextNeed) {
-      openSyncModal(nextNeed);
-      openStarlinkPortalWindow('/account/home');
-    }
-  }
-
-  function toggleSelect(id: string) {
-    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  }
-
-  const tabs: Array<{ key: 'ALL' | StarlinkBillingStatus; label: string; count: number }> = [
-    { key: 'ALL', label: 'الكل', count: counts.all },
-    { key: 'PAID', label: 'مدفوع', count: counts.paid },
-    { key: 'OVERDUE', label: 'متأخر', count: counts.overdue },
-    { key: 'UNKNOWN', label: 'غير معروف', count: counts.unknown },
-  ];
-
   return (
-    <section className="ao-card p-4 space-y-4">
-      {/* Top Toolbar (Starlink Cash Style) */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-bold">ملفات وحسابات ستارلينك (الإضافة السريعة)</h2>
-          <p className="text-xs text-muted-foreground">
-            أضف حساب ستارلينك بالاسم ورقم الهاتف فقط ثم سجّل الدخول مباشرة في بوابة Starlink — بدون حفظ كلمات المرور.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+    <section dir="rtl" className="ao-card min-w-0 space-y-4 p-4" aria-label="حسابات ستارلينك">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-bold">الحسابات والاشتراكات</h2>
+        {can('create') && (
           <button
-            type="button"
-            className="rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-50"
-            disabled={isFetching}
-            onClick={() => void refetch()}
+            className={green + ' shadow-md'}
+            onClick={() => {
+              say('')
+              show({ action: 'add' })
+            }}
           >
-            <RefreshCw className="inline h-4 w-4 ml-1" />
-            تحديث الملفات
+            <Plus className="inline" size={16} /> إضافة جهاز
           </button>
-          {canEdit && (
-            <button
-              type="button"
-              className="rounded-lg bg-teal-700 hover:bg-teal-800 text-white px-3.5 py-2 text-sm font-medium"
-              onClick={() => {
-                setNotice('');
-                setAddModalOpen(true);
+        )}
+      </div>
+      {note && !popup && <p role="status">{note}</p>}
+      {can('view') && (
+        <>
+          <div className="flex flex-wrap gap-4 rounded-2xl bg-teal-500/10 p-4 text-sm">
+            <strong>{active.length} جهاز</strong>
+            <span>{totalsNow.accounts} حساب</span>
+            <span>{totalsNow.services} اشتراك</span>
+            {totalsNow.sum.map(([k, v]) => (
+              <span key={k}>
+                مستحق{' '}
+                <bdi>
+                  {(v / 100).toFixed(2)} {k}
+                </bdi>
+              </span>
+            ))}
+          </div>
+          <label className="flex min-w-0 items-center gap-2">
+            <Search size={20} />
+            <input
+              type="search"
+              placeholder="اسم، هاتف، منطقة، ACC، KIT أو اشتراك"
+              aria-label="البحث في حسابات ستارلينك"
+              className={field}
+              value={search}
+              onChange={(e) => {
+                seq.current++
+                find(e.target.value)
+                check([])
               }}
-            >
-              <Plus className="inline h-4 w-4 ml-1" />
-              إضافة ملف ستارلينك
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Needs Update Teal Banner */}
-      {counts.needsUpdate > 0 && canEdit && (
-        <button
-          type="button"
-          onClick={startBatchUpdate}
-          className="w-full rounded-full bg-teal-700 hover:bg-teal-800 text-white py-2.5 px-4 text-sm font-medium text-center transition-colors"
-        >
-          يوجد {counts.needsUpdate} ملف يحتاج إلى تحديث، اضغط هنا للبدء
-        </button>
-      )}
-
-      {/* Filter Pills + Search */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {tabs.map((tab) => {
-            const active = statusTab === tab.key;
-            return (
+            />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(tabs) as Filter[]).map((f) => (
               <button
-                key={tab.key}
-                type="button"
-                onClick={() => setStatusTab(tab.key)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
-                  active
-                    ? 'bg-teal-700 text-white'
-                    : 'bg-zinc-600/80 text-white hover:bg-zinc-700 dark:bg-zinc-700'
-                }`}
+                key={f}
+                className={f === filter ? green : button}
+                aria-pressed={filter === f}
+                onClick={() => select(f)}
               >
-                {tab.label} ({tab.count})
+                {tabs[f]} · {rows.filter((r) => match(r, f)).length}
               </button>
-            );
-          })}
-        </div>
-        <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
-          <Search className="pointer-events-none absolute right-3 top-2.5 h-4 w-4 text-muted-foreground" />
-          <input
-            type="text"
-            placeholder="بحث بالاسم أو الهاتف أو ACC..."
-            className="w-full rounded-lg border border-border bg-background pr-9 pl-3 py-1.5 text-sm"
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-          />
-        </div>
-      </div>
-
-      {notice && (
-        <p role="status" className="rounded-lg border border-teal-200 bg-teal-50/70 dark:bg-teal-950/30 dark:border-teal-800 px-3 py-2 text-xs text-teal-900 dark:text-teal-100">
-          {notice}
-        </p>
-      )}
-
-      {/* Profile Cards Grid (Uses div cards instead of article elements so hardware dish tests stay isolated) */}
-      {filteredProfiles.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-          {profiles.length === 0
-            ? 'لا توجد ملفات ستارلينك مضافة بعد. اضغط «إضافة ملف ستارلينك» للبدء بالطريقة السريعة.'
-            : 'لا توجد ملفات مطابقة للتصفية الحالية.'}
-        </div>
-      ) : (
-        <div className="grid gap-3 md:grid-cols-2">
-          {filteredProfiles.map((profile) => {
-            const meta = STATUS_META[profile.billingStatus] ?? STATUS_META.UNKNOWN;
-            const ring = ringProgress(profile);
-            const circumference = 2 * Math.PI * 26;
-            const dashOffset = circumference - (ring.pct / 100) * circumference;
-
-            return (
-              <div
-                key={profile.id}
-                className="relative rounded-2xl border border-border bg-card p-4 shadow-sm space-y-3"
+            ))}
+          </div>
+          {can('edit') && !!active.length && (
+            <fieldset disabled={busy} className="flex flex-wrap gap-2">
+              {!!stale.length && (
+                <button
+                  className={button + ' grow bg-amber-500/10'}
+                  onClick={() => request(() => refresh(stale))}
+                >
+                  {stale.length} بحاجة للتحديث
+                </button>
+              )}
+              <button className={button} onClick={() => request(() => refresh(active))}>
+                {search ? 'تحديث نتائج البحث' : 'تحديث الكل'}
+              </button>
+              {!!chosen.length && (
+                <button className={green} onClick={() => request(() => refresh(chosen))}>
+                  تحديث المحدد ({chosen.length})
+                </button>
+              )}
+            </fieldset>
+          )}
+          {!popup && progressBar}
+          {!list.length && <p className="p-4 text-center text-sm">لا توجد أجهزة في هذه القائمة</p>}
+          <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+            {list.map((r) => (
+              <article
+                key={r.id}
+                className="min-w-0 space-y-3 rounded-2xl border border-border bg-background p-4"
               >
-                {/* Row 1: Checkbox + Name + Refresh + Status Pill */}
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  {can('edit') && !r.archived && (
                     <input
                       type="checkbox"
-                      aria-label={`تحديد ${profile.name}`}
-                      checked={selectedIds.includes(profile.id)}
-                      onChange={() => toggleSelect(profile.id)}
-                      className="h-4 w-4 rounded border-border"
+                      aria-label={'تحديد ' + r.name}
+                      checked={checked.includes(r.id)}
+                      onChange={(e) =>
+                        check(e.target.checked ? [...checked, r.id] : checked.filter((k) => k !== r.id))
+                      }
                     />
-                    <div className="min-w-0">
-                      <p className="font-bold text-sm truncate" dir="auto">
-                        {profile.name}
-                      </p>
-                      {(profile.accountHolder || profile.accountNumber) && (
-                        <p className="text-[11px] text-muted-foreground truncate" dir="ltr">
-                          {[profile.accountHolder, profile.accountNumber].filter(Boolean).join(' • ')}
-                        </p>
-                      )}
-                    </div>
-                    {canEdit && (
-                      <button
-                        type="button"
-                        title="تحديث من بوابة ستارلينك"
-                        onClick={() => openSyncModal(profile)}
-                        className="rounded-full p-1 text-muted-foreground hover:bg-muted"
-                      >
-                        <RefreshCw className="h-4 w-4" />
-                      </button>
-                    )}
-                  </div>
-                  <span className={`shrink-0 rounded-lg border px-2.5 py-0.5 text-xs font-medium ${meta.badgeClass}`}>
-                    {meta.label}
+                  )}
+                  <Satellite size={19} />
+                  <button
+                    className="min-w-0 flex-1 break-all text-start font-bold text-teal-700 disabled:text-foreground dark:text-teal-300"
+                    disabled={r.archived || !can('open')}
+                    onClick={() => show({ row: r, action: 'open' })}
+                  >
+                    {r.name}
+                  </button>
+                  <span
+                    className={
+                      'rounded-full px-3 py-1 text-xs ' +
+                      (r.billingStatus === 'PAID'
+                        ? 'bg-green-500/15'
+                        : r.billingStatus === 'OVERDUE'
+                          ? 'bg-red-500/15'
+                          : 'bg-muted')
+                    }
+                  >
+                    {label[r.billingStatus]}
                   </span>
                 </div>
-
-                {/* Row 2: Due Date / Phone (Right) + Amount / Circular Ring (Left) */}
-                <div className="flex items-center justify-between gap-3">
-                  <div className="space-y-1.5 text-xs">
-                    <p className="text-muted-foreground">
-                      تاريخ الاستحقاق: <span className="font-medium text-foreground" dir="ltr">{formatDueDate(profile.dueDate)}</span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0 max-w-full break-all text-sm">
+                    <bdi>{r.accountNumber ?? 'بانتظار الربط'}</bdi>
+                    <p>
+                      <bdi>{r.phone}</bdi> {r.region}
                     </p>
-                    <p className="font-semibold text-sm" dir="ltr">
-                      {profile.phone || '—'}
-                    </p>
-                    {profile.terminalName && (
-                      <p className="text-[11px] text-teal-700 dark:text-teal-300">
-                        مربوط بالصحن: {profile.terminalName}
-                      </p>
+                    {r.balanceDue != null && (
+                      <strong className="block text-xl">
+                        <bdi>
+                          {r.balanceDue} {r.currency}
+                        </bdi>
+                      </strong>
                     )}
-                    {(profile.servicePlan || profile.monthlyUsageGb !== null && profile.monthlyUsageGb !== undefined) && (
-                      <p className="text-[11px] text-muted-foreground" dir="ltr">
-                        {[profile.servicePlan, profile.monthlyUsageGb !== null && profile.monthlyUsageGb !== undefined ? `${profile.monthlyUsageGb} GB` : null].filter(Boolean).join(' • ')}
-                      </p>
-                    )}
-                    {profile.syncMode === 'ENTERPRISE_API' && (
-                      <span className="inline-block rounded bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-200 px-1.5 py-0.5 text-[10px] font-medium">
-                        Enterprise API v2
-                      </span>
-                    )}
-                    {profile.syncMode === 'WEBVIEW_SESSION' && (
-                      <span className="inline-block rounded bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-200 px-1.5 py-0.5 text-[10px] font-medium">
-                        جلسة WebView (15 يومًا)
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex flex-col items-center gap-1">
-                    <span className="text-base font-extrabold" dir="ltr">
-                      {profile.formattedAmount}
-                    </span>
-                    <div className="relative h-16 w-16 flex items-center justify-center">
-                      <svg className="h-16 w-16 -rotate-90" viewBox="0 0 64 64">
-                        <circle
-                          cx="32"
-                          cy="32"
-                          r="26"
-                          fill="none"
-                          stroke="currentColor"
-                          className="text-zinc-200 dark:text-zinc-700"
-                          strokeWidth="6"
-                        />
-                        <circle
-                          cx="32"
-                          cy="32"
-                          r="26"
-                          fill="none"
-                          stroke={meta.ringColor}
-                          strokeWidth="6"
-                          strokeLinecap="round"
-                          strokeDasharray={circumference}
-                          strokeDashoffset={dashOffset}
-                        />
-                      </svg>
-                      <span className="absolute text-[10px] font-semibold text-center leading-tight px-1">
-                        {ring.label}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Row 3: Last Updated + Options Menu */}
-                <div className="flex items-center justify-between border-t border-border/60 pt-2 text-xs">
-                  <span className="text-muted-foreground">
-                    آخر تحديث: {formatDaysAgo(profile.lastSyncedAt)}
-                  </span>
-
-                  <div className="relative flex items-center gap-2">
-                    {profile.whatsappUrl && (
-                      <a
-                        href={profile.whatsappUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 hover:underline font-medium"
-                      >
-                        <MessageCircle className="h-3.5 w-3.5" />
-                        واتساب
-                      </a>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setOpenMenuId((cur) => (cur === profile.id ? null : profile.id))}
-                      className="inline-flex items-center gap-1 text-indigo-700 dark:text-indigo-400 font-semibold hover:underline"
-                    >
-                      خيارات
-                      <MoreVertical className="h-3.5 w-3.5" />
-                    </button>
-
-                    {openMenuId === profile.id && (
-                      <div className="absolute left-0 bottom-7 z-20 w-52 rounded-xl border border-border bg-popover p-1.5 shadow-lg text-xs space-y-0.5">
-                        {canEdit && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              openSyncModal(profile);
-                              openStarlinkPortalWindow('/account/home');
-                            }}
-                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-muted text-right"
-                          >
-                            <ExternalLink className="h-3.5 w-3.5 text-teal-600" />
-                            فتح حساب ستارلينك والتحديث
-                          </button>
-                        )}
-                        {profile.whatsappUrl && (
-                          <a
-                            href={profile.whatsappUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={() => setOpenMenuId(null)}
-                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-muted text-right"
-                          >
-                            <MessageCircle className="h-3.5 w-3.5 text-emerald-600" />
-                            مراسلة واتساب
-                          </a>
-                        )}
-                        <a
-                          href="https://www.starlink.com/account/billing"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={() => setOpenMenuId(null)}
-                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-muted text-right"
-                        >
-                          <CreditCard className="h-3.5 w-3.5 text-sky-600" />
-                          تغيير البطاقة / الفوترة
-                        </a>
-                        {canEdit && (
-                          <button
-                            type="button"
-                            onClick={() => openSyncModal(profile)}
-                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-muted text-right"
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5 text-indigo-600" />
-                            تعديل الحالة / ربط بصحن
-                          </button>
-                        )}
-                        {canEdit && (
-                          <button
-                            type="button"
-                            onClick={() => void handleSignOut(profile)}
-                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-muted text-right text-amber-700 dark:text-amber-300"
-                          >
-                            <LogOut className="h-3.5 w-3.5" />
-                            تسجيل خروج الجلسة
-                          </button>
-                        )}
-                        {canEdit && (
-                          confirmDeleteId === profile.id ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setConfirmDeleteId(null);
-                                void handleDelete(profile);
-                              }}
-                              className="flex w-full items-center gap-2 rounded-lg bg-rose-600 text-white px-2.5 py-2 text-right font-semibold"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              تأكيد الحذف النهائي
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteId(profile.id)}
-                              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-right text-rose-700 dark:text-rose-300"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              حذف الملف
-                            </button>
-                          )
-                        )}
+                    {r.dueDate && (
+                      <div>
+                        الاستحقاق <bdi>{date(r.dueDate)}</bdi>
                       </div>
                     )}
                   </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Simple 2-Field Modal: إضافة ملف ستارلينك (Matches Screenshots 1 & 3) */}
-      {addModalOpen && canEdit && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-background border border-border p-5 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold">إضافة ملف ستارلينك</h3>
-              <button
-                type="button"
-                onClick={() => setAddModalOpen(false)}
-                className="rounded-lg p-1 text-muted-foreground hover:bg-muted"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleAddProfile} className="space-y-4">
-              {/* Field 1: Name */}
-              <div className="relative">
-                <label className="block text-xs font-medium text-muted-foreground mb-1">الاسم</label>
-                <div className="relative">
-                  <Pencil className="pointer-events-none absolute right-3 top-3 h-4 w-4 text-muted-foreground" />
-                  <input
-                    required
-                    maxLength={150}
-                    placeholder="مثال: ستار ليك 1 أو البريد الإلكتروني"
-                    className="w-full rounded-xl border border-border bg-background pr-10 pl-3 py-2.5 text-sm"
-                    value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              {/* Field 2: Phone + Choose button */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-muted-foreground">رقم الهاتف</label>
-                <div className="flex gap-2">
-                  <div className="relative flex-1">
-                    <Phone className="pointer-events-none absolute right-3 top-3 h-4 w-4 text-muted-foreground" />
-                    <input
-                      maxLength={40}
-                      dir="ltr"
-                      placeholder="77xxxxxxx"
-                      className="w-full rounded-xl border border-border bg-background pr-10 pl-3 py-2.5 text-sm text-right"
-                      value={newPhone}
-                      onChange={(e) => setNewPhone(e.target.value)}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setContactPickerOpen((v) => !v)}
-                    className="shrink-0 rounded-xl border border-border px-3.5 py-2.5 text-sm font-medium text-indigo-700 dark:text-indigo-300 hover:bg-muted"
-                  >
-                    <Search className="inline h-4 w-4 ml-1" />
-                    اختر
-                  </button>
-                </div>
-
-                {contactPickerOpen && (
-                  <div className="rounded-xl border border-border bg-muted/40 p-2.5 space-y-2">
-                    <input
-                      type="text"
-                      placeholder="ابحث في أرقام المشتركين..."
-                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs"
-                      value={contactSearch}
-                      onChange={(e) => setContactSearch(e.target.value)}
-                    />
-                    <div className="max-h-36 overflow-y-auto space-y-1">
-                      {filteredContacts.length === 0 ? (
-                        <p className="text-xs text-muted-foreground px-1">لا توجد أرقام مطابقة.</p>
-                      ) : (
-                        filteredContacts.map((c) => (
-                          <button
-                            key={`${c.name}-${c.phone}`}
-                            type="button"
-                            onClick={() => {
-                              setNewPhone(c.phone);
-                              setContactPickerOpen(false);
-                            }}
-                            className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs hover:bg-background"
-                          >
-                            <span className="truncate font-medium">{c.name}</span>
-                            <span dir="ltr" className="text-muted-foreground">
-                              {c.phone}
-                            </span>
-                          </button>
-                        ))
-                      )}
+                  {r.days != null && (
+                    <div
+                      className="grid h-20 w-20 shrink-0 place-content-center rounded-full"
+                      style={{
+                        background:
+                          'conic-gradient(#0d9488 ' +
+                          Math.min(100, Math.max(0, (r.days / 30) * 100)) +
+                          '%,#94a3b833 0)',
+                      }}
+                    >
+                      <span className="grid h-[68px] w-[68px] place-content-center rounded-full bg-background text-center text-xs">
+                        <b>{Math.abs(r.days)} يوم</b>
+                        {r.days < 0 ? 'تأخير' : 'متبقي'}
+                      </span>
                     </div>
-                  </div>
-                )}
-              </div>
-
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                ملاحظة: إذا تركت رقم الهاتف فارغًا سيتم أخذه تلقائيًا من حساب ستارلينك عند التحديث.
-              </p>
-
-              <div className="flex items-center justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setAddModalOpen(false)}
-                  className="rounded-lg px-4 py-2 text-sm text-muted-foreground hover:bg-muted"
-                >
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingAdd || !newName.trim()}
-                  className="rounded-lg bg-teal-700 hover:bg-teal-800 text-white px-5 py-2 text-sm font-semibold disabled:opacity-50"
-                >
-                  {savingAdd ? 'جارٍ الإضافة...' : 'إضافة'}
-                </button>
-              </div>
-            </form>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {r.syncFailed
+                    ? 'تعذرت المزامنة'
+                    : r.source === 'MANUAL'
+                      ? 'تأكيد يدوي'
+                      : r.source === 'ENTERPRISE'
+                        ? 'Starlink'
+                        : 'بانتظار التحقق'}{' '}
+                  {date(r.lastSyncedAt)}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {!r.archived && can('edit') && (
+                    <button disabled={busy} className={button} onClick={() => request(() => refresh([r]))}>
+                      <RefreshCw size={14} className="inline" /> تحديث
+                    </button>
+                  )}
+                  {r.whatsapp && !r.archived && (
+                    <button
+                      className={button}
+                      onClick={() => {
+                        if (confirm('فتح مسودة تذكير واتساب إلى ' + r.phone + '؟'))
+                          location.assign(r.whatsapp!)
+                      }}
+                    >
+                      <MessageCircle className="inline" size={14} /> واتساب
+                    </button>
+                  )}
+                  <details className="w-full">
+                    <summary className="cursor-pointer py-1 text-sm">خيارات الجهاز</summary>
+                    <fieldset disabled={busy} className="flex flex-wrap gap-2">
+                      <button className={button} onClick={() => show({ action: 'details', row: r })}>
+                        التفاصيل والفواتير
+                      </button>
+                      {can('edit') && (
+                        <>
+                          {!r.archived && (
+                            <button className={button} onClick={() => show({ action: 'edit', row: r })}>
+                              تعديل
+                            </button>
+                          )}
+                          {!r.archived && !r.enterprise && r.group && (
+                            <button
+                              className={button}
+                              onClick={() => {
+                                if (confirm('فصل الجهاز ومسح بيانات فاتورته المحلية للربط بحساب جديد؟'))
+                                  void request(async () => {
+                                    await patch(r, 'unlink')
+                                  })
+                              }}
+                            >
+                              إعادة الربط
+                            </button>
+                          )}
+                          {!r.archived && r.enterprise && r.group && (
+                            <button className={button} onClick={() => show({ action: 'invoice', row: r })}>
+                              تحديث يدوي
+                            </button>
+                          )}
+                          <button
+                            className={button}
+                            onClick={() =>
+                              request(async () => {
+                                await patch(r, r.archived ? 'restore' : 'archive')
+                              })
+                            }
+                          >
+                            {r.archived ? 'استعادة' : 'أرشفة'}
+                          </button>
+                        </>
+                      )}
+                      {can('delete') && (
+                        <button
+                          className={button}
+                          onClick={() => {
+                            if (confirm('حذف ' + r.name + ' محليًا؟ لن يُلغى اشتراك ستارلينك.'))
+                              void request(async () => {
+                                await apiAdmin(`/api/network/starlink/profiles/${r.id}`, {
+                                  method: 'DELETE',
+                                  headers: { 'If-Match': r.version },
+                                })
+                              })
+                          }}
+                        >
+                          حذف
+                        </button>
+                      )}
+                    </fieldset>
+                  </details>
+                </div>
+              </article>
+            ))}
           </div>
-        </div>
+        </>
       )}
-
-      {/* Portal Sync & Quick Update Modal */}
-      {syncTarget && canEdit && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-background border border-border p-5 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-bold">ربط وتحديث حساب ستارلينك</h3>
-                <p className="text-xs text-muted-foreground" dir="auto">
-                  {syncTarget.name}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSyncTarget(null)}
-                className="rounded-lg p-1 text-muted-foreground hover:bg-muted"
-              >
-                <X className="h-5 w-5" />
+      {popup && (
+        <dialog
+          ref={modal}
+          onCancel={close}
+          className="m-auto max-h-[92dvh] w-[min(92%,430px)] overflow-y-auto rounded-2xl bg-background p-5 text-foreground backdrop:bg-black/60"
+        >
+          <form key={popup.action + selected?.id} onSubmit={submit}>
+            <fieldset disabled={busy} className="grid gap-3">
+              <h3 className="text-lg font-bold">
+                {titles[popup.action]} {selected?.name}
+              </h3>
+              {progressBar}
+              {popup.action === 'open' ? (
+                <>
+                  <p>
+                    الويب لا يضمن عزل الجلسات. افتح الجهاز من تطبيق الإدارة على هاتف يدعم العزل. لن نفتح
+                    حسابًا في جلسة مشتركة.
+                  </p>
+                  {can('edit') && (
+                    <button
+                      type="button"
+                      className={green}
+                      onClick={() => show({ action: selected?.group ? 'invoice' : 'link', row: selected })}
+                    >
+                      متابعة يدوية
+                    </button>
+                  )}
+                </>
+              ) : popup.action === 'details' ? (
+                <>
+                  {[
+                    selected?.notes,
+                    selected?.servicePlan,
+                    selected?.kit,
+                    selected?.terminalId,
+                    selected?.subscription,
+                    selected?.serviceLine,
+                  ].map((v, i) => v && <p key={i}>{v}</p>)}
+                  {selected?.invoices?.length ? (
+                    selected.invoices.map((i, k) => (
+                      <p key={k}>
+                        <bdi>
+                          {i.reference} {i.amount} {i.currency} {date(i.due)}
+                        </bdi>
+                      </p>
+                    ))
+                  ) : (
+                    <p>لا توجد فواتير مؤكدة</p>
+                  )}
+                </>
+              ) : (
+                <>
+                  {['add', 'edit'].includes(popup.action) ? (
+                    <>
+                      <label>
+                        اسم الجهاز
+                        <input
+                          required
+                          className={field}
+                          maxLength={150}
+                          name="name"
+                          defaultValue={selected?.name}
+                        />
+                      </label>
+                      <label>
+                        الهاتف
+                        <input type="tel" className={field} name="phone" defaultValue={selected?.phone} />
+                      </label>
+                      <label>
+                        المنطقة
+                        <input className={field} name="region" defaultValue={selected?.region} />
+                      </label>
+                      <label>
+                        ملاحظات
+                        <input className={field} name="notes" defaultValue={selected?.notes} />
+                      </label>
+                      {selected && (
+                        <>
+                          <label>
+                            KIT
+                            <input name="kit" className={field} defaultValue={selected.kit} />
+                          </label>
+                          <label>
+                            رقم خط الخدمة
+                            <input name="serviceLine" className={field} defaultValue={selected.serviceLine} />
+                          </label>
+                          <label>
+                            رقم الاشتراك
+                            <input
+                              name="subscription"
+                              className={field}
+                              defaultValue={selected.subscription}
+                            />
+                          </label>
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <label>
+                        رقم الحساب كما يظهر في ستارلينك <bdi>{selected?.accountNumber}</bdi>
+                        <input required name="number" placeholder="ACC-…" dir="ltr" className={field} />
+                      </label>
+                      {popup.action === 'invoice' && (
+                        <>
+                          <label>
+                            المستحق
+                            <input
+                              type="number"
+                              name="amount"
+                              required
+                              min="0"
+                              step="0.01"
+                              className={field}
+                            />
+                          </label>
+                          <label>
+                            العملة الأصلية
+                            <input name="currency" required pattern="[A-Za-z]{3}" className={field} />
+                          </label>
+                          <label>
+                            تاريخ الاستحقاق
+                            <input type="date" name="due" className={field} />
+                          </label>
+                          <label>
+                            مرجع الفاتورة
+                            <input name="reference" className={field} maxLength={80} />
+                          </label>
+                        </>
+                      )}
+                      <label>
+                        <input type="checkbox" required /> تحققت من البيانات في الحساب الرسمي
+                      </label>
+                    </>
+                  )}
+                  <button className={green}>حفظ</button>
+                </>
+              )}
+              {note && <p role="alert">{note}</p>}
+              <button type="button" className={button} onClick={close}>
+                إغلاق
               </button>
-            </div>
-
-            {/* Step 1: Open Starlink directly */}
-            <div className="rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/50 dark:bg-teal-950/30 p-3.5 space-y-2.5">
-              <p className="text-xs font-semibold">
-                الخطوة 1: افتح بوابة ستارلينك الرسمية وسجّل الدخول بحسابك مباشرة
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => openStarlinkPortalWindow('/account/home')}
-                  className="rounded-lg bg-teal-700 hover:bg-teal-800 text-white px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  فتح صفحة Home في ستارلينك
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openStarlinkPortalWindow('/account/billing')}
-                  className="rounded-lg border border-border bg-background px-3 py-2 text-xs inline-flex items-center gap-1.5 hover:bg-muted"
-                >
-                  <CreditCard className="h-3.5 w-3.5" />
-                  صفحة الفوترة والبطاقة
-                </button>
-              </div>
-              <p className="text-[11px] text-muted-foreground">
-                بعد تسجيل الدخول، انسخ محتوى صفحة Home (Ctrl+A ثم Ctrl+C) والصقه أدناه لاستخراج رقم الحساب ACC والمبلغ المستحق وتاريخ الاستحقاق تلقائيًا.
-              </p>
-            </div>
-
-            <form onSubmit={handleSyncSnapshot} className="space-y-3">
-              <div>
-                <label className="block text-xs font-medium mb-1">
-                  لصق نص صفحة حساب ستارلينك (استخراج تلقائي فوري)
-                </label>
-                <textarea
-                  rows={4}
-                  dir="auto"
-                  placeholder="مثال: Hasan Awadh • ACC-5317044-53506-8  Balance Due US$0.00 ..."
-                  className="w-full rounded-xl border border-border bg-background p-2.5 text-xs"
-                  value={rawPortalText}
-                  onChange={(e) => setRawPortalText(e.target.value)}
-                />
-              </div>
-
-              <details className="rounded-xl border border-border p-3 text-xs space-y-3">
-                <summary className="cursor-pointer font-semibold">
-                  أو التحديث اليدوي / ربط الملف بصحن في الشبكة (اختياري)
-                </summary>
-                <div className="grid grid-cols-2 gap-2.5 pt-2">
-                  <label className="space-y-1">
-                    <span>حالة الدفع</span>
-                    <select
-                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5"
-                      value={manualStatus}
-                      onChange={(e) => setManualStatus(e.target.value as StarlinkBillingStatus)}
-                    >
-                      <option value="UNKNOWN">غير معروف</option>
-                      <option value="PAID">مدفوع</option>
-                      <option value="OVERDUE">متأخر</option>
-                    </select>
-                  </label>
-                  <label className="space-y-1">
-                    <span>العملة</span>
-                    <select
-                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5"
-                      value={manualCurrency}
-                      onChange={(e) => setManualCurrency(e.target.value)}
-                    >
-                      <option value="USD">USD (US$)</option>
-                      <option value="PHP">PHP (₱)</option>
-                      <option value="SAR">SAR</option>
-                      <option value="YER">YER</option>
-                      <option value="EUR">EUR (€)</option>
-                    </select>
-                  </label>
-                  <label className="space-y-1">
-                    <span>المبلغ المستحق</span>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      dir="ltr"
-                      placeholder="0.00"
-                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5"
-                      value={manualBalance}
-                      onChange={(e) => setManualBalance(e.target.value)}
-                    />
-                  </label>
-                  <label className="space-y-1">
-                    <span>تاريخ الاستحقاق</span>
-                    <input
-                      type="date"
-                      dir="ltr"
-                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5"
-                      value={manualDueDate}
-                      onChange={(e) => setManualDueDate(e.target.value)}
-                    />
-                  </label>
-                  <label className="space-y-1">
-                    <span>رقم الهاتف</span>
-                    <input
-                      type="text"
-                      dir="ltr"
-                      placeholder="77xxxxxxx"
-                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5"
-                      value={manualPhone}
-                      onChange={(e) => setManualPhone(e.target.value)}
-                    />
-                  </label>
-                  <label className="space-y-1">
-                    <span>ربط بصحن (اختياري)</span>
-                    <select
-                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5"
-                      value={manualTerminalId}
-                      onChange={(e) => setManualTerminalId(e.target.value)}
-                    >
-                      <option value="">بدون ربط بصحن</option>
-                      {terminals.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name} — {t.site}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-              </details>
-
-              <details className="rounded-xl border border-sky-200 dark:border-sky-800 p-3 text-xs space-y-2.5">
-                <summary className="cursor-pointer font-semibold text-sky-800 dark:text-sky-300">
-                  مزامنة تلقائية رسمية لحسابات الشركات (Starlink Enterprise Billing API v2)
-                </summary>
-                <p className="text-[11px] text-muted-foreground">
-                  مخصّص لحسابات Starlink Enterprise/Business. تُشفَّر بيانات الربط بـ AES-256-GCM ولا تُعرض مجددًا.
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <label className="space-y-1">
-                    <span>Enterprise Client ID</span>
-                    <input
-                      type="text"
-                      dir="ltr"
-                      placeholder="client_id"
-                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5"
-                      value={enterpriseClientId}
-                      onChange={(e) => setEnterpriseClientId(e.target.value)}
-                    />
-                  </label>
-                  <label className="space-y-1">
-                    <span>Enterprise Client Secret</span>
-                    <input
-                      type="password"
-                      dir="ltr"
-                      placeholder={syncTarget.hasSavedSession ? '•••••••• (محفوظ ومشفّر)' : 'client_secret'}
-                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5"
-                      value={enterpriseClientSecret}
-                      onChange={(e) => setEnterpriseClientSecret(e.target.value)}
-                    />
-                  </label>
-                </div>
-                <button
-                  type="button"
-                  disabled={syncingEnterprise || (!enterpriseClientId.trim() && !syncTarget.enterpriseClientId)}
-                  onClick={() => void handleEnterpriseSync(syncTarget)}
-                  className="rounded-lg bg-sky-700 hover:bg-sky-800 text-white px-3.5 py-1.5 text-xs font-semibold disabled:opacity-50"
-                >
-                  {syncingEnterprise ? 'جارٍ المزامنة مع Starlink...' : 'مزامنة فورية عبر Enterprise API v2'}
-                </button>
-              </details>
-
-              <div className="flex items-center justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setSyncTarget(null)}
-                  className="rounded-lg px-4 py-2 text-xs text-muted-foreground hover:bg-muted"
-                >
-                  إغلاق
-                </button>
-                <button
-                  type="submit"
-                  disabled={syncing}
-                  className="rounded-lg bg-teal-700 hover:bg-teal-800 text-white px-4 py-2 text-xs font-semibold disabled:opacity-50"
-                >
-                  {syncing ? 'جارٍ الحفظ...' : 'حفظ التحديث'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            </fieldset>
+          </form>
+        </dialog>
       )}
     </section>
-  );
+  )
 }

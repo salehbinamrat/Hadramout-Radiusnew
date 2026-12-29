@@ -6,7 +6,7 @@ import { pollWindow, startGap } from './src/server/antennas/poll-window'
 import { prune, retentionQueue } from './src/server/antennas/retention'
 import { tick } from './src/server/antennas/worker'
 import { dispatchCycle, receive } from './src/server/antennas/notify'
-import { runDueAntennaReboots, runAntennaWatchdogReboots } from './src/server/antennas/reboot-service'
+import { runDueAntennaReboots } from './src/server/antennas/timers'
 
 async function run() {
   if (!enabled()) return
@@ -26,6 +26,7 @@ async function run() {
       end = true
     })
   const window = gap ? pollWindow(gap, () => end) : undefined
+  let rebooting: Promise<void> | undefined
   let notifying: Promise<void> | undefined
   let empty = 0, enrolled = false
   while (!end) {
@@ -39,9 +40,10 @@ async function run() {
         await prisma.appFlag.upsert({ where: { key }, create: { key, value }, update: { value } })
         heartbeat = Date.now() + 10000
         if (enrolled && Date.now() >= nextRebootCheck) {
-          nextRebootCheck = Date.now() + 60000
-          void runDueAntennaReboots(prisma).catch(() => {})
-          void runAntennaWatchdogReboots(prisma).catch(() => {})
+          nextRebootCheck = Date.now() + 10000
+          rebooting ??= runDueAntennaReboots(prisma)
+            .catch(() => { console.warn('[antennas] timer cycle failed') })
+            .finally(() => { rebooting = undefined })
         }
         // A slow push endpoint must not hold the collection loop or stack jobs.
         if (enrolled) notifying ??= dispatchCycle(

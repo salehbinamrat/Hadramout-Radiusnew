@@ -106,6 +106,7 @@ export async function sample(
   const c = config.parse(n.config),
     previous = (n.latest ?? {}) as Last,
     t = (n.counters ?? {}) as Track
+  const authHeld = previous.issue === 'AUTH' && c.areaLabel !== undefined
   const start = Date.now()
   const fast = alignmentAvailable() && (n.fastUntil?.getTime() ?? 0) > start && !t.errors
   const confirm = c.ping && (t.failures ?? 0) === c.limits.down - 1
@@ -129,7 +130,8 @@ export async function sample(
   if (!issue) {
     try {
       const reach = c.ping ? transport.ping(n.address).catch(() => null) : Promise.resolve(null)
-      if (pull) {
+      if (authHeld) issue = 'AUTH'
+      if (pull && !c.pingOnly && !authHeld) {
         const target = {
           address: n.address,
           fingerprint: n.fingerprint,
@@ -173,7 +175,7 @@ export async function sample(
   }
   const at = new Date(),
     ts = +at
-  const stop = !!issue && fatal.includes(issue)
+  const stop = !!issue && fatal.includes(issue) && !(issue === 'AUTH' && c.areaLabel !== undefined)
   const lan = rate(t.lan, radio?.lan, c.poll * 3)
   const measurementAt = radio?.wireless?.at ?? ts
   const m: Last = {
@@ -191,7 +193,7 @@ export async function sample(
       m.radioAt = radio.radioAt
     }
     Object.assign(m, radio?.radio ?? {}, rate(t.wireless, radio?.wireless, c.poll * 3), {
-      ssh: !!radio,
+      ssh: c.pingOnly ? undefined : !!radio,
       issue,
       lanRxMbps: lan.rxMbps,
       lanTxMbps: lan.txMbps,
@@ -208,9 +210,10 @@ export async function sample(
   }
   if (m.seconds != null && t.wireless) m.counterStart = t.wireless.at
   const d = continuity(t, m, previous, c, ts)
+  if (c.pingOnly && m.reach == null || issue === 'AUTH' && !m.reach) d.unreachable = undefined
   m.loss = d.loss
   if (m.uptime != null) m.restarts = d.boots.length
-  const errors = pull ? (radio ? 0 : (t.errors ?? 0) + 1) : (t.errors ?? 0)
+  const errors = c.pingOnly ? 0 : pull ? (radio ? 0 : (t.errors ?? 0) + 1) : (t.errors ?? 0)
   const interval =
     fast && radio && alignmentAvailable()
       ? 2
@@ -238,7 +241,7 @@ export async function sample(
       }
       // An echo timeout cannot open an outage on its own, including during SSH backoff.
       const rules: Record<string, Condition> = {
-        UNREACHABLE: d.unreachable === true && !pull ? undefined : d.unreachable,
+        UNREACHABLE: d.unreachable === true && !pull && !c.pingOnly ? undefined : d.unreachable,
       }
       if (pull || stop) {
         for (const k of [...fatal, 'SSH', 'STATUS', 'TIMEOUT']) rules[k] = issue === k
@@ -291,6 +294,7 @@ export async function sample(
       const last = pull
         ? m
         : { ...previous, reach: m.reach, latency: m.latency, loss: m.loss, ...(issue ? { issue } : {}) }
+      if (n.maintenanceTo && maintaining(n, at) && rules.UNREACHABLE) rules.UNREACHABLE = undefined
       const state = stop
         ? 'BLOCKED'
         : rules.UNREACHABLE === true
@@ -315,9 +319,10 @@ export async function sample(
             nextCheck,
             state,
             counters: json(tracking),
-            latest: json(last),
+            latest: json({...last,checkedAt:ts}),
             request: null,
             requestedBy: null,
+            ...(probe?.ok ? {lastSeen:at} : {}),
             ...(observed
               ? { mac: observed.identity.mac, identity: json(observed.identity), lastSeen: at }
               : {}),
@@ -335,6 +340,9 @@ export async function sample(
         if (observed && backup) throw Error('BACKUP_FENCE')
         return false
       }
+      if (issue === 'AUTH' || issue === 'FINGERPRINT') {
+        await tx.antennaRebootSchedule.updateMany({where:{nodeId:n.id,enabled:true},data:{enabled:false,nextRebootAt:null}})
+      }
       if (n.request)
         await audit(
           tx,
@@ -344,7 +352,7 @@ export async function sample(
           { request: n.request },
         )
       await events(tx, n, rules, at, c.alerts && !maintaining(n, at))
-      if (!pull) return true
+      if (!pull || c.pingOnly) return true
       const { stations: _stations, ...metrics } = m
       await tx.antennaSample.createMany({
         data: { nodeId: n.id, at: new Date(measurementAt), metrics: json(metrics) },

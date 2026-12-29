@@ -119,7 +119,24 @@ async function inspect(client: Client, backup: boolean, expectedMac?: string | n
   }
 }
 type Readings = Awaited<ReturnType<typeof inspect>>
-export function ssh(target: Target, backup = false, expectedMac?: string | null): Promise<Readings> {
+// Reject the handshake before authentication. No secret is supplied to this connection.
+export function observeKey(address: string, port: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const client = new Client()
+    const stop = () => {clearTimeout(timer); client.destroy(); reject(Error('SSH'))}
+    const timer = setTimeout(stop, 6000)
+    client.on('error', stop).once('close', () => {clearTimeout(timer); reject(Error('SSH'))})
+    client.connect({host:address, port, username:'probe', readyTimeout:5000, hostVerifier(key: Buffer) {
+      clearTimeout(timer)
+      resolve(fingerprint(key))
+      return false
+    }})
+  })
+}
+
+// Authorize and journal a single fixed operation on the same pinned, identified connection.
+export function ssh(target: Target, backup = false, expectedMac?: string | null,
+  authorizeReboot?: (uptime:number|null)=>Promise<void>): Promise<Readings> {
   return new Promise((resolve, reject) => {
     const client = new Client()
     const { address, credentials: k, config: c } = target
@@ -145,7 +162,21 @@ export function ssh(target: Target, backup = false, expectedMac?: string | null)
     client.once('connect', () => client.setNoDelay(true))
     client.once('ready', () => {
       inspect(client, backup, expectedMac).then(
-        (v) => finish('', v),
+        (v) => {
+          if (!authorizeReboot) return finish('', v)
+          if (done || !expectedMac || v.identity.mac !== expectedMac) return finish('IDENTITY')
+          void authorizeReboot(v.radio.uptime).then(() => {
+            if (done) return
+            client.exec('reboot', (err, stream) => {
+              if (err) return finish('CHANNEL')
+              stream.on('error', () => finish('SSH'))
+              stream.resume()
+              stream.stderr.resume()
+              stream.once('close', (code:number|null) =>
+                code === 0 ? finish('', v) : finish(code == null ? 'SSH' : 'REJECTED'))
+            })
+          }).catch(() => finish('DENIED'))
+        },
         (err) =>
           finish(['IDENTITY', 'UNSUPPORTED', 'TIMEOUT'].includes(err.message) ? err.message : 'STATUS'),
       )

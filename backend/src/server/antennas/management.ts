@@ -5,6 +5,7 @@ import type { Prisma, PrismaClient } from '@prisma/client'
 import type { OperatorScope } from '../auth/tenant-scope.ts'
 import { ensure, id, type Grant } from './policy.ts'
 
+export const independentNetwork = 'airOS-local'
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 export const managementKey = (router: string) => 'antennas.net.' + hash(router)
 const servicePort = z.number().int().min(1).max(65535)
@@ -93,7 +94,7 @@ export async function saveManagement(db: PrismaClient, a: Access, data: unknown)
   ensure(!value || value.length <= 255, 'قلّل عدد القيم في هذه القاعدة.', 400)
   return db.$transaction(
     async (tx: Prisma.TransactionClient) => {
-      const router = await tx.router.findFirst({
+      const router = routerId === independentNetwork || await tx.router.findFirst({
         where: { id: routerId, isActive: true },
         select: { id: true },
       })

@@ -33,12 +33,17 @@ c2_no_passwords_stored() {
 }
 
 c3_api_security() {
-  grep -q "requirePermission('network.view')" "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/route.ts" \
-    && grep -q "requirePermission('network.edit')" "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/route.ts" \
-    && grep -q 'rateLimit' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/route.ts" \
-    && grep -q 'parseBody' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/route.ts" \
-    && grep -q 'sync_snapshot' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/[id]/route.ts" \
-    && grep -q 'sign_out' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/[id]/route.ts"
+  test -s "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/directory.ts" \
+    && grep -Fq 'requirePermission' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/directory.ts" \
+    && grep -Fq 'starlink.view' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/directory.ts" \
+    && grep -Fq 'tenantKey' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/directory.ts" \
+    && grep -Fq 'rateLimit' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/directory.ts" \
+    && grep -Fq 'z.discriminatedUnion' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/directory.ts" \
+    && grep -Fq 'sec-fetch-site' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/directory.ts" \
+    && grep -Fq 'confirmed:' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/directory.ts" \
+    && grep -Fq 'sync_enterprise' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/directory.ts" \
+    && grep -Fq 'delete' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/directory.ts" \
+    && grep -Fq 'activityLog' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/directory.ts"
 }
 
 c4_parser_logic() {
@@ -70,18 +75,26 @@ PY
 }
 
 c5_web_ui() {
-  test -f "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx" \
-    && grep -q 'إضافة ملف ستارلينك' "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx" \
-    && grep -q 'يوجد {counts.needsUpdate} ملف يحتاج إلى تحديث' "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx" \
-    && grep -q 'إذا تركت رقم الهاتف فارغًا' "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx" \
-    && ! grep -q '<article' "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx" \
-    && grep -q 'StarlinkProfilesPanel' "$ROOT_DIR/frontend/src/app/admin/network/starlink/page.tsx"
+  test -s "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx" \
+    && grep -Fq 'StarlinkProfilesPanel' "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx" \
+    && grep -Fq 'balanceDue' "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx" \
+    && grep -Fq 'تحديث الكل' "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx" \
+    && grep -Fq 'ACC' "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx" \
+    && grep -Fq 'confirmed' "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx" \
+    && grep -Fq 'تأكيد الفاتورة' "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx" \
+    && ! grep -Fq 'location.href' "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx" \
+    && ! grep -Fq 'target="_blank"' "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx"
 }
 
 c6_flutter_ui() {
-  test -f "$ROOT_DIR/mobile/admin_app/lib/features/network_hub/starlink_profiles_screen.dart" \
-    && grep -q 'إضافة ملف ستارلينك' "$ROOT_DIR/mobile/admin_app/lib/features/network_hub/starlink_profiles_screen.dart" \
-    && grep -q 'StarlinkProfilesScreen' "$ROOT_DIR/mobile/admin_app/lib/features/network_hub/starlink_screen.dart"
+  test -s "$ROOT_DIR/mobile/admin_app/lib/features/network_hub/starlink_profiles_screen.dart" \
+    && grep -Fq 'StarlinkProfilesScreen' "$ROOT_DIR/mobile/admin_app/lib/features/network_hub/starlink_profiles_screen.dart" \
+    && grep -Fq 'StarlinkPortal.visit' "$ROOT_DIR/mobile/admin_app/lib/features/network_hub/starlink_profiles_screen.dart" \
+    && grep -Fq 'pickPhone' "$ROOT_DIR/mobile/admin_app/lib/features/network_hub/starlink_profiles_screen.dart" \
+    && grep -Fq 'installation' "$ROOT_DIR/mobile/admin_app/lib/features/network_hub/starlink_profiles_screen.dart" \
+    && grep -Fq 'confirmed' "$ROOT_DIR/mobile/admin_app/lib/features/network_hub/starlink_profiles_screen.dart" \
+    && test -s "$ROOT_DIR/mobile/admin_app/lib/features/network_hub/starlink_screen.dart" \
+    && grep -Fq 'StarlinkProfilesScreen' "$ROOT_DIR/mobile/admin_app/lib/features/network_hub/starlink_screen.dart"
 }
 
 c7_docs() {
@@ -90,10 +103,10 @@ c7_docs() {
 
 check "P32-1: Migration #29 (starlink_profiles) registered & verified (29/29)" c1_migration
 check "P32-2: Zero Starlink password or credit card columns/storage" c2_no_passwords_stored
-check "P32-3: Profiles API RBAC, rate-limit, Zod validation, sync & sign_out" c3_api_security
+check "P32-3: Scoped CRUD, request validation and confirmed billing" c3_api_security
 check "P32-4: Portal snapshot parser (ACC-*, multi-currency US$/₱, due date)" c4_parser_logic
-check "P32-5: Web StarlinkProfilesPanel (2-field add, filters, no <article> collision)" c5_web_ui
-check "P32-6: Flutter StarlinkProfilesScreen linked cleanly from StarlinkScreen" c6_flutter_ui
+check "P32-5: Pending device, account verification, currency totals and manual fallback" c5_web_ui
+check "P32-6: Flutter official login, scoped sessions and contacts" c6_flutter_ui
 check "P32-7: Phase 32 Arabic documentation present" c7_docs
 
 echo "Phase 32 summary: $PASS passed, $FAIL failed."

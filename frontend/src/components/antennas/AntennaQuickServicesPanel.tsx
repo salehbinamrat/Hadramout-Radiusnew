@@ -1,909 +1,551 @@
-'use client';
+'use client'
+import { useState, useEffect, useRef, type FormEvent } from 'react'
+import { RadioTower, RefreshCw, Timer, Power, Plus, Pencil } from 'lucide-react'
+import { apiAdmin } from '@/lib/api'
 
-import { useEffect, useState } from 'react';
-import {
-  Activity,
-  AlertTriangle,
-  Clock,
-  Copy,
-  Download,
-  Power,
-  Radio,
-  RefreshCw,
-  Search,
-  Signal,
-  Terminal,
-  Users,
-  Wifi,
-} from 'lucide-react';
-import { apiAdmin } from '@/lib/api';
-
-const QUICK_API = '/api/antennas/quick-services';
-
-type DeviceOs = 'airos' | 'routeros';
-type HealthLevel = 'healthy' | 'warning' | 'critical' | 'offline';
-
-interface AntennaQuickItem {
-  id: string;
-  name: string;
-  address: string;
-  mac: string | null;
-  state: string;
-  routerId: string;
-  routerName: string;
-  lastSeen: string | null;
-  signal: number | null;
-  ccq: number | null;
-  clientsCount: number | null;
-  latencyMs: number | null;
-  uptimeSec: number | null;
-  health: {
-    level: HealthLevel;
-    label: string;
-    reasons: string[];
-  };
-  schedule: {
-    enabled: boolean;
-    watchdogEnabled: boolean;
-    deviceOs: DeviceOs;
-    intervalDays: number;
-    preferredHour: number;
-    nextRebootAt: string | null;
-    lastRebootAt: string | null;
-    lastRebootStatus: string | null;
-    lastRebootError: string | null;
-    lastRebootTrigger: string | null;
-    lastWatchdogRebootAt: string | null;
-    rebootCount: number;
-    snippet: string;
-  };
+const states = {
+  ONLINE: 'متصل',
+  OFFLINE: 'غير متصل',
+  UNKNOWN: 'تعذر التحقق',
+  REBOOTING: 'جارٍ إعادة التشغيل',
 }
-
-interface DraftTimer {
-  enabled: boolean;
-  watchdogEnabled: boolean;
-  deviceOs: DeviceOs;
-  intervalDays: number;
-  preferredHour: number;
+const colors = { ONLINE: '#047857', OFFLINE: '#b91c1c', UNKNOWN: '#475569', REBOOTING: '#1d4ed8' }
+const modes = {
+  minutes: 'بعد دقائق',
+  hours: 'بعد ساعات',
+  once: 'مرة واحدة',
+  daily: 'يوميًا',
+  weekly: 'أسبوعيًا',
+  days: 'كل عدد من الأيام',
 }
-
-interface DetectedDevice {
-  host: string;
-  port: number;
-  deviceOs: DeviceOs;
-  osLabel: string;
-  model: string;
-  firmware: string;
-  mac: string | null;
-  fingerprint: string;
+const messages: Record<string, string> = {
+  SENT: 'تم إرسال الأمر، بانتظار عودة الجهاز',
+  FAILED: 'تعذر تنفيذ إعادة التشغيل، راجع الهوية والاتصال والصلاحيات',
+  UNKNOWN: 'تم إرسال الأمر وتعذر تأكيد إعادة التشغيل.',
+  CONFIRMED: 'تأكد بدء دورة تشغيل جديدة',
+  SAVED: 'تم حفظ المؤقت',
 }
-
-const INTERVAL_OPTIONS = [
-  { value: 7, label: 'كل أسبوع (7 أيام)' },
-  { value: 3, label: 'كل 3 أيام' },
-  { value: 1, label: 'كل يوم (24 ساعة)' },
-  { value: 14, label: 'كل أسبوعين (14 يومًا)' },
-  { value: 30, label: 'كل شهر (30 يومًا)' },
-];
-
-const HOURS = Array.from({ length: 24 }, (_, h) => ({
-  value: h,
-  label: `${String(h).padStart(2, '0')}:00 بتوقيت عدن`,
-}));
-
-const HEALTH_STYLE: Record<HealthLevel, { bg: string; fg: string; dot: string; border: string }> = {
-  healthy: { bg: 'var(--aq-success-bg)', fg: 'var(--aq-success)', dot: '#10b981', border: 'var(--aq-success-border)' },
-  warning: { bg: 'var(--aq-warn-bg)', fg: 'var(--aq-warn)', dot: '#f59e0b', border: 'var(--aq-warn-border)' },
-  critical: { bg: 'var(--aq-error-bg)', fg: 'var(--aq-error)', dot: '#ef4444', border: 'var(--aq-error-border)' },
-  offline: { bg: 'var(--muted)', fg: 'var(--muted-foreground)', dot: 'var(--muted-foreground)', border: 'var(--border)' },
-};
-
-function formatDateTime(iso: string | null): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (!Number.isFinite(d.getTime())) return '—';
-  return d.toLocaleString('ar-YE', {
-    timeZone: 'Asia/Aden',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+type NodeCard = {
+  id: string
+  name: string
+  area: string
+  address: string
+  port: number
+  managed: boolean
+  revision: number
+  state: keyof typeof states
+  at?: number
+  signal?: number
+  uptime?: number
+  linked?: boolean
+  pending: boolean
+  issue?: string
+  legacy: boolean
+  version: string | null
+  next?: string
+  count: number
+  confirmed?: string
+  status: string
+  outage?: { at: string; resolved?: string }
+  rule?: { mode: keyof typeof modes; time: string; day: number; date?: string; every: number; zone: string }
 }
-
-function formatUptime(sec: number | null): string {
-  if (sec === null || !Number.isFinite(sec)) return '—';
-  const days = Math.floor(sec / 86400);
-  const hours = Math.floor((sec % 86400) / 3600);
-  if (days > 0) return `${days}ي ${hours}س`;
-  const mins = Math.floor((sec % 3600) / 60);
-  return `${hours}س ${mins}د`;
+type Dashboard = {
+  items: NodeCard[]
+  online: boolean
+  serverTime: number
+  global: boolean
+  grants: string[]
+  alerts: { external: boolean; networks: string[] }
+  management?: {
+    external: boolean
+    policies: { revision: string; policy?: { ssh: number[]; cidrs: string[] } }[]
+  }
 }
-
-function triggerLabel(trigger: string | null): string {
-  if (trigger === 'SCHEDULED') return 'تلقائي';
-  if (trigger === 'WATCHDOG') return 'حارس التجمّد';
-  return 'يدوي';
-}
-
-const btnBase: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  gap: '6px',
-  padding: '7px 12px',
-  borderRadius: '10px',
-  fontSize: '12px',
-  fontWeight: 600,
-  border: '1px solid var(--border)',
-  background: 'var(--card)',
-  color: 'var(--foreground)',
-  cursor: 'pointer',
-  transition: 'background 0.15s ease',
-};
-
-const btnBlue: React.CSSProperties = {
-  ...btnBase,
-  background: '#2563eb',
-  borderColor: '#2563eb',
-  color: '#fff',
-};
-
-const btnDangerOutline: React.CSSProperties = {
-  ...btnBase,
-  background: 'var(--aq-error-bg)',
-  borderColor: 'var(--aq-error-border)',
-  color: 'var(--aq-error)',
-};
-
-const inputStyle: React.CSSProperties = {
-  width: '100%',
-  padding: '8px 10px',
-  borderRadius: '10px',
-  border: '1px solid var(--border)',
-  background: 'var(--card)',
-  fontSize: '13px',
-  color: 'var(--foreground)',
-};
-
-export function AntennaQuickServicesPanel({
-  canReboot,
-  onNavigate,
-}: {
-  canReboot: boolean;
-  onNavigate: (tab: string) => void;
-}) {
-  const [items, setItems] = useState<AntennaQuickItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [notice, setNotice] = useState('');
-  const [error, setError] = useState('');
-  const [drafts, setDrafts] = useState<Record<string, DraftTimer>>({});
-  const [confirmAction, setConfirmAction] = useState<{ id: string; kind: 'reboot' | 'wireless' } | null>(null);
-  const [liveOutput, setLiveOutput] = useState<Record<string, { command: string; output: string }>>({});
-  const [showSnippetId, setShowSnippetId] = useState<string | null>(null);
-
-  // Auto-detect bar open by default when no antennas enrolled, toggleable from top bar
-  const [showDetect, setShowDetect] = useState(true);
-  const [detectForm, setDetectForm] = useState({ host: '', port: '22', username: 'ubnt', password: '' });
-  const [detecting, setDetecting] = useState(false);
-  const [detected, setDetected] = useState<DetectedDevice | null>(null);
-
-  async function load() {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await apiAdmin<{ success: boolean; items: AntennaQuickItem[] }>(QUICK_API, {
-        cache: 'no-store',
-      });
-      if (!res?.success) throw new Error('تعذّر تحميل قائمة الأنتينات.');
-      setItems(res.items);
-      const nextDrafts: Record<string, DraftTimer> = {};
-      for (const item of res.items) {
-        nextDrafts[item.id] = {
-          enabled: item.schedule.enabled,
-          watchdogEnabled: item.schedule.watchdogEnabled,
-          deviceOs: item.schedule.deviceOs,
-          intervalDays: item.schedule.intervalDays,
-          preferredHour: item.schedule.preferredHour,
-        };
-      }
-      setDrafts(nextDrafts);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'تعذّر تحميل خدمات الأنتينات.');
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    void load();
-  }, []);
-
-  function updateDraft(id: string, patch: Partial<DraftTimer>) {
-    setDrafts((prev) => ({
-      ...prev,
-      [id]: {
-        ...(prev[id] ?? { enabled: false, watchdogEnabled: false, deviceOs: 'airos', intervalDays: 7, preferredHour: 4 }),
-        ...patch,
-      },
-    }));
-  }
-
-  async function runAutoDetect() {
-    if (detecting) return;
-    setDetecting(true);
-    setError('');
-    setNotice('');
-    setDetected(null);
-    try {
-      const res = await apiAdmin<{ success: boolean; detected?: DetectedDevice; error?: string }>(QUICK_API, {
-        method: 'POST',
-        body: JSON.stringify({
-          action: 'auto_detect',
-          host: detectForm.host.trim(),
-          port: Number(detectForm.port) || 22,
-          username: detectForm.username.trim(),
-          password: detectForm.password,
-        }),
-      });
-      if (!res?.success || !res.detected) throw new Error(res?.error || 'تعذّر الفحص التلقائي.');
-      setDetected(res.detected);
-      setNotice(`تم الكشف عن الجهاز بنجاح: ${res.detected.osLabel} · ${res.detected.model}`);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'تعذّر الفحص التلقائي عبر SSH.');
-    } finally {
-      setDetecting(false);
-    }
-  }
-
-  async function saveSchedule(item: AntennaQuickItem) {
-    if (!canReboot || busyId) return;
-    const d = drafts[item.id];
-    if (!d) return;
-    setBusyId(item.id);
-    setNotice('');
-    setError('');
-    try {
-      const res = await apiAdmin<{ success: boolean; schedule: { nextRebootAt: string | null } }>(QUICK_API, {
-        method: 'POST',
-        body: JSON.stringify({
-          action: 'set_reboot_schedule',
-          nodeId: item.id,
-          enabled: d.enabled,
-          watchdogEnabled: d.watchdogEnabled,
-          intervalDays: d.intervalDays,
-          preferredHour: d.preferredHour,
-          deviceOs: d.deviceOs,
-        }),
-      });
-      if (!res?.success) throw new Error('تعذّر حفظ الإعدادات.');
-      setNotice(
-        d.enabled
-          ? `تم حفظ مؤقت «${item.name}» كل ${d.intervalDays} يوم (الموعد القادم: ${formatDateTime(res.schedule.nextRebootAt)})${d.watchdogEnabled ? ' + حارس التجمّد مفعّل' : ''}.`
-          : `تم تحديث إعدادات «${item.name}»${d.watchdogEnabled ? ' (حارس التجمّد مفعّل)' : ''}.`
-      );
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'تعذّر حفظ المؤقت.');
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function runAction(
-    item: AntennaQuickItem,
-    kind: 'reboot_now' | 'quick_check' | 'wireless_reset' | 'backup_config'
-  ) {
-    if (!canReboot || busyId) return;
-    const deviceOs = drafts[item.id]?.deviceOs ?? item.schedule.deviceOs;
-    setBusyId(item.id);
-    setNotice('');
-    setError('');
-    setConfirmAction(null);
-    try {
-      const res = await apiAdmin<{
-        success: boolean;
-        command: string;
-        output?: string;
-        filename?: string;
-        content?: string;
-        error?: string;
-      }>(QUICK_API, {
-        method: 'POST',
-        body: JSON.stringify({
-          action: kind,
-          nodeId: item.id,
-          deviceOs,
-          ...(kind === 'reboot_now' || kind === 'wireless_reset' ? { confirmed: true } : {}),
-        }),
-      });
-      if (!res?.success) throw new Error(res?.error || 'تعذّر تنفيذ الأمر.');
-
-      if (kind === 'backup_config' && res.content && res.filename) {
-        const blob = new Blob([res.content], { type: 'text/plain;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = res.filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-        setNotice(`تم تنزيل النسخة الاحتياطية الحقيقية: ${res.filename}`);
-        return;
-      }
-
-      if (res.output !== undefined) {
-        setLiveOutput((prev) => ({ ...prev, [item.id]: { command: res.command, output: res.output ?? '' } }));
-      }
-      setNotice(
-        kind === 'reboot_now'
-          ? `تم إرسال أمر إعادة التشغيل الحقيقي إلى «${item.name}» بنجاح.`
-          : kind === 'wireless_reset'
-            ? `تمت إعادة تهيئة البث اللاسلكي لـ «${item.name}» بنجاح.`
-            : `تم فحص «${item.name}» عبر SSH بنجاح.`
-      );
-      if (kind === 'reboot_now') await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'فشل تنفيذ الأمر عبر SSH.');
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function copyText(text: string, label = 'تم النسخ بنجاح.') {
-    try {
-      await navigator.clipboard.writeText(text);
-      setNotice(label);
-    } catch {
-      setNotice('انسخ النص يدويًا من المربع.');
-    }
-  }
-
+const date = (t: string | number, zone = 'Asia/Aden') =>
+  new Date(t).toLocaleString('ar-YE', { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' })
+function duration(s: number) {
+  const n = Math.max(0, Math.floor(s))
   return (
-    <section
-      className="antenna-quick"
-      dir="rtl"
-      style={{
-        display: 'grid',
-        gap: '16px',
-        padding: 'clamp(6px, 4vw, 18px)',
-        borderRadius: '18px',
-        background: 'var(--muted)',
-        border: '1px solid var(--border)',
-      }}
-    >
-      {/* Top Bar */}
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '12px',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <div
-            style={{
-              width: '40px',
-              height: '40px',
-              borderRadius: '12px',
-              background: 'var(--aq-success-bg)',
-              color: 'var(--aq-success)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
+    (n >= 86400 ? Math.floor(n / 86400) + ' يوم ' : '') +
+    [Math.floor(n / 3600) % 24, Math.floor(n / 60) % 60, n % 60]
+      .map((x) => String(x).padStart(2, '0'))
+      .join(':')
+  )
+}
+const url = '/api/antennas'
+const network = 'airOS-local'
+type Editor = { kind: 'device' | 'timer'; row?: NodeCard }
+export function AntennaQuickServicesPanel() {
+  const [data, set] = useState<Dashboard>(),
+    [error, fail] = useState(''),
+    [note, say] = useState('')
+  const [now, clock] = useState(0),
+    [search, find] = useState(''),
+    [busy, lock] = useState(false)
+  const [dialog, open] = useState<Editor>(),
+    [mode, choose] = useState('minutes')
+  const offset = useRef(0),
+    sequence = useRef(0),
+    modal = useRef<HTMLDialogElement>(null)
+  async function load() {
+    const request = ++sequence.current
+    try {
+      const next = await apiAdmin<Dashboard>(url + '?cards=1', { cache: 'no-store' })
+      if (request !== sequence.current) return
+      offset.current = next.serverTime - Date.now()
+      clock(next.serverTime)
+      set(next)
+      fail('')
+    } catch {
+      if (request === sequence.current) {
+        set(undefined)
+        fail('تعذر تحميل الأجهزة. تحقق من اتصالك وصلاحيات العرض.')
+      }
+    }
+  }
+  useEffect(() => {
+    const start = setTimeout(load, 0)
+    const poll = setInterval(() => {
+      if (!document.hidden) void load()
+    }, 10000)
+    const tick = setInterval(() => clock(Date.now() + offset.current), 1000)
+    return () => {
+      clearTimeout(start)
+      clearInterval(poll)
+      clearInterval(tick)
+    }
+  }, [])
+  useEffect(() => {
+    if (dialog) modal.current?.showModal()
+  }, [dialog])
+  const row = dialog?.row
+  const can = (key: string) => data?.grants.includes(key)
+  const policy = data?.management?.policies[0]
+  const alerts = data?.alerts.networks.includes(network)
+  async function send(action: string, body: object) {
+    if (busy) return
+    lock(true)
+    say('')
+    try {
+      const call = (payload: object) =>
+        apiAdmin<{ verify?: string; result?: string }>(url, {
+          method: 'POST',
+          body: JSON.stringify({ action, data: payload }),
+        })
+      let result = await call(body)
+      if (result.verify) {
+        if (
+          !confirm(
+            'تأكد من مطابقة هوية الجهاز مع سجل موثوق قبل الاعتماد\n' + result.verify + '\nهل تحققت منها؟',
+          )
+        )
+          return
+        result = await call({ ...body, approval: result.verify })
+        if (result.verify) throw Error('تغيرت الهوية أثناء الاعتماد. أعد التحقق.')
+      }
+      say(messages[result.result ?? ''] ?? (action === 'probe' ? 'أُرسل طلب الفحص للعامل' : 'تم الحفظ'))
+      open(undefined)
+      await load()
+    } catch (e) {
+      say(e instanceof Error ? e.message : 'تعذر إتمام الطلب')
+    } finally {
+      lock(false)
+    }
+  }
+  const timer = (n: NodeCard, mode: string, rule?: object) =>
+    send('timer', { id: n.id, version: n.version, mode, rule })
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const v = Object.fromEntries(new FormData(e.currentTarget))
+    if (dialog?.kind === 'timer' && row) {
+      void timer(row, 'save', {
+        mode,
+        zone: v.zone,
+        time: v.time,
+        date: v.date,
+        every: v.every ? Number(v.every) : 1,
+        day: Number(v.day ?? 0),
+      })
+    } else void send('enroll', { ...v, id: row?.id, revision: row?.revision, port: Number(v.port) })
+  }
+  const list = data?.items ?? []
+  const shown = list.filter((n) =>
+    [n.name, n.address, n.area].join(' ').toLowerCase().includes(search.trim().toLowerCase()),
+  )
+  return (
+    <>
+      <header>
+        <div>
+          <h1>إدارة الانتينات</h1>
+          <p>مراقبة الوصول والربط اللاسلكي</p>
+        </div>
+        {can('create') && data?.global && can('monitor') && (
+          <button
+            className="ant-primary"
+            onClick={() => {
+              say('')
+              open({ kind: 'device' })
             }}
           >
-            <Radio size={22} />
-          </div>
-          <div>
-            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: 'var(--foreground)' }}>
-              الخدمات السريعة ومؤقت إعادة تشغيل الأنتينات
-            </h2>
-            <p style={{ margin: '2px 0 0', fontSize: '12px', color: 'var(--muted-foreground)' }}>
-              لوحة التحكم السريعة لإدارة الأنتينات وجدولة إعادة التشغيل
-            </p>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-          <button type="button" style={btnBase} onClick={() => setShowDetect((v) => !v)}>
-            <Search size={14} />
-            فحص تلقائي لجهاز جديد
+            <Plus className="inline" size={18} /> إضافة انتينا
           </button>
-          <button type="button" style={btnBlue} onClick={() => onNavigate('new')}>
-            + ربط أنتينا جديدة
-          </button>
-          <button type="button" style={btnBase} onClick={() => onNavigate('management')}>
-            شبكة الإدارة
-          </button>
-          <button type="button" style={btnBase} disabled={loading} onClick={() => void load()}>
-            <RefreshCw size={14} />
-            تحديث
-          </button>
-        </div>
-      </div>
-
-      {/* Auto-Detect Bar */}
-      {showDetect && (
-        <div
-          style={{
-            padding: '14px 16px',
-            borderRadius: '14px',
-            border: '1px solid var(--border)',
-            background: 'var(--card)',
-            boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
-            display: 'grid',
-            gap: '10px',
-          }}
-        >
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))',
-              gap: '10px',
-              alignItems: 'end',
-            }}
-          >
-            <label style={{ display: 'grid', gap: '4px', fontSize: '12px', fontWeight: 600, color: 'var(--foreground)' }}>
-              عنوان IP
-              <input
-                type="text"
-                dir="ltr"
-                placeholder="192.168.1.20"
-                value={detectForm.host}
-                onChange={(e) => setDetectForm((f) => ({ ...f, host: e.target.value }))}
-                style={inputStyle}
-              />
-            </label>
-            <label style={{ display: 'grid', gap: '4px', fontSize: '12px', fontWeight: 600, color: 'var(--foreground)' }}>
-              المنفذ
-              <input
-                type="text"
-                dir="ltr"
-                placeholder="22"
-                value={detectForm.port}
-                onChange={(e) => setDetectForm((f) => ({ ...f, port: e.target.value }))}
-                style={inputStyle}
-              />
-            </label>
-            <label style={{ display: 'grid', gap: '4px', fontSize: '12px', fontWeight: 600, color: 'var(--foreground)' }}>
-              اسم المستخدم
-              <input
-                type="text"
-                dir="ltr"
-                placeholder="ubnt"
-                value={detectForm.username}
-                onChange={(e) => setDetectForm((f) => ({ ...f, username: e.target.value }))}
-                style={inputStyle}
-              />
-            </label>
-            <label style={{ display: 'grid', gap: '4px', fontSize: '12px', fontWeight: 600, color: 'var(--foreground)' }}>
-              كلمة المرور
-              <input
-                type="password"
-                placeholder="••••••••"
-                value={detectForm.password}
-                onChange={(e) => setDetectForm((f) => ({ ...f, password: e.target.value }))}
-                style={inputStyle}
-              />
-            </label>
-            <button
-              type="button"
-              style={{ ...btnBase, height: '36px', borderColor: 'var(--border)', background: 'var(--muted)' }}
-              disabled={detecting || !detectForm.host.trim() || !detectForm.password}
-              onClick={() => void runAutoDetect()}
-            >
-              <Search size={14} />
-              {detecting ? 'جارٍ الفحص...' : 'اكتشف تلقائيًا'}
-            </button>
-          </div>
-
-          {detected && (
-            <div
-              style={{
-                padding: '10px 12px',
-                borderRadius: '10px',
-                background: 'var(--aq-success-bg)',
-                border: '1px solid var(--aq-success-border)',
-                color: 'var(--aq-success)',
-                fontSize: '12px',
-                display: 'flex',
-                flexWrap: 'wrap',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: '8px',
-              }}
-            >
-              <span>
-                ✓ تم الكشف عن الجهاز بنجاح: <b>{detected.osLabel} · {detected.model}</b> ({detected.firmware})
-                {detected.mac ? <> · MAC: <b dir="ltr">{detected.mac}</b></> : null}
-              </span>
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
-                <code dir="ltr" style={{ fontSize: '11px', background: 'var(--aq-success-bg)', padding: '2px 6px', borderRadius: '6px' }}>
-                  {detected.fingerprint}
-                </code>
-                <button
-                  type="button"
-                  style={{ ...btnBase, padding: '4px 8px', fontSize: '11px' }}
-                  onClick={() => void copyText(detected.fingerprint, 'تم نسخ بصمة SSH.')}
-                >
-                  نسخ البصمة
-                </button>
-                <button
-                  type="button"
-                  style={{ ...btnBlue, padding: '4px 10px', fontSize: '11px' }}
-                  onClick={() => onNavigate('new')}
-                >
-                  متابعة الربط
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {notice && (
-        <div role="status" style={{ padding: '10px 14px', borderRadius: '10px', background: 'var(--aq-success-bg)', border: '1px solid var(--aq-success-border)', color: 'var(--aq-success)', fontSize: '13px' }}>
-          {notice}
-        </div>
-      )}
+        )}
+      </header>
       {error && (
-        <div role="alert" style={{ padding: '10px 14px', borderRadius: '10px', background: 'var(--aq-error-bg)', border: '1px solid var(--aq-error-border)', color: 'var(--aq-error)', fontSize: '13px' }}>
-          {error}
+        <div role="alert">
+          {error} <button onClick={load}>إعادة المحاولة</button>
         </div>
       )}
-
-      {loading ? (
-        <p style={{ fontSize: '13px', color: 'var(--muted-foreground)' }}>جارٍ تحميل الأنتينات المربوطة...</p>
-      ) : items.length === 0 ? (
-        <div style={{ padding: '28px', borderRadius: '14px', border: '1px dashed var(--border)', background: 'var(--card)', textAlign: 'center' }}>
-          <p style={{ marginBottom: '12px', color: 'var(--muted-foreground)' }}>لا توجد أنتينات مربوطة بالنظام بعد.</p>
-          <button type="button" style={btnBlue} onClick={() => onNavigate('new')}>
-            ابدأ بربط أول أنتينا بالنظام
-          </button>
-        </div>
-      ) : (
-        <div style={{ display: 'grid', gap: '16px', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))' }}>
-          {items.map((item) => {
-            const d = drafts[item.id] ?? {
-              enabled: item.schedule.enabled,
-              watchdogEnabled: item.schedule.watchdogEnabled,
-              deviceOs: item.schedule.deviceOs,
-              intervalDays: item.schedule.intervalDays,
-              preferredHour: item.schedule.preferredHour,
-            };
-            const isBusy = busyId === item.id;
-            const level = item.health?.level ?? 'offline';
-            const badge = HEALTH_STYLE[level];
-
-            return (
-              <div
-                key={item.id}
-                style={{
-                  border: '1px solid var(--border)',
-                  borderRadius: '16px',
-                  padding: 'clamp(6px, 4vw, 16px)',
-                  display: 'grid',
-                  gap: '12px',
-                  background: 'var(--card)',
-                  boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)',
+      {data && (
+        <>
+          <div className="ant-grid">
+            {(['ALL', 'ONLINE', 'OFFLINE', 'UNKNOWN'] as const).map((s) => (
+              <div key={s}>
+                {s === 'ALL' ? 'الإجمالي' : states[s]}
+                <bdi>{s === 'ALL' ? list.length : list.filter((n) => n.state === s).length}</bdi>
+              </div>
+            ))}
+          </div>
+          {!data.online && (
+            <div role="alert">عامل المراقبة لا يرسل تحديثات. تحقق من تشغيل الخدمة على الخادم.</div>
+          )}
+          <div className="ant-row">
+            <input
+              className="grow"
+              type="search"
+              aria-label="بحث"
+              placeholder="الاسم أو IP أو المنطقة"
+              value={search}
+              onChange={(e) => find(e.target.value)}
+            />
+            {data.global && !data.alerts.external && (
+              <button
+                disabled={busy}
+                onClick={() => send('subscribe', { routerId: network, subscribed: !alerts })}
+              >
+                {alerts ? 'إيقاف تنبيهاتي' : 'تفعيل تنبيهاتي'}
+              </button>
+            )}
+          </div>
+          {data.management && !data.management.external && (
+            <details className="ant-box">
+              <summary>نطاق الإدارة المسموح {policy ? '' : '· حدده قبل إضافة أول جهاز'}</summary>
+              <form
+                className="ant-row"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  const f = new FormData(e.currentTarget)
+                  void send('management', {
+                    routerId: network,
+                    revision: policy?.revision ?? null,
+                    policy: {
+                      cidrs: String(f.get('nets')).trim().split(/[ ,]+/),
+                      ssh: String(f.get('ports')).trim().split(/[ ,]+/).map(Number),
+                      https: [],
+                      snmp: [],
+                      isolatedV2: false,
+                    },
+                  })
                 }}
               >
-                {/* Card Header */}
-                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <Radio size={18} style={{ color: 'var(--muted-foreground)', flexShrink: 0 }} />
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: '15px', color: 'var(--foreground)' }}>{item.name}</div>
-                      <div style={{ fontSize: '12px', color: 'var(--muted-foreground)' }} dir="ltr">
-                        IP: {item.address} · {item.routerName}
-                      </div>
-                    </div>
-                  </div>
+                <label>
+                  الشبكات الخاصة من ‎/24 إلى ‎/32{' '}
+                  <input required name="nets" dir="ltr" defaultValue={policy?.policy?.cidrs.join(' ')} />
+                </label>
+                <label>
+                  منافذ SSH{' '}
+                  <input
+                    required
+                    name="ports"
+                    dir="ltr"
+                    defaultValue={policy?.policy?.ssh.join(' ') ?? '22'}
+                  />
+                </label>
+                <button disabled={busy}>حفظ النطاق</button>
+              </form>
+            </details>
+          )}
+          {note && !dialog && <p role="status">{note}</p>}
+          {!shown.length && (
+            <section className="ant-box text-center">
+              {search ? 'لا توجد نتائج مطابقة' : 'لا توجد انتينات مسجلة'}
+            </section>
+          )}
+          <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+            {shown.map((n) => (
+              <article className="ant-box grid content-start gap-3" key={n.id}>
+                <div className="ant-row justify-between">
+                  <h3>
+                    <RadioTower size={21} className="inline text-teal-600" /> {n.name}
+                  </h3>
                   <span
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      padding: '4px 10px',
-                      borderRadius: '999px',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      background: badge.bg,
-                      color: badge.fg,
-                      border: `1px solid ${badge.border}`,
-                      whiteSpace: 'normal', maxWidth: '100%',
-                    }}
+                    className="rounded-full px-3 py-1 text-xs font-bold text-white"
+                    style={{ background: colors[n.state] }}
                   >
-                    {level === 'warning' || level === 'critical' ? (
-                      <AlertTriangle size={12} />
-                    ) : (
-                      <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: badge.dot }} />
-                    )}
-                    {item.health?.label ?? (item.state === 'ONLINE' ? 'ممتاز' : 'منقطع')}
+                    {states[n.state]}
                   </span>
                 </div>
-
-                {/* Warning Banner when degraded */}
-                {item.health?.reasons?.length > 0 && (
-                  <div
-                    style={{
-                      padding: '8px 10px',
-                      borderRadius: '10px',
-                      background: 'var(--aq-warn-bg)',
-                      border: '1px solid var(--aq-warn-border)',
-                      color: 'var(--aq-warn)',
-                      fontSize: '12px',
-                      fontWeight: 600,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                    }}
-                  >
-                    <AlertTriangle size={14} />
-                    <span>{item.health.reasons.join(' · ')}</span>
-                  </div>
-                )}
-
-                {/* Compact Single-line Metrics Bar */}
-                <div
-                  style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    gap: '10px',
-                    padding: '9px 12px',
-                    borderRadius: '10px',
-                    background: 'var(--muted)',
-                    border: '1px solid var(--muted)',
-                    fontSize: '12px',
-                    color: 'var(--foreground)',
-                  }}
-                >
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                    <Signal size={13} style={{ color: '#10b981' }} />
-                    الإشارة: <b dir="ltr">{item.signal !== null ? `${item.signal} dBm` : '—'}</b>
-                  </span>
-                  <span>·</span>
-                  <span>
-                    الجودة: <b dir="ltr">{item.ccq !== null ? `${item.ccq}%` : '—'}</b>
-                  </span>
-                  <span>·</span>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                    <Users size={13} style={{ color: 'var(--muted-foreground)' }} />
-                    المتصلين: <b>{item.clientsCount !== null ? item.clientsCount : '—'}</b>
-                  </span>
-                  <span>·</span>
-                  <span>
-                    التشغيل: <b>{formatUptime(item.uptimeSec)}</b>
-                  </span>
+                <div className="ant-row justify-between">
+                  <bdi dir="ltr">{n.address}</bdi>
+                  {n.area && <span>{n.area}</span>}
                 </div>
-
-                {/* Quick SSH Actions Row */}
-                {canReboot && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                    <button
-                      type="button"
-                      style={btnBase}
-                      disabled={isBusy}
-                      onClick={() => void runAction(item, 'quick_check')}
-                    >
-                      <Activity size={14} />
-                      فحص فوري
-                    </button>
-
-                    <button
-                      type="button"
-                      style={btnBase}
-                      disabled={isBusy}
-                      onClick={() => void runAction(item, 'backup_config')}
-                    >
-                      <Download size={14} />
-                      نسخة احتياطية
-                    </button>
-
-                    {confirmAction?.id === item.id && confirmAction.kind === 'wireless' ? (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => void runAction(item, 'wireless_reset')}
-                        style={{ ...btnBase, background: '#92400e', borderColor: '#92400e', color: '#fff' }}
-                      >
-                        تأكيد إنعاش البث
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        style={btnBase}
-                        disabled={isBusy}
-                        onClick={() => setConfirmAction({ id: item.id, kind: 'wireless' })}
-                      >
-                        <Wifi size={14} />
-                        إنعاش البث
-                      </button>
-                    )}
-
-                    {confirmAction?.id === item.id && confirmAction.kind === 'reboot' ? (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => void runAction(item, 'reboot_now')}
-                        style={{ ...btnBase, background: '#b42323', borderColor: '#b42323', color: '#fff' }}
-                      >
-                        تأكيد إعادة التشغيل الآن
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        style={btnDangerOutline}
-                        disabled={isBusy}
-                        onClick={() => setConfirmAction({ id: item.id, kind: 'reboot' })}
-                      >
-                        <Power size={14} />
-                        إعادة تشغيل الآن
-                      </button>
-                    )}
+                {n.linked != null && (
+                  <div className="ant-row justify-between">
+                    <span>الربط اللاسلكي {n.linked ? 'قائم' : 'منقطع'}</span>
+                    {n.signal != null && <bdi dir="ltr">{n.signal} dBm</bdi>}
                   </div>
                 )}
-
-                {/* Scheduled Reboot Timer + Smart Watchdog */}
-                <div
-                  style={{
-                    borderTop: '1px solid var(--muted)',
-                    paddingTop: '12px',
-                    display: 'grid',
-                    gap: '9px',
-                  }}
-                >
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--foreground)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                      <Clock size={14} style={{ color: 'var(--muted-foreground)' }} />
-                      مؤقت إعادة التشغيل التلقائي
-                    </span>
+                {n.uptime != null && (
+                  <p>
+                    مدة التشغيل <bdi>{duration(n.uptime)}</bdi>
+                  </p>
+                )}
+                {n.issue === 'FINGERPRINT' && (
+                  <p role="alert">تغيّرت هوية SSH. أوقفت الإدارة لحماية الجهاز.</p>
+                )}
+                {n.issue === 'AUTH' && <p role="alert">تعذّر تسجيل دخول SSH. راجع بيانات الإدارة.</p>}
+                {n.outage && (
+                  <small>
+                    {n.outage.resolved
+                      ? 'عاد الاتصال ' + date(n.outage.resolved)
+                      : 'بدأ الانقطاع ' + date(n.outage.at)}{' '}
+                    ·{' '}
+                    <bdi>
+                      {duration(
+                        ((n.outage.resolved ? Date.parse(n.outage.resolved) : now) -
+                          Date.parse(n.outage.at)) /
+                          1000,
+                      )}
+                    </bdi>
+                  </small>
+                )}
+                {n.next && (
+                  <div className="rounded-xl bg-teal-500/10 p-3">
+                    التشغيل القادم · {date(n.next, n.rule?.zone)}{' '}
+                    <strong className="block text-xl tabular-nums">
+                      {Date.parse(n.next) > now ? (
+                        <bdi>{duration((Date.parse(n.next) - now) / 1000)}</bdi>
+                      ) : (
+                        'بانتظار نتيجة الخادم'
+                      )}
+                    </strong>
+                  </div>
+                )}
+                {n.legacy && <p role="alert">مؤقت سابق يحتاج إعادة اعتماد الموعد.</p>}
+                {n.rule && !n.next && <small>المؤقت غير نشط</small>}
+                {n.confirmed && (
+                  <small>
+                    آخر إعادة تشغيل مؤكدة {date(n.confirmed)} · العدد {n.count}
+                  </small>
+                )}
+                {messages[n.status] && <small>{messages[n.status]}</small>}
+                <small>{n.pending ? 'جارٍ الفحص' : n.at ? 'آخر فحص ' + date(n.at) : 'بانتظار أول فحص'}</small>
+                <fieldset disabled={busy} className="grid grid-cols-2 gap-2">
+                  {can('reboot') && n.managed && (
                     <button
-                      type="button"
-                      onClick={() => setShowSnippetId((cur) => (cur === item.id ? null : item.id))}
-                      style={{ ...btnBase, padding: '3px 8px', fontSize: '11px' }}
-                    >
-                      <Terminal size={12} />
-                      عرض الأمر
-                    </button>
-                  </div>
-
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12px', color: 'var(--foreground)' }}>
-                    <input
-                      type="checkbox"
-                      disabled={!canReboot || isBusy}
-                      checked={d.enabled}
-                      onChange={(e) => updateDraft(item.id, { enabled: e.target.checked })}
-                    />
-                    مؤقت إعادة التشغيل التلقائي
-                  </label>
-
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12px', color: 'var(--foreground)' }}>
-                    <input
-                      type="checkbox"
-                      disabled={!canReboot || isBusy}
-                      checked={d.watchdogEnabled}
-                      onChange={(e) => updateDraft(item.id, { watchdogEnabled: e.target.checked })}
-                    />
-                    حارس ذكي لإعادة التشغيل عند ضعف شديد في قراءة موثوقة خلال آخر 15 دقيقة، بحد أقصى مرة كل 24 ساعة وخارج فترة الصيانة
-                  </label>
-
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 162px), 1fr))', gap: '8px' }}>
-                    <select aria-label={`فترة إعادة التشغيل بالأيام · ${item.name}`}
-                      disabled={!canReboot || isBusy}
-                      value={d.intervalDays}
-                      onChange={(e) => updateDraft(item.id, { intervalDays: Number(e.target.value) })}
-                      style={inputStyle}
-                    >
-                      {INTERVAL_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-
-                    <select aria-label={`ساعة إعادة التشغيل بتوقيت عدن · ${item.name}`}
-                      disabled={!canReboot || isBusy}
-                      value={d.preferredHour}
-                      onChange={(e) => updateDraft(item.id, { preferredHour: Number(e.target.value) })}
-                      style={inputStyle}
-                    >
-                      {HOURS.map((h) => (
-                        <option key={h.value} value={h.value}>
-                          {h.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <select aria-label={`نظام تشغيل الجهاز · ${item.name}`}
-                      disabled={!canReboot || isBusy}
-                      value={d.deviceOs}
-                      onChange={(e) => updateDraft(item.id, { deviceOs: e.target.value as DeviceOs })}
-                      style={{
-                        padding: '6px 10px',
-                        borderRadius: '8px',
-                        border: '1px solid var(--border)',
-                        background: 'var(--muted)',
-                        fontSize: '12px',
-                        color: 'var(--muted-foreground)',
+                      disabled={n.state === 'REBOOTING'}
+                      onClick={() => {
+                        if (
+                          confirm(
+                            'إعادة تشغيل ' + n.name + ' (' + n.address + ') الآن؟ ستنقطع الخدمة مؤقتًا.',
+                          )
+                        )
+                          void timer(n, 'now')
                       }}
                     >
-                      <option value="airos">Ubiquiti airOS</option>
-                      <option value="routeros">MikroTik RouterOS Wireless (v6 / v7)</option>
-                    </select>
-
-                    {canReboot && (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        style={btnBlue}
-                        onClick={() => void saveSchedule(item)}
-                      >
-                        {isBusy ? 'جارٍ الحفظ...' : 'حفظ المؤقت'}
-                      </button>
-                    )}
-                  </div>
-
-                  <div style={{ fontSize: '11px', color: 'var(--muted-foreground)', display: 'grid', gap: '2px' }}>
-                    <span>
-                      الموعد القادم:{' '}
-                      <b style={{ color: 'var(--foreground)' }}>{item.schedule.enabled ? formatDateTime(item.schedule.nextRebootAt) : 'متوقف'}</b>
-                    </span>
-                    {item.schedule.lastRebootAt && (
-                      <span>
-                        آخر إعادة تشغيل: <b>{formatDateTime(item.schedule.lastRebootAt)}</b> (
-                        {item.schedule.lastRebootStatus === 'SUCCESS' ? 'ناجحة' : 'فشلت'} ·{' '}
-                        {triggerLabel(item.schedule.lastRebootTrigger)})
-                      </span>
-                    )}
-                    {item.schedule.lastRebootError && (
-                      <span style={{ color: 'var(--aq-error)' }}>السبب: {item.schedule.lastRebootError}</span>
-                    )}
-                  </div>
-
-                  {showSnippetId === item.id && (
-                    <div style={{ background: '#101b30', color: '#f1f6ff', borderRadius: '10px', padding: '10px', fontSize: '11px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                        <span>أمر الجدولة المعتمد</span>
-                        <button
-                          type="button"
-                          onClick={() => void copyText(item.schedule.snippet, 'تم نسخ الأمر بنجاح.')}
-                          style={{ fontSize: '11px', padding: '2px 8px', background: '#243854', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer' }}
-                        >
-                          <Copy size={11} style={{ display: 'inline', marginLeft: '3px' }} />
-                          نسخ
-                        </button>
-                      </div>
-                      <pre dir="ltr" style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
-                        {item.schedule.snippet}
-                      </pre>
-                    </div>
+                      <Power size={15} className="inline" /> إعادة التشغيل الآن
+                    </button>
                   )}
-
-                  {liveOutput[item.id] && (
-                    <div style={{ background: 'var(--muted)', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px', fontSize: '11px' }}>
-                      <div style={{ fontWeight: 600, marginBottom: '4px', color: 'var(--foreground)' }} dir="ltr">
-                        $ {liveOutput[item.id].command}
-                      </div>
-                      <pre dir="ltr" style={{ margin: 0, maxHeight: '110px', overflow: 'auto', whiteSpace: 'pre-wrap', color: 'var(--foreground)' }}>
-                        {liveOutput[item.id].output}
-                      </pre>
-                    </div>
+                  {can('schedule') && (n.managed || n.rule || n.legacy) && (
+                    <button
+                      onClick={() => {
+                        say('')
+                        choose(n.rule?.mode ?? 'minutes')
+                        open({ kind: 'timer', row: n })
+                      }}
+                    >
+                      <Timer size={15} className="inline" /> ضبط المؤقت
+                    </button>
                   )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+                  {can('monitor') && (
+                    <button
+                      disabled={n.pending}
+                      onClick={() => send('probe', { id: n.id, revision: n.revision })}
+                    >
+                      <RefreshCw className="inline" size={15} /> تحديث
+                    </button>
+                  )}
+                  {can('update') && can('monitor') && (
+                    <button
+                      onClick={() => {
+                        say('')
+                        open({ kind: 'device', row: n })
+                      }}
+                    >
+                      <Pencil className="inline" size={15} /> تعديل
+                    </button>
+                  )}
+                </fieldset>
+                {can('delete') && (
+                  <details>
+                    <summary>خيارات</summary>
+                    <button
+                      disabled={busy}
+                      onClick={() => {
+                        if (confirm('حذف ' + n.name + ' من المراقبة وإيقاف مؤقته؟'))
+                          void send('archive', { id: n.id, revision: n.revision })
+                      }}
+                    >
+                      حذف من المراقبة
+                    </button>
+                  </details>
+                )}
+              </article>
+            ))}
+          </div>
+        </>
       )}
-    </section>
-  );
+      {dialog && (
+        <dialog
+          ref={modal}
+          onCancel={() => open(undefined)}
+          className="m-auto max-h-[90dvh] w-[min(94%,420px)] overflow-auto rounded-2xl bg-background p-5 text-foreground backdrop:bg-black/60"
+        >
+          <form onSubmit={submit}>
+            <fieldset disabled={busy} className="grid gap-3 [&_input]:w-full">
+              {dialog.kind === 'device' ? (
+                <>
+                  <h2>{row ? 'تعديل الانتينا' : 'إضافة انتينا'}</h2>
+                  <label>
+                    اسم الانتينا
+                    <input name="name" required maxLength={100} defaultValue={row?.name} />
+                  </label>
+                  <label>
+                    عنوان IP
+                    <input
+                      dir="ltr"
+                      name="address"
+                      required
+                      inputMode="decimal"
+                      defaultValue={row?.address}
+                    />
+                  </label>
+                  <label>
+                    المنطقة (اختياري)
+                    <input name="area" maxLength={100} defaultValue={row?.area} />
+                  </label>
+                  {can('manage_credentials') && (
+                    <>
+                      <small>
+                        {row?.managed
+                          ? 'اترك الاعتماد فارغًا للاحتفاظ به. تغييره يوقف المؤقت.'
+                          : 'اترك بيانات SSH فارغة للمراقبة بواسطة Ping فقط.'}
+                      </small>
+                      <label>
+                        اسم المستخدم
+                        <input name="username" dir="ltr" autoComplete="off" />
+                      </label>
+                      <label>
+                        كلمة المرور
+                        <input type="password" name="password" dir="ltr" autoComplete="new-password" />
+                      </label>
+                    </>
+                  )}
+                  <details>
+                    <summary>إعداد الاتصال</summary>
+                    <label>
+                      منفذ SSH
+                      <input
+                        type="number"
+                        min="1"
+                        max="65535"
+                        name="port"
+                        defaultValue={row?.port ?? 22}
+                        required
+                      />
+                    </label>
+                  </details>
+                </>
+              ) : (
+                <>
+                  <h2>مؤقت {row?.name}</h2>
+                  <select aria-label="التكرار" value={mode} onChange={(e) => choose(e.target.value)}>
+                    {Object.entries(modes).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                  {['minutes', 'hours', 'days'].includes(mode) && (
+                    <label>
+                      العدد
+                      <input
+                        type="number"
+                        name="every"
+                        defaultValue={row?.rule?.every ?? 1}
+                        required
+                        min="1"
+                        max="365"
+                      />
+                    </label>
+                  )}
+                  {mode === 'once' && (
+                    <label>
+                      التاريخ
+                      <input name="date" type="date" required defaultValue={row?.rule?.date} />
+                    </label>
+                  )}
+                  {mode === 'weekly' && (
+                    <select name="day" aria-label="اليوم" defaultValue={row?.rule?.day}>
+                      {['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'].map(
+                        (s, i) => (
+                          <option key={i} value={i}>
+                            {s}
+                          </option>
+                        ),
+                      )}
+                    </select>
+                  )}
+                  {!['minutes', 'hours'].includes(mode) && (
+                    <label>
+                      الوقت
+                      <input type="time" name="time" required defaultValue={row?.rule?.time ?? '03:00'} />
+                    </label>
+                  )}
+                  <label>
+                    المنطقة الزمنية
+                    <input dir="ltr" name="zone" required defaultValue={row?.rule?.zone ?? 'Asia/Aden'} />
+                  </label>
+                  <small>ستتوقف الخدمة مؤقتًا عند الموعد. تُتخطى المواعيد الفائتة.</small>
+                  {row?.rule && (
+                    <button type="button" onClick={() => timer(row, row.next ? 'pause' : 'resume')}>
+                      {row.next ? 'إيقاف مؤقت' : 'إعادة تفعيل'}
+                    </button>
+                  )}
+                  {row && (row.rule || row.legacy) && (
+                    <button type="button" onClick={() => timer(row, 'cancel')}>
+                      إلغاء المؤقت
+                    </button>
+                  )}
+                </>
+              )}
+              {note && <p role="status">{note}</p>}
+              <button className="ant-primary">
+                {busy
+                  ? 'جارٍ التنفيذ…'
+                  : dialog.kind === 'timer'
+                    ? 'تفعيل المؤقت'
+                    : row
+                      ? 'حفظ التعديل'
+                      : 'اختبار الاتصال وإضافة الانتينا'}
+              </button>
+              <button type="button" onClick={() => open(undefined)}>
+                إغلاق
+              </button>
+            </fieldset>
+          </form>
+        </dialog>
+      )}
+    </>
+  )
 }

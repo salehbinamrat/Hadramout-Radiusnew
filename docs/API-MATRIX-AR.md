@@ -842,7 +842,7 @@
 | [`/api/network/starlink/profiles/[id]`](../backend/src/app/api/network/starlink/profiles/%5Bid%5D/route.ts) | `DELETE`، `GET`، `PATCH` |
 | [`/api/network/starlink/profiles`](../backend/src/app/api/network/starlink/profiles/route.ts) | `GET`، `POST` |
 | [`/api/system/features`](../backend/src/app/api/system/features/route.ts) | `GET` |
-| [`/api/technician/antennas/quick-services`](../backend/src/app/api/technician/antennas/quick-services/route.ts) | `GET`، `POST` |
+| [`/api/technician/antennas/quick-services`](../backend/src/app/api/technician/antennas/quick-services/route.ts) | `GET` |
 
 ### ملحق تدقيق 24.0.9 · المراحل 53–60
 

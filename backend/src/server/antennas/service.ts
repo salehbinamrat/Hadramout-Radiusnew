@@ -1,5 +1,5 @@
 import { subscribe, subscriptionPanel } from './subscriptions.ts'
-import { managementKey, managementRules, managementPanel, saveManagement } from './management.ts'
+import { independentNetwork, managementKey, managementRules, managementPanel, saveManagement } from './management.ts'
 import { alignmentAvailable } from './runtime.ts'
 import { fleetHistory } from './report.ts'
 import { randomUUID } from 'node:crypto'
@@ -354,6 +354,7 @@ export async function execute(db: Db, a: Access, action: string, data: unknown) 
     allow(a, 'create', 'manage_credentials', 'monitor')
     const v = registration.parse(data),
       c = v.config
+    ensure(v.routerId !== independentNetwork, 'استخدم نموذج إضافة الانتينا', 409)
     ensure(
       a.scope.isGlobal ||
         (a.scope.allowedRouterIds?.includes(v.routerId) &&
@@ -438,6 +439,9 @@ export async function execute(db: Db, a: Access, action: string, data: unknown) 
     const nodeId = z.object({ id }).parse(data).id
     const n = await tx.antennaNode.findFirst({ where: { ...where, id: nodeId } })
     ensure(n, 'الجهاز غير متاح', 404)
+    if (n.routerId === independentNetwork) {
+      ensure(['archive', 'probe', 'ack'].includes(action), 'هذه العملية غير مدعومة للانتينا المستقلة', 409)
+    }
     if (action === 'ack') {
       allow(a, 'manage_alerts')
       const v = incident.parse(data)
@@ -584,7 +588,15 @@ export async function execute(db: Db, a: Access, action: string, data: unknown) 
         allow(a, 'delete')
         ensure(n.request !== 'backup', 'انتظر انتهاء النسخ قبل الأرشفة', 409)
         await tx.antennaEvent.deleteMany({ where: { nodeId: n.id, kind: 'PATH' } })
+        await tx.antennaRebootSchedule.updateMany({where:{nodeId},data:{enabled:false,nextRebootAt:null}})
         change = { state: 'ARCHIVED', vault: '', request: null, requestedBy: null }
+        if (n.routerId === independentNetwork) {
+          // Keep the historical record and audit, never reuse a former device's trust or timer.
+          await audit(tx, n.id, actor, 'RELEASE_ADDRESS', { address: n.address })
+          change.address = '~' + digest(n.id).slice(0, 14)
+          change.fingerprint = '~' + digest(n.id).slice(0, 49)
+          change.mac = null
+        }
         await tx.antennaEvent.updateMany({
           where: { nodeId: n.id, kind: 'ALERT', activeKey: { not: null } },
           data: { activeKey: null, resolved: now, notified: now },

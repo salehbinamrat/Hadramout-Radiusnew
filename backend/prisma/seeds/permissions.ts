@@ -6,6 +6,11 @@ const prisma = new PrismaClient(labDriver());
 // Define all permissions with categories
 export const PERMISSIONS = [
   // Explicit grants only for scoped operators.
+  { key: 'starlink.view', name: 'عرض أجهزة ستارلينك', category: 'NETWORK', description: 'عرض أجهزة ستارلينك' },
+  { key: 'starlink.create', name: 'إضافة جهاز ستارلينك', category: 'NETWORK', description: 'إضافة جهاز ستارلينك' },
+  { key: 'starlink.open', name: 'فتح حساب ستارلينك', category: 'NETWORK', description: 'فتح حساب ستارلينك' },
+  { key: 'starlink.edit', name: 'تعديل حساب ستارلينك', category: 'NETWORK', description: 'تعديل حساب ستارلينك' },
+  { key: 'starlink.delete', name: 'حذف جهاز ستارلينك', category: 'NETWORK', description: 'حذف جهاز ستارلينك' },
   { key: 'antennas.view', name: 'عرض الأنتينات', category: 'NETWORK', description: 'عرض الأنتينات' },
   { key: 'antennas.create', name: 'إضافة أنتينا', category: 'NETWORK', description: 'إضافة أنتينا' },
   { key: 'antennas.update', name: 'تحرير بيانات الأنتينا', category: 'NETWORK', description: 'تحرير بيانات الأنتينا' },
