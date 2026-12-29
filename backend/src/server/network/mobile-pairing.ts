@@ -1,4 +1,4 @@
-import { X509Certificate } from 'node:crypto'
+import { X509Certificate, createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { isIPv4 } from 'node:net'
 
@@ -26,4 +26,10 @@ export async function localPairing(payload: string) {
     readFile('/etc/ssl/certs/nginx-selfsigned.crt', 'utf8'),
   ])
   return checkedLocalPairing(payload, config, certificate)
+}
+
+
+export function mobilePin(payload: string) {
+  const {origin,localCa}=JSON.parse(payload)
+  return createHash('sha256').update(origin+'\n'+localCa).digest('hex').slice(0,16).toUpperCase()
 }

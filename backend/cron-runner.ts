@@ -552,6 +552,15 @@ async function main() {
 
   // Schedule all jobs using company timezone
   const tasks: ReturnType<typeof cron.schedule>[] = []
+  // Only observe the root-managed certificate. No renewal or trust change on a timer.
+  tasks.push(cron.schedule('17 * * * *', async () => {
+    if (!existsSync('/usr/local/lib/hadramout-mobile/helper.py')) return
+    try {
+      const tls = await import('./src/server/network/mobile-certificate')
+      const status = await tls.certificateCall('verify').catch(() => ({state: 'SERVICE'}))
+      await tls.recordCertificateState(prisma, status)
+    } catch { console.warn('[mobile-tls] readiness check unavailable') }
+  }, { timezone: 'Asia/Aden' }))
   for (const def of CRON_JOB_DEFS) {
     const { schedule, enabled } = await getEffectiveSchedule(def.type)
     if (!enabled) {

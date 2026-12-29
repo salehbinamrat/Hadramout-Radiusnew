@@ -48,13 +48,19 @@ docker cp node "$name:/usr/local/bin/node"
 docker cp tools "$name:/opt/tools"
 docker start -a "$name"
 [[ $(docker inspect -f '{{.State.ExitCode}}' "$name") == 0 ]]
-mkdir root
+# docker export preserves the entries below /, not the runner's extraction
+# directory. This directory becomes / inside nspawn and must belong to root.
+sudo install -d -o root -g root -m 0755 root
 docker export "$name" | sudo tar --numeric-owner --same-owner -xpf - -C root
 docker rm "$name" >/dev/null
 trap - EXIT
 sudo cp -a authorization root/root/
 sudo cp -a fixture.git negative.json healthy.json unhealthy.json healthy.version unhealthy.version root/opt/
 sudo chown -R root:root root/root/authorization root/opt/source
+for parent in root root/etc; do
+  [[ ! -L "$parent" && -d "$parent" && $(stat -c %u "$parent") == 0 ]]
+  (( (8#$(stat -c %a "$parent") & 022) == 0 ))
+done
 sudo rm -f root/.dockerenv root/etc/hosts root/etc/hostname root/etc/resolv.conf
 echo hr-update-lab | sudo tee root/etc/hostname >/dev/null
 printf '127.0.0.1 localhost hr-update-lab github.com api.github.com\n::1 localhost\n' | sudo tee root/etc/hosts >/dev/null

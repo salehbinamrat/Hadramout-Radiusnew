@@ -199,7 +199,7 @@ test('compiled PM2 entry registers the effective schedules without starting a ti
       env: { NODE_ENV: 'production', TZ: 'Asia/Aden', CRON_SECRET: 'isolated-fixture' } },
   });
   assert.deepEqual(errors, []);
-  const expected = [];
+  const expected = ['17 * * * *']; // hourly local TLS observation, never renewal
   for (const [name, def] of definitions(runner)) {
     const row = overrides[name];
     if (row ? row.enabled : def.enabled === 'true') expected.push(row?.schedule ?? def.schedule);

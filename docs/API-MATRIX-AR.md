@@ -130,6 +130,7 @@
 | [`/api/admin/isolate-user`](../backend/src/app/api/admin/isolate-user/route.ts) | `POST` — |
 | [`/api/admin/isolated-users`](../backend/src/app/api/admin/isolated-users/route.ts) | `GET` ويب، إ |
 | [`/api/admin/laporan`](../backend/src/app/api/admin/laporan/route.ts) | `GET` ويب، إ |
+| [`/api/admin/mobile-certificate/[action]`](../backend/src/app/api/admin/mobile-certificate/%5Baction%5D/route.ts) | `GET` للحالة و`POST` للفحص والبصمة والإدارة من المشرف العام |
 | [`/api/admin/mobile-connection`](../backend/src/app/api/admin/mobile-connection/route.ts) | `POST` ويب |
 | [`/api/admin/payment-proofs`](../backend/src/app/api/admin/payment-proofs/route.ts) | `GET` ويب، إ |
 | [`/api/admin/payment-proofs/[id]/verify`](../backend/src/app/api/admin/payment-proofs/%5Bid%5D/verify/route.ts) | `PUT` ويب، إ |

@@ -160,6 +160,27 @@ NGINX
       if ! as_app git diff --quiet HEAD; then part=installed-dirty; fi
       if as_app git ls-files --others --exclude-standard | grep -Ev '^(ecosystem.config.js|INSTALLATION_INFO.txt)$' | grep . >/dev/null; then part=installed-extra; fi
       if [[ -d /etc/hadramout-update ]]; then part=apply; fi
+      if grep -qx SUPERVISOR=INSTALLED /opt/provision; then
+        part=mobile-install
+        hold=$(sed -nE 's/^MOBILE_CERTIFICATE_HOLD=([a-z0-9-]+[.][0-9]+)$/\1/p' /opt/provision | tail -1)
+        check=$(sed -nE 's/^MOBILE_CERTIFICATE_CHECK=([A-Z_]{2,24})$/\1/p' /opt/provision | tail -1)
+        part="$part.${hold:-unknown}.${check:-none}"
+        if [[ $hold == recovery.* || $hold == socket.* ]]; then
+          rc=$(systemctl show -p ExecMainStatus --value hadramout-mobile-recovery.service || :)
+          diagnostic=$(journalctl -b -t hadramout-mobile -o cat --no-pager |
+            grep -E '^MOBILE_TLS_[A-Z0-9_]{3,68}$' | tail -1 || :)
+          tag=$(journalctl -b -u 'hadramout-mobile*' -o cat --no-pager |
+            grep -Eo 'status=[0-9]+/[A-Z_]+|PERMISSIONS|CHECK_FAILED|BUSY|DENIED|RECOVERY|Permission denied|Connection reset|No such file|Read-only file system' |
+            tail -1 | tr -cd 'A-Za-z0-9_' || :)
+          part="$part.${rc:-0}.${diagnostic:-${tag:-other}}"
+          if [[ ! $diagnostic ]]; then
+            # Compare against a non-mutating CLI check inside the guest, same account and interpreter.
+            result=$(/usr/bin/python3 -IB /usr/local/lib/hadramout-mobile/helper.py --json status 2>/dev/null |
+              python3 -c 'import json,sys;print(json.load(sys.stdin)["state"])' 2>/dev/null || :)
+            if [[ $result =~ ^[A-Z_]{2,24}$ ]]; then part="$part.$result"; fi
+          fi
+        fi
+      fi
     fi
     false
   fi
@@ -167,6 +188,16 @@ NGINX
   printf 'Debian %s, Node %s, pnpm %s, systemd %s, %s, base %s\n' "$(cat /etc/debian_version)" \
     "$(node -v)" "$(pnpm -v)" "$(systemctl --version | head -1)" "$(mariadb --version)" "$base" >/opt/evidence
 else
+  part=mobile-tls
+  systemctl is-enabled --quiet hadramout-mobile.socket
+  systemctl is-active --quiet hadramout-mobile.socket
+  [[ -S /run/hadramout-mobile.sock && ! -e /etc/hadramout-mobile/pairing.json ]]
+  as_app python3 -I -c 'import json, socket
+with socket.socket(socket.AF_UNIX) as s:
+    s.settimeout(15)
+    s.connect("/run/hadramout-mobile.sock")
+    s.sendall(b"{\"action\":\"status\"}\n")
+    if "checks" not in json.loads(s.makefile().readline(8192)): raise SystemExit(1)'
   part=readiness
   live "$base"
   test -f /run/hadramout-update-verified.pem
