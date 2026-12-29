@@ -292,7 +292,8 @@ test('managed local HotSpot auto-generates and seals a unique NAS key without re
   vi.stubEnv('SECRETS_ENCRYPTION_KEY',crypto.randomUUID());
   fixture.dependency='direct';
   const connection={method:'LAN_DIRECT',managed:true,serverIp:'192.168.77.5',service:'hotspot'};
-  const body={name:'فرع',ipAddress:'192.168.77.6',username:'operator',password:fixture.password,port:8729,connection};
+  const body={name:'فرع',ipAddress:'192.168.77.6',nasIpAddress:'192.168.77.6',username:'operator',password:fixture.password,port:8729,connection};
+  expect((await POST(make('POST',{...body,nasIpAddress:undefined}))).status).toBe(400);
   expect((await POST(make('POST',{...body,port:8728}))).status).toBe(400);
   expect((await POST(make('POST',{...body,connection:{...connection,managed:false}}))).status).toBe(400);
   expect((await POST(make('POST',{...body,connection:{...connection,accountingPort:1913}}))).status).toBe(400);
