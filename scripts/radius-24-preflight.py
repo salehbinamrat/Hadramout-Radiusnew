@@ -2,6 +2,7 @@
 """Read-only local diagnostics for the standard Debian installation of 24.0.9.
 Run with python3 -I. Never load code or settings as commands from the installation.
 """
+from contextlib import ExitStack
 import hashlib
 import ipaddress
 import json
@@ -22,9 +23,9 @@ SITE = 'a5bebd6a8190ca735b3b77045fc28ef40b03d9ff06ce8dde45a2ae7fa95785f9'
 ENV = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LC_ALL': 'C', 'HOME': '/nonexistent'}
 
 
-def read(path, limit=1024 * 1024):
+def read(path, limit=1024 * 1024, *, dir_fd=None):
     # Never block on a pipe or read arbitrary symlink targets from the checkout.
-    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=dir_fd)
     with os.fdopen(fd, 'rb') as f:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise ValueError()
@@ -57,9 +58,30 @@ def version(revision=BASE):
         return (revision + ' refs/heads/main').encode() in read(git / 'packed-refs').splitlines()
 
 
-def database():
+def router_environment():
+    # Pin real directories. Never open a symlink, even the one installed by install-app.sh.
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    with ExitStack() as stack:
+        app = os.open(APP, flags)
+        stack.callback(os.close, app)
+        backend = os.open('backend', flags, dir_fd=app)
+        stack.callback(os.close, backend)
+        config = read('.env', dir_fd=app)
+        entry = os.stat('.env', dir_fd=backend, follow_symlinks=False)
+        if stat.S_ISLNK(entry.st_mode):
+            target = os.readlink('.env', dir_fd=backend)
+            if target not in (str(APP / '.env'), '../.env'):
+                raise ValueError()
+        elif not stat.S_ISREG(entry.st_mode) or read('.env', dir_fd=backend) != config:
+            raise ValueError()
+        return config
+
+
+def database(config=None):
     # Only a single local URL is supported. Never execute .env or pass its credentials to a process.
-    values = re.findall(r'(?m)^\s*DATABASE_URL\s*=\s*([^\r\n]+)', read(APP / '.env').decode())
+    if config is None:
+        config = read(APP / '.env')
+    values = re.findall(r'(?m)^\s*DATABASE_URL\s*=\s*([^\r\n]+)', config.decode())
     if len(values) != 1:
         raise ValueError()
     url = urlsplit(values[0].strip().strip('"\''))
@@ -124,9 +146,7 @@ def router_database():
             raise ValueError()
         count, pin = ROUTER_BASES[matches[0]]
         stage = 'LOCAL_DATABASE'
-        if read(APP / '.env') != read(APP / 'backend/.env'):
-            raise ValueError()
-        db = database()
+        db = database(router_environment())
         stage = 'HISTORY'
         if not history(db, pin, count):
             raise ValueError()
