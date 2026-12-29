@@ -68,7 +68,7 @@ class ApiClient {
   Future<void> restoreSavedBaseUrl() async {
     final saved = await SecureStorage.instance.readServerUrl();
     if (saved != null && saved.isNotEmpty) {
-      HadramoutEndpoint.restore(_dio, saved);
+      await HadramoutEndpoint.start(_dio, saved, 'customer', setBaseUrl);
     }
   }
 

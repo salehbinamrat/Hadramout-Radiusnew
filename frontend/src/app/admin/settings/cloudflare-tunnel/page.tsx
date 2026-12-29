@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { Cloud, CheckCircle2, Circle, Copy, Check, ExternalLink, Globe, Server, RefreshCw, Save, AlertTriangle, Info, Terminal, Power, Play, Square, ToggleRight, ToggleLeft, Loader2, Wifi, WifiOff } from 'lucide-react';
+import { CloudAppProbe } from '@/components/network/CloudAppProbe';
 import { apiAdmin } from '@/lib/api';
 import { useApiQuery, useQueryClient, buildQueryKey } from '@/lib/api/hooks';
 
@@ -178,6 +179,7 @@ export default function CloudflareTunnelPage() {
         )}
 
         {isError && <p role="alert" className="text-sm text-destructive">تعذّر التحديث. تظهر آخر قراءة متاحة، أعد الفحص قبل التعديل.</p>}
+        {!isError&&status?.envNextauthUrl&&<CloudAppProbe key={status.envNextauthUrl} origin={status.envNextauthUrl.replace(/\/$/,'')}/>}
         {/* Status Card */}
         <div className="bg-card border border-border rounded-xl p-4 space-y-4">
           <div className="flex items-center gap-2">

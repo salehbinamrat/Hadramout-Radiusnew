@@ -3,6 +3,25 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salfanet_shared_ui/salfanet_shared_ui.dart';
 void main() {
+  test('hybrid endpoints bind each role, require stable return and refuse mismatched origins', () async {
+    final local=HadramoutEndpoint.parse(jsonEncode({'product':'hadramout-radius','apiVersion':1,'origin':'https://10.0.0.4',
+      'localCa':base64Encode(List.filled(320,1))}))!;
+    const cloud='https://cloud.example.org';
+    final verified=HadramoutConnectionInfo('fixture','1',true,installation:'a'*64,cloudOrigin:cloud);
+    const other=HadramoutConnectionInfo('fixture','1',true);
+    for(final role in ['agent','admin','collector','technician','customer']){
+      final pair=await HadramoutPaths.pair(local,role,verified,probe:(url,app)async=>verified);
+      expect(await pair.select('other'),isNull);
+      final switched=await pair.select(role,pause:Duration.zero,probe:(url,app)async=>url==cloud?verified:other);
+      final backup=HadramoutPaths.read(switched!)!;
+      expect(backup.active.origin,cloud);
+      var n=0;
+      expect(await backup.select(role,pause:Duration.zero,probe:(url,app)async=>++n==2?other:verified),switched);
+      expect(await backup.select(role,pause:Duration.zero,probe:(url,app)async=>verified),pair.stored);
+      expect(await backup.select(role,pause:Duration.zero,probe:(url,app)async=>other),isNull);
+      await expectLater(HadramoutPaths.pair(local,role,verified,probe:(url,app)async=>other),throwsA(isA<HadramoutConnectionException>()));
+    }
+  });
   test('each app accepts only its portal and normalizes to the HTTPS server', () {
     const portals = {
       'admin': '/admin/login', 'agent': '/agent', 'collector': '/collector/login',
