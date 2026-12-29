@@ -63,6 +63,7 @@ export async function inspectRouterOs(router: Connection, secrets: string[]) {
     const { RouterOSAPI } = await import('node-routeros');
     api = new RouterOSAPI({
       host: router.host, port: router.port, user: router.username, password: router.password, timeout: 5,
+      ...(router.port===8729 && {tls:{rejectUnauthorized:true}}),
     });
     api.on('error', () => {});
     await api.connect();

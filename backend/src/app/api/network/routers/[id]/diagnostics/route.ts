@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { fieldCheck } from '@/server/services/radius/field-check';
+import { pathIssue, directConnection } from '@/server/services/network/direct-radius';
 import net from 'node:net';
 import { requirePermission } from '@/server/middleware/api-auth';
 import { prisma } from '@/server/db/client';
@@ -91,7 +93,8 @@ export async function GET(
       username: true,
       password: true,
       secret: true, coaPort: true,
-      authMode: true,
+      authMode: true, isActive:true, ports:true, connection:true, vpnClientId:true,
+      remoteSites:{select:{id:true,kind:true,onboardingMode:true,lastHandshakeAgeSec:true,lastReturnRouteOk:true,lastVerifiedAt:true,tunnelIp:true}},
     },
   });
 
@@ -103,7 +106,8 @@ export async function GET(
   const apiPort = router.port || 8728;
   const staleCutoff = new Date(Date.now() - 6 * 60 * 60 * 1000);
 
-  const supported = router.type === 'mikrotik';
+  const direct=router.connection;
+  const supported = router.type === 'mikrotik' && (!direct || direct.managed);
   const nas = { nasipaddress: router.nasname };
   const [apiProbe, history, activeSessionsCount, staleSessionsCount, radclientReady] = await Promise.all([
     supported && host ? probeTcpPort(host, apiPort) : Promise.resolve<ProbeOutcome>({
@@ -241,10 +245,40 @@ export async function GET(
   else if (stale) summary += ' بيانات المحاسبة خارج نافذة الحداثة.';
   summary += ' لم تُختبر مصادقة RADIUS أو عملية الفصل.';
 
+  const recent = new Date(Date.now()-15*60_000);
+  const config=direct && directConnection.safeParse({method:direct.method,service:direct.service,
+    serverIp:direct.serverIp,backupIp:direct.backupIp||undefined,sharedBackupConfirmed:true,
+    authPort:router.ports,accountingPort:direct.accountingPort});
+  const [traffic, historyRows, returnIssue] = await Promise.all([
+    fieldCheck(prisma,id,[router.nasname],+recent).catch(()=>null),
+    prisma.routerProvision.findMany({where:{routerId:id},orderBy:{createdAt:'desc'},take:20,
+      select:{id:true,intent:true,state:true,createdAt:true,updatedAt:true}}).catch(()=>null),
+    config?.success ? pathIssue(config.data,host,router.nasname,expectedPort) : null,
+  ]);
+  const sample=traffic?.samples[0];
+  const authState=!traffic?'تعذر التحقق':!sample||sample.status==='pending'?'لم يتم اختباره':
+    sample.status==='rejected'?'متصل جزئيًا':'يعمل';
+  const site=router.remoteSites?.[0];
   return NextResponse.json({
     success: true,
     data: {
       ...snapshot,
+      connectionReport:{
+        id,name:router.name,source:router.nasname,host,active:router.isActive,ports:[router.ports,direct?.accountingPort??1813,expectedPort],
+        connection:direct,method:direct?.method||site?.kind||(router.vpnClientId?'VPN':'سجل سابق'),
+        registration:!router.isActive?'متوقف':!hasValidSecret||router.authMode!=='radius'?'يحتاج إلى إعداد':
+          direct?(direct.syncedAt?'يعمل':'يحتاج إلى إعداد'):'لم يتم اختباره',
+        route:config?.success?(returnIssue?'تعذر التحقق':'يعمل'):'لم يتم اختباره',returnIssue,
+        tunnel:direct?'غير مطلوب':site?.lastVerifiedAt && site.lastVerifiedAt>=recent ?
+          site.lastReturnRouteOk && site.lastHandshakeAgeSec!=null && site.lastHandshakeAgeSec<180?'يعمل':'تعذر التحقق'
+          :site||router.vpnClientId?'لم يتم اختباره':'غير مطلوب',
+        site,authState,decision:sample?.decision,observedAt:sample?.time,
+        accounting:sample?.label||'لا توجد عينة مطابقة في آخر ١٥ دقيقة',ack:sample?.ack,
+        accountingTime:lastAccountingPacketAt, sessions:activeSessionsCount,stale:staleSessionsCount,
+        management:direct&&!direct.managed?'غير مطلوب':!supported?'غير مدعوم':!apiProbe.ok?'تعذر التحقق':
+          !deep?'لم يتم اختباره':routerOsInspection?.ok?'يعمل':routerOsInspection?.authenticated?'متصل جزئيًا':'تعذر التحقق',
+        tcp:supported?apiProbe.ok:null, version:routerOsInspection?.version||null,history:historyRows,
+      },
       readOnly: true,
       noProductionMutation: true,
       checkedAt: new Date().toISOString(),

@@ -85,7 +85,8 @@ function derivePrefix(ip: string): string {
 }
 
 interface GatewayChoice {id:string;name:string;host:string;hub:string;dell:string;iface:string;port:number}
-export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
+export function RemoteSiteWizard({initialHost='',gateway,onSaved,initialAws=false,initialKind='v7'}:{
+  initialAws?:boolean;initialKind?:'v7'|'v6_l2tp'|'relay';
   initialHost?:string;gateway?:GatewayChoice;onSaved?:(id:string)=>void
 }) {
   const [loading, setLoading] = useState(true);
@@ -101,12 +102,12 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
   const [authorizeRadius, setAuthorizeRadius] = useState(false);
 
   const [serverAwsOnly, setServerAwsOnly] = useState(false);
-  const [awsOnly, setAwsOnly] = useState(false);
+  const [awsOnly, setAwsOnly] = useState(initialAws);
   const [form, setForm] = useState({
     name: '',
     slot: '3',
-    kind: 'v7' as 'v7' | 'v6_l2tp' | 'relay',
-    routerOsVersion: 'v7',
+    kind: initialKind,
+    routerOsVersion: initialKind==='relay'?'any-relay':initialKind==='v6_l2tp'?'v6-l2tp':'v7',
     exactVersion: '',
     hubPublicIp: initialHost,
     hubTunnelIp: '',

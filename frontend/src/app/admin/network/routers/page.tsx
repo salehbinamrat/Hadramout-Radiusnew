@@ -9,6 +9,7 @@ import { useToast } from '@/components/cyberpunk/CyberToast';
 import { useTranslation } from '@/hooks/useTranslation';
 import { Server, Plus, Trash2, Edit, MapPin, Map as MapIcon, CheckCircle, XCircle, Copy, Loader2, Shield, ShieldCheck, Radio, Wifi, Activity, RefreshCw, X, ChevronDown, ChevronUp, Info, ArrowRightCircle, RefreshCcw } from 'lucide-react';
 import { PageHeader, ActionButton, StatCard } from '@/components/ao';
+import RouterOnboarding from './RouterOnboarding'
 import { apiAdmin } from '@/lib/api';
 import { pppoeApi } from '@/lib/api/pppoe';
 import { useApiQuery, useApiMutation, useQueryClient, buildQueryKey } from '@/lib/api/hooks';
@@ -101,7 +102,14 @@ export default function RouterPage() {
   const [service,setService]=useState('hotspot')
   const [server,setServer]=useState('')
   const [profile,setProfile]=useState('')
-  const [showTutorial, setShowTutorial] = useState(true)
+  const [adding,setAdding]=useState(false)
+  useEffect(()=>{
+    const query=new URLSearchParams(window.location.search)
+    const target=query.get('script')
+    if(target && /^[a-zA-Z0-9_-]{1,191}$/.test(target))setScopeRouter(target)
+    if(query.has('add'))setAdding(true)
+  },[])
+  const [showTutorial, setShowTutorial] = useState(false)
   const [scriptModalData, setScriptModalData] = useState<RadiusSetupResponse | null>(null)
 
   // Mutations: create / update
@@ -405,11 +413,14 @@ export default function RouterPage() {
         <div className="relative space-y-6">
           <PageHeader
             icon={<Server />}
-            title={t('network.routerManagement')}
+            title="مركز ربط الراوترات"
             description={t('network.routerManagementDesc')}
-            actions={canManage && isSuperAdmin && <ActionButton variant="primary" icon={<Plus />} onClick={() => { setEditingRouter(null); resetForm(); setShowModal(true) }}>{t('network.addRouter')}</ActionButton>}
+            actions={canManage && isSuperAdmin && <ActionButton variant="primary" icon={<Plus />} onClick={() => {setAdding(true);window.scrollTo(0,0)}}>{t('network.addRouter')}</ActionButton>}
           />
 
+          {adding&&canManage&&isSuperAdmin&&<RouterOnboarding close={()=>setAdding(false)}
+            legacy={()=>{setAdding(false);setEditingRouter(null);resetForm();setShowModal(true)}}
+            saved={()=>{void queryClient.invalidateQueries({queryKey:buildQueryKey('/api/network/routers')})}}/>}
           {/* ── Tutorial / Flow Banner ───────────────────────────────── */}
           <div>
             <div className="ao-card border border-brand-500/20 rounded-2xl overflow-hidden">
@@ -503,7 +514,7 @@ export default function RouterPage() {
                 {t('network.noRoutersDesc')}
               </p>
               {canManage && isSuperAdmin && <button
-                onClick={() => { setEditingRouter(null); resetForm(); setShowModal(true) }}
+                onClick={() => {setAdding(true);window.scrollTo(0,0)}}
                 className="inline-flex items-center gap-2 px-8 py-4 bg-brand-500 text-black font-bold rounded-xl transition duration-300 transform hover:scale-105"
               >
                 <Plus className="w-5 h-5" />
@@ -528,7 +539,7 @@ export default function RouterPage() {
                           </div>
                           <div>
                             <div className="flex flex-wrap items-center gap-3">
-                              <h3 className="text-xl font-bold text-foreground group-hover:text-brand-500 transition-colors">{routerData.name}</h3>
+                              <h3 className="text-xl font-bold text-foreground group-hover:text-brand-500 transition-colors"><a className="underline" href={'/admin/network/routers/'+encodeURIComponent(routerData.id)}>{routerData.name}</a></h3>
                               <ProbeBadge {...status} />
                               {routerData.vpnClient && (
                                 <span className="px-3 py-1 text-xs font-bold rounded-lg bg-primary/10 border border-border text-primary">
