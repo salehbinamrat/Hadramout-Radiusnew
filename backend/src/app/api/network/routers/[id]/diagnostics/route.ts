@@ -257,7 +257,7 @@ export async function GET(
   const [traffic, historyRows, returnIssue] = await Promise.all([
     canObserve ? fieldCheck(prisma,id,[router.nasname],+recent).catch(()=>null) : null,
     prisma.routerProvision.findMany({where:{routerId:id},orderBy:{createdAt:'desc'},take:20,
-      select:{id:true,intent:true,state:true,createdAt:true,updatedAt:true}}).catch(()=>null),
+      select:{id:true,intent:true,state:true,createdAt:true,updatedAt:true,actorId:true,expiresAt:true}}).catch(()=>null),
     config?.success ? pathIssue(config.data,host,router.nasname,expectedPort) : null,
   ]);
   // The guided round reads the oldest 30 in order. Never present a truncated round as current.
@@ -297,7 +297,13 @@ export async function GET(
         accountingTime:lastAccountingPacketAt, sessions:activeSessionsCount,stale:staleSessionsCount,
         management:manual?'غير مطلوب':!supported?'غير مدعوم':!apiProbe.ok?'تعذر التحقق':
           !deep?'لم يتم اختباره':routerOsInspection?.ok?'يعمل':routerOsInspection?.authenticated?'متصل جزئيًا':'تعذر التحقق',
-        tcp:supported?apiProbe.ok:null, version:routerOsInspection?.version||null,history:historyRows,
+        localProfiles:!!(operatorScope.isGlobal&&supported&&router.isActive&&router.authMode==='radius'&&
+          router.username&&router.password&&!site&&!router.vpnClientId&&router.ports===1812&&
+          (!direct||(direct.method==='LAN_DIRECT'&&direct.service==='hotspot'&&!direct.backupIp&&
+            direct.accountingPort===1813&&direct.syncedAt&&router.port===8729))),
+        tcp:supported?apiProbe.ok:null, version:routerOsInspection?.version||null,
+        history:historyRows?.map(({actorId,expiresAt,...item})=>({...item,
+          ...(item.state==='LAN_APPLIED'&&{canUndo:actorId===auth.userId&&expiresAt>new Date()})}))??null,
       },
       readOnly: true,
       noProductionMutation: true,

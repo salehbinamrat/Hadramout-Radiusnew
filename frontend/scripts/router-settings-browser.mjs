@@ -35,7 +35,7 @@ try {
   for (const width of [393, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 850 }, serviceWorkers: 'block' });
     page.setDefaultTimeout(5000);
-    const edits = [], creates = [];
+    const edits = [], creates = [], local = [];
     let tests = 0, blocked = 0, errors = 0;
     const source = { id: 'r', username: 'lab', description: 'original', name: 'router', type: 'mikrotik', port: 8728, ports: 1812,
       isActive: true, authMode: 'radius', nasname: '192.0.2.23', ipAddress: '192.0.2.22', updatedAt: '2036-01-01T00:00:00Z',
@@ -48,6 +48,17 @@ try {
       if (pathname === api && request.method() === 'GET') return route.fulfill({ json: { routers: [source], vpnClients: [] } });
       if (pathname === api + '/status') return route.fulfill({ json: { statusMap: {} } });
       if (pathname === api + '/onboarding')return route.fulfill({json:{servers:[{address:'192.168.88.8',dev:'lab'}],deployment:'local'}});
+      if (pathname === api+'/new/local-profiles') {
+        const body=request.postDataJSON();
+        local.push(body);
+        if(body.action==='preview') return route.fulfill({json:{
+          operation:'op',identity:'MAIN',server:'192.168.88.8',source:'192.168.88.1',existing:false,
+          profiles:[{id:'*1',name:'مبيعات',servers:['A','B'],radius:false,accounting:false},
+            {id:'*2',name:'اختبار',servers:['C'],radius:false,accounting:true}]}});
+        if(body.action==='rollback')return route.fulfill({json:{state:'LAN_RESTORED',message:'اكتملت الاستعادة'}});
+        if(width===393&&!body.externalConfirmed)return route.fulfill({json:{state:'EXTERNAL',message:'راجع الجدار'}});
+        return route.fulfill({json:{state:'LAN_APPLIED',operation:'op',message:'اكتمل الربط'}});
+      }
       if (pathname === api + '/test') {
         tests++;
         return route.fulfill({ json: { success: true, identity: 'lab', message: 'verified', usedPort: 8728 } });
@@ -62,10 +73,16 @@ try {
         const data = request.postDataJSON();
         if(data.connection){
           assert.equal(data.connection.method,'LAN_DIRECT');
-          assert.equal(data.connection.version,width===393?'v6':'v7');
           assert.equal(data.connection.serverIp,'192.168.88.8');
           assert.equal(data.nasIpAddress,data.ipAddress);
-          assert.ok(!data.password&&!data.username&&!data.vpnClientId);
+          if(data.connection.managed){
+            assert.equal(data.port,8729);
+            assert.equal(data.connection.service,'hotspot');
+            assert.ok(!('secret' in data)&&data.username&&data.password&&!data.vpnClientId);
+          }else{
+            assert.equal(data.connection.version,width===393?'v6':'v7');
+            assert.ok(!data.password&&!data.username&&!data.vpnClientId);
+          }
         }
         creates.push({ type: data.type, login: !!data.username && !!data.password, tests });
         return route.fulfill({ json: { success: true, router: { id: 'new' } } });
@@ -145,6 +162,38 @@ try {
     assert.equal(await page.getByText('معاينة سكربت MikroTik',{exact:true}).getAttribute('href'),'/admin/network/routers?script=new');
     assert.equal(await page.getByText('متابعة إعداد الراوتر وفحص الاتصال').getAttribute('href'),'/admin/network/routers/new?tab=radius');
     assert.equal(await page.evaluate(k=>JSON.stringify([localStorage,sessionStorage]).includes(k),key),false);
+    await page.locator('section[aria-label="إضافة راوتر"]').getByRole('button',{name:'إغلاق'}).click();
+    await page.getByText('network.addRouter',{exact:true}).first().click();
+    await page.getByRole('button',{name:/ربط Hotspot تلقائي/}).click();
+    await page.waitForFunction(()=>document.querySelector('[name=server]')?.value==='192.168.88.8');
+    assert.equal(await field('secret').count(),0);
+    await field('name').fill('المركز');
+    await field('ipAddress').fill('192.168.88.1');
+    await field('username').fill('lab');
+    await field('password').fill(crypto.randomUUID());
+    await page.getByText('حفظ الراوتر وقراءة البروفايلات').click();
+    await page.getByText(/مشترك بين 2 خوادم/).waitFor();
+    assert.equal(creates.length,5);
+    const apply=page.getByRole('button',{name:'تفعيل البروفايلات المحددة'});
+    assert.equal(await apply.isDisabled(),true);
+    await page.getByRole('checkbox',{name:/مبيعات/}).check();
+    await page.getByText('1 بروفايل · 2 خوادم').waitFor();
+    assert.deepEqual(local,[{action:'preview'}]);
+    await apply.click();
+    assert.deepEqual(local[1],{action:'apply',approved:true,operation:'op',selected:['*1']});
+    if(width===393){
+      await page.getByText('راجع الجدار').waitFor();
+      assert.equal(await apply.isDisabled(),true);
+      await page.getByRole('checkbox',{name:/تحققت من السماح/}).check();
+      await apply.click();
+      assert.equal(local[2].externalConfirmed,true);
+    }
+    await page.getByText('اكتمل الربط').waitFor();
+    await page.getByText('استعادة إعدادات الربط').click();
+    await page.getByText('تأكيد الاستعادة').click();
+    await page.getByText('اكتملت الاستعادة').waitFor();
+    assert.deepEqual(local.at(-1),{action:'rollback',operation:'op',approved:true});
+    console.info('PASS local Hotspot selection, shared servers, apply and rollback',width);
     assert.equal(blocked + errors, 0);
     console.info(`PASS ${width}px · metadata-only and zero coordinates, refreshed card, three device types and invalidation of a stale test, Arabic LAN preview without API or secret disclosure.`);
     await page.close();

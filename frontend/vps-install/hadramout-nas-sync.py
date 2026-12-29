@@ -102,6 +102,18 @@ def firewall(data):
     return runpy.run_path(str(FIREWALL))["prepare"]({c["address"] for c in data["clients"]})
 
 
+def result(data, plan, state):
+    # Optional receipt for a single source already matched by the root policy.
+    # This field does not participate in creation of firewall rules.
+    if "confirmPath" not in data:
+        return state
+    command("/usr/bin/systemctl", "is-active", "--quiet", "freeradius")
+    if plan is None:
+        return state + " external"
+    match = any(data["confirmPath"] == [r.source, r.dest] for r in plan.wanted)
+    return state + (" verified" if match else " missing")
+
+
 def apply(data):
     content = render(data)
     with as_radius():
@@ -116,7 +128,7 @@ def apply(data):
     # permissions before restart. A failed restart must never authorize new IPs.
     plan = firewall(data)
     if old == content and not MARKER.exists() and data.get("force") is not True:
-        return "applied" if plan and plan.grant() else "unchanged"
+        return result(data, plan, "applied" if plan and plan.grant() else "unchanged")
     MARKER.touch()
     started = False
     try:
@@ -136,7 +148,7 @@ def apply(data):
     # retry just the firewall on the next sync, without resurrecting old NASes.
     if plan:
         plan.grant()
-    return "applied"
+    return result(data, plan, "applied")
 
 
 def main():

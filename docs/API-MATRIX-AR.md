@@ -491,6 +491,7 @@
 | [`/api/network/routers`](../backend/src/app/api/network/routers/route.ts) | `DELETE` ويب<br>`GET` ويب، إ<br>`POST` ويب، إ<br>`PUT` ويب، إ |
 | [`/api/network/routers/[id]/detect-public-ip`](../backend/src/app/api/network/routers/%5Bid%5D/detect-public-ip/route.ts) | `POST` — |
 | [`/api/network/routers/[id]/diagnostics`](../backend/src/app/api/network/routers/%5Bid%5D/diagnostics/route.ts) | `GET` ويب |
+| [`/api/network/routers/[id]/local-profiles`](../backend/src/app/api/network/routers/%5Bid%5D/local-profiles/route.ts) | `POST` ويب · قراءة بروفايلات Hotspot المحلية واعتمادها أو استعادتها |
 | [`/api/network/routers/[id]/provision`](../backend/src/app/api/network/routers/%5Bid%5D/provision/route.ts) | `POST` ويب |
 | [`/api/network/routers/onboarding`](../backend/src/app/api/network/routers/onboarding/route.ts) | `GET` ويب |
 | [`/api/network/routers/[id]/interfaces`](../backend/src/app/api/network/routers/%5Bid%5D/interfaces/route.ts) | `GET` — |

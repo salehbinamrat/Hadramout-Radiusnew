@@ -1,3 +1,4 @@
+import {routerOsTls} from '@/server/services/mikrotik/transport';
 import { logError, logWarn } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/server/db/client';
@@ -118,7 +119,7 @@ export async function PUT(request: NextRequest) {
     for (const port of portsToTry) {
       const apiOpts: RouterOSConnectOptions = {
         host,
-        port,
+        port, ...routerOsTls(port),
         user: router.username || '',
         password: decryptSecret(router.password || ''),
         timeout: 10,
@@ -255,7 +256,7 @@ export async function POST(request: NextRequest) {
       const tryPort = async (port: number): Promise<{ port: number; action: string; profileName: string; debug: string[]; warnings: string[] }> => {
         const apiOpts: RouterOSConnectOptions = {
           host,
-          port,
+          port, ...routerOsTls(port),
           user: router.username || '',
           password: decryptSecret(router.password || ''),
           timeout: 15,

@@ -11,7 +11,8 @@ function isReservedSource(value:string) {
 }
 
 // Read only fields needed for RADIUS. Legacy NAS rows may lack API credentials.
-async function snapshot(force: boolean) {
+type Path = [string,string];
+async function snapshot(force: boolean, confirmPath?:Path) {
   const all = await prisma.$queryRaw<Array<{
     nasname: string; secret: string; subnet: string | null; isRadiusServer: boolean | null;
   }>>`
@@ -45,7 +46,8 @@ async function snapshot(force: boolean) {
     }
   }
   const { requireMessageAuthenticator, limitProxyState } = resolveBlastRadiusPolicy();
-  return JSON.stringify({ clients, requireMessageAuthenticator, limitProxyState, force });
+  if(confirmPath&&!rows.some(row=>row.nasname===confirmPath[0]))throw failed();
+  return JSON.stringify({ clients, requireMessageAuthenticator, limitProxyState, force, confirmPath });
 }
 
 const helper = '/usr/local/sbin/hadramout-nas-sync';
@@ -53,7 +55,7 @@ const failed = () => new Error('تعذرت مزامنة تعريفات NAS. تح
 
 // One transaction across PM2 workers. No passwords in argv, logs or files owned by the app.
 // An empty snapshot removes the last client. A failed application must never mean "unchanged".
-export function syncNasClients(force = false): Promise<boolean> {
+function synchronize(force:boolean, path?:Path):Promise<{applied:boolean;ingress:string}> {
   return new Promise((resolve, reject) => {
     const child = spawn('/usr/bin/sudo', ['-n', '--', helper], {
       stdio: ['pipe', 'pipe', 'ignore'], timeout: 195_000,
@@ -66,16 +68,25 @@ export function syncNasClients(force = false): Promise<boolean> {
       output += chunk;
       if (requested || output !== 'ready\n') return;
       requested = true;
-      snapshot(force).then(payload => child.stdin.end(payload)).catch(() => {
+      snapshot(force,path).then(payload => child.stdin.end(payload)).catch(() => {
         child.stdin.end();
         reject(failed());
       });
     });
     child.on('close', code => {
-      if (code !== 0 || !requested || !/^ready\n(applied|unchanged)\n$/.test(output)) return reject(failed());
-      resolve(output.endsWith('applied\n'));
+      const result=/^ready\n(applied|unchanged)(?: (verified|missing|external))?\n$/.exec(output);
+      if (code !== 0 || !requested || !result || (!path && result[2])) return reject(failed());
+      resolve({applied:result[1]==='applied',ingress:result[2]??'legacy'});
     });
   });
+}
+
+export async function syncNasClients(force = false):Promise<boolean>{
+  return (await synchronize(force)).applied;
+}
+
+export async function prepareLanRadius(source:string,server:string) {
+  return (await synchronize(false,[source,server])).ingress;
 }
 
 export async function reloadFreeRadius(force = false): Promise<void> {

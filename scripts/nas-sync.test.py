@@ -209,6 +209,20 @@ class NasFirewall(unittest.TestCase):
                 fw.prepare(self.clients).grant()
         self.assertEqual(self.entries, self.manual)
 
+    def test_receipts_cannot_authorize_extra_sources_or_wrong_destinations(self):
+        plan = fw.prepare(self.clients)
+        plan.grant()
+        with patch.object(sync, 'command') as active:
+            self.assertEqual(sync.result({}, plan, 'unchanged'), 'unchanged')
+            active.assert_not_called()
+            path = dict(confirmPath=[self.lan.source, self.lan.dest])
+            self.assertEqual(sync.result(path, plan, 'unchanged'), 'unchanged verified')
+            self.assertEqual(sync.result(path, None, 'applied'), 'applied external')
+            for pair in [['10.88.1.2', self.vpn.dest], [self.lan.source, self.vpn.dest]]:
+                self.assertEqual(sync.result(dict(confirmPath=pair), plan, 'applied'), 'applied missing')
+            active.assert_called_with('/usr/bin/systemctl', 'is-active', '--quiet', 'freeradius')
+        self.assertEqual(len(self.writes), 2)
+
     def test_helper_fails_closed_on_policy_symlink(self):
         link = Path(self.tmp.name) / 'link'
         link.symlink_to(self.policy)

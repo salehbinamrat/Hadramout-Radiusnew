@@ -25,7 +25,8 @@ export class MikroTikConnection {
       password: decryptSecretSafe(config.password),
       port: config.port || 8728,
       timeout: config.timeout || 10000,
-      tls: config.tls ?? false,
+      tls: config.port===8729 || Boolean(config.tls),
+      tlsAllowSelfSigned: config.port===8729 ? false : config.tlsAllowSelfSigned,
     }
   }
 
@@ -61,6 +62,7 @@ export class MikroTikConnection {
     })
     
     this.conn = new RouterOSAPI(connectionConfig)
+    this.conn.on('error', () => logError('[MikroTik] API connection interrupted'))
 
     try {
       // Use Promise.race to enforce a hard connection timeout.

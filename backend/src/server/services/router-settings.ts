@@ -1,4 +1,5 @@
 import { directConnection } from './network/direct-radius';
+import { withRouterDeadline } from './mikrotik/transport';
 import { z } from 'zod';
 import type { router } from '@prisma/client';
 import { RouterOSAPI } from 'node-routeros';
@@ -75,8 +76,9 @@ export async function verifyRouterApi(settings: Pick<Editable, 'ipAddress' | 'us
       port: settings.port, timeout: 5,
       ...(settings.port===8729 && {tls:{rejectUnauthorized:true}}),
     });
-    await client.connect();
-    const identity = await client.write('/system/identity/print');
+    client.on('error',()=>{});
+    await withRouterDeadline(client.connect());
+    const identity = await withRouterDeadline(client.write('/system/identity/print'));
     if (!identity?.[0]?.name) return false;
     if (expectedPeer) {
       const interfaces = await client.write('/interface/wireguard/print',['=.proplist=public-key,disabled']);
@@ -86,6 +88,6 @@ export async function verifyRouterApi(settings: Pick<Editable, 'ipAddress' | 'us
   } catch {
     return false;
   } finally {
-    try { await client?.close(); } catch { /* connection already closed */ }
+    try { if(client)await withRouterDeadline(Promise.resolve(client.close()),1000); } catch { /* connection already closed */ }
   }
 }

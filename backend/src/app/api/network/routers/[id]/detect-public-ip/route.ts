@@ -1,3 +1,4 @@
+import {routerOsTls} from '@/server/services/mikrotik/transport';
 import { logInfo } from '@/server/logger';
 import { decryptSecretSafe } from '@/server/crypto/secret-vault';
 import { NextRequest, NextResponse } from 'next/server';
@@ -36,9 +37,8 @@ export async function POST(
       host: router.ipAddress,
       user: router.username,
       password: decryptSecretSafe(router.password),
-      port: router.port || 8728,
+      port: router.port || 8728, ...routerOsTls(router.port),
       timeout: 10,
-      tls: false,
     });
 
     client = conn;

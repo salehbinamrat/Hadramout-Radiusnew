@@ -20,6 +20,7 @@ function load(file, dependencies = {}) {
   const module = { exports: {} };
   const context = { module, exports: module.exports, require: id => {
     if (id === '@/server/logger') return testLogger;
+    if (id === '@/server/services/mikrotik/transport') return require('../src/server/services/mikrotik/transport.ts');
     if (id === '@/lib/error-utils') return errorUtils;
     if (id === 'server-only') return {};
     if (Object.hasOwn(dependencies, id)) return dependencies[id];

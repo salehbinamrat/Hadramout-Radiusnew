@@ -38,7 +38,7 @@ const bundle = await build({
       import Page from './src/app/admin/network/routers/page';
       createRoot(document.getElementById('root')).render(<Page/>);`,
   },
-  bundle: true, write: false, jsx: 'automatic', platform: 'browser', format: 'iife',
+  bundle: true, write: false, outfile:'diagnostics.js', jsx: 'automatic', platform: 'browser', format: 'iife',
   tsconfig: path.join(root, 'tsconfig.json'),
   define: { 'process.env': '{}', 'process.env.NODE_ENV': '"production"', 'process.env.NEXT_PUBLIC_API_URL': '""' },
   plugins: [{ name: 'fixtures', setup(b) {
@@ -49,7 +49,8 @@ const bundle = await build({
 const chunks = process.env.DIAGNOSTICS_CSS_DIR || path.join(root, '.next/static/chunks');
 const styles = (await readdir(chunks, {recursive:true})).filter(p=>p.endsWith('.css'));
 assert.ok(styles.length);
-const css = (await Promise.all(styles.map(p => readFile(path.join(chunks,p),'utf8')))).join('\n');
+const css = (await Promise.all(styles.map(p => readFile(path.join(chunks,p),'utf8')))).join('\n')+
+  '\n'+(bundle.outputFiles.find(file=>file.path.endsWith('.css'))?.text??'');
 const browser = await chromium.launch({headless:true, executablePath:process.env.CHROMIUM_PATH || undefined});
 try {
   for (const width of [393, 1440]) {
@@ -74,7 +75,7 @@ try {
       const respond = (contentType,body) => route.fulfill({contentType,body});
       if (url.pathname === '/') return respond('text/html; charset=utf-8',
         '<!DOCTYPE html><html lang="ar" dir="rtl"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/style.css"><body><div id="root"></div><script src="/app.js"></script></body></html>');
-      if (url.pathname === '/app.js') return respond('text/javascript',bundle.outputFiles[0].text);
+      if (url.pathname === '/app.js') return respond('text/javascript',bundle.outputFiles.find(file=>file.path.endsWith('.js')).text);
       if (url.pathname === '/style.css') return respond('text/css',css);
       if (url.pathname.endsWith('/diagnostics')) {
         calls.push([route.request().method(),url.pathname,url.search]);

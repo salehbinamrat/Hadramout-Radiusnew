@@ -19,6 +19,7 @@ vi.mock('@/server/services/network/direct-radius', async importOriginal => ({
 vi.mock('server-only', () => ({}));
 vi.mock('node-routeros', () => ({
   RouterOSAPI: class {
+    on() {}
     async connect() { fixture.probes++; }
     async write() { if (fixture.fail) throw new Error(fixture.password); return [{ name: 'fixture' }]; }
     async close() { fixture.closed++; }
@@ -285,4 +286,27 @@ test('direct enrollment requires global authority and safe credentials',async()=
   fixture.scoped=true;
   expect((await POST(make('POST',{...body,secret:fixture.secret}))).status).toBe(403);
   expect(fixture.writes).toBe(0);
+});
+
+test('managed local HotSpot auto-generates and seals a unique NAS key without returning it',async()=>{
+  vi.stubEnv('SECRETS_ENCRYPTION_KEY',crypto.randomUUID());
+  fixture.dependency='direct';
+  const connection={method:'LAN_DIRECT',managed:true,serverIp:'192.168.77.5',service:'hotspot'};
+  const body={name:'فرع',ipAddress:'192.168.77.6',username:'operator',password:fixture.password,port:8729,connection};
+  expect((await POST(make('POST',{...body,port:8728}))).status).toBe(400);
+  expect((await POST(make('POST',{...body,connection:{...connection,managed:false}}))).status).toBe(400);
+  expect((await POST(make('POST',{...body,connection:{...connection,accountingPort:1913}}))).status).toBe(400);
+  const response=await POST(make('POST',body));
+  expect(response.status).toBe(200);
+  const result=await response.json();
+  expect(sensitive(result)).toBe(false);
+  expect(result.router.secret).toBeUndefined();
+  expect(result.router.password).toBeUndefined();
+  const {decryptSecret}=await import('@/server/crypto/secret-vault');
+  const stored=String(fixture.row.secret);
+  expect(stored.startsWith('enc:v1:')).toBe(true);
+  const key=decryptSecret(stored);
+  expect(/^[0-9a-f]{32}$/.test(key)).toBe(true);
+  expect(JSON.stringify(result).includes(key)).toBe(false);
+  expect([fixture.probes,fixture.writes,fixture.reloads]).toEqual([1,1,1]);
 });

@@ -18,6 +18,7 @@ function moduleFrom(file, deps) {
   const exports = {};
   compiled.get(file)(exports, key => {
     if (Object.hasOwn(deps, key)) return deps[key];
+    if (key === '@/server/services/mikrotik/transport') return require('../src/server/services/mikrotik/transport.ts');
     if (key === '@/server/network/radius-endpoint') return require('../src/server/network/radius-endpoint.ts');
     if (key === '@/server/services/network/nas-secret') return require('../src/server/services/network/nas-secret.ts');
     if (key === '@/server/services/network/site-prefix') return require('../src/server/services/network/site-prefix.ts');

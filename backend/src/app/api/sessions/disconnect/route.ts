@@ -1,3 +1,4 @@
+import {routerOsTls} from '@/server/services/mikrotik/transport';
 ﻿import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
 import { radiusTargetsForScope } from '@/server/services/radius/access-policy';
@@ -18,7 +19,7 @@ async function removeLocal(router:{ipAddress:string|null;nasname:string;port:num
     kind:string, id:string, username:string) {
   if (!['hotspot','pppoe'].includes(kind) || !/^\*[0-9a-f]+$/i.test(id) || !username) return false;
   const path = kind==='pppoe'?'/ppp/active':'/ip/hotspot/active';
-  const api = new RouterOSAPI({host:router.ipAddress || router.nasname, port:router.port || 8728,
+  const api = new RouterOSAPI({host:router.ipAddress || router.nasname, port:router.port || 8728, ...routerOsTls(router.port),
     user:router.username || '',password:decryptSecret(router.password || ''),timeout:5});
   try {
     await api.connect();

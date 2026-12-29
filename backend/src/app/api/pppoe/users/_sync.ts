@@ -1,3 +1,4 @@
+import {routerOsTls} from '@/server/services/mikrotik/transport';
 import { logError } from '@/server/logger';
 import { RouterOSAPI } from 'node-routeros';
 import { NextResponse } from 'next/server';
@@ -46,7 +47,7 @@ export async function existingSyncUsers(names: string[]) {
 export async function readSyncAccounts<T>(router: SyncRouter, password: string, fields: string): Promise<T[]> {
   const api = new RouterOSAPI({
     host: router.ipAddress || router.nasname,
-    port: router.port || 8728,
+    port: router.port || 8728, ...routerOsTls(router.port),
     user: router.username || '',
     password,
     timeout: 15,

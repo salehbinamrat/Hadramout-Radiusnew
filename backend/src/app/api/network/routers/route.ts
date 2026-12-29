@@ -193,7 +193,9 @@ export async function POST(request: NextRequest) {
     const { name, ipAddress, nasIpAddress, username, password, port, secret, latitude, longitude,
       vpnClientId, connection, type = 'mikrotik', authMode, description } = parsed.data;
     if (connection) {
-      if(type!=='mikrotik'||authMode==='local'||!secret||!safeNasKey(secret))
+      const generate=connection.method==='LAN_DIRECT' && connection.managed && !connection.backupIp &&
+        connection.service==='hotspot' && connection.authPort===1812 && connection.accountingPort===1813 && !secret;
+      if(type!=='mikrotik'||authMode==='local'||(!generate&&(!secret||!safeNasKey(secret))))
         return NextResponse.json({error:'أدخل سر NAS فريدًا من 16 إلى 96 محرفًا إنجليزيًا أو رقمًا أو _!@%+=.-'},{status:400});
       if(connection.managed && (port && port!==8729 || password?.startsWith('enc:') || Buffer.byteLength(password??'')>96))
         return NextResponse.json({error:'استخدم API-SSL بشهادة موثوقة ومنفذ 8729 وكلمة مرور حتى 96 بايت.'},{status:400});

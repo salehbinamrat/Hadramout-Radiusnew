@@ -72,6 +72,9 @@ const required = [
   'frontend/vps-install/hadramout-tunnel.py', 'frontend/vps-install/install-tunnel-helper.sh',
   'frontend/vps-install/hadramout-nas-sync.py', 'frontend/vps-install/install-nas-sync.sh',
   'frontend/vps-install/nas-ufw.py', 'scripts/nas-sync.test.py',
+  'backend/src/server/services/mikrotik/transport.ts','backend/src/server/services/mikrotik/local-hotspot.ts',
+  'backend/src/app/api/network/routers/[id]/local-profiles/route.ts','backend/tests/local-hotspot.lab.ts',
+  'frontend/src/app/admin/network/routers/LocalProfiles.tsx','frontend/src/app/admin/network/routers/RouterOnboarding.tsx',
   ...['tunnel-settings','tunnel-status','vpn-directory','radius-endpoint'].map(name => 'backend/src/server/network/' + name + '.ts'),
   ...['admin/cloudflare-tunnel','network/vpn-server','network/vpn-client','network/vps-wg-peer','network/vps-l2tp-info']
     .map(name => 'backend/src/app/api/' + name + '/route.ts'),
