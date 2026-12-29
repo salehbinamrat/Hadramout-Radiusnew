@@ -25,6 +25,20 @@ export function nextVersion(root) {
     if (!line || line[1]!==from || Number(line[2])>=2099995999) throw Error('Mismatch: '+path);
     edits.set(path,source.replace(line[0],'version: '+version+'+'+(Number(line[2])+1)));
   }
+  // These are input labels, never test results or field approvals.
+  const checklist = 'docs/qualification/acceptance.json';
+  const rows = JSON.parse(read(checklist));
+  if (!Array.isArray(rows) || !rows.length ||
+      !rows.every(row => row.version === from && row.sha === 'HEAD' && row.field?.state === 'BLOCKED'))
+    throw Error('Mismatch: '+checklist);
+  edits.set(checklist, JSON.stringify(rows.map(row => ({...row,version})),null,2)+'\n');
+  for (const path of ['README.md','docs/RADIUSPLUS-PROGRESS-AR.md']) {
+    const source = read(path);
+    const label = /^(?:> )?إصدار المصدر \*\*([^*]+)\*\*/gm;
+    const matches = [...source.matchAll(label)];
+    if (matches.length !== 1 || matches[0][1] !== from) throw Error('Mismatch: '+path);
+    edits.set(path, source.replace(label, text => text.replace(from,version)));
+  }
   // Validate the entire set before editing anything.
   for (const [path,contents] of edits) writeFileSync(join(root,path),contents);
   return version;
