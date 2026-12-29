@@ -456,6 +456,7 @@ model vpnClient {
 }
 
 model router {
+  connection routerConnection?
   grants voucherRadiusGrant[]
   @@index([ipAddress], map: "radius_ip_alias")
   id             String             @id
@@ -4106,4 +4107,38 @@ model voucherRadiusGrant {
   @@id([voucherId, routerId])
   @@index([routerId], map: "grant_router")
   @@map("voucher_radius_grants")
+}
+
+model routerConnection {
+  routerId String @id
+  router router @relation(fields:[routerId], references:[id], onDelete:Cascade)
+  method String
+  source String @unique @db.VarChar(45)
+  serverIp String
+  backupIp String?
+  accountingPort Int @default(1813)
+  service String
+  branch String?
+  model String?
+  version String?
+  managed Boolean
+  syncedAt DateTime?
+  revision Int @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@map("router_connections")
+}
+
+model routerProvision {
+  id String @id @db.VarChar(36)
+  routerId String
+  actorId String
+  intent String
+  state String
+  snapshot String? @db.LongText
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  updatedAt DateTime @updatedAt
+  @@index([routerId,createdAt])
+  @@map("router_provisions")
 }

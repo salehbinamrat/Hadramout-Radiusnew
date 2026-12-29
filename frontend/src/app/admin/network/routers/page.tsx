@@ -367,7 +367,7 @@ export default function RouterPage() {
               <button onClick={() => setScriptModalData(null)} className="text-muted-foreground hover:text-foreground" aria-label="إغلاق"><X className="w-5 h-5" /></button>
             </div>
             <div className="p-4 overflow-y-auto flex-1">
-              <p className="text-sm text-muted-foreground mb-3">{t('network.copyScriptBelow')}</p>
+              <p className="text-sm text-muted-foreground mb-3">قبل النسخ، افتح محررًا محليًا موثوقًا وضع سر NAS نفسه بين علامتي الاقتباس في سطر <code dir="ltr">:local hrSecret &quot;&quot;</code> بعد النسخ وقبل التنفيذ. لا ترسل النص بعد تعديله. راجع إعدادات الخدمة الحالية وخذ نسخة احتياطية.</p>
               <div className="mb-3 rounded-lg border border-border bg-muted p-3 text-sm text-foreground">
                 <strong>إعداد RADIUS المشترك لإصدارات RouterOS</strong>
                 <p>راجع الأوامر المدعومة في جهازك عبر WinBox. إن غابت خاصية مطلوبة فاستخدم الإعداد اليدوي واختبر الخدمة قبل اعتمادها.</p>
@@ -381,6 +381,7 @@ export default function RouterPage() {
                   <div>{t('network.authAcct')}: <b className="text-foreground">{scriptModalData.config.authPort}/{scriptModalData.config.acctPort}</b></div>
                   <div>{t('network.coa')}: <b className="text-foreground">{scriptModalData.config.coaPort}</b></div>
                   <div>مصدر NAS في MikroTik ‏(Src. Address) <b dir="ltr" className="text-foreground">{scriptModalData.config.nasSrcAddress}</b></div>
+                  <p>نفّذ أوامر الفصل الوارد فقط بعد تقييد مصادرها بالجدار الناري، فالسكربت لا يفتح المنفذ.</p>
                   <p className="text-foreground">احفظ إعدادات الخدمة السابقة وراجع ترتيب خوادم RADIUS قبل التنفيذ. لا تغيّر المعاينة الجدار الناري أو CoA. أدخل سر NAS عبر قناة التجهيز الآمنة على الجهاز في المتغيّر <bdi dir="ltr">hrSecret</bdi>. تتوقف الأوامر عند تركه فارغًا.</p>
                 </div>
               </div>

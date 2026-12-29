@@ -9,7 +9,8 @@ import { radiusServerAddress } from '@/server/network/radius-endpoint';
 import { isIP } from 'node:net';
 import { createRouterFields, updateRouterFields, changedRouterFields, verifyRouterApi } from '@/server/services/router-settings';
 import { prisma } from '@/server/db/client';
-import { encryptSecretIfConfigured } from '@/server/crypto/secret-vault';
+import { pathIssue, safeNasKey } from '@/server/services/network/direct-radius';
+import { encryptSecret, encryptSecretIfConfigured } from '@/server/crypto/secret-vault';
 import { cacheAside, invalidateKey, CACHE_KEYS, CACHE_TTL } from '@/server/cache/redis';
 import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scope';
 import { canAccessRouter, intersectRouterScope } from '@/server/auth/tenant-scope';
@@ -66,6 +67,7 @@ export async function GET(request: Request) {
       async () => {
         const routers = await prisma.router.findMany({
           include: {
+            connection: true,
             vpnClient: {
               select: {
                 id: true,
@@ -126,7 +128,7 @@ export async function GET(request: Request) {
       community: undefined,
       hasSecret: Boolean(secret),
       hasPassword: Boolean(password),
-      radiusServerIp: radiusServerIp,
+      radiusServerIp: router.connection?.serverIp ?? radiusServerIp,
     }));
 
     if (!fullAccess) {
@@ -182,12 +184,22 @@ export async function POST(request: NextRequest) {
     const parsed = createRouterFields.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: 'راجع بيانات الجهاز والعنوان والمنفذ والإحداثيات.' }, { status: 400 });
     const { name, ipAddress, nasIpAddress, username, password, port, secret, latitude, longitude,
-      vpnClientId, type = 'mikrotik', authMode, description } = parsed.data;
+      vpnClientId, connection, type = 'mikrotik', authMode, description } = parsed.data;
+    if (connection) {
+      if(type!=='mikrotik'||authMode==='local'||!secret||!safeNasKey(secret))
+        return NextResponse.json({error:'أدخل سر NAS فريدًا من 16 إلى 96 محرفًا إنجليزيًا أو رقمًا أو _!@%+=.-'},{status:400});
+      if(connection.managed && (port && port!==8729 || password?.startsWith('enc:') || Buffer.byteLength(password??'')>96))
+        return NextResponse.json({error:'استخدم API-SSL بشهادة موثوقة ومنفذ 8729 وكلمة مرور حتى 96 بايت.'},{status:400});
+      const issue=await pathIssue(connection,ipAddress,nasIpAddress||parsed.data.nasname||ipAddress,parsed.data.coaPort??3799);
+      if(issue) return NextResponse.json({error:issue},{status:400});
+    }
     const isMikrotik = type === 'mikrotik';
-    if (isMikrotik && (!username || !password?.trim())) {
+    const needsApi = isMikrotik && (!connection || connection.managed);
+    const binding = connection ? null : vpnClientId || null;
+    if (needsApi && (!username || !password?.trim())) {
       return NextResponse.json({ error: 'اسم المستخدم وكلمة المرور مطلوبان لراوتر MikroTik.' }, { status: 400 });
     }
-    const portInt = isMikrotik ? port ?? 8728 : 8728;
+    const portInt = connection ? 8729 : isMikrotik ? port ?? 8728 : 8728;
 
     // Auto-generate secret if not provided; reject hardcoded default secret123
     const trimmedSecret = typeof secret === 'string' ? secret.trim() : '';
@@ -210,7 +222,7 @@ export async function POST(request: NextRequest) {
     const invalid = invalidNas(nasname, finalSecret);
     if (invalid) return invalid;
     const existingRouter = await prisma.router.findFirst({
-      where: { OR: [{ nasname }, { ipAddress: nasname }, { nasname: ipAddress }] }, select: { id: true },
+      where: { OR: [{ nasname }, { ipAddress: nasname }, { nasname: ipAddress }, ...(connection ? [{ipAddress}]:[])] }, select: { id: true },
     });
 
     if (existingRouter) {
@@ -222,14 +234,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const storedPassword = isMikrotik ? encryptSecretIfConfigured(password ?? null) : null;
-    const testApi = isMikrotik && !vpnClientId;
+    const storedPassword = needsApi ? connection ? encryptSecret(password!) : encryptSecretIfConfigured(password ?? null) : null;
+    const testApi = needsApi && !binding;
     if (testApi && !(await verifyRouterApi({ ipAddress, username: username ?? null, password: storedPassword, port: portInt }))) {
       return NextResponse.json({ error: 'تعذّر التحقق من اتصال MikroTik وهويته.' }, { status: 400 });
     }
 
-    const router = await prisma.router.create({
-      data: {
+    const data = {
         id: crypto.randomUUID(),
         name,
         nasname,           // IP untuk FreeRADIUS client (IP publik/VPN)
@@ -237,21 +248,29 @@ export async function POST(request: NextRequest) {
         type,
         authMode: isMikrotik ? authMode || 'radius' : 'radius',
         ipAddress,         // IP untuk koneksi API MikroTik
-        username: isMikrotik ? username || null : null,
+        username: needsApi ? username || null : null,
         password: storedPassword,
         port: portInt,
         coaPort: parsed.data.coaPort ?? 3799,
-        secret: finalSecret,
-        ports: 1812, // RADIUS auth port
+        secret: connection ? encryptSecret(finalSecret) : finalSecret,
+        ports: connection?.authPort ?? 1812, // RADIUS auth port
         description: description || null,
         latitude: latitude ?? null,
         longitude: longitude ?? null,
-        vpnClientId: vpnClientId || null,
+        vpnClientId: binding,
         isActive: true,
-      },
-    });
+      };
+    const router = connection ? await prisma.$transaction(async tx=>{
+      const addresses=[nasname,ipAddress];
+      if(await tx.router.findFirst({where:{OR:[{ipAddress:{in:addresses}},{nasname:{in:addresses}}]},select:{id:true}}) ||
+         await tx.remoteSite.findFirst({where:{OR:[{tunnelIp:{in:addresses}},{nasSourceIp:{in:addresses}}]},select:{id:true}})) return null;
+      const {authPort,sharedBackupConfirmed,...details}=connection;
+      return tx.router.create({data:{...data,connection:{create:{...details,source:nasname}}}});
+    },{isolationLevel:'Serializable'}) : await prisma.router.create({data});
+    if(!router)return NextResponse.json({error:'العنوان محجوز لراوتر أو نفق آخر.'},{status:409});
 
     const radiusWarning = await applyNasChanges();
+    if(connection && !radiusWarning) await prisma.routerConnection.updateMany({where:{routerId:router.id,revision:1},data:{syncedAt:new Date()}});
 
     // Log activity
     try {
@@ -283,7 +302,8 @@ export async function POST(request: NextRequest) {
       apiVerified: testApi,
       message: radiusWarning || (testApi ? 'تم تسجيل الراوتر والتحقق من الاتصال.' : 'تم تسجيل الجهاز.'),
     });
-  } catch {
+  } catch (error) {
+    if(['P2002','P2034'].includes((error as {code?:string}).code||'')) return NextResponse.json({error:'تعارض تسجيل. حدّث قائمة الراوترات قبل إعادة المحاولة.'},{status:409});
     logError('Add router error');
     return NextResponse.json({ error: 'Failed to add router' }, { status: 500 });
   }
@@ -312,7 +332,7 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    const currentRouter = await prisma.router.findUnique({ where: { id } });
+    const currentRouter = await prisma.router.findUnique({ where: { id }, include:{connection:true} });
     if (!currentRouter || currentRouter.id !== id) return NextResponse.json({ error: 'لم يُعثر على الراوتر.' }, { status: 404 });
     if (expectedUpdatedAt && Date.parse(expectedUpdatedAt) !== currentRouter.updatedAt.getTime()) {
       return NextResponse.json({ error: 'تغيّرت بيانات الراوتر. حدّث القائمة قبل الحفظ.' }, { status: 409 });
@@ -329,12 +349,18 @@ export async function PUT(request: NextRequest) {
     // Linked sites own their RADIUS mode and endpoint. An ordinary router
     // form must not sidestep the site's routing checks or pending NAS sync.
     const changesBinding = ['type','ipAddress','nasname','port','coaPort','authMode','vpnClientId'].some(key => key in data);
+    if(currentRouter.connection && (changesBinding || data.password || data.username))
+      return NextResponse.json({error:'احفظ تعديلات العرض فقط. تغيير هوية الربط يحتاج مراجعة المصدر ومسار العودة.'},{status:409});
+    if(currentRouter.connection && data.secret) {
+      if(!operatorScope.isGlobal || !safeNasKey(data.secret))return NextResponse.json({error:'تدوير السر يتطلب المدير العام وسرًا صالحًا.'},{status:400});
+      data.secret=encryptSecret(data.secret);
+    }
     if (changesBinding && await prisma.remoteSite.findFirst({ where: { routerId:id }, select: { id:true } })) {
       return NextResponse.json({error:'هذا الراوتر مرتبط بموقع بعيد. عدّل وضع RADIUS من إدارة المواقع وراجع الربط قبل تغيير العنوان.'},{status:409});
     }
     const settings = { ...currentRouter, ...data };
     if (['nasname', 'secret', 'isActive', 'authMode'].some(key => key in data) && settings.isActive && settings.authMode === 'radius') {
-      const invalid = invalidNas(settings.nasname, data.secret || 'unchanged');
+      const invalid = invalidNas(settings.nasname, secret || 'unchanged');
       if (invalid) return invalid;
     }
     if (('nasname' in data || 'ipAddress' in data) && await prisma.router.findFirst({
@@ -354,7 +380,8 @@ export async function PUT(request: NextRequest) {
 
     const router = await prisma.router.update({
       where: { id, updatedAt: currentRouter.updatedAt, ...(changesBinding && { remoteSites:{none:{}} }) },
-      data,
+      data: currentRouter.connection && (data.secret || 'isActive' in data) ?
+        {...data,connection:{update:{syncedAt:null,revision:{increment:1}}}} : data,
     });
     const { name, ipAddress, nasname: nasIpAddress, authMode, isActive, vpnClientId } = data;
 
@@ -370,7 +397,8 @@ export async function PUT(request: NextRequest) {
     const radiusWarning = ['nasname', 'secret', 'isActive', 'type', 'authMode', 'vpnClientId'].some(key => key in data)
       ? await applyNasChanges() : null;
 
-    // Log activity
+    if(currentRouter.connection && router.isActive && !radiusWarning && (data.secret || 'isActive' in data))
+      await prisma.routerConnection.updateMany({where:{routerId:id,revision:currentRouter.connection.revision+1},data:{syncedAt:new Date()}});
     try {
       await logActivity({
         userId: authCheck.userId,

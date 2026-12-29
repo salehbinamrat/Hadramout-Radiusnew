@@ -1,5 +1,5 @@
 import { getErrorMessage } from '@/lib/error-utils';
-import { decryptSecretSafe } from '@/server/crypto/secret-vault';
+import { decryptSecret, decryptSecretSafe } from '@/server/crypto/secret-vault';
 import 'server-only'
 import { logInfo, logError } from '@/server/logger';
 /**
@@ -170,7 +170,7 @@ export async function changePPPoERateLimit(
       const coaResult = await sendCoARequest(
         session,
         { rateLimit: newRateLimit },
-        { host: coaHost, secret: router.secret }
+        { host: coaHost, secret: router.secret ? decryptSecret(router.secret) : undefined }
       );
 
       rejected = coaResult.rejected === true;
@@ -210,7 +210,7 @@ export async function changePPPoERateLimit(
         nasIpAddress: coaHost, coaPort: router.coaPort,
         framedIpAddress: sessionInfo?.framedIpAddress,
       },
-      { host: coaHost, secret: router.secret }
+      { host: coaHost, secret: router.secret ? decryptSecret(router.secret) : undefined }
     );
 
     if (disconnectResult.success) {

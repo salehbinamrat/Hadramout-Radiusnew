@@ -18,6 +18,7 @@ export async function POST(
     const router = await prisma.router.findUnique({
       where: { id: routerId },
       include: {
+        connection:true,
         remoteSites: { select: { onboardingMode:true, radiusEnabled:true, nasSourceIp:true,
           hubTunnelIp:true, dellTunnelIp:true, status:true } },
         vpnClient: {
@@ -44,7 +45,11 @@ export async function POST(
         service!=='ppp'||body?.confirmPpp!==true) {
       return NextResponse.json({error:'حدد خادم الهوتسبوت وملف التعريف بأسماء إنجليزية سليمة، أو أكد إعداد PPP.'},{status:400});
     }
-    let radiusServerIp = radiusServerAddress();
+    const direct=router.connection;
+    if(direct && (direct.source!==router.nasname || !direct.syncedAt || router.remoteSites?.length ||
+        (direct.service!=='both' && direct.service!==service)))
+      return NextResponse.json({error:'راجع المصدر ومزامنة NAS والخدمة المختارة قبل إنشاء السكربت.'},{status:409});
+    let radiusServerIp = direct?.serverIp ?? radiusServerAddress();
     const aws = process.env.RADIUSPLUS_DEPLOYMENT_MODE === 'aws';
     const sites = router.remoteSites ?? [];
     const site = sites[0];
@@ -53,15 +58,15 @@ export async function POST(
       return NextResponse.json({error:'راجع ربط الموقع ونمط التشغيل وأكمل مزامنة RADIUS أولًا.'},{status:409});
     }
     const serviceIp = site?.onboardingMode.startsWith('aws_') ? site.hubTunnelIp : site?.dellTunnelIp;
-    if (aws && (!radiusServerIp || (serviceIp && serviceIp !== radiusServerIp))) {
+    if (!direct && aws && (!radiusServerIp || (serviceIp && serviceIp !== radiusServerIp))) {
       return NextResponse.json({error:'حدّد عنوان خدمة RADIUS الخاص على واجهة AWS وتحقق من تطابق عنوان الموقع.'},{status:409});
     }
     if (serviceIp) radiusServerIp = serviceIp;
     let nasSrcAddress = router.nasname;
-    if (router.vpnClientId && !router.vpnClient) {
+    if (!direct && router.vpnClientId && !router.vpnClient) {
       return NextResponse.json({ error: 'راجع ربط عميل VPN بهذا الراوتر.' }, { status: 409 });
     }
-    if (router.vpnClientId && router.vpnClient) {
+    if (!direct && router.vpnClientId && router.vpnClient) {
       // Router terhubung via VPN Client
       const vpnType = (router.vpnClient.vpnType || '').toUpperCase()
 
@@ -97,7 +102,7 @@ export async function POST(
       );
     }
     const radiusAuthPort = router.ports ? parseInt(router.ports.toString()) : 1812;
-    const radiusAcctPort = 1813;
+    const radiusAcctPort = direct?.accountingPort ?? 1813;
     const radiusCOAPort = router.coaPort || 3799;
     const { requireMessageAuthenticator } = resolveBlastRadiusPolicy();
     const compatibilityNote = requireMessageAuthenticator === 'no'
@@ -119,10 +124,13 @@ export async function POST(
     const selector = hotspot ? ` called-id="${server}"` : '';
     const script = [
       '{', ...preconditions,
+      '# Enter the NAS secret locally between the quotes before running.',
       ':local hrSecret ""',
       ':if ([:len $hrSecret] < 6) do={ :error "Set the NAS secret locally before applying" }',
       `:if ([:len [/radius find where address=${radiusServerIp}]] > 0) do={ :error "Review existing RADIUS destination" }`,
+      ...(direct?.backupIp ? [`:if ([:len [/radius find where address=${direct.backupIp}]] > 0) do={ :error "Review backup RADIUS destination" }`] : []),
       `/radius add address=${radiusServerIp} secret=$hrSecret src-address=${nasSrcAddress} service=${service}${selector} authentication-port=${radiusAuthPort} accounting-port=${radiusAcctPort} timeout=3s comment="Hadramout ${service}"`,
+      ...(direct?.backupIp ? [`/radius add address=${direct.backupIp} secret=$hrSecret src-address=${nasSrcAddress} service=${service}${selector} authentication-port=${radiusAuthPort} accounting-port=${radiusAcctPort} timeout=3s comment="Hadramout backup ${service}"`] : []),
       hotspot ? '/ip hotspot profile set $hrProfile use-radius=yes radius-accounting=yes radius-interim-update=5m'
         : '/ppp aaa set use-radius=yes accounting=yes interim-update=5m',
       '}',
@@ -141,7 +149,8 @@ export async function POST(
         authPort: radiusAuthPort.toString(),
         acctPort: radiusAcctPort.toString(),
         coaPort: radiusCOAPort.toString(),
-        connectionType: router.vpnClientId ? 'VPN' : 'IP مباشر',
+        backupServer: direct?.backupIp || null,
+        connectionType: direct ? direct.method : router.vpnClientId ? 'VPN' : 'IP مباشر',
       },
     }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch {

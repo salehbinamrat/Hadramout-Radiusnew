@@ -6,7 +6,7 @@ import type {PrismaClient} from '@prisma/client';
 export async function assignedNasAllowed(db: Pick<PrismaClient,'router'>, owner:string|null, source?:string) {
   if(!source || !isIP(source))return false;
   const matches=await db.router.findMany({
-    where:{OR:[{nasname:source},{ipAddress:source}]},
+    where:{OR:[{nasname:source},{ipAddress:source,connection:null}]},
     select:{id:true,isActive:true,authMode:true},take:2,
   });
   return matches.length === 1 && matchesNasOwner(matches[0], owner);
@@ -19,7 +19,7 @@ export function matchesNasOwner(
 }
 
 export const onlineRouterSelect = {
-  id: true, nasname: true, ipAddress: true, authMode: true, isActive: true,
+  connection:{select:{source:true}}, id: true, nasname: true, ipAddress: true, authMode: true, isActive: true,
 } as const;
 export type SubscriberRouter = {
   id: string; nasname: string; ipAddress: string; authMode: string; isActive: boolean;
@@ -54,7 +54,7 @@ export async function subscriberRouterEvidence(
         row.nasname !== router.nasname || row.ipAddress !== router.ipAddress) continue;
     const unique = (address: string) => !!address && owners.get(address.toLowerCase()) === row.id;
     const addresses = row.authMode === 'radius'
-      ? [...new Set([row.nasname, row.ipAddress])].filter(a => isIP(a) && unique(a))
+      ? [...new Set(row.connection ? [row.nasname] : [row.nasname, row.ipAddress])].filter(a => isIP(a) && unique(a))
       : [];
     const host = row.ipAddress || row.nasname;
     const liveHost = row.authMode === 'local' ? (unique(host) ? host : null)
