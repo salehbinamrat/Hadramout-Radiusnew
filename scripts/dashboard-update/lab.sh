@@ -15,20 +15,33 @@ git clone -q --no-local --no-checkout . "$work/source"
 git -C "$work/source" switch -q -C main "$GITHUB_SHA"
 git -C "$work/source" remote set-url origin https://github.com/salehbinamrat/Hadramout-Radiusnew.git
 git -C "$work/source" update-ref refs/remotes/origin/main "$GITHUB_SHA"
+# On this release boundary, boot the actual post-maintenance installation and
+# exercise the reviewed target, including its original tree and archive.
+base=$GITHUB_SHA
+router_base=903835eb662146e8b6b328b6c2bd9bce95645dda
+if [[ $(git rev-parse "$GITHUB_SHA^1") == "$router_base" && $(cat VERSION) == 24.0.10 ]]; then
+  base=$router_base
+  node scripts/panel-switch-lab.mjs "$base"
+fi
 # Signing is performed before guest creation. No private key or runner
 # credentials go into the application or the disposable server.
 (
   cd "$work/source"
-  env -i PATH="$PATH" HOME="$work" node scripts/dashboard-update/release.mjs "$GITHUB_SHA"
+  env -i PATH="$PATH" HOME="$work" node scripts/dashboard-update/release.mjs "$GITHUB_SHA" "$base"
+  [[ $(git rev-parse HEAD) == "$base" ]]
+  if [[ "$base" != "$GITHUB_SHA" ]]; then
+    [[ $(node -p 'require("../healthy.json").commit') == "$GITHUB_SHA" ]]
+    echo "Testing exact offline dashboard transition $base -> $GITHUB_SHA (disposable lab key only)"
+  fi
   source frontend/vps-install/radiusplus-authorization.sh
-  rp_verify_authorization "$work/authorization" "$(rp_public_pin "$work/authorization/publisher.pem")" "$PWD" "$GITHUB_SHA"
+  rp_verify_authorization "$work/authorization" "$(rp_public_pin "$work/authorization/publisher.pem")" "$PWD" "$base"
 )
 install -m755 "$(command -v node)" "$work/node"
 npm install --prefix "$work/tools" --ignore-scripts --no-audit --no-fund pm2@6.0.8 pnpm@11.21.0
 cd "$work"
 name=dashboard-${GITHUB_RUN_ID:?}-$1
 docker pull "debian:$suite-slim"
-docker create --name "$name" "debian:$suite-slim" /bin/bash /opt/source/scripts/dashboard-update/prepare.sh "$GITHUB_SHA" >/dev/null
+docker create --name "$name" "debian:$suite-slim" /bin/bash /opt/source/scripts/dashboard-update/prepare.sh "$base" >/dev/null
 trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
 docker cp source "$name:/opt/source"
 docker cp node "$name:/usr/local/bin/node"

@@ -13,8 +13,20 @@ const {publicKey, privateKey} = generateKeyPairSync('ed25519')
 const pem = publicKey.export({format:'pem',type:'spki'})
 const expires = String(Math.floor(Date.now()/1000)+86400)
 const git = (...args) => execFileSync('git',args,{maxBuffer:256*1024*1024})
-const base = git('rev-parse','HEAD').toString().trim()
-if (base!==process.argv[2]) process.exit(2)
+const target = git('rev-parse','HEAD').toString().trim()
+const base = process.argv[3] ?? target
+const exact = base !== target
+if (target!==process.argv[2] || (exact &&
+    (base!=='903835eb662146e8b6b328b6c2bd9bce95645dda' ||
+     git('rev-parse','HEAD^1').toString().trim()!==base ||
+     readFileSync('VERSION','utf8').trim()!=='24.0.10'))) process.exit(2)
+// Keep the target in the offline mirror. Only the ephemeral install clone
+// changes to the previous revision for the boot and authorization checks.
+git('clone','-q','--no-local','.', work+'/releases')
+if (exact) {
+  git('switch','-q','-C','main',base)
+  git('update-ref','refs/remotes/origin/main',base)
+}
 const auth = execFileSync('bash',['-ec','source frontend/vps-install/radiusplus-authorization.sh; rp_authorization_message "$PWD" "$@"','lab',base,digest(pem),expires])
 mkdirSync(work+'/authorization',{mode:0o700})
 for (const [name,data] of Object.entries({'publisher.pem':pem,expires:expires+'\n','install.sig':sign(null,auth,privateKey)})) {
@@ -22,23 +34,27 @@ for (const [name,data] of Object.entries({'publisher.pem':pem,expires:expires+'\
 }
 const fromVersion = readFileSync('VERSION','utf8').trim()
 const parts = fromVersion.split('.').map(Number)
-git('clone','-q','--no-local','.', work+'/releases')
 process.chdir(work+'/releases')
 for (const kind of ['healthy','unhealthy']) {
   const version = [parts[0],parts[1],++parts[2]].join('.')
-  writeFileSync('VERSION',version+'\n')
-  for (const dir of ['','frontend/','backend/','packages/shared-types/']) {
-    const file = dir+'package.json'
-    const pkg = JSON.parse(readFileSync(file,'utf8'))
-    pkg.version = version
-    writeFileSync(file,JSON.stringify(pkg,null,2)+'\n')
+  if (exact && kind==='healthy') {
+    if (git('rev-parse','HEAD').toString().trim()!==target ||
+        readFileSync('VERSION','utf8').trim()!==version) process.exit(2)
+  } else {
+    writeFileSync('VERSION',version+'\n')
+    for (const dir of ['','frontend/','backend/','packages/shared-types/']) {
+      const file = dir+'package.json'
+      const pkg = JSON.parse(readFileSync(file,'utf8'))
+      pkg.version = version
+      writeFileSync(file,JSON.stringify(pkg,null,2)+'\n')
+    }
+    if (kind==='unhealthy') {
+      // Deliberate post-switch identity mismatch. No test hook in the actual application.
+      writeFileSync('frontend/src/app/api/hadramout-health/route.ts',
+        "export const dynamic='force-dynamic'; export function GET(){return Response.json({commit:'unknown'})}\n")
+    }
+    git('-c','user.email=fixture@example.invalid','-c','user.name=Fixture','commit','-qam',kind)
   }
-  if (kind==='unhealthy') {
-    // Deliberate post-switch identity mismatch. No test hook in the actual application.
-    writeFileSync('frontend/src/app/api/hadramout-health/route.ts',
-      "export const dynamic='force-dynamic'; export function GET(){return Response.json({commit:'unknown'})}\n")
-  }
-  git('-c','user.email=fixture@example.invalid','-c','user.name=Fixture','commit','-qam',kind)
   const commit = git('rev-parse','HEAD').toString().trim()
   const archive = git('archive','--format=tar',commit)
   const data = {repository:SERVER_REPOSITORY,branch:'main',commit,
