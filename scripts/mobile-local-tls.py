@@ -546,9 +546,11 @@ def execute(request, respond=None, local=False):
     ensure(action in READ+MUTATE or local and action in ('recovery', 'boot', 'console'), 'INPUT')
     if address is not None:
         validate(address)
-    with exclusive(action not in READ):
+    # At startup check the same writer locks even when there is no work to recover.
+    with exclusive(action in MUTATE or action in ('recovery', 'boot')):
         if action in ('recovery', 'boot'):
-            recover(action == 'boot')
+            if load('pending.json') or load('operation.json', {}).get('state') == 'RUNNING':
+                recover(action == 'boot')
             return {'state': 'OK'}
         if action == 'console':
             info = status('preflight')
@@ -620,7 +622,8 @@ def main(args):
     os.umask(0o077)
     if not safe(STATE, directory=True):
         STATE.mkdir()
-    STATE.chmod(0o755)
+    if stat.S_IMODE(STATE.stat().st_mode) != 0o755:
+        STATE.chmod(0o755)
     if len(args) == 2 and args[0] == 'socket':
         with socket.socket(fileno=0) as conn:
             serve(conn, int(args[1]))
@@ -644,5 +647,16 @@ if __name__ == '__main__':
     try:
         main(sys.argv[1:])
     except Exception as error:
-        print(json.dumps({'state': error_code(error)}))
+        if sys.argv[1:2] in (['recovery'], ['boot'], ['console'], ['socket']):
+            # Only a fixed code, source line numbers and errno. Never log inputs or paths.
+            trace = error.__traceback__
+            lines = []
+            while trace:
+                if trace.tb_frame.f_code.co_filename == __file__:
+                    lines.append(str(trace.tb_lineno))
+                trace = trace.tb_next
+            print('MOBILE_TLS_' + error_code(error) + '_' + '_'.join(lines[-4:]) +
+                  '_' + str(getattr(error, 'errno', 0) or 0), file=sys.stderr)
+        else:
+            print(json.dumps({'state': error_code(error)}))
         sys.exit(1)

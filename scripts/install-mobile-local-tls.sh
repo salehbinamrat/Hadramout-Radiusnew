@@ -65,7 +65,7 @@ After=hadramout-mobile-boot.service
 ExecStart=/usr/bin/python3 -I -B $lib/helper.py socket $uid
 StandardInput=socket
 StandardOutput=null
-StandardError=null
+StandardError=journal
 RuntimeMaxSec=100
 EOF
 cat >"$dir/hadramout-mobile-boot.service" <<EOF
@@ -97,6 +97,7 @@ EOF
 for unit in "$dir"/*.service; do
     cat >>"$unit" <<'EOF'
 [Service]
+SyslogIdentifier=hadramout-mobile
 UMask=0077
 NoNewPrivileges=yes
 ProtectSystem=strict

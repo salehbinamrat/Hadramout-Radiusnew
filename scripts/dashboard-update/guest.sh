@@ -167,10 +167,18 @@ NGINX
         part="$part.${hold:-unknown}.${check:-none}"
         if [[ $hold == recovery.* || $hold == socket.* ]]; then
           rc=$(systemctl show -p ExecMainStatus --value hadramout-mobile-recovery.service || :)
+          diagnostic=$(journalctl -b -t hadramout-mobile -o cat --no-pager |
+            grep -E '^MOBILE_TLS_[A-Z0-9_]{3,68}$' | tail -1 || :)
           tag=$(journalctl -b -u 'hadramout-mobile*' -o cat --no-pager |
             grep -Eo 'status=[0-9]+/[A-Z_]+|PERMISSIONS|CHECK_FAILED|BUSY|DENIED|RECOVERY|Permission denied|Connection reset|No such file|Read-only file system' |
             tail -1 | tr -cd 'A-Za-z0-9_' || :)
-          part="$part.${rc:-0}.${tag:-other}"
+          part="$part.${rc:-0}.${diagnostic:-${tag:-other}}"
+          if [[ ! $diagnostic ]]; then
+            # Compare against a non-mutating CLI check inside the guest, same account and interpreter.
+            result=$(/usr/bin/python3 -IB /usr/local/lib/hadramout-mobile/helper.py --json status 2>/dev/null |
+              python3 -c 'import json,sys;print(json.load(sys.stdin)["state"])' 2>/dev/null || :)
+            if [[ $result =~ ^[A-Z_]{2,24}$ ]]; then part="$part.$result"; fi
+          fi
         fi
       fi
     fi
