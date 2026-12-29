@@ -13,7 +13,8 @@ trap 'unlink "$log"' EXIT
 docker run --rm --network none --security-opt=no-new-privileges \
   -v "$PWD/scripts/gateway-lab:/fixture:ro" -v "$PWD/frontend/vps-install/hr_gateway.py:/agent.py:ro" \
   "$tag" bash /fixture/boot.sh |tr -d '\r' |tee "$log"
-if ! grep -qx 'PASS FreeRADIUS on two WireGuard gateways, NAS identity, accounting and outage recovery' "$log" ||
+if ! grep -q '^PASS standby NAS verified via second gateway' "$log" ||
+   ! grep -qx 'PASS FreeRADIUS on two WireGuard gateways, NAS identity, accounting and outage recovery' "$log" ||
    ! grep -qx 'END OF GUEST' "$log" || ! grep -q '^PASS Debian 13 dual WireGuard' "$log"; then
   echo "::error::Debian gateway VM did not finish RADIUS, site isolation and scoped rollback."
   # GitHub limits annotations per step. Preserve the failure before progress.

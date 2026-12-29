@@ -4,6 +4,7 @@ set -eu
 mkdir -p /lab
 cp /fixture/hosts.sh /lab/test
 cp /fixture/radius.sh /lab/radius.sh
+cp /fixture/standby.sh /lab/standby.sh
 cp /fixture/denial.sh /lab/denial.sh
 cp /agent.py /lab/hr_gateway.py
 cp /fixture/init.sh /init

@@ -2,6 +2,7 @@
 # managed by hr_gateway. The PAP fixture is not the application's SQL policy.
 [[ -x /usr/bin/execlab && -d /var/lib/hub2/root && -f /lab/test ]] || exit 72
 source /lab/denial.sh
+source /lab/standby.sh
 
 radius_start() {
   local dir=/run/hr-radius n ip kind port
@@ -94,6 +95,7 @@ CONF
 }
 
 radius_packet() {
+  local began=$EPOCHREALTIME
   local n=$1 kind=$2 expected=$3 value=$4 octets=${5:-0}
   local src="10.91.$n.3" dst="10.91.$n.2" host="site$n" port=1812
   if [[ $n == 0 ]]; then src=127.0.0.1; dst=127.0.0.1; host=dell; fi
@@ -117,6 +119,7 @@ radius_packet() {
       fi
     } | on "$host" radclient -s -d "$dir" -S "$dir/nas$n" -r 2 -t 4 "${pacing[@]}" "$dst:$port" "$kind" 2>&1) || rc=$?
     if [[ $expected != timeout ]]; then
+      echo "RADIUS sample $n $kind $expected $began $EPOCHREALTIME"
       check_reply "$n" "$expected" "$result" "$rc"
       if [[ $n == 1 && $kind == auth ]]; then
         # A real positive exchange must exercise all three counters.
@@ -244,13 +247,16 @@ radius_flow() {
   control_request 1 1 disconnect Disconnect-ACK
   # Isolate only the disposable first hub. The local service and second NAS
   # must still work without any application or gateway reconfiguration.
+  prepare_standby
   on hub1 ip link set eth0 down
   radius_packet 1 auth timeout guest-only
   radius_packet 0 auth Access-Accept guest-only
   radius_packet 2 auth Access-Accept guest-only
   control_request 2 2 coa CoA-ACK
   radius_packet 2 acct Accounting-Response Stop 270
+  standby_path
   on hub1 ip link set eth0 up
+  restore_path
   sleep 6
   radius_packet 1 auth Access-Accept guest-only
   radius_packet 1 acct Accounting-Response Stop 140
@@ -260,7 +266,7 @@ from pathlib import Path
 expected = [
     (1, 'Start', 0), (1, 'Interim-Update', 100),
     (2, 'Start', 0), (2, 'Interim-Update', 200),
-    (2, 'Stop', 270), (1, 'Stop', 140)
+    (2, 'Stop', 270), (1, 'Interim-Update', 120), (1, 'Stop', 140)
 ]
 events = Path('/run/hr-radius/records/events').read_text().splitlines()
 assert events == [f'10.91.{i}.3 10.91.{i}.3 shared-lab-id {kind} {octets}'
