@@ -30,13 +30,14 @@ try{
     const page=await browser.newPage({viewport:{width,height:820},isMobile:width<600,hasTouch:width<600});
     page.setDefaultTimeout(5000);
     const actions=[],plans=[],requests=[];
-    let errors=0;
+    let errors=0,multiple=false;
     page.on('pageerror',()=>errors++);
     await page.route('**/*',async route=>{
       const req=route.request(),p=new URL(req.url()).pathname;
       if(['/', '/test'].includes(p))return route.fulfill({contentType:'text/html',body:'<html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><body><main></main></body></html>'});
       const json=body=>route.fulfill({json:body});
-      if(p.endsWith('/onboarding'))return json({deployment:'AWS_ONLY',servers:[{address:'172.21.0.1',dev:'lan'}]});
+      if(p.endsWith('/onboarding'))return json({deployment:'AWS_ONLY',servers:[{address:'172.21.0.1',dev:'lan',mask:'255.255.255.0'},
+        {address:'172.22.0.1',dev:'wg0',tunnel:true},...(multiple?[{address:'10.1.2.3',dev:'lan2',mask:'255.255.255.0'}]:[])]});
       if(p==='/api/network/routers'&&req.method()==='POST'){
         const {connection,nasIpAddress,ipAddress}=req.postDataJSON();
         requests.push({source:nasIpAddress,host:ipAddress,service:connection.service,method:connection.method});
@@ -120,10 +121,17 @@ try{
     await page.getByText(/اعتمدت الخطة/).waitFor();
     assert.deepEqual(requests,[{source:'172.21.0.8',host:'172.21.0.9',method:'LAN_DIRECT',service:'ppp'},
       {action:'preview'},{action:'apply',approved:true,operation:'local',selected:[],confirmPpp:true}]);
+    multiple=true;
     await open('/');
     await button(/محلي مباشر/).click();
     await button(/ربط يدوي عبر/).click();
-    await page.locator('[name=secret]').waitFor();
+    await page.locator('[name=source]').fill('10.1.2.4');
+    await button(/على شبكة المصدر/).waitFor();
+    assert.equal(await page.locator('[name=server]').inputValue(),'');
+    assert.equal(await page.getByText('wg0').count(),0);
+    await shot('interfaces');
+    await button(/على شبكة المصدر/).click();
+    assert.equal(await page.locator('[name=server]').inputValue(),'10.1.2.3');
     await button(/تغيير الطريقة/).click();
     await button(/تغيير الطريقة/).click();
     await button(/^سحابي/).click();

@@ -19,6 +19,13 @@ const choices = [
 type Mode=typeof choices[number][0];
 type Options={servers:{address:string;dev:string;mask?:string;tunnel?:boolean}[];deployment:string};
 type Props={legacy:()=>void; close:()=>void; saved:()=>void};
+// A subnet match is a hint only. The kernel route and ownership are verified on the server.
+function sameLink(source:string,host:Options['servers'][number]){
+  const src=source.split('.'),server=host.address.split('.'),mask=host.mask?.split('.');
+  return !!mask&&mask.length===4&&src.length===4&&server.length===4&&source!==host.address&&
+    src.every((v,i)=>/^(0|[1-9]\d{0,2})$/.test(v)&&Number(v)<256&&
+      ((Number(v)^Number(server[i]))&Number(mask[i]))===0);
+}
 const field='block w-full min-w-0 rounded-lg border bg-background p-3 text-base';
 const button='rounded-xl border px-4 py-3 font-semibold hover:bg-muted';
 export default function RouterOnboarding({legacy,close,saved}:Props){
@@ -27,6 +34,8 @@ export default function RouterOnboarding({legacy,close,saved}:Props){
   const [message,setMessage]=useState('');
   const [method,setMethod]=useState<'manual'|'managed'>();
   const [sameSource,setSame]=useState(false);
+  const [hostIp,setHostIp]=useState('');
+  const [nas,setNas]=useState('');
   const [visible,reveal]=useState(false);
   const secret=useRef<HTMLInputElement>(null);
   const formRef=useRef<HTMLFormElement>(null);
@@ -35,7 +44,7 @@ export default function RouterOnboarding({legacy,close,saved}:Props){
   function back(){
     if(formRef.current){
       const data=new FormData(formRef.current);
-      const fields=['name','branch','family','ipAddress','source','model','version','description','service'];
+      const fields=['name','branch','family','model','version','description','service'];
       setDraft(Object.fromEntries(fields.map(k=>[k,String(data.get(k)||'')])));
     }
     reveal(false);setSame(false);setSummary('');setMessage('');
@@ -134,15 +143,24 @@ export default function RouterOnboarding({legacy,close,saved}:Props){
           <select className={field} name="family" defaultValue={draft.family}><option value="">غير معروف</option><option value="v6">RouterOS v6</option><option value="v7">RouterOS v7</option></select>
           <small>يعمل الربط المباشر مع الإصدارين دون نفق أو حساب إدارة للراديوس اليدوي.</small>
         </label>
-        <label>عنوان الراوتر الخاص للإدارة<input dir="ltr" className={field} name="ipAddress" defaultValue={draft.ipAddress} required/></label>
+        <label>عنوان الراوتر الخاص للإدارة<input dir="ltr" className={field} name="ipAddress" value={hostIp} onChange={e=>setHostIp(e.target.value)} required/></label>
         <label>عنوان خادم RADIUS على الشبكة<input dir="ltr" className={field} name="server" list="radius-servers" value={server} onChange={e=>setServer(e.target.value)} required/>
           <datalist id="radius-servers">{options?.servers.map(s=><option key={s.dev+s.address} value={s.address}>{s.dev} {s.mask}</option>)}</datalist>
           <small>اختر واجهة الخادم التي يراها الراوتر أو اكتب عنوانها.</small></label>
         <div className="space-y-2">
-          <label>عنوان مصدر حزم الراديوس NAS<input dir="ltr" name="source" className={field} required disabled={sameSource} defaultValue={draft.source}/></label>
+          <label>عنوان مصدر حزم الراديوس NAS<input dir="ltr" name="source" className={field} required disabled={sameSource} value={nas} onChange={e=>setNas(e.target.value)}/></label>
           <label className="flex gap-2 text-sm"><input type="checkbox" checked={sameSource} onChange={e=>setSame(e.target.checked)}/>استخدام عنوان الإدارة مصدرًا للراديوس</label>
           <small>راجع Src. Address في RADIUS على الراوتر. قد يختلف عن عنوان WinBox. {mode==='LAN_DIRECT'?'للشبكات المختلفة اختر الربط الموجّه.':'تأكد من مسار العودة دون ترجمة المصدر.'}</small>
         </div>
+        {options&&options.servers.length>1&&<div className="sm:col-span-2">
+          <p className="mb-2 text-sm">واجهات الخادم المتاحة. تطابق الشبكة اقتراح فقط، اختر العنوان الذي يصل إليه الراوتر.</p>
+          <div className="flex flex-wrap gap-2">{options.servers.map(s=>
+            <button className={button+(server===s.address?' border-primary bg-primary/5':'')} key={s.dev+s.address}
+              type="button" aria-pressed={server===s.address} onClick={()=>{setServer(s.address);setSummary('');setMessage('')}}>
+              <bdi>{s.address}</bdi> · <bdi>{s.dev}</bdi>
+              {sameLink(sameSource?hostIp:nas,s)&&<span className="block text-sm">على شبكة المصدر</span>}
+            </button>)}</div>
+        </div>}
         <label>الخدمة<select name="service" defaultValue={draft.service} className={field}><option value="hotspot">كروت Hotspot</option><option value="ppp">مشتركو PPPoE</option><option value="both">الخدمتان</option></select></label>
         {!quick&&<div className="space-y-2 sm:col-span-2">
           <label>سر NAS المشترك<input ref={secret} className={field} dir="ltr" name="secret" type={visible?'text':'password'} pattern="[A-Za-z0-9_!@%+=.\-]{16,96}" minLength={16} maxLength={96} required autoComplete="new-password"/></label>
