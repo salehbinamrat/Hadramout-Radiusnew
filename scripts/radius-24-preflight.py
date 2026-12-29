@@ -44,17 +44,17 @@ def enabled(group, name):
     return read(link)
 
 
-def version():
+def version(revision=BASE):
     git = APP / '.git'
     ref = read(git / 'HEAD', 256).strip()
-    if ref == BASE.encode():
+    if ref == revision.encode():
         return True
     if ref != b'ref: refs/heads/main':
         return False
     try:
-        return read(git / 'refs/heads/main', 256).strip() == BASE.encode()
+        return read(git / 'refs/heads/main', 256).strip() == revision.encode()
     except FileNotFoundError:
-        return (BASE + ' refs/heads/main').encode() in read(git / 'packed-refs').splitlines()
+        return (revision + ' refs/heads/main').encode() in read(git / 'packed-refs').splitlines()
 
 
 def database():
@@ -87,15 +87,15 @@ def query(db, statement):
     return [line.split('\t') for line in raw.splitlines()]
 
 
-def history(db):
+def history(db, digest_pin=MANIFEST, count=36):
     manifest = read(APP / 'deploy/migrations-v24.json')
-    if hashlib.sha256(manifest).hexdigest() != MANIFEST:
+    if hashlib.sha256(manifest).hexdigest() != digest_pin:
         return False
     expected = json.loads(manifest)
     actual = query(db, "SELECT migration_name,checksum,IF(finished_at IS NULL,0,1),"
                    "DATE_FORMAT(started_at,'%Y%m%d%H%i%s.%f') FROM _prisma_migrations "
-                   "WHERE rolled_back_at IS NULL ORDER BY started_at LIMIT 37")
-    if len(actual) != 36 or len(expected) != 36:
+                   f"WHERE rolled_back_at IS NULL ORDER BY started_at LIMIT {count+1}")
+    if len(actual) != count or len(expected) != count:
         return False
     times = {}
     for name, digest, done, started in actual:
@@ -104,6 +104,56 @@ def history(db):
             return False
         times[name] = started
     return [times[k] for k in expected] == sorted(times.values())
+
+
+# Both revisions report 24.0.9. Refuse to infer a history from the version string.
+ROUTER_BASES = {
+    '1355fbb9225bd9e80f819eb46d9179b3ce993da4':
+        (40, 'd9fe277fb8cbb2ade529979e8dc91997f1e8ae3f8a92e1a260618086c3477cd5'),
+    '903835eb662146e8b6b328b6c2bd9bce95645dda':
+        (42, 'e0d7f798c9c31b85d278d90d7c953b12742f3884b945ee19244db91e47b10b6a'),
+}
+
+
+def router_database():
+    # No NAS, daemon or publisher credential is required for the initial maintenance check.
+    stage = 'BASE'
+    try:
+        matches = [key for key in ROUTER_BASES if version(key)]
+        if len(matches) != 1:
+            raise ValueError()
+        count, pin = ROUTER_BASES[matches[0]]
+        stage = 'LOCAL_DATABASE'
+        if read(APP / '.env') != read(APP / 'backend/.env'):
+            raise ValueError()
+        db = database()
+        stage = 'HISTORY'
+        if not history(db, pin, count):
+            raise ValueError()
+        stage = 'ROUTER_TABLES'
+        expected = ['1', '2', '1', '1'] if count == 42 else ['1', '0', '0', '0']
+        columns = query(db, """SELECT (SELECT COUNT(*) FROM information_schema.TABLES
+                WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='remote_sites' AND TABLE_TYPE='BASE TABLE'),
+            (SELECT COUNT(*) FROM information_schema.TABLES
+                WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('router_connections','router_provisions')),
+            COUNT(*), COALESCE(SUM(IS_NULLABLE='YES' AND COLUMN_TYPE='varchar(18)'),0)
+            FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='remote_sites' AND COLUMN_NAME='lanPrefix'""")
+        if columns != [expected]:
+            raise ValueError()
+        stage = 'SESSIONS'
+        active = query(db, 'SELECT EXISTS(SELECT 1 FROM radacct WHERE acctstoptime IS NULL)')
+        if active not in ([['0']], [['1']]):
+            raise ValueError()
+        print('BASE=' + matches[0], 'MIGRATIONS=' + str(count), 'OPEN_SESSIONS=' + active[0][0])
+        if active == [['1']]:
+            print('HOLD=SESSIONS')
+            return 1
+        print('READ_ONLY_CHECK=PASS')
+        return 0
+    except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError):
+        print('HOLD=' + stage)
+        return 1
 
 
 def sql_target(db):
@@ -193,6 +243,8 @@ def review(address):
 
 
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--router-db']:
+        sys.exit(router_database())
     try:
         selected = source_ip(sys.argv[1]) if len(sys.argv) == 2 else None
     except ValueError:
