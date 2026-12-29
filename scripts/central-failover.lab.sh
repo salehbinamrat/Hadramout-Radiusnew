@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Disposable lab only. Supply an unpacked Debian FreeRADIUS 3 template and optional package root.
+set -euo pipefail
+umask 077
+[[ ${V24_DISPOSABLE_DB:-} == yes && $EUID != 0 && -z ${DATABASE_URL:-} ]] || exit 2
+[[ -f backend/tests/central-failover.lab.cjs && -f ${FR_TEMPLATE:?}/radiusd.conf ]] || exit 2
+P=${LAB_ROOT:-}
+mkdir -p node_modules/.hr-check
+T=$(mktemp -d "$PWD/node_modules/.hr-check/lab.XXXXXX")
+[[ "$T$P" =~ ^[a-zA-Z0-9_./-]+$ ]] || exit 2
+export NODE_ENV=test RADIUSPLUS_LAB_MARIADB=1
+export LD_LIBRARY_PATH=$P/usr/lib/x86_64-linux-gnu:$P/usr/lib/freeradius
+export PATH=$P/usr/bin:$P/usr/sbin:$PATH
+export FR="$T/fr" DB="$T/db" LAB_DICTIONARY=$P/usr/share/freeradius LAB_SECRET_FILE=$T/secret
+export NEXTAUTH_SECRET=$(openssl rand -hex 32)
+export DATABASE_URL=mysql://fixture:$(openssl rand -hex 24)@127.0.0.1:33953/phase_radsql
+export NODE_PATH="$PWD/backend/node_modules:$PWD/node_modules"
+mkdir -p "$T/var/run/freeradius" "$T/log/radacct" "$DB"
+node -e "for(const port of [33953,33153])require('net').createServer().listen(port,'127.0.0.1',function(){this.close()});for(const port of [38152,38153,38252,38253])require('dgram').createSocket('udp4').bind(port,'127.0.0.1',function(){this.close()})"
+if [[ ! -d "$FR" ]];then
+cp -a "$FR_TEMPLATE" "$FR"
+for f in "$FR"/{clients.conf,sites-enabled/default,mods-enabled/sql,mods-enabled/rest,radiusd.conf}; do
+  [[ ! -L "$f" && "$(realpath -m "$f")" == "$FR/"* ]] || exit 2
+done
+[[ $(ls -A "$FR/sites-enabled") == default ]] || exit 2
+sed -i -E "s|^prefix = .*|prefix = $P/usr|;s|^libdir = .*|libdir = $P/usr/lib/freeradius|;s|^raddbdir = .*|raddbdir = $FR|;s|^logdir = .*|logdir = $T/log|;s|^localstatedir = .*|localstatedir = $T/var|" "$FR/radiusd.conf"
+for i in 1 2 3; do openssl rand -hex 24 > "$T/secret$i"; done
+openssl rand -hex 24 > "$T/dbkey"
+fi
+cat > "$FR/clients.conf" <<EOF
+client localfixture {
+ ipaddr = 127.0.0.1
+ secret = "$(cat "$T/secret1")"
+ require_message_authenticator = yes
+}
+client authorizedbranch {
+ ipaddr = 127.0.0.2
+ secret = "$(cat "$T/secret2")"
+ require_message_authenticator = yes
+}
+client unassignedbranch {
+ ipaddr = 127.0.0.3
+ secret = "$(cat "$T/secret3")"
+ require_message_authenticator = yes
+}
+EOF
+C=backend/freeradius-config
+sed -e 's/localhost/127.0.0.1/g;s/3306/33953/g;s/salfanet_user/lab_aaa/g;s/salfanet_radius/phase_radsql/g' -e "s/DB_PASSWORD_PLACEHOLDER/$(cat "$T/dbkey")/" "$C/mods-available/sql" > "$FR/mods-enabled/sql"
+sed -e 's/localhost:3001/127.0.0.1:33153/g' "$C/mods-available/rest" > "$FR/mods-enabled/rest"
+sed -e 's/ipaddr = \*/ipaddr = 127.0.0.1/;5s/port = 0/port = 38152/;11s/port = 0/port = 38153/' "$C/sites-enabled/default" > "$FR/sites-enabled/default"
+if [[ ! -d "$DB/mysql" ]]; then
+mariadb-install-db --no-defaults --basedir="$P/usr" --datadir="$DB" --auth-root-authentication-method=socket --skip-test-db >"$T/init.log" 2>&1
+fi
+mariadbd --no-defaults --basedir="$P/usr" --datadir="$DB" --socket="$DB/lab.sock" --pid-file="$DB/lab.pid" --bind-address=127.0.0.1 --port=33953 --innodb-buffer-pool-size=96M --log-error="$DB/error" &
+dbpid=$!
+cleanup(){
+for pid in ${frpid:-} ${apipid:-} "$dbpid"; do kill "$pid" 2>/dev/null || :; done
+wait || :
+}
+trap cleanup EXIT
+for i in {1..40};do [[ -S "$DB/lab.sock" ]] && break; sleep .25;done
+test -S "$DB/lab.sock"
+function local_sql { mariadb --no-defaults --user="$(id -un)" --socket="$DB/lab.sock" "$@"; }
+local_sql -N -e 'SELECT @@version'
+local_sql <<SQL
+
+CREATE DATABASE phase_radsql DEFAULT CHARSET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'fixture'@'127.0.0.1' IDENTIFIED BY '$(node -p "new URL(process.env.DATABASE_URL).password")';
+GRANT ALL ON phase_radsql.* TO 'fixture'@'127.0.0.1';
+CREATE USER IF NOT EXISTS 'lab_aaa'@'127.0.0.1' IDENTIFIED BY '$(cat "$T/dbkey")';
+GRANT SELECT, INSERT, UPDATE, DELETE ON phase_radsql.* TO 'lab_aaa'@'127.0.0.1';
+SQL
+for x in backend/prisma/migrations/*/migration.sql;do local_sql phase_radsql < "$x";done
+echo migrated
+freeradius -C -l stdout -d "$FR" -D "$LAB_DICTIONARY" > "$T/config.log" 2>&1
+echo configured
+runNode=(node --conditions=react-server --import tsx)
+cd backend
+"${runNode[@]}" tests/central-handlers.lab.cjs > "$T/api.log" 2>&1 &
+apipid=$!
+for i in {1..90};do grep -q listening "$T/api.log" && break; sleep .25;done
+grep -q listening "$T/api.log"
+echo handlers_ready
+cp -a "$T/fr" "$T/backup"
+sed -i "s|$T/fr|$T/backup|g;s|^pidfile = .*|pidfile = $T/backup.pid|" "$T/backup/radiusd.conf"
+sed -i 's/38152/38252/g;s/38153/38253/g' "$T/backup/sites-enabled/default"
+export LAB_BACKUP="$T/backup"
+"${runNode[@]}" tests/central-failover.lab.cjs

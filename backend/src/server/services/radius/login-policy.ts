@@ -43,10 +43,11 @@ export async function loginPolicy(db: LoginStore, username: string, source?: str
            u.id AS userId, u.routerId AS userRouter, u.status, u.expiredAt, u.autoIsolationEnabled,
            v.id AS voucherId, v.routerId AS voucherRouter, g.router_id AS granted
       FROM nas n
+      LEFT JOIN router_connections direct ON direct.routerId=n.id
       LEFT JOIN pppoe_users u ON u.username = ${username}
       LEFT JOIN hotspot_vouchers v ON v.code = ${username}
       LEFT JOIN voucher_radius_grants g ON g.voucher_id=v.id AND g.owner_id=v.routerId AND g.router_id=n.id
-     WHERE n.nasname = ${source} OR n.ipAddress = ${source}
+     WHERE n.nasname = ${source} OR (direct.routerId IS NULL AND n.ipAddress = ${source})
      LIMIT 2`;
   if (rows.length !== 1) return denied();
   const row = rows[0];
