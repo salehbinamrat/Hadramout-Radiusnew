@@ -8,8 +8,9 @@ import {routerOsTls,withRouterDeadline} from '@/server/services/mikrotik/transpo
 type Row=Record<string,string>;
 type RecordEntry={id:string;actorId:string;routerId:string;intent:string;state:string;expiresAt:Date;snapshot?:string};
 const m=vi.hoisted(()=>({
-  records:new Map<string,RecordEntry>(),grant:vi.fn(),current:vi.fn(),router:vi.fn(),tls:vi.fn(),send:vi.fn(),
-  firewall:vi.fn(),release:vi.fn(),live:vi.fn(),path:vi.fn(),connect:vi.fn(),
+  db:undefined as typeof import('@/server/db/client').prisma|undefined,
+  lostCommit:false,records:new Map<string,RecordEntry>(),grant:vi.fn(),current:vi.fn(),router:vi.fn(),tls:vi.fn(),send:vi.fn(),
+  firewall:vi.fn(),close:vi.fn(),release:vi.fn(),live:vi.fn(),path:vi.fn(),connect:vi.fn(),
 }));
 vi.mock('@/server/middleware/api-auth',()=>({requirePermission:m.grant}));
 vi.mock('@/server/middleware/operation-access',()=>({requireRouterOperation:(auth:unknown)=>auth}));
@@ -25,28 +26,30 @@ vi.mock('node-routeros',()=>({RouterOSAPI:class{
   on(){}
   connect=m.connect;
   write=m.send;
-  close(){}
+  close=m.close;
 }}));
 vi.mock('@/server/db/client',()=>{
-  type Query={where:Omit<RecordEntry,'expiresAt'>&{expiresAt?:{gt:Date}};data:RecordEntry};
+  type Query={where:Partial<Omit<RecordEntry,'expiresAt'|'state'>>&{
+    state:string|{in:string[]};expiresAt?:{gt:Date}};data:RecordEntry};
   function find({where}:Query){
-    const row=where.id?m.records.get(where.id):[...m.records.values()].reverse().find(r=>
-      r.state===where.state&&r.routerId===where.routerId&&r.actorId===where.actorId&&r.intent===where.intent);
-    return row&&row.state===where.state&&(!where.expiresAt||
-      (row.expiresAt>where.expiresAt.gt&&row.actorId===where.actorId&&row.intent===where.intent&&row.routerId===where.routerId))
-      ? row : null;
+    const {state,expiresAt,...criteria}=where;
+    return [...m.records.values()].reverse().find(row=>
+      (typeof state==='string'?state===row.state:state.in.includes(row.state))&&
+      (!expiresAt||row.expiresAt>expiresAt.gt)&&
+      Object.entries(criteria).every(([key,value])=>row[key as keyof RecordEntry]===value));
   }
-  return {prisma:{router:{findUnique:m.router,findFirst:m.current},cronLock:{findFirst:m.live},
+  const fake={router:{findUnique:m.router,findFirst:m.current},cronLock:{findFirst:m.live},
     routerProvision:{
       create:({data}:Query)=>m.records.set(data.id,{...data}),
       findFirst:find,
-      update:({where,data}:Query)=>Object.assign(m.records.get(where.id)!,data),
       updateMany:async(query:Query)=>{
         const row=find(query);
         if(row)Object.assign(row,query.data);
+        if(m.lostCommit&&query.data.state==='LAN_APPLIED')throw new Error('ambiguous commit');
         return {count:row?1:0};
       },
-    }}};
+    }};
+  return {get prisma(){return m.db??fake}};
 });
 
 const origin='https://admin.test',id=randomUUID(),admin={authorized:true,isGlobal:true,userId:'owner'};
@@ -55,9 +58,11 @@ const device={id,nasname:'10.10.4.1',ipAddress:'10.10.4.1',ports:1812,coaPort:37
   remoteSites:[],connection:{source:'10.10.4.1',serverIp:'10.10.4.8',method:'LAN_DIRECT',managed:true,
     service:'hotspot',accountingPort:1813,revision:1,syncedAt:new Date()}};
 let ppp:Row;
+let onRead:((path:string)=>void)|undefined;
 let profiles:Row[],servers:Row[],radius:Row[],writes:string[],trap:string,source:string;
 beforeEach(()=>{
   vi.resetAllMocks();
+  onRead=undefined;m.lostCommit=false;
   vi.stubEnv('NEXTAUTH_URL',origin);
   vi.stubEnv('SECRETS_ENCRYPTION_KEY',randomUUID());
   m.records.clear();
@@ -81,6 +86,7 @@ beforeEach(()=>{
       '/ip/hotspot/print':servers,'/ip/hotspot/profile/print':profiles,'/radius/print':radius,
     };
     if(data[path]){
+      onRead?.(path);
       expect(args).toHaveLength(1);
       expect(args[0]).toMatch(/^=.proplist=/);
       expect(args[0]).not.toMatch(/secret|password/);
@@ -164,6 +170,7 @@ test('reject forged IDs, extra parameters, wrong actor, expiry and stale device 
   const fresh=await call();
   servers.push({name:'another',profile:'shared'});
   expect((await apply(fresh.operation)).status).toBe(409);
+  expect(m.firewall).not.toHaveBeenCalled();
   expect(writes).toEqual([]);
 });
 test('WAN, VPN, untrusted API, unsupported services, wrong source and operator destinations are protected',async()=>{
@@ -262,6 +269,7 @@ for(const service of ['ppp','both'])test('routed '+service+' requires global app
   const approve=(operation:string)=>call({action:'apply',approved:true,operation,selected,confirmPpp:true});
   ppp['interim-update']='1m';
   expect((await approve(preview.operation)).status).toBe(409);
+  expect(m.firewall).not.toHaveBeenCalled();
   expect(writes).toEqual([]);
   const {operation}=await call();
   expect((await approve(operation)).state).toBe('LAN_APPLIED');
@@ -284,4 +292,194 @@ test('PPP conflict blocks both, rollback on AAA trap preserves Hotspot and exist
   expect((await call({action:'apply',approved:true,operation,selected:['*1'],confirmPpp:true})).status).toBe(409);
   expect(m.records.get(operation)?.state).toBe('LAN_RESTORED');
   expect(writes).toEqual(['add','*1','*1','remove']);
+});
+
+const review=(operation:string)=>call({action:'review',operation});
+test('lost acknowledgement blocks additional writes and permits only an exact, owner-scoped review',async()=>{
+  const {operation}=await call();
+  const original=structuredClone(profiles);
+  trap='lost';
+  expect((await apply(operation)).status).toBe(409);
+  trap='';
+  const row=m.records.get(operation)!;
+  expect(row.state).toBe('LAN_REVIEW');
+  const {decryptSecret}=await import('@/server/crypto/secret-vault');
+  expect(row.snapshot).toMatch(/^enc:v1:/);
+  const checkpoint=decryptSecret(row.snapshot!);
+  expect(checkpoint.includes(device.secret)||checkpoint.includes(device.password)).toBe(false);
+  expect(JSON.parse(checkpoint).after.entry).toBe('*A');
+  expect(JSON.parse(checkpoint).after.profiles[0].radius).toBe(false);
+  expect((await review(operation)).status).toBe(409);
+  expect((await undo(operation)).status).toBe(409);
+  expect((await apply((await call()).operation)).status).toBe(409);
+  expect(m.firewall).toHaveBeenCalledOnce();
+  // Operator restores only the disputed profile in WinBox.
+  profiles=original;
+  m.grant.mockReturnValue({...admin,userId:'second'});
+  expect((await review(operation)).status).toBe(409);
+  m.grant.mockReturnValue(admin);
+  const deadline=row.expiresAt;
+  expect((await review(operation)).state).toBe('LAN_RECOVERABLE');
+  expect(row.expiresAt).toEqual(deadline);
+  expect((await review(operation)).status).toBe(409);
+  expect(writes).toEqual(['add','*1']);
+  expect((await undo(operation)).state).toBe('LAN_RESTORED');
+  expect(row.snapshot).toBeNull();
+  expect(writes).toEqual(['add','*1','remove']);
+  expect(m.firewall).toHaveBeenCalledOnce();
+});
+test('interrupted restoration resumes only from verified settings and leaves PPP untouched',async()=>{
+  const {operation}=await call();
+  expect((await apply(operation,['*1','*2'])).state).toBe('LAN_APPLIED');
+  trap='*1';
+  expect((await undo(operation)).status).toBe(409);
+  expect(writes).toEqual(['add','*1','*2','*2']);
+  const row=m.records.get(operation)!;
+  expect(row.state).toBe('LAN_REVIEW');
+  // Simulate loss of the worker before its exception handler.
+  row.state='LAN_RUNNING';
+  trap='';
+  const deadline=row.expiresAt;
+  row.expiresAt=new Date(1);
+  expect((await review(operation)).status).toBe(409);
+  row.expiresAt=deadline;
+  expect((await review(operation)).state).toBe('LAN_RECOVERABLE');
+  expect((await undo(operation)).state).toBe('LAN_RESTORED');
+  expect(writes).toEqual(['add','*1','*2','*2','*1','remove']);
+});
+test('an old interrupted preview can be closed with no writes and never grants undo',async()=>{
+  const {operation}=await call();
+  const row=m.records.get(operation)!;
+  row.state='LAN_RUNNING';
+  expect((await review(operation)).state).toBe('LAN_RESTORED');
+  expect(row.snapshot).toBeNull();
+  expect((await undo(operation)).status).toBe(409);
+  expect(m.firewall).not.toHaveBeenCalled();
+  expect(writes).toEqual([]);
+});
+test('operator edits during synchronisation abort before the first write',async()=>{
+  const {operation}=await call();
+  m.firewall.mockImplementationOnce(()=>{servers.push({name:'later',profile:'shared'});return 'verified'});
+  expect((await apply(operation)).status).toBe(409);
+  expect(m.records.get(operation)?.state).toBe('LAN_PREVIEW');
+  expect(writes).toEqual([]);
+});
+test('no idle socket during NAS sync and a fresh TLS connection must succeed before any write',async()=>{
+  const {operation}=await call();
+  m.firewall.mockImplementationOnce(()=>{
+    m.connect.mockRejectedValueOnce(Error('unavailable'));
+    return 'verified';
+  });
+  expect((await apply(operation)).status).toBe(409);
+  expect(m.close.mock.invocationCallOrder[1]).toBeLessThan(m.firewall.mock.invocationCallOrder[0]);
+  expect(m.connect.mock.invocationCallOrder[2]).toBeGreaterThan(m.firewall.mock.invocationCallOrder[0]);
+  expect(m.records.get(operation)?.state).toBe('LAN_PREVIEW');
+  expect(writes).toEqual([]);
+  expect((await apply(operation)).state).toBe('LAN_APPLIED');
+});
+test('an unusable legacy key cannot trigger sync or change the router',async()=>{
+  m.router.mockResolvedValue({...device,secret:'short'});
+  const {operation}=await call();
+  expect((await apply(operation)).status).toBe(409);
+  expect(m.firewall).not.toHaveBeenCalled();
+  expect(writes).toEqual([]);
+});
+test('intervening edits after a checkpoint never get overwritten by the next profile write',async()=>{
+  const {operation}=await call();
+  let reads=0;
+  onRead=path=>{
+    if(path==='/ip/hotspot/profile/print'&&writes.length===1&&++reads===2)
+      profiles[0]['radius-interim-update']='1m';
+  };
+  expect((await apply(operation)).status).toBe(409);
+  expect(profiles[0]['radius-interim-update']).toBe('1m');
+  expect(writes).toEqual(['add']);
+  expect(m.records.get(operation)?.state).toBe('LAN_REVIEW');
+});
+test('changed destination options prevent removal, equivalent time formats permit explicit retry',async()=>{
+  const {operation}=await call();
+  expect((await apply(operation)).state).toBe('LAN_APPLIED');
+  for(const patch of [{timeout:'1s'},{timeout:'3s',protocol:'radsec'},{protocol:'udp',realm:'edited'}]){
+    Object.assign(radius[0],patch);
+    expect((await undo(operation)).status).toBe(409);
+    expect(m.records.get(operation)?.state).toBe('LAN_APPLIED');
+    expect(writes).toEqual(['add','*1']);
+  }
+  Object.assign(radius[0],{timeout:'3000ms',realm:''});
+  expect((await undo(operation)).state).toBe('LAN_RESTORED');
+});
+test('ambiguous or inactive source addresses cannot produce an approval',async()=>{
+  const driver=m.send.getMockImplementation()!;
+  const ip={address:device.nasname+'/24',disabled:'no'};
+  for(const rows of [[ip,ip],[{...ip,invalid:'yes'}],[{...ip,disabled:'yes'}]]){
+    m.send.mockImplementation((path,args)=>path==='/ip/address/print'?rows:driver(path,args));
+    expect((await call()).status).toBe(409);
+  }
+  expect(m.records.size).toBe(0);
+});
+
+test('a lost database acknowledgement cannot trigger rollback after the final commit',async()=>{
+  const {operation}=await call();
+  m.lostCommit=true;
+  expect((await apply(operation)).status).toBe(409);
+  expect(writes).toEqual(['add','*1']);
+  expect(m.records.get(operation)?.state).toBe('LAN_APPLIED');
+  expect((await undo(operation)).state).toBe('LAN_RESTORED');
+});
+
+test('permission withdrawal between the final read and the write stops execution',async()=>{
+  const {operation}=await call();
+  let reads=0;
+  onRead=path=>{
+    if(path==='/ip/hotspot/profile/print'&&++reads===3)m.grant.mockReturnValue({...admin,isGlobal:false});
+  };
+  expect((await apply(operation)).status).toBe(409);
+  expect(writes).toEqual([]);
+  m.grant.mockReturnValue(admin);
+  expect((await review(operation)).state).toBe('LAN_RESTORED');
+});
+
+// Optional integration run inside the migrated, disposable central lab only.
+// The API transport is still a fixture. Use real Prisma predicates and rows.
+if(process.env.HRN_LAN_CHECKPOINT_SQL==='yes')test('MariaDB persists an encrypted interrupted checkpoint across requests',async()=>{
+  const url=new URL(process.env.DATABASE_URL!);
+  expect([process.env.V24_DISPOSABLE_DB,url.hostname,url.port,url.pathname,url.username])
+    .toEqual(['yes','127.0.0.1','33953','/phase_radsql','fixture']);
+  const {PrismaClient}=await import('@prisma/client');
+  expect(process.env.RADIUSPLUS_LAB_MARIADB).toBe('1');
+  const {labDriver}=await import('../prisma/lab-driver');
+  const db=new PrismaClient({...labDriver()});
+  const {encryptSecret,decryptSecret}=await import('@/server/crypto/secret-vault');
+  try{
+    expect(await db.router.count()).toBe(0);
+    m.db=db;
+    const {remoteSites,connection,...fields}=device;
+    expect(remoteSites).toHaveLength(0);
+    await db.router.create({data:{...fields,name:'fixture',shortname:'fixture',password:encryptSecret(device.password),
+      secret:encryptSecret(device.secret),connection:{create:connection}}});
+    await db.cronLock.create({data:{jobKey:'direct-radius:'+id,ownerToken:'lock',expiresAt:new Date(Date.now()+60000)}});
+    const original=structuredClone(profiles);
+    const {operation}=await call();
+    expect(operation).toBeTruthy();
+    trap='lost';
+    expect((await apply(operation)).status).toBe(409);
+    const read=()=>db.routerProvision.findUniqueOrThrow({where:{id:operation}});
+    const row=await read();
+    expect(row.state).toBe('LAN_REVIEW');
+    expect(row.snapshot).toMatch(/^enc:v1:/);
+    const checkpoint=JSON.parse(decryptSecret(row.snapshot!));
+    expect(checkpoint.after.entry).toBe('*A');
+    expect(checkpoint.after.profiles[0].radius).toBe(false);
+    expect((await review(operation)).status).toBe(409);
+    profiles=original;trap='';
+    expect((await review(operation)).state).toBe('LAN_RECOVERABLE');
+    expect(writes).toEqual(['add','*1']);
+    expect((await undo(operation)).state).toBe('LAN_RESTORED');
+    expect(await read()).toMatchObject({state:'LAN_RESTORED',snapshot:null});
+    expect(await db.routerProvision.count()).toBe(1);
+    expect(writes).toEqual(['add','*1','remove']);
+  }finally{
+    m.db=undefined;
+    await db.$disconnect();
+  }
 });

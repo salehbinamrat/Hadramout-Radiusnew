@@ -10,7 +10,7 @@ import { destinationChecks, inspectRouterOs } from "@/server/services/mikrotik/r
 
 const mocks = vi.hoisted(() => ({
   router: vi.fn(), aggregate: vi.fn(), count: vi.fn(), command: vi.fn(), close: vi.fn(), login: vi.fn(),
-  socket: vi.fn(), reachable: true, tool: vi.fn(), scope: vi.fn(), network: true, samples: vi.fn(), provisions:vi.fn(),
+  socket: vi.fn(), reachable: true, tool: vi.fn(), scope: vi.fn(), network: true, samples: vi.fn(), provisions:vi.fn(),pending:vi.fn(),
 }));
 vi.mock('node:net', () => ({
   default: {
@@ -42,7 +42,7 @@ vi.mock('@/server/auth/resolve-operator-scope', () => ({ resolveSessionOperatorS
 vi.mock('@/server/db/client', () => ({
   prisma: {
     router: { findUnique: mocks.router },
-    routerProvision: { findMany: mocks.provisions },
+    routerProvision: { findMany: mocks.provisions, findFirst: mocks.pending },
     radacct: { aggregate: mocks.aggregate, count: mocks.count },
   },
 }));
@@ -109,10 +109,30 @@ test('local controls exclude remote sites and reveal only current actor undo eli
   expect(report.localProfiles).toBe(true);
   expect(report.history.map((h:{canUndo:boolean})=>h.canUndo)).toEqual([true,false,false]);
   expect(JSON.stringify(report.history)).not.toMatch(/actorId|expiresAt|another/);
+  const pending={...entry,state:'LAN_REVIEW'};
+  mocks.provisions.mockResolvedValue([pending,{...pending,actorId:'another'},
+    {...pending,state:'LAN_RUNNING',expiresAt:new Date(0)},{...pending,state:'LAN_RECOVERABLE'}]);
+  const recovery=(await run(false)).connectionReport.history;
+  expect(recovery.map((h:{canReview?:boolean})=>h.canReview)).toEqual([true,false,false,undefined]);
+  expect(recovery[3].canUndo).toBe(true);
+  expect(JSON.stringify(recovery)).not.toMatch(/actorId|expiresAt|another|snapshot/);
   mocks.router.mockResolvedValue({...device,ports:1812,remoteSites:[{kind:'v7',onboardingMode:'remote'}]});
   expect((await run(false)).connectionReport.localProfiles).toBe(false);
 });
 
+test('a pending review survives twenty newer previews and cannot leak to scoped staff',async()=>{
+  mocks.router.mockResolvedValue({...device,ports:1812});
+  mocks.provisions.mockImplementation(async()=>Array.from({length:20},(_,i)=>({id:'preview-'+i,state:'LAN_PREVIEW'})));
+  await run(false);
+  expect(mocks.pending).not.toHaveBeenCalled();
+  mocks.scope.mockResolvedValue({isGlobal:true});
+  mocks.pending.mockResolvedValue({id:'paused',actorId:'lab',state:'LAN_RUNNING',expiresAt:new Date(Date.now()+60000)});
+  const report=(await run(false)).connectionReport;
+  expect(mocks.pending).toHaveBeenCalledWith(expect.objectContaining({
+    where:expect.objectContaining({routerId:device.id,actorId:'lab',intent:'local-hotspot'}),
+  }));
+  expect(report.history.at(-1)).toEqual({id:'paused',state:'LAN_RUNNING',canReview:true});
+});
 test('four failed commands and a 31-minute-old packet never pass, even with zero stale open sessions', async () => {
   mocks.command.mockRejectedValue(new Error('private-password'));
   mocks.aggregate.mockResolvedValue(history(31));
