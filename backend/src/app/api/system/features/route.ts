@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getAppVersion } from '@/server/app-version';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,7 +12,7 @@ export async function GET() {
   return NextResponse.json(
     {
       success: true,
-      version: process.env.APP_VERSION || '24.0.9',
+      version: process.env.APP_VERSION || getAppVersion(),
       timezone: 'Asia/Aden',
       features: {
         hotspot: true,
