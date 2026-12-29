@@ -344,6 +344,10 @@ test('remote verification requires the correct relay peer, both routes and a uni
   assert.equal((await verify()).radiusValidated,false);
   assert.deepEqual(f.events,[nas]);
   conflict = false;
+  timestamp=Date.now()-31*60_000;
+  const noReceipt=await verify();
+  assert.equal(noReceipt.apiReachable,true);
+  assert.equal(noReceipt.actuallyConnected,false);
   router.username = router.password = '';
   for (const age of [31, -5]) {
     timestamp = Date.now() - age * 60_000;

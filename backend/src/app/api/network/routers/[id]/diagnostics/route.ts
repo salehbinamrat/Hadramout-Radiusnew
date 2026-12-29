@@ -107,7 +107,8 @@ export async function GET(
   const staleCutoff = new Date(Date.now() - 6 * 60 * 60 * 1000);
 
   const direct=router.connection;
-  const supported = router.type === 'mikrotik' && (!direct || direct.managed);
+  const manual = direct ? !direct.managed : router.remoteSites?.some(s=>s.onboardingMode==='aws_pinned_manual') && !router.username;
+  const supported = router.type === 'mikrotik' && !manual;
   const nas = { nasipaddress: router.nasname };
   const [apiProbe, history, activeSessionsCount, staleSessionsCount, radclientReady] = await Promise.all([
     supported && host ? probeTcpPort(host, apiPort) : Promise.resolve<ProbeOutcome>({
@@ -144,7 +145,9 @@ export async function GET(
     : !supported ? unavailableInspection('هذا النوع لا يدعم RouterOS.', 'unsupported')
     : !apiProbe.ok ? unavailableInspection('تعذّر الوصول إلى منفذ الإدارة.')
     : !router.username || !decryptedPassword ? unavailableInspection('بيانات الدخول إلى RouterOS غير متاحة.')
-    : await inspectRouterOs({ host, port: apiPort, username: router.username, password: decryptedPassword }, knownSecrets);
+    : await inspectRouterOs({ host, port: apiPort, username: router.username, password: decryptedPassword,
+        expected:direct?{source:router.nasname,server:direct.serverIp,backup:direct.backupIp,
+          auth:router.ports??1812,acct:direct.accountingPort,service:direct.service}:undefined }, knownSecrets);
 
   const snapshot = evaluateNasDiagnostics({
     routerId: router.id,
@@ -216,10 +219,10 @@ export async function GET(
     },
   ];
 
-  let summary = !supported ? 'هذا الجهاز لا يدعم تشخيص RouterOS.'
+  let summary = manual?'الإدارة غير مطلوبة للربط اليدوي.':!supported ? 'هذا الجهاز لا يدعم تشخيص RouterOS.'
     : apiProbe.ok ? 'منفذ الإدارة قابل للوصول. لم تُختبر مصادقة API.'
     : 'تعذّر الاتصال بمنفذ الإدارة.';
-  if (routerOsInspection) {
+  if (routerOsInspection && !manual) {
     summary = routerOsInspection.error || 'نجحت قراءات RouterOS الأربع.';
     checks.push({
       id: 'routeros_readonly', titleAr: 'قراءات RouterOS',
@@ -239,7 +242,7 @@ export async function GET(
       detailAr: routerOsInspection.version
         ? `RouterOS ${routerOsInspection.version} · تحقّق من إمكانات الجهاز قبل تفعيل أي خدمة.`
         : 'لم تُقرأ النسخة. يمكن متابعة فحص المحاسبة بصورة مستقلة.',
-    }, ...readings);
+    }, ...readings, ...routerOsInspection.observations);
   }
   if (accountingIncomplete) summary += ' بيانات المحاسبة غير مكتملة.';
   else if (stale) summary += ' بيانات المحاسبة خارج نافذة الحداثة.';
@@ -278,7 +281,7 @@ export async function GET(
         site,authState,decision:sample?.decision,observedAt:sample?.time,
         accounting:sample?.label||(!traffic?'تعذر التحقق':traffic.truncated?'نافذة مزدحمة. ابدأ جولة ميدانية أقصر.':'لا توجد عينة مطابقة في آخر ١٥ دقيقة'),ack:sample?.ack,
         accountingTime:lastAccountingPacketAt, sessions:activeSessionsCount,stale:staleSessionsCount,
-        management:direct&&!direct.managed?'غير مطلوب':!supported?'غير مدعوم':!apiProbe.ok?'تعذر التحقق':
+        management:manual?'غير مطلوب':!supported?'غير مدعوم':!apiProbe.ok?'تعذر التحقق':
           !deep?'لم يتم اختباره':routerOsInspection?.ok?'يعمل':routerOsInspection?.authenticated?'متصل جزئيًا':'تعذر التحقق',
         tcp:supported?apiProbe.ok:null, version:routerOsInspection?.version||null,history:historyRows,
       },

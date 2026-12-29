@@ -76,6 +76,12 @@ freeradius -C -l stdout -d "$FR" -D "$LAB_DICTIONARY" > "$T/config.log" 2>&1
 echo configured
 runNode=(node --conditions=react-server --import tsx)
 cd backend
+case "${LAB_SCENARIO:-failover}" in
+  direct) "${runNode[@]}" --test tests/direct-enrollment.lab.cjs; exit ;;
+  gateways) "${runNode[@]}" --test tests/gateway-flow.lab.cjs; exit ;;
+  failover) ;;
+  *) exit 2 ;;
+esac
 "${runNode[@]}" tests/central-handlers.lab.cjs > "$T/api.log" 2>&1 &
 apipid=$!
 for i in {1..90};do grep -q listening "$T/api.log" && break; sleep .25;done

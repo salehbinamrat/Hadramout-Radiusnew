@@ -13,7 +13,31 @@ const sources = [
 type Field = typeof sources[number][0];
 type Outcome = 'success' | 'failed' | 'unsupported';
 type Reading = { id: Field; titleAr: string; state: Outcome; detailAr: string };
-type Connection = { host: string; port: number; username: string; password: string };
+type Expected = {source:string; server:string; backup:string|null; service:string; auth:number; acct:number};
+type Connection = { host: string; port: number; username: string; password: string; expected?:Expected };
+type Observation = {id:string;titleAr:string;detailAr:string;status:'pass'|'warn'|'untested'};
+
+export function destinationChecks(rows:Record<string,string>[], expected:Expected):Observation[] {
+  const result:Observation[]=[];
+  const services=expected.service==='both'?['hotspot','ppp']:[expected.service];
+  for(const [index,address] of [expected.server,expected.backup].entries()){
+    if(!address)continue;
+    for(const service of services){
+      const id='destination_'+index+'_'+service;
+      const titleAr=(index?'الوجهة الاحتياطية':'الوجهة الأساسية')+' · '+service;
+      const selected=rows.filter(r=>r.address===address&&r.service?.split(',').includes(service));
+      const row=selected[0];
+      const problem=!row?'لم نجد مدخلًا مطابقًا للخدمة. راجع العنوان واسم الخدمة.':
+        selected.length!==1?'أكثر من وجهة للخدمة على العنوان نفسه. راجع محددات الخدمة قبل أي تعديل.':
+        flag(row.disabled)!==false?'لم يتأكد تفعيل المدخل. راجع حالة الوجهة.':
+        row['src-address']!==expected.source?'لم يتطابق المصدر الصريح مع NAS. تحقق من عنوان الحزم الفعلي.':
+        Number(row['authentication-port'])!==expected.auth||Number(row['accounting-port'])!==expected.acct?
+          'منافذ الوجهة مختلفة. راجع منافذ الاستماع والمصادقة والمحاسبة.':null;
+      result.push({id,titleAr,status:problem?'warn':'pass',detailAr:problem??'تطابقت إعدادات المصدر والمنافذ والخدمة. تبقى تجربة الكرت.'});
+    }
+  }
+  return result;
+}
 
 function summarize(readings: Reading[], authenticated: boolean) {
   const completed = readings.filter(read => read.state === 'success').length;
@@ -28,6 +52,7 @@ function summarize(readings: Reading[], authenticated: boolean) {
 
 function emptyValues() {
   return {
+    observations: [] as Observation[],
     version: null as string | null,
     identity: null as string | null,
     radiusEntriesCount: null as number | null,
@@ -71,7 +96,7 @@ export async function inspectRouterOs(router: Connection, secrets: string[]) {
     const readings = await Promise.all(sources.map(async ([id, titleAr, command]): Promise<Reading> => {
       const failed = (detailAr: string): Reading => ({ id, titleAr, state: 'failed', detailAr });
       try {
-        const fields={identity:'name',radius:'.id',incoming:'accept,port',hotspot:'use-radius'};
+        const fields={identity:'name',radius:router.expected?'.id,address,src-address,service,authentication-port,accounting-port,disabled':'.id',incoming:'accept,port',hotspot:router.expected?'use-radius,radius-accounting':'use-radius'};
         const rows = await api!.write(command,['=.proplist='+fields[id]]);
         if (!Array.isArray(rows) || rows.some(row => !row || typeof row !== 'object' || Array.isArray(row))) {
           return failed('استجابة RouterOS غير صالحة.');
@@ -85,6 +110,7 @@ export async function inspectRouterOs(router: Connection, secrets: string[]) {
             break;
           }
           case 'radius': {
+            if(router.expected)values.observations.push(...destinationChecks(rows,router.expected));
             values.radiusEntriesCount = rows.length;
             detailAr = `عدد المدخلات المسجّلة ${rows.length}.`;
             break;
@@ -102,6 +128,11 @@ export async function inspectRouterOs(router: Connection, secrets: string[]) {
             const states = rows.map(row => flag(row['use-radius']));
             if (states.includes(null)) return failed('لم يُحدّد استخدام RADIUS في كل ملفات هوتسبوت.');
             values.hotspotRadiusProfilesCount = states.filter(Boolean).length;
+            if(router.expected && router.expected.service!=='ppp'){
+              const count=rows.filter(row=>flag(row['use-radius'])&&flag(row['radius-accounting'])).length;
+              values.observations.push({id:'hotspot_accounting',titleAr:'محاسبة Hotspot',status:count?'untested':'warn',
+                detailAr:'عدد الملفات التي تجمع المصادقة والمحاسبة '+count+'. تحقق من اختيار الملف الفعلي.'});
+            }
             detailAr = `عدد الملفات المفعّلة ${values.hotspotRadiusProfilesCount}.`;
             break;
           }
@@ -120,6 +151,28 @@ export async function inspectRouterOs(router: Connection, secrets: string[]) {
       const raw = resource?.[0]?.version;
       if (typeof raw === 'string') values.version = routerOsVersion(redactSensitiveSecrets(raw, secrets));
     } catch { /* Keep the version unknown on unsupported/denied reads. */ }
+    if(router.expected){
+      // Additional capability reads do not decide authentication or the API login result.
+      const optional = async (command:string,fields:string) => {
+        try{
+          const data=await api!.write(command,['=.proplist='+fields]);
+          if(Array.isArray(data)&&data.length===1)return data[0];
+        }catch{/* optional menu unavailable */}
+        return null;
+      };
+      const ntp=await optional('/system/ntp/client/print','enabled,status');
+      const synced=flag(ntp?.enabled)===true&&ntp?.status==='synchronized';
+      values.observations.push({id:'time_sync',titleAr:'مزامنة الساعة',
+        status:synced?'pass':ntp?'warn':'untested',detailAr:synced?'أبلغ عميل NTP عن مزامنة الساعة.':
+          'لم تتأكد المزامنة. راجع حالة NTP وساعة الجهاز وصلاحية القراءة.'});
+      if(router.expected.service!=='hotspot'){
+        const aaa=await optional('/ppp/aaa/print','use-radius,accounting');
+        const enabled=flag(aaa?.['use-radius'])===true&&flag(aaa?.accounting)===true;
+        values.observations.push({id:'ppp_accounting',titleAr:'مصادقة PPP ومحاسبتها',
+          status:enabled?'pass':aaa?'warn':'untested',detailAr:enabled?'استخدام الراديوس والمحاسبة مفعّلان في إعداد PPP.':
+            'لم يتأكد تفعيل الخيارين. راجع إعداد PPP دون تعطيل الجلسات.'});
+      }
+    }
     return { ...values, ...summarize(readings, true) };
   } catch {
     return unavailableInspection('تعذّر فتح جلسة RouterOS موثّقة.');

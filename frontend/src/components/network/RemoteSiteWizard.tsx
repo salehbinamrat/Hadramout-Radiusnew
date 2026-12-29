@@ -72,7 +72,7 @@ interface RemoteSitesListResponse {
 
 const STATUS_LABELS: Record<string, { label: string; tone: 'good' | 'info' | 'warn' }> = {
   radius_pending: { label: 'مزامنة RADIUS معلّقة', tone: 'warn' },
-  connected: { label: 'متصل فعلياً', tone: 'good' },
+  connected: { label: 'تأكد مسار الاتصال وقت الفحص', tone: 'info' },
   dell_applied: { label: 'مطبّق على Dell — بانتظار المصافحة', tone: 'info' },
   configured: { label: 'تم الحفظ فقط (غير متصل بعد)', tone: 'warn' },
   degraded: { label: 'اتصال جزئي — راجع API أو المصافحة', tone: 'warn' },
@@ -315,6 +315,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,initialAws=fals
       const res = await apiAdmin<{
         checks: {
           actuallyConnected: boolean;
+          radiusEnabled:boolean;radiusValidated:boolean;accountingReceivedAt?:string|null;
           transportReady: boolean;
           peerMatched?:boolean;rx?:number;tx?:number;
           pppPeerUp?: boolean;
@@ -329,8 +330,12 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,initialAws=fals
       const c = res.checks;
       setTraffic(c.peerMatched && typeof c.rx==='number' && typeof c.tx==='number'?{id:selectedSite.id,rx:c.rx,tx:c.tx}:undefined);
       setNotice({
-        tone: c.actuallyConnected ? 'good' : 'warn',
-        text: c.actuallyConnected
+        tone: c.actuallyConnected && !c.radiusEnabled ? 'good' : 'warn',
+        text: c.radiusEnabled && c.transportReady ?
+          (c.accountingReceivedAt?'رُصدت محاسبة عند آخر فحص. تحقق من قرار دخول الكرت والفصل بشكل مستقل.':
+          'تأكد مسار النفق فقط. لم تُرصد محاسبة مطابقة. اختبر كرتًا وراجع المصدر والمنفذ.') +
+          (c.apiChecked&&!c.apiReachable?' لم تتأكد إدارة الراوتر.':'')
+          : c.actuallyConnected
           ? c.pppPeerUp ? 'تأكد مسار PPP. تحقق من حماية IPsec على البوابة بصورة مستقلة.' : c.apiReachable ? 'تأكد النفق ونجح اتصال الإدارة بالراوتر.' : 'تأكد النفق ورُصدت محاسبة حديثة. لم يُختبر اتصال الإدارة.'
           : c.peerMatched===false?'تعذّرت مطابقة النظير. تحقق من المفتاح العام وقصر AllowedIPs على عناوين الموقع وحدها وتحديث أداة الخادم.'
           : c.transportReady ? 'النفق متاح. تحقّق من عنوان إدارة الراوتر ومنفذه أو سجّل جلسة محاسبة تجريبية.'

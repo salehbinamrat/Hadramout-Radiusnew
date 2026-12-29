@@ -6,6 +6,7 @@ import { NextRequest } from 'next/server';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { GET } from '@/app/api/network/routers/[id]/diagnostics/route';
+import { destinationChecks, inspectRouterOs } from "@/server/services/mikrotik/router-inspection";
 
 const mocks = vi.hoisted(() => ({
   router: vi.fn(), aggregate: vi.fn(), count: vi.fn(), command: vi.fn(), close: vi.fn(), login: vi.fn(),
@@ -193,4 +194,36 @@ test('latest evidence is scoped and truncation cannot show a stale success', asy
   mocks.network = false;
   expect((await run(false)).connectionReport.accounting).toBe('تعذر التحقق');
   expect(mocks.samples).toHaveBeenCalledTimes(2);
+});
+
+const expected={source:'10.34.0.1',server:'10.34.0.3',backup:'10.34.0.4',service:'both',auth:1812,acct:1813};
+const entry={address:expected.server,'src-address':expected.source,service:'hotspot,ppp',
+  'authentication-port':'1812','accounting-port':'1813',disabled:'no'};
+test('each destination and service is independent from packet evidence',()=>{
+  expect(destinationChecks([entry],expected).map(r=>r.status)).toEqual(['pass','pass','warn','warn']);
+  for(const corrupt of [{'src-address':'10.34.0.5'},{disabled:'yes'},{'authentication-port':'1813'}]){
+    expect(destinationChecks([{...entry,...corrupt}],expected)[0].status).toBe('warn');
+  }
+  expect(destinationChecks([entry,entry],expected)[0].detailAr).toContain('أكثر من وجهة');
+});
+test('optional time, PPP and profile readings omit raw secrets and never mutate settings',async()=>{
+  mocks.command.mockImplementation(async (cmd:string)=>{
+    const fixtures:Record<string,object> = {
+      '/system/ntp/client/print':{enabled:'yes',status:'synchronized'},
+      '/ip/hotspot/profile/print':{'use-radius':'yes','radius-accounting':'yes'},
+      '/ppp/aaa/print':{'use-radius':'yes',accounting:'no'},
+      '/radius/print':entry,
+    };
+    return [{...fixtures[cmd],secret:'raw-secret'}];
+  });
+  const data=await inspectRouterOs({host:expected.source,port:8729,username:'lab',password:'private-password',expected},[]);
+  expect(data.observations.find(r=>r.id==='time_sync')?.status).toBe('pass');
+  expect(data.observations.find(r=>r.id==='ppp_accounting')?.status).toBe('warn');
+  expect(data.observations.find(r=>r.id==='hotspot_accounting')?.status).toBe('untested');
+  expect(JSON.stringify(data)).not.toContain('raw-secret');
+  for(const [cmd,args] of mocks.command.mock.calls){
+    expect(cmd.endsWith('/print')).toBe(true);
+    expect(args[0]).toMatch(/^=\.proplist=/);
+    expect(args[0]).not.toMatch(/secret|password/);
+  }
 });

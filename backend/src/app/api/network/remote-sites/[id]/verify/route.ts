@@ -158,7 +158,8 @@ export async function POST(
     let computedStatus: string;
     if (!site.dellApplied && !returnRouteReady) {
       computedStatus = 'configured';
-    } else if (transportReady && (apiExpected ? apiReachable : radiusValidated)) {
+    } else if (transportReady && (apiExpected ? apiReachable : radiusValidated) &&
+        (!site.radiusEnabled || radiusValidated) && site.status !== 'radius_pending') {
       computedStatus = 'connected';
     } else if ((pppPeerUp || wgInterfaceUp) && returnRouteReady) {
       computedStatus = 'degraded';
