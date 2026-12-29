@@ -190,6 +190,12 @@ class Lifecycle(unittest.TestCase):
         with patch.object(tls, 'run', return_value=(stock_config()*2).encode()):
             with self.assertRaisesRegex(tls.Failure,'CUSTOM'):
                 tls.nginx_guard()
+        # The service must reject writable parent directories, even for a new file.
+        unsafe = self.root/'unsafe'
+        unsafe.mkdir()
+        unsafe.chmod(0o777)
+        with self.assertRaisesRegex(tls.Failure,'PERMISSIONS'):
+            tls.safe(unsafe/'state', directory=True)
         tls.KEY.rename(tls.STATE/'private')
         tls.KEY.symlink_to(tls.STATE/'private')
         self.assertEqual(tls.status()['state'], 'PERMISSIONS')
