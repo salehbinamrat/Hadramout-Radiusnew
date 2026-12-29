@@ -65,6 +65,7 @@ export async function POST(
     // Hybrid L2TP terminates at the gateway. The local return leg is
     // WireGuard there, but a standalone AWS server sees the PPP peer itself.
     const directPpp = site.kind === 'v6_l2tp' && site.onboardingMode.startsWith('aws_');
+    const pinned = site.onboardingMode?.startsWith('aws_')&&!directPpp&&!!site.wgPublicKey;
     const targets = site.kind === 'relay' ? [site.tunnelIp, site.nasSourceIp] : [site.tunnelIp];
     const pathVerified=readOnly ? remote?.readOnlyPath===true : remote?.ready===true;
     const probe = managed ? {
@@ -74,24 +75,24 @@ export async function POST(
       {
         action: 'status',
         iface: site.wgInterface,
-        siteIps: targets,
+        siteIps: targets,...(pinned&&{expectedPeer:site.wgPublicKey}),
         ...(directPpp && { transport: 'ppp', localIp: site.hubTunnelIp }),
       },
       false,
     );
 
-    const live = probe.live as { pppPeerUp?: boolean; interfaceUp?: boolean; siteHandshakeAgeSec?: number } | undefined;
+    const live = probe.live as { peerMatched?:boolean; siteRxBytes?:number;siteTxBytes?:number; pppPeerUp?: boolean; interfaceUp?: boolean; siteHandshakeAgeSec?: number } | undefined;
     const siteChecks = probe.sites as Record<string, { inAllowedIps?: boolean; returnRouteReady?: boolean }> | undefined;
     const wgInterfaceUp = !directPpp && probe.ok && live?.interfaceUp === true;
     // Keep the older leg for expiry. The diagnostic response carries both independent ages.
     const age = managed ? remote && remote.dellAge!==null && remote.age!==null
       ? Math.max(remote.dellAge,remote.age) : null : directPpp ? null : live?.siteHandshakeAgeSec;
-    const handshakeAgeSec = probe.ok && typeof age === 'number' && Number.isSafeInteger(age) && age >= 0 && age <= 2147483647 ? age : null;
+    const handshakeAgeSec = probe.ok && (!pinned || live?.peerMatched===true) && typeof age === 'number' && Number.isSafeInteger(age) && age >= 0 && age <= 2147483647 ? age : null;
     const handshakeFresh = handshakeAgeSec !== null && handshakeAgeSec <= 180;
     const pppPeerUp = directPpp && probe.ok && live?.pppPeerUp === true && site.tunnelIp === site.nasSourceIp;
     const returnRouteReady = probe.ok && targets.every(ip =>
       siteChecks?.[ip]?.returnRouteReady === true && (directPpp ? pppPeerUp : siteChecks[ip].inAllowedIps === true));
-    const transportReady = returnRouteReady && (directPpp ? pppPeerUp : wgInterfaceUp && handshakeFresh);
+    const transportReady = (!pinned||live?.peerMatched===true) && returnRouteReady && (directPpp ? pppPeerUp : wgInterfaceUp && handshakeFresh);
 
     // A relay terminates the tunnel, not RouterOS. Never forward credentials
     // to it or to a changed address just because the API port is reachable.
@@ -157,7 +158,8 @@ export async function POST(
     let computedStatus: string;
     if (!site.dellApplied && !returnRouteReady) {
       computedStatus = 'configured';
-    } else if (transportReady && (apiExpected ? apiReachable : radiusValidated)) {
+    } else if (transportReady && (apiExpected ? apiReachable : radiusValidated) &&
+        (!site.radiusEnabled || radiusValidated) && site.status !== 'radius_pending') {
       computedStatus = 'connected';
     } else if ((pppPeerUp || wgInterfaceUp) && returnRouteReady) {
       computedStatus = 'degraded';
@@ -213,6 +215,7 @@ export async function POST(
           wgInterfaceUp,
           handshakeAgeSec,
           handshakeFresh,
+          ...(pinned&&{peerMatched:live?.peerMatched===true,rx:live?.siteRxBytes??null,tx:live?.siteTxBytes??null}),
           returnRouteReady,
           apiChecked,
           transportReady,

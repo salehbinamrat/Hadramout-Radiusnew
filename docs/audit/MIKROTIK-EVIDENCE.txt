@@ -1,0 +1,186 @@
+Code be65ea9495173795eb64a1b02475db39bd4c2146
+Base 1355fbb9225bd9e80f819eb46d9179b3ce993da4
+Local execution. Operational secrets and machine identifiers omitted.
+
+pnpm typecheck
+frontend typecheck: Done
+backend typecheck: Done
+
+RADIUSPLUS_LAB_MARIADB=1 pnpm test
+ℹ tests 921
+ℹ pass 921
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ tests 115
+ℹ pass 115
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ tests 36
+ℹ pass 36
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+      Tests  228 passed (228)
+All local groups passed. External integration checks are separate.
+
+cd backend && pnpm exec vitest run --config tests/router-settings.lab.config.ts
+      Tests  18 passed (18)
+
+cd backend && pnpm exec vitest run --config tests/router-diagnostics.lab.config.ts
+      Tests  14 passed (14)
+
+python3 -B scripts/gateway-agent.test.py
+Ran 18 tests in 0.673s
+OK
+
+python3 -B scripts/remote-site-helper.test.py
+Ran 16 tests in 0.076s
+OK
+
+python3 -B scripts/tunnel-helper.test.py
+Ran 3 tests in 0.007s
+OK
+
+python3 -B scripts/nas-sync.test.py
+Ran 2 tests in 0.007s
+OK
+
+CHROMIUM_PATH=/usr/bin/chromium node frontend/scripts/connection-center-browser.mjs
+PASS 360 RTL, direct fields, standalone cloud, independent results, preview and cancellation
+PASS 768 RTL, direct fields, standalone cloud, independent results, preview and cancellation
+PASS 1440 RTL, direct fields, standalone cloud, independent results, preview and cancellation
+
+CHROMIUM_PATH=/usr/bin/chromium node frontend/scripts/router-settings-browser.mjs
+PASS 393px · metadata-only and zero coordinates, refreshed card, three device types and invalidation of a stale test, Arabic LAN preview without API or secret disclosure.
+PASS 1440px · metadata-only and zero coordinates, refreshed card, three device types and invalidation of a stale test, Arabic LAN preview without API or secret disclosure.
+
+CHROMIUM_PATH=/usr/bin/chromium node frontend/scripts/router-status-browser.mjs
+PASS router status 390 px, partial, missing, disabled, unsupported, expiry and failed refresh
+PASS router status 1440 px, partial, missing, disabled, unsupported, expiry and failed refresh
+
+CHROMIUM_PATH=/usr/bin/chromium node frontend/scripts/gateway-manager-browser.mjs
+PASS Mukalla dashboard RTL manual 360 light
+PASS Mukalla dashboard RTL manual 360 dark
+PASS Mukalla dashboard RTL manual 1366 light
+PASS Mukalla dashboard RTL manual 1366 dark
+PASS Mukalla dashboard RTL script 360 light
+PASS Mukalla dashboard RTL script 360 dark
+PASS Mukalla dashboard RTL script 1366 light
+PASS Mukalla dashboard RTL script 1366 dark
+
+LAB_SCENARIO=direct V24_DISPOSABLE_DB=yes FR_TEMPLATE=/tmp/hr-next/aaa/fr LAB_ROOT=/tmp/p53/usr-local bash scripts/central-failover.lab.sh
+11.8.9-MariaDB-0+deb13u1 from Debian
+✔ direct LAN enrollment through SQL, source isolation, conflict, rotation and redacted scripts (622.233773ms)
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ skipped 0
+
+LAB_SCENARIO=gateways V24_DISPOSABLE_DB=yes FR_TEMPLATE=/tmp/hr-next/aaa/fr LAB_ROOT=/tmp/p53/usr-local bash scripts/central-failover.lab.sh
+11.8.9-MariaDB-0+deb13u1 from Debian
+✔ hybrid registry and remote-site lifecycle use real isolated MariaDB records (3144.631285ms)
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ skipped 0
+
+The gateway contention fixture intentionally logged a duplicate lock refusal. MariaDB retained the host file descriptor limit (16384).
+
+node deploy/check-migration-history.mjs files
+ملفات الهجرات مطابقة 42
+
+Disposable test only. Unpacked Debian 13 packages, isolated prepared FreeRADIUS template, no production DATABASE_URL.
+V24_DISPOSABLE_DB=yes FR_TEMPLATE=/tmp/hr-next/aaa/fr LAB_ROOT=/tmp/p53/usr-local bash scripts/central-failover.lab.sh
+FreeRADIUS 3.2.7 x2, MariaDB 11.8.9. Service experiment rerun against code commit above, output matched d5de3ce. See MIKROTIK-AAA-LAB.txt.
+No live RouterOS, AWS, Android, Flutter build, nginx deployment or GitHub Actions.
+
+RouterOS v6 and v7 | 408aab7eb3c5d895b0acbaa437abc39428e9a702
+The following lines are filtered results from final runs, excluding credentials and host metadata.
+Initial attempts exposed a JSX typo, a test mock shadowing the real operation guard, and a test matching a legacy property name rather than visible content. All were corrected and rerun.
+
+pnpm typecheck
+frontend typecheck: Done
+backend typecheck: Done
+
+RADIUSPLUS_LAB_MARIADB=1 pnpm test
+✔ installed templates match and central card operations stay independent of RouterOS API (0.885083ms)
+✔ RouterOS inventory accepts multiple release families, future versions and unknown via relay (4.237596ms)
+✔ incompatible direct modes fail before any command, preserving saved working profiles (0.737304ms)
+✔ v6 and v7 plans are scoped, fail before mutation without local credentials, and leave activation manual (1.194542ms)
+✔ existing peers are read only, and an unprivileged Linux relay never opens RouterOS API (0.366994ms)
+ℹ tests 923
+ℹ pass 923
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ tests 115
+ℹ pass 115
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ tests 36
+ℹ pass 36
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+      Tests  228 passed (228)
+All local groups passed. External integration checks are separate.
+
+cd backend && pnpm exec vitest run --config tests/router-settings.lab.config.ts
+      Tests  18 passed (18)
+
+cd backend && pnpm exec vitest run --config tests/router-diagnostics.lab.config.ts
+      Tests  16 passed (16)
+
+LAB_SCENARIO=direct (isolated scripts/central-failover.lab.sh, real SQL, simulated route and reload)
+11.8.9-MariaDB-0+deb13u1 from Debian
+  ✔ two remote RouterOS families coexist with local routers without authorizing an untested NAS (337.855107ms)
+✔ direct LAN enrollment through SQL, source isolation, conflict, rotation and redacted scripts (1103.390092ms)
+ℹ pass 2
+ℹ fail 0
+ℹ skipped 0
+
+LAB_SCENARIO=gateways (same disposable lab script, real SQL, synthetic host and device boundaries, intentional lock collision)
+11.8.9-MariaDB-0+deb13u1 from Debian
+✔ hybrid registry and remote-site lifecycle use real isolated MariaDB records (2863.558368ms)
+ℹ pass 1
+ℹ fail 0
+ℹ skipped 0
+
+CHROMIUM_PATH=/usr/bin/chromium node frontend/scripts/connection-center-browser.mjs
+PASS 360 RTL, direct fields, v7 ↔ v6, AWS PPP without WG fields, independent results, preview and cancellation
+PASS 768 RTL, direct fields, v7 ↔ v6, AWS PPP without WG fields, independent results, preview and cancellation
+PASS 1440 RTL, direct fields, v7 ↔ v6, AWS PPP without WG fields, independent results, preview and cancellation
+
+CHROMIUM_PATH=/usr/bin/chromium node frontend/scripts/router-settings-browser.mjs
+PASS 393px · metadata-only and zero coordinates, refreshed card, three device types and invalidation of a stale test, Arabic LAN preview without API or secret disclosure.
+PASS 1440px · metadata-only and zero coordinates, refreshed card, three device types and invalidation of a stale test, Arabic LAN preview without API or secret disclosure.
+
+CHROMIUM_PATH=/usr/bin/chromium node frontend/scripts/gateway-manager-browser.mjs
+PASS Mukalla dashboard RTL manual 360 light
+PASS Mukalla dashboard RTL manual 360 dark
+PASS Mukalla dashboard RTL manual 1366 light
+PASS Mukalla dashboard RTL manual 1366 dark
+PASS Mukalla dashboard RTL script 360 light
+PASS Mukalla dashboard RTL script 360 dark
+PASS Mukalla dashboard RTL script 1366 light
+PASS Mukalla dashboard RTL script 1366 dark
+
+CHROMIUM_PATH=/usr/bin/chromium node frontend/scripts/lightsail-pair-browser.mjs
+PASS Lightsail 360 light 1 x import, collision, export, side reports, AWS-only, rotation, revocation, reset, no network
+PASS Lightsail 360 dark 1 x import, collision, export, side reports, AWS-only, rotation, revocation, reset, no network
+PASS Lightsail 768 dark 1 x import, collision, export, side reports, AWS-only, rotation, revocation, reset, no network
+PASS Lightsail 1440 light 1 x import, collision, export, side reports, AWS-only, rotation, revocation, reset, no network
+PASS Lightsail 768 light 2 x import, collision, export, side reports, AWS-only, rotation, revocation, reset, no network

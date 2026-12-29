@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { fieldCheck } from '@/server/services/radius/field-check';
+import { pathIssue, directConnection } from '@/server/services/network/direct-radius';
 import net from 'node:net';
 import { requirePermission } from '@/server/middleware/api-auth';
 import { prisma } from '@/server/db/client';
@@ -91,7 +93,8 @@ export async function GET(
       username: true,
       password: true,
       secret: true, coaPort: true,
-      authMode: true,
+      authMode: true, isActive:true, ports:true, connection:true, vpnClientId:true,
+      remoteSites:{select:{id:true,kind:true,routerOsVersion:true,onboardingMode:true,lastHandshakeAgeSec:true,lastReturnRouteOk:true,lastVerifiedAt:true,tunnelIp:true}},
     },
   });
 
@@ -103,7 +106,9 @@ export async function GET(
   const apiPort = router.port || 8728;
   const staleCutoff = new Date(Date.now() - 6 * 60 * 60 * 1000);
 
-  const supported = router.type === 'mikrotik';
+  const direct=router.connection;
+  const manual = direct ? !direct.managed : router.remoteSites?.some(s=>s.onboardingMode==='aws_pinned_manual') && !router.username;
+  const supported = router.type === 'mikrotik' && !manual;
   const nas = { nasipaddress: router.nasname };
   const [apiProbe, history, activeSessionsCount, staleSessionsCount, radclientReady] = await Promise.all([
     supported && host ? probeTcpPort(host, apiPort) : Promise.resolve<ProbeOutcome>({
@@ -140,7 +145,9 @@ export async function GET(
     : !supported ? unavailableInspection('هذا النوع لا يدعم RouterOS.', 'unsupported')
     : !apiProbe.ok ? unavailableInspection('تعذّر الوصول إلى منفذ الإدارة.')
     : !router.username || !decryptedPassword ? unavailableInspection('بيانات الدخول إلى RouterOS غير متاحة.')
-    : await inspectRouterOs({ host, port: apiPort, username: router.username, password: decryptedPassword }, knownSecrets);
+    : await inspectRouterOs({ host, port: apiPort, username: router.username, password: decryptedPassword,
+        expected:direct?{source:router.nasname,server:direct.serverIp,backup:direct.backupIp,
+          auth:router.ports??1812,acct:direct.accountingPort,service:direct.service}:undefined }, knownSecrets);
 
   const snapshot = evaluateNasDiagnostics({
     routerId: router.id,
@@ -212,10 +219,10 @@ export async function GET(
     },
   ];
 
-  let summary = !supported ? 'هذا الجهاز لا يدعم تشخيص RouterOS.'
+  let summary = manual?'الإدارة غير مطلوبة للربط اليدوي.':!supported ? 'هذا الجهاز لا يدعم تشخيص RouterOS.'
     : apiProbe.ok ? 'منفذ الإدارة قابل للوصول. لم تُختبر مصادقة API.'
     : 'تعذّر الاتصال بمنفذ الإدارة.';
-  if (routerOsInspection) {
+  if (routerOsInspection && !manual) {
     summary = routerOsInspection.error || 'نجحت قراءات RouterOS الأربع.';
     checks.push({
       id: 'routeros_readonly', titleAr: 'قراءات RouterOS',
@@ -235,16 +242,63 @@ export async function GET(
       detailAr: routerOsInspection.version
         ? `RouterOS ${routerOsInspection.version} · تحقّق من إمكانات الجهاز قبل تفعيل أي خدمة.`
         : 'لم تُقرأ النسخة. يمكن متابعة فحص المحاسبة بصورة مستقلة.',
-    }, ...readings);
+    }, ...readings, ...routerOsInspection.observations);
   }
   if (accountingIncomplete) summary += ' بيانات المحاسبة غير مكتملة.';
   else if (stale) summary += ' بيانات المحاسبة خارج نافذة الحداثة.';
   summary += ' لم تُختبر مصادقة RADIUS أو عملية الفصل.';
 
+  const recent = new Date(Date.now()-15*60_000);
+  const config=direct && directConnection.safeParse({method:direct.method,service:direct.service,
+    serverIp:direct.serverIp,backupIp:direct.backupIp||undefined,sharedBackupConfirmed:true,
+    authPort:router.ports,accountingPort:direct.accountingPort});
+  const network = await requirePermission('network.view');
+  const canObserve = network.authorized && network.userId === auth.userId;
+  const [traffic, historyRows, returnIssue] = await Promise.all([
+    canObserve ? fieldCheck(prisma,id,[router.nasname],+recent).catch(()=>null) : null,
+    prisma.routerProvision.findMany({where:{routerId:id},orderBy:{createdAt:'desc'},take:20,
+      select:{id:true,intent:true,state:true,createdAt:true,updatedAt:true}}).catch(()=>null),
+    config?.success ? pathIssue(config.data,host,router.nasname,expectedPort) : null,
+  ]);
+  // The guided round reads the oldest 30 in order. Never present a truncated round as current.
+  const sample=traffic?.truncated ? undefined : traffic?.samples.at(-1);
+  const authState=!traffic||traffic.truncated?'تعذر التحقق':!sample||sample.status==='pending'?'لم يتم اختباره':
+    sample.status==='rejected'?'متصل جزئيًا':'يعمل';
+  const site=router.remoteSites?.[0];
+  const directPpp=site?.kind==='v6_l2tp' && site.onboardingMode.startsWith('aws_');
+  const observedAge=site?.lastVerifiedAt ? (Date.now()-site.lastVerifiedAt.getTime())/1000 : null;
+  const fresh=observedAge!==null && observedAge>=0 && observedAge<=180;
+  const handshake=site?.lastHandshakeAgeSec;
+  const handshakeValid=fresh && handshake!=null && handshake>=0 && handshake+observedAge<=180;
+  const tunnel=direct || (!site&&!router.vpnClientId)?'غير مطلوب'
+    : !site || !fresh?'لم يتم اختباره'
+    : !site.lastReturnRouteOk?'تعذر التحقق'
+    : directPpp?'متصل جزئيًا':!handshakeValid?'تعذر التحقق'
+    : site.kind==='v6_l2tp'?'متصل جزئيًا':'يعمل';
+  // A PPP peer or a handshake on the hybrid server leg does not prove IPsec on the router.
+  const tunnelNote=!direct && site?.kind==='v6_l2tp'
+    ? tunnel!=='متصل جزئيًا'?'افحص مسار العودة وحماية IPsec على طرفي نفق L2TP.'
+      : directPpp?'تأكد مسار PPP فقط. تحقق من حماية IPsec على الطرفين.'
+      :'تأكد مسار الخادم إلى البوابة فقط. تحقق من نفق L2TP/IPsec في الفرع.'
+    : null;
   return NextResponse.json({
     success: true,
     data: {
       ...snapshot,
+      connectionReport:{
+        id,name:router.name,source:router.nasname,host,active:router.isActive,ports:[router.ports,direct?.accountingPort??1813,expectedPort],
+        connection:direct,method:direct?.method||site?.kind||(router.vpnClientId?'VPN':'سجل سابق'),
+        registration:!router.isActive?'متوقف':!hasValidSecret||router.authMode!=='radius'?'يحتاج إلى إعداد':
+          direct?(direct.syncedAt?'يعمل':'يحتاج إلى إعداد'):'لم يتم اختباره',
+        route:config?.success?(returnIssue?'تعذر التحقق':'يعمل'):'لم يتم اختباره',returnIssue,
+        tunnel,tunnelNote,declaredVersion:direct?.version||site?.routerOsVersion||null,
+        site,authState,decision:sample?.decision,observedAt:sample?.time,
+        accounting:sample?.label||(!traffic?'تعذر التحقق':traffic.truncated?'نافذة مزدحمة. ابدأ جولة ميدانية أقصر.':'لا توجد عينة مطابقة في آخر ١٥ دقيقة'),ack:sample?.ack,
+        accountingTime:lastAccountingPacketAt, sessions:activeSessionsCount,stale:staleSessionsCount,
+        management:manual?'غير مطلوب':!supported?'غير مدعوم':!apiProbe.ok?'تعذر التحقق':
+          !deep?'لم يتم اختباره':routerOsInspection?.ok?'يعمل':routerOsInspection?.authenticated?'متصل جزئيًا':'تعذر التحقق',
+        tcp:supported?apiProbe.ok:null, version:routerOsInspection?.version||null,history:historyRows,
+      },
       readOnly: true,
       noProductionMutation: true,
       checkedAt: new Date().toISOString(),

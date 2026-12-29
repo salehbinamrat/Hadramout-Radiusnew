@@ -11,6 +11,7 @@ function load(file,deps) {
   const code=ts.transpileModule(txt,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
   const exports={};
   new Function('exports','require',code)(exports,k=>{
+    if(k==='./network/direct-radius') return require('../src/server/services/network/direct-radius.ts');
     if(k==='zod'||k==='node:crypto') return require(k);
     if(Object.hasOwn(deps,k)) return deps[k];
     throw Error('unexpected dependency '+k);
@@ -304,4 +305,51 @@ test('API-SSL checks trust, private endpoint identity and the enrolled peer usin
   await apply(true);
   assert.equal(destination,false);
   assert.deepEqual(commands.filter(c=>c==='/radius/add'||c==='/radius/remove'),['/radius/add','/radius/remove']);
+});
+
+test('direct TLS preview, fresh authorization, apply, idempotent keep, conflict and guarded rollback',async()=>{
+ const calls=[]; let entries=[],identity='fixture',closed=0;
+ class Device{
+  constructor(o){assert.equal(o.tls.rejectUnauthorized,true);assert.equal(o.port,8729)}
+  on(){} async connect(){} async close(){closed++}
+  async write(path,args){
+   if(path==='/system/identity/print')return [{name:identity}];
+   if(path==='/radius/print'){assert.doesNotMatch(args.join(),/secret/);return entries}
+   calls.push(path);
+   if(path==='/radius/add'){
+    const row=Object.fromEntries(args.filter(a=>!a.startsWith('=secret=')).map(a=>a.slice(1).split('=')));
+    entries=[{...row,'.id':'*A',disabled:'false'}];
+   }else if(path==='/radius/remove')entries=[];
+   else assert.fail('unapproved operation');
+   return [];
+  }
+ }
+ const deps={'node-routeros':{RouterOSAPI:Device},'@/server/crypto/secret-vault':{decryptSecret:()=> 'x'.repeat(40)}};
+ deps['./gateway-radius']=load('server/services/mikrotik/gateway-radius',deps);
+ const {provisionDirect}=load('server/services/mikrotik/direct-provision',deps);
+ const device={id:'router',port:8729,ports:1822,username:'fixture',password:'sealed',secret:'sealed',isActive:true,
+  updatedAt:new Date(),authMode:'radius',nasname:'192.168.55.2',ipAddress:'192.168.55.3',
+  connection:{managed:true,source:'192.168.55.2',serverIp:'192.168.55.1',accountingPort:1823,service:'both',syncedAt:new Date(),revision:1}};
+ const run=(mode,snapshot=null,authorize=async()=>{})=>provisionDirect(device,mode,snapshot,authorize);
+ const empty=await run('preview');
+ assert.equal(empty.entry,null);
+ let checks=0;
+ await assert.rejects(run('apply',empty,async()=>{if(++checks===2)throw Error('revoked')}),/revoked/);
+ assert.equal(calls.length,0);
+ const applied=await run('apply',empty);
+ assert.equal(applied.entry,'*A');
+ assert.equal(entries[0]['accounting-port'],'1823');
+ assert.ok(!JSON.stringify(applied).includes('x'.repeat(40)));
+ assert.deepEqual(await run('preview'),applied);
+ await assert.rejects(run('apply',empty),/CHANGED/);
+ identity='another';
+ await assert.rejects(run('rollback',applied),/CHANGED/);
+ identity='fixture';
+ entries[0]['.id']='*B';
+ await assert.rejects(run('rollback',applied),/CHANGED/);
+ entries[0]['.id']='*A';
+ await run('rollback',applied);
+ assert.equal(entries.length,0);
+ assert.deepEqual(calls,['/radius/add','/radius/remove']);
+ assert.equal(closed,8);
 });

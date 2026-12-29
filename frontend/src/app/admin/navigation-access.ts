@@ -53,6 +53,7 @@ export function allowAdminPage(path: string, leaves: Entry[], grants: string[], 
   if (retired(path)) return false;
   if (['/admin/panduan','/admin/auth/two-factor','/admin/login'].includes(path)) return true;
   if (aliases[path]) return canOpen({ href: path, requiredPermission: aliases[path] }, grants, global);
+  if (/^\/admin\/network\/routers\/[^/]+$/.test(path)) return grants.includes('routers.view');
   if (under(path, '/admin/pppoe/users')) return grants.includes('customers.view');
   if (under(path, '/admin/whatsapp')) path = '/admin/settings/whatsapp';
   const entry = leaves.find(leaf => leaf.href === path);

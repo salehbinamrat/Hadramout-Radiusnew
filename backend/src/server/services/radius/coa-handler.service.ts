@@ -109,7 +109,7 @@ export async function addToMikrotikAddressList(
   if (!framedIp || framedIp === '0.0.0.0') return false;
 
   const matches = await prisma.router.findMany({
-    where: { isActive: true, OR: [{ nasname: nasIpAddress }, { ipAddress: nasIpAddress }] }, take: 2,
+    where: { isActive: true, OR: [{ nasname: nasIpAddress }, { ipAddress: nasIpAddress, connection: null }] }, take: 2,
   });
   const nas = matches.length === 1 ? matches[0] : null;
   if (!nas || !nas.username || !nas.password) {

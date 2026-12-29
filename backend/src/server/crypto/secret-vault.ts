@@ -5,13 +5,8 @@ const IV_BYTES = 12;
 const KEY_BYTES = 32;
 const KEY_SALT = 'hadramout-radius2-secret-vault-v1';
 
-/**
- * NOTE ON FREERADIUS `nas.secret`:
- * The `router` table maps to FreeRADIUS `nas`, and FreeRADIUS `rlm_sql` reads `nas.secret`
- * directly from MariaDB in plaintext. Therefore `router.password` (MikroTik API password)
- * and external provider credentials (`whatsapp_providers.apiKey`, etc.) are encrypted at rest
- * with this vault, while `router.secret` remains readable by FreeRADIUS SQL.
- */
+// New direct NAS credentials are opened only by authorized consumers and
+// the managed FreeRADIUS client-file synchronizer. Keep legacy reads compatible.
 
 function deriveKey(masterSecret: string): Buffer {
   const normalized = masterSecret.trim();

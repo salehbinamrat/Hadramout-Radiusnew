@@ -154,7 +154,9 @@ test('hybrid registry and remote-site lifecycle use real isolated MariaDB record
   await check(sites.POST(req({...input,tunnelIp:'10.80.12.3'})),409);
   await check(sites.POST(req({...input,wgPublicKey:owner})),409);
   await check(sites.POST(req({...input,wgPublicKey:'A'.repeat(43)+'='})),400);
-  const {site}=await check(sites.POST(req(input)),201);
+  await check(sites.POST(req({...input,routerOsVersion:'RouterOS v6.49.17 (long-term)'})),400);
+  const {site}=await check(sites.POST(req({...input,routerOsVersion:'RouterOS v7.18.2 (stable)'})),201);
+  assert.equal(site.routerOsVersion,'7.18.2');
   const info=await check(api.GET());
   assert.ok(info.gateways[0].sites[0].bootstrap.includes(owner));
   assert.equal(site.status,'pending_bootstrap');

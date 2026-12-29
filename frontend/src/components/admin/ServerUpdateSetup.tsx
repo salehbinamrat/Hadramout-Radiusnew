@@ -45,7 +45,7 @@ export function ServerUpdateSetup({base, latest, publisher, supervisor, source}:
   ];
   function download() {
     const body = [
-      'تجهيز تحديث حضرموت راديوس',
+      'تجهيز تحديث حضرموت راديوس الحديث',
       'BASE_SHA=' + (installed ?? 'unknown'),
       'MAIN_SHA=' + (full.test(latest) ? latest : 'unknown'),
       ...instructions.map(step => [step.title, step.note, ...step.commands].join('\n')),

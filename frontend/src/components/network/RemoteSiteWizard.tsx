@@ -64,6 +64,7 @@ interface PreflightData {
 
 interface RemoteSitesListResponse {
   awsOnly?: boolean;
+  serviceIp?: string|null;
   helperInstalled: boolean;
   preflight: PreflightData;
   nextSuggestedSlot: number | null;
@@ -72,7 +73,7 @@ interface RemoteSitesListResponse {
 
 const STATUS_LABELS: Record<string, { label: string; tone: 'good' | 'info' | 'warn' }> = {
   radius_pending: { label: 'مزامنة RADIUS معلّقة', tone: 'warn' },
-  connected: { label: 'متصل فعلياً', tone: 'good' },
+  connected: { label: 'تأكد مسار الاتصال وقت الفحص', tone: 'info' },
   dell_applied: { label: 'مطبّق على Dell — بانتظار المصافحة', tone: 'info' },
   configured: { label: 'تم الحفظ فقط (غير متصل بعد)', tone: 'warn' },
   degraded: { label: 'اتصال جزئي — راجع API أو المصافحة', tone: 'warn' },
@@ -81,17 +82,31 @@ const STATUS_LABELS: Record<string, { label: string; tone: 'good' | 'info' | 'wa
 
 function derivePrefix(ip: string): string {
   const parts = ip.trim().split('.');
-  return parts.length === 4 ? `${parts[0]}.${parts[1]}.${parts[2]}.` : '';
+  return parts.length === 4 && parts.every(n=>/^(0|[1-9]\d{0,2})$/.test(n) && Number(n)<=255) ? `${parts[0]}.${parts[1]}.${parts[2]}.` : '';
+}
+
+// The suggestion is editable. Ownership and overlap are checked again in the database.
+function freeAddress(hub:string,service:string,slot:number,sites:RemoteSiteItem[]){
+  const prefix=derivePrefix(hub);
+  if(!prefix || !Number.isInteger(slot) || slot<3 || slot>254)return '';
+  const used=new Set([hub,service,...sites.flatMap(s=>[s.hubTunnelIp,s.dellTunnelIp,s.tunnelIp,s.nasSourceIp])]);
+  for(let n=0;n<252;n++){
+    const value=prefix+((slot-3+n)%252+3);
+    if(!used.has(value))return value;
+  }
+  return '';
 }
 
 interface GatewayChoice {id:string;name:string;host:string;hub:string;dell:string;iface:string;port:number}
-export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
-  initialHost?:string;gateway?:GatewayChoice;onSaved?:(id:string)=>void
+export function RemoteSiteWizard({initialHost='',gateway,onSaved,onPrivateRoute,initialAws=false,initialKind='v7'}:{
+  initialAws?:boolean;initialKind?:'v7'|'v6_l2tp'|'relay';
+  onPrivateRoute?:()=>void;initialHost?:string;gateway?:GatewayChoice;onSaved?:(id:string)=>void
 }) {
   const [loading, setLoading] = useState(true);
   const [helperInstalled, setHelperInstalled] = useState(false);
   const [preflight, setPreflight] = useState<PreflightData | null>(null);
   const [sites, setSites] = useState<RemoteSiteItem[]>([]);
+  const [traffic,setTraffic]=useState<{id:string;rx:number;tx:number}>();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'good' | 'warn'; text: string } | null>(null);
@@ -100,13 +115,14 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
   const [authorizeDell, setAuthorizeDell] = useState(false);
   const [authorizeRadius, setAuthorizeRadius] = useState(false);
 
+  const [manualAddress,setManualAddress]=useState(false);
   const [serverAwsOnly, setServerAwsOnly] = useState(false);
-  const [awsOnly, setAwsOnly] = useState(false);
+  const [awsOnly, setAwsOnly] = useState(initialAws);
   const [form, setForm] = useState({
     name: '',
-    slot: '3',
-    kind: 'v7' as 'v7' | 'v6_l2tp' | 'relay',
-    routerOsVersion: 'v7',
+    slot: '3', lanPrefix:'', nasKey:'',
+    kind: initialKind,
+    routerOsVersion: initialKind==='relay'?'any-relay':initialKind==='v6_l2tp'?'v6-l2tp':'v7',
     exactVersion: '',
     hubPublicIp: initialHost,
     hubTunnelIp: '',
@@ -117,7 +133,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
     wgPort: '51820',
     wgPublicKey: '',
     existingPeer: false,
-    apiPort: gateway ? '8729' : '8728',
+    apiPort: '8729',
     coaPort: '3799',
     apiUsername: '',
     apiPassword: '',
@@ -133,27 +149,24 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
       if (data.awsOnly) setAwsOnly(true);
       setHelperInstalled(Boolean(data.helperInstalled));
       setPreflight(data.preflight ?? null);
-      const visible=(data.sites||[]).filter(s=>!s.onboardingMode?.startsWith('gw_'));
+      const visible=(data.sites||[]).filter(s=>!s.onboardingMode?.startsWith('gw_')&&(!(data.awsOnly||initialAws)||s.onboardingMode.startsWith('aws_')));
       setSites(visible);
 
       // Auto-populate discovered topology safely without hard-coding example IPs
       const disc = data.preflight?.discovered;
-      const nextSlot = data.nextSuggestedSlot ?? 3;
+      const nextSlot = data.nextSuggestedSlot ?? 0;
       setForm((prev) => {
         if(gateway) {
-          const prefix=derivePrefix(gateway.hub);
-          const occupied=new Set(data.sites.flatMap(s=>[s.tunnelIp,s.nasSourceIp]).concat([gateway.hub,gateway.dell]));
-          const address=Array.from({length:252},(_,i)=>prefix+(i+3)).find(ip=>!occupied.has(ip));
+          const address=freeAddress(gateway.hub,gateway.dell,nextSlot,data.sites);
           return {...prev,slot:String(nextSlot),wgInterface:gateway.iface,hubPublicIp:gateway.host,
             wgPort:String(gateway.port),hubTunnelIp:gateway.hub,dellTunnelIp:gateway.dell,tunnelIp:address||''};
         }
         const endpointParts = (disc?.hubEndpoint || '').split(':');
         const discoveredHubIp = endpointParts[0] || prev.hubPublicIp;
         const discoveredPort = endpointParts[1] || prev.wgPort;
-        const discoveredHubTunnel = disc?.hubTunnelIp || prev.hubTunnelIp;
+        const discoveredHubTunnel = data.serviceIp || disc?.hubTunnelIp || prev.hubTunnelIp;
         const discoveredDellTunnel = disc?.dellTunnelIp || prev.dellTunnelIp;
-        const prefix = derivePrefix(discoveredHubTunnel || discoveredDellTunnel);
-        const suggestedTunnel = prefix ? `${prefix}${nextSlot}` : prev.tunnelIp;
+        const suggestedTunnel = freeAddress(discoveredHubTunnel,discoveredDellTunnel,nextSlot,data.sites);
 
         return {
           ...prev,
@@ -176,7 +189,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
     } finally {
       setLoading(false);
     }
-  }, [gateway]);
+  }, [gateway,initialAws]);
 
   useEffect(() => {
     void loadSites();
@@ -204,18 +217,30 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
     }
   };
 
+  const needsManagement=Boolean(form.registerRouter && awsOnly && (form.kind==='v6_l2tp'||form.existingPeer));
+  const exactMajor=/^(?:RouterOS +)?v?(\d+)(?:[. (]|$)/i.exec(form.exactVersion.trim())?.[1];
+  const versionConflict=form.kind==='v7' && exactMajor==='6';
+  const changeTransport=(ver:string,keepVersion=false)=>{
+    const kind=ver==='v6-l2tp'?'v6_l2tp':ver==='any-relay'?'relay':'v7';
+    setForm(prev=>({...prev,kind,routerOsVersion:ver,exactVersion:keepVersion?prev.exactVersion:'',
+      ...(kind!==prev.kind && {wgPublicKey:'',existingPeer:false,nasSourceIp:'',apiUsername:'',apiPassword:''})}));
+    setNotice(null);
+  };
   const handleSlotChange = (rawSlot: string) => {
     const clean = rawSlot.replace(/[^\d]/g, '').slice(0, 3);
-    const prefix = derivePrefix(gateway?.hub || (awsOnly ? form.hubTunnelIp : form.dellTunnelIp || form.hubTunnelIp));
     setForm((prev) => ({
       ...prev,
       slot: clean,
-      tunnelIp: prefix && clean ? `${prefix}${clean}` : prev.tunnelIp,
+      tunnelIp: manualAddress ? prev.tunnelIp : freeAddress(prev.hubTunnelIp,prev.dellTunnelIp,Number(clean),sites),
     }));
   };
 
   const handleCreateSite = async (e: React.FormEvent) => {
     e.preventDefault();
+    if(versionConflict){
+      setNotice({tone:'warn',text:'اختر وسيلة متوافقة مع RouterOS v6 قبل الحفظ.'});
+      return;
+    }
     if (busy || (gateway && !window.confirm(
       'حجز الموقع «'+form.name+'» عبر «'+gateway.name+'» على '+form.tunnelIp+
       '/32؟ سيُحفظ سجل الراوتر للإدارة فقط دون تطبيق الربط أو تفعيل RADIUS.'
@@ -228,20 +253,21 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
         body: JSON.stringify({
           gatewayId:gateway?.id,
           name: form.name,
-          slot: Number(form.slot),
+          nasKey:!gateway&&form.registerRouter?form.nasKey||undefined:undefined,
+          slot: Number(form.slot), lanPrefix:form.lanPrefix.trim()||undefined,
           kind: form.kind,
           routerOsVersion: form.exactVersion.trim() || form.routerOsVersion,
           tunnelIp: form.tunnelIp,
           nasSourceIp: form.kind === 'relay' ? form.nasSourceIp : form.tunnelIp,
           wgPublicKey: form.kind === 'v6_l2tp' ? null : (form.wgPublicKey.trim() || null),
-          existingPeer: form.existingPeer,
+          existingPeer: form.kind!=='v6_l2tp' && form.existingPeer,
           hubPublicIp: form.hubPublicIp,
           hubTunnelIp: form.hubTunnelIp,
           awsOnly,
           dellTunnelIp: awsOnly ? undefined : form.dellTunnelIp,
-          wgInterface: form.wgInterface,
-          wgPort: Number(form.wgPort) || 51820,
-          apiPort: Number(form.apiPort) || (gateway ? 8729 : 8728),
+          wgInterface: awsOnly && form.kind==='v6_l2tp' ? undefined : form.wgInterface,
+          wgPort: awsOnly && form.kind==='v6_l2tp' ? undefined : Number(form.wgPort) || 51820,
+          apiPort: Number(form.apiPort) || 8729,
           coaPort: Number(form.coaPort) || 3799,
           apiUsername: form.apiUsername.trim() || null,
           apiPassword: form.apiPassword || null,
@@ -250,7 +276,8 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
         }),
       });
       setNotice({ tone: 'good', text: res.message || 'تم حفظ الموقع البعيد بنجاح.' });
-      setForm((prev) => ({ ...prev, name: '', wgPublicKey: '', apiPassword: '', notes: '', exactVersion: '', nasSourceIp: '', apiUsername: '' }));
+      setManualAddress(false);
+      setForm((prev) => ({ ...prev, name: '',tunnelIp:'',existingPeer:false,lanPrefix:'',nasKey:'', wgPublicKey: '', apiPassword: '', notes: '', exactVersion: '', nasSourceIp: '', apiUsername: '' }));
       onSaved?.(res.site.id);
       setSelectedId(res.site.id);
       setDellPreview(null);
@@ -312,7 +339,9 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
       const res = await apiAdmin<{
         checks: {
           actuallyConnected: boolean;
+          radiusEnabled:boolean;radiusValidated:boolean;accountingReceivedAt?:string|null;
           transportReady: boolean;
+          peerMatched?:boolean;rx?:number;tx?:number;
           pppPeerUp?: boolean;
           wgInterfaceUp: boolean;
           handshakeFresh: boolean;
@@ -323,10 +352,19 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
       }>(`/api/network/remote-sites/${selectedSite.id}/verify`, { method: 'POST' });
 
       const c = res.checks;
+      setTraffic(c.peerMatched && typeof c.rx==='number' && typeof c.tx==='number'?{id:selectedSite.id,rx:c.rx,tx:c.tx}:undefined);
       setNotice({
-        tone: c.actuallyConnected ? 'good' : 'warn',
-        text: c.actuallyConnected
+        tone: c.actuallyConnected && !c.radiusEnabled ? 'good' : 'warn',
+        text: c.radiusEnabled && c.transportReady ?
+          (c.accountingReceivedAt?'رُصدت محاسبة عند آخر فحص. تحقق من قرار دخول الكرت والفصل بشكل مستقل.':
+          'تأكد مسار النفق فقط. لم تُرصد محاسبة مطابقة. اختبر كرتًا وراجع المصدر والمنفذ.') +
+          (c.apiChecked&&!c.apiReachable?' لم تتأكد إدارة الراوتر.':'')
+          : c.actuallyConnected
           ? c.pppPeerUp ? 'تأكد مسار PPP. تحقق من حماية IPsec على البوابة بصورة مستقلة.' : c.apiReachable ? 'تأكد النفق ونجح اتصال الإدارة بالراوتر.' : 'تأكد النفق ورُصدت محاسبة حديثة. لم يُختبر اتصال الإدارة.'
+          : c.peerMatched===false?'تعذّرت مطابقة النظير. تحقق من المفتاح العام وقصر AllowedIPs على عناوين الموقع وحدها وتحديث أداة الخادم.'
+          : c.transportReady && selectedSite.onboardingMode==='aws_pinned_manual' ?
+            'تأكد مسار العودة والمصافحة. راجع مطابقة المفتاح العام ثم فوّض تفعيل الراديوس واختبر كرتًا.'
+          : c.transportReady && directPpp ? 'تأكد مسار PPP. راجع حماية IPsec وبيانات الإدارة في سجل الراوتر ثم أعد الفحص قبل تفعيل الراديوس.'
           : c.transportReady ? 'النفق متاح. تحقّق من عنوان إدارة الراوتر ومنفذه أو سجّل جلسة محاسبة تجريبية.'
             : directPpp ? 'تحقق من عنوان نظير PPP على AWS ومسار العودة وتحديث أداة الربط.' : 'تحقّق من مسارات العودة ومصافحة نظير الموقع ومن تحديث أداة الربط على الخادم.',
       });
@@ -434,9 +472,9 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
         <div className="hr-grid">
           {!gateway && <label>
             استضافة الموقع الجديد
-            <select disabled={serverAwsOnly} value={awsOnly?'aws':'hybrid'} onChange={e=>setAwsOnly(e.target.value==='aws')}>
+            <select disabled={serverAwsOnly||initialAws} value={awsOnly?'aws':'hybrid'} onChange={e=>setAwsOnly(e.target.value==='aws')}>
               <option value="aws">AWS فقط</option>
-              <option value="hybrid">بوابة VPS مع Dell</option>
+              {!serverAwsOnly&&!initialAws&&<option value="hybrid">بوابة VPS مع Dell</option>}
             </select>
           </label>}
           <label>
@@ -450,24 +488,24 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
               onChange={(e) => setForm({ ...form, name: e.target.value })}
             />
           </label>
+          <label>شبكة الفرع الخاصة (اختياري)
+            <input dir="ltr" value={form.lanPrefix} maxLength={18} onChange={e=>setForm({...form,lanPrefix:e.target.value})}/>
+            <small>اكتب شبكة CIDR لاكتشاف التداخل. لن نضيف مسارًا لشبكة المشتركين. بدونها يقتصر الفحص على العناوين المسجلة.</small>
+          </label>
           <label>
             إصدار MikroTik وطريقة الربط
             <select
               value={form.routerOsVersion}
-              onChange={(e) => {
-                const ver = e.target.value;
-                const kind = ver === 'v6-l2tp' ? 'v6_l2tp' : ver === 'any-relay' ? 'relay' : 'v7';
-                setForm({ ...form, routerOsVersion: ver, kind, exactVersion: '' });
-              }}
+              onChange={e=>changeTransport(e.target.value)}
             >
               <option value="v7.15+">WireGuard (7.15+)</option>
-              <option value="v7">WireGuard مباشر</option>
-              {!gateway&&<option value="v6-l2tp">L2TP/IPsec إلى AWS</option>}
+              <option value="v7">v7 · WireGuard</option>
+              {!gateway&&<option value="v6-l2tp">v6 · L2TP/IPsec</option>}
               <option value="any-relay">وسيط Linux</option>
             </select>
             <small>
               {form.kind === 'relay' ? 'للإصدارات القديمة أو غير المعروفة، يتولى وسيط Linux النفق عبر مسار خاص.'
-                : form.kind === 'v6_l2tp' ? 'تحقّق من توافق الجهاز مع نفق L2TP المحمي بـ IPsec قبل الربط المباشر.'
+                : form.kind === 'v6_l2tp' ? 'يدعم هذا الخيار v6 وv7 عند توفر L2TP مع IPsec وMSCHAPv2. لا تستخدم نفقًا غير محمي.'
                 : form.routerOsVersion === 'v7.15+' ? 'تحقّق من دعم WireGuard وMessage-Authenticator على الجهاز قبل التفعيل.'
                 : 'تحقّق من دعم WireGuard على الراوتر. للإصدارات القديمة أو غير المعروفة اختر وسيط Linux.'}
             </small>
@@ -478,6 +516,13 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
               value={form.exactVersion} onChange={(e) => setForm({ ...form, exactVersion: e.target.value })} />
             <small>رقم الإصدار وحده لا يثبت التوافق. اختبر RADIUS والمحاسبة والفصل كلًا على حدة.</small>
           </label>
+          {versionConflict&&<div role="alert" className="hr-warning">
+            لا يدعم RouterOS v6 واجهة WireGuard مباشرةً. اختر وسيلة متوافقة.
+            <div className="hr-actions">
+              {!gateway&&<button type="button" onClick={()=>changeTransport('v6-l2tp',true)}>استخدام L2TP/IPsec</button>}
+              <button type="button" onClick={()=>changeTransport('any-relay',true)}>استخدام وسيط Linux</button>
+            </div>
+          </div>}
           <label>
             رقم الموقع الفريد (3–254)
             <input
@@ -495,7 +540,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
               required
               placeholder="10.x.x.3"
               value={form.tunnelIp}
-              onChange={(e) => setForm({ ...form, tunnelIp: e.target.value })}
+              onChange={(e) => {setManualAddress(Boolean(e.target.value));setForm({ ...form, tunnelIp: e.target.value })}}
             />
           </label>
           {form.kind === 'relay' && (
@@ -527,7 +572,8 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
               required
               placeholder="10.x.x.1"
               value={form.hubTunnelIp}
-              onChange={(e) => setForm({ ...form, hubTunnelIp: e.target.value })}
+              onChange={(e) => setForm({ ...form, hubTunnelIp: e.target.value,
+                tunnelIp:manualAddress?form.tunnelIp:freeAddress(e.target.value,form.dellTunnelIp,Number(form.slot),sites) })}
             />
           </label>
           {!awsOnly && <label>
@@ -537,7 +583,8 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
               required
               placeholder="10.x.x.2"
               value={form.dellTunnelIp}
-              onChange={(e) => setForm({ ...form, dellTunnelIp: e.target.value })}
+              onChange={(e) => setForm({ ...form, dellTunnelIp: e.target.value,
+                tunnelIp:manualAddress?form.tunnelIp:freeAddress(form.hubTunnelIp,e.target.value,Number(form.slot),sites) })}
             />
           </label>}
           </>}
@@ -552,8 +599,23 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
               />
             </label>
           )}
+          {!gateway&&(!awsOnly||form.kind!=='v6_l2tp')&&<details>
+            <summary>{form.kind==='v6_l2tp'?'واجهة الربط بين الخادم والبوابة فقط':'واجهة WireGuard ومنفذها'}</summary>
+            <label>اسم واجهة الخادم<input dir="ltr" value={form.wgInterface} required maxLength={15}
+              onChange={e=>setForm({...form,wgInterface:e.target.value})}/></label>
+            <label>منفذ UDP للبوابة<input dir="ltr" type="number" min={1024} max={65535} required value={form.wgPort}
+              onChange={e=>setForm({...form,wgPort:e.target.value})}/></label>
+          </details>}
+          {!gateway&&form.registerRouter&&<label>سر NAS للضبط اليدوي
+            <input type="password" dir="ltr" required autoComplete="new-password" minLength={16} maxLength={96}
+              value={form.nasKey} onChange={e=>setForm({...form,nasKey:e.target.value})}/>
+            <small>احفظ 16 إلى 96 محرفًا إنجليزيًا أو رقمًا أو _!@%+=.- في مدير كلمات المرور. أدخل السر نفسه محليًا بعد التحقق من النفق.</small>
+          </label>}
+          {form.registerRouter&&<details open={needsManagement||undefined}>
+          <summary>{needsManagement?'إدارة الراوتر مطلوبة قبل تفعيل RADIUS':'إدارة الراوتر عبر API (اختياري)'}</summary>
           <label>
             منفذ API للراوتر
+            {!gateway&&<small>يفضّل API-SSL على 8729 بشهادة موثوقة تطابق عنوان الراوتر داخل النفق. لا تُتح منفذ الإدارة للعامة.</small>}
             {gateway&&<small>التسجيل التلقائي المباشر يتطلب API-SSL على 8729 بشهادة موثوقة تطابق عنوان النفق. اترك الحساب فارغًا حتى تطابق الجهاز.</small>}
             <input
               dir="ltr"
@@ -563,11 +625,13 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
             />
           </label>
           <label>
-            مستخدم إدارة API (اختياري للحفظ)
-            {awsOnly && <small>يتطلب تفعيل RADIUS تسجيل الراوتر ونجاح فحص API خلال خمس دقائق. أدخل بيانات الإدارة معًا عبر اتصال آمن.</small>}
+            مستخدم إدارة API
+            {awsOnly && <small>{needsManagement
+              ? 'تحقق من إدارة الراوتر ومسار العودة خلال الدقائق الخمس السابقة لتفعيل الراديوس.'
+              : 'للربط اليدوي بنظير WireGuard جديد اترك الحساب فارغًا واعتمد المفتاح العام وتحقق من المصافحة ومسار العودة.'}</small>}
             <input
               dir="ltr"
-              value={form.apiUsername}
+              required={Boolean(form.apiPassword)} value={form.apiUsername}
               onChange={(e) => setForm({ ...form, apiUsername: e.target.value })}
             />
           </label>
@@ -577,27 +641,30 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
               type="password"
               dir="ltr"
               autoComplete="new-password"
-              value={form.apiPassword}
+              required={Boolean(form.apiUsername.trim())} value={form.apiPassword}
               onChange={(e) => setForm({ ...form, apiPassword: e.target.value })}
             />
           </label>
+          </details>}
         </div>
+        {needsManagement&&<p className="hr-info">يمكن حفظ الموقع الآن وإكمال بيانات إدارة الراوتر قبل التفعيل. لديك نفق خاص موثوق قائم وتريد الراديوس فقط دون API؟
+          {onPrivateRoute?<button type="button" disabled={busy} className="underline" onClick={onPrivateRoute}>فتح نموذج شبكة خاصة موجهة</button>:' اختر «شبكة خاصة موجهة» من مركز ربط الراوترات.'}</p>}
 
-        <label className="hr-confirm">
+        {form.kind!=='v6_l2tp'&&<label className="hr-confirm">
           <input
             type="checkbox"
             checked={form.existingPeer}
             onChange={(e) => setForm({ ...form, existingPeer: e.target.checked })}
           />
           هذا نظير WireGuard قائم ومُعدّ مسبقاً (حافظ على مفاتيحه دون إعادة توليد).
-        </label>
+        </label>}
 
         <label className="hr-confirm">
           <input
             type="checkbox"
             disabled={Boolean(gateway)}
             checked={form.registerRouter}
-            onChange={(e) => setForm({ ...form, registerRouter: e.target.checked })}
+            onChange={(e) => setForm({ ...form, registerRouter: e.target.checked, apiUsername:'',apiPassword:'',nasKey:'' })}
           />
           تسجيل الراوتر تلقائياً في وحدة الراوترات/NAS بسر RADIUS فريد (يبقى بوضع الإدارة فقط حتى تفعيل RADIUS صراحة).
         </label>
@@ -660,6 +727,24 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
             <h3>
               <span>٣</span> نتائج آخر فحص للاتصال — {selectedSite.name}
             </h3>
+            {standalone&& !directPpp && !selectedSite.radiusEnabled && !selectedSite.existingPeer&&<form
+              key={selectedSite.id} onSubmit={async e=>{
+                e.preventDefault();
+                const wgPublicKey=String(new FormData(e.currentTarget).get('peer')||'').trim();
+                if(!confirm('تأكيد اعتماد المفتاح العام لهذا الموقع؟ سيُلغى الفحص السابق. يجب إعداد الطرف الآخر ومراجعة إلغاء المفتاح القديم على الخادم.'))return;
+                setBusy(true);setTraffic(undefined);
+                try{
+                  await apiAdmin(`/api/network/remote-sites/${selectedSite.id}`,{method:'PATCH',body:JSON.stringify({action:'update_meta',wgPublicKey,authorized:true})});
+                  await loadSites();setNotice({tone:'warn',text:'حُفظ المفتاح العام. طابق النظير على الخادم ثم افحص النفق.'});
+                }catch{setNotice({tone:'warn',text:'تعذر اعتماد المفتاح. راجع التفويض وتفرّد المفتاح.'})}
+                finally{setBusy(false)}
+              }}>
+              <label>المفتاح العام للفرع فقط<input name="peer" required dir="ltr" autoComplete="off" minLength={44} maxLength={44} defaultValue={selectedSite.wgPublicKey||''}/></label>
+              <button className="hr-button" disabled={busy}>اعتماد المفتاح العام</button></form>}
+            {selectedSite.routerId&&selectedSite.radiusEnabled&&!pendingSync&&
+              <a className="hr-primary inline-block" href={'/admin/network/routers?script='+encodeURIComponent(selectedSite.routerId)}>معاينة سكربت MikroTik للراديوس</a>}
+            {selectedSite.routerId&&<a className="underline" href={'/admin/network/routers/'+encodeURIComponent(selectedSite.routerId)}>تشخيص اتصال الراوتر</a>}
+            {traffic?.id===selectedSite.id&&<p>وقت الفحص · استلام {traffic.rx} بايت · إرسال {traffic.tx} بايت</p>}
             {clock > 0 && <p>{ageLabel(selectedSite.lastVerifiedAt, clock)}</p>}
             <div className="hr-status-grid">
               <div className="hr-status-box">
@@ -671,7 +756,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
                 <strong>{selectedSite.dellApplied ? 'مطبّق مع نسخة احتياطية' : 'بانتظار التطبيق'}</strong>
               </div>}
               <div className="hr-status-box">
-                <small>{directPpp ? 'نظير PPP على AWS' : 'مصافحة WireGuard'}</small>
+                <small>{directPpp ? 'نظير PPP على AWS' : selectedSite.kind==='v6_l2tp'?'مصافحة الخادم مع البوابة فقط':'مصافحة WireGuard'}</small>
                 <strong>
                   {directPpp ? (selectedSite.lastReturnRouteOk ? 'تأكد المسار وقت الفحص، راجع IPsec' : 'لم يتأكد المسار') :
                     typeof selectedSite.lastHandshakeAgeSec === 'number' && Number.isSafeInteger(selectedSite.lastHandshakeAgeSec) && selectedSite.lastHandshakeAgeSec >= 0
@@ -685,7 +770,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
               </div>
               <div className="hr-status-box">
                 <small>وصول API للراوتر</small>
-                <strong>{selectedSite.lastApiReachable ? 'استجاب وقت الفحص' : 'لم يتأكد الاتصال'}</strong>
+                <strong>{selectedSite.lastApiReachable ? 'استجاب وقت الفحص' : selectedSite.onboardingMode==='aws_pinned_manual'?'غير مطلوب للتفعيل اليدوي':'لم يتأكد الاتصال'}</strong>
               </div>
               <div className="hr-status-box">
                 <small>محاسبة RADIUS وقت الفحص</small>
@@ -776,6 +861,16 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
               <pre dir="ltr">{selectedSite.snippets.awsHubSteps}</pre>
             </div>
 
+            {selectedSite.kind==='relay'&&!selectedSite.existingPeer&&<p className="hr-info">
+              جهّز النفق على وسيط Linux واحتفظ بمفتاحه الخاص عليه فقط. أدخل عنوانه المحلي الموثوق في relayIp في قسم MikroTik بعد مراجعة مسار العودة. لا تلصق ملف Linux في الراوتر.
+            </p>}
+            {selectedSite.kind!=='relay'&&!selectedSite.existingPeer&&<div className="hr-info">
+              <strong>قبل نسخ أوامر الراوتر</strong>
+              <p>{selectedSite.kind==='v6_l2tp'
+                ? 'أدخل اسم مستخدم النفق وكلمة المرور ومفتاح IPsec محليًا في hrUser وhrPassword وhrPsk. تختلف هذه القيم عن سر NAS.'
+                : 'ضع المفتاح العام للبوابة بدل HUB_PUBLIC_KEY في النسخة المحلية، وسجّل المفتاح العام الناتج للفرع. لا تنسخ المفتاح الخاص.'}</p>
+              <p>يُنشأ النفق معطّلًا. بعد تأكيد إعداد الطرف المقابل فعّله من Interfaces في WinBox ثم افحص النفق ومسار العودة.</p>
+            </div>}
             <div className="hr-snippet-card">
               <div className="hr-snippet-head">
                 <strong>
@@ -797,10 +892,12 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
 
             {/* Separate explicit authorization block for RADIUS */}
             <div className="hr-info">
-              <strong>تفعيل مصادقة RADIUS والمحاسبة و CoA (إجراء اختياري مستقل)</strong>
+              <strong>تفعيل عميل NAS على خادم الراديوس</strong>
               <p>
-                الوضع الافتراضي هو الإدارة فقط. لا يُفعّل RADIUS على هذا الموقع إلا بعد نجاح النفق وتأكيد التفويض المستقل أدناه.
+                راجع مسار العودة قبل التفويض. بعد المزامنة افتح معاينة سكربت MikroTik، ثم اختبر دخول الكرت والمحاسبة والفصل كلًا على حدة.
               </p>
+              {directPpp&&!selectedSite.radiusEnabled&&<p>تحقّق من حماية IPsec على الطرفين ونجاح فحص الإدارة خلال آخر خمس دقائق.</p>}
+              {!selectedSite.routerId&&!pendingSync&&!selectedSite.radiusEnabled&&<p>يتطلب التفعيل سجل راوتر مرتبطًا بهذا الموقع.</p>}
               <label className="hr-confirm" style={{ marginTop: 8 }}>
                 <input
                   type="checkbox"
@@ -813,7 +910,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
                 <button
                   type="button"
                   className="hr-primary"
-                  disabled={busy || !authorizeRadius}
+                  disabled={busy || !authorizeRadius || (!selectedSite.routerId&&!pendingSync&&!selectedSite.radiusEnabled)}
                   onClick={() =>
                     handleSiteAction(pendingSync ? 'retry_radius' : selectedSite.radiusEnabled ? 'disable_radius' : 'enable_radius', true)
                   }
@@ -826,7 +923,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved}:{
             {!pendingSync && selectedSite.snippets.optionalRadiusSteps && (
               <div className="hr-snippet-card">
                 <div className="hr-snippet-head">
-                  <strong>أوامر RADIUS و CoA الاختيارية للراوتر</strong>
+                  <strong>قائمة مراجعة الراديوس والفصل. أنشئ السكربت من صفحة الراوتر</strong>
                   <button
                     type="button"
                     onClick={() => copyText('radius', selectedSite.snippets.optionalRadiusSteps || '')}

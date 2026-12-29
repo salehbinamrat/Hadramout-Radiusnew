@@ -62,7 +62,7 @@ export async function noteDecision(
       return;
     }
     const rows = await db.router.findMany({
-      where: { OR: [{ nasname: source }, { ipAddress: source }] },
+      where: { OR: [{ nasname: source }, { ipAddress: source, connection: null }] },
       take: 2,
       select: { id: true, isActive: true, authMode: true },
     });

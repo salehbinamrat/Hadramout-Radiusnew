@@ -491,6 +491,8 @@
 | [`/api/network/routers`](../backend/src/app/api/network/routers/route.ts) | `DELETE` ويب<br>`GET` ويب، إ<br>`POST` ويب، إ<br>`PUT` ويب، إ |
 | [`/api/network/routers/[id]/detect-public-ip`](../backend/src/app/api/network/routers/%5Bid%5D/detect-public-ip/route.ts) | `POST` — |
 | [`/api/network/routers/[id]/diagnostics`](../backend/src/app/api/network/routers/%5Bid%5D/diagnostics/route.ts) | `GET` ويب |
+| [`/api/network/routers/[id]/provision`](../backend/src/app/api/network/routers/%5Bid%5D/provision/route.ts) | `POST` ويب |
+| [`/api/network/routers/onboarding`](../backend/src/app/api/network/routers/onboarding/route.ts) | `GET` ويب |
 | [`/api/network/routers/[id]/interfaces`](../backend/src/app/api/network/routers/%5Bid%5D/interfaces/route.ts) | `GET` — |
 | [`/api/network/routers/[id]/setup-isolir`](../backend/src/app/api/network/routers/%5Bid%5D/setup-isolir/route.ts) | `POST` — |
 | [`/api/network/routers/[id]/setup-radius`](../backend/src/app/api/network/routers/%5Bid%5D/setup-radius/route.ts) | `POST` ويب |

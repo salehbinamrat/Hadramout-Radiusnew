@@ -210,7 +210,7 @@ def route_conflicts_for_host(target_ip: str, iface: str) -> dict:
     return {"checked": True, "conflicts": conflicts}
 
 
-def read_live_wg_status(iface: str, targets=()) -> dict:
+def read_live_wg_status(iface: str, targets=(), expected=None) -> dict:
     """Read live WireGuard handshake & transfer status without exporting private keys."""
     result = {
         "interfaceUp": False,
@@ -247,6 +247,11 @@ def read_live_wg_status(iface: str, targets=()) -> dict:
                     owners[cidr].add(parts[0])
         target_peers = set().union(*owners.values())
         unique_owner = len(target_peers) == 1 and all(owners.values())
+        if expected:
+            routes = {cidr for row in allowed_raw.splitlines() if row.split()[:1] == [expected]
+                      for cidr in row.split()[1:]}
+            unique_owner = unique_owner and target_peers == {expected} and routes == set(owners)
+            result["peerMatched"] = unique_owner
         ages = []
         for line in hs_raw.splitlines():
             parts = line.split()
@@ -261,6 +266,9 @@ def read_live_wg_status(iface: str, targets=()) -> dict:
         for line in tx_raw.splitlines():
             parts = line.split()
             if len(parts) == 3:
+                if expected and unique_owner and parts[0] == expected:
+                    result["siteRxBytes"] = int(parts[1])
+                    result["siteTxBytes"] = int(parts[2])
                 result["rxBytes"] += int(parts[1])
                 result["txBytes"] += int(parts[2])
     except (OSError, subprocess.SubprocessError, ValueError):
@@ -562,7 +570,8 @@ def action_status(payload: dict) -> dict:
         live = ppp_peer_status(target, validate_private_ip(payload.get("localIp")))
         return {"ok": True, "action": "status", "live": live,
                 "sites": {target: {"returnRouteReady": live["pppPeerUp"]}}}
-    live = read_live_wg_status(iface, targets)
+    expected = validate_wg_key(payload["expectedPeer"]) if "expectedPeer" in payload else None
+    live = read_live_wg_status(iface, targets, expected)
     site_checks = {}
     for ip in targets:
         site_checks[ip] = {

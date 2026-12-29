@@ -6,10 +6,11 @@ import { NextRequest } from 'next/server';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { GET } from '@/app/api/network/routers/[id]/diagnostics/route';
+import { destinationChecks, inspectRouterOs } from "@/server/services/mikrotik/router-inspection";
 
 const mocks = vi.hoisted(() => ({
   router: vi.fn(), aggregate: vi.fn(), count: vi.fn(), command: vi.fn(), close: vi.fn(), login: vi.fn(),
-  socket: vi.fn(), reachable: true, tool: vi.fn(), scope: vi.fn(),
+  socket: vi.fn(), reachable: true, tool: vi.fn(), scope: vi.fn(), network: true, samples: vi.fn(),
 }));
 vi.mock('node:net', () => ({
   default: {
@@ -32,17 +33,20 @@ vi.mock('node-routeros', () => ({
 }));
 vi.mock('@/server/middleware/api-auth', () => ({
   requirePermission: (key: string) => {
+    if (key === 'network.view') return {authorized:mocks.network,userId:'lab'};
     expect(key).toBe('routers.view');
-    return { authorized: true, session: {} };
+    return { authorized: true, userId:'lab', session: {} };
   },
 }));
 vi.mock('@/server/auth/resolve-operator-scope', () => ({ resolveSessionOperatorScope: mocks.scope }));
 vi.mock('@/server/db/client', () => ({
   prisma: {
     router: { findUnique: mocks.router },
+    routerProvision: { findMany: async () => [] },
     radacct: { aggregate: mocks.aggregate, count: mocks.count },
   },
 }));
+vi.mock('@/server/services/radius/field-check', () => ({fieldCheck:mocks.samples}));
 vi.mock('@/server/services/radius/coa.service', () => ({ isRadclientAvailable: mocks.tool }));
 vi.mock('@/server/crypto/secret-vault', () => ({ decryptSecret: (value: string) => value }));
 
@@ -61,6 +65,8 @@ beforeEach(() => {
   mocks.aggregate.mockResolvedValue(history(5));
   mocks.count.mockResolvedValue(0);
   mocks.tool.mockResolvedValue(true);
+  mocks.network = true;
+  mocks.samples.mockResolvedValue(null);
   mocks.reachable = true;
   mocks.command.mockImplementation(async (cmd: string) => [
     [{ name: 'router-a' }], [{ address: '192.0.2.6', secret: 'raw-secret' }],
@@ -176,4 +182,67 @@ test('a different incoming port is a warning even with radclient installed', asy
   const data = await run(true);
   expect(data.coa.state).toBe('untested');
   expect(check(data, 'coa_readiness')).toMatchObject({ status: 'warn', detailAr: expect.stringMatching(/3799.*1700/) });
+});
+
+test('latest evidence is scoped and truncation cannot show a stale success', async () => {
+  const samples = [{status:'active'}, {status:'rejected',label:'رفض موثق'}];
+  mocks.samples.mockResolvedValue({samples,truncated:false});
+  mocks.reachable = false;
+  expect((await run(false)).connectionReport.authState).toBe('متصل جزئيًا');
+  mocks.samples.mockResolvedValue({samples,truncated:true});
+  expect((await run(false)).connectionReport.authState).toBe('تعذر التحقق');
+  mocks.network = false;
+  expect((await run(false)).connectionReport.accounting).toBe('تعذر التحقق');
+  expect(mocks.samples).toHaveBeenCalledTimes(2);
+});
+
+const expected={source:'10.34.0.1',server:'10.34.0.3',backup:'10.34.0.4',service:'both',auth:1812,acct:1813};
+const entry={address:expected.server,'src-address':expected.source,service:'hotspot,ppp',
+  'authentication-port':'1812','accounting-port':'1813',disabled:'no'};
+test('each destination and service is independent from packet evidence',()=>{
+  expect(destinationChecks([entry],expected).map(r=>r.status)).toEqual(['pass','pass','warn','warn']);
+  for(const corrupt of [{'src-address':'10.34.0.5'},{disabled:'yes'},{'authentication-port':'1813'}]){
+    expect(destinationChecks([{...entry,...corrupt}],expected)[0].status).toBe('warn');
+  }
+  expect(destinationChecks([entry,entry],expected)[0].detailAr).toContain('أكثر من وجهة');
+});
+test('optional time, PPP and profile readings omit raw secrets and never mutate settings',async()=>{
+  mocks.command.mockImplementation(async (cmd:string)=>{
+    const fixtures:Record<string,object> = {
+      '/system/ntp/client/print':{enabled:'yes',status:'synchronized'},
+      '/ip/hotspot/profile/print':{'use-radius':'yes','radius-accounting':'yes'},
+      '/ppp/aaa/print':{'use-radius':'yes',accounting:'no'},
+      '/radius/print':entry,
+    };
+    return [{...fixtures[cmd],secret:'raw-secret'}];
+  });
+  const data=await inspectRouterOs({host:expected.source,port:8729,username:'lab',password:'private-password',expected},[]);
+  expect(data.observations.find(r=>r.id==='time_sync')?.status).toBe('pass');
+  expect(data.observations.find(r=>r.id==='ppp_accounting')?.status).toBe('warn');
+  expect(data.observations.find(r=>r.id==='hotspot_accounting')?.status).toBe('untested');
+  expect(JSON.stringify(data)).not.toContain('raw-secret');
+  for(const [cmd,args] of mocks.command.mock.calls){
+    expect(cmd.endsWith('/print')).toBe(true);
+    expect(args[0]).toMatch(/^=\.proplist=/);
+    expect(args[0]).not.toMatch(/secret|password/);
+  }
+});
+
+test('AWS PPP evidence is distinct from WireGuard, IPsec and actual RouterOS inspection', async () => {
+  const site = { kind:'v6_l2tp', onboardingMode:'aws_management_only', routerOsVersion:'6.49.17',
+    lastReturnRouteOk:true, lastHandshakeAgeSec:null, lastVerifiedAt:new Date() };
+  mocks.router.mockResolvedValue({...device,remoteSites:[site]});
+  expect((await run(false)).connectionReport).toMatchObject({tunnel:'متصل جزئيًا',tunnelNote:expect.stringContaining('PPP'),
+    declaredVersion:'6.49.17',version:null});
+  mocks.router.mockResolvedValue({...device,remoteSites:[{...site,lastReturnRouteOk:false}]});
+  expect((await run(false)).connectionReport.tunnel).toBe('تعذر التحقق');
+  mocks.router.mockResolvedValue({...device,remoteSites:[{...site,onboardingMode:'management_only',lastHandshakeAgeSec:1}]});
+  expect((await run(false)).connectionReport).toMatchObject({tunnel:'متصل جزئيًا',tunnelNote:expect.stringContaining('البوابة')});
+});
+test('recorded handshake also ages after verification and future timestamps are not trusted',async()=>{
+  for(const [seconds,age,tunnel] of [[30,10,'يعمل'],[30,160,'تعذر التحقق'],[240,1,'لم يتم اختباره'],[-100,1,'لم يتم اختباره']] as const){
+    mocks.router.mockResolvedValue({...device,remoteSites:[{kind:'v7',onboardingMode:'aws_pinned_manual',
+      lastReturnRouteOk:true,lastHandshakeAgeSec:age,lastVerifiedAt:new Date(Date.now()-seconds*1000)}]});
+    expect((await run(false)).connectionReport.tunnel).toBe(tunnel);
+  }
 });

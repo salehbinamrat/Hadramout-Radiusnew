@@ -16,6 +16,8 @@ import {
   isValidWgPublicKey,
   type RemoteSiteKind,
 } from '@/server/services/network/remote-site-planner';
+import { radiusServerAddress } from '@/server/network/radius-endpoint';
+import { pinnedPath } from '@/server/services/network/standalone-path';
 import { invokeRemoteSiteHelper } from '@/server/services/network/remote-site-helper';
 
 const log = createLogger('api:network:remote-sites:id');
@@ -64,6 +66,7 @@ export async function GET(
           id: true,
           name: true,
           shortname: true,
+          username: true,
           nasname: true,
           ipAddress: true,
           port: true,
@@ -79,6 +82,7 @@ export async function GET(
   }
 
   const snippets = site.onboardingMode.startsWith('gw_') ? null : generateRemoteSiteSnippets({
+    managementRequested:Boolean(site.router?.username),
     name: site.name,
     slot: site.slot,
     kind: (site.kind === 'relay' ? 'relay' : site.kind === 'v6_l2tp' ? 'v6_l2tp' : 'v7') as RemoteSiteKind,
@@ -98,7 +102,9 @@ export async function GET(
     radiusEnabled: site.radiusEnabled,
   });
 
-  return NextResponse.json({ site: { ...site, snippets } }, { headers: { 'Cache-Control': 'private, no-store' } });
+  const {router,...meta}=site;
+  const {username,...publicRouter}=router??{};
+  return NextResponse.json({ site: { ...meta,router:router?publicRouter:null,snippets } }, { headers: { 'Cache-Control': 'private, no-store' } });
 }
 
 export async function PATCH(
@@ -117,7 +123,7 @@ export async function PATCH(
   const { id } = await context.params;
   const site = await prisma.remoteSite.findUnique({
     where: { id },
-    include: { router: { select: { id:true, name:true, authMode:true, isActive:true, nasname:true, ipAddress:true, port:true, updatedAt:true } } },
+    include: { router: { select: { id:true, name:true, authMode:true, isActive:true, nasname:true, ipAddress:true, port:true, username:true, updatedAt:true } } },
   });
   if (!site) {
     return NextResponse.json({ error: 'الموقع البعيد غير موجود.' }, { status: 404 });
@@ -135,7 +141,7 @@ export async function PATCH(
       return NextResponse.json({error:'استخدم إدارة البوابات السحابية لإتمام الربط الموثّق أولاً.'},{status:409});
   }
   const standalone = site.onboardingMode.startsWith('aws_');
-  const restricted = standalone || process.env.RADIUSPLUS_DEPLOYMENT_MODE === 'aws';
+  const restricted = standalone || ['aws','AWS_ONLY'].includes(process.env.RADIUSPLUS_DEPLOYMENT_MODE||'');
   if (restricted && (body.action.endsWith('_dell') || body.action === 'reconnect' ||
       (!standalone && site.dellApplied && body.action.endsWith('_radius')))) {
     return NextResponse.json({error:'لا يُسمح بإجراء تغييرات على خادم محلي في التشغيل المستقل.'},{status:409});
@@ -147,10 +153,22 @@ export async function PATCH(
   const perform = async () => {
     switch (body.action) {
       case 'update_meta': {
+        if (site.kind==='v6_l2tp' && (body.wgPublicKey || body.existingPeer))
+          return NextResponse.json({error:'لا يستخدم L2TP مفتاح WireGuard.'},{status:400});
         if (body.wgPublicKey && !isValidWgPublicKey(body.wgPublicKey)) {
           return NextResponse.json({ error: 'صيغة المفتاح العام لـ WireGuard غير صالحة.' }, { status: 400 });
         }
-        const updated = await prisma.remoteSite.update({
+        const changingKey=body.wgPublicKey!==undefined && (body.wgPublicKey||null)!==site.wgPublicKey;
+        if(changingKey){
+          const grant=await requireGlobalOperation(requirePermission('routers.manage'));
+          if(!body.authorized||!grant.authorized||grant.userId!==authCheck.userId)
+            return NextResponse.json({error:'يلزم اعتماد المدير لتغيير مفتاح النظير.'},{status:403});
+        }
+        if(changingKey && (site.radiusEnabled||site.dellApplied||site.existingPeer))
+          return NextResponse.json({error:'اعزل النظير النشط وراجع إلغاء المفتاح قبل استبداله.'},{status:409});
+        const updated = await prisma.$transaction(async tx=>{
+          if(changingKey && body.wgPublicKey && await tx.remoteSite.findFirst({where:{id:{not:id},wgPublicKey:body.wgPublicKey}}))return null;
+          return tx.remoteSite.update({
           where: { id, updatedAt: site.updatedAt },
           data: {
             ...(body.wgPublicKey !== undefined || body.existingPeer !== undefined ? {
@@ -162,6 +180,8 @@ export async function PATCH(
             notes: body.notes !== undefined ? body.notes : site.notes,
           },
         });
+        },{isolationLevel:'Serializable'});
+        if(!updated)return NextResponse.json({error:'المفتاح العام محجوز لنظير آخر.'},{status:409});
         return NextResponse.json({ site: updated, message: 'تم تحديث بيانات الموقع.' });
       }
 
@@ -281,7 +301,8 @@ export async function PATCH(
             (retry && router.authMode !== (enabling ? 'radius' : 'local'))))) {
           return NextResponse.json({error:'تحقق من ربط الراوتر وعنوانه ووضع المصادقة ثم أعد الفحص.'},{status:409});
         }
-        if (enabling && !retry && (standalone || managed) && (!site.lastReturnRouteOk || !site.lastApiReachable || !site.lastVerifiedAt ||
+        const pinned=site.onboardingMode==='aws_pinned_manual';
+        if (enabling && !retry && !pinned && (standalone || managed) && (!site.lastReturnRouteOk || !site.lastApiReachable || !site.lastVerifiedAt ||
             +site.lastVerifiedAt > Date.now() || Date.now()- +site.lastVerifiedAt > 300000 ||
             (router && router.updatedAt > site.lastVerifiedAt))) {
           return NextResponse.json({error:'تحقق من مسار العودة واتصال API بعد آخر تعديل وخلال آخر خمس دقائق.'},{status:409});
@@ -298,7 +319,17 @@ export async function PATCH(
           }
           return true;
         };
-        if(managed && !await allowed())
+        if(pinned && enabling){
+          if(!site.wgPublicKey||site.existingPeer||site.kind==='v6_l2tp'||radiusServerAddress()!==site.hubTunnelIp||
+             site.hubTunnelIp!==site.dellTunnelIp || !await allowed())
+            return NextResponse.json({error:'راجع المفتاح العام المعتمد وعنوان خدمة الراديوس المقيد بواجهة AWS والتفويض.'},{status:409});
+          const targets=[...new Set([site.tunnelIp,site.nasSourceIp])];
+          const observation=await invokeRemoteSiteHelper({action:'status',iface:site.wgInterface,
+            expectedPeer:site.wgPublicKey,siteIps:targets},false);
+          if(!pinnedPath(observation,site.hubTunnelIp,targets))
+            return NextResponse.json({error:'لم نثبت هوية النظير والمصافحة ومسارات العودة. لم تُفعّل المصادقة.'},{status:409});
+        }
+        if((managed||pinned) && !await allowed())
           return NextResponse.json({error:'انتهى تفويض تغيير RADIUS. لم يُحفظ الطلب.'},{status:403});
         if (!managed && !retry && !standalone && site.dellApplied) {
           const helperRes = await invokeRemoteSiteHelper(
@@ -340,7 +371,7 @@ export async function PATCH(
             data: {
               status: 'radius_pending',
               radiusEnabled: enabling,
-              onboardingMode: managed ? site.onboardingMode : (standalone ? 'aws_' : '') + (enabling ? 'radius_enabled' : 'management_only'),
+              onboardingMode: (managed||pinned) ? site.onboardingMode : (standalone ? 'aws_' : '') + (enabling ? 'radius_enabled' : 'management_only'),
               lastRadiusValidated: false, lastVerifiedAt: null, lastApiReachable: false,
               lastReturnRouteOk: false, lastHandshakeAgeSec: null,
             },
@@ -408,6 +439,7 @@ export async function PATCH(
         }).catch(() => undefined);
 
         const snippets = generateRemoteSiteSnippets({
+          managementRequested:Boolean(site.router?.username),
           name: updated.name,
           slot: updated.slot,
           kind: (updated.kind === 'relay' ? 'relay' : updated.kind === 'v6_l2tp' ? 'v6_l2tp' : 'v7') as RemoteSiteKind,
@@ -480,7 +512,7 @@ export async function DELETE(
       await prisma.appFlag.findUnique({where:{key:'links.radius.'+site.id}}))
       return NextResponse.json({error:'اسحب ربط الموقع من البوابة أولاً.'},{status:409});
   }
-  if (opts.removeFromDell && (site.onboardingMode.startsWith('aws_') || process.env.RADIUSPLUS_DEPLOYMENT_MODE === 'aws'))
+  if (opts.removeFromDell && (site.onboardingMode.startsWith('aws_') || ['aws','AWS_ONLY'].includes(process.env.RADIUSPLUS_DEPLOYMENT_MODE||'')))
     return NextResponse.json({error:'التشغيل المستقل لا يعدّل خادمًا محليًا.'},{status:409});
 
   if (site.radiusEnabled || site.router?.authMode === 'radius' || site.status === 'radius_pending') {

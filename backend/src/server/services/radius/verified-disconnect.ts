@@ -150,7 +150,7 @@ export async function disconnectSessions(target: DisconnectTarget, send: typeof 
     // exact live session after that wait, never from a pre-check snapshot.
     if (!await current()) break;
     const routers = await prisma.router.findMany({
-      where: { OR: [{ nasname: ip }, { ipAddress: ip }] }, take: 2,
+      where: { OR: [{ nasname: ip }, { ipAddress: ip, connection: null }] }, take: 2,
       select: { id: true, authMode: true, isActive: true, secret: true, coaPort: true },
     });
     const router = routers[0];

@@ -13,6 +13,9 @@ const fixture = vi.hoisted(() => ({
   password: crypto.randomUUID(), secret: crypto.randomUUID(), community: crypto.randomUUID(),
   row: {} as Record<string, unknown>, keys: [] as string[],
 }));
+vi.mock('@/server/services/network/direct-radius', async importOriginal => ({
+  ...await importOriginal<typeof import('@/server/services/network/direct-radius')>(), pathIssue: async () => null,
+}));
 vi.mock('server-only', () => ({}));
 vi.mock('node-routeros', () => ({
   RouterOSAPI: class {
@@ -40,6 +43,7 @@ vi.mock('@/server/services/activity-log.service', () => ({
   logActivity: ({ metadata }: { metadata: unknown }) => { fixture.leaked ||= sensitive(metadata); },
 }));
 vi.mock('@/server/db/client', () => ({ prisma: {
+  routerConnection:{updateMany:()=>({count:1})},
   $transaction: async (work: (tx: unknown) => Promise<boolean>, opts: { isolationLevel: string }) => {
     expect(opts.isolationLevel).toBe('Serializable');
     const lookup = (name: string) => ({ findFirst: ({ where }: {where: {routerId: string}}) => {
@@ -47,6 +51,12 @@ vi.mock('@/server/db/client', () => ({ prisma: {
       fixture.deletion.push(name);
       return fixture.dependency === name ? { id: 'linked' } : null;
     } });
+    if(fixture.dependency==='direct') return work({
+      router: {findMany:()=>fixture.writes?[fixture.row]:[],findFirst:()=>fixture.writes?{id:'r'}:null, create:({data}:{data:Record<string,unknown>})=>{
+        fixture.writes++; fixture.row=data; return data;
+      }},
+      remoteSite:{findFirst:()=>null},
+    });
     return work({
       $queryRaw: (parts: TemplateStringsArray, id: string) => {
         expect(parts.join('?')).toMatch(/FROM nas WHERE id=\? FOR UPDATE/);
@@ -252,4 +262,27 @@ test('a linked site cannot be moved or switched to local mode from a generic edi
   }
   expect(fixture.probes + fixture.writes + fixture.reloads).toBe(0);
   expect((await PUT(make('PUT',{id:'r',description:'branch'}))).status).toBe(200);
+});
+
+test('LAN_DIRECT ignores stale cloud form state, stores a sealed NAS without API and rejects retries', async ()=>{
+  vi.stubEnv('SECRETS_ENCRYPTION_KEY',crypto.randomUUID());
+  vi.stubEnv('RADIUSPLUS_DEPLOYMENT_MODE','local');
+  fixture.dependency='direct';
+  const body={name:'فرع',ipAddress:'192.168.77.6',nasIpAddress:'192.168.77.4',secret:fixture.secret,
+    vpnClientId:'stale',connection:{method:'LAN_DIRECT',serverIp:'192.168.77.5',service:'hotspot'}};
+  const result=await POST(make('POST',body));
+  expect(result.status).toBe(200);
+  expect(sensitive(await result.json())).toBe(false);
+  expect(String(fixture.row.secret).startsWith('enc:v1:')).toBe(true);
+  expect(fixture.row).toMatchObject({nasname:body.nasIpAddress,password:null,username:null,vpnClientId:null});
+  expect((await POST(make('POST',body))).status).toBe(409);
+  expect([fixture.probes,fixture.writes,fixture.reloads]).toEqual([0,1,1]);
+});
+
+test('direct enrollment requires global authority and safe credentials',async()=>{
+  const body={name:'فرع',ipAddress:'192.168.77.6',connection:{method:'LAN_DIRECT',serverIp:'192.168.77.5',service:'ppp'}};
+  expect((await POST(make('POST',body))).status).toBe(400);
+  fixture.scoped=true;
+  expect((await POST(make('POST',{...body,secret:fixture.secret}))).status).toBe(403);
+  expect(fixture.writes).toBe(0);
 });

@@ -88,6 +88,7 @@ create_env_file() {
         return 1
     fi
     local mode="${RADIUSPLUS_DEPLOYMENT_MODE:-}" radius_ip="${RADIUS_SERVER_IP:-}" vault_key backup_key
+    if [[ $mode == AWS_ONLY ]]; then mode=aws; fi
     case "$mode" in
         aws)
             # Require a named HTTPS deployment and a private endpoint, never
@@ -102,7 +103,7 @@ if (!require('node:net').isIPv4(ip) || !/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01
 }
 VALIDATE
             ;;
-        hybrid|gateway|'') radius_ip="" ;;
+        local|hybrid|gateway|'') radius_ip="" ;;
         *) print_error "وضع الاستضافة غير مدعوم"; return 1 ;;
     esac
     vault_key=$(openssl rand -hex 32) || return 1

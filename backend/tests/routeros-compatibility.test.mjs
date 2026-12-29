@@ -79,3 +79,42 @@ test('hybrid templates also ignore credentials supplied to legacy planner calls'
   assert.doesNotMatch(JSON.stringify(plan),/must-stay-server-side/);
   assert.match(plan.awsHubSteps,/FORWARD/);
 });
+
+test('v6 and v7 plans are scoped, fail before mutation without local credentials, and leave activation manual',()=>{
+  for(const awsOnly of [true,false]){
+    const common={...viaRelay,awsOnly,managementRequested:false,nasSourceIp:viaRelay.tunnelIp,
+      dellTunnelIp:awsOnly?viaRelay.hubTunnelIp:viaRelay.dellTunnelIp};
+    for(const [kind,routerOsVersion] of [['v6_l2tp','RouterOS v6.49.17 (long-term)'],['v6_l2tp','7.17'],['v7','RouterOS v7.18.2 (stable)']]){
+      const plan={...common,kind,routerOsVersion};
+      assert.deepEqual(validateRemoteSitePlan(plan,[]),[]);
+      const {remoteDeviceSteps:steps,awsHubSteps}=generateRemoteSiteSnippets(plan);
+      const active=steps.split('\n').filter(line=>!line.startsWith('#')).join('\n');
+      assert.doesNotMatch(active,/firewall|0\.0\.0\.0\/0|enable |disabled=no|\/radius|private-key|\/ppp aaa/);
+      assert.doesNotMatch(awsHubSteps,/--dport 8728/);
+      assert.match(active,/disabled=yes/);
+      assert.ok(active.includes('dst-address='+plan.dellTunnelIp+'/32'));
+      assert.match(active,/Review existing.+[\s\S]+disabled=yes/);
+      if(kind==='v6_l2tp'){
+        assert.match(active,/Set L2TP credentials[\s\S]+l2tp-client add/);
+        assert.match(active,/use-ipsec=yes ipsec-secret=\$hrPsk allow=mschap2 add-default-route=no use-peer-dns=no/);
+        assert.doesNotMatch(active,/wireguard|<SITE|<HUB/i);
+        for(const stale of [{wgPublicKey:'stale'},{existingPeer:true}])
+          assert.ok(validateRemoteSitePlan({...plan,...stale},[]).length);
+      }else{
+        assert.match(active,/Set hub public key locally[\s\S]+wireguard\/add/);
+        assert.match(active,/persistent-keepalive=25s/);
+        const allowed=awsOnly?'10.71.0.1/32':'10.71.0.1/32,10.71.0.2/32';
+        assert.ok(active.includes('allowed-address='+allowed+' '));
+      }
+    }
+  }
+});
+test('existing peers are read only, and an unprivileged Linux relay never opens RouterOS API',()=>{
+  for(const kind of ['relay','v7']){
+    const {remoteDeviceSteps}=generateRemoteSiteSnippets({...viaRelay,kind,existingPeer:true});
+    assert.doesNotMatch(remoteDeviceSteps,/\/add| add |PrivateKey|firewall/);
+  }
+  const {remoteDeviceSteps}=generateRemoteSiteSnippets({...viaRelay,managementRequested:false});
+  assert.match(remoteDeviceSteps,/Review existing service route[\s\S]+gateway=\$relayIp/);
+  assert.doesNotMatch(remoteDeviceSteps,/firewall|8728/);
+});

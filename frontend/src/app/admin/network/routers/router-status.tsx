@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiAdmin } from '@/lib/api';
 
-type Device = { id: string; type: string; isActive: boolean };
+type Device = { id: string; type: string; isActive: boolean; connection?:{managed:boolean}|null };
 type Status = {
   source: 'RouterOS';
   state: 'ready' | 'partial' | 'failed' | 'unreachable' | 'disabled' | 'unsupported';
@@ -19,7 +19,7 @@ type Results = Record<string, Status>;
 const clock = new Intl.DateTimeFormat('ar-YE-u-nu-latn', {
   dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Aden',
 });
-const supported = (router: Device) => router.isActive && router.type === 'mikrotik';
+const supported = (router: Device) => router.isActive && router.type === 'mikrotik' && router.connection?.managed!==false;
 
 export function useRouterStatus(routers?: Device[]) {
   const [revision, setRevision] = useState(0);
@@ -52,7 +52,7 @@ export function useRouterStatus(routers?: Device[]) {
     const age = reading?.ageMs == null ? null : reading.ageMs + elapsed;
     const stale = !!reading && age != null && age > reading.ttlMs;
     const expired = !!reading && elapsed > reading.ttlMs;
-    const state = !router.isActive ? 'disabled' : !supported(router) ? 'unsupported'
+    const state = !router.isActive ? 'disabled' : router.connection?.managed===false?'optional': !supported(router) ? 'unsupported'
       : pending ? 'pending' : !reading?.state ? 'missing' : expired || (stale && reading.state === 'ready')
       ? 'stale' : reading.state;
     return { state, age, stale, reading, expired } as const;
@@ -65,7 +65,7 @@ export function useRouterStatus(routers?: Device[]) {
 
 type View = ReturnType<ReturnType<typeof useRouterStatus>['view']>;
 const labels = {
-  ready: 'قراءة مكتملة', partial: 'قراءة جزئية', failed: 'تعذّرت القراءة', unreachable: 'تعذّر الوصول',
+  optional:'API غير مطلوب',ready: 'قراءة مكتملة', partial: 'قراءة جزئية', failed: 'تعذّرت القراءة', unreachable: 'تعذّر الوصول',
   unsupported: 'الفحص غير مدعوم', disabled: 'معطّل', pending: 'جارٍ الفحص', missing: 'لا تتوفر قراءة', stale: 'قراءة قديمة',
 };
 

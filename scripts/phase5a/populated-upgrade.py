@@ -16,7 +16,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 BASE = 'ac22c2d4978f88701c34fdebd6c5bf59f0dc26ec'
 BROKEN = '20261227000100_radius_evidence'
-PENDING = [BROKEN, '20261227000200_map_defaults', '20261227000300_preserve_radacct_closure', '20261227000400_radacct_receipt']
+PENDING = [BROKEN, '20261227000200_map_defaults', '20261227000300_preserve_radacct_closure', '20261227000400_radacct_receipt', '20261229000100_router_connections', '20261229000200_site_prefix']
 MARK = 'hr_lab_interrupted'
 SPEC = importlib.util.spec_from_file_location('restore', Path(__file__).with_name('database-restore.py'))
 db = importlib.util.module_from_spec(SPEC)
@@ -177,7 +177,7 @@ def rehearse(tmp, local):
                 'incorrect defaults')
     require(db.structure(restored)==db.structure(seed),'recovered structure differs')
     print(json.dumps({
-        'base': BASE, 'sha': sha, 'mode': 'sql-only' if local else 'prisma', 'migrations': [36, 40],
+        'base': BASE, 'sha': sha, 'mode': 'sql-only' if local else 'prisma', 'migrations': [36, 42],
         'preserved': True, 'partialFailureVerified': True, 'prismaRetryBlocked': None if local else True,
         'restored': True, 'fixtureRows': sum(line.startswith(b'INSERT INTO ') for line in before),
     }))

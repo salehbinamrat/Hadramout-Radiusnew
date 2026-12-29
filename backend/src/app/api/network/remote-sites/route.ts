@@ -1,3 +1,4 @@
+import {prefixIssue} from '@/server/services/network/site-prefix';
 import { unpairPrefix, gateways, matches, publicKey, sameOrigin } from '@/server/services/network/gateway-registry';
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'node:crypto';
@@ -10,7 +11,8 @@ import { rateLimit, RateLimitPresets } from '@/server/middleware/rate-limit';
 import { parseBody } from '@/lib/parse-body';
 import { getErrorMessage } from '@/lib/error-utils';
 import { logActivity } from '@/server/services/activity-log.service';
-import { encryptSecret } from '@/server/crypto/secret-vault';
+import { nasSecretInUse } from '@/server/services/network/nas-secret';
+import { encryptSecret, encryptSecretIfConfigured } from '@/server/crypto/secret-vault';
 import { invalidateKey, CACHE_KEYS } from '@/server/cache/redis';
 import {
   generateRemoteSiteSnippets,
@@ -24,9 +26,13 @@ import {
   isRemoteSiteHelperInstalled,
 } from '@/server/services/network/remote-site-helper';
 
+import { radiusServerAddress } from '@/server/network/radius-endpoint';
+
 const log = createLogger('api:network:remote-sites');
 
 const createRemoteSiteSchema = z.object({
+  nasKey:z.string().regex(/^[A-Za-z0-9_!@%+=.-]{16,96}$/).optional(),
+  lanPrefix:z.string().trim().max(18).optional(),
   gatewayId: z.string().regex(/^gw_[0-9a-f]{24}$/).optional(),
   name: z.string().trim().min(2).max(120),
   slot: z.coerce.number().int().min(3).max(254),
@@ -55,7 +61,7 @@ export async function GET() {
   if (!authCheck.authorized) return authCheck.response;
 
   try {
-    const awsOnly = process.env.RADIUSPLUS_DEPLOYMENT_MODE === 'aws';
+    const awsOnly = ['aws','AWS_ONLY'].includes(process.env.RADIUSPLUS_DEPLOYMENT_MODE||'');
     const [sites, preflight] = await Promise.all([
       prisma.remoteSite.findMany({
         include: {
@@ -64,6 +70,7 @@ export async function GET() {
               id: true,
               name: true,
               shortname: true,
+              username: true,
               nasname: true,
               ipAddress: true,
               port: true,
@@ -88,7 +95,10 @@ export async function GET() {
     const nextSlot = suggestNextSlot(usedSlots);
 
     const enriched = sites.map((site) => {
+      const {router,...meta}=site;
+      const {username,...publicRouter}=router??{};
       const snippets = generateRemoteSiteSnippets({
+        managementRequested: Boolean(username),
         name: site.name,
         slot: site.slot,
         kind: (site.kind === 'relay' ? 'relay' : site.kind === 'v6_l2tp' ? 'v6_l2tp' : 'v7') as RemoteSiteKind,
@@ -108,7 +118,7 @@ export async function GET() {
         radiusEnabled: site.radiusEnabled,
       });
       return {
-        ...site,
+        ...meta, router:router?publicRouter:null,
         snippets: site.onboardingMode.startsWith('gw_') ? null : snippets,
       };
     });
@@ -116,6 +126,7 @@ export async function GET() {
     return NextResponse.json(
       {
         awsOnly,
+        ...(awsOnly && {serviceIp:radiusServerAddress()||null}),
         helperInstalled: isRemoteSiteHelperInstalled(),
         preflight,
         nextSuggestedSlot: nextSlot,
@@ -139,34 +150,45 @@ export async function POST(req: NextRequest) {
   const parsed = await parseBody(req, createRemoteSiteSchema);
   if (parsed.error) return parsed.error;
   const input = parsed.data;
+  if(process.env.RADIUSPLUS_DEPLOYMENT_MODE==='local')return NextResponse.json({error:'تشغيل محلي فقط. لا يمكن إنشاء موقع سحابي هنا.'},{status:409});
+  if(input.apiPassword && (input.apiPassword.startsWith('enc:') || Buffer.byteLength(input.apiPassword)>96))
+    return NextResponse.json({error:'كلمة مرور الإدارة غير صالحة.'},{status:400});
+  if(input.kind==='v6_l2tp' && (input.wgPublicKey || input.existingPeer))
+    return NextResponse.json({error:'بيانات نظير WireGuard لا تخص نفق L2TP. اختر وسيلة واحدة.'},{status:400});
+  if(input.nasKey && (!input.registerRouter||input.gatewayId))
+    return NextResponse.json({error:'سر الربط اليدوي مخصص للراوتر المسجّل خارج البوابة المدارة.'},{status:400});
   if (Boolean(input.apiUsername) !== Boolean(input.apiPassword) ||
       (!input.registerRouter && (input.apiUsername || input.apiPassword))) {
     return NextResponse.json({error:'سجّل الراوتر وأدخل بيانات API معًا أو اترك الحقلين فارغين.'},{status:400});
   }
   // Older rows retain distinct hub and service addresses.
-  if (process.env.RADIUSPLUS_DEPLOYMENT_MODE === 'aws' && !input.awsOnly)
+  if (['aws','AWS_ONLY'].includes(process.env.RADIUSPLUS_DEPLOYMENT_MODE||'') && !input.awsOnly)
     return NextResponse.json({error:'الخادم مضبوط للتشغيل المستقل على AWS فقط.'},{status:409});
   if (input.awsOnly && input.dellTunnelIp && input.dellTunnelIp !== input.hubTunnelIp)
     return NextResponse.json({error:'لا تضف عنوان خادم آخر عند اختيار AWS فقط.'},{status:400});
   const dellTunnelIp = input.awsOnly ? input.hubTunnelIp : (input.dellTunnelIp ?? '');
+  const resolvedProfile = resolveRouterProfile(input.kind, input.routerOsVersion);
   if (input.gatewayId) {
     const allowed = await requireGlobalOperation(requirePermission('routers.manage'));
     if (!allowed.authorized) return allowed.response;
     if (!sameOrigin(req) || input.awsOnly || !input.registerRouter || !input.routerOsVersion || input.name.length>36 ||
         (input.apiPassword && !process.env.SECRETS_ENCRYPTION_KEY) ||
         (input.wgPublicKey && !publicKey.safeParse(input.wgPublicKey).success) ||
-        (input.existingPeer && !input.wgPublicKey) || (input.kind==='v7' && !/^v?7(?:\.|$)/.test(input.routerOsVersion)))
+        (input.existingPeer && !input.wgPublicKey) || (input.kind==='v7' && !/^v?7(?:\.|$)/.test(resolvedProfile || '')))
       return NextResponse.json({error:'راجع ربط البوابة وإصدار الراوتر ومفتاح النظير القائم.'},{status:400});
   }
-  const onboardingMode = input.gatewayId ?? (input.awsOnly ? 'aws_management_only' : 'management_only');
+  const pinnedManual=input.awsOnly&&input.kind!=='v6_l2tp'&&!!input.nasKey&&!input.apiUsername&&!input.existingPeer;
+  const onboardingMode = pinnedManual?'aws_pinned_manual':input.gatewayId ?? (input.awsOnly ? 'aws_management_only' : 'management_only');
 
   try {
     const existingSites = await prisma.remoteSite.findMany({
-      select: { id: true, slot: true, tunnelIp: true, nasSourceIp: true },
+      select: { id: true, slot: true, tunnelIp: true, nasSourceIp: true, hubTunnelIp:true, dellTunnelIp:true,lanPrefix:true },
     });
 
     const nasSourceIp = input.kind === 'relay' ? (input.nasSourceIp || '').trim() : input.tunnelIp;
-    const resolvedProfile = resolveRouterProfile(input.kind, input.routerOsVersion);
+    const planned={...input,dellTunnelIp,nasSourceIp};
+    const overlap=prefixIssue(planned,existingSites);
+    if(overlap)return NextResponse.json({error:overlap},{status:409});
     if (!resolvedProfile) {
       return NextResponse.json({ error: 'راجع إصدار RouterOS وطريقة الربط. يمكن اختيار وسيط Linux لأي إصدار.' }, { status: 400 });
     }
@@ -211,10 +233,12 @@ export async function POST(req: NextRequest) {
     }
 
     // Generate a unique cryptographically strong RADIUS secret (management-only by default; FreeRADIUS reload is deferred until explicit enable_radius)
-    const uniqueRadiusSecret = crypto.randomBytes(24).toString('base64url');
+    const uniqueRadiusSecret = input.nasKey || crypto.randomBytes(24).toString('base64url');
     const routerId = input.registerRouter ? `remote-site-${input.slot}-${crypto.randomBytes(4).toString('hex')}` : null;
 
     const created = await prisma.$transaction(async (tx) => {
+      const allocations=await tx.remoteSite.findMany({select:{tunnelIp:true,nasSourceIp:true,hubTunnelIp:true,dellTunnelIp:true,lanPrefix:true,wgPublicKey:true}});
+      if(prefixIssue(planned,allocations)|| (input.wgPublicKey && allocations.some(s=>s.wgPublicKey===input.wgPublicKey)))return null;
       if(input.gatewayId) {
         const list=await gateways(tx);
         const g=list.find(item=>item.id===input.gatewayId);
@@ -231,6 +255,7 @@ export async function POST(req: NextRequest) {
       if (collision || await tx.router.findFirst({where:{OR:[{nasname:{in:endpoints}},{ipAddress:{in:endpoints}}]}, select:{id:true}}))
         return null;
       if (routerId) {
+        if (input.nasKey && await nasSecretInUse(tx,input.nasKey)) return null;
         const shortname = `site${input.slot}`;
         await tx.router.create({
           data: {
@@ -244,7 +269,7 @@ export async function POST(req: NextRequest) {
             port: input.apiPort,
             coaPort: input.coaPort,
             ports: 1812,
-            secret: uniqueRadiusSecret,
+            secret: input.nasKey ? encryptSecret(uniqueRadiusSecret) : encryptSecretIfConfigured(uniqueRadiusSecret)!,
             username: input.apiUsername || null,
             password: input.apiPassword ? encryptSecret(input.apiPassword) : null,
             description: `Remote Site #${input.slot} (RouterOS ${resolvedProfile})`,
@@ -258,6 +283,7 @@ export async function POST(req: NextRequest) {
           name: input.name,
           slot: input.slot,
           kind: input.kind,
+          lanPrefix:input.lanPrefix||null,
           tunnelIp: input.tunnelIp,
           nasSourceIp,
           wgPublicKey: input.wgPublicKey?.trim() || null,
@@ -292,7 +318,7 @@ export async function POST(req: NextRequest) {
         },
       });
     }, {isolationLevel:'Serializable'});
-    if (!created) return NextResponse.json({error:'تعارض عنوان مع موقع أو خادم قائم.'},{status:409});
+    if (!created) return NextResponse.json({error:'راجع تفرد عنوان الموقع ومفتاح النظير وسر NAS.'},{status:409});
 
     if (routerId) {
       await invalidateKey(CACHE_KEYS.routers).catch(() => undefined);
@@ -316,6 +342,7 @@ export async function POST(req: NextRequest) {
     }).catch(() => undefined);
 
     const snippets = generateRemoteSiteSnippets({
+      managementRequested: Boolean(input.apiUsername),
       name: created.name,
       slot: created.slot,
       kind: created.kind as RemoteSiteKind,
@@ -343,7 +370,8 @@ export async function POST(req: NextRequest) {
       { status: 201, headers: { 'Cache-Control': 'private, no-store' } },
     );
   } catch (err: unknown) {
-    log.error({ err: getErrorMessage(err) }, 'Failed to create remote site');
+    if(['P2002','P2034'].includes((err as {code?:string}).code||''))return NextResponse.json({error:'تعارض حجز الموقع. حدّث القائمة.'},{status:409});
+    log.error({}, 'Failed to create remote site');
     return NextResponse.json({ error: 'تعذّر حفظ الموقع البعيد. تحقّق من عدم تكرار الرقم أو العنوان.' }, { status: 500 });
   }
 }

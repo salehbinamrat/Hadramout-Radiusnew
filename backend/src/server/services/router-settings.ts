@@ -1,3 +1,4 @@
+import { directConnection } from './network/direct-radius';
 import { z } from 'zod';
 import type { router } from '@prisma/client';
 import { RouterOSAPI } from 'node-routeros';
@@ -30,7 +31,7 @@ export const routerFields = z.object({
   isActive: z.boolean(),
 }).partial();
 
-export const createRouterFields = routerFields.required({ name: true, ipAddress: true });
+export const createRouterFields = routerFields.required({ name: true, ipAddress: true }).extend({connection: directConnection.optional()});
 export const updateRouterFields = routerFields.extend({
   id: text.min(1), expectedUpdatedAt: z.string().datetime().optional(),
 });

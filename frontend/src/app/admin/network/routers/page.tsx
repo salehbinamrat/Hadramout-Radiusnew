@@ -1,4 +1,5 @@
 'use client';
+import '@/components/network/cloud-gateway.css'
 import { RouterDiagnosticModal } from '@/components/admin/RouterDiagnosticModal';
 import RadiusConnectionStatusPanel from '@/components/network/RadiusConnectionStatusPanel';
 
@@ -9,6 +10,7 @@ import { useToast } from '@/components/cyberpunk/CyberToast';
 import { useTranslation } from '@/hooks/useTranslation';
 import { Server, Plus, Trash2, Edit, MapPin, Map as MapIcon, CheckCircle, XCircle, Copy, Loader2, Shield, ShieldCheck, Radio, Wifi, Activity, RefreshCw, X, ChevronDown, ChevronUp, Info, ArrowRightCircle, RefreshCcw } from 'lucide-react';
 import { PageHeader, ActionButton, StatCard } from '@/components/ao';
+import RouterOnboarding from './RouterOnboarding'
 import { apiAdmin } from '@/lib/api';
 import { pppoeApi } from '@/lib/api/pppoe';
 import { useApiQuery, useApiMutation, useQueryClient, buildQueryKey } from '@/lib/api/hooks';
@@ -19,6 +21,7 @@ import { routerForm, routerPayload, type RouterSettings } from './router-form';
 import { usePermissions } from '@/hooks/usePermissions';
 
 interface Router extends RouterSettings {
+  connection?: {managed:boolean; service:string; version?:string|null; syncedAt?:string|null}|null
   shortname: string
   ports: number
   hasSecret?: boolean
@@ -62,6 +65,7 @@ interface RouterSaveResponse {
 
 interface RadiusSetupResponse {
   script: string
+  targetId?: string
   compatibilityNote?: string
   config: ScriptConfig
 }
@@ -98,10 +102,21 @@ export default function RouterPage() {
   const [migratingRouter, setMigratingRouter] = useState<string | null>(null)
   const [syncingRadius, setSyncingRadius] = useState<string | null>(null)
   const [scopeRouter,setScopeRouter]=useState<string|null>(null)
-  const [service,setService]=useState('hotspot')
+  const [choice,setChoice]=useState('hotspot')
+  const scopeRecord=routers.find(router=>router.id===scopeRouter)
+  const scopeService=scopeRecord?.connection?.service
+  const fixedService=scopeService==='hotspot'||scopeService==='ppp'
+  const service=fixedService?scopeService:choice
   const [server,setServer]=useState('')
   const [profile,setProfile]=useState('')
-  const [showTutorial, setShowTutorial] = useState(true)
+  const [adding,setAdding]=useState(false)
+  useEffect(()=>{
+    const query=new URLSearchParams(window.location.search)
+    const target=query.get('script')
+    if(target && /^[a-zA-Z0-9_-]{1,191}$/.test(target))setScopeRouter(target)
+    if(query.has('add'))setAdding(true)
+  },[])
+  const [showTutorial, setShowTutorial] = useState(false)
   const [scriptModalData, setScriptModalData] = useState<RadiusSetupResponse | null>(null)
 
   // Mutations: create / update
@@ -263,9 +278,8 @@ export default function RouterPage() {
       })
       setScopeRouter(null)
 
-      setScriptModalData(result)
+      setScriptModalData({...result,targetId:routerId})
     } catch (error: unknown) {
-      console.error('Setup RADIUS error:', error)
       showError((error instanceof Error ? error.message : String(error)) || t('network.failedGenerateRadiusScript'))
     } finally {
       setSettingUpRadius(null)
@@ -346,7 +360,9 @@ export default function RouterPage() {
         <div className="fixed inset-0 z-[9999] grid place-items-center bg-slate-950/50 p-4">
           <form role="dialog" aria-modal="true" aria-label="تحديد نطاق RADIUS" dir="rtl" className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl bg-card p-5 text-sm text-foreground" onSubmit={e=>{e.preventDefault();void handleSetupRadius(scopeRouter)}}>
             <h2 className="text-lg font-bold">نطاق إعداد RADIUS</h2>
-            <label className="block">الخدمة<select className="mt-1 w-full rounded-lg border bg-background p-3" value={service} onChange={e=>setService(e.target.value)}>
+            <p>{scopeRecord?.name} · <bdi>{scopeRecord?.nasname}</bdi> {scopeRecord?.connection?.version}</p>
+            {scopeService==='both'&&<p>راجع Hotspot وPPP كلًا على حدة. بعد إعداد الخدمة الأولى افتح المعاينة للثانية.</p>}
+            <label className="block">الخدمة<select disabled={fixedService} className="mt-1 w-full rounded-lg border bg-background p-3" value={service} onChange={e=>setChoice(e.target.value)}>
               <option value="hotspot">Hotspot لخادم واحد</option><option value="ppp">PPP على الراوتر</option>
             </select></label>
             {service==='hotspot'?<>
@@ -367,11 +383,13 @@ export default function RouterPage() {
               <button onClick={() => setScriptModalData(null)} className="text-muted-foreground hover:text-foreground" aria-label="إغلاق"><X className="w-5 h-5" /></button>
             </div>
             <div className="p-4 overflow-y-auto flex-1">
-              <p className="text-sm text-muted-foreground mb-3">{t('network.copyScriptBelow')}</p>
+              <p className="text-sm text-muted-foreground mb-3">قبل النسخ، افتح محررًا محليًا موثوقًا وضع سر NAS نفسه بين علامتي الاقتباس في سطر <code dir="ltr">:local hrSecret &quot;&quot;</code> بعد النسخ وقبل التنفيذ. لا ترسل النص بعد تعديله. راجع إعدادات الخدمة الحالية وخذ نسخة احتياطية.</p>
               <div className="mb-3 rounded-lg border border-border bg-muted p-3 text-sm text-foreground">
                 <strong>إعداد RADIUS المشترك لإصدارات RouterOS</strong>
                 <p>راجع الأوامر المدعومة في جهازك عبر WinBox. إن غابت خاصية مطلوبة فاستخدم الإعداد اليدوي واختبر الخدمة قبل اعتمادها.</p>
                 {scriptModalData.compatibilityNote && <p>{scriptModalData.compatibilityNote}</p>}
+                <p>بعد تنفيذ الإعداد جرّب كرتًا مخصصًا للفحص. وجود حساب محلي بالاسم نفسه قد يمنع إرسال طلب إلى الخادم.</p>
+                {scriptModalData.targetId&&<a className="block py-2 underline" href={'/admin/network/routers/'+encodeURIComponent(scriptModalData.targetId)+'?tab=radius'}>متابعة فحص المصادقة والمحاسبة</a>}
               </div>
               <pre dir="ltr" className="bg-card border border-border rounded-lg p-4 text-foreground text-xs font-mono overflow-auto max-h-64 whitespace-pre-wrap break-all">{scriptModalData.script}</pre>
               <div className="mt-4 bg-card border border-[#334155] rounded-lg p-3 text-sm">
@@ -381,6 +399,7 @@ export default function RouterPage() {
                   <div>{t('network.authAcct')}: <b className="text-foreground">{scriptModalData.config.authPort}/{scriptModalData.config.acctPort}</b></div>
                   <div>{t('network.coa')}: <b className="text-foreground">{scriptModalData.config.coaPort}</b></div>
                   <div>مصدر NAS في MikroTik ‏(Src. Address) <b dir="ltr" className="text-foreground">{scriptModalData.config.nasSrcAddress}</b></div>
+                  <p>نفّذ أوامر الفصل الوارد فقط بعد تقييد مصادرها بالجدار الناري، فالسكربت لا يفتح المنفذ.</p>
                   <p className="text-foreground">احفظ إعدادات الخدمة السابقة وراجع ترتيب خوادم RADIUS قبل التنفيذ. لا تغيّر المعاينة الجدار الناري أو CoA. أدخل سر NAS عبر قناة التجهيز الآمنة على الجهاز في المتغيّر <bdi dir="ltr">hrSecret</bdi>. تتوقف الأوامر عند تركه فارغًا.</p>
                 </div>
               </div>
@@ -404,11 +423,18 @@ export default function RouterPage() {
         <div className="relative space-y-6">
           <PageHeader
             icon={<Server />}
-            title={t('network.routerManagement')}
+            title="مركز ربط الراوترات"
             description={t('network.routerManagementDesc')}
-            actions={canManage && isSuperAdmin && <ActionButton variant="primary" icon={<Plus />} onClick={() => { setEditingRouter(null); resetForm(); setShowModal(true) }}>{t('network.addRouter')}</ActionButton>}
+            actions={canManage && isSuperAdmin && <ActionButton variant="primary" icon={<Plus />} onClick={() => {setAdding(true);window.scrollTo(0,0)}}>{t('network.addRouter')}</ActionButton>}
           />
 
+          {adding&&canManage&&isSuperAdmin&&<RouterOnboarding close={()=>setAdding(false)}
+            legacy={()=>{setAdding(false);setEditingRouter(null);resetForm();setShowModal(true)}}
+            saved={()=>{void queryClient.invalidateQueries({queryKey:buildQueryKey('/api/network/routers')})}}/>}
+          {!adding&&<nav dir="rtl" className="flex flex-wrap gap-4 text-sm underline" aria-label="إدارة الشبكات">
+            {canViewRadius&&<><a href="/admin/freeradius/status">تشخيص الاتصال</a><a href="/admin/freeradius/logs">سجل العمليات</a></>}
+            {canViewVpn&&<a href="/admin/network/vpn-client">المواقع والفروع وإدارة الأنفاق</a>}
+          </nav>}
           {/* ── Tutorial / Flow Banner ───────────────────────────────── */}
           <div>
             <div className="ao-card border border-brand-500/20 rounded-2xl overflow-hidden">
@@ -428,9 +454,9 @@ export default function RouterPage() {
                 <div className="px-6 pb-6 border-t border-brand-500/10">
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-5">
                     {[
-                      { step: 1, icon: <Wifi className="w-4 h-4 text-primary" />, color: 'border-border bg-primary/10', title: 'الاتصال بشبكة VPN', desc: 'تأكد من اتصال الراوتر/NAS بشبكة VPN (L2TP أو WireGuard أو SSTP) عبر قائمة عملاء VPN.', link: canViewVpn ? '/admin/network/vpn-client' : null, linkLabel: '← قائمة عملاء VPN' },
-                      { step: 2, icon: <Plus className="w-4 h-4 text-brand-600 dark:text-brand-400" />, color: 'border-brand-500/40 bg-brand-500/5', title: 'إضافة NAS/Router', desc: 'اضغط "+ إضافة راوتر/NAS"، وأدخل الاسم وعنوان IP لـ VPN (مثال: 10.20.30.10) وبيانات دخول Winbox/API.', link: null, linkLabel: null },
-                      { step: 3, icon: <CheckCircle className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />, color: 'border-green-500/40 bg-green-500/5', title: 'اختبار وحفظ', desc: 'اضغط "اختبار الاتصال" للتحقق من إمكانية الوصول إلى واجهة MikroTik API ثم احفظ لتسجيل الجهاز كعميل RADIUS.', link: null, linkLabel: null },
+                      { step: 1, icon: <Wifi className="w-4 h-4 text-primary" />, color: 'border-border bg-primary/10', title: 'اختر طريقة الربط', desc: 'استخدم محلي مباشر للشبكة نفسها أو شبكة خاصة موجهة. تحتاج الفروع البعيدة إلى مسار خاص آمن.', link: canViewVpn ? '/admin/network/vpn-client' : null, linkLabel: '← قائمة عملاء VPN' },
+                      { step: 2, icon: <Plus className="w-4 h-4 text-brand-600 dark:text-brand-400" />, color: 'border-brand-500/40 bg-brand-500/5', title: 'إضافة NAS/Router', desc: 'أدخل عنوان الراوتر وعنوان الخادم ومصدر حزم الراديوس وسرًا فريدًا. الإدارة الآلية اختيارية.', link: null, linkLabel: null },
+                      { step: 3, icon: <CheckCircle className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />, color: 'border-green-500/40 bg-green-500/5', title: 'اختبار وحفظ', desc: 'راجع البيانات ثم احفظ تعريف NAS. تحقق من مزامنة العميل قبل اختبار كرت.', link: null, linkLabel: null },
                       { step: 4, icon: <Shield className="w-4 h-4 text-amber-700 dark:text-amber-400" />, color: 'border-amber-500/40 bg-amber-500/5', title: 'توليد سكربت RADIUS', desc: 'اضغط "سكربت RADIUS" في بطاقة NAS، وراجع الأوامر وأدخل سر NAS على الجهاز قبل التنفيذ.', link: null, linkLabel: null },
                     ].map(item => (
                       <div key={item.step} className={`rounded-xl border ${item.color} p-4`}>
@@ -502,7 +528,7 @@ export default function RouterPage() {
                 {t('network.noRoutersDesc')}
               </p>
               {canManage && isSuperAdmin && <button
-                onClick={() => { setEditingRouter(null); resetForm(); setShowModal(true) }}
+                onClick={() => {setAdding(true);window.scrollTo(0,0)}}
                 className="inline-flex items-center gap-2 px-8 py-4 bg-brand-500 text-black font-bold rounded-xl transition duration-300 transform hover:scale-105"
               >
                 <Plus className="w-5 h-5" />
@@ -527,7 +553,7 @@ export default function RouterPage() {
                           </div>
                           <div>
                             <div className="flex flex-wrap items-center gap-3">
-                              <h3 className="text-xl font-bold text-foreground group-hover:text-brand-500 transition-colors">{routerData.name}</h3>
+                              <h3 className="text-xl font-bold text-foreground group-hover:text-brand-500 transition-colors"><a className="underline" href={'/admin/network/routers/'+encodeURIComponent(routerData.id)}>{routerData.name}</a></h3>
                               <ProbeBadge {...status} />
                               {routerData.vpnClient && (
                                 <span className="px-3 py-1 text-xs font-bold rounded-lg bg-primary/10 border border-border text-primary">
@@ -543,7 +569,7 @@ export default function RouterPage() {
                         {/* Quick Actions */}
                         <div className="flex items-center gap-2">
                           {canManage && <button
-                            onClick={() => {setServer('');setProfile('');setService('hotspot');setScopeRouter(routerData.id)}}
+                            onClick={() => {setServer('');setProfile('');setChoice('hotspot');setScopeRouter(routerData.id)}}
                             disabled={settingUpRadius === routerData.id}
                             className="p-2.5 bg-brand-500/10 border border-brand-500/30 text-brand-500 rounded-xl hover:bg-brand-500/20 transition disabled:opacity-50"
                             title="Setup RADIUS Client"
