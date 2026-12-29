@@ -355,3 +355,9 @@ export function antennaRateLimit(userId: string, write: boolean) {
 export function voucherImportRateLimit(userId: string) {
   return countRequests('voucher-import:' + userId, { windowMs: 60000, max: 24 });
 }
+
+// Account-scoped even behind a trusted loopback proxy.
+export function certificateRateLimit(userId:string, kind:'view'|'verify'|'manage'|'reveal'){
+  return countRequests('mobile-tls:'+kind+':'+userId,kind==='manage'?{max:5,windowMs:15*60*1000}:
+    {max:kind==='view'?45:kind==='verify'?4:10,windowMs:60000})
+}

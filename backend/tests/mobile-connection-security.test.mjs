@@ -24,7 +24,7 @@ test('pairing accepts only origin, trusted transport policy and no credentials i
 });
 test('probe rejects unknown role, DB failure and rate limit, distinguishes login configuration',async()=>{
  let queried=0,providers=0,otpEnabled=false,fail=false,limited=false;
- const db={company:{findFirst:async()=>{queried++;if(fail)throw Error('offline');return {id:'company-test',name:'fixture'}}},agentLoginCredential:{findFirst:async()=>null},pppoeUser:{findFirst:async()=>null},whatsapp_reminder_settings:{findFirst:async()=>({otpEnabled})},whatsapp_providers:{findFirst:async()=>{providers++;return null}}};
+ const db={adminUser:{findFirst:async()=>null},technician:{findFirst:async()=>null},company:{findFirst:async()=>{queried++;if(fail)throw Error('offline');return {id:'company-test',name:'fixture'}}},agentLoginCredential:{findFirst:async()=>null},pppoeUser:{findFirst:async()=>null},whatsapp_reminder_settings:{findFirst:async()=>({otpEnabled})},whatsapp_providers:{findFirst:async()=>{providers++;return null}}};
  const route=load('app/api/public/mobile-connection/route.ts',{...common,'@/server/db/client':{prisma:db},'@/server/app-version':{getAppVersion:()=> '1.1.0'},'@/lib/mobile-connection':protocol,'@/server/middleware/rate-limit':{rateLimit:async()=>limited,RateLimitPresets:{auth:{}}}});
  const req=role=>({nextUrl:new URL('https://example.org/?role='+role)});
  assert.equal((await route.GET(req('other'))).status,400);assert.equal(queried,0);
@@ -40,6 +40,12 @@ test('probe rejects unknown role, DB failure and rate limit, distinguishes login
  assert.equal((await route.GET(req('customer'))).body.loginConfigured,false);
  assert.equal((await route.GET(req('agent'))).body.loginConfigured,true);
  assert.equal(providers,1);
+ r=await route.GET(req('admin&readiness=all'));
+ assert.equal(r.body.databaseReady,true);assert.equal(r.body.loginVerified,false);
+ assert.deepEqual({...r.body.roles},{admin:true,collector:true,technician:true,agent:true,customer:false});
+ assert.equal((await route.GET(req('customer&readiness=all'))).body.roles,undefined);
+ db.technician.findFirst=async()=>{throw Error('missing schema')};
+ assert.equal((await route.GET(req('admin&readiness=all'))).status,503);
  fail=true;assert.equal((await route.GET(req('customer'))).status,503);
  limited=true;assert.equal((await route.GET(req('customer'))).status,429);
 });
