@@ -299,7 +299,7 @@ export async function GET(
           !deep?'لم يتم اختباره':routerOsInspection?.ok?'يعمل':routerOsInspection?.authenticated?'متصل جزئيًا':'تعذر التحقق',
         localProfiles:!!(operatorScope.isGlobal&&supported&&router.isActive&&router.authMode==='radius'&&
           router.username&&router.password&&!site&&!router.vpnClientId&&router.ports===1812&&
-          (!direct||(direct.method==='LAN_DIRECT'&&direct.service==='hotspot'&&!direct.backupIp&&
+          (!direct||(direct.managed&&['LAN_DIRECT','PRIVATE_ROUTED'].includes(direct.method)&&['hotspot','ppp','both'].includes(direct.service)&&!direct.backupIp&&
             direct.accountingPort===1813&&direct.syncedAt&&router.port===8729))),
         tcp:supported?apiProbe.ok:null, version:routerOsInspection?.version||null,
         history:historyRows?.map(({actorId,expiresAt,...item})=>({...item,

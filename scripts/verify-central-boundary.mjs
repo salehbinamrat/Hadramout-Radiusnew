@@ -11,7 +11,7 @@ const allowed=new Set([
   'backend/src/server/services/mikrotik/local-hotspot.ts',
   ...['RouterOnboarding.tsx','LocalProfiles.tsx','page.tsx','[id]/page.tsx'].map(p=>ui+p),
   'frontend/src/components/network/RadiusFieldCheck.tsx',
-  'frontend/scripts/router-settings-browser.mjs',
+  'frontend/scripts/router-settings-browser.mjs','frontend/scripts/connection-center-browser.mjs',
   'scripts/verify-central-boundary.mjs','scripts/check-lan-maintenance.mjs',
 ]);
 const changed=new Set([...git('diff','--no-renames','--name-only','-z',base,'--'),

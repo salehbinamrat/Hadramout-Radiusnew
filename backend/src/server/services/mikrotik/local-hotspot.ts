@@ -3,10 +3,12 @@ type Row=Record<string,string>;
 export type Talk=(path:string, args:string[])=>Promise<Row[]>;
 export type LanBinding={
   routerId:string; host:string; server:string; source:string;
-  revision:number; stamp:string;
+  revision:number; stamp:string; service?:'ppp'|'both';
 };
 type Profile={id:string;name:string;servers:string[];radius:boolean;accounting:boolean;interval:string};
-export type LanState={binding:LanBinding;identity:string;entry:string|null;profiles:Profile[]};
+type Ppp={radius:boolean;accounting:boolean;interval:string};
+export type LanState={binding:LanBinding;identity:string;entry:string|null;profiles:Profile[];ppp?:Ppp};
+const services=(b:LanBinding)=>b.service==='both'?['hotspot','ppp']:[b.service??'hotspot'];
 export type LanChange={before:LanState;after:LanState;selected:string[]};
 type Guard=()=>Promise<void>;
 export class LanIssue extends Error {}
@@ -32,19 +34,42 @@ async function read(talk:Talk,path:string,fields:string){
 
 async function destination(talk:Talk,b:LanBinding) {
   const rows=await read(talk,'/radius','.id,comment,address,service,src-address,authentication-port,accounting-port,called-id,domain,disabled');
+  const wanted=services(b);
   let entry:string|null=null;
   for(const row of rows){
     const ours=row.comment===marker(b);
-    if(!ours && row.address!==b.server && row.service &&
-        !row.service.split(',').map(s=>s.trim()).includes('hotspot'))continue;
-    // Never replace an operator entry or silently change HotSpot failover order.
+    const actual=row.service?.split(',').map(s=>s.trim()).sort(compare);
+    if(!ours && row.address!==b.server && actual?.length && actual[0] &&
+        !wanted.some(service=>actual.includes(service)))continue;
+    // Preserve operator-owned entries, selectors and failover order.
+    if(!ours && row.address==='127.0.0.1')stop('LOCAL_SERVER');
     if(!ours || entry || !idPattern.test(row['.id']) || row.address!==b.server ||
-      row['src-address']!==b.source || row.service!=='hotspot' || row['called-id'] || row.domain ||
+      row['src-address']!==b.source || !same(actual,wanted) || row['called-id'] || row.domain ||
       row['authentication-port']!=='1812'||row['accounting-port']!=='1813'||flag(row.disabled))
       stop('CONFLICT');
     entry=row['.id'];
   }
   return entry;
+}
+
+function intervalOf(value:string) {
+  const raw=label(value);
+  if(!/^(?:received|[0-9wdhms:.]+)$/.test(raw))stop('READ');
+  if(['00:05:00','5m0s','300s'].includes(raw))return '5m';
+  return raw==='00:00:00'?'0s':raw;
+}
+
+async function readPpp(talk:Talk):Promise<Ppp> {
+  const rows=await read(talk,'/ppp/aaa','use-radius,accounting,interim-update');
+  if(rows.length!==1)stop('PPP_READ');
+  const [row]=rows;
+  const interval=intervalOf(row['interim-update']);
+  if(interval==='received')stop('PPP_READ');
+  return {radius:flag(row['use-radius']),accounting:flag(row.accounting),interval};
+}
+function setPpp(talk:Talk,p:Ppp){
+  return talk('/ppp/aaa/set',['=use-radius='+(p.radius?'yes':'no'),
+    '=accounting='+(p.accounting?'yes':'no'),'=interim-update='+p.interval]);
 }
 
 export async function inspectLan(talk:Talk,binding:LanBinding):Promise<LanState>{
@@ -55,19 +80,21 @@ export async function inspectLan(talk:Talk,binding:LanBinding):Promise<LanState>
   if(!ips.some(r=>r.address?.split('/')[0]===binding.source&&!flag(r.disabled)&&
     (r.invalid===undefined||!flag(r.invalid))))stop('SOURCE');
   const entry=await destination(talk,binding);
+  const base={binding,identity,entry};
+  const ppp=binding.service?await readPpp(talk):undefined;
+  if(binding.service==='ppp')return {...base,profiles:[],ppp};
   const servers=await read(talk,'/ip/hotspot','name,profile');
   const rows=await read(talk,'/ip/hotspot/profile','.id,name,use-radius,radius-accounting,radius-interim-update');
   if(new Set(rows.map(r=>r.name)).size!==rows.length||new Set(rows.map(r=>r['.id'])).size!==rows.length||
     servers.some(s=>!s.name||!rows.some(r=>r.name===s.profile)))stop('READ');
   const profiles=rows.map(r=>{
-    const id=r['.id'],name=label(r.name),raw=label(r['radius-interim-update']);
-    const interval=['00:05:00','5m0s','300s'].includes(raw)?'5m':raw;
-    if(!idPattern.test(id)||!/^(received|[0-9wdhms:.]+)$/.test(interval))stop('READ');
+    const id=r['.id'],name=label(r.name),interval=intervalOf(r['radius-interim-update']);
+    if(!idPattern.test(id))stop('READ');
     return {id,name,servers:servers.filter(s=>s.profile===name).map(s=>label(s.name)).sort(compare),
       radius:flag(r['use-radius']),accounting:flag(r['radius-accounting']),interval};
   }).sort((a,b)=>compare(a.id,b.id));
   if(!profiles.some(p=>p.servers.length))stop('EMPTY');
-  return {binding,identity,entry,profiles};
+  return {...base,profiles,...(ppp&&{ppp})};
 }
 
 export function choices(state:LanState){
@@ -75,7 +102,7 @@ export function choices(state:LanState){
     ({id,name,servers,radius,accounting}));
 }
 function planned(before:LanState,selected:string[]) {
-  if(!selected.length||selected.length>32||new Set(selected).size!==selected.length||
+  if((before.binding.service==='ppp'?selected.length!==0:!selected.length)||selected.length>32||new Set(selected).size!==selected.length||
     selected.some(id=>!before.profiles.some(p=>p.id===id&&p.servers.length)))stop('SELECTION');
   // Adding the first HotSpot destination would also expose any already-enabled
   // servers outside the selection. Require explicit selection of those profiles.
@@ -99,6 +126,12 @@ export async function restoreLan(talk:Talk,change:LanChange,guard:Guard) {
   const {before,after,selected}=change;
   let current=after;
   await assertCurrent(talk,current);
+  if(before.ppp&&!same(before.ppp,current.ppp)){
+    await guard();
+    await setPpp(talk,before.ppp);
+    current={...current,ppp:before.ppp};
+    await assertCurrent(talk,current);
+  }
   for(const id of [...selected].reverse()){
     const old=before.profiles.find(p=>p.id===id);
     if(!old||same(old,current.profiles.find(p=>p.id===id)))continue;
@@ -128,7 +161,7 @@ export async function applyLan(talk:Talk,before:LanState,selected:string[],key:(
       if(!/^[A-Za-z0-9_!@%+=.-]{16,96}$/.test(secret))stop('SECRET');
       await guard();
       writing=true;
-      await talk('/radius/add',['=address='+b.server,'=src-address='+b.source,'=service=hotspot',
+      await talk('/radius/add',['=address='+b.server,'=src-address='+b.source,'=service='+services(b).join(','),
         '=authentication-port=1812','=accounting-port=1813','=timeout=3s','=secret='+secret,'=comment='+marker(b)]);
       const entry=await destination(talk,b);
       if(!entry)stop('VERIFY');
@@ -142,6 +175,15 @@ export async function applyLan(talk:Talk,before:LanState,selected:string[],key:(
       writing=true;
       await setProfile(talk,next);
       current={...current,profiles:current.profiles.map(p=>p.id===id?next:p)};
+      await assertCurrent(talk,current);
+    }
+    const target:Ppp={radius:true,accounting:true,interval:'5m'};
+    if(before.ppp&&!same(before.ppp,target)){
+      await guard();
+      await assertCurrent(talk,current);
+      writing=true;
+      await setPpp(talk,target);
+      current={...current,ppp:target};
       await assertCurrent(talk,current);
     }
     await guard();

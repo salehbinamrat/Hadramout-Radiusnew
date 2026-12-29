@@ -18,13 +18,16 @@ import {applyLan,checkSelection,choices,inspectLan,restoreLan,LanIssue,
 const schema=z.discriminatedUnion('action',[
   z.object({action:z.literal('preview')}).strict(),
   z.object({action:z.literal('apply'),operation:z.string().uuid(),approved:z.literal(true),
-    externalConfirmed:z.literal(true).optional(),
-    selected:z.array(z.string().regex(/^\*[A-Fa-f0-9]{1,16}$/)).min(1).max(32)}).strict(),
+    externalConfirmed:z.literal(true).optional(),confirmPpp:z.literal(true).optional(),
+    selected:z.array(z.string().regex(/^\*[A-Fa-f0-9]{1,16}$/)).max(32)}).strict(),
   z.object({action:z.literal('rollback'),operation:z.string().uuid(),approved:z.literal(true)}).strict(),
 ]);
 const errors:Record<string,string>={
   ACCESS:'تعذّر التحقق من API-SSL على 8729. راجع الشهادة وحساب الإدارة وصلاحياته.',
-  READ:'تعذّرت قراءة إعدادات Hotspot كاملة. راجع صلاحية القراءة وإصدار RouterOS.',
+  PPP_READ:'تعذّرت قراءة إعدادات PPP AAA. لم نعتمد أي إعداد افتراضي.',
+  PPP_SCOPE:'يلزم تأكيد الأثر العام على كل خدمات PPP قبل التطبيق.',
+  LOCAL_SERVER:'راجع وجهة الراديوس المحلية واحتمال استخدام User Manager. لن نعطّلها.',
+  READ:'تعذّرت قراءة إعدادات الخدمة كاملة. راجع صلاحية القراءة وإصدار RouterOS.',
   SOURCE:'مصدر NAS المسجّل غير مفعّل على هذا الراوتر. راجع العنوان قبل الربط.',
   EMPTY:'لا يوجد بروفايل مرتبط بخادم Hotspot على هذا الراوتر.',
   CONFLICT:'توجد وجهة راديوس متعارضة. راجعها في WinBox. لم نستبدل إعدادك.',
@@ -67,12 +70,13 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>
     // Do not silently fall back to its historical plaintext management port.
     if(!router||router.id!==id||router.type!=='mikrotik'||!router.isActive||router.authMode!=='radius'||
         router.remoteSites.length||router.vpnClientId||!router.username||!router.password||router.ports!==1812||
-        (c&&(!c.managed||router.port!==8729||!c.syncedAt||c.method!=='LAN_DIRECT'||c.service!=='hotspot'||
+        (c&&(!c.managed||router.port!==8729||!c.syncedAt||!['LAN_DIRECT','PRIVATE_ROUTED'].includes(c.method)||
+          !['hotspot','ppp','both'].includes(c.service)||
           c.source!==router.nasname||c.backupIp||c.accountingPort!==1813)))
-      return reply({error:'يلزم راوتر محلي نشط بحساب إدارة ووجهة Hotspot واحدة ومنافذ الراديوس القياسية.'},409);
+      return reply({error:'يلزم راوتر محلي نشط بحساب إدارة ووجهة راديوس واحدة ومنافذ الراديوس القياسية.'},409);
     const binding:LanBinding={routerId:id,source:router.nasname,server:c?.serverIp??radiusServerAddress(),
-      host:router.ipAddress,revision:c?.revision??0,stamp:router.updatedAt.toISOString()};
-    const config=directConnection.safeParse({method:'LAN_DIRECT',serverIp:binding.server,service:'hotspot'});
+      host:router.ipAddress,...(c?.service==='ppp'||c?.service==='both'?{service:c.service}:{}),revision:c?.revision??0,stamp:router.updatedAt.toISOString()};
+    const config=directConnection.safeParse({method:c?.method??'LAN_DIRECT',serverIp:binding.server,service:binding.service??'hotspot'});
     if(!config.success)return reply({error:'تعذّر اختيار عنوان الخدمة المحلي. راجع RADIUS_SERVER_IP.'},409);
     const issue=await pathIssue(config.data,binding.host,binding.source,router.coaPort);
     if(issue)return reply({error:issue},409);
@@ -104,12 +108,18 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>
     if(request.action==='preview'){
       const talk=await connect();
       const before=await inspectLan(talk,binding);
+      const [resource]=await talk('/system/resource/print',['=.proplist=version']).catch(()=>[]);
+      const version=resource?.version?.match(/^\d+(?:\.\d+){1,3}\b/)?.[0]??null;
+      const [incoming]=await talk('/radius/incoming/print',['=.proplist=accept,port']).catch(()=>[]);
+      const port=Number(incoming?.port);
+      const disconnect=Number.isInteger(port)&&port>0&&port<65536&&['yes','no','true','false'].includes(incoming.accept)?
+        {port,enabled:['true','yes'].includes(incoming.accept),expected:router.coaPort}:null;
       await guard();
       const operation=randomUUID();
       await prisma.routerProvision.create({data:{...owner,id:operation,state:'LAN_PREVIEW',
         snapshot:encryptSecret(JSON.stringify(before)),expiresAt:new Date(expires)}});
       return reply({operation,identity:before.identity,server:binding.server,source:binding.source,
-        existing:!!before.entry,profiles:choices(before)});
+        existing:!!before.entry,profiles:choices(before),ppp:before.ppp,version,disconnect});
     }
     const rollback=request.action==='rollback';
     const where={...owner,id:request.operation,state:rollback?'LAN_APPLIED':'LAN_PREVIEW',expiresAt:{gt:new Date()}};
@@ -122,6 +132,7 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>
     await guard();
     let ingress:string|undefined;
     if(request.action==='apply'){
+      if(Boolean(before.ppp)!==Boolean(request.confirmPpp))throw new LanIssue('PPP_SCOPE');
       checkSelection(before,request.selected);
       try{ingress=await prepareLanRadius(binding.source,binding.server)}
       catch{throw new LanIssue('SYNC')}
@@ -137,7 +148,7 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>
     if(request.action==='rollback'){
       await restoreLan(talk,snapshot as LanChange,guard);
       await prisma.routerProvision.update({where:{id:claimed},data:{state:'LAN_RESTORED',snapshot:null}});
-      return reply({state:'LAN_RESTORED',message:'استعدنا إعدادات البروفايلات والوجهة السابقة. بقي تسجيل الراوتر على الخادم.'});
+      return reply({state:'LAN_RESTORED',message:'استعدنا إعدادات الخدمة والوجهة السابقة. بقي تسجيل الراوتر على الخادم.'});
     }
     const changed=await applyLan(talk,before,request.selected,()=>decryptSecret(router.secret),guard,async change=>{
       const kept=JSON.stringify(change.before)===JSON.stringify(change.after);
@@ -146,8 +157,8 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>
         expiresAt:new Date(Date.now()+86400000)}});
     });
     return reply({state:changed?'LAN_APPLIED':'LAN_KEPT',operation:request.operation,ingress,
-      message:changed?'تأكد حفظ الوجهة والبروفايلات المختارة. جرّب كرتًا للتحقق من المصادقة والمحاسبة.':
-        'إعداد الراوتر مطابق. لم نكرر الكتابة. جرّب كرتًا للتحقق من المصادقة والمحاسبة.'});
+      message:changed?'تأكد حفظ الوجهة وإعدادات الخدمة. جرّب دخولًا من الراوتر للتحقق من المصادقة والمحاسبة.':
+        'إعداد الراوتر مطابق. لم نكرر الكتابة. جرّب دخولًا من الراوتر للتحقق من المصادقة والمحاسبة.'});
   }catch(err){
     const code=err instanceof LanIssue?err.message:claimed?'REVIEW':'READ';
     if(claimed)await prisma.routerProvision.updateMany({where:{id:claimed,state:'LAN_RUNNING'},
