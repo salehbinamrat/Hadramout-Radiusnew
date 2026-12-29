@@ -1,23 +1,25 @@
 'use client';
 
+import Link from 'next/link';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {apiAdmin} from '@/lib/api';
 import {HostSetupReport,type HostSetup,AgentHealth,GatewayEvidence,recent,type GatewayCheck,type TransportReport as Report} from './GatewayEvidence';
+import {CloudPerformance,type Measurement} from './CloudPerformance';
 import {RemoteSiteWizard} from './RemoteSiteWizard';
 
 type Pending={generation:string;expiresAt:number;candidates:number};
 type Registration={origin:string;pending:Pending|null};
-type Site={routerRevision:string|null;isolation?:{dell:boolean;gateway:boolean;nas:boolean}|null;cleanup?:'hotspot'|'ppp'|null;slot:number;enrollment?:Registration|null;id:string;name:string;status:string;ip:string;nas:string;api:number;key:string|null;bootstrap:string;
+type Site={area?:string|null;routerRevision:string|null;isolation?:{dell:boolean;gateway:boolean;nas:boolean}|null;cleanup?:'hotspot'|'ppp'|null;slot:number;enrollment?:Registration|null;id:string;name:string;status:string;ip:string;nas:string;api:number;key:string|null;bootstrap:string;
   existing:boolean;kind:string;applied:boolean;radius:boolean;route:boolean;authenticated:boolean;accounting:boolean;
   age:number|null;updatedAt:string;lastVerifiedAt:string|null};
 type Gateway={unpairPending?:boolean;id:string;name:string;host:string;hub:string;dell:string;port:number;pool:string;iface:string;public:string;sites:Site[]};
 type Inventory={registrationConfigured?:boolean;gateways:Gateway[];standalone:boolean;events:{status:string;action:string;createdAt:string;description:string}[]};
-type Result={setup?:HostSetup;syncPending?:boolean;isolation?:Site["isolation"];generation?:string;script?:string;expiresAt?:number;id?:string;message?:string;info?:Report;site?:{updatedAt:string};checks?:GatewayCheck};
+type Result={measurement?:Measurement;setup?:HostSetup;syncPending?:boolean;isolation?:Site["isolation"];generation?:string;script?:string;expiresAt?:number;id?:string;message?:string;info?:Report;site?:{updatedAt:string};checks?:GatewayCheck};
 const api='/api/network/gateways';
 const states:Record<string,string>={saved:'محفوظ',pending_bootstrap:'بانتظار تسجيل الراوتر',configured:'مُهيّأ • يلزم الفحص',
   connected:'متصل',degraded:'اتصال جزئي',disconnected:'انقطع الاتصال',suspended:'موقوف',recovering:'لم يكتمل التطبيق • يلزم الاسترداد',
   stopping:'الإيقاف معلّق',isolating:'العزل غير مكتمل',isolated:'معزول',radius_pending:'مزامنة RADIUS معلّقة',revoked:'سُحب الربط'};
-const actions:Record<string,string>={preflight:'فحص تجهيز الخادم',inspect:'فحص للقراءة فقط',issue:'إصدار مهمة تسجيل',approve:'اعتماد مفتاح جهاز',cancel:'إلغاء مهمة تسجيل',attach:'تجهيز وجهة RADIUS',detach:'سحب وجهة RADIUS',pair:'اقتران',unpair:'سحب اعتماد',health:'فحص الوكيل',rename:'تعديل الاسم',edit:'تعديل الموقع',
+const actions:Record<string,string>={measure:'اختبار الأداء',preflight:'فحص تجهيز الخادم',inspect:'فحص للقراءة فقط',issue:'إصدار مهمة تسجيل',approve:'اعتماد مفتاح جهاز',cancel:'إلغاء مهمة تسجيل',attach:'تجهيز وجهة RADIUS',detach:'سحب وجهة RADIUS',pair:'اقتران',unpair:'سحب اعتماد',health:'فحص الوكيل',rename:'تعديل الاسم',edit:'تعديل الموقع',
   isolate:'عزل طارئ',apply:'تطبيق',preview:'معاينة',suspend:'إيقاف',revoke:'سحب ربط',rollback:'تراجع',transfer:'نقل'};
 const yes=(value:boolean)=>value?'تم التحقق':'غير مثبت';
 const age=(seconds:number|null)=>seconds==null?'غير متوفرة':seconds+' ث';
@@ -164,7 +166,7 @@ export function GatewayManager(){
         setInspection({who:s.id,revision:result.site.updatedAt,routerRevision:s.routerRevision,checks:result.checks});
       }
       const info=result.info;
-      if(info)setReport({who:(action==='health'||action==='pair'?result.id||g?.id:s?.id)||'',value:info,at:Date.now()});
+      if(info)setReport({who:(action==='health'||action==='measure'||action==='pair'?result.id||g?.id:s?.id)||'',value:info,at:started});
       if(action==='preview' && !info){setProblem('لم تصل تفاصيل المعاينة. أعد المحاولة.');return;}
       if(action==='preview' && g && s && info)
         setPreview({gateway:g.id,site:s.id,revision:s.updatedAt,routerRevision:s.routerRevision,until:started+300000});
@@ -196,8 +198,8 @@ export function GatewayManager(){
     <div className="hr-inner">
       <h1>إدارة البوابات السحابية</h1>
       <p>تبقى قاعدة البيانات وFreeRADIUS على Dell. تربط البوابة كل موقع بمسار خاص، دون نقل الاستضافة أو شراء خادم.</p>
-      <div className="hr-actions"><a href="/admin/network/routers">الراوترات وNAS</a>
-        <a href="/admin/network/vpn-client">المواقع البعيدة وخطط الربط</a>
+      <div className="hr-actions"><Link prefetch={false} href="/admin/network/routers">الراوترات وNAS</Link>
+        <Link prefetch={false} href="/admin/network/vpn-client">المواقع البعيدة وخطط الربط</Link>
         <button onClick={()=>{setSetup(undefined);void load();}} disabled={busy}>تحديث السجل</button>
         {data&&!data.standalone&&<button disabled={busy} onClick={()=>void run('preflight')}>فحص تجهيز الخادم</button>}</div>
       {problem&&<div role="alert" className="hr-warning">{problem}</div>}
@@ -232,6 +234,8 @@ export function GatewayManager(){
               <button className="hr-primary" disabled={busy||g.unpairPending} aria-expanded={adding} onClick={()=>setAdding(!adding)}>{adding?'إغلاق النموذج':'+ إضافة موقع بعيد'}</button>
             </div>
             {details&&report?.who===g.id&&<AgentHealth info={details} at={report.at} now={now}/>}
+            <CloudPerformance key={'lab-'+g.id} sites={g.sites} busy={busy||!!g.unpairPending} now={now}
+              measure={async window=>(await run('measure',{window}))?.measurement}/>
             {adding&&!g.unpairPending&&<p className="hr-info">ستضيف الموقع إلى <strong>{g.name}</strong>. طابق اسم البوابة ونطاقها وافحص الوكيل قبل الحفظ.
               {data.registrationConfigured?' تم ضبط عنوان تسجيل السكربت. يتحقق الراوتر من شهادة HTTPS عند التنفيذ.':' لم يُضبط التسجيل التلقائي. يتوفر الربط اليدوي بالمفتاح العام.'}</p>}
             {g.unpairPending&&<p className="hr-warning" role="status">سحب اعتماد الوكيل قيد التحقق. أعد المحاولة لاسترجاع النتيجة دون إعادة منح الصلاحية. تأكد من تحديث الوكيل والمساعد إلى 1.1.0 أو أحدث.</p>}
@@ -257,6 +261,7 @@ export function GatewayManager(){
           </section>
           {s&&<section className="hr-step" key={s.id+s.updatedAt+s.routerRevision}>
             <h3><span>٣</span> تسجيل {s.name} والتحقق</h3>
+            {s.area&&<small>المنطقة · {s.area}</small>}
             <p>المصدر <bdi>{s.nas}/32</bdi> · إدارة API عبر المنفذ {s.api} من Dell فقط.</p>
             {s.status==='radius_pending'&&<p role="alert" className="hr-warning">
               لم يكتمل {s.radius?'تفعيل':'إيقاف'} RADIUS. راجع عنوان NAS ثم أعد المزامنة. لا تعتمد على حالة المحاسبة حتى نجاحها وفحص الاتصال مجددًا.

@@ -66,7 +66,7 @@ class ApiClient {
     uploads.bind();
     final saved = await AppStorage.instance.readServerUrl();
     if (saved != null && saved.isNotEmpty) {
-      HadramoutEndpoint.restore(_dio, saved);
+      await HadramoutEndpoint.start(_dio, saved, 'technician', setBaseUrl);
     }
     _ready = true;
   }
@@ -81,7 +81,7 @@ class ApiClient {
 
   Future<void> setBaseUrl(String url) async {
     final normalized = url.trim().replaceAll(RegExp(r'/+$'), '');
-    if (await AppStorage.instance.readServerUrl() == normalized) return;
+    if (!HadramoutEndpoint.needsVerification(_dio) && await AppStorage.instance.readServerUrl() == normalized) return;
     await clearSession();
     await AppStorage.instance.saveServerUrl(normalized);
     HadramoutEndpoint.restore(_dio, normalized);

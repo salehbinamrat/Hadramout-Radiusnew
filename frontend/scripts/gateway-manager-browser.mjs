@@ -68,10 +68,16 @@ try{
           return {site:g.sites[0]};
         }
         const s=g.sites[0];
+        if(body.action==='measure'){
+          assertPeriod(body.window);
+          return {measurement:{sample:{at:Date.now(),outcome:'reply',ms:42,dbMs:1},
+            summary:{n:1,answered:1,timeouts:0,p50:42,p95:42,p99:42}}};
+        }
+        function assertPeriod(period){if(period!=='168')throw Error('period');}
         if(body.action==='health'){
           const recovery=window.sent.filter(x=>x.action==='health').length;
           return {info:{version:'1.1.0',dellVersion:recovery===3?null:'1.1.1',recoverySupported:recovery!==3,
-            age:3,dellRecovery:0,recovery:recovery===1?null:recovery===2?1:0}};
+            age:3,dellAge:4,dellRecovery:0,recovery:recovery===1?null:recovery===2?1:0}};
         }
         if(body.action==='issue'){
           s.enrollment.pending={generation:'0123456789abcdef',expiresAt:Date.now()+600000,candidates:2};
@@ -245,6 +251,16 @@ try{
     assert.equal(await button('تنزيل تقرير الفحص').count(),0);
     assert.deepEqual(errors,[]);
     assert.deepEqual(await page.evaluate(()=>window.sent.map(r=>r.action??'-')),['-',...(automatic?['issue','cancel','issue','approve','approve']:[]),'edit','preview','preview','preview','apply','-','suspend','-','-']);
+    await button('اختبار الأداء').click();
+    await page.getByText(/P50 42 ms/).waitFor();
+    await page.getByText('عرض التوصية',{exact:true}).click();
+    await page.getByText(/البيانات غير كافية لاختيار/).waitFor();
+    await fits();
+    if(automatic&&process.env.CLOUD_GUIDE&&dark===(width===360)){
+      const lab=page.getByRole('region',{name:'مختبر أداء الربط السحابي'});
+      await lab.evaluate(el=>el.scrollIntoView({block:'center'}));
+      await page.screenshot({path:process.env.CLOUD_GUIDE+'/gateway-'+width+'.png'});
+    }
     for(const phrase of ['بيانات الاستعادة غير مكتملة','تعذّرت استعادة بعض المواقع','لم يصل إصدار الطرفين','لم يسجّل تعثّرًا']){
       await button('فحص الوكيل').click();
       await page.locator('.hr-evidence').filter({hasText:phrase}).waitFor();
