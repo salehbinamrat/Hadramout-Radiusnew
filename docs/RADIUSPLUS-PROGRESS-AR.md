@@ -168,3 +168,7 @@
 - استُخدمت [وثائق قياس Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/observability/) المرتبطة بـ R121 لتحديد نوع مقياس الاتصالات والمنفذ المحلي وحدود دلالته.
 - استُخدمت [وثائق تحديد الحقول في Prisma](https://www.prisma.io/docs/orm/prisma-client/queries/select-fields) لتقليل بيانات القائمة، و[مرجع المعاملات R207](https://www.prisma.io/docs/orm/prisma-client/queries/transactions) لعمل الاستيراد السابق.
 - روجعت أدوات المثبّت واختبارات Debian وملفات Nginx في هذا المستودع للمطابقة. استُخدم تاريخ المشروع الحالي وحده للبناء، وبقيت الشروط التاريخية مرجعًا لفهم الاختبارات.
+
+## الربط المحلي بالراديوس المركزي
+
+راجع [تقرير الدفعات](audit/HRN-LAN-001-FINAL-AR.md) و[دليل الربط المصور](audit/HRN-LAN-001-FIELD-GUIDE-AR.md). المرشح 24.0.11 يحافظ على الهجرات ويحتاج تحققًا ميدانيًا وتأهيل صيانة المساعدات القديمة قبل النشر.
