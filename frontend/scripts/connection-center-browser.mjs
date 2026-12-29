@@ -1,0 +1,85 @@
+// Actual React components and Tailwind styles with isolated in-memory API fixtures.
+import { chromium } from 'playwright';
+import { build } from 'esbuild';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { readFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import tailwind from '@tailwindcss/postcss';
+const root=fileURLToPath(new URL('../',import.meta.url));
+const postcss=createRequire(createRequire(import.meta.url).resolve('@tailwindcss/postcss'))('postcss');
+const from=root+'src/app/globals.css';
+const styles=await postcss([tailwind({base:root})]).process(await readFile(from,'utf8'),{from});
+const bundle=await build({
+  stdin:{resolveDir:root,loader:'tsx',contents:`
+    import {createRoot} from 'react-dom/client';
+    import Onboarding from './src/app/admin/network/routers/RouterOnboarding';
+    import Detail from './src/app/admin/network/routers/[id]/page';
+    createRoot(document.querySelector('main')).render(location.pathname==='/test'?<Detail/>:
+      <Onboarding legacy={()=>{}} close={()=>{}} saved={()=>{}}/>);`},
+  write:false,bundle:true,jsx:'automatic',platform:'browser',tsconfig:root+'tsconfig.json',
+  define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},
+  plugins:[{name:'params',setup(b){
+    b.onResolve({filter:/^next\/navigation$/},()=>({path:'params',namespace:'fixture'}));
+    b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:"export const useParams=()=>({id:'lab'})"}));
+  }}],
+});
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
+try{
+  for(const width of [360,768,1440]){
+    const page=await browser.newPage({viewport:{width,height:820},isMobile:width<600,hasTouch:width<600});
+    page.setDefaultTimeout(5000);
+    const actions=[];
+    let errors=0;
+    page.on('pageerror',()=>errors++);
+    await page.route('**/*',async route=>{
+      const req=route.request(),p=new URL(req.url()).pathname;
+      if(['/', '/test'].includes(p))return route.fulfill({contentType:'text/html',body:'<html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><body><main></main></body></html>'});
+      const json=body=>route.fulfill({json:body});
+      if(p.endsWith('/onboarding'))return json({deployment:'AWS_ONLY',servers:[{address:'172.21.0.1',dev:'lan'}]});
+      if(p.endsWith('/remote-sites'))return json({sites:[],awsOnly:true,nextSuggestedSlot:3});
+      if(p.endsWith('/diagnostics'))return json({data:{checkedAt:new Date(),checks:[],connectionReport:{
+        id:'lab',name:'الفرع',source:'172.21.0.2',host:'172.21.0.3',method:'LAN_DIRECT',ports:[1812,1813,3799],
+        sessions:0,stale:0,tcp:true,management:'تعذر التحقق',authState:'يعمل',registration:'يعمل',accounting:'بانتظار المحاسبة',history:[],
+        route:'يعمل',tunnel:'غير مطلوب',connection:{serverIp:'172.21.0.1',service:'hotspot',managed:true,revision:1},
+      }}});
+      if(p.endsWith('/provision')){
+        const {action,approved}=req.postDataJSON();
+        actions.push([action,approved]);
+        return json({operation:'fixture',state:action==='preview'?'PREVIEW':'CANCELLED',message:'معاينة محفوظة'});
+      }
+      return route.abort();
+    });
+    const open=async path=>{
+      await page.goto('http://localhost'+path);
+      await page.addStyleTag({content:styles.css});
+      await page.addScriptTag({content:bundle.outputFiles[0].text});
+    };
+    const button=name=>page.getByRole('button',{name});
+    const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow '+width);
+    await open('/');
+    await button(/محلي مباشر/).click();
+    await page.waitForFunction(()=>document.querySelector('[name=server]')?.value==='172.21.0.1');
+    await fits();
+    assert.equal(await page.locator('[name=password]').count(),0);
+    await page.getByRole('checkbox',{name:/API-SSL/}).check();
+    await page.locator('[name=password]').waitFor();
+    await button(/تغيير الطريقة/).click();
+    await button(/خادم AWS مستقل/).click();
+    await page.getByText(/خدمات الموقع على AWS مباشرة/).waitFor();
+    assert.doesNotMatch(await page.locator('body').innerText(),/Dell/);
+    await fits();
+    await open('/test');
+    await page.getByText('تعذر التحقق',{exact:true}).waitFor();
+    await page.getByText('بانتظار المحاسبة',{exact:true}).waitFor();
+    await button('الإعدادات').click();
+    await button('إعداد الراديوس تلقائيًا').click();
+    await button(/إلغاء والاحتفاظ/).click();
+    await page.waitForFunction(()=>!document.body.innerText.includes('أوافق على إضافة'));
+    assert.deepEqual(actions,[['preview',false],['cancel',false]]);
+    await fits();
+    assert.equal(errors,0);
+    console.log('PASS',width,'RTL, direct fields, standalone cloud, independent results, preview and cancellation');
+    await page.close();
+  }
+} finally {await browser.close()}

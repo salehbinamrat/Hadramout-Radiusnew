@@ -122,13 +122,15 @@ export async function POST(
       `:if ([:len [/ip hotspot find where profile="${profile}"]] != 1) do={ :error "Shared HotSpot profile" }`,
     ] : [];
     const selector = hotspot ? ` called-id="${server}"` : '';
+    // With both services, each explicitly approved scope gets its own selector.
+    const matchService=direct?.service==='both'?' and service~"'+service+'"':'';
     const script = [
       '{', ...preconditions,
       '# Enter the NAS secret locally between the quotes before running.',
       ':local hrSecret ""',
       ':if ([:len $hrSecret] < 6) do={ :error "Set the NAS secret locally before applying" }',
-      `:if ([:len [/radius find where address=${radiusServerIp}]] > 0) do={ :error "Review existing RADIUS destination" }`,
-      ...(direct?.backupIp ? [`:if ([:len [/radius find where address=${direct.backupIp}]] > 0) do={ :error "Review backup RADIUS destination" }`] : []),
+      `:if ([:len [/radius find where address=${radiusServerIp}${matchService}]] > 0) do={ :error "Review existing RADIUS destination" }`,
+      ...(direct?.backupIp ? [`:if ([:len [/radius find where address=${direct.backupIp}${matchService}]] > 0) do={ :error "Review backup RADIUS destination" }`] : []),
       `/radius add address=${radiusServerIp} secret=$hrSecret src-address=${nasSrcAddress} service=${service}${selector} authentication-port=${radiusAuthPort} accounting-port=${radiusAcctPort} timeout=3s comment="Hadramout ${service}"`,
       ...(direct?.backupIp ? [`/radius add address=${direct.backupIp} secret=$hrSecret src-address=${nasSrcAddress} service=${service}${selector} authentication-port=${radiusAuthPort} accounting-port=${radiusAcctPort} timeout=3s comment="Hadramout backup ${service}"`] : []),
       hotspot ? '/ip hotspot profile set $hrProfile use-radius=yes radius-accounting=yes radius-interim-update=5m'

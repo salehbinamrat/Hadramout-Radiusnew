@@ -22,7 +22,7 @@ function Item({label,value,hint}:{label:string;value:string|number;hint?:string}
   <strong className="my-1 block break-words">{value}</strong>{hint&&<p className="text-sm">{hint}</p>}</div>
 }
 type Result={state?:string;operation?:string;message:string};
-function Provision({r,path,refresh}:{r:Report;path:string;refresh:()=>void}){
+function Provision({r,refresh}:{r:Report;refresh:()=>void}){
   const [result,setResult]=useState<Result>();
   const [waiting,setWaiting]=useState(false);
   const [confirmation,setConfirmation]=useState<{action:'sync'|'rollback';operation?:string}>();
@@ -30,7 +30,7 @@ function Provision({r,path,refresh}:{r:Report;path:string;refresh:()=>void}){
     if(waiting)return;
     setWaiting(true);setConfirmation(undefined);
     try{
-      const response=await apiAdmin<Result>(path+'/provision',{method:'POST',body:JSON.stringify({action,operation,approved:['apply','sync','rollback'].includes(action)})});
+      const response=await apiAdmin<Result>(`/api/network/routers/${encodeURIComponent(r.id)}/provision`,{method:'POST',body:JSON.stringify({action,operation,approved:['apply','sync','rollback'].includes(action)})});
       setResult(response);refresh();
     }catch(err){setResult({message:err instanceof Error?err.message:'راجع حالة الراوتر قبل إعادة المحاولة.'})}
     finally{setWaiting(false)}
@@ -64,16 +64,16 @@ export default function RouterDetails(){
   const [tab,select]=useState(0);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
-  const path='/api/network/routers/'+encodeURIComponent(id);
+
   const read=useCallback(async(deep=false,site?:string)=>{
     setBusy(true);setError('');
     try{
       if(site)await apiAdmin('/api/network/remote-sites/'+encodeURIComponent(site)+'/verify',{method:'POST'});
-      const {data}=await apiAdmin<{data:Detail}>(path+'/diagnostics'+(deep?'?deep=1':''),{cache:'no-store'});
+      const {data}=await apiAdmin<{data:Detail}>(`/api/network/routers/${encodeURIComponent(id)}/diagnostics?deep=${deep?1:0}`,{cache:'no-store'});
       setDetail(data);
     }catch{setError('تعذر التحقق. راجع صلاحية الراوتر واتصال الخادم وأعد المحاولة.');setDetail(undefined)}
     finally{setBusy(false)}
-  },[path]);
+  },[id]);
   useEffect(()=>{void read()},[read]);
   const r=detail?.connectionReport;
   const c=r?.connection;
@@ -123,7 +123,7 @@ export default function RouterDetails(){
         {detail?.checks.filter(check=>check.id!=='api_tcp'||r.tcp!=null).map(check=><Item key={check.id} label={check.titleAr} value={check.detailAr}/>)}
         <button className={css} onClick={()=>select(7)}>إصلاح مشاكل الربط</button></>}
       {tab===7&&<section className="space-y-4">
-        {c&&<Provision r={r} path={path} refresh={()=>void read()}/>}
+        {c&&<Provision r={r} refresh={()=>void read()}/>}
         <a className={css} href={'/admin/network/routers?script='+encodeURIComponent(id)}>معاينة السكربت اليدوي</a>
         <p>راجع مصدر NAS والخدمة والمنافذ أعلاه. أدخل السر على الجهاز فقط. تحقق من اسم الخادم وملف الهوتسبوت أو إعداد PPP قبل التنفيذ.</p>
       </section>}

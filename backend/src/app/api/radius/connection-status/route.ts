@@ -74,7 +74,7 @@ export async function GET(request: NextRequest) {
         coaPort: true,
         secret: true,
         authMode: true,
-        username: true,
+        connection:{select:{managed:true}},username: true,
         password: true,
       },
       orderBy: { name: 'asc' },
@@ -97,7 +97,9 @@ export async function GET(request: NextRequest) {
 
         // 1. MikroTik Management API plane (strictly decoupled from RADIUS)
         let mikrotikApi: PlaneStatus;
-        if (!host || !router.username || !resolvedPassword) {
+        if(router.connection?.managed===false){
+          mikrotikApi={status:'unconfigured',labelAr:'غير مطلوب',detail:'ربط RADIUS يدوي.'};
+        }else if (!host || !router.username || !resolvedPassword) {
           mikrotikApi = {
             status: 'unconfigured',
             labelAr: 'غير مهيأ',
@@ -114,7 +116,7 @@ export async function GET(request: NextRequest) {
         } else {
           const reachable = await checkTcpPort(host, apiPort, 1800);
           mikrotikApi = reachable
-            ? { status: 'online', labelAr: 'متصل', detail: `${host}:${apiPort}` }
+            ? { status: 'unverified', labelAr: 'استجاب المنفذ', detail: 'لم يتم اختبار دخول الإدارة.' }
             : {
                 status: 'offline',
                 labelAr: 'غير متصل',

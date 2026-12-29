@@ -58,7 +58,7 @@ export async function subscriberRouterEvidence(
       : [];
     const host = row.ipAddress || row.nasname;
     const liveHost = row.authMode === 'local' ? (unique(host) ? host : null)
-      : addresses.includes(host) ? host : null;
+      : (addresses.includes(host) || (row.connection && unique(host) && isIP(host))) ? host : null;
     result.set(row.id, { addresses, liveHost });
   }
   return result;

@@ -59,7 +59,7 @@ async function probe(router: Target, previous: string | null) {
     let socketFailed = false;
     try {
       conn = new RouterOSAPI({ host: router.ipAddress, user: router.username,
-        password: decryptSecretSafe(router.password), port: router.port || 8728, timeout: 5 });
+        password: decryptSecretSafe(router.password), port: router.port || 8728, timeout: 5,...(router.port===8729&&{tls:{rejectUnauthorized:true}}) });
       conn.on('error', () => { socketFailed = true; });
       const started = performance.now();
       await within(conn.connect());

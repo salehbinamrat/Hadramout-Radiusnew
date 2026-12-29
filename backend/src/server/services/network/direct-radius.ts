@@ -27,6 +27,9 @@ export function localServers(interfaces = networkInterfaces()) {
 type Path = { dev?:string; gateway?:string; type?:string; dst?:string };
 async function lookup(source:string, server:string): Promise<Path> {
   const {stdout} = await promisify(execFile)('/usr/sbin/ip',['-j','-4','route','get',source,'from',server],{timeout:2000,maxBuffer:8192});
+  const match=await promisify(execFile)('/usr/sbin/ip',['-j','-4','route','get','fibmatch',source,'from',server],{timeout:2000,maxBuffer:8192});
+  const prefix=JSON.parse(match.stdout)[0]?.dst;
+  if(!prefix || prefix==='default' || !privateHost(prefix.split('/')[0])) throw Error('PRIVATE_ROUTE');
   return JSON.parse(stdout)[0];
 }
 function bits(ip:string) {

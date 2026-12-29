@@ -236,6 +236,7 @@
 | [`/admin/network/health`](../frontend/src/app/admin/network/health/page.tsx) | التأثير وجودة البيانات | 2 | 0 | 0 | 2 | 0 |
 | [`/admin/network/map`](../frontend/src/app/admin/network/map/page.tsx) | — | 0 | 0 | 0 | 0 | 0 |
 | [`/admin/network/routers`](../frontend/src/app/admin/network/routers/page.tsx) | الراوترات / NAS | 25 | 18 | 2 | 9 | 0 |
+| [`/admin/network/routers/[id]`](../frontend/src/app/admin/network/routers/%5Bid%5D/page.tsx) | تشخيص اتصال الراوتر | 9 | 0 | 0 | 0 | 0 |
 | [`/admin/network/starlink`](../frontend/src/app/admin/network/starlink/page.tsx) | إدارة أجهزة ستارلينك | 9 | 5 | 1 | 0 | 3 |
 | [`/admin/network/unified-map`](../frontend/src/app/admin/network/unified-map/page.tsx) | خريطة الشبكة | 7 | 1 | 0 | 3 | 0 |
 | [`/admin/network/gateways`](../frontend/src/app/admin/network/gateways/page.tsx) | إدارة البوابات السحابية | 0 | 0 | 0 | 0 | 0 |
@@ -442,7 +443,8 @@
 | `/admin/ippool` | — | 103، 106، 109، 120، 134، 162، 187، 205، 226 |
 | `/admin/network/customers` | `GET/PUT/POST/DELETE /api/network/customers/assign`<br>`GET /api/pppoe/users` | — |
 | `/admin/network/health` | `GET /api/admin/system/health-center`<br>`GET /api/network/routers/:arg/diagnostics` | — |
-| `/admin/network/routers` | `GET/POST/PUT/DELETE /api/network/routers`<br>`POST /api/network/routers/status`<br>`POST /api/network/routers/test-gateway`<br>`POST /api/network/routers/test`<br>`POST /api/network/routers/:arg/setup-radius` | — |
+| `/admin/network/routers/[id]` | `GET /api/network/routers/:arg/diagnostics`<br>`POST /api/network/routers/:arg/provision` | — |
+| `/admin/network/routers` | `GET /api/network/routers/onboarding`<br>`GET/POST/PUT/DELETE /api/network/routers`<br>`POST /api/network/routers/status`<br>`POST /api/network/routers/test-gateway`<br>`POST /api/network/routers/test`<br>`POST /api/network/routers/:arg/setup-radius` | — |
 | `/admin/network/starlink` | — | 51، 82، 100 |
 | `/admin/network/unified-map` | `GET /api/network/nodes`<br>`GET /api/customers/with-location`<br>`GET /api/network/connections` | — |
 | `/admin/network/gateways` | `GET/POST /api/network/gateways`<br>`GET/POST /api/network/remote-sites`<br>`PATCH/DELETE /api/network/remote-sites/[id]`<br>`POST /api/network/remote-sites/[id]/verify` | [المكوّن](../frontend/src/components/network/GatewayManager.tsx) |

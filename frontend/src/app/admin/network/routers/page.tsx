@@ -421,6 +421,10 @@ export default function RouterPage() {
           {adding&&canManage&&isSuperAdmin&&<RouterOnboarding close={()=>setAdding(false)}
             legacy={()=>{setAdding(false);setEditingRouter(null);resetForm();setShowModal(true)}}
             saved={()=>{void queryClient.invalidateQueries({queryKey:buildQueryKey('/api/network/routers')})}}/>}
+          {!adding&&<nav dir="rtl" className="flex flex-wrap gap-4 text-sm underline" aria-label="إدارة الشبكات">
+            {canViewRadius&&<><a href="/admin/freeradius/status">تشخيص الاتصال</a><a href="/admin/freeradius/logs">سجل العمليات</a></>}
+            {canViewVpn&&<a href="/admin/network/vpn-client">المواقع والفروع وإدارة الأنفاق</a>}
+          </nav>}
           {/* ── Tutorial / Flow Banner ───────────────────────────────── */}
           <div>
             <div className="ao-card border border-brand-500/20 rounded-2xl overflow-hidden">
@@ -440,9 +444,9 @@ export default function RouterPage() {
                 <div className="px-6 pb-6 border-t border-brand-500/10">
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-5">
                     {[
-                      { step: 1, icon: <Wifi className="w-4 h-4 text-primary" />, color: 'border-border bg-primary/10', title: 'الاتصال بشبكة VPN', desc: 'تأكد من اتصال الراوتر/NAS بشبكة VPN (L2TP أو WireGuard أو SSTP) عبر قائمة عملاء VPN.', link: canViewVpn ? '/admin/network/vpn-client' : null, linkLabel: '← قائمة عملاء VPN' },
-                      { step: 2, icon: <Plus className="w-4 h-4 text-brand-600 dark:text-brand-400" />, color: 'border-brand-500/40 bg-brand-500/5', title: 'إضافة NAS/Router', desc: 'اضغط "+ إضافة راوتر/NAS"، وأدخل الاسم وعنوان IP لـ VPN (مثال: 10.20.30.10) وبيانات دخول Winbox/API.', link: null, linkLabel: null },
-                      { step: 3, icon: <CheckCircle className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />, color: 'border-green-500/40 bg-green-500/5', title: 'اختبار وحفظ', desc: 'اضغط "اختبار الاتصال" للتحقق من إمكانية الوصول إلى واجهة MikroTik API ثم احفظ لتسجيل الجهاز كعميل RADIUS.', link: null, linkLabel: null },
+                      { step: 1, icon: <Wifi className="w-4 h-4 text-primary" />, color: 'border-border bg-primary/10', title: 'اختر طريقة الربط', desc: 'استخدم محلي مباشر للشبكة نفسها أو شبكة خاصة موجهة. تحتاج الفروع البعيدة إلى مسار خاص آمن.', link: canViewVpn ? '/admin/network/vpn-client' : null, linkLabel: '← قائمة عملاء VPN' },
+                      { step: 2, icon: <Plus className="w-4 h-4 text-brand-600 dark:text-brand-400" />, color: 'border-brand-500/40 bg-brand-500/5', title: 'إضافة NAS/Router', desc: 'أدخل عنوان الراوتر وعنوان الخادم ومصدر حزم الراديوس وسرًا فريدًا. الإدارة الآلية اختيارية.', link: null, linkLabel: null },
+                      { step: 3, icon: <CheckCircle className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />, color: 'border-green-500/40 bg-green-500/5', title: 'اختبار وحفظ', desc: 'راجع البيانات ثم احفظ تعريف NAS. تحقق من مزامنة العميل قبل اختبار كرت.', link: null, linkLabel: null },
                       { step: 4, icon: <Shield className="w-4 h-4 text-amber-700 dark:text-amber-400" />, color: 'border-amber-500/40 bg-amber-500/5', title: 'توليد سكربت RADIUS', desc: 'اضغط "سكربت RADIUS" في بطاقة NAS، وراجع الأوامر وأدخل سر NAS على الجهاز قبل التنفيذ.', link: null, linkLabel: null },
                     ].map(item => (
                       <div key={item.step} className={`rounded-xl border ${item.color} p-4`}>

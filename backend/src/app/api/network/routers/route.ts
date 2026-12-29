@@ -91,7 +91,7 @@ export async function GET(request: Request) {
           orderBy: { name: 'asc' },
         });
 
-        // Attach nasSecret + credentials from linked router (NAS) entry
+        // Derive presence locally. Redis and list responses must not contain the credentials.
         const clientIds = vpnClients.map((c: { id: string }) => c.id)
         const nasEntries = clientIds.length > 0
           ? await prisma.router.findMany({
@@ -101,22 +101,23 @@ export async function GET(request: Request) {
           : []
         type NasEntry = { vpnClientId: string | null; secret: string; username: string | null; password: string | null }
         const nasMap = new Map(nasEntries.map((n: NasEntry) => [n.vpnClientId, n]))
-        const vpnClientsWithSecret = vpnClients.map((c: { id: string; name: string; vpnIp: string; isRadiusServer: boolean; apiUsername: string | null; apiPassword: string | null }) => {
+        const clientSummaries = vpnClients.map((c: { id: string; name: string; vpnIp: string; isRadiusServer: boolean; apiUsername: string | null; apiPassword: string | null }) => {
           const nas = nasMap.get(c.id)
           return {
-            ...c,
-            nasSecret: nas?.secret ?? null,
+            ...c, apiPassword:undefined,
+            hasNasSecret: Boolean(nas?.secret),
             resolvedUsername: c.apiUsername ?? nas?.username ?? null,
-            resolvedPassword: c.apiPassword ?? nas?.password ?? null,
+            hasApiPassword: Boolean(c.apiPassword || nas?.password),
           }
         })
 
         const routersWithServer = routers.map(router => ({
-          ...router,
+          ...router,secret:undefined,password:undefined,community:undefined,
+          hasPassword:Boolean(router.password),hasSecret:Boolean(router.secret),
           ports: router.ports || 1812,
         }));
 
-        return { routers: routersWithServer, vpnClients: vpnClientsWithSecret };
+        return { routers: routersWithServer, vpnClients: clientSummaries };
       }
     );
 
@@ -126,8 +127,8 @@ export async function GET(request: Request) {
     const routersWithServerIp = scopedRouters.map(({ secret, password, ...router }) => ({
       ...router,
       community: undefined,
-      hasSecret: Boolean(secret),
-      hasPassword: Boolean(password),
+      hasSecret: router.hasSecret ?? Boolean(secret),
+      hasPassword: router.hasPassword ?? Boolean(password),
       radiusServerIp: router.connection?.serverIp ?? radiusServerIp,
     }));
 
@@ -148,11 +149,16 @@ export async function GET(request: Request) {
     const allowedVpnIds = new Set(scopedRouters.map((r) => r.vpnClientId).filter(Boolean));
     const scopedVpnClients = cached.vpnClients
       .filter((c) => operatorScope.isGlobal || allowedVpnIds.has(c.id))
-      .map(({ apiPassword, nasSecret, resolvedPassword, ...safeClient }) => ({
+      .map((client) => {
+        // Redact pre-upgrade cache entries until their original TTL expires.
+        const {apiPassword,nasSecret,resolvedPassword,...safeClient}=client as typeof client & {
+          nasSecret?: string; resolvedPassword?:string;
+        };
+        return {
         ...safeClient,
-        hasApiPassword: Boolean(apiPassword || resolvedPassword),
-        hasNasSecret: Boolean(nasSecret),
-      }));
+        hasApiPassword: safeClient.hasApiPassword ?? Boolean(apiPassword || resolvedPassword),
+        hasNasSecret: safeClient.hasNasSecret ?? Boolean(nasSecret),
+      }});
 
     return NextResponse.json({ routers: routersWithServerIp, vpnClients: scopedVpnClients, radiusServerIp },
       { headers: { 'Cache-Control': 'private, no-store' } });
