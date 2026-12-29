@@ -14,6 +14,7 @@ type Report={
   authState:string;observedAt:string|null;decision?:string;accounting:string;ack?:boolean|null;accountingTime:string|null;
   sessions:number|null;stale:number|null;
   localProfiles?:boolean;
+  packetEvidence?:{state:'OBSERVED'|'NOT_SEEN'|'UNAVAILABLE';source?:string;declared:'MATCH'|'DIFFERENT'|'UNKNOWN'};
   history:null|{id:string;intent:string;state:string;updatedAt:string;canUndo?:boolean}[];
 };
 type Detail={connectionReport:Report;checkedAt:string;checks:{id:string;titleAr:string;detailAr:string}[]};
@@ -85,11 +86,12 @@ export default function RouterDetails(){
   },[read]);
   const r=detail?.connectionReport;
   const c=r?.connection;
+  const packet=r?.packetEvidence;
   function download(){
     // Deliberate allow-list. Do not serialize inspection, raw error or client records.
     if(!r)return;
     const {method,registration,management,route,tunnel,authState,observedAt,accounting,ack,accountingTime}=r;
-    const url=URL.createObjectURL(new Blob([JSON.stringify({checkedAt:detail?.checkedAt,method,registration,management,route,tunnel,authState,observedAt,accounting,ack,accountingTime},null,2)],{type:'application/json'}));
+    const url=URL.createObjectURL(new Blob([JSON.stringify({packet:packet?.state,declared:packet?.declared,checkedAt:detail?.checkedAt,method,registration,management,route,tunnel,authState,observedAt,accounting,ack,accountingTime},null,2)],{type:'application/json'}));
     const link=document.createElement('a');link.download='router-report.json';link.href=url;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   return <main dir="rtl" className="mx-auto max-w-5xl space-y-4 p-3 text-foreground">
@@ -113,6 +115,10 @@ export default function RouterDetails(){
         </>}
         {[0,2,7].includes(tab)&&<>
           <Item label="تسجيل NAS" value={r.registration} hint={'مصدر الحزم '+r.source}/>
+          {packet&&<Item label="مصدر حزمة الراديوس خلال ١٥ دقيقة"
+            value={packet.state==='OBSERVED'?'طابق المسجل · '+packet.source:packet.state==='NOT_SEEN'?'لم تصل عينة مطابقة':'تعذّر التحقق'}
+            hint={packet.declared==='DIFFERENT'?'العنوان المعلن داخل الطلب مختلف. راجع Src. Address وترجمة العناوين قبل أي تصحيح.':
+              packet.declared==='MATCH'?'العنوان المعلن يطابق المصدر المرصود.':'لا يوجد دليل كافٍ على تطابق العنوان المعلن.'}/>}
           <Item label="آخر قرار مصادقة خلال ١٥ دقيقة" value={r.authState} hint={(r.decision||'جرّب كرتًا معتمدًا')+' · '+time(r.observedAt)}/>
           {c&&<><Item label="خادم الراديوس الأساسي" value={c.serverIp} hint={c.service+' · مراجعة '+c.revision}/>
           <Item label="الاحتياطي" value={c.backupIp||'غير مهيأ'} hint={c.backupIp?'التحويل والاستعادة بحاجة إلى اختبار مستقل.':'يتوقف قبول الكروت الجديدة إذا تعطل الخادم.'}/></>}
@@ -127,6 +133,15 @@ export default function RouterDetails(){
       </section>
       {tab===5&&r.site&&<button className={css} disabled={busy} onClick={()=>read(false,r.site?.id)}>فحص النفق</button>}
       {[2,3,4,6].includes(tab)&&<><p>فحص ميداني للقراءة فقط. ابدأ الجولة، استخدم كرت اختبار، ثم حدّث القراءة. لا تفصل مشتركًا حقيقيًا.</p><RadiusFieldCheck routerId={id}/></>}
+      {c&&[6,7].includes(tab)&&<section className="space-y-2 rounded-xl border p-4 text-sm">
+        <h2 className="font-bold">مراجعة الربط دون تغيير الإعدادات</h2>
+        {r.registration!=='يعمل'&&<p>ابدأ بالتفعيل ومزامنة NAS من الإعدادات. لا تضف سجلًا ثانيًا.</p>}
+        {packet?.state==='NOT_SEEN'&&<p>لم نرصد طلبًا مطابقًا. جرّب دخولًا جديدًا بحساب اختبار مركزي، ثم راجع عدّاد الطلبات في WinBox ووجود حساب محلي مطابق. تأكد من وصول UDP من <bdi>{r.source}</bdi> إلى <bdi>{c.serverIp}</bdi> على المنفذين {r.ports.slice(0,2).join(' و')}. لا تفتح الجدار للجميع.</p>}
+        {packet?.declared==='DIFFERENT'&&<p>المصدر المسجل هو <bdi>{r.source}</bdi>. راجع اختلاف NAS-IP-Address ومسار العودة. لا نعتمد عنوانًا جديدًا تلقائيًا.</p>}
+        {r.authState==='متصل جزئيًا'&&<p>وصل رفض موثّق. راجع سبب الرفض وصلاحية الحساب قبل تدوير السر.</p>}
+        {r.authState==='يعمل'&&<p>راجع بداية المحاسبة والتحديث الدوري والنهاية لكل جلسة اختبار. قبول الدخول وحده لا يثبت وصولها.</p>}
+        <p>راجع إصدار RouterOS والمهلة ومصدر الحزم قبل استنتاج خطأ في السر. افحص عنوان خادم الراديوس بمنأى عن عنوان الإدارة.</p>
+      </section>}
       {tab===6&&<><div className="flex flex-wrap gap-2">{['اختبار الراديوس','اختبار المصادقة','اختبار المحاسبة','اختبار الفصل'].map((title,i)=>
         <button key={title} className={css} onClick={()=>select([2,2,3,4][i])}>{title}</button>)}</div>
         {detail?.checks.filter(check=>check.id!=='api_tcp'||r.tcp!=null).map(check=><Item key={check.id} label={check.titleAr} value={check.detailAr}/>)}

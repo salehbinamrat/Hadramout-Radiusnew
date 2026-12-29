@@ -253,6 +253,17 @@ test('preparing a script on an assigned router cannot create global RADIUS defau
   const ppp=(await (await preview({service:'ppp',confirmPpp:true})).json()).script;
   assert.match(ppp,/service=ppp /);
   assert.doesNotMatch(ppp,/hotspot|remove/);
+  db.router.findUnique=async()=>({id:'west',isActive:true,nasname:'192.168.88.1',
+    connection:{source:'192.168.88.1',method:'LAN_DIRECT',serverIp:'192.168.88.4',service:'both',syncedAt:new Date()}});
+  for(const payload of [hotspot,{service:'ppp',confirmPpp:true}]){
+    const direct=await (await preview(payload)).json();
+    assert.ok(direct.requiresLocalSecret);
+    assert.equal(direct.globalPpp,payload.service==='ppp');
+    assert.match(direct.script,/hrSecret\] < 16/);
+    assert.match(direct.script,/192\[\.\]168\[\.\]88\[\.\]1\//);
+    assert.match(direct.script,/Review existing RADIUS service[\s\S]+\/radius add /);
+    assert.doesNotMatch(JSON.stringify(direct),/synthetic/);
+  }
   assert.deepEqual(f.events,[]);
 });
 

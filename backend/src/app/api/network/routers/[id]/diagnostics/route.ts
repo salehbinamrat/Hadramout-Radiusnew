@@ -262,6 +262,15 @@ export async function GET(
   ]);
   // The guided round reads the oldest 30 in order. Never present a truncated round as current.
   const sample=traffic?.truncated ? undefined : traffic?.samples.at(-1);
+  // Only disclose a packet already scoped to this NAS by fieldCheck. Never
+  // associate a different client's request on the strength of a declared IP.
+  const fromNas=sample?.source===router.nasname&&!!router.nasname;
+  const packetEvidence={
+    state:!traffic||traffic.truncated?'UNAVAILABLE':fromNas?'OBSERVED':'NOT_SEEN',
+    declared:fromNas&&typeof sample?.differentAddress==='boolean'?
+      (sample.differentAddress?'DIFFERENT':'MATCH'):'UNKNOWN',
+    ...(fromNas&&{source:router.nasname}),
+  };
   const authState=!traffic||traffic.truncated?'تعذر التحقق':!sample||sample.status==='pending'?'لم يتم اختباره':
     sample.status==='rejected'?'متصل جزئيًا':'يعمل';
   const site=router.remoteSites?.[0];
@@ -292,14 +301,14 @@ export async function GET(
           direct?(direct.syncedAt?'يعمل':'يحتاج إلى إعداد'):'لم يتم اختباره',
         route:config?.success?(returnIssue?'تعذر التحقق':'يعمل'):'لم يتم اختباره',returnIssue,
         tunnel,tunnelNote,declaredVersion:direct?.version||site?.routerOsVersion||null,
-        site,authState,decision:sample?.decision,observedAt:sample?.time,
+        site,authState,packetEvidence,decision:sample?.decision,observedAt:sample?.time,
         accounting:sample?.label||(!traffic?'تعذر التحقق':traffic.truncated?'نافذة مزدحمة. ابدأ جولة ميدانية أقصر.':'لا توجد عينة مطابقة في آخر ١٥ دقيقة'),ack:sample?.ack,
         accountingTime:lastAccountingPacketAt, sessions:activeSessionsCount,stale:staleSessionsCount,
         management:manual?'غير مطلوب':!supported?'غير مدعوم':!apiProbe.ok?'تعذر التحقق':
           !deep?'لم يتم اختباره':routerOsInspection?.ok?'يعمل':routerOsInspection?.authenticated?'متصل جزئيًا':'تعذر التحقق',
         localProfiles:!!(operatorScope.isGlobal&&supported&&router.isActive&&router.authMode==='radius'&&
           router.username&&router.password&&!site&&!router.vpnClientId&&router.ports===1812&&
-          (!direct||(direct.method==='LAN_DIRECT'&&direct.service==='hotspot'&&!direct.backupIp&&
+          (!direct||(direct.managed&&['LAN_DIRECT','PRIVATE_ROUTED'].includes(direct.method)&&['hotspot','ppp','both'].includes(direct.service)&&!direct.backupIp&&
             direct.accountingPort===1813&&direct.syncedAt&&router.port===8729))),
         tcp:supported?apiProbe.ok:null, version:routerOsInspection?.version||null,
         history:historyRows?.map(({actorId,expiresAt,...item})=>({...item,

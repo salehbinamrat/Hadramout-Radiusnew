@@ -30,7 +30,8 @@ vi.mock('node-routeros',()=>({RouterOSAPI:class{
 vi.mock('@/server/db/client',()=>{
   type Query={where:Omit<RecordEntry,'expiresAt'>&{expiresAt?:{gt:Date}};data:RecordEntry};
   function find({where}:Query){
-    const row=m.records.get(where.id);
+    const row=where.id?m.records.get(where.id):[...m.records.values()].reverse().find(r=>
+      r.state===where.state&&r.routerId===where.routerId&&r.actorId===where.actorId&&r.intent===where.intent);
     return row&&row.state===where.state&&(!where.expiresAt||
       (row.expiresAt>where.expiresAt.gt&&row.actorId===where.actorId&&row.intent===where.intent&&row.routerId===where.routerId))
       ? row : null;
@@ -53,6 +54,7 @@ const device={id,nasname:'10.10.4.1',ipAddress:'10.10.4.1',ports:1812,coaPort:37
   port:8729,username:'api',password:randomUUID(),secret:randomUUID(),isActive:true,authMode:'radius',updatedAt:new Date(0),
   remoteSites:[],connection:{source:'10.10.4.1',serverIp:'10.10.4.8',method:'LAN_DIRECT',managed:true,
     service:'hotspot',accountingPort:1813,revision:1,syncedAt:new Date()}};
+let ppp:Row;
 let profiles:Row[],servers:Row[],radius:Row[],writes:string[],trap:string,source:string;
 beforeEach(()=>{
   vi.resetAllMocks();
@@ -67,9 +69,13 @@ beforeEach(()=>{
   profiles=['shared','other','third','unused'].map((name,i)=>({'.id':'*'+(i+1),name,
     'use-radius':'false','radius-accounting':i===2?'true':'false','radius-interim-update':'received'}));
   servers=['shared','shared','third','other'].map((profile,i)=>({profile,name:'hs-'+i}));
+  ppp={'use-radius':'false',accounting:'true','interim-update':'0s'};
   radius=[];writes=[];trap='';source=device.nasname;
   m.send.mockImplementation(async(path:string,args:string[])=>{
     const data:Record<string,Row[]>={
+      '/system/resource/print':[{version:'6.49.24 (stable)'}],
+      '/radius/incoming/print':[{port:'1700',accept:'yes'}],
+      '/ppp/aaa/print':[ppp],
       '/system/identity/print':[{name:'MAIN'}],
       '/ip/address/print':[{address:source+'/24',disabled:'false'}],
       '/ip/hotspot/print':servers,'/ip/hotspot/profile/print':profiles,'/radius/print':radius,
@@ -85,7 +91,11 @@ beforeEach(()=>{
       const [,k,...v]=arg.split('=');
       values[k]=v.join('=');
     }
-    if(path==='/radius/add'){
+    if(path==='/ppp/aaa/set'){
+      expect(Object.keys(values).sort()).toEqual(['accounting','interim-update','use-radius']);
+      if(trap==='ppp')throw Error('device trap');
+      ppp={...values}; writes.push('ppp');
+    }else if(path==='/radius/add'){
       expect(values.secret===device.secret).toBe(true);
       delete values.secret;
       radius.push({...values,'.id':'*A',disabled:'false'});
@@ -120,6 +130,8 @@ const undo=(operation:string)=>call({action:'rollback',approved:true,operation})
 test('one destination, shared servers, selected IDs only, no duplicate writes, verified undo',async()=>{
   const old=structuredClone(profiles);
   const p=await call();
+  expect((await call()).operation).toBe(p.operation);
+  expect(m.records.size).toBe(1);
   expect(p.profiles.map((r:Row)=>r.id)).toEqual(['*1','*2','*3']);
   expect(p.profiles[0].servers).toEqual(['hs-0','hs-1']);
   expect(m.records.get(p.operation)?.snapshot).toMatch(/^enc:v1:/);
@@ -154,12 +166,12 @@ test('reject forged IDs, extra parameters, wrong actor, expiry and stale device 
   expect((await apply(fresh.operation)).status).toBe(409);
   expect(writes).toEqual([]);
 });
-test('WAN, VPN, untrusted API, PPP, wrong source and operator destinations are protected',async()=>{
+test('WAN, VPN, untrusted API, unsupported services, wrong source and operator destinations are protected',async()=>{
   expect((await call({},'https://foreign.test')).status).toBe(403);
   m.grant.mockReturnValueOnce({...admin,isGlobal:false});
   expect((await call()).status).toBe(403);
   for(const patch of [{remoteSites:[{id}]},{vpnClientId:id},{port:8728},
-    {connection:{...device.connection,method:'PRIVATE_ROUTED'}},{connection:{...device.connection,service:'ppp'}}]){
+    {connection:{...device.connection,method:'ADVANCED'}},{connection:{...device.connection,service:'unknown'}}]){
     m.router.mockResolvedValueOnce({...device,...patch});
     expect((await call()).status).toBe(409);
   }
@@ -235,4 +247,41 @@ test('API-SSL transport and bounded reads on a half-open device',async()=>{
   const mark=vi.fn();
   await expect(withRouterDeadline(new Promise(()=>{}),5,mark)).rejects.toThrow('timeout');
   expect(mark).toHaveBeenCalledOnce();
+});
+
+for(const service of ['ppp','both'])test('routed '+service+' requires global approval, checks drift and restores AAA',async()=>{
+  m.router.mockResolvedValue({...device,connection:{...device.connection,method:'PRIVATE_ROUTED',service}});
+  const selected=service==='ppp'?[]:['*2'];
+  const preview=await call();
+  expect(preview.version).toBe('6.49.24');
+  expect(preview.disconnect).toEqual({port:1700,expected:3799,enabled:true});
+  expect(preview.ppp).toMatchObject({radius:false,accounting:true,interval:'0s'});
+  expect(m.path.mock.calls[0][0].method).toBe('PRIVATE_ROUTED');
+  expect((await apply(preview.operation,selected)).status).toBe(409);
+  expect(m.firewall).not.toHaveBeenCalled();
+  const approve=(operation:string)=>call({action:'apply',approved:true,operation,selected,confirmPpp:true});
+  ppp['interim-update']='1m';
+  expect((await approve(preview.operation)).status).toBe(409);
+  expect(writes).toEqual([]);
+  const {operation}=await call();
+  expect((await approve(operation)).state).toBe('LAN_APPLIED');
+  expect(radius[0].service).toBe(service==='ppp'?'ppp':'hotspot,ppp');
+  expect(ppp).toEqual({'use-radius':'yes',accounting:'yes','interim-update':'5m'});
+  expect((await approve((await call()).operation)).state).toBe('LAN_KEPT');
+  expect((await undo(operation)).state).toBe('LAN_RESTORED');
+  expect(ppp).toEqual({'use-radius':'no',accounting:'yes','interim-update':'1m'});
+  expect(writes).toEqual(service==='ppp'?['add','ppp','ppp','remove']:['add','*2','ppp','ppp','*2','remove']);
+  if(service==='ppp')expect(m.send.mock.calls.some(([p])=>p.includes('hotspot'))).toBe(false);
+});
+
+test('PPP conflict blocks both, rollback on AAA trap preserves Hotspot and existing entries',async()=>{
+  m.router.mockResolvedValue({...device,connection:{...device.connection,service:'both'}});
+  radius=[{address:'127.0.0.1',service:'ppp'}];
+  expect((await call()).status).toBe(409);
+  radius=[];
+  trap='ppp';
+  const {operation}=await call();
+  expect((await call({action:'apply',approved:true,operation,selected:['*1'],confirmPpp:true})).status).toBe(409);
+  expect(m.records.get(operation)?.state).toBe('LAN_RESTORED');
+  expect(writes).toEqual(['add','*1','*1','remove']);
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {directConnection, pathIssue, safeNasKey} from '../src/server/services/network/direct-radius.ts';
+import {localServers,directConnection, pathIssue, safeNasKey} from '../src/server/services/network/direct-radius.ts';
 const hosts=[{dev:'eth0',address:'192.168.40.9',mask:'255.255.255.0'}];
 const plan=directConnection.parse({method:'LAN_DIRECT',serverIp:hosts[0].address,service:'hotspot'});
 const check=(target, config={}, route=async dst=>({dst,dev:'eth0'})) =>
@@ -10,6 +10,14 @@ test('direct and private routed paths without AWS, VPN or API',async()=>{
   const routed=async dst=>({dst,dev:'eth0',gateway:'192.168.40.254'});
   assert.ok(await check('172.18.2.1',{},routed));
   assert.equal(await check('172.18.2.1',{method:'PRIVATE_ROUTED'},routed),null);
+});
+test('filter unsuitable addresses, keep valid point-to-point links and distinguish tunnels',async()=>{
+  const row=(address,netmask='255.255.255.0')=>({address,netmask,internal:false});
+  const items=localServers({eth1:[row('10.2.1.0'),row('10.2.1.255'),row('10.2.1.1'),row('10.3.0.0','255.255.255.254')],
+    wg0:[row('192.168.40.9')],docker0:[row('10.9.1.1')],eth2:[row('172.16.1.1','255.0.255.0')]});
+  assert.deepEqual(items.map(i=>i.address),['10.2.1.1','10.3.0.0','192.168.40.9']);
+  assert.ok(await pathIssue(plan,'192.168.40.1','192.168.40.1',3799,items,async dst=>({dst,dev:'wg0'})));
+  assert.ok(await check('192.168.40.255',{method:'PRIVATE_ROUTED'}));
 });
 test('source, port, device, routes and server must be coherent',async()=>{
   for(const invalid of ['127.0.0.1','192.168.40.9','192.168.40.255','192.168.40.0','8.8.8.8','bad'])

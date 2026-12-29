@@ -1,6 +1,6 @@
 ﻿import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
-import { reloadFreeRadius } from '@/server/services/radius/freeradius.service';
+import { prepareLanRadius, reloadFreeRadius } from '@/server/services/radius/freeradius.service';
 import { logActivity } from '@/server/services/activity-log.service';
 import { requireAnyPermission, requirePermission } from '@/server/middleware/api-auth';
 import { hasPermission, isSuperAdmin } from '@/server/auth/permissions';
@@ -193,8 +193,10 @@ export async function POST(request: NextRequest) {
     const { name, ipAddress, nasIpAddress, username, password, port, secret, latitude, longitude,
       vpnClientId, connection, type = 'mikrotik', authMode, description } = parsed.data;
     if (connection) {
-      const generate=connection.method==='LAN_DIRECT' && connection.managed && !connection.backupIp &&
-        connection.service==='hotspot' && connection.authPort===1812 && connection.accountingPort===1813 && !secret;
+      if(!nasIpAddress&&!parsed.data.nasname)
+        return NextResponse.json({error:'أكد عنوان مصدر حزم الراديوس من الراوتر.'},{status:400});
+      const generate=['LAN_DIRECT','PRIVATE_ROUTED'].includes(connection.method) && connection.managed &&
+        !connection.backupIp && connection.authPort===1812 && connection.accountingPort===1813 && !secret;
       if(type!=='mikrotik'||authMode==='local'||(!generate&&(!secret||!safeNasKey(secret))))
         return NextResponse.json({error:'أدخل سر NAS فريدًا من 16 إلى 96 محرفًا إنجليزيًا أو رقمًا أو _!@%+=.-'},{status:400});
       if(connection.managed && (port && port!==8729 || password?.startsWith('enc:') || Buffer.byteLength(password??'')>96))
@@ -246,7 +248,7 @@ export async function POST(request: NextRequest) {
     const storedPassword = needsApi ? connection ? encryptSecret(password!) : encryptSecretIfConfigured(password ?? null) : null;
     const testApi = needsApi && !binding;
     if (testApi && !(await verifyRouterApi({ ipAddress, username: username ?? null, password: storedPassword, port: portInt }))) {
-      return NextResponse.json({ error: 'تعذّر التحقق من اتصال MikroTik وهويته.' }, { status: 400 });
+      return NextResponse.json({ error: connection ? 'تعذّر إثبات اتصال API-SSL. راجع 8729 وصلاحيات الحساب وثقة الخادم بالشهادة ومطابقة عنوان الإدارة لها.' : 'تعذّر التحقق من اتصال MikroTik وهويته.' }, { status: 400 });
     }
 
     const data = {
@@ -267,19 +269,27 @@ export async function POST(request: NextRequest) {
         latitude: latitude ?? null,
         longitude: longitude ?? null,
         vpnClientId: binding,
-        isActive: true,
+        isActive: connection ? parsed.data.isActive ?? true : true,
       };
     const router = connection ? await prisma.$transaction(async tx=>{
       const addresses=[nasname,ipAddress];
       if(await nasSecretInUse(tx,finalSecret) || await tx.router.findFirst({where:{OR:[{ipAddress:{in:addresses}},{nasname:{in:addresses}}]},select:{id:true}}) ||
          await tx.remoteSite.findFirst({where:{OR:[{tunnelIp:{in:addresses}},{nasSourceIp:{in:addresses}}]},select:{id:true}})) return null;
-      const {authPort,sharedBackupConfirmed,...details}=connection;
+      const {authPort:_authPort,sharedBackupConfirmed:_sharedBackupConfirmed,...details}=connection;
       return tx.router.create({data:{...data,connection:{create:{...details,source:nasname}}}});
     },{isolationLevel:'Serializable'}) : await prisma.router.create({data});
     if(!router)return NextResponse.json({error:'تأكد من تفرد عنوان الراوتر ومصدره وسر NAS.'},{status:409});
 
-    const radiusWarning = await applyNasChanges();
-    if(connection && !radiusWarning) await prisma.routerConnection.updateMany({where:{routerId:router.id,revision:1},data:{syncedAt:new Date()}});
+    let ingress:string|undefined;
+    let radiusWarning:string|null=null;
+    if(data.isActive){
+      if(connection&&!connection.managed&&connection.method!=='ADVANCED'&&!connection.backupIp&&
+          connection.authPort===1812&&connection.accountingPort===1813){
+        try{ingress=await prepareLanRadius(nasname,connection.serverIp)}
+        catch{radiusWarning='حُفظ الراوتر وتعذّرت مزامنة FreeRADIUS. راجع المساعد وأعد المزامنة من الإعدادات دون تكرار الإضافة.'}
+      }else radiusWarning=await applyNasChanges();
+    }
+    if(connection && data.isActive && !radiusWarning) await prisma.routerConnection.updateMany({where:{routerId:router.id,revision:1},data:{syncedAt:new Date()}});
 
     // Log activity
     try {
@@ -306,10 +316,10 @@ export async function POST(request: NextRequest) {
     await invalidateKey(CACHE_KEYS.routers);
 
     return NextResponse.json({
-      success: !radiusWarning, radiusWarning,
+      success: !radiusWarning, radiusWarning, ingress,
       router: sanitizeRouterResponse(router),
       apiVerified: testApi,
-      message: radiusWarning || (testApi ? 'تم تسجيل الراوتر والتحقق من الاتصال.' : 'تم تسجيل الجهاز.'),
+      message: radiusWarning || (connection ? 'حُفظ التسجيل. يلزم اختبار مصادقة ومحاسبة من الراوتر.' : testApi ? 'تم تسجيل الراوتر والتحقق من الاتصال.' : 'تم تسجيل الجهاز.'),
     });
   } catch (error) {
     if(['P2002','P2034'].includes((error as {code?:string}).code||'')) return NextResponse.json({error:'تعارض تسجيل. حدّث قائمة الراوترات قبل إعادة المحاولة.'},{status:409});

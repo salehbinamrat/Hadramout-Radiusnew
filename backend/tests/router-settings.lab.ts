@@ -38,6 +38,11 @@ vi.mock('@/server/cache/redis', () => ({
   CACHE_KEYS: {}, CACHE_TTL: {}, invalidateKey: () => {},
 }));
 vi.mock('@/server/services/radius/freeradius.service', () => ({
+  prepareLanRadius: (source:string,server:string) => {
+    fixture.reloads++;
+    if(fixture.failSync)throw Error(fixture.secret);
+    return source==='192.168.77.4'&&server==='192.168.77.5'?'verified':'external';
+  },
   reloadFreeRadius: () => { fixture.reloads++; if (fixture.failSync) throw new Error(fixture.secret); },
 }));
 vi.mock('@/server/services/activity-log.service', () => ({
@@ -273,7 +278,9 @@ test('LAN_DIRECT ignores stale cloud form state, stores a sealed NAS without API
     vpnClientId:'stale',connection:{method:'LAN_DIRECT',serverIp:'192.168.77.5',service:'hotspot'}};
   const result=await POST(make('POST',body));
   expect(result.status).toBe(200);
-  expect(sensitive(await result.json())).toBe(false);
+  const payload=await result.json();
+  expect(payload.ingress).toBe('verified');
+  expect(sensitive(payload)).toBe(false);
   expect(String(fixture.row.secret).startsWith('enc:v1:')).toBe(true);
   expect(fixture.row).toMatchObject({nasname:body.nasIpAddress,password:null,username:null,vpnClientId:null});
   expect((await POST(make('POST',body))).status).toBe(409);
@@ -292,7 +299,8 @@ test('managed local HotSpot auto-generates and seals a unique NAS key without re
   vi.stubEnv('SECRETS_ENCRYPTION_KEY',crypto.randomUUID());
   fixture.dependency='direct';
   const connection={method:'LAN_DIRECT',managed:true,serverIp:'192.168.77.5',service:'hotspot'};
-  const body={name:'فرع',ipAddress:'192.168.77.6',username:'operator',password:fixture.password,port:8729,connection};
+  const body={name:'فرع',ipAddress:'192.168.77.6',nasIpAddress:'192.168.77.6',username:'operator',password:fixture.password,port:8729,connection};
+  expect((await POST(make('POST',{...body,nasIpAddress:undefined}))).status).toBe(400);
   expect((await POST(make('POST',{...body,port:8728}))).status).toBe(400);
   expect((await POST(make('POST',{...body,connection:{...connection,managed:false}}))).status).toBe(400);
   expect((await POST(make('POST',{...body,connection:{...connection,accountingPort:1913}}))).status).toBe(400);
@@ -309,4 +317,14 @@ test('managed local HotSpot auto-generates and seals a unique NAS key without re
   expect(/^[0-9a-f]{32}$/.test(key)).toBe(true);
   expect(JSON.stringify(result).includes(key)).toBe(false);
   expect([fixture.probes,fixture.writes,fixture.reloads]).toEqual([1,1,1]);
+});
+
+test('inactive routed NAS stays pending without triggering a sync',async()=>{
+  vi.stubEnv('SECRETS_ENCRYPTION_KEY',crypto.randomUUID());
+  fixture.dependency='direct';
+  const body={name:'فرع',ipAddress:'192.168.77.6',nasIpAddress:'192.168.77.4',secret:fixture.secret,isActive:false,
+    connection:{method:'PRIVATE_ROUTED',serverIp:'192.168.77.5',service:'ppp'}};
+  expect((await POST(make('POST',body))).status).toBe(200);
+  expect(fixture.row.isActive).toBe(false);
+  expect(fixture.reloads).toBe(0);
 });
