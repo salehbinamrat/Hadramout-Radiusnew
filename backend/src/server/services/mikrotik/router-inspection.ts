@@ -71,7 +71,8 @@ export async function inspectRouterOs(router: Connection, secrets: string[]) {
     const readings = await Promise.all(sources.map(async ([id, titleAr, command]): Promise<Reading> => {
       const failed = (detailAr: string): Reading => ({ id, titleAr, state: 'failed', detailAr });
       try {
-        const rows = await api!.write(command);
+        const fields={identity:'name',radius:'.id',incoming:'accept,port',hotspot:'use-radius'};
+        const rows = await api!.write(command,['=.proplist='+fields[id]]);
         if (!Array.isArray(rows) || rows.some(row => !row || typeof row !== 'object' || Array.isArray(row))) {
           return failed('استجابة RouterOS غير صالحة.');
         }

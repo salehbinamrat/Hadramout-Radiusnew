@@ -21,6 +21,43 @@ function Item({label,value,hint}:{label:string;value:string|number;hint?:string}
  return <div className="min-w-0 rounded-xl border bg-card p-4"><h3 className="text-sm text-muted-foreground">{label}</h3>
   <strong className="my-1 block break-words">{value}</strong>{hint&&<p className="text-sm">{hint}</p>}</div>
 }
+type Result={state?:string;operation?:string;message:string};
+function Provision({r,path,refresh}:{r:Report;path:string;refresh:()=>void}){
+  const [result,setResult]=useState<Result>();
+  const [waiting,setWaiting]=useState(false);
+  const [confirmation,setConfirmation]=useState<{action:'sync'|'rollback';operation?:string}>();
+  async function run(action:'preview'|'sync'|'apply'|'rollback'|'cancel',operation?:string){
+    if(waiting)return;
+    setWaiting(true);setConfirmation(undefined);
+    try{
+      const response=await apiAdmin<Result>(path+'/provision',{method:'POST',body:JSON.stringify({action,operation,approved:['apply','sync','rollback'].includes(action)})});
+      setResult(response);refresh();
+    }catch(err){setResult({message:err instanceof Error?err.message:'راجع حالة الراوتر قبل إعادة المحاولة.'})}
+    finally{setWaiting(false)}
+  }
+  const last=r.history?.find(h=>h.state==='APPLIED');
+  return <fieldset className="space-y-3 rounded-xl border p-4" disabled={waiting}>
+    <legend className="font-bold">إصلاح مشاكل الربط</legend>
+    <p>الراوتر {r.name} · {r.source} · {r.connection?.serverIp} · {r.connection?.service}</p>
+    {r.registration==='يحتاج إلى إعداد'&&<button className={css} onClick={()=>setConfirmation({action:'sync'})}>مراجعة مزامنة العملاء</button>}
+    {r.connection?.managed&&!r.connection.backupIp&&r.registration==='يعمل'&&
+      <button className={css} onClick={()=>run('preview')}>إعداد الراديوس تلقائيًا</button>}
+    {!r.connection?.managed&&<p>الإدارة الآلية تحتاج اتصالًا موثقًا. يمكنك إكمال الإعداد اليدوي دون بيانات الإدارة.</p>}
+    {r.connection?.backupIp&&<p>استخدم المعاينة اليدوية لترتيب الأساسي والاحتياطي معًا.</p>}
+    {result&&<p role="status">{result.message}</p>}
+    {result?.state==='PREVIEW'&&<div className="space-y-2">
+      <p>قد تتغير مصادقة الدخول الجديد إذا كانت الخدمة تستخدم الراديوس. الاعتماد صالح لخمس دقائق. يمكنك إزالة الوجهة خلال ٢٤ ساعة إذا لم تتغير.</p>
+      <button className={css} onClick={()=>run('apply',result.operation)}>أوافق على إضافة الوجهة فقط</button>
+      <button className={css} onClick={()=>run('cancel',result.operation)}>إلغاء والاحتفاظ بالإعداد</button>
+    </div>}
+    {last&&<button className={css} onClick={()=>setConfirmation({action:'rollback',operation:last.id})}>استعادة الإعداد السابق</button>}
+    {confirmation&&<div><p>{confirmation.action==='sync'?'ستُعاد مزامنة جميع عملاء FreeRADIUS من قاعدة البيانات. قد يتوقف قبول طلبات جديدة مؤقتًا. راجع آخر نسخة سليمة قبل التنفيذ.':
+    'ستزال الوجهة المضافة فقط وقد تتوقف المصادقة الجديدة. يمكن إعادة إضافتها بمعاينة جديدة.'}</p>
+    <button className={css} onClick={()=>run(confirmation.action,confirmation.operation)}>اعتماد التغيير</button>
+    <button className={css} onClick={()=>setConfirmation(undefined)}>إلغاء</button></div>}
+    {waiting&&<p role="status">جارٍ التحقق…</p>}
+  </fieldset>
+}
 export default function RouterDetails(){
   const {id}=useParams<{id:string}>();
   const [detail,setDetail]=useState<Detail>();
@@ -86,6 +123,7 @@ export default function RouterDetails(){
         {detail?.checks.filter(check=>check.id!=='api_tcp'||r.tcp!=null).map(check=><Item key={check.id} label={check.titleAr} value={check.detailAr}/>)}
         <button className={css} onClick={()=>select(7)}>إصلاح مشاكل الربط</button></>}
       {tab===7&&<section className="space-y-4">
+        {c&&<Provision r={r} path={path} refresh={()=>void read()}/>}
         <a className={css} href={'/admin/network/routers?script='+encodeURIComponent(id)}>معاينة السكربت اليدوي</a>
         <p>راجع مصدر NAS والخدمة والمنافذ أعلاه. أدخل السر على الجهاز فقط. تحقق من اسم الخادم وملف الهوتسبوت أو إعداد PPP قبل التنفيذ.</p>
       </section>}
