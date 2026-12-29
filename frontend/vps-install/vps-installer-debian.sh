@@ -88,6 +88,7 @@ run_installation() {
     bash "$BASE_DIR/install-tunnel-helper.sh" "$APP_USER" || exit 1
     bash "$BASE_DIR/install-vpn-helper.sh" "$APP_USER" || exit 1
     bash "$BASE_DIR/install-remote-site-helper.sh" "$APP_USER" || exit 1
+    bash "$BASE_DIR/../../scripts/install-mobile-local-tls.sh" "${APP_USER:-salfanet}" || exit 1
     run_step "Step 7: PM2 & Build"         install-pm2.sh            install_pm2_and_build
 
     print_info "Running Step 8: Security Setup..."

@@ -353,6 +353,16 @@ sync -f "$PARENT"
 start_services "${SERVICES[@]}"
 step health
 health "$TARGET"
+# A signed application update must not install or run privileged release code.
+# Verify the existing control socket in the unprivileged app account.
+if [[ -d /usr/local/lib/hadramout-mobile ]]; then
+  as_app python3 -I -c 'import json,socket
+with socket.socket(socket.AF_UNIX) as s:
+    s.settimeout(15)
+    s.connect("/run/hadramout-mobile.sock")
+    s.sendall(b"{\"action\":\"status\"}\n")
+    if "checks" not in json.loads(s.makefile().readline(8192)): raise SystemExit(1)'
+fi
 verify_history "$APP"
 verify_identity "$APP" "$to_version"
 pm save

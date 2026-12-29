@@ -133,6 +133,9 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
         trap 'echo "HOLD  لم يكتمل تجهيز المشرف. راجع السبب وأعد --configure-updates دون إعادة تنصيب التطبيق." >&2' ERR
         rp_installed_host "$root" "$RADIUSPLUS_PANEL_SHA" salfanet
         rp_apply_supervisor "$root" salfanet "$bundle" "$pin" "$RADIUSPLUS_PANEL_SHA"
+        if [[ "$mode" == --configure-updates ]]; then
+            bash "$root/scripts/install-mobile-local-tls.sh" salfanet
+        fi
         trap - ERR
     fi
 fi

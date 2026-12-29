@@ -14,6 +14,9 @@ export INSTALL_LOG="$lab/output" INSTALL_LOG_INITIALIZED=true APP_DIR="$lab/app"
 export TRACE="$lab/trace" APP_USER=fixture
 unset RADIUSPLUS_PANEL_SHA RADIUSPLUS_WITH_UPDATES
 # Exercise the installer call sites without modifying the host.
+test -f "$root/scripts/install-mobile-local-tls.sh"
+mkdir -p "$lab/scripts"
+echo '[[ $# == 1 && $1 == fixture ]]' > "$lab/scripts/install-mobile-local-tls.sh"
 for helper in tunnel vpn remote-site; do
     test -f "$root/frontend/vps-install/install-$helper-helper.sh"
     echo '[[ $# == 1 && $1 == fixture ]]' > "$dir/install-$helper-helper.sh"

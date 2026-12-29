@@ -167,6 +167,16 @@ NGINX
   printf 'Debian %s, Node %s, pnpm %s, systemd %s, %s, base %s\n' "$(cat /etc/debian_version)" \
     "$(node -v)" "$(pnpm -v)" "$(systemctl --version | head -1)" "$(mariadb --version)" "$base" >/opt/evidence
 else
+  part=mobile-tls
+  systemctl is-enabled --quiet hadramout-mobile.socket
+  systemctl is-active --quiet hadramout-mobile.socket
+  [[ -S /run/hadramout-mobile.sock && ! -e /etc/hadramout-mobile/pairing.json ]]
+  as_app python3 -I -c 'import json, socket
+with socket.socket(socket.AF_UNIX) as s:
+    s.settimeout(15)
+    s.connect("/run/hadramout-mobile.sock")
+    s.sendall(b"{\"action\":\"status\"}\n")
+    if "checks" not in json.loads(s.makefile().readline(8192)): raise SystemExit(1)'
   part=readiness
   live "$base"
   test -f /run/hadramout-update-verified.pem
