@@ -18,6 +18,7 @@ function moduleFrom(file, deps) {
   const exports = {};
   compiled.get(file)(exports, key => {
     if (Object.hasOwn(deps, key)) return deps[key];
+    if (key === '@/server/services/network/site-prefix') return require('../src/server/services/network/site-prefix.ts');
     if (key === '@/lib/radius-security-policy') return policy;
     if (['node:net','date-fns-tz','util','crypto','stream','stream/promises','path'].includes(key)) return require(key);
     if (key.startsWith('@/') || ['nanoid','fs'].includes(key)) return {};
@@ -368,6 +369,7 @@ test('onboarding a relay stores the NAS as the API target and keeps the chosen C
     '@/lib/routeros-version':await import('../src/lib/routeros-version.ts'),
   });
   f.deps['@/server/services/network/remote-site-planner'] = moduleFrom('server/services/network/remote-site-planner',f.deps);
+  f.deps['@/server/crypto/secret-vault'].encryptSecretIfConfigured=()=> 'sealed-fixture';
   const body = { name:'site', slot:7, kind:'relay', routerOsVersion:'5.26', nasSourceIp:'10.2.0.1', tunnelIp:'10.44.0.7',
     hubTunnelIp:'10.44.0.1', dellTunnelIp:'10.44.0.2', hubPublicIp:'1.1.1.1', coaPort:1700 };
   let stored, conflict = false;

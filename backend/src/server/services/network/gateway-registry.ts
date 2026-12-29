@@ -42,7 +42,7 @@ export function sameOrigin(req:Request) {
   try {
     return req.headers.get('origin') === new URL(process.env.NEXTAUTH_URL || req.url).origin &&
       ['same-origin',null].includes(req.headers.get('sec-fetch-site')) &&
-      process.env.RADIUSPLUS_DEPLOYMENT_MODE !== 'aws';
+      !['aws','AWS_ONLY'].includes(process.env.RADIUSPLUS_DEPLOYMENT_MODE||'');
   } catch {return false;}
 }
 
@@ -105,7 +105,7 @@ export async function gatewayPreflight(enrollment:boolean) {
 }
 
 export async function command(g:Gateway,op:'pair'|'health'|'unpair'|'preview'|'inspect'|'apply'|'rollback'|'suspend'|'revoke'|'isolate',s?:remoteSite) {
-  if(process.env.RADIUSPLUS_DEPLOYMENT_MODE==='aws' || (s && (!matches(g,s) || s.onboardingMode!==g.id || !s.wgPublicKey)))
+  if(['aws','AWS_ONLY'].includes(process.env.RADIUSPLUS_DEPLOYMENT_MODE||'') || (s && (!matches(g,s) || s.onboardingMode!==g.id || !s.wgPublicKey)))
     throw Error('BINDING');
   const gateway={hub:g.hub,dell:g.dell,iface:g.iface,port:g.port,pin:g.pin,public:g.public};
   const site=s && {id:s.id,ip:s.tunnelIp,nas:s.nasSourceIp,key:s.wgPublicKey,api:s.apiPort,coa:s.coaPort,

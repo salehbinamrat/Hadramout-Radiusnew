@@ -135,7 +135,7 @@ export async function PATCH(
       return NextResponse.json({error:'استخدم إدارة البوابات السحابية لإتمام الربط الموثّق أولاً.'},{status:409});
   }
   const standalone = site.onboardingMode.startsWith('aws_');
-  const restricted = standalone || process.env.RADIUSPLUS_DEPLOYMENT_MODE === 'aws';
+  const restricted = standalone || ['aws','AWS_ONLY'].includes(process.env.RADIUSPLUS_DEPLOYMENT_MODE||'');
   if (restricted && (body.action.endsWith('_dell') || body.action === 'reconnect' ||
       (!standalone && site.dellApplied && body.action.endsWith('_radius')))) {
     return NextResponse.json({error:'لا يُسمح بإجراء تغييرات على خادم محلي في التشغيل المستقل.'},{status:409});
@@ -150,7 +150,12 @@ export async function PATCH(
         if (body.wgPublicKey && !isValidWgPublicKey(body.wgPublicKey)) {
           return NextResponse.json({ error: 'صيغة المفتاح العام لـ WireGuard غير صالحة.' }, { status: 400 });
         }
-        const updated = await prisma.remoteSite.update({
+        const changingKey=body.wgPublicKey!==undefined && (body.wgPublicKey||null)!==site.wgPublicKey;
+        if(changingKey && (site.radiusEnabled||site.dellApplied||site.existingPeer))
+          return NextResponse.json({error:'اعزل النظير النشط وراجع إلغاء المفتاح قبل استبداله.'},{status:409});
+        const updated = await prisma.$transaction(async tx=>{
+          if(changingKey && body.wgPublicKey && await tx.remoteSite.findFirst({where:{id:{not:id},wgPublicKey:body.wgPublicKey}}))return null;
+          return tx.remoteSite.update({
           where: { id, updatedAt: site.updatedAt },
           data: {
             ...(body.wgPublicKey !== undefined || body.existingPeer !== undefined ? {
@@ -162,6 +167,8 @@ export async function PATCH(
             notes: body.notes !== undefined ? body.notes : site.notes,
           },
         });
+        },{isolationLevel:'Serializable'});
+        if(!updated)return NextResponse.json({error:'المفتاح العام محجوز لنظير آخر.'},{status:409});
         return NextResponse.json({ site: updated, message: 'تم تحديث بيانات الموقع.' });
       }
 
@@ -480,7 +487,7 @@ export async function DELETE(
       await prisma.appFlag.findUnique({where:{key:'links.radius.'+site.id}}))
       return NextResponse.json({error:'اسحب ربط الموقع من البوابة أولاً.'},{status:409});
   }
-  if (opts.removeFromDell && (site.onboardingMode.startsWith('aws_') || process.env.RADIUSPLUS_DEPLOYMENT_MODE === 'aws'))
+  if (opts.removeFromDell && (site.onboardingMode.startsWith('aws_') || ['aws','AWS_ONLY'].includes(process.env.RADIUSPLUS_DEPLOYMENT_MODE||'')))
     return NextResponse.json({error:'التشغيل المستقل لا يعدّل خادمًا محليًا.'},{status:409});
 
   if (site.radiusEnabled || site.router?.authMode === 'radius' || site.status === 'radius_pending') {

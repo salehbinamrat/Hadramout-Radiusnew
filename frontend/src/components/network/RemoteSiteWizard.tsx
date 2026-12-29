@@ -105,7 +105,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,initialAws=fals
   const [awsOnly, setAwsOnly] = useState(initialAws);
   const [form, setForm] = useState({
     name: '',
-    slot: '3',
+    slot: '3', lanPrefix:'', nasKey:'',
     kind: initialKind,
     routerOsVersion: initialKind==='relay'?'any-relay':initialKind==='v6_l2tp'?'v6-l2tp':'v7',
     exactVersion: '',
@@ -134,7 +134,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,initialAws=fals
       if (data.awsOnly) setAwsOnly(true);
       setHelperInstalled(Boolean(data.helperInstalled));
       setPreflight(data.preflight ?? null);
-      const visible=(data.sites||[]).filter(s=>!s.onboardingMode?.startsWith('gw_'));
+      const visible=(data.sites||[]).filter(s=>!s.onboardingMode?.startsWith('gw_')&&(!(data.awsOnly||initialAws)||s.onboardingMode.startsWith('aws_')));
       setSites(visible);
 
       // Auto-populate discovered topology safely without hard-coding example IPs
@@ -177,7 +177,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,initialAws=fals
     } finally {
       setLoading(false);
     }
-  }, [gateway]);
+  }, [gateway,initialAws]);
 
   useEffect(() => {
     void loadSites();
@@ -229,7 +229,8 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,initialAws=fals
         body: JSON.stringify({
           gatewayId:gateway?.id,
           name: form.name,
-          slot: Number(form.slot),
+          nasKey:!gateway&&form.registerRouter?form.nasKey||undefined:undefined,
+          slot: Number(form.slot), lanPrefix:form.lanPrefix.trim()||undefined,
           kind: form.kind,
           routerOsVersion: form.exactVersion.trim() || form.routerOsVersion,
           tunnelIp: form.tunnelIp,
@@ -251,7 +252,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,initialAws=fals
         }),
       });
       setNotice({ tone: 'good', text: res.message || 'تم حفظ الموقع البعيد بنجاح.' });
-      setForm((prev) => ({ ...prev, name: '', wgPublicKey: '', apiPassword: '', notes: '', exactVersion: '', nasSourceIp: '', apiUsername: '' }));
+      setForm((prev) => ({ ...prev, name: '',lanPrefix:'',nasKey:'', wgPublicKey: '', apiPassword: '', notes: '', exactVersion: '', nasSourceIp: '', apiUsername: '' }));
       onSaved?.(res.site.id);
       setSelectedId(res.site.id);
       setDellPreview(null);
@@ -435,9 +436,9 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,initialAws=fals
         <div className="hr-grid">
           {!gateway && <label>
             استضافة الموقع الجديد
-            <select disabled={serverAwsOnly} value={awsOnly?'aws':'hybrid'} onChange={e=>setAwsOnly(e.target.value==='aws')}>
+            <select disabled={serverAwsOnly||initialAws} value={awsOnly?'aws':'hybrid'} onChange={e=>setAwsOnly(e.target.value==='aws')}>
               <option value="aws">AWS فقط</option>
-              <option value="hybrid">بوابة VPS مع Dell</option>
+              {!serverAwsOnly&&!initialAws&&<option value="hybrid">بوابة VPS مع Dell</option>}
             </select>
           </label>}
           <label>
@@ -450,6 +451,10 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,initialAws=fals
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
             />
+          </label>
+          <label>شبكة الفرع الخاصة (اختياري)
+            <input dir="ltr" value={form.lanPrefix} maxLength={18} onChange={e=>setForm({...form,lanPrefix:e.target.value})}/>
+            <small>اكتب شبكة CIDR لاكتشاف التداخل. لن نضيف مسارًا لشبكة المشتركين. بدونها يقتصر الفحص على العناوين المسجلة.</small>
           </label>
           <label>
             إصدار MikroTik وطريقة الربط
@@ -553,6 +558,11 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,initialAws=fals
               />
             </label>
           )}
+          {!gateway&&form.registerRouter&&<label>سر NAS للضبط اليدوي
+            <input type="password" dir="ltr" required autoComplete="new-password" minLength={16} maxLength={96}
+              value={form.nasKey} onChange={e=>setForm({...form,nasKey:e.target.value})}/>
+            <small>احفظ 16 إلى 96 محرفًا إنجليزيًا أو رقمًا أو _!@%+=.- في مدير كلمات المرور. أدخل السر نفسه محليًا بعد التحقق من النفق.</small>
+          </label>}
           <label>
             منفذ API للراوتر
             {gateway&&<small>التسجيل التلقائي المباشر يتطلب API-SSL على 8729 بشهادة موثوقة تطابق عنوان النفق. اترك الحساب فارغًا حتى تطابق الجهاز.</small>}

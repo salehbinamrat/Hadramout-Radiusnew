@@ -54,7 +54,7 @@ def inspect(env):
     valid = bool(len(host) <= 253 and DOMAIN.fullmatch(host)
                  and host.split('.')[-1] not in ('localhost', 'local', 'internal', 'home', 'lan',
                                                   'invalid', 'test', 'example'))
-    checks = {'mode': env.get('RADIUSPLUS_DEPLOYMENT_MODE') == 'aws',
+    checks = {'mode': env.get('RADIUSPLUS_DEPLOYMENT_MODE') in ('aws', 'AWS_ONLY'),
               'domain': valid, 'staticIPv4': False, 'privateRadius': False,
               'bound': False, 'dns': False, 'tlsFiles': False}
     try:

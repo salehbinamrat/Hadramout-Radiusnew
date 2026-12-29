@@ -55,7 +55,7 @@ export function awsHostNeedsReview(host: Awaited<ReturnType<typeof hostReadiness
 }
 
 export async function hostReadiness(env = process.env, probe = localGatewayCertificate) {
-  const mode = env.RADIUSPLUS_DEPLOYMENT_MODE;
+  const mode = env.RADIUSPLUS_DEPLOYMENT_MODE==='AWS_ONLY'?'aws':env.RADIUSPLUS_DEPLOYMENT_MODE;
   const host = publicHost(env.NEXTAUTH_URL);
   const api = env.NEXT_PUBLIC_API_URL?.trim();
   const sameOrigin = !api || (api.startsWith('/') && !/^\/[\\/]/.test(api) && !/[\s\\]/.test(api));
@@ -81,6 +81,6 @@ export async function hostReadiness(env = process.env, probe = localGatewayCerti
     const database = new URL(env.DATABASE_URL ?? '');
     localDatabase = database.protocol === 'mysql:' && ['127.0.0.1','localhost','[::1]'].includes(database.hostname);
   } catch { /* A split DB topology needs separate review. */ }
-  return { radiusBound, vaultReady, localDatabase, mode: mode==='aws' || mode==='hybrid' || mode==='gateway' ? mode : 'unspecified',
+  return { radiusBound, vaultReady, localDatabase, mode: mode==='aws' || mode==='hybrid' || mode==='gateway' || mode==='local' ? mode : 'unspecified',
     publicWeb:!!host, publicApi, certificateStatus, certificateDays, interfaces };
 }

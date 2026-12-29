@@ -25,7 +25,7 @@ type RecordData = z.infer<typeof record>;
 
 export function enrollmentOrigin() {
   const origin=process.env.HR_GATEWAY_ENROLLMENT_ORIGIN || '';
-  if (!validEnrollmentOrigin(origin) || process.env.RADIUSPLUS_DEPLOYMENT_MODE==='aws' ||
+  if (!validEnrollmentOrigin(origin) || ['aws','AWS_ONLY'].includes(process.env.RADIUSPLUS_DEPLOYMENT_MODE||'') ||
       (process.env.NEXTAUTH_SECRET?.length ?? 0)<32) return null;
   try {
     const panel=new URL(process.env.NEXTAUTH_URL || '');

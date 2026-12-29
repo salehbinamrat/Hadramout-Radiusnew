@@ -411,7 +411,7 @@ EOF
 create_nginx_config() {
     print_info "Creating Nginx site configuration..."
 
-    if [[ ${RADIUSPLUS_DEPLOYMENT_MODE:-} == aws ]]; then
+    if [[ ${RADIUSPLUS_DEPLOYMENT_MODE:-} == aws || ${RADIUSPLUS_DEPLOYMENT_MODE:-} == AWS_ONLY ]]; then
         validate_aws_host || return 1
         local site=/etc/nginx/sites-available/salfanet
         [[ ! -e $site && ! -L $site && ! -e /etc/nginx/sites-enabled/salfanet && ! -L /etc/nginx/sites-enabled/salfanet ]] ||
@@ -784,7 +784,7 @@ install_nginx() {
     test_nginx_config || return 1
     restart_nginx || return 1
 
-    if [[ ${RADIUSPLUS_DEPLOYMENT_MODE:-} == aws ]]; then
+    if [[ ${RADIUSPLUS_DEPLOYMENT_MODE:-} == aws || ${RADIUSPLUS_DEPLOYMENT_MODE:-} == AWS_ONLY ]]; then
         # The upstream starts in Step 7. Check the served chain and SNI now.
         curl -q --noproxy '*' -sSI -o /dev/null --max-time 5 \
             --resolve "${VPS_DOMAIN}:443:127.0.0.1" "https://${VPS_DOMAIN}/" ||

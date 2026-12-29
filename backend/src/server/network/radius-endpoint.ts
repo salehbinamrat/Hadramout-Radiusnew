@@ -10,7 +10,7 @@ export function usableRadiusIPv4(ip: string) {
 export function radiusServerAddress(env: Record<string, string | undefined> = process.env,
     interfaces = networkInterfaces()) {
   const configured = env.RADIUS_SERVER_IP?.trim();
-  if (env.RADIUSPLUS_DEPLOYMENT_MODE === 'aws') {
+  if (['aws','AWS_ONLY'].includes(env.RADIUSPLUS_DEPLOYMENT_MODE||'')) {
     // The panel, Lightsail public address and a legacy VPN peer are not a
     // RADIUS destination. Require an explicitly bound private service address.
     if (!configured || !usableRadiusIPv4(configured) ||

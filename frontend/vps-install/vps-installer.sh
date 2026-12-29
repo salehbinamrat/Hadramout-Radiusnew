@@ -109,7 +109,7 @@ initialize_installer() {
     print_banner
     initialize_user_selection || return 1
 
-    if [[ ${RADIUSPLUS_DEPLOYMENT_MODE:-} == aws ]]; then
+    if [[ ${RADIUSPLUS_DEPLOYMENT_MODE:-} == aws || ${RADIUSPLUS_DEPLOYMENT_MODE:-} == AWS_ONLY ]]; then
         # Keep the separately validated public endpoint and private NAS binding.
         # No IP discovery service, interactive domain reset or plaintext fallback.
         [[ $DEPLOY_ENV == vps ]] || { print_error "اختر بيئة vps للتثبيت المباشر على AWS."; return 1; }
@@ -235,7 +235,7 @@ confirm_installation() {
     echo -e "  UFW         : ${YELLOW}يتطلب التحقق قبل التثبيت${NC}"
     echo -e "${WHITE}=====================================================${NC}"
     echo ""
-    if [[ ${RADIUSPLUS_DEPLOYMENT_MODE:-} == aws ]]; then
+    if [[ ${RADIUSPLUS_DEPLOYMENT_MODE:-} == aws || ${RADIUSPLUS_DEPLOYMENT_MODE:-} == AWS_ONLY ]]; then
         echo "عنوان RADIUS الخاص  $RADIUS_SERVER_IP"
         read -r -t 60 -p "لتأكيد بدء تثبيت AWS اكتب AWS " CONFIRM_START </dev/tty || return 1
         [[ $CONFIRM_START == AWS ]] || { print_info "أُلغي التثبيت"; return 1; }
@@ -389,7 +389,7 @@ main() {
     fi
 
     # Step 0: Pilih environment (auto-detect + konfirmasi user)
-    if [[ ${RADIUSPLUS_DEPLOYMENT_MODE:-} == aws ]]; then
+    if [[ ${RADIUSPLUS_DEPLOYMENT_MODE:-} == aws || ${RADIUSPLUS_DEPLOYMENT_MODE:-} == AWS_ONLY ]]; then
         [[ $DEPLOY_ENV == vps ]] || { print_error "يلزم تحديد --env vps لنمط AWS."; exit 1; }
         for path in /etc/nginx/sites-{available,enabled}/salfanet; do
             [[ ! -e $path && ! -L $path ]] || { print_error "توجد إعدادات بوابة سابقة. راجع التثبيت."; exit 1; }

@@ -67,7 +67,7 @@ export async function GET() {
         enrollment:enrollmentStatus(tasks.get(enrollmentPrefix+s.id),g,s),
         bootstrap:matches(g,s)?gatewayBootstrap({...s,kind:s.kind==='relay'?'relay':'v7'},g.public):'',
       };
-    })})),events,standalone:process.env.RADIUSPLUS_DEPLOYMENT_MODE==='aws'});
+    })})),events,standalone:['aws','AWS_ONLY'].includes(process.env.RADIUSPLUS_DEPLOYMENT_MODE||'')});
   } catch {return fail('تعذّر قراءة سجل البوابات. راجع سلامة السجل.');}
 }
 

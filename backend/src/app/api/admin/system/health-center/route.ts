@@ -222,7 +222,7 @@ export async function GET() {
     overallStatus: !dbHealthy ? 'critical'
       : !inventory || !routersReport.some(r => r.isActive) || routersReport.some(r => r.isActive && r.severity !== 'healthy') ||
           (isGlobal && (backup === undefined || drill === undefined || awsHostNeedsReview(host) ||
-            (!host && process.env.RADIUSPLUS_DEPLOYMENT_MODE === 'aws'))) ? 'degraded' : 'healthy',
+            (!host && ['aws','AWS_ONLY'].includes(process.env.RADIUSPLUS_DEPLOYMENT_MODE||'')))) ? 'degraded' : 'healthy',
     totalRouters: inventory?.length ?? null,
     healthyRouters: inventory ? routersReport.filter(r => r.severity === 'healthy').length : null,
     degradedRouters: inventory ? routersReport.filter(r => r.severity === 'degraded').length : null,

@@ -3981,6 +3981,7 @@ model antennaSnapshot {
 }
 
 model remoteSite {
+  lanPrefix String? @db.VarChar(18)
   id                  String    @id @default(cuid())
   name                String
   slot                Int       @unique

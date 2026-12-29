@@ -50,7 +50,7 @@ export async function POST(
         (direct.service!=='both' && direct.service!==service)))
       return NextResponse.json({error:'راجع المصدر ومزامنة NAS والخدمة المختارة قبل إنشاء السكربت.'},{status:409});
     let radiusServerIp = direct?.serverIp ?? radiusServerAddress();
-    const aws = process.env.RADIUSPLUS_DEPLOYMENT_MODE === 'aws';
+    const aws = ['aws','AWS_ONLY'].includes(process.env.RADIUSPLUS_DEPLOYMENT_MODE||'');
     const sites = router.remoteSites ?? [];
     const site = sites[0];
     if (sites.length > 1 || (site && (!site.radiusEnabled || site.status === 'radius_pending' ||

@@ -20,3 +20,12 @@ test('source, port, device, routes and server must be coherent',async()=>{
   assert.equal(safeNasKey('enc:v1:untrusted-input'),false);
   assert.equal(safeNasKey('a'.repeat(97)),false);
 });
+
+import {prefixIssue} from '../src/server/services/network/site-prefix.ts';
+test('cloud prefixes reject containment and reserved addresses, permit non-overlap',()=>{
+ const a={lanPrefix:'172.19.0.0/20',tunnelIp:'10.1.0.3',nasSourceIp:'10.1.0.3',hubTunnelIp:'10.1.0.1',dellTunnelIp:'10.1.0.1'};
+ const b={...a,tunnelIp:'10.1.0.4',nasSourceIp:'10.1.0.4'};
+ for(const lanPrefix of ['172.19.15.0/24','172.19.0.0/16','10.1.0.0/24','192.168.0.4/24','0.0.0.0/0'])
+  assert.ok(prefixIssue({...b,lanPrefix},[a]));
+ assert.equal(prefixIssue({...b,lanPrefix:'172.19.16.0/24'},[a]),null);
+});

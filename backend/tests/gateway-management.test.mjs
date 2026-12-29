@@ -11,6 +11,7 @@ function load(file,deps) {
   const code=ts.transpileModule(txt,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
   const exports={};
   new Function('exports','require',code)(exports,k=>{
+    if(k==='./network/direct-radius') return require('../src/server/services/network/direct-radius.ts');
     if(k==='zod'||k==='node:crypto') return require(k);
     if(Object.hasOwn(deps,k)) return deps[k];
     throw Error('unexpected dependency '+k);
