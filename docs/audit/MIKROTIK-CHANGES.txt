@@ -71,3 +71,21 @@ M	scripts/phase5a/populated-upgrade.py
 M	scripts/radiusplus-ci-summary.test.mjs
 M	scripts/radiusplus-switch-lab.sh
 M	scripts/remote-site-helper.test.py
+
+RouterOS v6 and v7 follow-up
+a366133f5864903469324fff9f650a7354c42754..408aab7eb3c5d895b0acbaa437abc39428e9a702
+M	backend/src/app/api/network/remote-sites/[id]/route.ts
+M	backend/src/app/api/network/remote-sites/route.ts
+M	backend/src/app/api/network/routers/[id]/diagnostics/route.ts
+M	backend/src/server/services/network/remote-site-planner.ts
+M	backend/tests/direct-enrollment.lab.cjs
+M	backend/tests/gateway-flow.lab.cjs
+M	backend/tests/network-operation-scope.test.mjs
+M	backend/tests/router-diagnostics.lab.ts
+M	backend/tests/routeros-compatibility.test.mjs
+M	frontend/scripts/connection-center-browser.mjs
+M	frontend/scripts/router-settings-browser.mjs
+M	frontend/src/app/admin/network/routers/RouterOnboarding.tsx
+M	frontend/src/app/admin/network/routers/[id]/page.tsx
+M	frontend/src/app/admin/network/routers/page.tsx
+M	frontend/src/components/network/RemoteSiteWizard.tsx

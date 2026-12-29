@@ -1,5 +1,7 @@
 # مقارنة ربط MikroTik قبل التنفيذ
 
+[ملحق دعم v6 وv7 ونتائج التحقق](ROUTEROS-COMPATIBILITY-AR.md) · [الدليل التنفيذي](MIKROTIK-FIELD-GUIDE-AR.md)
+
 راجعت main في [الحديثة](https://github.com/salehbinamrat/Hadramout-Radiusnew/tree/1355fbb9225bd9e80f819eb46d9179b3ce993da4) وفي [بلس](https://github.com/salehbinamrat/Hadramout-RadiusPlus/tree/ea7faac9343150773a3a56658e0f77fa4cd25d1c). طابقت البصمتان الفرعين المتاحين عند البدء، وكانت قائمة طلبات الدمج المفتوحة فارغة. المراجعة للربط ومساراته المشتركة. لم يتغير بلس.
 
 | المسار المقارن | النتيجة ودليلها | التصنيف |
