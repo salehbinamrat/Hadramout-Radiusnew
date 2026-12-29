@@ -23,3 +23,5 @@ if ! grep -q '^PASS standby NAS verified via second gateway' "$log" ||
   grep -E '^PASS [12] [a-z]+$' "$log" |tail -4 |sed 's/^/::notice::/' || true
   exit 1
 fi
+
+node --experimental-strip-types scripts/gateway-lab/results.mjs "$log"

@@ -126,6 +126,8 @@ export async function command(g:Gateway,op:'pair'|'health'|'unpair'|'preview'|'i
     ...(op==='isolate'?{dellClosed:res.dellClosed===true,gatewayClosed:res.gatewayClosed===true}:{}),
     readOnlyPath:adopted&&path&&op==='inspect',routes:res.routes===true,firewall:res.firewall===true,age,dellAge,
     ...(op==='health'||op==='pair'?{
+      uptime:count(res.uptime),ramUsed:count(res.ramUsed),ramTotal:count(res.ramTotal),
+      busyTicks:count(res.busyTicks),totalTicks:count(res.totalTicks),
       recovery:count(res.recovery),dellRecovery:count(res.dellRecovery),dellVersion,
       recoverySupported:recoveryProtocol(agentVersion)&&recoveryProtocol(dellVersion),
     }:{}),

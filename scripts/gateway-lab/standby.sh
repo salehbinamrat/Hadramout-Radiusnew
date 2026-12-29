@@ -12,6 +12,8 @@ model_routes(){
 
 prepare_standby(){
   primary=$(public hub1 wg0)
+  site_original=$(on site1 wg show wg0 allowed-ips | awk -v key="$primary" '$1==key{for(i=2;i<=NF;i++)printf "%s%s",i==2?"":",",$i}')
+  [[ ",$site_original," == *,10.91.1.2/32,* ]]
   original=$(on dell wg show hr1 allowed-ips | awk -v key="$primary" '$1==key{for(i=2;i<=NF;i++)printf "%s%s",i==2?"":",",$i}')
   [[ ",$original," == *,10.91.1.3/32,* ]]
   iface hub2 hrstandby 10.91.9.1 51920
@@ -47,8 +49,7 @@ standby_path(){
 
 restore_path(){
   on dell wg set hr1 peer "$standby" remove peer "$primary" allowed-ips "$original"
-  on site1 wg set wg0 peer "$standby" remove peer "$primary" allowed-ips 10.91.1.2/32,10.91.1.4/32
+  on site1 wg set wg0 peer "$standby" remove peer "$primary" allowed-ips "$site_original"
   model_routes > /run/final-routes
   busybox cmp /run/original-routes /run/final-routes
 }
-

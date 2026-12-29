@@ -9,6 +9,7 @@ import { rateLimit } from '@/server/middleware/rate-limit';
 import { parseBody } from '@/lib/parse-body';
 import { invalidateKey, CACHE_KEYS } from '@/server/cache/redis';
 import { encryptSecret } from '@/server/crypto/secret-vault';
+import { summarize, historicalSample, type Sample } from '@/server/network/cloud-performance';
 import { transferAddress } from '@/server/services/network/site-prefix';
 import { gatewayBootstrap, deriveSubnetPrefix } from '@/server/services/network/remote-site-planner';
 import { gatewayPreflight, isolationPrefix, unpairPrefix, command, conflicts, freshManagement, decode, endpoint, exclusive, gateways, identifier, interfaceName,
@@ -24,6 +25,7 @@ const siteCommand=z.object({
   username:z.string().trim().min(1).max(120).optional(),password:z.string().min(1).max(191).optional(),
 }).strict();
 const schema=z.union([
+  z.object({action:z.literal('measure'),id:identifier,authorized:z.literal(true),window:z.enum(['1','24','168']).default('168')}).strict(),
   z.object({action:z.literal('preflight'),authorized:z.literal(true)}).strict(),
   z.object({action:z.literal('pair'),descriptor:z.string().trim().max(768).regex(/^[A-Za-z0-9_-]+={0,2}$/),
     iface:interfaceName,name:label,host:endpoint,authorized:z.literal(true)}).strict(),
@@ -59,7 +61,7 @@ export async function GET() {
         s.lastVerifiedAt && router.updatedAt<=s.lastVerifiedAt);
       return {
         routerRevision:router?.updatedAt??null,
-        id:s.id,name:s.name,status:s.status,lastVerifiedAt:s.lastVerifiedAt,updatedAt:s.updatedAt,
+        id:s.id,name:s.name,area:s.notes?.startsWith('area: ')?s.notes.slice(6,66):null,status:s.status,lastVerifiedAt:s.lastVerifiedAt,updatedAt:s.updatedAt,
         ip:s.tunnelIp,nas:s.nasSourceIp,kind:s.kind,key:s.wgPublicKey,existing:s.existingPeer,api:s.apiPort,
         slot:s.slot,applied:s.dellApplied,radius:s.radiusEnabled,route:s.lastReturnRouteOk,authenticated:current&&s.lastApiReachable,
         accounting:current&&s.lastRadiusValidated,age:s.lastHandshakeAgeSec,
@@ -302,9 +304,39 @@ export async function POST(req:NextRequest) {
         return result ? json(result) : fail('تحقّق من رمز المطابقة وصلاحية المهمة وإعدادات الموقع. حدّث السجل قبل إعادة المحاولة.');
       }
       if('siteId' in body) return operate(g,body,auth.userId);
+      if(body.action==='measure'){
+        const dbStart=performance.now();
+        await prisma.$queryRaw`SELECT 1`;
+        const dbMs=Number((performance.now()-dbStart).toFixed(2));
+        const at=Date.now(), start=performance.now();
+        let info:Awaited<ReturnType<typeof command>>|undefined;
+        let outcome:Sample['outcome']='reply';
+        try {
+          info=await command(g,'health');
+          if(!info.version||!info.dellVersion)outcome='invalid';
+        } catch (error) {
+          outcome=error instanceof Error && error.message==='HELPER_TIMEOUT'?'timeout':'unavailable';
+        }
+        const sample={source:'agent-v1',at,ms:Number((performance.now()-start).toFixed(2)),dbMs,outcome,
+          rx:info?.rx,tx:info?.tx,uptime:info?.uptime,ramUsed:info?.ramUsed,ramTotal:info?.ramTotal,
+          busyTicks:info?.busyTicks,totalTicks:info?.totalTicks};
+        const current=await requireGlobalOperation(requirePermission('routers.manage'));
+        if(!current.authorized||current.userId!==auth.userId)return fail('انتهى التفويض.',403);
+        incomplete=outcome!=='reply'||!info?.recoverySupported||info.recovery!==0||info.dellRecovery!==0||
+          info.age===null||info.age>180||info.dellAge===null||info.dellAge>180;
+        const history=await prisma.activityLog.findMany({
+          where:{action:'GATEWAY_MEASURE',module:'network',description:g.id,metadata:{not:null},
+            createdAt:{gte:new Date(at-Number(body.window)*3600000)}},
+          orderBy:[{createdAt:'desc'},{id:'desc'}],take:512,select:{metadata:true}});
+        await prisma.activityLog.update({where:{id:audit.id},data:{metadata:JSON.stringify(sample)}});
+        const summary=summarize([...history.slice(0,511).flatMap(r=>historicalSample(r.metadata)),sample]);
+        return json({info,measurement:{sample,summary,truncated:history.length===512},
+          message:outcome==='timeout'?'انتهت مهلة أداة الفحص.':outcome!=='reply'?'تعذّر تأكيد رد موثوق للبوابة.':
+          incomplete?'استجاب الوكيل. راجع المصافحتين وحالة الاستعادة.':'وصل رد موثّق من وكيل البوابة. يلزم فحص الموقع لإثبات المحاسبة.'});
+      }
       if(body.action==='health'){
         const info=await command(g,'health');
-        incomplete=info.recovery!==0 || info.dellRecovery!==0 || !info.recoverySupported || info.age===null || info.age>180;
+        incomplete=info.dellAge===null||info.dellAge>180||info.recovery!==0 || info.dellRecovery!==0 || !info.recoverySupported || info.age===null || info.age>180;
         return json({info,message:incomplete?'وصل رد الوكيل. راجع الإصدار والمصافحة وحالة الاستعادة.':'وصل رد موثّق من الوكيل.'});
       }
       if(body.action==='rename' && body.name){

@@ -119,7 +119,7 @@ radius_packet() {
       fi
     } | on "$host" radclient -s -d "$dir" -S "$dir/nas$n" -r 2 -t 4 "${pacing[@]}" "$dst:$port" "$kind" 2>&1) || rc=$?
     if [[ $expected != timeout ]]; then
-      echo "RADIUS sample $n $kind $expected $began $EPOCHREALTIME"
+      echo "RADIUS sample $n $kind $expected $began $EPOCHREALTIME ${path_stage:-primary}"
       check_reply "$n" "$expected" "$result" "$rc"
       if [[ $n == 1 && $kind == auth ]]; then
         # A real positive exchange must exercise all three counters.
@@ -133,7 +133,8 @@ radius_packet() {
     decision=$(denial_result "$rc" "$result" "$round" "$counts")
     echo "RADIUS denial $decision round $round exit $rc packets $counts"
     case "$decision" in
-      pass) stop_auth_probe; return 0 ;;
+      pass) echo "RADIUS expected-denial $n $began $EPOCHREALTIME ${path_stage:-primary}"
+        stop_auth_probe; return 0 ;;
       incomplete)
         # Keep the first probes installed through the full final response
         # window. A late datagram fails; the next trial must still lose one.
@@ -221,13 +222,14 @@ control_request(){
 }
 
 radius_flow() {
-  local n second
+  local n second path_stage=control
   second=$(public site2 wg0)
   radius_start
   echo "PASS FreeRADIUS started on the private endpoints"
   radius_packet 0 auth Access-Accept guest-only
   radius_packet 1 auth timeout guest-only
   echo "PASS local login and denial on the management-only gateway"
+  path_stage=primary
   request 1 apply "$first" 3 radius
   request 2 apply "$second" 3 radius
   for n in 1 2; do
@@ -248,14 +250,17 @@ radius_flow() {
   # Isolate only the disposable first hub. The local service and second NAS
   # must still work without any application or gateway reconfiguration.
   prepare_standby
+  path_stage=outage
   on hub1 ip link set eth0 down
   radius_packet 1 auth timeout guest-only
   radius_packet 0 auth Access-Accept guest-only
   radius_packet 2 auth Access-Accept guest-only
   control_request 2 2 coa CoA-ACK
   radius_packet 2 acct Accounting-Response Stop 270
+  path_stage=standby
   standby_path
   on hub1 ip link set eth0 up
+  path_stage=restored
   restore_path
   sleep 6
   radius_packet 1 auth Access-Accept guest-only
@@ -272,6 +277,7 @@ events = Path('/run/hr-radius/records/events').read_text().splitlines()
 assert events == [f'10.91.{i}.3 10.91.{i}.3 shared-lab-id {kind} {octets}'
                   for i,kind,octets in expected], 'Unexpected RADIUS source, session or event sequence'
 PY
+  path_stage=control
   request 1 apply "$first"
   request 2 apply "$second"
   radius_packet 1 auth timeout guest-only

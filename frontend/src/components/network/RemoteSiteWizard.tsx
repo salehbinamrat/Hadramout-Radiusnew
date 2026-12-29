@@ -273,7 +273,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,onPrivateRoute,
           apiUsername: form.apiUsername.trim() || null,
           apiPassword: form.apiPassword || null,
           registerRouter: form.registerRouter,
-          notes: form.notes.trim() || null,
+          notes: gateway&&form.notes.trim()?'area: '+form.notes.trim():form.notes.trim() || null,
         }),
       });
       setNotice({ tone: 'good', text: res.message || 'تم حفظ الموقع البعيد بنجاح.' });
