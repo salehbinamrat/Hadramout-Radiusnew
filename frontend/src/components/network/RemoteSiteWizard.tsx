@@ -93,6 +93,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,initialAws=fals
   const [helperInstalled, setHelperInstalled] = useState(false);
   const [preflight, setPreflight] = useState<PreflightData | null>(null);
   const [sites, setSites] = useState<RemoteSiteItem[]>([]);
+  const [traffic,setTraffic]=useState<{id:string;rx:number;tx:number}>();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'good' | 'warn'; text: string } | null>(null);
@@ -315,6 +316,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,initialAws=fals
         checks: {
           actuallyConnected: boolean;
           transportReady: boolean;
+          peerMatched?:boolean;rx?:number;tx?:number;
           pppPeerUp?: boolean;
           wgInterfaceUp: boolean;
           handshakeFresh: boolean;
@@ -325,10 +327,12 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,initialAws=fals
       }>(`/api/network/remote-sites/${selectedSite.id}/verify`, { method: 'POST' });
 
       const c = res.checks;
+      setTraffic(c.peerMatched && typeof c.rx==='number' && typeof c.tx==='number'?{id:selectedSite.id,rx:c.rx,tx:c.tx}:undefined);
       setNotice({
         tone: c.actuallyConnected ? 'good' : 'warn',
         text: c.actuallyConnected
           ? c.pppPeerUp ? 'تأكد مسار PPP. تحقق من حماية IPsec على البوابة بصورة مستقلة.' : c.apiReachable ? 'تأكد النفق ونجح اتصال الإدارة بالراوتر.' : 'تأكد النفق ورُصدت محاسبة حديثة. لم يُختبر اتصال الإدارة.'
+          : c.peerMatched===false?'تعذّرت مطابقة النظير. تحقق من المفتاح العام وقصر AllowedIPs على عناوين الموقع وحدها وتحديث أداة الخادم.'
           : c.transportReady ? 'النفق متاح. تحقّق من عنوان إدارة الراوتر ومنفذه أو سجّل جلسة محاسبة تجريبية.'
             : directPpp ? 'تحقق من عنوان نظير PPP على AWS ومسار العودة وتحديث أداة الربط.' : 'تحقّق من مسارات العودة ومصافحة نظير الموقع ومن تحديث أداة الربط على الخادم.',
       });
@@ -575,7 +579,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,initialAws=fals
           </label>
           <label>
             مستخدم إدارة API (اختياري للحفظ)
-            {awsOnly && <small>يتطلب تفعيل RADIUS تسجيل الراوتر ونجاح فحص API خلال خمس دقائق. أدخل بيانات الإدارة معًا عبر اتصال آمن.</small>}
+            {awsOnly && <small>للربط اليدوي بنظير WireGuard جديد اترك الحساب فارغًا واعتمد المفتاح العام وتحقق من المصافحة ومسار العودة. في الربط المُدار أو PPP تحقق من API خلال خمس دقائق من التفعيل.</small>}
             <input
               dir="ltr"
               value={form.apiUsername}
@@ -671,6 +675,22 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,initialAws=fals
             <h3>
               <span>٣</span> نتائج آخر فحص للاتصال — {selectedSite.name}
             </h3>
+            {standalone&& !directPpp && !selectedSite.radiusEnabled && !selectedSite.existingPeer&&<form
+              key={selectedSite.id} onSubmit={async e=>{
+                e.preventDefault();
+                const wgPublicKey=String(new FormData(e.currentTarget).get('peer')||'').trim();
+                if(!confirm('تأكيد اعتماد المفتاح العام لهذا الموقع؟ سيُلغى الفحص السابق. يجب إعداد الطرف الآخر ومراجعة إلغاء المفتاح القديم على الخادم.'))return;
+                setBusy(true);setTraffic(undefined);
+                try{
+                  await apiAdmin(`/api/network/remote-sites/${selectedSite.id}`,{method:'PATCH',body:JSON.stringify({action:'update_meta',wgPublicKey,authorized:true})});
+                  await loadSites();setNotice({tone:'warn',text:'حُفظ المفتاح العام. طابق النظير على الخادم ثم افحص النفق.'});
+                }catch{setNotice({tone:'warn',text:'تعذر اعتماد المفتاح. راجع التفويض وتفرّد المفتاح.'})}
+                finally{setBusy(false)}
+              }}>
+              <label>المفتاح العام للفرع فقط<input name="peer" required dir="ltr" autoComplete="off" minLength={44} maxLength={44} defaultValue={selectedSite.wgPublicKey||''}/></label>
+              <button className="hr-button" disabled={busy}>اعتماد المفتاح العام</button></form>}
+            {selectedSite.routerId&&<a className="underline" href={'/admin/network/routers/'+encodeURIComponent(selectedSite.routerId)}>تشخيص اتصال الراوتر</a>}
+            {traffic?.id===selectedSite.id&&<p>وقت الفحص · استلام {traffic.rx} بايت · إرسال {traffic.tx} بايت</p>}
             {clock > 0 && <p>{ageLabel(selectedSite.lastVerifiedAt, clock)}</p>}
             <div className="hr-status-grid">
               <div className="hr-status-box">
@@ -837,7 +857,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,initialAws=fals
             {!pendingSync && selectedSite.snippets.optionalRadiusSteps && (
               <div className="hr-snippet-card">
                 <div className="hr-snippet-head">
-                  <strong>أوامر RADIUS و CoA الاختيارية للراوتر</strong>
+                  <strong>قائمة مراجعة الراديوس والفصل. أنشئ السكربت من صفحة الراوتر</strong>
                   <button
                     type="button"
                     onClick={() => copyText('radius', selectedSite.snippets.optionalRadiusSteps || '')}

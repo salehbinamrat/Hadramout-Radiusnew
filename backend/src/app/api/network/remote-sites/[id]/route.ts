@@ -16,6 +16,8 @@ import {
   isValidWgPublicKey,
   type RemoteSiteKind,
 } from '@/server/services/network/remote-site-planner';
+import { radiusServerAddress } from '@/server/network/radius-endpoint';
+import { pinnedPath } from '@/server/services/network/standalone-path';
 import { invokeRemoteSiteHelper } from '@/server/services/network/remote-site-helper';
 
 const log = createLogger('api:network:remote-sites:id');
@@ -151,6 +153,11 @@ export async function PATCH(
           return NextResponse.json({ error: 'صيغة المفتاح العام لـ WireGuard غير صالحة.' }, { status: 400 });
         }
         const changingKey=body.wgPublicKey!==undefined && (body.wgPublicKey||null)!==site.wgPublicKey;
+        if(changingKey){
+          const grant=await requireGlobalOperation(requirePermission('routers.manage'));
+          if(!body.authorized||!grant.authorized||grant.userId!==authCheck.userId)
+            return NextResponse.json({error:'يلزم اعتماد المدير لتغيير مفتاح النظير.'},{status:403});
+        }
         if(changingKey && (site.radiusEnabled||site.dellApplied||site.existingPeer))
           return NextResponse.json({error:'اعزل النظير النشط وراجع إلغاء المفتاح قبل استبداله.'},{status:409});
         const updated = await prisma.$transaction(async tx=>{
@@ -288,7 +295,8 @@ export async function PATCH(
             (retry && router.authMode !== (enabling ? 'radius' : 'local'))))) {
           return NextResponse.json({error:'تحقق من ربط الراوتر وعنوانه ووضع المصادقة ثم أعد الفحص.'},{status:409});
         }
-        if (enabling && !retry && (standalone || managed) && (!site.lastReturnRouteOk || !site.lastApiReachable || !site.lastVerifiedAt ||
+        const pinned=site.onboardingMode==='aws_pinned_manual';
+        if (enabling && !retry && !pinned && (standalone || managed) && (!site.lastReturnRouteOk || !site.lastApiReachable || !site.lastVerifiedAt ||
             +site.lastVerifiedAt > Date.now() || Date.now()- +site.lastVerifiedAt > 300000 ||
             (router && router.updatedAt > site.lastVerifiedAt))) {
           return NextResponse.json({error:'تحقق من مسار العودة واتصال API بعد آخر تعديل وخلال آخر خمس دقائق.'},{status:409});
@@ -305,7 +313,17 @@ export async function PATCH(
           }
           return true;
         };
-        if(managed && !await allowed())
+        if(pinned && enabling){
+          if(!site.wgPublicKey||site.existingPeer||site.kind==='v6_l2tp'||radiusServerAddress()!==site.hubTunnelIp||
+             site.hubTunnelIp!==site.dellTunnelIp || !await allowed())
+            return NextResponse.json({error:'راجع المفتاح العام المعتمد وعنوان خدمة الراديوس المقيد بواجهة AWS والتفويض.'},{status:409});
+          const targets=[...new Set([site.tunnelIp,site.nasSourceIp])];
+          const observation=await invokeRemoteSiteHelper({action:'status',iface:site.wgInterface,
+            expectedPeer:site.wgPublicKey,siteIps:targets},false);
+          if(!pinnedPath(observation,site.hubTunnelIp,targets))
+            return NextResponse.json({error:'لم نثبت هوية النظير والمصافحة ومسارات العودة. لم تُفعّل المصادقة.'},{status:409});
+        }
+        if((managed||pinned) && !await allowed())
           return NextResponse.json({error:'انتهى تفويض تغيير RADIUS. لم يُحفظ الطلب.'},{status:403});
         if (!managed && !retry && !standalone && site.dellApplied) {
           const helperRes = await invokeRemoteSiteHelper(
@@ -347,7 +365,7 @@ export async function PATCH(
             data: {
               status: 'radius_pending',
               radiusEnabled: enabling,
-              onboardingMode: managed ? site.onboardingMode : (standalone ? 'aws_' : '') + (enabling ? 'radius_enabled' : 'management_only'),
+              onboardingMode: (managed||pinned) ? site.onboardingMode : (standalone ? 'aws_' : '') + (enabling ? 'radius_enabled' : 'management_only'),
               lastRadiusValidated: false, lastVerifiedAt: null, lastApiReachable: false,
               lastReturnRouteOk: false, lastHandshakeAgeSec: null,
             },

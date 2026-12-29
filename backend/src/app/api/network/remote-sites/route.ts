@@ -11,6 +11,7 @@ import { rateLimit, RateLimitPresets } from '@/server/middleware/rate-limit';
 import { parseBody } from '@/lib/parse-body';
 import { getErrorMessage } from '@/lib/error-utils';
 import { logActivity } from '@/server/services/activity-log.service';
+import { nasSecretInUse } from '@/server/services/network/nas-secret';
 import { encryptSecret, encryptSecretIfConfigured } from '@/server/crypto/secret-vault';
 import { invalidateKey, CACHE_KEYS } from '@/server/cache/redis';
 import {
@@ -166,7 +167,8 @@ export async function POST(req: NextRequest) {
         (input.existingPeer && !input.wgPublicKey) || (input.kind==='v7' && !/^v?7(?:\.|$)/.test(input.routerOsVersion)))
       return NextResponse.json({error:'راجع ربط البوابة وإصدار الراوتر ومفتاح النظير القائم.'},{status:400});
   }
-  const onboardingMode = input.gatewayId ?? (input.awsOnly ? 'aws_management_only' : 'management_only');
+  const pinnedManual=input.awsOnly&&input.kind!=='v6_l2tp'&&!!input.nasKey&&!input.apiUsername&&!input.existingPeer;
+  const onboardingMode = pinnedManual?'aws_pinned_manual':input.gatewayId ?? (input.awsOnly ? 'aws_management_only' : 'management_only');
 
   try {
     const existingSites = await prisma.remoteSite.findMany({
@@ -244,6 +246,7 @@ export async function POST(req: NextRequest) {
       if (collision || await tx.router.findFirst({where:{OR:[{nasname:{in:endpoints}},{ipAddress:{in:endpoints}}]}, select:{id:true}}))
         return null;
       if (routerId) {
+        if (input.nasKey && await nasSecretInUse(tx,input.nasKey)) return null;
         const shortname = `site${input.slot}`;
         await tx.router.create({
           data: {
@@ -257,7 +260,7 @@ export async function POST(req: NextRequest) {
             port: input.apiPort,
             coaPort: input.coaPort,
             ports: 1812,
-            secret: encryptSecretIfConfigured(uniqueRadiusSecret)!,
+            secret: input.nasKey ? encryptSecret(uniqueRadiusSecret) : encryptSecretIfConfigured(uniqueRadiusSecret)!,
             username: input.apiUsername || null,
             password: input.apiPassword ? encryptSecret(input.apiPassword) : null,
             description: `Remote Site #${input.slot} (RouterOS ${resolvedProfile})`,
@@ -306,7 +309,7 @@ export async function POST(req: NextRequest) {
         },
       });
     }, {isolationLevel:'Serializable'});
-    if (!created) return NextResponse.json({error:'تعارض عنوان مع موقع أو خادم قائم.'},{status:409});
+    if (!created) return NextResponse.json({error:'راجع تفرد عنوان الموقع ومفتاح النظير وسر NAS.'},{status:409});
 
     if (routerId) {
       await invalidateKey(CACHE_KEYS.routers).catch(() => undefined);

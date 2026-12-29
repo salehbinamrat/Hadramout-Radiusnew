@@ -10,6 +10,7 @@ import { isIP } from 'node:net';
 import { createRouterFields, updateRouterFields, changedRouterFields, verifyRouterApi } from '@/server/services/router-settings';
 import { prisma } from '@/server/db/client';
 import { pathIssue, safeNasKey } from '@/server/services/network/direct-radius';
+import { nasSecretInUse } from '@/server/services/network/nas-secret';
 import { encryptSecret, encryptSecretIfConfigured } from '@/server/crypto/secret-vault';
 import { cacheAside, invalidateKey, CACHE_KEYS, CACHE_TTL } from '@/server/cache/redis';
 import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scope';
@@ -268,12 +269,12 @@ export async function POST(request: NextRequest) {
       };
     const router = connection ? await prisma.$transaction(async tx=>{
       const addresses=[nasname,ipAddress];
-      if(await tx.router.findFirst({where:{OR:[{ipAddress:{in:addresses}},{nasname:{in:addresses}}]},select:{id:true}}) ||
+      if(await nasSecretInUse(tx,finalSecret) || await tx.router.findFirst({where:{OR:[{ipAddress:{in:addresses}},{nasname:{in:addresses}}]},select:{id:true}}) ||
          await tx.remoteSite.findFirst({where:{OR:[{tunnelIp:{in:addresses}},{nasSourceIp:{in:addresses}}]},select:{id:true}})) return null;
       const {authPort,sharedBackupConfirmed,...details}=connection;
       return tx.router.create({data:{...data,connection:{create:{...details,source:nasname}}}});
     },{isolationLevel:'Serializable'}) : await prisma.router.create({data});
-    if(!router)return NextResponse.json({error:'العنوان محجوز لراوتر أو نفق آخر.'},{status:409});
+    if(!router)return NextResponse.json({error:'تأكد من تفرد عنوان الراوتر ومصدره وسر NAS.'},{status:409});
 
     const radiusWarning = await applyNasChanges();
     if(connection && !radiusWarning) await prisma.routerConnection.updateMany({where:{routerId:router.id,revision:1},data:{syncedAt:new Date()}});
@@ -384,11 +385,16 @@ export async function PUT(request: NextRequest) {
       }
     }
 
-    const router = await prisma.router.update({
+    const update = (db: Pick<typeof prisma,'router'>) => db.router.update({
       where: { id, updatedAt: currentRouter.updatedAt, ...(changesBinding && { remoteSites:{none:{}} }) },
       data: currentRouter.connection && (data.secret || 'isActive' in data) ?
         {...data,connection:{update:{syncedAt:null,revision:{increment:1}}}} : data,
     });
+    const router = currentRouter.connection && data.secret && secret
+      ? await prisma.$transaction(async tx => await nasSecretInUse(tx,secret,id) ? null : update(tx),
+          {isolationLevel:'Serializable'})
+      : await update(prisma);
+    if(!router) return NextResponse.json({error:'استخدم سر NAS فريدًا لكل راوتر.'},{status:409});
     const { name, ipAddress, nasname: nasIpAddress, authMode, isActive, vpnClientId } = data;
 
     // Changing the router mode cannot transfer account ownership or

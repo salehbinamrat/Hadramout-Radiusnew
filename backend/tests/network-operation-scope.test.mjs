@@ -18,6 +18,7 @@ function moduleFrom(file, deps) {
   const exports = {};
   compiled.get(file)(exports, key => {
     if (Object.hasOwn(deps, key)) return deps[key];
+    if (key === '@/server/services/network/nas-secret') return require('../src/server/services/network/nas-secret.ts');
     if (key === '@/server/services/network/site-prefix') return require('../src/server/services/network/site-prefix.ts');
     if (key === '@/lib/radius-security-policy') return policy;
     if (['node:net','date-fns-tz','util','crypto','stream','stream/promises','path'].includes(key)) return require(key);
@@ -658,4 +659,26 @@ test('both isolation writes enforce global scope and AWS saves never probe ppp0 
     assert.doesNotMatch(await r.text(),/bankAccounts/);
     assert.deepEqual(f.events,[]);
   }
+});
+
+test('AWS manual NAS needs the matching fresh site peer on AWS and does not depend on a Dell or API login',async()=>{
+  const {f,site,router,patch,history}=remoteFixture();
+  Object.assign(router,{username:null,password:null});
+  Object.assign(site,{kind:'v7',onboardingMode:'aws_pinned_manual',lastApiReachable:false,
+    dellTunnelIp:site.hubTunnelIp,wgPublicKey:Buffer.alloc(32,12).toString('base64'),wgInterface:'hrwg'});
+  f.deps['@/server/services/network/standalone-path']=await import('../src/server/services/network/standalone-path.ts');
+  f.deps['@/server/network/radius-endpoint']={radiusServerAddress:()=>site.hubTunnelIp};
+  const live={interfaceUp:true,localIp:site.hubTunnelIp,peerMatched:false,siteHandshakeAgeSec:12};
+  f.deps['@/server/services/network/remote-site-helper']={invokeRemoteSiteHelper:async req=>{
+    assert.equal(req.action,'status');
+    assert.equal(req.expectedPeer,site.wgPublicKey);
+    return {ok:true,live,sites:{[site.tunnelIp]:{returnRouteReady:true,inAllowedIps:true}}};
+  }};
+  assert.equal((await patch('enable_radius')).status,409);
+  assert.deepEqual(history,[]);
+  live.peerMatched=true;
+  assert.equal((await patch('enable_radius')).status,200);
+  assert.equal(router.authMode,'radius');
+  assert.equal(site.onboardingMode,'aws_pinned_manual');
+  assert.deepEqual(history,['radius','REMOTE_SITE_RADIUS_ENABLED']);
 });

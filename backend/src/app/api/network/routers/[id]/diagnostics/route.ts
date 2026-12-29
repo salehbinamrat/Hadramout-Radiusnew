@@ -249,14 +249,17 @@ export async function GET(
   const config=direct && directConnection.safeParse({method:direct.method,service:direct.service,
     serverIp:direct.serverIp,backupIp:direct.backupIp||undefined,sharedBackupConfirmed:true,
     authPort:router.ports,accountingPort:direct.accountingPort});
+  const network = await requirePermission('network.view');
+  const canObserve = network.authorized && network.userId === auth.userId;
   const [traffic, historyRows, returnIssue] = await Promise.all([
-    fieldCheck(prisma,id,[router.nasname],+recent).catch(()=>null),
+    canObserve ? fieldCheck(prisma,id,[router.nasname],+recent).catch(()=>null) : null,
     prisma.routerProvision.findMany({where:{routerId:id},orderBy:{createdAt:'desc'},take:20,
       select:{id:true,intent:true,state:true,createdAt:true,updatedAt:true}}).catch(()=>null),
     config?.success ? pathIssue(config.data,host,router.nasname,expectedPort) : null,
   ]);
-  const sample=traffic?.samples[0];
-  const authState=!traffic?'تعذر التحقق':!sample||sample.status==='pending'?'لم يتم اختباره':
+  // The guided round reads the oldest 30 in order. Never present a truncated round as current.
+  const sample=traffic?.truncated ? undefined : traffic?.samples.at(-1);
+  const authState=!traffic||traffic.truncated?'تعذر التحقق':!sample||sample.status==='pending'?'لم يتم اختباره':
     sample.status==='rejected'?'متصل جزئيًا':'يعمل';
   const site=router.remoteSites?.[0];
   return NextResponse.json({
@@ -273,7 +276,7 @@ export async function GET(
           site.lastReturnRouteOk && site.lastHandshakeAgeSec!=null && site.lastHandshakeAgeSec<180?'يعمل':'تعذر التحقق'
           :site||router.vpnClientId?'لم يتم اختباره':'غير مطلوب',
         site,authState,decision:sample?.decision,observedAt:sample?.time,
-        accounting:sample?.label||'لا توجد عينة مطابقة في آخر ١٥ دقيقة',ack:sample?.ack,
+        accounting:sample?.label||(!traffic?'تعذر التحقق':traffic.truncated?'نافذة مزدحمة. ابدأ جولة ميدانية أقصر.':'لا توجد عينة مطابقة في آخر ١٥ دقيقة'),ack:sample?.ack,
         accountingTime:lastAccountingPacketAt, sessions:activeSessionsCount,stale:staleSessionsCount,
         management:direct&&!direct.managed?'غير مطلوب':!supported?'غير مدعوم':!apiProbe.ok?'تعذر التحقق':
           !deep?'لم يتم اختباره':routerOsInspection?.ok?'يعمل':routerOsInspection?.authenticated?'متصل جزئيًا':'تعذر التحقق',

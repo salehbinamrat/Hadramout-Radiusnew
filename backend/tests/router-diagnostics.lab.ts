@@ -9,7 +9,7 @@ import { GET } from '@/app/api/network/routers/[id]/diagnostics/route';
 
 const mocks = vi.hoisted(() => ({
   router: vi.fn(), aggregate: vi.fn(), count: vi.fn(), command: vi.fn(), close: vi.fn(), login: vi.fn(),
-  socket: vi.fn(), reachable: true, tool: vi.fn(), scope: vi.fn(),
+  socket: vi.fn(), reachable: true, tool: vi.fn(), scope: vi.fn(), network: true, samples: vi.fn(),
 }));
 vi.mock('node:net', () => ({
   default: {
@@ -32,17 +32,20 @@ vi.mock('node-routeros', () => ({
 }));
 vi.mock('@/server/middleware/api-auth', () => ({
   requirePermission: (key: string) => {
+    if (key === 'network.view') return {authorized:mocks.network,userId:'lab'};
     expect(key).toBe('routers.view');
-    return { authorized: true, session: {} };
+    return { authorized: true, userId:'lab', session: {} };
   },
 }));
 vi.mock('@/server/auth/resolve-operator-scope', () => ({ resolveSessionOperatorScope: mocks.scope }));
 vi.mock('@/server/db/client', () => ({
   prisma: {
     router: { findUnique: mocks.router },
+    routerProvision: { findMany: async () => [] },
     radacct: { aggregate: mocks.aggregate, count: mocks.count },
   },
 }));
+vi.mock('@/server/services/radius/field-check', () => ({fieldCheck:mocks.samples}));
 vi.mock('@/server/services/radius/coa.service', () => ({ isRadclientAvailable: mocks.tool }));
 vi.mock('@/server/crypto/secret-vault', () => ({ decryptSecret: (value: string) => value }));
 
@@ -61,6 +64,8 @@ beforeEach(() => {
   mocks.aggregate.mockResolvedValue(history(5));
   mocks.count.mockResolvedValue(0);
   mocks.tool.mockResolvedValue(true);
+  mocks.network = true;
+  mocks.samples.mockResolvedValue(null);
   mocks.reachable = true;
   mocks.command.mockImplementation(async (cmd: string) => [
     [{ name: 'router-a' }], [{ address: '192.0.2.6', secret: 'raw-secret' }],
@@ -176,4 +181,16 @@ test('a different incoming port is a warning even with radclient installed', asy
   const data = await run(true);
   expect(data.coa.state).toBe('untested');
   expect(check(data, 'coa_readiness')).toMatchObject({ status: 'warn', detailAr: expect.stringMatching(/3799.*1700/) });
+});
+
+test('latest evidence is scoped and truncation cannot show a stale success', async () => {
+  const samples = [{status:'active'}, {status:'rejected',label:'رفض موثق'}];
+  mocks.samples.mockResolvedValue({samples,truncated:false});
+  mocks.reachable = false;
+  expect((await run(false)).connectionReport.authState).toBe('متصل جزئيًا');
+  mocks.samples.mockResolvedValue({samples,truncated:true});
+  expect((await run(false)).connectionReport.authState).toBe('تعذر التحقق');
+  mocks.network = false;
+  expect((await run(false)).connectionReport.accounting).toBe('تعذر التحقق');
+  expect(mocks.samples).toHaveBeenCalledTimes(2);
 });

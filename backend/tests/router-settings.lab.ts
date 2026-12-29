@@ -52,7 +52,7 @@ vi.mock('@/server/db/client', () => ({ prisma: {
       return fixture.dependency === name ? { id: 'linked' } : null;
     } });
     if(fixture.dependency==='direct') return work({
-      router: {findFirst:()=>fixture.writes?{id:'r'}:null, create:({data}:{data:Record<string,unknown>})=>{
+      router: {findMany:()=>fixture.writes?[fixture.row]:[],findFirst:()=>fixture.writes?{id:'r'}:null, create:({data}:{data:Record<string,unknown>})=>{
         fixture.writes++; fixture.row=data; return data;
       }},
       remoteSite:{findFirst:()=>null},

@@ -29,3 +29,32 @@ test('cloud prefixes reject containment and reserved addresses, permit non-overl
   assert.ok(prefixIssue({...b,lanPrefix},[a]));
  assert.equal(prefixIssue({...b,lanPrefix:'172.19.16.0/24'},[a]),null);
 });
+
+import {pinnedPath} from '../src/server/services/network/standalone-path.ts';
+test('AWS_ONLY manual admission needs exact peer ownership, a bound service address, recent handshake and all return paths',()=>{
+ const targets=['10.2.3.9','192.168.60.1'],hub='10.2.3.1';
+ const live={interfaceUp:true,localIp:hub,peerMatched:true,siteHandshakeAgeSec:45};
+ const sites=Object.fromEntries(targets.map(ip=>[ip,{returnRouteReady:true,inAllowedIps:true}]));
+ const check=patch=>pinnedPath({ok:true,live:{...live,...patch},sites},hub,targets);
+ assert.equal(check({}),true);
+ for(const patch of [{peerMatched:false},{peerMatched:undefined},{localIp:'10.2.3.4'},{siteHandshakeAgeSec:181},{siteHandshakeAgeSec:-1}])
+   assert.equal(check(patch),false);
+ sites[targets[1]].returnRouteReady=false;
+ assert.equal(check({}),false);
+});
+import {nasSecretInUse} from '../src/server/services/network/nas-secret.ts';
+import {encryptSecret} from '../src/server/crypto/secret-vault.ts';
+import {randomUUID} from 'node:crypto';
+test('unique NAS key across legacy and sealed rows, pagination and own rotation',async t=>{
+  const env=process.env;
+  const old=env.SECRETS_ENCRYPTION_KEY;
+  t.after(()=>{if(old===undefined)delete env.SECRETS_ENCRYPTION_KEY;else env.SECRETS_ENCRYPTION_KEY=old});
+  env.SECRETS_ENCRYPTION_KEY=randomUUID();
+  const key=randomUUID();
+  const rows=Array.from({length:129},(_,i)=>({id:String(i+100),secret:i===128?encryptSecret(key):randomUUID()}));
+  const tx={router:{findMany:({where:{id:{gt,not}},take})=>rows.filter(x=>x.id>gt&&x.id!==not).slice(0,take)}};
+  assert.equal(await nasSecretInUse(tx,key),true);
+  assert.equal(await nasSecretInUse(tx,key,'228'),false);
+  assert.equal(await nasSecretInUse(tx,rows[4].secret),true);
+  assert.equal(await nasSecretInUse(tx,randomUUID()),false);
+});

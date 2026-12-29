@@ -266,6 +266,20 @@ class RemoteSiteHelperTest(unittest.TestCase):
         with patch.object(mod, "run", self.fake_run), patch.object(mod.time, "time", lambda: 1777000000):
             self.assertEqual(status(site)["siteHandshakeAgeSec"], 45)
 
+    def test_standalone_requires_exact_registered_peer_and_host_routes(self):
+        request = {"action": "status", "iface": "hrwg", "siteIps": ["10.250.99.3"], "expectedPeer": SYNTH_HUB_PUB}
+        self.live_allowed = ["10.250.99.3/32"]
+        with patch.object(mod, "run", self.fake_run), patch.object(mod.time, "time", lambda: 1777000000):
+            ok = mod.dispatch(request)["live"]
+            self.assertNotIn(SYNTH_HUB_PUB, json.dumps(ok))
+            self.assertTrue(ok["peerMatched"])
+            self.assertEqual([ok["siteRxBytes"], ok["siteTxBytes"]], [1024, 2048])
+            other = mod.dispatch(dict(request, expectedPeer=SYNTH_SITE3_PUB))["live"]
+            self.assertFalse(other["peerMatched"])
+            self.assertIsNone(other["siteHandshakeAgeSec"])
+            self.live_allowed.append("0.0.0.0/0")
+            self.assertFalse(mod.dispatch(request)["live"]["peerMatched"])
+
     def test_missing_nas_route_rolls_back_before_opening_radius(self):
         def broken(*args, **kwargs):
             if args[-1] == "10.24.8.1":
