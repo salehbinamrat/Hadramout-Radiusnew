@@ -30,6 +30,8 @@ const direct=require('@/server/services/network/direct-radius');
 scoped('@/server/services/network/direct-radius',{...direct,
   pathIssue:(cfg,ip,nas,coa)=>direct.pathIssue(cfg,ip,nas,coa,
     [{dev:'lan',address:'192.168.99.3',mask:'255.255.255.0'}],async dst=>({dst,dev:'lan'}))});
+scoped('@/server/middleware/rate-limit',{RateLimitPresets:{strict:{}},rateLimit:async()=>null});
+const sites=require('@/app/api/network/remote-sites/route');
 const add=require('@/app/api/network/routers/route');
 const setup=require('@/app/api/network/routers/[id]/setup-radius/route');
 const {subscriberRouterEvidence}=require('@/server/services/radius/access-policy');
@@ -39,7 +41,7 @@ test('direct LAN enrollment through SQL, source isolation, conflict, rotation an
   t.after(()=>prisma.$disconnect());
   assert.equal(await prisma.routerConnection.count(),0);
   const body={name:'lab-direct',ipAddress:'192.168.99.4',nasIpAddress:'192.168.99.5',secret:randomUUID(),
-    connection:{method:'LAN_DIRECT',serverIp:'192.168.99.3',service:'both',backupIp:'192.168.99.8',sharedBackupConfirmed:true}};
+    connection:{method:'LAN_DIRECT',version:'v6',serverIp:'192.168.99.3',service:'both',backupIp:'192.168.99.8',sharedBackupConfirmed:true}};
   const result=await add.POST(req(body));
   assert.equal(result.status,200);
   const payload=await result.json();
@@ -48,6 +50,7 @@ test('direct LAN enrollment through SQL, source isolation, conflict, rotation an
   const load=()=>prisma.router.findUniqueOrThrow({where:{id},include:{connection:true}});
   const row=await load();
   assert.ok(row.connection.syncedAt);
+  assert.equal(row.connection.version,'v6');
   assert.equal(row.username,null);
   assert.equal(row.vpnClientId,null);
   assert.equal(row.password,null);
@@ -61,6 +64,7 @@ test('direct LAN enrollment through SQL, source isolation, conflict, rotation an
     const response=await setup.POST(req(params),{params:Promise.resolve({id})});
     assert.equal(response.status,200);
     const data=await response.json();
+    assert.equal(data.scriptRos6,data.script);
     assert.equal(data.config.nasSrcAddress,body.nasIpAddress);
     assert.equal(data.config.radiusServer,body.connection.serverIp);
     assert.equal(data.config.backupServer,body.connection.backupIp);
@@ -77,4 +81,58 @@ test('direct LAN enrollment through SQL, source isolation, conflict, rotation an
   assert.ok(changed.connection.syncedAt&&changed.connection.revision===2);
   assert.ok(decryptSecret(changed.secret)===secret);
   assert.equal(syncCount,2);
+  const other={...body,name:'lab-v7',ipAddress:'192.168.99.6',nasIpAddress:'192.168.99.7',secret:randomUUID(),
+    connection:{...body.connection,version:'v7'}};
+  const added=await add.POST(req(other));
+  assert.equal(added.status,200);
+  const otherId=(await added.json()).router.id;
+  assert.notEqual(id,otherId);
+  const router=await prisma.router.findUniqueOrThrow({where:{id:otherId},include:{connection:true}});
+  assert.equal(router.connection.version,'v7');
+  assert.equal(router.username,null);
+  assert.equal(router.vpnClientId,null);
+  const preview=await setup.POST(req({service:'hotspot',server:'lab',profile:'only-lab'}),{params:Promise.resolve({id:otherId})});
+  assert.equal(preview.status,200);
+  const script=await preview.json();
+  assert.equal(script.scriptRos7,script.script);
+  assert.ok(script.script.includes('src-address='+other.nasIpAddress));
+  assert.ok(!script.script.includes('src-address='+body.nasIpAddress));
+  assert.ok(!JSON.stringify(script).includes(other.secret));
+  assert.equal(await prisma.routerConnection.count(),2);
+  assert.equal((await load()).connection.version,'v6');
+
+  await t.test('two remote RouterOS families coexist with local routers without authorizing an untested NAS',async()=>{
+    const cloud={name:'lab-cloud-ppp',slot:3,kind:'v6_l2tp',routerOsVersion:'RouterOS v6.49.17 (long-term)',
+      tunnelIp:'10.71.0.3',hubPublicIp:'1.1.1.1',hubTunnelIp:'10.71.0.1',awsOnly:true,nasKey:randomUUID()};
+    assert.equal((await sites.POST(req(cloud))).status,409); // disabled deployment
+    process.env.RADIUSPLUS_DEPLOYMENT_MODE='AWS_ONLY';
+    try{
+      const wireguard={...cloud,name:'lab-cloud-wg',slot:4,kind:'v7',routerOsVersion:'RouterOS v7.18.2 (stable)',
+        tunnelIp:'10.71.0.4',nasKey:randomUUID()};
+      assert.equal((await sites.POST(req({...cloud,existingPeer:true}))).status,400);
+      assert.equal((await sites.POST(req({...wireguard,routerOsVersion:cloud.routerOsVersion}))).status,400);
+      for(const input of [cloud,wireguard]){
+        const saved=await sites.POST(req(input));
+        assert.equal(saved.status,201);
+        const {site}=await saved.json();
+        assert.equal(site.routerOsVersion,input===cloud?'6.49.17':'7.18.2');
+        assert.equal(site.onboardingMode,input===cloud?'aws_management_only':'aws_pinned_manual');
+        assert.equal(site.radiusEnabled,false);
+        assert.equal(site.nasSourceIp,input.tunnelIp);
+        assert.equal(site.dellTunnelIp,input.hubTunnelIp);
+        assert.ok(!JSON.stringify(site).includes(input.nasKey));
+        assert.doesNotMatch(Object.values(site.snippets).join(' '),/Dell|firewall|0\.0\.0\.0\/0/i);
+        const nas=await prisma.router.findUniqueOrThrow({where:{id:site.routerId}});
+        assert.equal(nas.authMode,'local');
+        assert.ok(nas.secret.startsWith('enc:v1:')&&decryptSecret(nas.secret)===input.nasKey);
+        assert.ok([400,409].includes((await sites.POST(req(input))).status));
+      }
+      const inventory=await (await sites.GET()).json();
+      assert.equal(inventory.sites.length,2);
+      assert.ok(inventory.sites.every(s=>!('username' in s.router)&&!('secret' in s.router)));
+      assert.equal(await prisma.routerConnection.count(),2);
+      assert.equal((await load()).authMode,'radius');
+      assert.equal(syncCount,3);
+    }finally{process.env.RADIUSPLUS_DEPLOYMENT_MODE='local'}
+  });
 });

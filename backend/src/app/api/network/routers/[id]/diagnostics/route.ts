@@ -94,7 +94,7 @@ export async function GET(
       password: true,
       secret: true, coaPort: true,
       authMode: true, isActive:true, ports:true, connection:true, vpnClientId:true,
-      remoteSites:{select:{id:true,kind:true,onboardingMode:true,lastHandshakeAgeSec:true,lastReturnRouteOk:true,lastVerifiedAt:true,tunnelIp:true}},
+      remoteSites:{select:{id:true,kind:true,routerOsVersion:true,onboardingMode:true,lastHandshakeAgeSec:true,lastReturnRouteOk:true,lastVerifiedAt:true,tunnelIp:true}},
     },
   });
 
@@ -265,6 +265,22 @@ export async function GET(
   const authState=!traffic||traffic.truncated?'تعذر التحقق':!sample||sample.status==='pending'?'لم يتم اختباره':
     sample.status==='rejected'?'متصل جزئيًا':'يعمل';
   const site=router.remoteSites?.[0];
+  const directPpp=site?.kind==='v6_l2tp' && site.onboardingMode.startsWith('aws_');
+  const observedAge=site?.lastVerifiedAt ? (Date.now()-site.lastVerifiedAt.getTime())/1000 : null;
+  const fresh=observedAge!==null && observedAge>=0 && observedAge<=180;
+  const handshake=site?.lastHandshakeAgeSec;
+  const handshakeValid=fresh && handshake!=null && handshake>=0 && handshake+observedAge<=180;
+  const tunnel=direct || (!site&&!router.vpnClientId)?'غير مطلوب'
+    : !site || !fresh?'لم يتم اختباره'
+    : !site.lastReturnRouteOk?'تعذر التحقق'
+    : directPpp?'متصل جزئيًا':!handshakeValid?'تعذر التحقق'
+    : site.kind==='v6_l2tp'?'متصل جزئيًا':'يعمل';
+  // A PPP peer or a handshake on the hybrid server leg does not prove IPsec on the router.
+  const tunnelNote=!direct && site?.kind==='v6_l2tp'
+    ? tunnel!=='متصل جزئيًا'?'افحص مسار العودة وحماية IPsec على طرفي نفق L2TP.'
+      : directPpp?'تأكد مسار PPP فقط. تحقق من حماية IPsec على الطرفين.'
+      :'تأكد مسار الخادم إلى البوابة فقط. تحقق من نفق L2TP/IPsec في الفرع.'
+    : null;
   return NextResponse.json({
     success: true,
     data: {
@@ -275,9 +291,7 @@ export async function GET(
         registration:!router.isActive?'متوقف':!hasValidSecret||router.authMode!=='radius'?'يحتاج إلى إعداد':
           direct?(direct.syncedAt?'يعمل':'يحتاج إلى إعداد'):'لم يتم اختباره',
         route:config?.success?(returnIssue?'تعذر التحقق':'يعمل'):'لم يتم اختباره',returnIssue,
-        tunnel:direct?'غير مطلوب':site?.lastVerifiedAt && site.lastVerifiedAt>=recent ?
-          site.lastReturnRouteOk && site.lastHandshakeAgeSec!=null && site.lastHandshakeAgeSec<180?'يعمل':'تعذر التحقق'
-          :site||router.vpnClientId?'لم يتم اختباره':'غير مطلوب',
+        tunnel,tunnelNote,declaredVersion:direct?.version||site?.routerOsVersion||null,
         site,authState,decision:sample?.decision,observedAt:sample?.time,
         accounting:sample?.label||(!traffic?'تعذر التحقق':traffic.truncated?'نافذة مزدحمة. ابدأ جولة ميدانية أقصر.':'لا توجد عينة مطابقة في آخر ١٥ دقيقة'),ack:sample?.ack,
         accountingTime:lastAccountingPacketAt, sessions:activeSessionsCount,stale:staleSessionsCount,

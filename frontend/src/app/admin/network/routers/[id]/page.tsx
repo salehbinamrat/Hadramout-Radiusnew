@@ -6,7 +6,7 @@ import {RadiusFieldCheck} from '@/components/network/RadiusFieldCheck';
 
 type Report={
   id:string;name:string;host:string;source:string;ports:number[];method:string;registration:string;
-  route:string;returnIssue:string|null;tcp:boolean|null;management:string;version:string|null;tunnel:string;
+  route:string;returnIssue:string|null;tcp:boolean|null;management:string;version:string|null;declaredVersion?:string|null;tunnel:string;tunnelNote?:string|null;
   connection:null|{serverIp:string;backupIp:string|null;managed:boolean;service:string;revision:number;branch?:string};
   site:null|{id:string;tunnelIp:string;lastVerifiedAt:string|null;lastHandshakeAgeSec:number|null};
   authState:string;observedAt:string|null;decision?:string;accounting:string;ack?:boolean|null;accountingTime:string|null;
@@ -74,7 +74,11 @@ export default function RouterDetails(){
     }catch{setError('تعذر التحقق. راجع صلاحية الراوتر واتصال الخادم وأعد المحاولة.');setDetail(undefined)}
     finally{setBusy(false)}
   },[id]);
-  useEffect(()=>{void read()},[read]);
+  useEffect(()=>{
+    const target=new URLSearchParams(window.location.search).get('tab');
+    select(target==='settings'?7:target==='radius'?2:0);
+    void read();
+  },[read]);
   const r=detail?.connectionReport;
   const c=r?.connection;
   function download(){
@@ -99,6 +103,7 @@ export default function RouterDetails(){
           <Item label="طريقة الربط" value={r.method} hint={c?.branch}/>
           <Item label="الوصول إلى منفذ الإدارة" value={r.tcp==null?'لم يتم اختباره':r.tcp?'يعمل':'تعذر التحقق'} hint={r.host}/>
           <Item label="دخول الإدارة API" value={r.management} hint="استخدم الفحص الشامل للتحقق من صلاحية القراءة."/>
+          {r.declaredVersion&&<Item label="الإصدار أو نمط الربط المسجل" value={r.declaredVersion}/>}
           <Item label="إصدار RouterOS المقروء" value={r.version||'لم يتم اختباره'}/>
           <Item label="مسار العودة على الخادم" value={r.route} hint={r.returnIssue||'نجاح المسار لا يثبت وصول الرد إلى الراوتر.'}/>
         </>}
@@ -114,7 +119,7 @@ export default function RouterDetails(){
           <Item label="جلسات بلا نهاية مسجلة" value={r.sessions??'تعذر التحقق'} hint={'قراءات متأخرة '+(r.stale??'غير معروفة')}/>
           <Item label="إقرار الفصل لآخر محاولة" value={r.ack==null?'لم يتم اختباره':r.ack?'وصل الإقرار':'لم يتأكد'} hint="راجع نهاية الجلسة وعداداتها في الفحص الميداني."/>
         </>}
-        {[0,5].includes(tab)&&<Item label="النفق" value={r.tunnel} hint={r.site?r.site.tunnelIp+' · '+time(r.site.lastVerifiedAt):undefined}/>}
+        {[0,5].includes(tab)&&<Item label="النفق" value={r.tunnel} hint={r.site?[r.site.tunnelIp,time(r.site.lastVerifiedAt),r.tunnelNote].filter(Boolean).join(' · '):undefined}/>}
       </section>
       {tab===5&&r.site&&<button className={css} disabled={busy} onClick={()=>read(false,r.site?.id)}>فحص النفق</button>}
       {[2,3,4,6].includes(tab)&&<><p>فحص ميداني للقراءة فقط. ابدأ الجولة، استخدم كرت اختبار، ثم حدّث القراءة. لا تفصل مشتركًا حقيقيًا.</p><RadiusFieldCheck routerId={id}/></>}

@@ -29,7 +29,7 @@ try{
   for(const width of [360,768,1440]){
     const page=await browser.newPage({viewport:{width,height:820},isMobile:width<600,hasTouch:width<600});
     page.setDefaultTimeout(5000);
-    const actions=[];
+    const actions=[],plans=[];
     let errors=0;
     page.on('pageerror',()=>errors++);
     await page.route('**/*',async route=>{
@@ -37,7 +37,13 @@ try{
       if(['/', '/test'].includes(p))return route.fulfill({contentType:'text/html',body:'<html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><body><main></main></body></html>'});
       const json=body=>route.fulfill({json:body});
       if(p.endsWith('/onboarding'))return json({deployment:'AWS_ONLY',servers:[{address:'172.21.0.1',dev:'lan'}]});
-      if(p.endsWith('/remote-sites'))return json({sites:[],awsOnly:true,nextSuggestedSlot:3});
+      if(p.endsWith('/remote-sites')){
+        if(req.method()==='POST'){
+          plans.push(req.postDataJSON());
+          return json({site:{id:'saved'}});
+        }
+        return json({sites:[],awsOnly:true,serviceIp:'10.75.0.3',nextSuggestedSlot:3});
+      }
       if(p.endsWith('/diagnostics'))return json({data:{checkedAt:new Date(),checks:[],connectionReport:{
         id:'lab',name:'الفرع',source:'172.21.0.2',host:'172.21.0.3',method:'LAN_DIRECT',ports:[1812,1813,3799],
         sessions:0,stale:0,tcp:true,management:'تعذر التحقق',authState:'يعمل',registration:'يعمل',accounting:'بانتظار المحاسبة',history:[],
@@ -53,6 +59,7 @@ try{
     const open=async path=>{
       await page.goto('http://localhost'+path);
       await page.addStyleTag({content:styles.css});
+      await page.addStyleTag({content:await readFile(root+'src/components/network/cloud-gateway.css','utf8')});
       await page.addScriptTag({content:bundle.outputFiles[0].text});
     };
     const button=name=>page.getByRole('button',{name});
@@ -69,6 +76,52 @@ try{
     await page.getByText(/خدمات الموقع على AWS مباشرة/).waitFor();
     assert.doesNotMatch(await page.locator('body').innerText(),/Dell/);
     await fits();
+    const type=page.getByLabel(/إصدار MikroTik وطريقة الربط/);
+    const peer=page.getByRole('checkbox',{name:/نظير WireGuard قائم/});
+    const key=page.getByPlaceholder('Base64 PublicKey (44 chars)');
+    const version=page.getByPlaceholder('6.49.17 / 7.18.2');
+    const tunnel=page.getByPlaceholder('10.x.x.3');
+    assert.equal(await tunnel.inputValue(),'10.75.0.4');
+    await page.getByPlaceholder('10.x.x.1').fill('10.76.0.1');
+    assert.equal(await tunnel.inputValue(),'10.76.0.3');
+    await tunnel.fill('10.76.0.9');
+    await page.getByPlaceholder('10.x.x.1').fill('10.76.0.2');
+    assert.equal(await tunnel.inputValue(),'10.76.0.9');
+    await key.fill('sample');
+    await peer.check();
+    await version.fill('RouterOS v6.49.17 (long-term)');
+    await button('استخدام L2TP/IPsec').click();
+    assert.equal(await type.inputValue(),'v6-l2tp');
+    assert.equal(await key.count()+await peer.count(),0);
+    assert.equal(await version.inputValue(),'RouterOS v6.49.17 (long-term)');
+    await fits();
+    await type.selectOption('v7');
+    assert.equal(await key.inputValue(),'');
+    assert.equal(await peer.isChecked(),false);
+    assert.equal(await version.inputValue(),'');
+    await type.selectOption('v6-l2tp');
+    await button('فتح نموذج شبكة خاصة موجهة').click();
+    await page.locator('[name=family]').waitFor();
+    await button(/تغيير الطريقة/).click();
+    await button(/سحابي للأجهزة القديمة/).click();
+    await page.getByText(/خدمات الموقع على AWS مباشرة/).waitFor();
+    assert.equal(await type.inputValue(),'v6-l2tp');
+    await page.getByPlaceholder('فرع تريم الشرقي').fill('فرع الاختبار');
+    await page.getByPlaceholder('Public IPv4').fill('1.1.1.1');
+    await page.getByLabel(/سر NAS للضبط اليدوي/).fill(crypto.randomUUID());
+    await version.fill('6.49.17');
+    await button(/حفظ الموقع البعيد/).click();
+    await page.getByRole('status').waitFor();
+    assert.equal(plans.length,1);
+    const [plan]=plans;
+    assert.equal(plan.kind,'v6_l2tp');
+    assert.equal(plan.routerOsVersion,'6.49.17');
+    assert.equal(plan.wgPublicKey,null);
+    assert.equal(plan.existingPeer,false);
+    assert.equal(plan.awsOnly,true);
+    assert.equal(plan.apiUsername,null);
+    assert.equal(plan.nasSourceIp,'10.75.0.4');
+    assert.ok(!('wgPort' in plan || 'wgInterface' in plan || 'dellTunnelIp' in plan));
     await open('/test');
     await page.getByText('تعذر التحقق',{exact:true}).waitFor();
     await page.getByText('بانتظار المحاسبة',{exact:true}).waitFor();
@@ -79,7 +132,7 @@ try{
     assert.deepEqual(actions,[['preview',false],['cancel',false]]);
     await fits();
     assert.equal(errors,0);
-    console.log('PASS',width,'RTL, direct fields, standalone cloud, independent results, preview and cancellation');
+    console.log('PASS',width,'RTL, direct fields, v7 ↔ v6, AWS PPP without WG fields, independent results, preview and cancellation');
     await page.close();
   }
 } finally {await browser.close()}

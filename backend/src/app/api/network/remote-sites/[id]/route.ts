@@ -66,6 +66,7 @@ export async function GET(
           id: true,
           name: true,
           shortname: true,
+          username: true,
           nasname: true,
           ipAddress: true,
           port: true,
@@ -81,6 +82,7 @@ export async function GET(
   }
 
   const snippets = site.onboardingMode.startsWith('gw_') ? null : generateRemoteSiteSnippets({
+    managementRequested:Boolean(site.router?.username),
     name: site.name,
     slot: site.slot,
     kind: (site.kind === 'relay' ? 'relay' : site.kind === 'v6_l2tp' ? 'v6_l2tp' : 'v7') as RemoteSiteKind,
@@ -100,7 +102,9 @@ export async function GET(
     radiusEnabled: site.radiusEnabled,
   });
 
-  return NextResponse.json({ site: { ...site, snippets } }, { headers: { 'Cache-Control': 'private, no-store' } });
+  const {router,...meta}=site;
+  const {username,...publicRouter}=router??{};
+  return NextResponse.json({ site: { ...meta,router:router?publicRouter:null,snippets } }, { headers: { 'Cache-Control': 'private, no-store' } });
 }
 
 export async function PATCH(
@@ -119,7 +123,7 @@ export async function PATCH(
   const { id } = await context.params;
   const site = await prisma.remoteSite.findUnique({
     where: { id },
-    include: { router: { select: { id:true, name:true, authMode:true, isActive:true, nasname:true, ipAddress:true, port:true, updatedAt:true } } },
+    include: { router: { select: { id:true, name:true, authMode:true, isActive:true, nasname:true, ipAddress:true, port:true, username:true, updatedAt:true } } },
   });
   if (!site) {
     return NextResponse.json({ error: 'الموقع البعيد غير موجود.' }, { status: 404 });
@@ -149,6 +153,8 @@ export async function PATCH(
   const perform = async () => {
     switch (body.action) {
       case 'update_meta': {
+        if (site.kind==='v6_l2tp' && (body.wgPublicKey || body.existingPeer))
+          return NextResponse.json({error:'لا يستخدم L2TP مفتاح WireGuard.'},{status:400});
         if (body.wgPublicKey && !isValidWgPublicKey(body.wgPublicKey)) {
           return NextResponse.json({ error: 'صيغة المفتاح العام لـ WireGuard غير صالحة.' }, { status: 400 });
         }
@@ -433,6 +439,7 @@ export async function PATCH(
         }).catch(() => undefined);
 
         const snippets = generateRemoteSiteSnippets({
+          managementRequested:Boolean(site.router?.username),
           name: updated.name,
           slot: updated.slot,
           kind: (updated.kind === 'relay' ? 'relay' : updated.kind === 'v6_l2tp' ? 'v6_l2tp' : 'v7') as RemoteSiteKind,

@@ -49,6 +49,8 @@ export interface RemoteSitePlanInput {
   coaPort: number;
   radiusEnabled: boolean;
   awsOnly?: boolean;
+  // A manually enrolled NAS without API credentials should not open management ports.
+  managementRequested?: boolean;
 }
 
 export interface RemoteSiteSnippets {
@@ -157,6 +159,9 @@ export function validateRemoteSitePlan(
   if (!Number.isInteger(input.wgPort) || input.wgPort < 1024 || input.wgPort > 65535) {
     errors.push('منفذ WireGuard يجب أن يكون بين 1024 و 65535.');
   }
+  if (input.kind === 'v6_l2tp' && (input.existingPeer || input.wgPublicKey)) {
+    errors.push('لا يستخدم L2TP مفتاح WireGuard. راجع طريقة الربط قبل الحفظ.');
+  }
   if (input.wgPublicKey && !isValidWgPublicKey(input.wgPublicKey)) {
     errors.push('المفتاح العام لـ WireGuard غير صالح (يجب أن يكون 44 محرف Base64 ينتهي بـ =).');
   }
@@ -194,6 +199,7 @@ export function generateRemoteSiteSnippets(input: RemoteSitePlanInput): RemoteSi
   const [major, minor, patch = 0] = profile.split('.').map(Number);
   const isV7Modern = profile === 'v7.15+' ||
     (major === 7 && (minor > 15 || (minor === 15 && patch >= 3)) && !/[a-z]/.test(profile));
+  const management = input.managementRequested !== false;
   const directL2tp = input.kind === 'v6_l2tp';
   const isRelay = input.kind === 'relay';
   const siteAllowed = isRelay ? `${input.tunnelIp}/32,${input.nasSourceIp}/32` : `${input.tunnelIp}/32`;
@@ -207,12 +213,12 @@ export function generateRemoteSiteSnippets(input: RemoteSitePlanInput): RemoteSi
   if (input.awsOnly) {
     awsLines.push(
       '# الخدمات على بوابة AWS نفسها. راجع التهيئة المحلية قبل إضافة الموقع.',
-      directL2tp ? '# ثبّت عنوان الموقع في خدمة L2TP/IPsec المصرح بها وتحقق من مسار العودة.'
+      directL2tp ? '# ثبّت عنوان الموقع في خدمة L2TP/IPsec المصرح بها وتحقق من مسار العودة. امنع UDP 1701 خارج حماية IPsec.'
         : '# راجع النظير على واجهة ' + iface + ' وأضف كتلته مرة واحدة فقط عند الحاجة.',
       ...(directL2tp ? [] : ['# [Peer]', '# PublicKey = ' + peerKey, '# AllowedIPs = ' + siteAllowed]),
       'ip -4 route get ' + input.nasSourceIp,
       '# تحقق من أن مسار العودة عبر النفق ومن عزل المواقع. لا تستخدم المسار الافتراضي.',
-      '# اسمح بالوصول إلى API من عنوان الخادم داخل النفق فقط.',
+      ...(management ? ['# اسمح بالوصول إلى API من عنوان الخادم داخل النفق فقط.'] : []),
       input.radiusEnabled ? '# اقصر 1812 و1813 على مصدر الموقع داخل النفق وتحقق من منفذ الفصل.' :
         '# إدارة فقط. لا تُفعّل المصادقة أو تفتح منافذها.',
     );
@@ -220,7 +226,7 @@ export function generateRemoteSiteSnippets(input: RemoteSitePlanInput): RemoteSi
     awsLines.push(
       `# 1. تعيين عنوان النفق الثابت (${input.tunnelIp}) لمستخدم L2TP/IPsec لهذا الموقع في /etc/ppp/chap-secrets:`,
       `# "<SITE${input.slot}_L2TP_USER>"  *  "<SITE${input.slot}_L2TP_PASS>"  ${input.tunnelIp}`,
-      `# (تأكد من تفعيل ipsec/xl2tpd على AWS ومنفذ UDP 500/4500/1701 للموقع، وعدم تطبيق NAT بين ppp+ و ${iface})`,
+      `# راجع سياسة IPsec على AWS. امنع UDP 1701 خارج حماية IPsec. لا تستخدم NAT بين ppp+ و ${iface}.`,
       ``,
       `# 2. التأكد من تفعيل تمرير IPv4 على البوابة:`,
       `sudo sysctl -w net.ipv4.ip_forward=1`,
@@ -228,8 +234,10 @@ export function generateRemoteSiteSnippets(input: RemoteSitePlanInput): RemoteSi
       `# 3. قواعد التمرير المقيّدة بين واجهة L2TP (ppp+) وواجهة Dell (${iface}) فقط بدون NAT:`,
       `sudo iptables -C FORWARD -i ppp+ -o ${iface} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || \\`,
       `  sudo iptables -I FORWARD 1 -i ppp+ -o ${iface} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT`,
-      `sudo iptables -C FORWARD -i ${iface} -o ppp+ -s ${input.dellTunnelIp}/32 -d ${input.nasSourceIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT 2>/dev/null || \\`,
-      `  sudo iptables -I FORWARD 2 -i ${iface} -o ppp+ -s ${input.dellTunnelIp}/32 -d ${input.nasSourceIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT`,
+      ...(management ? [
+        `sudo iptables -C FORWARD -i ${iface} -o ppp+ -s ${input.dellTunnelIp}/32 -d ${input.nasSourceIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT 2>/dev/null || \\`,
+        `  sudo iptables -I FORWARD 2 -i ${iface} -o ppp+ -s ${input.dellTunnelIp}/32 -d ${input.nasSourceIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT`,
+      ] : []),
     );
     if (input.radiusEnabled) {
       awsLines.push(
@@ -266,8 +274,10 @@ export function generateRemoteSiteSnippets(input: RemoteSitePlanInput): RemoteSi
       `# 4. قواعد التمرير المقيّدة (من الموقع ↔ Dell فقط، بدون NAT، مع حظر صريح للعبور بين المواقع):`,
       `sudo iptables -C FORWARD -i ${iface} -o ${iface} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || \\`,
       `  sudo iptables -I FORWARD 1 -i ${iface} -o ${iface} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT`,
-      `sudo iptables -C FORWARD -i ${iface} -o ${iface} -s ${input.dellTunnelIp}/32 -d ${input.nasSourceIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT 2>/dev/null || \\`,
-      `  sudo iptables -I FORWARD 2 -i ${iface} -o ${iface} -s ${input.dellTunnelIp}/32 -d ${input.nasSourceIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT`,
+      ...(management ? [
+        `sudo iptables -C FORWARD -i ${iface} -o ${iface} -s ${input.dellTunnelIp}/32 -d ${input.nasSourceIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT 2>/dev/null || \\`,
+        `  sudo iptables -I FORWARD 2 -i ${iface} -o ${iface} -s ${input.dellTunnelIp}/32 -d ${input.nasSourceIp}/32 -p tcp --dport ${input.apiPort} -j ACCEPT`,
+      ] : []),
     );
     if (input.radiusEnabled) {
       awsLines.push(
@@ -304,6 +314,8 @@ export function generateRemoteSiteSnippets(input: RemoteSitePlanInput): RemoteSi
       '{',
       `:if ([:len [/interface find where name="${wgName}"]] > 0) do={ :error "Review existing tunnel" }`,
       `:if ([:len [/ip route find where dst-address="${input.hubTunnelIp}/32"]] > 0) do={ :error "Review existing route" }`,
+      `:if ([:len [/ip address find where address="${input.tunnelIp}/32"]] > 0) do={ :error "Review existing address" }`,
+      ...(input.awsOnly ? [] : [`:if ([:len [/ip route find where dst-address="${input.dellTunnelIp}/32"]] > 0) do={ :error "Review existing service route" }`]),
       ':local hubKey "<HUB_PUBLIC_KEY>"',
       ':if ([:len $hubKey] != 44) do={ :error "Set hub public key locally" }',
       createCmd,
@@ -313,23 +325,33 @@ export function generateRemoteSiteSnippets(input: RemoteSitePlanInput): RemoteSi
       ...(input.awsOnly ? [] : [`/ip/route/add dst-address=${input.dellTunnelIp}/32 gateway=${wgName} comment="RadiusPlus-${service}-Route"`]),
       `# عرض المفتاح العام للراوتر لنسخه إلى بوابة AWS (المفتاح الخاص لا يغادر الراوتر أبداً):`,
       `:put [/interface/wireguard/get [find name="${wgName}"] public-key]`,
+      ...(management ? [
       `# السماح لمنفذ API من خادم ${service} فقط داخل النفق (بصيغة RouterOS v7 الرسمية الآمنة حتى لو كانت السلسلة فارغة):`,
       `:if ([:len [/ip/firewall/filter/find chain=input]] > 0) do={ /ip/firewall/filter/add chain=input in-interface=${wgName} src-address=${input.dellTunnelIp} protocol=tcp dst-port=${input.apiPort} action=accept place-before=([find chain=input]->0) comment="RadiusPlus-${service}-API" } else={ /ip/firewall/filter/add chain=input in-interface=${wgName} src-address=${input.dellTunnelIp} protocol=tcp dst-port=${input.apiPort} action=accept comment="RadiusPlus-${service}-API" }`,
+      ] : []),
       `# ملاحظة MTU: إذا كان خط WAN عبر PPPoE (1492) اضبط mtu=1412 على واجهة ${wgName} لتجنّب تقطّع الحزم.`,
       `# بعد نسخ المفتاح العام إلى بوابة AWS، فعّل الواجهة يدوياً:`,
-      `/interface/wireguard/enable [find name="${wgName}"]`,
+      `# /interface/wireguard/enable [find name="${wgName}"]`,
       '}',
     ].join('\n');
   } else if (directL2tp) {
     remoteDeviceSteps = [
       `# أوامر MikroTik RouterOS المباشرة (نفق L2TP/IPsec مشفّر بدون وسيط Linux — وضع الإدارة فقط)`,
       `# لا تعدّل هذه الأوامر HotSpot أو PPPoE أو Starlink أو NAT أو المسار الافتراضي أو الراوتر الرئيسي.`,
-      `/interface l2tp-client add name=${l2tpName} connect-to=${input.hubPublicIp} user="<SITE${input.slot}_L2TP_USER>" password="<SITE${input.slot}_L2TP_PASS>" use-ipsec=yes ipsec-secret="<IPSEC_PSK>" add-default-route=no disabled=yes comment="RadiusPlus-Site-${input.slot}"`,
+      '# أدخل حساب النفق ومفتاح IPsec في نسخة محلية محمية قبل التنفيذ. لا ترسلها إلى اللوحة.',
+      '{',
+      ':local hrUser ""',
+      ':local hrPassword ""',
+      ':local hrPsk ""',
+      ':if (([:len $hrUser] = 0) || ([:len $hrPassword] = 0) || ([:len $hrPsk] = 0)) do={ :error "Set L2TP credentials and IPsec PSK locally" }',
+      `:if ([:len [/interface find where name="${l2tpName}"]] > 0) do={ :error "Review existing L2TP interface" }`,
+      `:if ([:len [/ip route find where dst-address="${input.dellTunnelIp}/32"]] > 0) do={ :error "Review existing service route" }`,
+      `/interface l2tp-client add name=${l2tpName} connect-to=${input.hubPublicIp} user=$hrUser password=$hrPassword use-ipsec=yes ipsec-secret=$hrPsk allow=mschap2 add-default-route=no use-peer-dns=no disabled=yes comment="RadiusPlus-Site-${input.slot}"`,
       `/ip route add dst-address=${input.dellTunnelIp}/32 gateway=${l2tpName} comment="RadiusPlus-${service}-Route"`,
-      `# السماح لمنفذ API من خادم ${service} فقط داخل نفق L2TP (بصيغة RouterOS v6 الآمنة):`,
-      `:local inRules [/ip firewall filter find chain=input]; :if ([:len $inRules] > 0) do={ /ip firewall filter add chain=input in-interface=${l2tpName} src-address=${input.dellTunnelIp} protocol=tcp dst-port=${input.apiPort} action=accept place-before=[:pick $inRules 0] comment="RadiusPlus-${service}-API" } else={ /ip firewall filter add chain=input in-interface=${l2tpName} src-address=${input.dellTunnelIp} protocol=tcp dst-port=${input.apiPort} action=accept comment="RadiusPlus-${service}-API" }`,
-      `# بعد تجهيز الحساب على بوابة AWS، فعّل النفق يدوياً وتحقق من حصوله على العنوان ${input.tunnelIp}:`,
-      `/interface l2tp-client enable [find name="${l2tpName}"]`,
+      '}',
+      ...(management ? [`# راجع وصول الإدارة من ${input.dellTunnelIp} فقط داخل النفق على TCP ${input.apiPort}. لا تفتح المنفذ للعامة.`] : []),
+      `# بعد تأكيد حماية الخادم وإعداد الحساب، فعّل النفق يدوياً وتحقق من حصوله على العنوان ${input.tunnelIp}.`,
+      `# /interface l2tp-client enable [find name="${l2tpName}"]`,
     ].join('\n');
   } else {
     remoteDeviceSteps = [
@@ -346,9 +368,14 @@ export function generateRemoteSiteSnippets(input: RemoteSitePlanInput): RemoteSi
       `PersistentKeepalive = 25`,
       ``,
       `# تحقّق من توجيه العودة للعنوان ${input.nasSourceIp}/32 على الوسيط ومن حصر العبور بين الخادم والراوتر دون NAT.`,
-      `# 2. على راوتر MikroTik (إضافة مسار واحد نحو ${service} عبر عنوان الوسيط المحلي + السماح لـ API من ${service} فقط):`,
-      `/ip route add dst-address=${input.dellTunnelIp}/32 gateway=<LINUX_RELAY_LAN_IP> comment="RadiusPlus-${service}-via-Relay"`,
-      `:local inRules [/ip firewall filter find chain=input]; :if ([:len $inRules] > 0) do={ /ip firewall filter add chain=input src-address=${input.dellTunnelIp} protocol=tcp dst-port=${input.apiPort} action=accept place-before=[:pick $inRules 0] comment="RadiusPlus-${service}-API" } else={ /ip firewall filter add chain=input src-address=${input.dellTunnelIp} protocol=tcp dst-port=${input.apiPort} action=accept comment="RadiusPlus-${service}-API" }`,
+      `# 2. على راوتر MikroTik: استبدل عنوان الوسيط بعنوانه المحلي الموثوق قبل التنفيذ.`,
+      '{',
+      ':local relayIp ""',
+      ':if ([:len $relayIp] = 0) do={ :error "Set the private relay address locally" }',
+      `:if ([:len [/ip route find where dst-address="${input.dellTunnelIp}/32"]] > 0) do={ :error "Review existing service route" }`,
+      `/ip route add dst-address=${input.dellTunnelIp}/32 gateway=$relayIp comment="RadiusPlus-${service}-via-Relay"`,
+      '}',
+      ...(management ? [`# راجع وصول الإدارة من ${input.dellTunnelIp} فقط عبر الوسيط على TCP ${input.apiPort}.`] : []),
       `# لا تُعدّل HotSpot أو PPPoE أو NAT. حافظ على عنوان مصدر NAS (${input.nasSourceIp}) دون Masquerade.`,
     ].join('\n');
   }
@@ -377,7 +404,7 @@ export function generateRemoteSiteSnippets(input: RemoteSitePlanInput): RemoteSi
 
   return {
     awsHubSteps: awsLines.join('\n'),
-    remoteDeviceSteps: input.existingPeer && input.kind==='v7'
+    remoteDeviceSteps: input.existingPeer && !directL2tp
       ? '# نظير قائم. راجع المسار والعنوان والمفتاح العام يدويًا دون تغيير الإعداد.' : remoteDeviceSteps,
     optionalRadiusSteps,
     dellSummarySteps,

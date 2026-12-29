@@ -26,6 +26,8 @@ import {
   isRemoteSiteHelperInstalled,
 } from '@/server/services/network/remote-site-helper';
 
+import { radiusServerAddress } from '@/server/network/radius-endpoint';
+
 const log = createLogger('api:network:remote-sites');
 
 const createRemoteSiteSchema = z.object({
@@ -68,6 +70,7 @@ export async function GET() {
               id: true,
               name: true,
               shortname: true,
+              username: true,
               nasname: true,
               ipAddress: true,
               port: true,
@@ -92,7 +95,10 @@ export async function GET() {
     const nextSlot = suggestNextSlot(usedSlots);
 
     const enriched = sites.map((site) => {
+      const {router,...meta}=site;
+      const {username,...publicRouter}=router??{};
       const snippets = generateRemoteSiteSnippets({
+        managementRequested: Boolean(username),
         name: site.name,
         slot: site.slot,
         kind: (site.kind === 'relay' ? 'relay' : site.kind === 'v6_l2tp' ? 'v6_l2tp' : 'v7') as RemoteSiteKind,
@@ -112,7 +118,7 @@ export async function GET() {
         radiusEnabled: site.radiusEnabled,
       });
       return {
-        ...site,
+        ...meta, router:router?publicRouter:null,
         snippets: site.onboardingMode.startsWith('gw_') ? null : snippets,
       };
     });
@@ -120,6 +126,7 @@ export async function GET() {
     return NextResponse.json(
       {
         awsOnly,
+        ...(awsOnly && {serviceIp:radiusServerAddress()||null}),
         helperInstalled: isRemoteSiteHelperInstalled(),
         preflight,
         nextSuggestedSlot: nextSlot,
@@ -146,6 +153,8 @@ export async function POST(req: NextRequest) {
   if(process.env.RADIUSPLUS_DEPLOYMENT_MODE==='local')return NextResponse.json({error:'تشغيل محلي فقط. لا يمكن إنشاء موقع سحابي هنا.'},{status:409});
   if(input.apiPassword && (input.apiPassword.startsWith('enc:') || Buffer.byteLength(input.apiPassword)>96))
     return NextResponse.json({error:'كلمة مرور الإدارة غير صالحة.'},{status:400});
+  if(input.kind==='v6_l2tp' && (input.wgPublicKey || input.existingPeer))
+    return NextResponse.json({error:'بيانات نظير WireGuard لا تخص نفق L2TP. اختر وسيلة واحدة.'},{status:400});
   if(input.nasKey && (!input.registerRouter||input.gatewayId))
     return NextResponse.json({error:'سر الربط اليدوي مخصص للراوتر المسجّل خارج البوابة المدارة.'},{status:400});
   if (Boolean(input.apiUsername) !== Boolean(input.apiPassword) ||
@@ -158,13 +167,14 @@ export async function POST(req: NextRequest) {
   if (input.awsOnly && input.dellTunnelIp && input.dellTunnelIp !== input.hubTunnelIp)
     return NextResponse.json({error:'لا تضف عنوان خادم آخر عند اختيار AWS فقط.'},{status:400});
   const dellTunnelIp = input.awsOnly ? input.hubTunnelIp : (input.dellTunnelIp ?? '');
+  const resolvedProfile = resolveRouterProfile(input.kind, input.routerOsVersion);
   if (input.gatewayId) {
     const allowed = await requireGlobalOperation(requirePermission('routers.manage'));
     if (!allowed.authorized) return allowed.response;
     if (!sameOrigin(req) || input.awsOnly || !input.registerRouter || !input.routerOsVersion || input.name.length>36 ||
         (input.apiPassword && !process.env.SECRETS_ENCRYPTION_KEY) ||
         (input.wgPublicKey && !publicKey.safeParse(input.wgPublicKey).success) ||
-        (input.existingPeer && !input.wgPublicKey) || (input.kind==='v7' && !/^v?7(?:\.|$)/.test(input.routerOsVersion)))
+        (input.existingPeer && !input.wgPublicKey) || (input.kind==='v7' && !/^v?7(?:\.|$)/.test(resolvedProfile || '')))
       return NextResponse.json({error:'راجع ربط البوابة وإصدار الراوتر ومفتاح النظير القائم.'},{status:400});
   }
   const pinnedManual=input.awsOnly&&input.kind!=='v6_l2tp'&&!!input.nasKey&&!input.apiUsername&&!input.existingPeer;
@@ -179,7 +189,6 @@ export async function POST(req: NextRequest) {
     const planned={...input,dellTunnelIp,nasSourceIp};
     const overlap=prefixIssue(planned,existingSites);
     if(overlap)return NextResponse.json({error:overlap},{status:409});
-    const resolvedProfile = resolveRouterProfile(input.kind, input.routerOsVersion);
     if (!resolvedProfile) {
       return NextResponse.json({ error: 'راجع إصدار RouterOS وطريقة الربط. يمكن اختيار وسيط Linux لأي إصدار.' }, { status: 400 });
     }
@@ -333,6 +342,7 @@ export async function POST(req: NextRequest) {
     }).catch(() => undefined);
 
     const snippets = generateRemoteSiteSnippets({
+      managementRequested: Boolean(input.apiUsername),
       name: created.name,
       slot: created.slot,
       kind: created.kind as RemoteSiteKind,

@@ -227,3 +227,22 @@ test('optional time, PPP and profile readings omit raw secrets and never mutate 
     expect(args[0]).not.toMatch(/secret|password/);
   }
 });
+
+test('AWS PPP evidence is distinct from WireGuard, IPsec and actual RouterOS inspection', async () => {
+  const site = { kind:'v6_l2tp', onboardingMode:'aws_management_only', routerOsVersion:'6.49.17',
+    lastReturnRouteOk:true, lastHandshakeAgeSec:null, lastVerifiedAt:new Date() };
+  mocks.router.mockResolvedValue({...device,remoteSites:[site]});
+  expect((await run(false)).connectionReport).toMatchObject({tunnel:'متصل جزئيًا',tunnelNote:expect.stringContaining('PPP'),
+    declaredVersion:'6.49.17',version:null});
+  mocks.router.mockResolvedValue({...device,remoteSites:[{...site,lastReturnRouteOk:false}]});
+  expect((await run(false)).connectionReport.tunnel).toBe('تعذر التحقق');
+  mocks.router.mockResolvedValue({...device,remoteSites:[{...site,onboardingMode:'management_only',lastHandshakeAgeSec:1}]});
+  expect((await run(false)).connectionReport).toMatchObject({tunnel:'متصل جزئيًا',tunnelNote:expect.stringContaining('البوابة')});
+});
+test('recorded handshake also ages after verification and future timestamps are not trusted',async()=>{
+  for(const [seconds,age,tunnel] of [[30,10,'يعمل'],[30,160,'تعذر التحقق'],[240,1,'لم يتم اختباره'],[-100,1,'لم يتم اختباره']] as const){
+    mocks.router.mockResolvedValue({...device,remoteSites:[{kind:'v7',onboardingMode:'aws_pinned_manual',
+      lastReturnRouteOk:true,lastHandshakeAgeSec:age,lastVerifiedAt:new Date(Date.now()-seconds*1000)}]});
+    expect((await run(false)).connectionReport.tunnel).toBe(tunnel);
+  }
+});

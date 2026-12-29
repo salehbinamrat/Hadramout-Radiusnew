@@ -18,6 +18,7 @@ function moduleFrom(file, deps) {
   const exports = {};
   compiled.get(file)(exports, key => {
     if (Object.hasOwn(deps, key)) return deps[key];
+    if (key === '@/server/network/radius-endpoint') return require('../src/server/network/radius-endpoint.ts');
     if (key === '@/server/services/network/nas-secret') return require('../src/server/services/network/nas-secret.ts');
     if (key === '@/server/services/network/site-prefix') return require('../src/server/services/network/site-prefix.ts');
     if (key === '@/lib/radius-security-policy') return policy;
@@ -387,6 +388,11 @@ test('onboarding a relay stores the NAS as the API target and keeps the chosen C
   db.$transaction = fn => fn(db);
   const post = f.route('network/remote-sites').POST;
   const create = () => post({json:async () => body});
+  for(const stale of [{existingPeer:true},{wgPublicKey:'stale'}]){
+    const res=await post({json:async()=>({...body,kind:'v6_l2tp',routerOsVersion:'6.49.17',...stale})});
+    assert.equal(res.status,400);
+    assert.equal(stored,undefined);
+  }
   const response = await create();
   assert.equal(response.status,201);
   const data = await response.json();

@@ -1,4 +1,5 @@
 'use client';
+import '@/components/network/cloud-gateway.css'
 import { RouterDiagnosticModal } from '@/components/admin/RouterDiagnosticModal';
 import RadiusConnectionStatusPanel from '@/components/network/RadiusConnectionStatusPanel';
 
@@ -20,6 +21,7 @@ import { routerForm, routerPayload, type RouterSettings } from './router-form';
 import { usePermissions } from '@/hooks/usePermissions';
 
 interface Router extends RouterSettings {
+  connection?: {managed:boolean; service:string; version?:string|null; syncedAt?:string|null}|null
   shortname: string
   ports: number
   hasSecret?: boolean
@@ -63,6 +65,7 @@ interface RouterSaveResponse {
 
 interface RadiusSetupResponse {
   script: string
+  targetId?: string
   compatibilityNote?: string
   config: ScriptConfig
 }
@@ -99,7 +102,11 @@ export default function RouterPage() {
   const [migratingRouter, setMigratingRouter] = useState<string | null>(null)
   const [syncingRadius, setSyncingRadius] = useState<string | null>(null)
   const [scopeRouter,setScopeRouter]=useState<string|null>(null)
-  const [service,setService]=useState('hotspot')
+  const [choice,setChoice]=useState('hotspot')
+  const scopeRecord=routers.find(router=>router.id===scopeRouter)
+  const scopeService=scopeRecord?.connection?.service
+  const fixedService=scopeService==='hotspot'||scopeService==='ppp'
+  const service=fixedService?scopeService:choice
   const [server,setServer]=useState('')
   const [profile,setProfile]=useState('')
   const [adding,setAdding]=useState(false)
@@ -271,9 +278,8 @@ export default function RouterPage() {
       })
       setScopeRouter(null)
 
-      setScriptModalData(result)
+      setScriptModalData({...result,targetId:routerId})
     } catch (error: unknown) {
-      console.error('Setup RADIUS error:', error)
       showError((error instanceof Error ? error.message : String(error)) || t('network.failedGenerateRadiusScript'))
     } finally {
       setSettingUpRadius(null)
@@ -354,7 +360,9 @@ export default function RouterPage() {
         <div className="fixed inset-0 z-[9999] grid place-items-center bg-slate-950/50 p-4">
           <form role="dialog" aria-modal="true" aria-label="تحديد نطاق RADIUS" dir="rtl" className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl bg-card p-5 text-sm text-foreground" onSubmit={e=>{e.preventDefault();void handleSetupRadius(scopeRouter)}}>
             <h2 className="text-lg font-bold">نطاق إعداد RADIUS</h2>
-            <label className="block">الخدمة<select className="mt-1 w-full rounded-lg border bg-background p-3" value={service} onChange={e=>setService(e.target.value)}>
+            <p>{scopeRecord?.name} · <bdi>{scopeRecord?.nasname}</bdi> {scopeRecord?.connection?.version}</p>
+            {scopeService==='both'&&<p>راجع Hotspot وPPP كلًا على حدة. بعد إعداد الخدمة الأولى افتح المعاينة للثانية.</p>}
+            <label className="block">الخدمة<select disabled={fixedService} className="mt-1 w-full rounded-lg border bg-background p-3" value={service} onChange={e=>setChoice(e.target.value)}>
               <option value="hotspot">Hotspot لخادم واحد</option><option value="ppp">PPP على الراوتر</option>
             </select></label>
             {service==='hotspot'?<>
@@ -380,6 +388,8 @@ export default function RouterPage() {
                 <strong>إعداد RADIUS المشترك لإصدارات RouterOS</strong>
                 <p>راجع الأوامر المدعومة في جهازك عبر WinBox. إن غابت خاصية مطلوبة فاستخدم الإعداد اليدوي واختبر الخدمة قبل اعتمادها.</p>
                 {scriptModalData.compatibilityNote && <p>{scriptModalData.compatibilityNote}</p>}
+                <p>بعد تنفيذ الإعداد جرّب كرتًا مخصصًا للفحص. وجود حساب محلي بالاسم نفسه قد يمنع إرسال طلب إلى الخادم.</p>
+                {scriptModalData.targetId&&<a className="block py-2 underline" href={'/admin/network/routers/'+encodeURIComponent(scriptModalData.targetId)+'?tab=radius'}>متابعة فحص المصادقة والمحاسبة</a>}
               </div>
               <pre dir="ltr" className="bg-card border border-border rounded-lg p-4 text-foreground text-xs font-mono overflow-auto max-h-64 whitespace-pre-wrap break-all">{scriptModalData.script}</pre>
               <div className="mt-4 bg-card border border-[#334155] rounded-lg p-3 text-sm">
@@ -559,7 +569,7 @@ export default function RouterPage() {
                         {/* Quick Actions */}
                         <div className="flex items-center gap-2">
                           {canManage && <button
-                            onClick={() => {setServer('');setProfile('');setService('hotspot');setScopeRouter(routerData.id)}}
+                            onClick={() => {setServer('');setProfile('');setChoice('hotspot');setScopeRouter(routerData.id)}}
                             disabled={settingUpRadius === routerData.id}
                             className="p-2.5 bg-brand-500/10 border border-brand-500/30 text-brand-500 rounded-xl hover:bg-brand-500/20 transition disabled:opacity-50"
                             title="Setup RADIUS Client"
