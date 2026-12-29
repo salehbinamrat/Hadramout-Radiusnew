@@ -3,6 +3,7 @@ import { requirePermission } from '@/server/middleware/api-auth';
 import { requireRouterOperation } from '@/server/middleware/operation-access';
 import { prisma } from '@/server/db/client';
 import { radiusServerAddress, routerOsSecret, usableRadiusIPv4 } from '@/server/network/radius-endpoint';
+import { directConnection, pathIssue, safeNasKey } from '@/server/services/network/direct-radius';
 import { decryptSecret } from '@/server/crypto/secret-vault';
 import { resolveBlastRadiusPolicy } from '@/lib/radius-security-policy';
 
@@ -94,7 +95,19 @@ export async function POST(
     if (router.nasname !== nasSrcAddress) {
       return NextResponse.json({ error: 'عنوان عميل VPN يختلف عن NAS. تحقق من مصدر الحزم وترجمة العناوين قبل توليد إعداد تلقائي.' }, { status: 409 });
     }
-    const radiusSecret = routerOsSecret(decryptSecret(router.secret || ''));
+    const local=direct && ['LAN_DIRECT','PRIVATE_ROUTED'].includes(direct.method);
+    const key=decryptSecret(router.secret || '');
+    if(local){
+      if(router.vpnClientId||!safeNasKey(key))
+        return NextResponse.json({error:'راجع ارتباط VPN السابق والسر المحلي في سجل الراوتر.'},{status:409});
+      const plan=directConnection.safeParse({method:direct.method,service:direct.service,
+        serverIp:direct.serverIp,backupIp:direct.backupIp??undefined,sharedBackupConfirmed:true,
+        authPort:router.ports,accountingPort:direct.accountingPort});
+      if(!plan.success)return NextResponse.json({error:'راجع عناوين الراديوس والمنافذ المسجلة.'},{status:409});
+      const issue=await pathIssue(plan.data,router.ipAddress,nasSrcAddress,router.coaPort);
+      if(issue)return NextResponse.json({error:issue},{status:409});
+    }
+    const radiusSecret = routerOsSecret(key);
     if (!radiusSecret) {
       return NextResponse.json(
         { error: 'السر المشترك (RADIUS Secret) غير مضبوط أو ضعيف؛ يرجى تعيين سر قوي في إعدادات الراوتر قبل التهيئة.' },
@@ -124,9 +137,8 @@ export async function POST(
     const selector = hotspot ? ` called-id="${server}"` : '';
     // With both services, each explicitly approved scope gets its own selector.
     const matchService=direct?.service==='both'?' and service~"'+service+'"':'';
-    const local=direct && ['LAN_DIRECT','PRIVATE_ROUTED'].includes(direct.method);
     const checks = local ? [
-      `:if ([:len [/ip address find where disabled=no and address~"^${nasSrcAddress.split('.').join('[.]')}/"]] = 0) do={ :error "Verify active NAS source address" }`,
+      `:if ([:len [/ip address find where disabled=no and invalid=no and address~"^${nasSrcAddress.split('.').join('[.]')}/"]] != 1) do={ :error "Verify active NAS source address" }`,
       `:if ([:len [/radius find where service~"${service}"]] > 0) do={ :error "Review existing RADIUS service and priority" }`,
     ] : [];
     const script = [

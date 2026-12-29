@@ -37,6 +37,18 @@ export default function RouterOnboarding({legacy,close,saved}:Props){
   const [hostIp,setHostIp]=useState('');
   const [nas,setNas]=useState('');
   const [visible,reveal]=useState(false);
+  useEffect(()=>{
+    if(!visible)return;
+    const hide=()=>reveal(false);
+    const timer=window.setTimeout(hide,30000);
+    window.addEventListener('blur',hide);
+    document.addEventListener('visibilitychange',hide);
+    return ()=>{
+      window.clearTimeout(timer);
+      window.removeEventListener('blur',hide);
+      document.removeEventListener('visibilitychange',hide);
+    };
+  },[visible]);
   const secret=useRef<HTMLInputElement>(null);
   const formRef=useRef<HTMLFormElement>(null);
   const [draft,setDraft]=useState<Record<string,string>>({});
@@ -163,10 +175,10 @@ export default function RouterOnboarding({legacy,close,saved}:Props){
         </div>}
         <label>الخدمة<select name="service" defaultValue={draft.service} className={field}><option value="hotspot">كروت Hotspot</option><option value="ppp">مشتركو PPPoE</option><option value="both">الخدمتان</option></select></label>
         {!quick&&<div className="space-y-2 sm:col-span-2">
-          <label>سر NAS المشترك<input ref={secret} className={field} dir="ltr" name="secret" type={visible?'text':'password'} pattern="[A-Za-z0-9_!@%+=.\-]{16,96}" minLength={16} maxLength={96} required autoComplete="new-password"/></label>
+          <label>سر NAS المشترك<input ref={secret} className={field} dir="ltr" name="secret" spellCheck={false} autoCapitalize="off" type={visible?'text':'password'} pattern="[A-Za-z0-9_!@%+=.\-]{16,96}" minLength={16} maxLength={96} required autoComplete="new-password"/></label>
           <button type="button" className={button} onClick={generate}>توليد سر فريد</button>
-          {visible&&<button type="button" className={button} onClick={()=>reveal(false)}>إخفاء السر</button>}
-          <p className="text-sm">احفظ السر في مدير كلمات المرور الآن. يختفي عند المعاينة ولا نسترجعه بعد الحفظ. أدخله في قالب WinBox على جهازك فقط. من 16 إلى 96 حرفًا إنجليزيًا أو رقمًا أو <bdi>_!@%+=.-</bdi></p>
+          {!summary&&<button type="button" className={button} onClick={()=>reveal(!visible)}>{visible?'إخفاء السر':'إظهار السر مؤقتًا'}</button>}
+          <p className="text-sm">احفظ السر في مدير كلمات المرور الآن. يُخفى بعد ٣٠ ثانية أو عند مغادرة النافذة أو المعاينة ولا نسترجعه بعد الحفظ. أدخله في قالب WinBox على جهازك فقط. من 16 إلى 96 حرفًا إنجليزيًا أو رقمًا أو <bdi>_!@%+=.-</bdi></p>
         </div>}
         {managed&&<>
           <details className="rounded-xl border p-3 text-sm sm:col-span-2">

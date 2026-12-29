@@ -66,3 +66,17 @@ test('unique NAS key across legacy and sealed rows, pagination and own rotation'
   assert.equal(await nasSecretInUse(tx,rows[4].secret),true);
   assert.equal(await nasSecretInUse(tx,randomUUID()),false);
 });
+
+test('match the kernel private prefix and link mask on multi-address routed networks',async()=>{
+  const routed={...plan,method:'PRIVATE_ROUTED'};
+  const paths=(prefix,target='10.45.0.255',interfaces=hosts)=>pathIssue(routed,target,target,3799,interfaces,
+    async dst=>({dst,dev:'eth0',prefix}));
+  assert.equal(await paths('10.45.0.0/23'),null);
+  assert.equal(await paths('10.45.0.254/31'),null);
+  assert.equal(await paths('10.45.0.255'),null);
+  for(const prefix of ['10.45.0.0/24','10.0.0.0/7','10.3.0.0/16','10.45.0.0/33','default','10.45.0.0/23/1'])
+    assert.ok(await paths(prefix));
+  assert.ok(await paths('10.45.0.0/23','10.45.0.255',[...hosts,{...hosts[0],dev:'other'}]));
+  assert.ok(await paths('172.16.0.0/11','172.17.0.1'));
+  assert.ok(await paths('192.168.0.0/15','192.168.2.1'));
+});
