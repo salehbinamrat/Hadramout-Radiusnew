@@ -252,6 +252,7 @@ radius_flow() {
   prepare_standby
   path_stage=outage
   on hub1 ip link set eth0 down
+  test_internet_fixture outage
   radius_packet 1 auth timeout guest-only
   radius_packet 0 auth Access-Accept guest-only
   radius_packet 2 auth Access-Accept guest-only
@@ -259,12 +260,14 @@ radius_flow() {
   radius_packet 2 acct Accounting-Response Stop 270
   path_stage=standby
   standby_path
+  test_internet_fixture standby
   on hub1 ip link set eth0 up
   path_stage=restored
   restore_path
   sleep 6
   radius_packet 1 auth Access-Accept guest-only
   radius_packet 1 acct Accounting-Response Stop 140
+  test_internet_fixture restored
   # The same session id from two NAS must arrive under distinct source IPs.
   python3 - <<'PY'
 from pathlib import Path

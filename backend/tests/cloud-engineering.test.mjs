@@ -150,3 +150,54 @@ test('same-site standby qualification requires every proof, stable failback and 
     'hold',
   )
 })
+import { comparePaths } from '../../scripts/cloud-path-report.mjs'
+test('path comparison needs paired windows, explicit loss evidence and approved independent routes', () => {
+  const now = Date.UTC(2026, 0, 15)
+  const interval = 3600000
+  const make = (ms) => {
+    const rows = Array.from({ length: 168 }, (_, i) => ({
+      at: now - i * interval,
+      ms,
+      outcome: 'reply',
+      sent: 1,
+      lost: 0,
+    }))
+    return {
+      auth: rows,
+      accounting: rows,
+      workload: 'one',
+      proof: {
+        tenant: 'org',
+        site: 'a',
+        nas: 'nas',
+        gateway: String(ms),
+        passedSince: now - 10 * interval,
+        observedAt: now,
+        secure: true,
+        identity: true,
+        sessions: true,
+        compatible: true,
+        authentication: true,
+        accounting: true,
+        routes: true,
+        disconnect: true,
+        wanUnchanged: true,
+        isolation: true,
+      },
+    }
+  }
+  const primary = make(100),
+    secondary = make(80)
+  const data = { now, interval, primary, secondary, lastSwitch: 0, minimumGainMs: 10 }
+  assert.match(comparePaths(data).advice, /تحسّن/)
+  assert.match(comparePaths({ ...data, minimumGainMs: 25 }).advice, /احتفظ/)
+  secondary.proof.isolation = false
+  assert.equal(comparePaths(data).reports[1].gate, 'blocked')
+  secondary.proof.isolation = true
+  delete secondary.auth[1].sent
+  assert.match(comparePaths(data).advice, /غير كافية/)
+  secondary.auth.pop()
+  assert.equal(comparePaths(data).reports[1].auth.missing, 1)
+  secondary.proof.nas = 'different'
+  assert.match(comparePaths(data).advice, /تعارض/)
+})

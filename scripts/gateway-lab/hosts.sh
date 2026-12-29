@@ -55,6 +55,9 @@ print('PASS',n,op)
 PY
 }
 trap 'echo "Host test failed at line $LINENO"' ERR
+source /lab/independent.sh
+setup_internet_fixture
+test_internet_fixture baseline
 for n in 1 2; do
   base="10.91.$n"
   iface dell "hr$n" "$base.2" "5100$n"
@@ -230,4 +233,5 @@ request 1 unpair_confirm "$first"
 request 1 unpair_confirm "$first"
 request 2 inspect "$(public site2 wg0)"
 request 2 rollback "$(public site2 wg0)"
+test_internet_fixture rollback
 echo 'PASS Debian 13 dual WireGuard, TLS enrollment, real private TCP, isolation and scoped rollback'

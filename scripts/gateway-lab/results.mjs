@@ -42,7 +42,7 @@ for (const [key, rows] of groups) {
     s.p95 +
     ' p99=' +
     s.p99
-  console.log(process.env.GITHUB_ACTIONS ? '::notice title=Guest client time::' + label : label)
+  console.log(process.env.GITHUB_ACTIONS && key.startsWith('1/') ? '::notice title=Guest client time::' + label : label)
 }
 const [, start, stop] = denial[0]
 const observed = groups.get('1/auth/standby').find((v) => v.outcome === 'reply')
