@@ -125,7 +125,7 @@ with tempfile.TemporaryDirectory() as tmp:
     m.update(APP=root,command=command)
     for d in ('deploy', '.git', 'backend'):
         (root/d).mkdir()
-    url = 'DATABASE_URL=mysql://fixture:do-not-print@localhost/fixture'
+    url = 'DATABASE_URL="mysql://fixture:do-not-print@127.0.0.1:3306/fixture?connection_limit=10&pool_timeout=20"'
     for name in ('.env', 'backend/.env'):
         (root/name).write_text(url)
     head = root/'.git/HEAD'
@@ -141,13 +141,41 @@ with tempfile.TemporaryDirectory() as tmp:
         ddl = '1\t2\t1\t1\n' if count == 42 else '1\t0\t0\t0\n'
         sessions = '0\n'
         report(0, 'MIGRATIONS='+str(count))
+        # The Debian installer uses an absolute symlink. The host readiness lab also uses ../.env.
+        child = root/'backend/.env'
+        child.unlink()
+        for target in (root/'.env', '../.env'):
+            child.symlink_to(target)
+            report(0, 'READ_ONLY_CHECK=PASS')
+            assert child.is_symlink()
+            child.unlink()
+        child.write_text(url)
         sessions = '1\n'
         report(1, 'HOLD=SESSIONS')
         ddl = '1\t2\t0\t0\n'
         report(1, 'HOLD=ROUTER_TABLES')
         rows = rows.replace('\t1\t','\t0\t',1)
         report(1, 'HOLD=HISTORY')
-    (root/'backend/.env').write_text(url+'2')
+    def no_sql(*args):
+        raise AssertionError('unexpected database access')
+    m['command'] = no_sql
+    child.write_text(url+'2')
+    report(1, 'HOLD=LOCAL_DATABASE')
+    child.unlink()
+    (root/'other').write_text(url)
+    (root/'alias').symlink_to('.env')
+    for target in ('../other', '../alias', '../missing', '.env', root/'other'):
+        child.symlink_to(target)
+        report(1, 'HOLD=LOCAL_DATABASE')
+        child.unlink()
+    child.symlink_to('../.env')
+    (root/'.env').unlink()
+    (root/'.env').symlink_to('other')
+    report(1, 'HOLD=LOCAL_DATABASE')
+    (root/'.env').unlink()
+    (root/'.env').write_text(url)
+    (root/'backend').rename(root/'alias-dir')
+    (root/'backend').symlink_to('alias-dir')
     report(1, 'HOLD=LOCAL_DATABASE')
 `,
   });
