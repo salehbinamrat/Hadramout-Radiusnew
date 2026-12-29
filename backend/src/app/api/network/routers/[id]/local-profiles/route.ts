@@ -115,9 +115,17 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>
       const disconnect=Number.isInteger(port)&&port>0&&port<65536&&['yes','no','true','false'].includes(incoming.accept)?
         {port,enabled:['true','yes'].includes(incoming.accept),expected:router.coaPort}:null;
       await guard();
-      const operation=randomUUID();
-      await prisma.routerProvision.create({data:{...owner,id:operation,state:'LAN_PREVIEW',
-        snapshot:encryptSecret(JSON.stringify(before)),expiresAt:new Date(expires)}});
+      // The per-router lock serializes retries. Only reuse an unchanged, still
+      // valid preview belonging to this operator. Never extend its approval window.
+      const previous=await prisma.routerProvision.findFirst({where:{...owner,state:'LAN_PREVIEW',
+        expiresAt:{gt:new Date(Date.now()+30000)}},orderBy:{createdAt:'desc'}});
+      const serialized=JSON.stringify(before);
+      let operation=previous?.id;
+      if(!previous?.snapshot||decryptSecret(previous.snapshot)!==serialized){
+        operation=randomUUID();
+        await prisma.routerProvision.create({data:{...owner,id:operation,state:'LAN_PREVIEW',
+          snapshot:encryptSecret(serialized),expiresAt:new Date(expires)}});
+      }
       return reply({operation,identity:before.identity,server:binding.server,source:binding.source,
         existing:!!before.entry,profiles:choices(before),ppp:before.ppp,version,disconnect});
     }

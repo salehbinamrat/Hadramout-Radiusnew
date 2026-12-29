@@ -30,7 +30,8 @@ vi.mock('node-routeros',()=>({RouterOSAPI:class{
 vi.mock('@/server/db/client',()=>{
   type Query={where:Omit<RecordEntry,'expiresAt'>&{expiresAt?:{gt:Date}};data:RecordEntry};
   function find({where}:Query){
-    const row=m.records.get(where.id);
+    const row=where.id?m.records.get(where.id):[...m.records.values()].reverse().find(r=>
+      r.state===where.state&&r.routerId===where.routerId&&r.actorId===where.actorId&&r.intent===where.intent);
     return row&&row.state===where.state&&(!where.expiresAt||
       (row.expiresAt>where.expiresAt.gt&&row.actorId===where.actorId&&row.intent===where.intent&&row.routerId===where.routerId))
       ? row : null;
@@ -129,6 +130,8 @@ const undo=(operation:string)=>call({action:'rollback',approved:true,operation})
 test('one destination, shared servers, selected IDs only, no duplicate writes, verified undo',async()=>{
   const old=structuredClone(profiles);
   const p=await call();
+  expect((await call()).operation).toBe(p.operation);
+  expect(m.records.size).toBe(1);
   expect(p.profiles.map((r:Row)=>r.id)).toEqual(['*1','*2','*3']);
   expect(p.profiles[0].servers).toEqual(['hs-0','hs-1']);
   expect(m.records.get(p.operation)?.snapshot).toMatch(/^enc:v1:/);
