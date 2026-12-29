@@ -261,3 +261,17 @@ test('recorded handshake also ages after verification and future timestamps are 
     expect((await run(false)).connectionReport.tunnel).toBe(tunnel);
   }
 });
+
+test('observed NAS requires scoped evidence and never returns another source or the declared attribute',async()=>{
+  const row={source:device.nasname,status:'rejected',differentAddress:true,declared:'private-declared-ip'};
+  mocks.samples.mockResolvedValue({samples:[row]});
+  const report=(await run(false)).connectionReport;
+  expect(report.packetEvidence).toEqual({state:'OBSERVED',source:device.nasname,declared:'DIFFERENT'});
+  expect(JSON.stringify(report)).not.toContain('private-declared-ip');
+  mocks.samples.mockResolvedValue({samples:[{...row,source:'192.0.2.22'}]});
+  expect((await run(false)).connectionReport.packetEvidence).toEqual({state:'NOT_SEEN',declared:'UNKNOWN'});
+  mocks.samples.mockResolvedValue({samples:[row],truncated:true});
+  expect((await run(false)).connectionReport.packetEvidence.state).toBe('UNAVAILABLE');
+  mocks.network=false;
+  expect((await run(false)).connectionReport.packetEvidence.state).toBe('UNAVAILABLE');
+});

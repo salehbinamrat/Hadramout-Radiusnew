@@ -29,7 +29,7 @@ try{
   for(const width of [360,768,1440]){
     const page=await browser.newPage({viewport:{width,height:820},isMobile:width<600,hasTouch:width<600});
     page.setDefaultTimeout(5000);
-    const actions=[],plans=[];
+    const actions=[],plans=[],requests=[];
     let errors=0;
     page.on('pageerror',()=>errors++);
     await page.route('**/*',async route=>{
@@ -37,6 +37,18 @@ try{
       if(['/', '/test'].includes(p))return route.fulfill({contentType:'text/html',body:'<html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><body><main></main></body></html>'});
       const json=body=>route.fulfill({json:body});
       if(p.endsWith('/onboarding'))return json({deployment:'AWS_ONLY',servers:[{address:'172.21.0.1',dev:'lan'}]});
+      if(p==='/api/network/routers'&&req.method()==='POST'){
+        const {connection,nasIpAddress,ipAddress}=req.postDataJSON();
+        requests.push({source:nasIpAddress,host:ipAddress,service:connection.service,method:connection.method});
+        return json({router:{id:'local'}});
+      }
+      if(p.endsWith('/local-profiles')){
+        const body=req.postDataJSON();
+        requests.push(body);
+        if(body.action==='preview')return json({operation:'local',identity:'فرع التجربة',source:'172.21.0.8',server:'172.21.0.1',
+          version:'6.49.24',disconnect:{enabled:true,port:1700,expected:3799},profiles:[],ppp:{radius:false,accounting:true,interval:'0s'}});
+        return json({state:'LAN_APPLIED',message:'اعتمدت الخطة في المحاكاة'});
+      }
       if(p.endsWith('/remote-sites')){
         if(req.method()==='POST'){
           plans.push(req.postDataJSON());
@@ -65,13 +77,56 @@ try{
     const button=name=>page.getByRole('button',{name});
     const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow '+width);
     await open('/');
+    const shot=async name=>{
+      if(width===360&&process.env.LAN_GUIDE)await page.screenshot({fullPage:true,path:process.env.LAN_GUIDE+'/'+name+'.png'});
+    };
+    await button(/محلي مباشر/).waitFor();
+    await shot('connection');
     await button(/محلي مباشر/).click();
+    await shot('methods');
+    await button(/ربط يدوي عبر/).click();
     await page.waitForFunction(()=>document.querySelector('[name=server]')?.value==='172.21.0.1');
     await fits();
     assert.equal(await page.locator('[name=password]').count(),0);
-    await page.getByRole('checkbox',{name:/API-SSL/}).check();
-    await page.locator('[name=password]').waitFor();
+    await page.locator('[name=name]').fill('فرع الاختبار');
+    await page.locator('[name=ipAddress]').fill('172.21.0.9');
+    await page.locator('[name=source]').fill('172.21.0.8');
+    await shot('manual');
+    await button('توليد سر فريد').click();
+    const localKey=await page.locator('[name=secret]').inputValue();
+    assert.match(localKey,/^[a-f0-9]{48}$/);
+    await button('معاينة الإعداد').click();
+    await button('تأكيد تسجيل الراوتر').waitFor();
+    assert.equal(await page.locator('[name=secret]').getAttribute('type'),'password');
+    assert.equal(await page.evaluate(k=>JSON.stringify([localStorage,sessionStorage]).includes(k),localKey),false);
     await button(/تغيير الطريقة/).click();
+    await button(/ربط تلقائي عبر/).click();
+    assert.equal(await page.locator('[name=secret]').count(),0);
+    assert.equal(await page.locator('[name=source]').inputValue(),'172.21.0.8');
+    await page.getByText(/تجهيز API-SSL لأول مرة/).click();
+    await fits();
+    await shot('managed');
+    await page.locator('[name=service]').selectOption('ppp');
+    await page.locator('[name=username]').fill('lab');
+    await page.locator('[name=password]').fill(crypto.randomUUID());
+    await button('معاينة الإعداد').click();
+    await button('تأكيد تسجيل الراوتر').click();
+    await page.getByText(/يختلف عن المسجل/).waitFor();
+    const apply=button('اعتماد خطة الربط');
+    assert.equal(await apply.isDisabled(),true);
+    await shot('ppp');
+    await page.getByRole('checkbox',{name:/أوافق على تفعيل/}).check();
+    await apply.click();
+    await page.getByText(/اعتمدت الخطة/).waitFor();
+    assert.deepEqual(requests,[{source:'172.21.0.8',host:'172.21.0.9',method:'LAN_DIRECT',service:'ppp'},
+      {action:'preview'},{action:'apply',approved:true,operation:'local',selected:[],confirmPpp:true}]);
+    await open('/');
+    await button(/محلي مباشر/).click();
+    await button(/ربط يدوي عبر/).click();
+    await page.locator('[name=secret]').waitFor();
+    await button(/تغيير الطريقة/).click();
+    await button(/تغيير الطريقة/).click();
+    await button(/^سحابي/).click();
     await button(/خادم AWS مستقل/).click();
     await page.getByText(/خدمات الموقع على AWS مباشرة/).waitFor();
     assert.doesNotMatch(await page.locator('body').innerText(),/Dell/);
@@ -101,8 +156,11 @@ try{
     assert.equal(await version.inputValue(),'');
     await type.selectOption('v6-l2tp');
     await button('فتح نموذج شبكة خاصة موجهة').click();
+    await button(/ربط يدوي عبر/).click();
     await page.locator('[name=family]').waitFor();
     await button(/تغيير الطريقة/).click();
+    await button(/تغيير الطريقة/).click();
+    await button(/^سحابي/).click();
     await button(/سحابي للأجهزة القديمة/).click();
     await page.getByText(/خدمات الموقع على AWS مباشرة/).waitFor();
     assert.equal(await type.inputValue(),'v6-l2tp');

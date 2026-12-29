@@ -1,6 +1,6 @@
 ﻿import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
-import { reloadFreeRadius } from '@/server/services/radius/freeradius.service';
+import { prepareLanRadius, reloadFreeRadius } from '@/server/services/radius/freeradius.service';
 import { logActivity } from '@/server/services/activity-log.service';
 import { requireAnyPermission, requirePermission } from '@/server/middleware/api-auth';
 import { hasPermission, isSuperAdmin } from '@/server/auth/permissions';
@@ -275,12 +275,20 @@ export async function POST(request: NextRequest) {
       const addresses=[nasname,ipAddress];
       if(await nasSecretInUse(tx,finalSecret) || await tx.router.findFirst({where:{OR:[{ipAddress:{in:addresses}},{nasname:{in:addresses}}]},select:{id:true}}) ||
          await tx.remoteSite.findFirst({where:{OR:[{tunnelIp:{in:addresses}},{nasSourceIp:{in:addresses}}]},select:{id:true}})) return null;
-      const {authPort,sharedBackupConfirmed,...details}=connection;
+      const {authPort:_authPort,sharedBackupConfirmed:_sharedBackupConfirmed,...details}=connection;
       return tx.router.create({data:{...data,connection:{create:{...details,source:nasname}}}});
     },{isolationLevel:'Serializable'}) : await prisma.router.create({data});
     if(!router)return NextResponse.json({error:'تأكد من تفرد عنوان الراوتر ومصدره وسر NAS.'},{status:409});
 
-    const radiusWarning = data.isActive ? await applyNasChanges() : null;
+    let ingress:string|undefined;
+    let radiusWarning:string|null=null;
+    if(data.isActive){
+      if(connection&&!connection.managed&&connection.method!=='ADVANCED'&&!connection.backupIp&&
+          connection.authPort===1812&&connection.accountingPort===1813){
+        try{ingress=await prepareLanRadius(nasname,connection.serverIp)}
+        catch{radiusWarning='حُفظ الراوتر وتعذّرت مزامنة FreeRADIUS. راجع المساعد وأعد المزامنة من الإعدادات دون تكرار الإضافة.'}
+      }else radiusWarning=await applyNasChanges();
+    }
     if(connection && data.isActive && !radiusWarning) await prisma.routerConnection.updateMany({where:{routerId:router.id,revision:1},data:{syncedAt:new Date()}});
 
     // Log activity
@@ -308,7 +316,7 @@ export async function POST(request: NextRequest) {
     await invalidateKey(CACHE_KEYS.routers);
 
     return NextResponse.json({
-      success: !radiusWarning, radiusWarning,
+      success: !radiusWarning, radiusWarning, ingress,
       router: sanitizeRouterResponse(router),
       apiVerified: testApi,
       message: radiusWarning || (connection ? 'حُفظ التسجيل. يلزم اختبار مصادقة ومحاسبة من الراوتر.' : testApi ? 'تم تسجيل الراوتر والتحقق من الاتصال.' : 'تم تسجيل الجهاز.'),
