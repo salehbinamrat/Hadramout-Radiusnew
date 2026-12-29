@@ -300,7 +300,7 @@
 | [`/admin/settings/isolation`](../frontend/src/app/admin/settings/isolation/page.tsx) | — | 3 | 12 | 0 | 4 | 0 |
 | [`/admin/settings/isolation/mikrotik`](../frontend/src/app/admin/settings/isolation/mikrotik/page.tsx) | — | 4 | 0 | 0 | 1 | 0 |
 | [`/admin/settings/isolation/templates`](../frontend/src/app/admin/settings/isolation/templates/page.tsx) | قوالب إشعارات العزل (مخفي) | 9 | 4 | 0 | 4 | 0 |
-| [`/admin/settings/mobile-apps`](../frontend/src/app/admin/settings/mobile-apps/page.tsx) | تطبيقات الهاتف والربط بالخادم | 2 | 4 | 0 | 1 | 0 |
+| [`/admin/settings/mobile-apps`](../frontend/src/app/admin/settings/mobile-apps/page.tsx) | تطبيقات الهاتف والربط بالخادم | 1 | 3 | 0 | 1 | 0 |
 | [`/admin/settings/promo-banner`](../frontend/src/app/admin/settings/promo-banner/page.tsx) | لافتة العروض | 5 | 5 | 1 | 4 | 1 |
 | [`/admin/settings/security`](../frontend/src/app/admin/settings/security/page.tsx) | الأمان | 18 | 6 | 0 | 4 | 0 |
 | [`/admin/system`](../frontend/src/app/admin/system/page.tsx) | تحديث النظام | 1 | 0 | 0 | 1 | 0 |
@@ -487,7 +487,7 @@
 | `/admin/settings/isolation` | `GET/PUT /api/settings/isolation`<br>`GET/POST /api/settings/isolation/postpaid-mode` | — |
 | `/admin/settings/isolation/mikrotik` | `GET /api/settings/isolation` | — |
 | `/admin/settings/isolation/templates` | `GET /api/settings/isolation/templates`<br>`GET /api/settings/isolation`<br>`GET /api/public/company`<br>`PUT /api/settings/isolation/templates/:arg` | — |
-| `/admin/settings/mobile-apps` | `POST /api/admin/mobile-connection` | — |
+| `/admin/settings/mobile-apps` | `POST /api/admin/mobile-connection` و`GET /api/admin/mobile-certificate/status` و`POST /api/admin/mobile-certificate/[action]` | إدارة الشهادة المحلية |
 | `/admin/settings/promo-banner` | `GET/DELETE/PUT /api/settings/promo-banners`<br>`POST /api/upload/banner` | 127 |
 | `/admin/settings/security` | `GET/POST/DELETE /api/admin/profile/2fa` | — |
 | `/admin/system` | `GET /api/admin/system/info` | — |
