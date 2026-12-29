@@ -37,14 +37,15 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Try API connection (non-SSL)
+    // Test with the same transport and certificate checks as saved settings.
     const mtik = new MikroTikConnection({
       host: ipAddress,
       username,
       password,
       port: primaryPort,
       timeout: 8000,
-      tls: false,
+      tls: primaryPort===8729,
+      tlsAllowSelfSigned: false,
     })
     const result = await mtik.testConnection()
 

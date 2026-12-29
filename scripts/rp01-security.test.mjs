@@ -15,6 +15,10 @@ test('RP-01 required failures reach the Debian caller, including the signed chec
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /cases=39 failures=0/);
 });
+test('NAS synchronization manages only registered private sources on opted-in UFW paths', () => {
+  const result = run('python3', ['-IB', 'scripts/nas-sync.test.py']);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
 test('RP-01 the installer never opens ports, enables UFW or schedules cleanup', () => {
   for (const file of ['common', 'install-freeradius', 'install-nginx', 'install-security',
     'debian/install-security', 'vps-installer', 'vps-installer-debian']) {

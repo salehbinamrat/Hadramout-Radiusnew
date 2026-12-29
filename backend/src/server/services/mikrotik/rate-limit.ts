@@ -1,3 +1,4 @@
+import {routerOsTls} from '@/server/services/mikrotik/transport';
 import { getErrorMessage } from '@/lib/error-utils';
 import { decryptSecret, decryptSecretSafe } from '@/server/crypto/secret-vault';
 import 'server-only'
@@ -56,7 +57,7 @@ async function changeRateLimitViaAPI(
 ): Promise<{ success: boolean; method: 'api-ppp-active' | 'api-queue' | 'none' }> {
   const api = new RouterOSAPI({
     host: router.ipAddress,
-    port: router.port || 8728,
+    port: router.port || 8728, ...routerOsTls(router.port),
     user: router.username || '',
     password: decryptSecretSafe(router.password),
     timeout: 8,

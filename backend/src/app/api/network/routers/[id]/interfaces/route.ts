@@ -1,3 +1,4 @@
+import {routerOsTls} from '@/server/services/mikrotik/transport';
 import { decryptSecretSafe } from '@/server/crypto/secret-vault';
 import { NextRequest, NextResponse } from 'next/server';
 import { requirePermission } from '@/server/middleware/api-auth';
@@ -43,9 +44,8 @@ export async function GET(
       host: router.ipAddress,
       user: router.username,
       password: decryptSecretSafe(router.password),
-      port: router.port || 8728,
+      port: router.port || 8728, ...routerOsTls(router.port),
       timeout: 10,
-      tls: false,
     });
     client = conn;
 

@@ -1,3 +1,4 @@
+import {routerOsTls} from '@/server/services/mikrotik/transport';
 import { logError } from '@/server/logger';
 import { decryptSecretSafe } from '@/server/crypto/secret-vault';
 import 'server-only'
@@ -67,7 +68,7 @@ export async function fetchLiveHotspotTrafficMap(
     routers.map(async (router) => {
       const api = new RouterOSAPI({
         host: router.ipAddress || router.nasname,
-        port: router.port || 8728,
+        port: router.port || 8728, ...routerOsTls(router.port),
         user: router.username || '',
         password: decryptSecretSafe(router.password),
         timeout: 10,

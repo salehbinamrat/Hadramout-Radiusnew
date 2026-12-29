@@ -1,6 +1,7 @@
 // No provider or network adapters. Exercise the real queue, claim, worker and session checks.
 import * as errorUtils from '../src/lib/error-utils.ts';
 import * as testLogger from '../src/server/logger.ts';
+import * as transport from '../src/server/services/mikrotik/transport.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -14,6 +15,7 @@ function load(name, mocks) {
   const exports = {};
   new Function('exports', 'require', outputText)(exports, key => {
     if (key === '@/server/logger') return testLogger;
+    if (key === '@/server/services/mikrotik/transport') return transport;
     if (key === '@/lib/error-utils') return errorUtils;
     if (!(key in mocks)) throw Error('Unexpected adapter ' + key);
     return mocks[key];

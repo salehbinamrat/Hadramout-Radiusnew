@@ -10,7 +10,7 @@ import { destinationChecks, inspectRouterOs } from "@/server/services/mikrotik/r
 
 const mocks = vi.hoisted(() => ({
   router: vi.fn(), aggregate: vi.fn(), count: vi.fn(), command: vi.fn(), close: vi.fn(), login: vi.fn(),
-  socket: vi.fn(), reachable: true, tool: vi.fn(), scope: vi.fn(), network: true, samples: vi.fn(),
+  socket: vi.fn(), reachable: true, tool: vi.fn(), scope: vi.fn(), network: true, samples: vi.fn(), provisions:vi.fn(),
 }));
 vi.mock('node:net', () => ({
   default: {
@@ -42,7 +42,7 @@ vi.mock('@/server/auth/resolve-operator-scope', () => ({ resolveSessionOperatorS
 vi.mock('@/server/db/client', () => ({
   prisma: {
     router: { findUnique: mocks.router },
-    routerProvision: { findMany: async () => [] },
+    routerProvision: { findMany: mocks.provisions },
     radacct: { aggregate: mocks.aggregate, count: mocks.count },
   },
 }));
@@ -67,6 +67,7 @@ beforeEach(() => {
   mocks.tool.mockResolvedValue(true);
   mocks.network = true;
   mocks.samples.mockResolvedValue(null);
+  mocks.provisions.mockResolvedValue([]);
   mocks.reachable = true;
   mocks.command.mockImplementation(async (cmd: string) => [
     [{ name: 'router-a' }], [{ address: '192.0.2.6', secret: 'raw-secret' }],
@@ -96,6 +97,20 @@ test('TCP alone proves neither API auth nor RADIUS auth or CoA readiness', async
   expect(check(data, 'coa_readiness').status).toBe('untested');
   expect(mocks.login).not.toHaveBeenCalled();
   expect(mocks.command).not.toHaveBeenCalled();
+});
+
+test('local controls exclude remote sites and reveal only current actor undo eligibility',async()=>{
+  mocks.router.mockResolvedValue({...device,ports:1812});
+  expect((await run(false)).connectionReport.localProfiles).toBe(false);
+  mocks.scope.mockResolvedValue({isGlobal:true});
+  const entry={state:'LAN_APPLIED',actorId:'lab',expiresAt:new Date(Date.now()+60000)};
+  mocks.provisions.mockResolvedValue([entry,{...entry,actorId:'another'},{...entry,expiresAt:new Date(0)}]);
+  const report=(await run(false)).connectionReport;
+  expect(report.localProfiles).toBe(true);
+  expect(report.history.map((h:{canUndo:boolean})=>h.canUndo)).toEqual([true,false,false]);
+  expect(JSON.stringify(report.history)).not.toMatch(/actorId|expiresAt|another/);
+  mocks.router.mockResolvedValue({...device,ports:1812,remoteSites:[{kind:'v7',onboardingMode:'remote'}]});
+  expect((await run(false)).connectionReport.localProfiles).toBe(false);
 });
 
 test('four failed commands and a 31-minute-old packet never pass, even with zero stale open sessions', async () => {

@@ -12,6 +12,7 @@ function load(file,deps) {
   const exports={};
   new Function('exports','require',code)(exports,k=>{
     if(k==='./network/direct-radius') return require('../src/server/services/network/direct-radius.ts');
+    if(k==='./mikrotik/transport') return require('../src/server/services/mikrotik/transport.ts');
     if(k==='zod'||k==='node:crypto') return require(k);
     if(Object.hasOwn(deps,k)) return deps[k];
     throw Error('unexpected dependency '+k);
@@ -152,6 +153,7 @@ test('API-SSL verifies the certificate even without a direct WireGuard key on a 
   const settings=load('server/services/router-settings',{
     'node-routeros':{RouterOSAPI:class{
       constructor(opts){clients.push(opts);}
+      on(){}
       async connect(){throw Error('untrusted');}
       async close(){}
     }},

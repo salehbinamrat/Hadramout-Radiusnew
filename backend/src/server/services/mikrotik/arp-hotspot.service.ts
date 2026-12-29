@@ -1,3 +1,4 @@
+import {routerOsTls} from '@/server/services/mikrotik/transport';
 import { decryptSecretSafe } from '@/server/crypto/secret-vault';
 import 'server-only'
 import { isIPv4 } from 'node:net'
@@ -91,7 +92,7 @@ export async function manageArpEntry(
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     api = new RouterOSAPI({
-      host, port, user: router.username || '', password: decryptSecretSafe(router.password), timeout: 15,
+      host, port, ...routerOsTls(port), user: router.username || '', password: decryptSecretSafe(router.password), timeout: 15,
     })
     api.on('error', () => logError('[ARP] Router connection failed'))
     await Promise.race([
@@ -205,7 +206,7 @@ export async function manageHotspotUser(
   try {
     api = new RouterOSAPI({
       host,
-      port: apiPort,
+      port: apiPort, ...routerOsTls(apiPort),
       user: router.username || '',
       password: decryptSecretSafe(router.password),
       timeout: 15,
@@ -322,7 +323,7 @@ export async function kickHotspotSession(routerId: string, username: string): Pr
   try {
     api = new RouterOSAPI({
       host,
-      port: apiPort,
+      port: apiPort, ...routerOsTls(apiPort),
       user: router.username || '',
       password: decryptSecretSafe(router.password),
       timeout: 15,

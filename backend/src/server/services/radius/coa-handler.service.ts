@@ -1,3 +1,4 @@
+import {routerOsTls} from '@/server/services/mikrotik/transport';
 import 'server-only';
 import { logInfo, logError } from '@/server/logger';
 import { sendDisconnectRequest } from './coa.service';
@@ -128,7 +129,7 @@ export async function addToMikrotikAddressList(
         (async () => {
           const apiOpts: RouterOSConnectOptions = {
             host: targetIp,
-            port,
+            port, ...routerOsTls(port),
             user: nasUsername,
             password: decryptSecret(nasPassword),
             timeout: 10,

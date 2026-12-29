@@ -1,3 +1,4 @@
+import {routerOsTls} from '@/server/services/mikrotik/transport';
 import { getErrorMessage } from '@/lib/error-utils';
 import { logError } from '@/server/logger';
 import { decryptSecretSafe } from '@/server/crypto/secret-vault';
@@ -163,7 +164,7 @@ export async function manageHotspotProfile(
   try {
     api = new RouterOSAPI({
       host,
-      port: apiPort,
+      port: apiPort, ...routerOsTls(apiPort),
       user: router.username || '',
       password: decryptSecretSafe(router.password),
       timeout: 15,

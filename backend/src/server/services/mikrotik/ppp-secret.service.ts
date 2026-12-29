@@ -1,3 +1,4 @@
+import {routerOsTls} from '@/server/services/mikrotik/transport';
 import 'server-only'
 
 async function resolveRouterPassword(raw: string | null | undefined): Promise<string> {
@@ -133,7 +134,7 @@ export async function managePppSecret(
   try {
     api = new RouterOSAPI({
       host,
-      port: apiPort,
+      port: apiPort, ...routerOsTls(apiPort),
       user: router.username || '',
       password: await resolveRouterPassword(router.password),
       timeout: 15,
@@ -279,7 +280,7 @@ export async function kickPppoeSession(
       (async () => {
         api = new RouterOSAPI({
           host,
-          port: apiPort,
+          port: apiPort, ...routerOsTls(apiPort),
           user: router.username || '',
           password: await resolveRouterPassword(router.password),
           timeout: 15,
@@ -346,7 +347,7 @@ export async function listPppSecrets(
   try {
     api = new RouterOSAPI({
       host,
-      port: apiPort,
+      port: apiPort, ...routerOsTls(apiPort),
       user: router.username || '',
       password: await resolveRouterPassword(router.password),
       timeout: 15,
@@ -396,7 +397,7 @@ export async function listPppActive(routerId: string, expected?: { host: string;
   try {
     api = new RouterOSAPI({
       host,
-      port: apiPort,
+      port: apiPort, ...routerOsTls(apiPort),
       user: router.username || '',
       password: await resolveRouterPassword(router.password),
       timeout: 15,

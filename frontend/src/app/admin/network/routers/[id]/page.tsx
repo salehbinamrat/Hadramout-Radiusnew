@@ -1,8 +1,10 @@
 'use client';
 import {useCallback,useEffect,useState} from 'react';
 import {useParams} from 'next/navigation';
+import Link from 'next/link';
 import {apiAdmin} from '@/lib/api';
 import {RadiusFieldCheck} from '@/components/network/RadiusFieldCheck';
+import {LocalProfiles} from '../LocalProfiles';
 
 type Report={
   id:string;name:string;host:string;source:string;ports:number[];method:string;registration:string;
@@ -11,7 +13,8 @@ type Report={
   site:null|{id:string;tunnelIp:string;lastVerifiedAt:string|null;lastHandshakeAgeSec:number|null};
   authState:string;observedAt:string|null;decision?:string;accounting:string;ack?:boolean|null;accountingTime:string|null;
   sessions:number|null;stale:number|null;
-  history:null|{id:string;intent:string;state:string;updatedAt:string}[];
+  localProfiles?:boolean;
+  history:null|{id:string;intent:string;state:string;updatedAt:string;canUndo?:boolean}[];
 };
 type Detail={connectionReport:Report;checkedAt:string;checks:{id:string;titleAr:string;detailAr:string}[]};
 const tabs=['نظرة عامة','الاتصال','الراديوس','المحاسبة','الجلسات النشطة','النفق','التشخيص','الإعدادات','سجل العمليات'];
@@ -41,6 +44,7 @@ function Provision({r,refresh}:{r:Report;refresh:()=>void}){
     <p>الراوتر {r.name} · {r.source} · {r.connection?.serverIp} · {r.connection?.service}</p>
     {r.registration==='يحتاج إلى إعداد'&&<button className={css} onClick={()=>setConfirmation({action:'sync'})}>مراجعة مزامنة العملاء</button>}
     {r.connection?.managed&&!r.connection.backupIp&&r.registration==='يعمل'&&
+      !r.localProfiles&&
       <button className={css} onClick={()=>run('preview')}>إعداد الراديوس تلقائيًا</button>}
     {!r.connection?.managed&&<p>الإدارة الآلية تحتاج اتصالًا موثقًا. يمكنك إكمال الإعداد اليدوي دون بيانات الإدارة.</p>}
     {r.connection?.backupIp&&<p>استخدم المعاينة اليدوية لترتيب الأساسي والاحتياطي معًا.</p>}
@@ -89,7 +93,7 @@ export default function RouterDetails(){
     const link=document.createElement('a');link.download='router-report.json';link.href=url;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   return <main dir="rtl" className="mx-auto max-w-5xl space-y-4 p-3 text-foreground">
-    <a href="/admin/network/routers" className="underline">مركز ربط الراوترات</a>
+    <Link href="/admin/network/routers" className="underline">مركز ربط الراوترات</Link>
     <h1 className="text-2xl font-bold">تشخيص اتصال الراوتر · {r?.name}</h1>
     <div className="flex flex-wrap gap-2"><button className={css} disabled={busy} onClick={()=>read()}>{error?'إعادة المحاولة':'فحص الاتصال'}</button>
       <button className={css} disabled={busy} onClick={()=>read(true)}>فحص شامل</button>
@@ -128,9 +132,11 @@ export default function RouterDetails(){
         {detail?.checks.filter(check=>check.id!=='api_tcp'||r.tcp!=null).map(check=><Item key={check.id} label={check.titleAr} value={check.detailAr}/>)}
         <button className={css} onClick={()=>select(7)}>إصلاح مشاكل الربط</button></>}
       {tab===7&&<section className="space-y-4">
+        {r.localProfiles&&<LocalProfiles key={r.id} id={r.id} previous={r.history?.find(h=>h.canUndo)?.id} refresh={()=>void read()}/>}
         {c&&<Provision r={r} refresh={()=>void read()}/>}
-        <a className={css} href={'/admin/network/routers?script='+encodeURIComponent(id)}>معاينة السكربت اليدوي</a>
-        <p>راجع مصدر NAS والخدمة والمنافذ أعلاه. أدخل السر على الجهاز فقط. تحقق من اسم الخادم وملف الهوتسبوت أو إعداد PPP قبل التنفيذ.</p>
+        {r.localProfiles&&!c&&<p>للراوتر المسجّل سابقًا، راجع في «تعديل الراوتر» عنوان الإدارة ومصدر الراديوس على شبكة الخادم واختر 8729 بعد تهيئة API-SSL. لا تضف الجهاز مرة ثانية.</p>}
+        {(!r.localProfiles||!c)&&<><a className={css} href={'/admin/network/routers?script='+encodeURIComponent(id)}>معاينة السكربت اليدوي</a>
+        <p>راجع مصدر NAS والخدمة والمنافذ أعلاه. أدخل السر على الجهاز فقط. تحقق من اسم الخادم وملف الهوتسبوت أو إعداد PPP قبل التنفيذ.</p></>}
       </section>}
       {tab===8&&<section>{!r.history?'تعذر التحقق':!r.history.length?'لا توجد عمليات إعداد مسجلة.':r.history.map(h=>
         <Item key={h.id} label={time(h.updatedAt)} value={h.intent+' · '+h.state} hint={h.id}/>)}</section>}

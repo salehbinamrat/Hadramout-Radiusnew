@@ -1,3 +1,4 @@
+import {routerOsTls} from '@/server/services/mikrotik/transport';
 import { NextRequest, NextResponse } from 'next/server';
 import { requirePermission } from '@/server/middleware/api-auth';
 import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scope';
@@ -50,7 +51,7 @@ async function within<T>(work: Promise<T>, ms = 12_000): Promise<T> {
 async function readDevice(router: Router, type: Protocol) {
   if (!router.username || !router.password) throw new Error('unconfigured');
   const api = new RouterOSAPI({
-    host: router.ipAddress || router.nasname, port: router.port || 8728, user: router.username,
+    host: router.ipAddress || router.nasname, port: router.port || 8728, ...routerOsTls(router.port), user: router.username,
     password: decryptSecret(router.password), timeout: 10,
   });
   let transportFailed = false;

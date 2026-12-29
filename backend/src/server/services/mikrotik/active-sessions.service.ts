@@ -1,3 +1,4 @@
+import {routerOsTls} from '@/server/services/mikrotik/transport';
 import { logError, logWarn } from '@/server/logger';
 import { decryptSecretSafe } from '@/server/crypto/secret-vault';
 import 'server-only'
@@ -136,7 +137,7 @@ async function fetchPppActive(routerId: string, strict: boolean, withCounters = 
   try {
     api = new RouterOSAPI({
       host,
-      port: apiPort,
+      port: apiPort, ...routerOsTls(apiPort),
       user: router.username || '',
       password: decryptSecretSafe(router.password),
       timeout: 15,
@@ -229,7 +230,7 @@ async function fetchHotspotActive(routerId: string, strict: boolean): Promise<Mi
   try {
     api = new RouterOSAPI({
       host,
-      port: apiPort,
+      port: apiPort, ...routerOsTls(apiPort),
       user: router.username || '',
       password: decryptSecretSafe(router.password),
       timeout: 15,
