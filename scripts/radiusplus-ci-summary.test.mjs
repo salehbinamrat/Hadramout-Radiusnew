@@ -55,9 +55,9 @@ test('rollback lab pins the reviewed migration and its manifest independently of
   const manifest = 'deploy/migrations-v24.json';
   const migration = '20261227000300_preserve_radacct_closure';
   const file = 'backend/prisma/migrations/' + migration + '/migration.sql';
-  assert.equal(Object.keys(JSON.parse(read(manifest))).at(-4), migration);
-  const last = Object.keys(JSON.parse(read(manifest))).at(-3);
-  for (const name of ['20261229000100_router_connections','20261229000200_site_prefix']) {
+  assert.equal(Object.keys(JSON.parse(read(manifest))).at(-5), migration);
+  const last = Object.keys(JSON.parse(read(manifest))).at(-4);
+  for (const name of ['20261229000100_router_connections','20261229000200_site_prefix','20261230000100_antenna_starlink']) {
     const path = 'backend/prisma/migrations/'+name+'/migration.sql';
     assert.ok(lab.includes(sha256(path)+'  '+path));
   }

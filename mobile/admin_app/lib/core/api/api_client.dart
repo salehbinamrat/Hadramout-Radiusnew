@@ -68,6 +68,10 @@ class ApiClient {
     );
     _dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
       if (!hadramoutTransportAllowed(options.uri) || options.uri.origin != Uri.parse(_dio.options.baseUrl).origin) { handler.reject(DioException(requestOptions: options, error: ApiException('يلزم عنوان HTTPS موثوق. أعد إعداد الخادم.'))); return; }
+      if (options.uri.path.startsWith('/api/network/starlink/profiles') ||
+          options.uri.path.startsWith('/api/antennas')) {
+        options.headers['X-Hadramout-Client'] = 'admin-app';
+      }
       handler.next(options);
     }));
     _dio.interceptors.add(CookieManager(_cookieJar));
@@ -208,8 +212,8 @@ class ApiClient {
 
   // ── Generic JSON calls against the shared admin API surface ─────────
 
-  Future<dynamic> get(String path, {Map<String, dynamic>? query}) {
-    return _run(() => _dio.get(path, queryParameters: query));
+  Future<dynamic> get(String path, {Map<String, dynamic>? query, Map<String,String>? headers}) {
+    return _run(() => _dio.get(path, queryParameters: query, options: Options(headers: headers)));
   }
 
   Future<dynamic> post(String path, {Object? data}) {
@@ -224,8 +228,8 @@ class ApiClient {
     return _run(() => _dio.patch(path, data: data));
   }
 
-  Future<dynamic> delete(String path, {Map<String, dynamic>? query, Object? data}) {
-    return _run(() => _dio.delete(path, queryParameters: query, data: data));
+  Future<dynamic> delete(String path, {Map<String, dynamic>? query, Object? data, Map<String,String>? headers}) {
+    return _run(() => _dio.delete(path, queryParameters: query, data: data, options: Options(headers: headers)));
   }
 
   /// Multipart upload (logos, banners, KTP photos, backup files).

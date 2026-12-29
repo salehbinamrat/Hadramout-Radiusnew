@@ -17,6 +17,7 @@ export function canOpen(item: Entry, grants: string[], global: boolean) {
   if (!item.href || item.hiddenFromNavigation || retired(item.href)) return false;
   const path = item.href.split('?')[0];
   if (!global && globalRoutes.some(base => under(path, base))) return false;
+  if (path === '/admin/network/starlink' && grants.includes('starlink.view')) return true;
   if (path === '/admin/pppoe/approvals' && !grants.includes('customers.view')) return false;
   if (path === '/admin/settings/cron' && !grants.includes('settings.view')) return false;
   return !item.requiredPermission || grants.includes(item.requiredPermission);

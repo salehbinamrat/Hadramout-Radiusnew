@@ -449,7 +449,7 @@ test('provider and authentication failures keep browser subscriptions active', (
   assert.equal(isExpiredSubscriptionError({ status: 404 }), true);
 });
 
-test('only a fresh, verified radio reading can request a watchdog restart', async () => {
+test('watchdog diagnostics require a fresh reading and never issue a reboot', async () => {
   const service = load('backend/src/server/antennas/reboot-service.ts', {
     'node:net': {}, ssh2: {}, './policy': {}, './store': {}, './transport': {},
   });
@@ -465,13 +465,8 @@ test('only a fresh, verified radio reading can request a watchdog restart', asyn
     { maintenanceFrom: new Date(+now - 1), maintenanceTo: new Date(+now + 90000) }]) assert.equal(read(change), null);
   assert.equal(service.computeAntennaHealth({ state: 'UNREACHABLE' }).level, 'offline');
   assert.equal(service.computeAntennaHealth({ state: 'ONLINE', signal: null, ccq: null }).level, 'warning');
-  let reads = 0, claims = 0;
-  const db = { antennaRebootSchedule: {
-    findMany: async () => ++reads === 1 ? Array.from({ length: 50 }, (_, id) => ({ id: String(id), node: { ...node, latest: {} } })) : [{ id: 'z', node }],
-    updateMany: async ({ where }) => { claims++; assert.equal(where.watchdogEnabled, true); assert.equal(where.id, 'z'); return { count: 0 }; },
-  } };
-  assert.equal(await service.runAntennaWatchdogReboots(db), 0);
-  assert.equal(claims, 1);
+  assert.equal(service.runAntennaWatchdogReboots, undefined);
+  assert.equal(service.executeAntennaSshAction, undefined);
 });
 
 test('cloud diagnostics distinguish unknown data, duplicate NAS, idle and stale accounting', async () => {

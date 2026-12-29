@@ -51,7 +51,7 @@ export async function subscribe(db: PrismaClient, scope: OperatorScope, data: un
   const value = JSON.stringify({ admin: scope.userId, network: routerId })
   ensure(value.length <= 255, 'معرّف طويل', 400)
   return db.$transaction(async (tx) => {
-    ensure(await tx.router.count({ where: { id: routerId, isActive: true } }), 'الشبكة غير متاحة', 404)
+    ensure(routerId === 'airOS-local' || await tx.router.count({ where: { id: routerId, isActive: true } }), 'الشبكة غير متاحة', 404)
     if (subscribed) await tx.appFlag.upsert({ where: { key }, create: { key, value }, update: { value } })
     else await tx.appFlag.deleteMany({ where: { key } })
     await tx.activityLog.create({

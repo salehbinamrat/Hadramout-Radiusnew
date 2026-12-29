@@ -77,6 +77,7 @@ echo configured
 runNode=(node --conditions=react-server --import tsx)
 cd backend
 case "${LAB_SCENARIO:-failover}" in
+  devices) "${runNode[@]}" --test tests/antenna-starlink.lab.cjs; exit ;;
   direct) "${runNode[@]}" --test tests/direct-enrollment.lab.cjs; exit ;;
   gateways) "${runNode[@]}" --test tests/gateway-flow.lab.cjs; exit ;;
   failover|cohort) ;;

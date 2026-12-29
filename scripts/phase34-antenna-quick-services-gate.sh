@@ -26,14 +26,22 @@ c1_migration31() {
 }
 
 c2_reboot_service() {
-  test -f "$ROOT_DIR/backend/src/server/antennas/reboot-service.ts" \
-    && grep -q 'hostVerifier:' "$ROOT_DIR/backend/src/server/antennas/reboot-service.ts" \
-    && grep -q ':execute {/system reboot}' "$ROOT_DIR/backend/src/server/antennas/reboot-service.ts" \
-    && grep -q '/interface/wifi' "$ROOT_DIR/backend/src/server/antennas/reboot-service.ts" \
-    && grep -q '/usr/etc/rc.d/rc.softrestart save' "$ROOT_DIR/backend/src/server/antennas/reboot-service.ts" \
-    && grep -q 'mca-status' "$ROOT_DIR/backend/src/server/antennas/reboot-service.ts" \
-    && grep -q 'computeNextRebootAt' "$ROOT_DIR/backend/src/server/antennas/reboot-service.ts" \
-    && grep -q 'runDueAntennaReboots' "$ROOT_DIR/backend/src/server/antennas/reboot-service.ts"
+  test -s "$ROOT_DIR/backend/src/server/antennas/transport.ts" \
+    && grep -Fq 'hostVerifier' "$ROOT_DIR/backend/src/server/antennas/transport.ts" \
+    && grep -Fq 'authorizeReboot' "$ROOT_DIR/backend/src/server/antennas/transport.ts" \
+    && grep -Fq 'expectedMac' "$ROOT_DIR/backend/src/server/antennas/transport.ts" \
+    && grep -Fq 'reboot' "$ROOT_DIR/backend/src/server/antennas/transport.ts" \
+    && ! grep -Fq 'StrictHostKeyChecking' "$ROOT_DIR/backend/src/server/antennas/transport.ts" \
+    && ! grep -Fq 'routeros' "$ROOT_DIR/backend/src/server/antennas/transport.ts" \
+    && test -s "$ROOT_DIR/backend/src/server/antennas/timers.ts" \
+    && grep -Fq 'FOR UPDATE' "$ROOT_DIR/backend/src/server/antennas/timers.ts" \
+    && grep -Fq 'bootConfirmed' "$ROOT_DIR/backend/src/server/antennas/timers.ts" \
+    && grep -Fq 'confirmedCount' "$ROOT_DIR/backend/src/server/antennas/timers.ts" \
+    && grep -Fq 'attemptAt' "$ROOT_DIR/backend/src/server/antennas/timers.ts" \
+    && grep -Fq 'SENT' "$ROOT_DIR/backend/src/server/antennas/timers.ts" \
+    && grep -Fq 'CLAIMED' "$ROOT_DIR/backend/src/server/antennas/timers.ts" \
+    && grep -Fq 'UNKNOWN' "$ROOT_DIR/backend/src/server/antennas/timers.ts" \
+    && grep -Fq '15 * minute' "$ROOT_DIR/backend/src/server/antennas/timers.ts"
 }
 
 c3_worker_wired() {
@@ -41,22 +49,36 @@ c3_worker_wired() {
 }
 
 c4_api_security() {
-  test -f "$ROOT_DIR/backend/src/app/api/antennas/quick-services/route.ts" \
-    && grep -q "requirePermission('antennas.view')" "$ROOT_DIR/backend/src/app/api/antennas/quick-services/route.ts" \
-    && grep -q "requirePermission('antennas.reboot')" "$ROOT_DIR/backend/src/app/api/antennas/quick-services/route.ts" \
-    && grep -q 'rateLimit' "$ROOT_DIR/backend/src/app/api/antennas/quick-services/route.ts" \
-    && grep -q 'parseBody' "$ROOT_DIR/backend/src/app/api/antennas/quick-services/route.ts" \
-    && grep -q 'set_reboot_schedule' "$ROOT_DIR/backend/src/app/api/antennas/quick-services/route.ts" \
-    && grep -q 'reboot_now' "$ROOT_DIR/backend/src/app/api/antennas/quick-services/route.ts" \
-    && grep -q 'wireless_reset' "$ROOT_DIR/backend/src/app/api/antennas/quick-services/route.ts"
+  test -s "$ROOT_DIR/backend/src/app/api/antennas/route.ts" \
+    && grep -Fq 'requirePermission' "$ROOT_DIR/backend/src/app/api/antennas/route.ts" \
+    && grep -Fq 'antennaRateLimit' "$ROOT_DIR/backend/src/app/api/antennas/route.ts" \
+    && grep -Fq 'timerAction' "$ROOT_DIR/backend/src/app/api/antennas/route.ts" \
+    && grep -Fq 'sec-fetch-site' "$ROOT_DIR/backend/src/app/api/antennas/route.ts" \
+    && test -s "$ROOT_DIR/backend/src/server/antennas/timers.ts" \
+    && grep -Fq 'reboot' "$ROOT_DIR/backend/src/server/antennas/timers.ts" \
+    && grep -Fq 'schedule' "$ROOT_DIR/backend/src/server/antennas/timers.ts" \
+    && grep -Fq 'scopeFilter' "$ROOT_DIR/backend/src/server/antennas/timers.ts" \
+    && grep -Fq 'getUserPermissions' "$ROOT_DIR/backend/src/server/antennas/timers.ts" \
+    && grep -Fq 'resolveSessionOperatorScope' "$ROOT_DIR/backend/src/server/antennas/timers.ts" \
+    && grep -Fq 'guard(db' "$ROOT_DIR/backend/src/server/antennas/timers.ts" \
+    && grep -Fq 'timerRule' "$ROOT_DIR/backend/src/server/antennas/timers.ts" \
+    && grep -Fq 'z.strictObject' "$ROOT_DIR/backend/src/server/antennas/timers.ts"
 }
 
 c5_ui_mounted() {
-  test -f "$ROOT_DIR/frontend/src/components/antennas/AntennaQuickServicesPanel.tsx" \
-    && grep -q 'كل أسبوع (7 أيام)' "$ROOT_DIR/frontend/src/components/antennas/AntennaQuickServicesPanel.tsx" \
-    && grep -q 'تأكيد إعادة التشغيل الآن' "$ROOT_DIR/frontend/src/components/antennas/AntennaQuickServicesPanel.tsx" \
-    && grep -q 'AntennaQuickServicesPanel' "$ROOT_DIR/frontend/src/app/admin/antennas/page.tsx" \
-    && grep -q 'الخدمات السريعة والمؤقت' "$ROOT_DIR/frontend/src/app/admin/antennas/page.tsx"
+  test -s "$ROOT_DIR/frontend/src/components/antennas/AntennaQuickServicesPanel.tsx" \
+    && grep -Fq 'إعادة التشغيل الآن' "$ROOT_DIR/frontend/src/components/antennas/AntennaQuickServicesPanel.tsx" \
+    && grep -Fq 'confirm(' "$ROOT_DIR/frontend/src/components/antennas/AntennaQuickServicesPanel.tsx" \
+    && grep -Fq 'weekly' "$ROOT_DIR/frontend/src/components/antennas/AntennaQuickServicesPanel.tsx" \
+    && grep -Fq 'Asia/Aden' "$ROOT_DIR/frontend/src/components/antennas/AntennaQuickServicesPanel.tsx" \
+    && grep -Fq 'إلغاء المؤقت' "$ROOT_DIR/frontend/src/components/antennas/AntennaQuickServicesPanel.tsx" \
+    && grep -Fq 'إيقاف مؤقت' "$ROOT_DIR/frontend/src/components/antennas/AntennaQuickServicesPanel.tsx" \
+    && grep -Fq 'timer' "$ROOT_DIR/frontend/src/components/antennas/AntennaQuickServicesPanel.tsx" \
+    && ! grep -Fq 'wireless_reset' "$ROOT_DIR/frontend/src/components/antennas/AntennaQuickServicesPanel.tsx" \
+    && ! grep -Fq 'backup_config' "$ROOT_DIR/frontend/src/components/antennas/AntennaQuickServicesPanel.tsx" \
+    && test -s "$ROOT_DIR/frontend/src/app/admin/antennas/page.tsx" \
+    && grep -Fq 'AntennaQuickServicesPanel' "$ROOT_DIR/frontend/src/app/admin/antennas/page.tsx" \
+    && grep -Fq 'rtl' "$ROOT_DIR/frontend/src/app/admin/antennas/page.tsx"
 }
 
 c6_docs() {
@@ -64,10 +86,10 @@ c6_docs() {
 }
 
 check "P34-1: Migration #31 (antenna_reboot_schedules) verified (31/31)" c1_migration31
-check "P34-2: Real SSH reboot engine (airOS + RouterOS v6/v7 non-interactive + host fingerprint)" c2_reboot_service
+check "P34-2: Pinned same-session airOS preflight, evidence-based reboot and DB locking" c2_reboot_service
 check "P34-3: Scheduled reboot runner wired into antenna-worker.ts" c3_worker_wired
-check "P34-4: Quick services API RBAC, rate-limit, Zod validation, confirmation" c4_api_security
-check "P34-5: Simplified Arabic RTL UI mounted with weekly timer & 2-step confirm" c5_ui_mounted
+check "P34-4: Shared access-controlled reboot path for admin clients" c4_api_security
+check "P34-5: RTL approval and calendar UI with no browser execution" c5_ui_mounted
 check "P34-6: Phase 34 Arabic documentation present" c6_docs
 
 echo "Phase 34 summary: $PASS passed, $FAIL failed."

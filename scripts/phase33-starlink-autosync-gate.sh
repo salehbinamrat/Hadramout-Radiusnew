@@ -26,40 +26,56 @@ c1_migration30() {
 }
 
 c2_enterprise_sync_service() {
-  test -f "$ROOT_DIR/backend/src/server/services/network/starlink-sync.ts" \
-    && grep -q 'https://starlink.com/api/public/v2' "$ROOT_DIR/backend/src/server/services/network/starlink-sync.ts" \
-    && grep -q 'https://starlink.com/api/auth/connect/token' "$ROOT_DIR/backend/src/server/services/network/starlink-sync.ts" \
-    && grep -q '/billing/balance' "$ROOT_DIR/backend/src/server/services/network/starlink-sync.ts" \
-    && grep -q '/billing/invoices' "$ROOT_DIR/backend/src/server/services/network/starlink-sync.ts" \
-    && grep -q 'encryptSecretIfConfigured' "$ROOT_DIR/backend/src/server/services/network/starlink-sync.ts" \
-    && grep -q 'AbortSignal.timeout' "$ROOT_DIR/backend/src/server/services/network/starlink-sync.ts" \
-    && grep -q 'STARLINK_SESSION_TTL_DAYS = 15' "$ROOT_DIR/backend/src/server/services/network/starlink-sync.ts"
+  test -s "$ROOT_DIR/backend/src/server/services/network/starlink-sync.ts" \
+    && grep -Fq 'https://starlink.com/api/public/v2' "$ROOT_DIR/backend/src/server/services/network/starlink-sync.ts" \
+    && grep -Fq 'https://starlink.com/api/auth/connect/token' "$ROOT_DIR/backend/src/server/services/network/starlink-sync.ts" \
+    && grep -Fq '/billing/balance' "$ROOT_DIR/backend/src/server/services/network/starlink-sync.ts" \
+    && grep -Fq '/billing/invoices' "$ROOT_DIR/backend/src/server/services/network/starlink-sync.ts" \
+    && grep -Fq 'isEncryptedSecret' "$ROOT_DIR/backend/src/server/services/network/starlink-sync.ts" \
+    && grep -Fq 'decryptSecret' "$ROOT_DIR/backend/src/server/services/network/starlink-sync.ts" \
+    && grep -Fq 'AbortSignal.timeout' "$ROOT_DIR/backend/src/server/services/network/starlink-sync.ts" \
+    && grep -Fq 'accountNumber' "$ROOT_DIR/backend/src/server/services/network/starlink-sync.ts" \
+    && grep -Fq 'verifiedBilling' "$ROOT_DIR/backend/src/server/services/network/starlink-sync.ts"
 }
 
 c3_no_token_leak() {
-  grep -q 'hasSavedSession: Boolean(row.encryptedSessionToken)' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/route.ts" \
-    && grep -q 'hasSavedSession: Boolean(row.encryptedSessionToken)' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/[id]/route.ts" \
-    && grep -q "encryptedSessionToken: null" "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/[id]/route.ts" \
-    && grep -q 'sync_enterprise' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/[id]/route.ts" \
-    && grep -q 'save_session' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/[id]/route.ts"
+  test -s "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/directory.ts" \
+    && grep -Fq 'operatorId' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/directory.ts" \
+    && grep -Fq 'installation' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/directory.ts" \
+    && grep -Fq 'accountId_operatorId_installation' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/directory.ts" \
+    && grep -Fq 'starlinkBrowser.delete' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/directory.ts" \
+    && ! grep -Fq 'sessionCookie' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/directory.ts" \
+    && ! grep -Fq 'rawText' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/directory.ts" \
+    && ! grep -Fq 'save_session' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/directory.ts" \
+    && ! grep -Fq 'portalPassword' "$ROOT_DIR/backend/src/app/api/network/starlink/profiles/directory.ts"
 }
 
 c4_flutter_webview() {
-  test -f "$ROOT_DIR/mobile/admin_app/lib/features/network_hub/starlink_portal_webview_screen.dart" \
-    && grep -q 'webview_flutter: \^4.10.0' "$ROOT_DIR/mobile/admin_app/pubspec.yaml" \
-    && grep -q 'WebViewCookieManager' "$ROOT_DIR/mobile/admin_app/lib/features/network_hub/starlink_portal_webview_screen.dart" \
-    && grep -q 'clearCookies' "$ROOT_DIR/mobile/admin_app/lib/features/network_hub/starlink_portal_webview_screen.dart" \
-    && grep -q 'onNavigationRequest' "$ROOT_DIR/mobile/admin_app/lib/features/network_hub/starlink_portal_webview_screen.dart" \
-    && grep -q 'تأكيد حذف الملف' "$ROOT_DIR/mobile/admin_app/lib/features/network_hub/starlink_profiles_screen.dart" \
-    && grep -q 'save_session' "$ROOT_DIR/mobile/admin_app/lib/features/network_hub/starlink_portal_webview_screen.dart" \
-    && grep -q 'StarlinkPortalWebViewScreen' "$ROOT_DIR/mobile/admin_app/lib/features/network_hub/starlink_profiles_screen.dart"
+  test -s "$ROOT_DIR/mobile/admin_app/android/app/src/main/kotlin/com/salfanet/admin_app/StarlinkPortal.kt" \
+    && grep -Fq 'MULTI_PROFILE' "$ROOT_DIR/mobile/admin_app/android/app/src/main/kotlin/com/salfanet/admin_app/StarlinkPortal.kt" \
+    && grep -Fq 'WebViewCompat.setProfile' "$ROOT_DIR/mobile/admin_app/android/app/src/main/kotlin/com/salfanet/admin_app/StarlinkPortal.kt" \
+    && grep -Fq 'ProfileStore.getInstance().deleteProfile' "$ROOT_DIR/mobile/admin_app/android/app/src/main/kotlin/com/salfanet/admin_app/StarlinkPortal.kt" \
+    && ! grep -Fq 'CookieManager' "$ROOT_DIR/mobile/admin_app/android/app/src/main/kotlin/com/salfanet/admin_app/StarlinkPortal.kt" \
+    && ! grep -Fq 'addJavascriptInterface' "$ROOT_DIR/mobile/admin_app/android/app/src/main/kotlin/com/salfanet/admin_app/StarlinkPortal.kt" \
+    && test -s "$ROOT_DIR/mobile/admin_app/ios/Runner/AppDelegate.swift" \
+    && grep -Fq 'WKWebsiteDataStore(forIdentifier:' "$ROOT_DIR/mobile/admin_app/ios/Runner/AppDelegate.swift" \
+    && grep -Fq 'WKWebsiteDataStore.remove' "$ROOT_DIR/mobile/admin_app/ios/Runner/AppDelegate.swift" \
+    && ! grep -Fq 'evaluateJavaScript' "$ROOT_DIR/mobile/admin_app/ios/Runner/AppDelegate.swift" \
+    && test -s "$ROOT_DIR/mobile/admin_app/lib/features/network_hub/starlink_portal_webview_screen.dart" \
+    && grep -Fq 'MethodChannel' "$ROOT_DIR/mobile/admin_app/lib/features/network_hub/starlink_portal_webview_screen.dart" \
+    && grep -Fq 'installation' "$ROOT_DIR/mobile/admin_app/lib/features/network_hub/starlink_portal_webview_screen.dart" \
+    && ! grep -Fq 'runJavaScript' "$ROOT_DIR/mobile/admin_app/lib/features/network_hub/starlink_portal_webview_screen.dart" \
+    && ! grep -Fq 'clearCookies' "$ROOT_DIR/mobile/admin_app/lib/features/network_hub/starlink_portal_webview_screen.dart"
 }
 
 c5_web_enterprise_ui() {
-  grep -q 'Enterprise Billing API v2' "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx" \
-    && grep -q 'sync_enterprise' "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx" \
-    && grep -q 'تأكيد الحذف النهائي' "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx" \
-    && ! grep -q '<article' "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx"
+  test -s "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx" \
+    && grep -Fq 'sync_enterprise' "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx" \
+    && grep -Fq 'تحديث يدوي' "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx" \
+    && grep -Fq 'عزل الجلسات' "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx" \
+    && ! grep -Fq 'window.open' "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx" \
+    && ! grep -Fq 'iframe' "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx" \
+    && ! grep -Fq 'sessionCookie' "$ROOT_DIR/frontend/src/components/network/StarlinkProfilesPanel.tsx"
 }
 
 c6_docs() {
@@ -67,10 +83,10 @@ c6_docs() {
 }
 
 check "P33-1: Migration #30 (sync_mode, encrypted_session_token, enterprise_client_id) verified (30/30)" c1_migration30
-check "P33-2: Enterprise Billing API v2 service + AES-256-GCM vault + 15-day session TTL" c2_enterprise_sync_service
-check "P33-3: Zero raw token exposure in API + clean wipe on sign_out" c3_no_token_leak
-check "P33-4: Flutter isolated StarlinkPortalWebViewScreen + webview_flutter ^4.10.0" c4_flutter_webview
-check "P33-5: Web Enterprise API v2 UI integrated with zero <article> collision" c5_web_enterprise_ui
+check "P33-2: Strict official billing verification and encrypted Enterprise credentials" c2_enterprise_sync_service
+check "P33-3: No raw browser credentials, targeted clearing, per-user installation" c3_no_token_leak
+check "P33-4: Persistent native profiles without exporting cookies" c4_flutter_webview
+check "P33-5: Web isolation warning, explicit ACC and safe refresh" c5_web_enterprise_ui
 check "P33-6: Phase 33 Arabic documentation present" c6_docs
 
 echo "Phase 33 summary: $PASS passed, $FAIL failed."

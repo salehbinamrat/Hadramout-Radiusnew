@@ -117,6 +117,7 @@ void main() {
     await _mount(tester, permissions: {'routers.view'});
     expect(api.calls, isEmpty);
     await _mount(tester, hub: true, permissions: {'network.view'});
+    expect(find.text('حسابات ستارلينك'), findsNothing);
     await _tap(tester, 'ستارلينك');
     expect(api.calls.single.path, '/api/network/starlink');
     await tester.tap(find.byTooltip('الصفحة التالية'));

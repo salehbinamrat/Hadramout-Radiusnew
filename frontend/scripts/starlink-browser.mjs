@@ -57,6 +57,7 @@ try {
       const url = new URL(req.url());
       if (url.pathname === '/') return route.fulfill({ contentType: 'text/html; charset=utf-8', body:
         '<!doctype html><html lang="ar" dir="rtl" class="' + theme + '"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body><div id="root" class="hadramout-admin"></div></body></html>' });
+      if (url.pathname === '/api/network/starlink/profiles') return route.fulfill({json:{profiles:[],grants:[]}});
       if (url.pathname !== '/api/network/starlink') return route.abort();
       const json = (value, status = 200) => route.fulfill({ status, json: value });
       const q = url.searchParams.get('q');

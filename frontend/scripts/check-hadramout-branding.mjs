@@ -2521,7 +2521,11 @@ test('Starlink inventory validates records and only allows operator-approved pri
  assert.ok(schema.includes('model starlinkTerminal {'));assert.ok(schema.includes('model fiber_cables {'));
  const page=read('frontend/src/app/admin/network/starlink/page.tsx');
  assert.ok(page.includes("الموقع المسجل يدوي وليس تتبع GPS حياً"));
- assert.ok(page.includes('https://www.starlink.com/account'));
+ assert.ok(!page.includes('https://www.starlink.com/account'));
+ const portal=read('mobile/admin_app/android/app/src/main/kotlin/com/salfanet/admin_app/StarlinkPortal.kt');
+ assert.ok(portal.includes('https://www.starlink.com/account'));
+ assert.ok(portal.indexOf('WebViewCompat.setProfile(') >= 0 && portal.indexOf('WebViewCompat.setProfile(') < portal.indexOf('web.loadUrl('));
+ assert.ok(read('mobile/admin_app/ios/Runner/AppDelegate.swift').includes('https://www.starlink.com/account'));
 });
 
 

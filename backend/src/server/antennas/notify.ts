@@ -217,7 +217,7 @@ export async function dispatch(
       const head = batch[0].event
       const result = await push(id, {
         title: head.kind === 'RECOVERY' ? 'تعافي الأنتينات' : 'تنبيه الأنتينات',
-        body: [c.site, c.sector || head.node.name, head.code, batch.length + ' جهاز'].join(' · '),
+        body: [c.site, c.sector || head.node.name, ({UNREACHABLE:head.kind === 'RECOVERY' ? 'عودة الاتصال' : 'انقطاع الاتصال',FINGERPRINT:'تغيرت هوية SSH',REBOOT_FAILED:'تعذر تنفيذ إعادة التشغيل',REBOOT_CONFIRMED:'تم تأكيد إعادة التشغيل',REBOOT_UNKNOWN:'تعذر تأكيد الإقلاع',REBOOT_LATE:'تأخرت عودة الجهاز',REBOOT_SKIPPED:'فات موعد إعادة التشغيل'} as Record<string,string>)[head.code] ?? head.code, batch.length + ' جهاز'].join(' · '),
         url: '/admin/antennas?tab=alerts',
         tag: 'antenna-' + head.id,
       }).catch(() => ({ sent: 0 }))

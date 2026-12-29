@@ -57,7 +57,7 @@ const port = (value: number) => number(1, 65535, value)
 export const limits = z
   .strictObject({
     down: number(2, 12, 3),
-    up: number(2, 10, 2),
+    up: number(1, 10, 2),
     weak: number(-100, -31, -75),
     recover: number(-99, -30, -70),
     drop: number(2, 50, 8),
@@ -78,6 +78,8 @@ export const limits = z
 export const storedConfig = z
   .strictObject({
     site: text(100).min(1),
+    areaLabel: text(100).optional(),
+    pingOnly: z.boolean().optional(),
     tower: text(100).default(''),
     sector: text(100).default(''),
     group: text(80).default(''),
