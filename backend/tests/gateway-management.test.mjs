@@ -76,6 +76,7 @@ test('dashboard blocks foreign origins, revoked permissions and unpreviewed appl
     '@/server/middleware/rate-limit':{rateLimit:async()=>false},
     '@/lib/parse-body':{parseBody:async(req,schema)=>({data:schema.parse(await req.json())})},
     '@/server/cache/redis':{},'@/server/crypto/secret-vault':{},'@/server/services/network/remote-site-planner':planner,
+    '@/server/services/network/site-prefix':require('../src/server/services/network/site-prefix.ts'),
     '@/server/services/network/site-enrollment':{enrollmentCommand:require('zod').z.never()},
     '@/server/services/network/gateway-registry':{...registry,gateways:async()=>[g],exclusive:async(id,f)=>f()},
   });

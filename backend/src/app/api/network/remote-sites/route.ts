@@ -35,7 +35,7 @@ const createRemoteSiteSchema = z.object({
   lanPrefix:z.string().trim().max(18).optional(),
   gatewayId: z.string().regex(/^gw_[0-9a-f]{24}$/).optional(),
   name: z.string().trim().min(2).max(120),
-  slot: z.coerce.number().int().min(3).max(254),
+  slot: z.coerce.number().int().min(3).max(999999),
   kind: z.enum(['v7', 'v6_l2tp', 'relay']).default('v7'),
   routerOsVersion: z.string().min(1).max(80).optional(),
   tunnelIp: z.string().trim().min(7).max(45),
@@ -130,6 +130,7 @@ export async function GET() {
         helperInstalled: isRemoteSiteHelperInstalled(),
         preflight,
         nextSuggestedSlot: nextSlot,
+        nextManagedSlot: suggestNextSlot(usedSlots,true),
         sites: enriched,
       },
       { headers: { 'Cache-Control': 'private, no-store' } },
@@ -182,11 +183,11 @@ export async function POST(req: NextRequest) {
 
   try {
     const existingSites = await prisma.remoteSite.findMany({
-      select: { id: true, slot: true, tunnelIp: true, nasSourceIp: true, hubTunnelIp:true, dellTunnelIp:true,lanPrefix:true },
+      select: { id: true, slot: true, tunnelIp: true, nasSourceIp: true, hubTunnelIp:true, dellTunnelIp:true,kind:true,onboardingMode:true,lanPrefix:true },
     });
 
     const nasSourceIp = input.kind === 'relay' ? (input.nasSourceIp || '').trim() : input.tunnelIp;
-    const planned={...input,dellTunnelIp,nasSourceIp};
+    const planned={...input,onboardingMode,dellTunnelIp,nasSourceIp};
     const overlap=prefixIssue(planned,existingSites);
     if(overlap)return NextResponse.json({error:overlap},{status:409});
     if (!resolvedProfile) {
@@ -212,7 +213,7 @@ export async function POST(req: NextRequest) {
         coaPort: input.coaPort,
         radiusEnabled: false, // Management-only onboarding is strictly the default
       },
-      existingSites,
+      existingSites, undefined, Boolean(input.gatewayId),
     );
 
     if (validationErrors.length > 0) {
@@ -237,7 +238,7 @@ export async function POST(req: NextRequest) {
     const routerId = input.registerRouter ? `remote-site-${input.slot}-${crypto.randomBytes(4).toString('hex')}` : null;
 
     const created = await prisma.$transaction(async (tx) => {
-      const allocations=await tx.remoteSite.findMany({select:{tunnelIp:true,nasSourceIp:true,hubTunnelIp:true,dellTunnelIp:true,lanPrefix:true,wgPublicKey:true}});
+      const allocations=await tx.remoteSite.findMany({select:{tunnelIp:true,nasSourceIp:true,hubTunnelIp:true,dellTunnelIp:true,kind:true,onboardingMode:true,lanPrefix:true,wgPublicKey:true}});
       if(prefixIssue(planned,allocations)|| (input.wgPublicKey && allocations.some(s=>s.wgPublicKey===input.wgPublicKey)))return null;
       if(input.gatewayId) {
         const list=await gateways(tx);

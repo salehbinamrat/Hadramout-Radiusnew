@@ -67,6 +67,7 @@ interface RemoteSitesListResponse {
   serviceIp?: string|null;
   helperInstalled: boolean;
   preflight: PreflightData;
+  nextManagedSlot?: number | null;
   nextSuggestedSlot: number | null;
   sites: RemoteSiteItem[];
 }
@@ -88,7 +89,7 @@ function derivePrefix(ip: string): string {
 // The suggestion is editable. Ownership and overlap are checked again in the database.
 function freeAddress(hub:string,service:string,slot:number,sites:RemoteSiteItem[]){
   const prefix=derivePrefix(hub);
-  if(!prefix || !Number.isInteger(slot) || slot<3 || slot>254)return '';
+  if(!prefix || !Number.isInteger(slot) || slot<3 || slot>999999)return '';
   const used=new Set([hub,service,...sites.flatMap(s=>[s.hubTunnelIp,s.dellTunnelIp,s.tunnelIp,s.nasSourceIp])]);
   for(let n=0;n<252;n++){
     const value=prefix+((slot-3+n)%252+3);
@@ -154,7 +155,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,onPrivateRoute,
 
       // Auto-populate discovered topology safely without hard-coding example IPs
       const disc = data.preflight?.discovered;
-      const nextSlot = data.nextSuggestedSlot ?? 0;
+      const nextSlot = (gateway ? data.nextManagedSlot ?? data.nextSuggestedSlot : data.nextSuggestedSlot) ?? 0;
       setForm((prev) => {
         if(gateway) {
           const address=freeAddress(gateway.hub,gateway.dell,nextSlot,data.sites);
@@ -488,6 +489,9 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,onPrivateRoute,
               onChange={(e) => setForm({ ...form, name: e.target.value })}
             />
           </label>
+          {gateway&&<label>المنطقة (اختياري)
+            <input maxLength={60} value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}/>
+          </label>}
           <label>شبكة الفرع الخاصة (اختياري)
             <input dir="ltr" value={form.lanPrefix} maxLength={18} onChange={e=>setForm({...form,lanPrefix:e.target.value})}/>
             <small>اكتب شبكة CIDR لاكتشاف التداخل. لن نضيف مسارًا لشبكة المشتركين. بدونها يقتصر الفحص على العناوين المسجلة.</small>
@@ -523,7 +527,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,onPrivateRoute,
               <button type="button" onClick={()=>changeTransport('any-relay',true)}>استخدام وسيط Linux</button>
             </div>
           </div>}
-          <label>
+          {!gateway&&<label>
             رقم الموقع الفريد (3–254)
             <input
               dir="ltr"
@@ -532,7 +536,8 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,onPrivateRoute,
               value={form.slot}
               onChange={(e) => handleSlotChange(e.target.value)}
             />
-          </label>
+          </label>}
+          {gateway&&!form.tunnelIp&&<p role="alert">تحقّق من توفر عنوان في هذه البوابة أو اختر بوابة أخرى.</p>}
           <label>
             عنوان نفق الموقع البعيد (/32)
             <input

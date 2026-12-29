@@ -105,9 +105,9 @@ export function deriveSubnetPrefix(tunnelIp: string): string | null {
   return `${parts[0]}.${parts[1]}.${parts[2]}.`;
 }
 
-export function suggestNextSlot(usedSlots: number[]): number | null {
+export function suggestNextSlot(usedSlots: number[], managed = false): number | null {
   const used = new Set(usedSlots);
-  for (let slot = 3; slot <= 254; slot++) {
+  for (let slot = 3; slot <= (managed ? 999999 : 254); slot++) {
     if (!used.has(slot)) return slot;
   }
   return null;
@@ -117,6 +117,7 @@ export function validateRemoteSitePlan(
   input: RemoteSitePlanInput,
   existingSites: Array<{ id?: string; slot: number; tunnelIp: string; nasSourceIp: string }>,
   currentId?: string,
+  managed = false,
 ): string[] {
   const errors: string[] = [];
 
@@ -126,8 +127,8 @@ export function validateRemoteSitePlan(
   if (!input.name || input.name.trim().length < 2 || /[\r\n\u2028\u2029]/.test(input.name)) {
     errors.push('أدخل اسماً واضحاً للموقع البعيد (حرفين على الأقل).');
   }
-  if (!Number.isInteger(input.slot) || input.slot < 3 || input.slot > 254) {
-    errors.push('رقم الموقع يجب أن يكون بين 3 و 254.');
+  if (!Number.isInteger(input.slot) || input.slot < 3 || input.slot > (managed ? 999999 : 254)) {
+    errors.push(managed ? 'رقم الموقع خارج نطاق البوابات.' : 'رقم الموقع يجب أن يكون بين 3 و 254.');
   }
   if (!isPublicIpv4(input.hubPublicIp)) {
     errors.push('عنوان بوابة AWS يجب أن يكون IPv4 عاماً صالحاً.');
@@ -425,7 +426,7 @@ export function gatewayBootstrap(site: Pick<RemoteSitePlanInput,
   const {slot,tunnelIp:ip,nasSourceIp:nas,hubPublicIp:host,dellTunnelIp:dell,apiPort:api,wgPort:port} = site;
   if (!isValidWgPublicKey(hubKey) || !isPublicIpv4(host) || ![ip,nas,dell].every(isPrivateIpv4) ||
       [hubKey,ip,nas,host,dell].some(value=>value.trim()!==value) ||
-      !Number.isInteger(slot) || slot<3 || slot>254 ||
+      !Number.isInteger(slot) || slot<3 || slot>999999 ||
       ![api,port].every(n=>Number.isInteger(n) && n>=1024 && n<=65535)) throw Error('INVALID_PLAN');
   if (enrollment && (site.existingPeer || site.kind!=='v7' || api!==8729 ||
       !validEnrollmentOrigin(enrollment.origin) || !/^c[a-z0-9]{24}$/.test(enrollment.site) ||

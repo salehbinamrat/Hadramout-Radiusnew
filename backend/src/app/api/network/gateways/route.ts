@@ -9,6 +9,7 @@ import { rateLimit } from '@/server/middleware/rate-limit';
 import { parseBody } from '@/lib/parse-body';
 import { invalidateKey, CACHE_KEYS } from '@/server/cache/redis';
 import { encryptSecret } from '@/server/crypto/secret-vault';
+import { transferAddress } from '@/server/services/network/site-prefix';
 import { gatewayBootstrap, deriveSubnetPrefix } from '@/server/services/network/remote-site-planner';
 import { gatewayPreflight, isolationPrefix, unpairPrefix, command, conflicts, freshManagement, decode, endpoint, exclusive, gateways, identifier, interfaceName,
   label, matches, pack, prefix, publicKey, rememberRetirement, retiredKey, sameOrigin, type Gateway } from '@/server/services/network/gateway-registry';
@@ -210,9 +211,11 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>,actor:string) 
     const dest=body.action==='transfer'?(await gateways()).find(v=>v.id===body.destination):g;
     if(!dest || (body.action==='transfer' && (dest.id===g.id || s.kind!=='v7'))) return fail('النقل يتطلب بوابة أخرى وموقعًا مباشرًا متوقفًا.');
     const moving=dest.id!==g.id;
-    const ip=moving?deriveSubnetPrefix(dest.hub)+String(s.slot):s.tunnelIp;
-    const nas=moving?ip:s.nasSourceIp;
     const ok=await prisma.$transaction(async tx=>{
+      const ip=moving?transferAddress(s,dest,await tx.remoteSite.findMany({where:{id:{not:s.id}},
+        select:{tunnelIp:true,nasSourceIp:true,hubTunnelIp:true,dellTunnelIp:true,lanPrefix:true,kind:true,onboardingMode:true}})):s.tunnelIp;
+      if(!ip)return false;
+      const nas=moving?ip:s.nasSourceIp;
       const registry=await gateways(tx);
       if(moving && (!registry.some(v=>v.id===dest.id)||await tx.appFlag.findUnique({where:{key:unpairPrefix+dest.id}}))) return false;
       if(body.key&&(registry.some(v=>v.public===body.key)||
