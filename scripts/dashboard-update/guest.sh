@@ -160,6 +160,19 @@ NGINX
       if ! as_app git diff --quiet HEAD; then part=installed-dirty; fi
       if as_app git ls-files --others --exclude-standard | grep -Ev '^(ecosystem.config.js|INSTALLATION_INFO.txt)$' | grep . >/dev/null; then part=installed-extra; fi
       if [[ -d /etc/hadramout-update ]]; then part=apply; fi
+      if grep -qx SUPERVISOR=INSTALLED /opt/provision; then
+        part=mobile-install
+        hold=$(sed -nE 's/^MOBILE_CERTIFICATE_HOLD=([a-z0-9-]+[.][0-9]+)$/\1/p' /opt/provision | tail -1)
+        check=$(sed -nE 's/^MOBILE_CERTIFICATE_CHECK=([A-Z_]{2,24})$/\1/p' /opt/provision | tail -1)
+        part="$part.${hold:-unknown}.${check:-none}"
+        if [[ $hold == recovery.* || $hold == socket.* ]]; then
+          rc=$(systemctl show -p ExecMainStatus --value hadramout-mobile-recovery.service || :)
+          tag=$(journalctl -b -u 'hadramout-mobile*' -o cat --no-pager |
+            grep -Eo 'status=[0-9]+/[A-Z_]+|PERMISSIONS|CHECK_FAILED|BUSY|DENIED|RECOVERY|Permission denied|Connection reset|No such file|Read-only file system' |
+            tail -1 | tr -cd 'A-Za-z0-9_' || :)
+          part="$part.${rc:-0}.${tag:-other}"
+        fi
+      fi
     fi
     false
   fi
