@@ -64,7 +64,7 @@ async function discover() {
     if (!refs) return unavailable('تعذّر التحقق من بصمات المستودع.');
     mainCommit=refs.main;
     tagPresent=refs.tag!==null;
-    if (!tagPresent) return unavailable('لم ينشر المالك إصدارًا بالوسم server-approved في Radiusnew حتى الآن.');
+    if (!tagPresent) return unavailable('لم يُنشر إصدار بالوسم server-approved في مستودع حضرموت راديوس الحديث حتى الآن.');
     if (!checks.publisher) return unavailable('يلزم تثبيت مفتاح التحقق العام المعتمد للناشر على الخادم.');
     failureStage='approval';
     const approval=await fetchServerApproval();

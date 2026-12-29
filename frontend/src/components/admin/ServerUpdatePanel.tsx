@@ -138,8 +138,8 @@ export function ServerUpdatePanel() {
   };
   const busy=pending||status?.phase==='running';
   const button='min-h-[44px] min-w-[44px] focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 rounded-xl border border-border px-3 py-2 text-sm font-semibold disabled:opacity-50';
-  return <section dir="rtl" className="ao-card space-y-4 p-4" aria-label="تحديث حضرموت راديوس">
-    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">تحديث حضرموت راديوس</h2>
+  return <section dir="rtl" className="ao-card space-y-4 p-4" aria-label="تحديث حضرموت راديوس الحديث">
+    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">تحديث حضرموت راديوس الحديث</h2>
       <button type="button" className={button} disabled={checking||busy} onClick={check}>{checking?'جارٍ التحقق…':'التحقق من التحديثات'}</button></div>
     <p className="text-sm text-muted-foreground">مصدر التحديث <a className="underline break-all" dir="ltr" href="https://github.com/salehbinamrat/Hadramout-Radiusnew/tree/main" target="_blank" rel="noopener noreferrer">salehbinamrat/Hadramout-Radiusnew · main</a>. تظهر الترقية بعد اعتماد إصدار موقّع متوافق مع نسختك.</p>
     <ServerUpdateTools version={version} installed={offer?.localCommit} latest={offer?.mainCommit} signed={offer?.approval?.commit}

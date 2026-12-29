@@ -9,9 +9,12 @@ const root=process.argv[2];
 const frontend=path.join(root,'frontend');
 const tmp=path.dirname(fileURLToPath(import.meta.url));
 const bundle=await build({
- stdin:{contents:"import React from 'react';import {createRoot} from 'react-dom/client';import {ServerUpdatePanel} from './src/components/admin/ServerUpdatePanel';createRoot(document.getElementById('root')).render(<ServerUpdatePanel/>);",resolveDir:frontend,loader:'tsx'},
+ stdin:{contents:"import React from 'react';import {createRoot} from 'react-dom/client';import SystemPage from './src/app/admin/system/page';createRoot(document.getElementById('root')).render(<SystemPage/>);",resolveDir:frontend,loader:'tsx'},
  bundle:true,write:false,jsx:'automatic',platform:'browser',format:'iife',define:{'process.env.NEXT_PUBLIC_API_URL':'""'},nodePaths:[path.join(tmp,'node_modules')],
  plugins:[{name:'lab-api-only',setup(b){
+  b.onResolve({filter:/^@\/components\/admin\/ServerUpdatePanel$/},()=>({path:path.join(frontend,'src/components/admin/ServerUpdatePanel.tsx')}));
+  b.onResolve({filter:/^@\/lib\/api\/hooks$/},()=>({path:'system-info',namespace:'fixture'}));
+  b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const useApiQuery=()=>({data:null,isLoading:false,isError:false,refetch:()=>{}});'}));
   b.onResolve({filter:/^@\/lib\/api$/},()=>({path:path.join(frontend,'src/lib/api/client.ts')}));
   b.onResolve({filter:/^@\/lib\/server-update-panel-status$/},()=>({path:path.join(frontend,'src/lib/server-update-panel-status.ts')}));
  }}]
@@ -71,6 +74,12 @@ try{
  offer={...offer,ready:false,hasUpdate:false,approval:null,commits:[],remoteCommit:'unknown',
    checks:{source:true,build:true,supervisor:false,publisher:false}};
  await page.goto(url);
+ const setup=page.getByRole('region',{name:'تجهيز التحديث من لوحة التحكم'});
+ await setup.waitFor();
+ assert.match(await setup.innerText(),/حضرموت راديوس الحديث/);
+ assert.equal(await setup.locator('bdi').innerText(),'salehbinamrat/Hadramout-Radiusnew');
+ assert.equal(await setup.getByRole('link').getAttribute('href'),'https://github.com/salehbinamrat/Hadramout-Radiusnew/blob/main/docs/SAFE-SERVER-UPDATE.md');
+ assert.doesNotMatch(await page.locator('main').innerText(),/Hadramout-RadiusPlus|راديوس بلس/i);
  await visible('متطلبات التحديث غير مكتملة');
  await visible('مفتاح التحقق العام للناشر');
  await button('فحص محلي للخادم').click();
