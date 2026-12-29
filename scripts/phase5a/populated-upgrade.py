@@ -16,8 +16,9 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 BASE = 'ac22c2d4978f88701c34fdebd6c5bf59f0dc26ec'
 PRE_ROUTERS = '1355fbb9225bd9e80f819eb46d9179b3ce993da4'
-HISTORY = {36: '24.0.9', 40: 'beforeRouters'}
-PENDING = ['20261227000100_radius_evidence', '20261227000200_map_defaults', '20261227000300_preserve_radacct_closure', '20261227000400_radacct_receipt', '20261229000100_router_connections', '20261229000200_site_prefix']
+PRE_DEVICES = '80e5751ba0d5102b7713db58dee02b8185b2e54b'
+HISTORY = {36: '24.0.9', 40: 'beforeRouters', 42: 'beforeDevices'}
+PENDING = ['20261227000100_radius_evidence', '20261227000200_map_defaults', '20261227000300_preserve_radacct_closure', '20261227000400_radacct_receipt', '20261229000100_router_connections', '20261229000200_site_prefix', '20261230000100_antenna_starlink']
 MARK = 'hr_lab_interrupted'
 SPEC = importlib.util.spec_from_file_location('restore', Path(__file__).with_name('database-restore.py'))
 db = importlib.util.module_from_spec(SPEC)
@@ -107,6 +108,12 @@ def business_rows(database):
         require(db.query(database, 'SELECT COUNT(*) FROM remote_sites WHERE lanPrefix IS NOT NULL') == ['0'],
                 'invented site prefix')
         rows = re.sub(rb'^(INSERT INTO `remote_sites` VALUES .*),NULL\);$', rb'\1);', rows, flags=re.M)
+    if db.query(database, "SHOW COLUMNS FROM starlink_profiles LIKE 'accountId'"):
+        require(db.query(database, 'SELECT COUNT(*) FROM starlink_browsers') == ['0'],
+                'unexpected browser profile creation')
+        # Compare every legacy field. Only the ten new NULLs and false are allowed.
+        rows = re.sub(rb'^(INSERT INTO `starlink_profiles` VALUES .*?)(?:,NULL){10},0\);$',
+                      rb'\1);', rows, flags=re.M)
     return sorted(rows.splitlines())
 
 
@@ -143,6 +150,8 @@ def rehearse(tmp, local, sha, base, count):
     apply(seed,old,local,names)
     db.query(seed,Path(__file__).with_name('database-fixtures.sql').read_text())
     db.query(seed,"INSERT INTO map_settings(id,defaultLat,defaultLon,updatedAt) VALUES ('saved',0,0,NOW(3))")
+    if base == PRE_DEVICES:
+        db.query(seed, "INSERT INTO starlink_profiles(id,name,account_number) VALUES ('legacy','station','ACC-000001')")
     if base == PRE_ROUTERS:
         # A legacy router, its voucher assignment and a branch must survive without auto-enrolment.
         db.query(seed, """
@@ -168,7 +177,7 @@ def rehearse(tmp, local, sha, base, count):
             history(target,HISTORY[count])
     recover(failed)
     apply(failed,fail_dir,local,pending,pending[0])
-    created = 'router_connections' if base == PRE_ROUTERS else 'radius_attempts'
+    created = {BASE: 'radius_attempts', PRE_ROUTERS: 'router_connections', PRE_DEVICES: 'starlink_browsers'}[base]
     require(db.query(failed,f"SHOW TABLES LIKE '{created}'")==[created] and
             business_rows(failed)==before,'partial DDL or business rows not as expected')
     recover(restored)
@@ -193,7 +202,7 @@ def rehearse(tmp, local, sha, base, count):
                 'incorrect defaults')
     require(db.structure(restored)==db.structure(seed),'recovered structure differs')
     print(json.dumps({
-        'base': base, 'sha': sha, 'mode': 'sql-only' if local else 'prisma', 'migrations': [count, 42],
+        'base': base, 'sha': sha, 'mode': 'sql-only' if local else 'prisma', 'migrations': [count, 43],
         'preserved': True, 'partialFailureVerified': True, 'prismaRetryBlocked': None if local else True,
         'restored': True, 'fixtureRows': sum(line.startswith(b'INSERT INTO ') for line in before),
     }))
@@ -206,6 +215,6 @@ if __name__=='__main__':
     local = sys.argv[1]=='--local-sql'
     sha = git('rev-parse','HEAD')
     guard(local,sha)
-    for base, count in ((BASE, 36), (PRE_ROUTERS, 40)):
+    for base, count in ((BASE, 36), (PRE_ROUTERS, 40), (PRE_DEVICES, 42)):
         with tempfile.TemporaryDirectory(prefix='hr-upgrade-') as directory:
             rehearse(Path(directory),local,sha,base,count)

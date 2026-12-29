@@ -15,7 +15,7 @@ CREATE TABLE starlink_browsers (
  verifiedAt DATETIME(3) NULL,
  updatedAt DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
  UNIQUE KEY uq_starlink_browser (accountId,operatorId,installation),
- FOREIGN KEY (accountId) REFERENCES starlink_accounts(id) ON DELETE CASCADE ON UPDATE CASCADE
+ CONSTRAINT starlink_browsers_accountId_fkey FOREIGN KEY (accountId) REFERENCES starlink_accounts(id) ON DELETE CASCADE ON UPDATE CASCADE
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE starlink_profiles
@@ -31,7 +31,7 @@ ALTER TABLE starlink_profiles
  ADD archivedAt DATETIME(3) NULL,
  ADD syncLease DATETIME(3) NULL,
  ADD syncFailed BOOLEAN NOT NULL DEFAULT FALSE,
- ADD FOREIGN KEY (accountId) REFERENCES starlink_accounts(id) ON DELETE SET NULL ON UPDATE CASCADE;
+ ADD CONSTRAINT starlink_profiles_accountId_fkey FOREIGN KEY (accountId) REFERENCES starlink_accounts(id) ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- Historical counters included commands without proof of a new boot.
 ALTER TABLE antenna_reboot_schedules
