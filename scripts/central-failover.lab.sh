@@ -80,7 +80,7 @@ case "${LAB_SCENARIO:-failover}" in
   devices) "${runNode[@]}" --test tests/antenna-starlink.lab.cjs; exit ;;
   direct) "${runNode[@]}" --test tests/direct-enrollment.lab.cjs; exit ;;
   gateways) "${runNode[@]}" --test tests/gateway-flow.lab.cjs; exit ;;
-  failover) ;;
+  failover|cohort) ;;
   *) exit 2 ;;
 esac
 "${runNode[@]}" tests/central-handlers.lab.cjs > "$T/api.log" 2>&1 &
@@ -88,6 +88,7 @@ apipid=$!
 for i in {1..90};do grep -q listening "$T/api.log" && break; sleep .25;done
 grep -q listening "$T/api.log"
 echo handlers_ready
+if [[ ${LAB_SCENARIO:-} == cohort ]]; then "${runNode[@]}" tests/cloud-cohort.lab.cjs; exit; fi
 cp -a "$T/fr" "$T/backup"
 sed -i "s|$T/fr|$T/backup|g;s|^pidfile = .*|pidfile = $T/backup.pid|" "$T/backup/radiusd.conf"
 sed -i 's/38152/38252/g;s/38153/38253/g' "$T/backup/sites-enabled/default"

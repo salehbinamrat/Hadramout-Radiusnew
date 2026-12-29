@@ -10,13 +10,13 @@ function load(file,deps={}) {
  const source=fs.readFileSync(new URL('../src/'+file,import.meta.url),'utf8');
  const out=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true},reportDiagnostics:true});
  assert.equal(out.diagnostics.filter(x=>x.category===ts.DiagnosticCategory.Error).length,0);
- vm.runInNewContext(out.outputText,{module,exports:module.exports,require:id=>{if(id in deps)return deps[id];throw Error('Unexpected dependency '+id)},URL,Headers,Date,process:{env:{NEXTAUTH_SECRET:'fixture-secret-not-production'}},console});
+ vm.runInNewContext(out.outputText,{module,exports:module.exports,require:id=>{if(id in deps)return deps[id];throw Error('Unexpected dependency '+id)},URL,Headers,Date,process:{env:{NEXTAUTH_SECRET:'fixture-secret-not-production-long-only',NEXTAUTH_URL:'https://cloud.example.org'}},console});
  return module.exports;
 }
 const protocol=load('lib/mobile-connection.ts');
 const auth=load('lib/mobile-auth.ts',{'node:crypto':crypto,'./yemen-phone.ts':load('lib/yemen-phone.ts',{})});
 const reply={json:(body,opts={})=>({body,status:opts.status??200,headers:new Headers(opts.headers)})};
-const common={'next/server':{NextResponse:reply},'@/server/middleware/rate-limit':{rateLimit:async()=>false,RateLimitPresets:{auth:{},strict:{}}}};
+const common={'node:crypto':crypto,'@/server/network/tunnel-settings':require('../src/server/network/tunnel-settings.ts'),'next/server':{NextResponse:reply},'@/server/middleware/rate-limit':{rateLimit:async()=>false,RateLimitPresets:{auth:{},strict:{}}}};
 test('pairing accepts only origin, trusted transport policy and no credentials in QR payload',()=>{
  assert.equal(protocol.normalizeMobileOrigin(' radius.example.org:8443 '),'https://radius.example.org:8443');
  for(const v of ['http://example.org','https://user:pw@example.org','https://example.org/api','https://example.org?','https://example.org#','https://example.org\\abc','https://host.invalid','https://salfa.my.id'])assert.equal(protocol.mobilePairingPayload(v),null,v);
@@ -24,12 +24,16 @@ test('pairing accepts only origin, trusted transport policy and no credentials i
 });
 test('probe rejects unknown role, DB failure and rate limit, distinguishes login configuration',async()=>{
  let queried=0,providers=0,otpEnabled=false,fail=false,limited=false;
- const db={company:{findFirst:async()=>{queried++;if(fail)throw Error('offline');return {name:'fixture'}}},agentLoginCredential:{findFirst:async()=>null},pppoeUser:{findFirst:async()=>null},whatsapp_reminder_settings:{findFirst:async()=>({otpEnabled})},whatsapp_providers:{findFirst:async()=>{providers++;return null}}};
+ const db={company:{findFirst:async()=>{queried++;if(fail)throw Error('offline');return {id:'company-test',name:'fixture'}}},agentLoginCredential:{findFirst:async()=>null},pppoeUser:{findFirst:async()=>null},whatsapp_reminder_settings:{findFirst:async()=>({otpEnabled})},whatsapp_providers:{findFirst:async()=>{providers++;return null}}};
  const route=load('app/api/public/mobile-connection/route.ts',{...common,'@/server/db/client':{prisma:db},'@/server/app-version':{getAppVersion:()=> '1.1.0'},'@/lib/mobile-connection':protocol,'@/server/middleware/rate-limit':{rateLimit:async()=>limited,RateLimitPresets:{auth:{}}}});
  const req=role=>({nextUrl:new URL('https://example.org/?role='+role)});
  assert.equal((await route.GET(req('other'))).status,400);assert.equal(queried,0);
  // Agent login service is available without WhatsApp. Account policy is private until password verification.
  let r=await route.GET(req('agent'));assert.equal(r.body.loginConfigured,true);assert.equal(r.body.loginVerified,false);
+ assert.equal(r.body.cloudOrigin,'https://cloud.example.org');
+ assert.match(r.body.installation,/^[0-9a-f]{64}$/);
+ assert.doesNotMatch(JSON.stringify(r.body),/company-test|fixture-secret/);
+ assert.notEqual((await route.GET(req('customer'))).body.installation,r.body.installation);
  r=await route.GET(req('customer'));assert.equal(r.body.loginConfigured,true);assert.equal(r.body.databaseReady,true);
  assert.equal(providers,0);
  otpEnabled=true;

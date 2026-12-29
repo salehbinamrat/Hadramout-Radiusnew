@@ -77,7 +77,8 @@ export async function invokeRemoteSiteHelper(
         });
       });
 
-      proc.once('close', (code) => {
+      proc.once('close', (code, signal) => {
+        if (signal === 'SIGTERM' && proc.killed) { resolve({ok:false,code:'HELPER_TIMEOUT'}); return; }
         try {
           const parsed = JSON.parse(stdout.trim()) as HelperResponse;
           resolve(parsed);

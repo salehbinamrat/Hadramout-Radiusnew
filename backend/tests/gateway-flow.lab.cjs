@@ -145,6 +145,14 @@ test('hybrid registry and remote-site lifecycle use real isolated MariaDB record
   assert.equal((await health()).dellVersion,'1.1.1');
   assert.equal((await history()).status,'warning');
   hubAge=2;
+  const measure=()=>check(api.POST(req({id,action:'measure',window:'1',authorized:true})));
+  assert.equal((await measure()).measurement.summary.n,1);
+  const measurement=(await measure()).measurement;
+  assert.equal(measurement.summary.n,2);
+  assert.equal(measurement.summary.answered,2);
+  assert.equal(measurement.summary.loss,null);
+  assert.ok(measurement.sample.dbMs>=0);
+  assert.doesNotMatch(JSON.stringify(measurement),/not-for-client/);
   const ready=await health();
   assert.equal(ready.recoverySupported,true);
   assert.equal(ready.dellRecovery,0);

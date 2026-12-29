@@ -151,6 +151,20 @@ def evidence(iface, pub):
     return {'age': age if when and age >= 0 else None, 'rx': rx, 'tx': tx}
 
 
+def resources():
+    """Best-effort counters only. Never forward proc text or host names."""
+    try:
+        mem = {row.split(':')[0]: int(row.split()[1]) for row in Path('/proc/meminfo').read_text().splitlines()
+               if row.startswith(('MemTotal:', 'MemAvailable:'))}
+        ticks = list(map(int, Path('/proc/stat').read_text().splitlines()[0].split()[1:9]))
+        return {'ramUsed': (mem['MemTotal'] - mem['MemAvailable']) * 1024,
+                'ramTotal': mem['MemTotal'] * 1024, 'totalTicks': sum(ticks),
+                'busyTicks': sum(ticks) - ticks[3] - ticks[4],
+                'uptime': int(float(Path('/proc/uptime').read_text().split()[0]))}
+    except (IndexError, KeyError, ValueError, OSError):
+        return {}
+
+
 def table(s):
     return 'hr_' + hashlib.sha256(s['id'].encode()).hexdigest()[:20]
 
@@ -415,7 +429,7 @@ def report(g, action, site):
         return {'revoked': True}
     if action == 'health':
         return {'version': VERSION, 'sites': len(list(states())), 'recovery': recovery_count(g),
-                **evidence(g['iface'], pub)}
+                **resources(), **evidence(g['iface'], pub)}
     require(Path('/proc/sys/net/ipv4/ip_forward').read_text().strip() == '1', 'FORWARD_DISABLED')
     return change(g, site, True, action)
 
@@ -634,8 +648,9 @@ def bridge(payload):
     require(op in ACTIONS)
     if op == 'health':
         result = call(g, op)
-        info = {k: result[k] for k in ('ok', 'version', 'age', 'sites', 'rx', 'tx', 'recovery') if k in result}
-        return {**info, 'dellVersion': VERSION, 'dellRecovery': recovery_count(g)}
+        info = {k: result[k] for k in ('ok', 'version', 'age', 'sites', 'rx', 'tx', 'recovery',
+                                               'uptime', 'ramUsed', 'ramTotal', 'busyTicks', 'totalTicks') if k in result}
+        return {**info, 'dellAge': evidence(g['iface'], g['public'])['age'], 'dellVersion': VERSION, 'dellRecovery': recovery_count(g)}
     s = payload['site']
     validate(g, s)
     local = change(g, s, False, 'preview' if op != 'inspect' else 'inspect')
