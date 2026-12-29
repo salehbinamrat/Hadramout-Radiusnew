@@ -95,3 +95,62 @@ with tempfile.TemporaryDirectory() as folder, patch('os.access', return_value=Fa
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout, '');
 });
+
+test('router maintenance pairs both exact revisions with their own ledger and stops on partial DDL or sessions', () => {
+  const run = spawnSync('python3', ['-IB', '-'], {
+    encoding: 'utf8', input: String.raw`
+import contextlib, io, json, runpy, tempfile
+from pathlib import Path
+review = runpy.run_path('scripts/radius-24-preflight.py')['router_database']
+m = review.__globals__
+def report(status, label):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        assert review() == status, out.getvalue()
+    assert label in out.getvalue()
+    assert 'do-not-print' not in out.getvalue()
+def command(args, timeout=6):
+    sql = args[-1]
+    assert 'do-not-print' not in str(args)
+    assert sql.startswith('--execute=START TRANSACTION READ ONLY; SET STATEMENT max_statement_time=3 FOR SELECT ')
+    assert sql.count(';') == 3 and sql.endswith('; ROLLBACK;')
+    if 'FROM _prisma_migrations' in sql:
+        return rows
+    if 'information_schema.COLUMNS' in sql:
+        return ddl
+    assert 'FROM radacct' in sql
+    return sessions
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    m.update(APP=root,command=command)
+    for d in ('deploy', '.git', 'backend'):
+        (root/d).mkdir()
+    url = 'DATABASE_URL=mysql://fixture:do-not-print@localhost/fixture'
+    for name in ('.env', 'backend/.env'):
+        (root/name).write_text(url)
+    head = root/'.git/HEAD'
+    head.write_text('0'*40)
+    report(1, 'HOLD=BASE')
+    ledger = json.loads(Path('deploy/migrations-v24.json').read_text())
+    assert len(m['ROUTER_BASES']) == 2
+    for sha, (count, _) in m['ROUTER_BASES'].items():
+        head.write_text(sha)
+        manifest = dict(list(ledger.items())[:count])
+        (root/'deploy/migrations-v24.json').write_text(json.dumps(manifest,indent=2)+'\n')
+        rows = ''.join(k+'\t'+v+'\t1\t20261222103400.000000\n' for k,v in manifest.items())
+        ddl = '1\t2\t1\t1\n' if count == 42 else '1\t0\t0\t0\n'
+        sessions = '0\n'
+        report(0, 'MIGRATIONS='+str(count))
+        sessions = '1\n'
+        report(1, 'HOLD=SESSIONS')
+        ddl = '1\t2\t0\t0\n'
+        report(1, 'HOLD=ROUTER_TABLES')
+        rows = rows.replace('\t1\t','\t0\t',1)
+        report(1, 'HOLD=HISTORY')
+    (root/'backend/.env').write_text(url+'2')
+    report(1, 'HOLD=LOCAL_DATABASE')
+`,
+  });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stdout, '');
+});
