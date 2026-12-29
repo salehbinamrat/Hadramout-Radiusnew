@@ -248,7 +248,7 @@ export async function POST(request: NextRequest) {
     const storedPassword = needsApi ? connection ? encryptSecret(password!) : encryptSecretIfConfigured(password ?? null) : null;
     const testApi = needsApi && !binding;
     if (testApi && !(await verifyRouterApi({ ipAddress, username: username ?? null, password: storedPassword, port: portInt }))) {
-      return NextResponse.json({ error: 'تعذّر التحقق من اتصال MikroTik وهويته.' }, { status: 400 });
+      return NextResponse.json({ error: connection ? 'تعذّر إثبات اتصال API-SSL. راجع 8729 وصلاحيات الحساب وثقة الخادم بالشهادة ومطابقة عنوان الإدارة لها.' : 'تعذّر التحقق من اتصال MikroTik وهويته.' }, { status: 400 });
     }
 
     const data = {
@@ -269,7 +269,7 @@ export async function POST(request: NextRequest) {
         latitude: latitude ?? null,
         longitude: longitude ?? null,
         vpnClientId: binding,
-        isActive: true,
+        isActive: connection ? parsed.data.isActive ?? true : true,
       };
     const router = connection ? await prisma.$transaction(async tx=>{
       const addresses=[nasname,ipAddress];
@@ -280,8 +280,8 @@ export async function POST(request: NextRequest) {
     },{isolationLevel:'Serializable'}) : await prisma.router.create({data});
     if(!router)return NextResponse.json({error:'تأكد من تفرد عنوان الراوتر ومصدره وسر NAS.'},{status:409});
 
-    const radiusWarning = await applyNasChanges();
-    if(connection && !radiusWarning) await prisma.routerConnection.updateMany({where:{routerId:router.id,revision:1},data:{syncedAt:new Date()}});
+    const radiusWarning = data.isActive ? await applyNasChanges() : null;
+    if(connection && data.isActive && !radiusWarning) await prisma.routerConnection.updateMany({where:{routerId:router.id,revision:1},data:{syncedAt:new Date()}});
 
     // Log activity
     try {
@@ -311,7 +311,7 @@ export async function POST(request: NextRequest) {
       success: !radiusWarning, radiusWarning,
       router: sanitizeRouterResponse(router),
       apiVerified: testApi,
-      message: radiusWarning || (testApi ? 'تم تسجيل الراوتر والتحقق من الاتصال.' : 'تم تسجيل الجهاز.'),
+      message: radiusWarning || (connection ? 'حُفظ التسجيل. يلزم اختبار مصادقة ومحاسبة من الراوتر.' : testApi ? 'تم تسجيل الراوتر والتحقق من الاتصال.' : 'تم تسجيل الجهاز.'),
     });
   } catch (error) {
     if(['P2002','P2034'].includes((error as {code?:string}).code||'')) return NextResponse.json({error:'تعارض تسجيل. حدّث قائمة الراوترات قبل إعادة المحاولة.'},{status:409});

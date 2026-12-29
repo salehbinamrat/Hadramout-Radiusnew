@@ -379,11 +379,11 @@ export default function RouterPage() {
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/45 dark:bg-black/60 backdrop-blur-sm" onClick={() => setScriptModalData(null)}>
           <div className="bg-card border border-border rounded-xl w-full max-w-2xl mx-4 max-h-[90vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between p-4 border-b border-border">
-              <h2 className="font-bold text-brand-500">{t('network.radiusScriptGenerated')}</h2>
+              <h2 className="font-bold text-brand-500">معاينة سكربت الربط · يلزم إدخال السر</h2>
               <button onClick={() => setScriptModalData(null)} className="text-muted-foreground hover:text-foreground" aria-label="إغلاق"><X className="w-5 h-5" /></button>
             </div>
             <div className="p-4 overflow-y-auto flex-1">
-              <p className="text-sm text-muted-foreground mb-3">قبل النسخ، افتح محررًا محليًا موثوقًا وضع سر NAS نفسه بين علامتي الاقتباس في سطر <code dir="ltr">:local hrSecret &quot;&quot;</code> بعد النسخ وقبل التنفيذ. لا ترسل النص بعد تعديله. راجع إعدادات الخدمة الحالية وخذ نسخة احتياطية.</p>
+              <p className="text-sm text-muted-foreground mb-3">هذا قالب يتوقف إذا غاب السر. بعد نسخه إلى محرر محلي موثوق، أدخل سر هذا الراوتر وحده بين علامتي الاقتباس في سطر <code dir="ltr">:local hrSecret &quot;&quot;</code> ثم نفّذه في WinBox ضمن New Terminal. لا تشارك النص المعدّل أو تحفظه في ملفات عامة. راجع إعدادات الخدمة الحالية وخذ نسخة احتياطية.</p>
               <div className="mb-3 rounded-lg border border-border bg-muted p-3 text-sm text-foreground">
                 <strong>إعداد RADIUS المشترك لإصدارات RouterOS</strong>
                 <p>راجع الأوامر المدعومة في جهازك عبر WinBox. إن غابت خاصية مطلوبة فاستخدم الإعداد اليدوي واختبر الخدمة قبل اعتمادها.</p>
@@ -409,11 +409,11 @@ export default function RouterPage() {
               <button onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(scriptModalData.script)
-                  addToast({ type: 'success', title: 'نُسخت أوامر RADIUS' })
+                  addToast({ type: 'success', title: 'نُسخ القالب دون السر' })
                 } catch {
                   showError('تعذّر النسخ. حدّد الأوامر وانسخها يدويًا.')
                 }
-              }} className="flex-1 px-4 py-2 text-sm font-bold bg-primary text-primary-foreground rounded-lg">{t('network.copyScript')}</button>
+              }} className="flex-1 px-4 py-2 text-sm font-bold bg-primary text-primary-foreground rounded-lg">نسخ القالب دون السر</button>
             </div>
           </div>
         </div>,
@@ -423,7 +423,7 @@ export default function RouterPage() {
         <div className="relative space-y-6">
           <PageHeader
             icon={<Server />}
-            title="مركز ربط الراوترات"
+            title="مركز ربط وإدارة الراوترات"
             description={t('network.routerManagementDesc')}
             actions={canManage && isSuperAdmin && <ActionButton variant="primary" icon={<Plus />} onClick={() => {setAdding(true);window.scrollTo(0,0)}}>{t('network.addRouter')}</ActionButton>}
           />

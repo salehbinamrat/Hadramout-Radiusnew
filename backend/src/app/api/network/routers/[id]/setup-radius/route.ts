@@ -124,11 +124,18 @@ export async function POST(
     const selector = hotspot ? ` called-id="${server}"` : '';
     // With both services, each explicitly approved scope gets its own selector.
     const matchService=direct?.service==='both'?' and service~"'+service+'"':'';
+    const local=direct && ['LAN_DIRECT','PRIVATE_ROUTED'].includes(direct.method);
+    const checks = local ? [
+      `:if ([:len [/ip address find where disabled=no and address~"^${nasSrcAddress.split('.').join('[.]')}/"]] = 0) do={ :error "Verify active NAS source address" }`,
+      `:if ([:len [/radius find where service~"${service}"]] > 0) do={ :error "Review existing RADIUS service and priority" }`,
+    ] : [];
     const script = [
       '{', ...preconditions,
       '# Enter the NAS secret locally between the quotes before running.',
       ':local hrSecret ""',
-      ':if ([:len $hrSecret] < 6) do={ :error "Set the NAS secret locally before applying" }',
+      local ? ':if ([:len $hrSecret] < 16 || [:len $hrSecret] > 96) do={ :error "Set the NAS secret locally before applying" }'
+        : ':if ([:len $hrSecret] < 6) do={ :error "Set the NAS secret locally before applying" }',
+      ...checks,
       `:if ([:len [/radius find where address=${radiusServerIp}${matchService}]] > 0) do={ :error "Review existing RADIUS destination" }`,
       ...(direct?.backupIp ? [`:if ([:len [/radius find where address=${direct.backupIp}${matchService}]] > 0) do={ :error "Review backup RADIUS destination" }`] : []),
       `/radius add address=${radiusServerIp} secret=$hrSecret src-address=${nasSrcAddress} service=${service}${selector} authentication-port=${radiusAuthPort} accounting-port=${radiusAcctPort} timeout=3s comment="Hadramout ${service}"`,
@@ -142,6 +149,7 @@ export async function POST(
       success: true,
       message: 'أدخل سر NAS محليًا قبل تنفيذ الأوامر.',
       script,
+      ...(local&&{requiresLocalSecret:true,globalPpp:!hotspot}),
       compatibilityNote,
       scriptRos6:script,
       scriptRos7:script,
