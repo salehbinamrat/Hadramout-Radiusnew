@@ -1,4 +1,4 @@
-import 'package:salfanet_shared_ui/salfanet_shared_ui.dart' show PrivateUploadSession, hadramoutApiError, hadramoutTransportAllowed, HadramoutEndpoint;
+import 'package:salfanet_shared_ui/salfanet_shared_ui.dart' show PrivateUploadSession, hadramoutApiError, hadramoutTransportAllowed, HadramoutEndpoint, HadramoutPathMonitor, HadramoutPaths;
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../storage/secure_storage.dart';
@@ -49,12 +49,17 @@ class ApiClient {
   static final ApiClient instance = ApiClient._internal();
   late final Dio _dio;
   late final uploads = PrivateUploadSession(() => _dio);
+  late final _paths = HadramoutPathMonitor(
+    _dio, uploads, role: 'customer',
+    persist: _persistServer, onMoved: () => onUnauthorized?.call(),
+  );
 
   /// Called when a request comes back 401 — lets AuthProvider force logout
   /// without ApiClient needing to know about it directly.
   void Function()? onUnauthorized;
 
   String get baseUrl => _dio.options.baseUrl;
+  HadramoutPaths? get automaticPaths => _paths.current;
   HadramoutEndpoint? get pairedEndpoint => HadramoutEndpoint.savedFor(_dio);
   Dio downloadClient(String target) => HadramoutEndpoint.downloadClient(_dio, target);
 
@@ -68,11 +73,13 @@ class ApiClient {
   Future<void> restoreSavedBaseUrl() async {
     final saved = await SecureStorage.instance.readServerUrl();
     if (saved != null && saved.isNotEmpty) {
-      await HadramoutEndpoint.start(_dio, saved, 'customer', setBaseUrl);
+      await _paths.start(saved);
     }
   }
 
-  Future<void> setBaseUrl(String url) async {
+  Future<void> setBaseUrl(String url) => _paths.configure(url);
+
+  Future<void> _persistServer(String url) async {
     final normalized = url.trim().replaceAll(RegExp(r'/+$'), '');
     // A bearer token belongs to one operator; never carry it to a new server.
     if (await SecureStorage.instance.readServerUrl() != normalized) {
@@ -114,6 +121,9 @@ class ApiClient {
     } on ApiException {
       rethrow;
     } on DioException catch (e) {
+      if (HadramoutPathMonitor.uncertainWrite(e)) {
+        throw ApiException('تعذّر تأكيد نتيجة العملية. تحقق من السجل أو الرصيد قبل إعادة الإرسال لتجنب التكرار.');
+      }
       if (e.type == DioExceptionType.connectionTimeout ||
           e.type == DioExceptionType.receiveTimeout ||
           e.type == DioExceptionType.sendTimeout) {

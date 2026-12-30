@@ -2,14 +2,16 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart' show sha256;
-import 'package:dio/dio.dart' show Dio, DioException, InterceptorsWrapper;
+import 'package:dio/dio.dart' show Dio, DioException, DioExceptionType, InterceptorsWrapper, RequestOptions;
 import 'package:dio/io.dart' show IOHttpClientAdapter;
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/services.dart';
 import 'hadramout_auth.dart';
 import 'hadramout_qr_scanner.dart';
+import 'private_upload.dart';
 part 'hadramout_paths.dart';
+part 'hadramout_path_monitor.dart';
 
 /// HTTPS is mandatory in release. A loopback-only exception permits isolated CI/debug fixtures.
 bool hadramoutTransportAllowed(Uri uri) => uri.scheme == 'https' || (!kReleaseMode && uri.scheme == 'http' && const {'127.0.0.1', '::1', 'localhost', '10.0.2.2'}.contains(uri.host));
@@ -149,15 +151,19 @@ class HadramoutEndpoint {
   static final _locked=Expando<bool>();
   static bool needsVerification(Dio dio)=>_locked[dio]==true;
 
-  static Future<void> start(Dio dio,String saved,String role,Future<void> Function(String) switchServer) async {
+  static Future<void> start(Dio dio,String saved,String role,Future<void> Function(String) switchServer, {
+    Future<HadramoutConnectionInfo> Function(String, String) probe = probeHadramoutConnection,
+    VoidCallback? onLocked,
+  }) async {
     final paths=HadramoutPaths.read(saved);
     if(paths==null){restore(dio,saved);return;}
-    final selected=await paths.select(role);
+    final selected=await paths.select(role, probe:probe);
     if(selected==null){
       restore(dio,saved);
       _locked[dio]=true;
       dio.interceptors.insert(0,InterceptorsWrapper(onRequest:(options,handler){
         if(needsVerification(dio)){
+          onLocked?.call();
           handler.reject(DioException(requestOptions:options,error:const HadramoutConnectionException('تعذر التحقق من الخادم. أعد اختبار الربط.')));
           return;
         }
@@ -269,10 +275,11 @@ Future<HadramoutConnectionInfo> probeHadramoutConnection(String origin, String r
 
 /// The five apps use the same tested connection wizard; no credentials are sent.
 class HadramoutServerSetup extends StatefulWidget {
-  const HadramoutServerSetup({super.key, required this.role, required this.currentOrigin, this.pairedEndpoint, required this.onSave});
+  const HadramoutServerSetup({super.key, required this.role, required this.currentOrigin, this.pairedEndpoint, this.automaticPaths, required this.onSave});
   final String role;
   final String currentOrigin;
   final HadramoutEndpoint? pairedEndpoint;
+  final HadramoutPaths? automaticPaths;
   final Future<void> Function(String) onSave;
   @override
   State<HadramoutServerSetup> createState() => _HadramoutServerSetupState();
@@ -280,10 +287,14 @@ class HadramoutServerSetup extends StatefulWidget {
 class _HadramoutServerSetupState extends State<HadramoutServerSetup> {
   late final TextEditingController _origin;
   final _code = TextEditingController();
-  bool _automatic=false;
+  late bool _automatic;
+  HadramoutPaths? get _paired => widget.automaticPaths?.role == widget.role ? widget.automaticPaths : null;
+  HadramoutEndpoint? get _trustedLan => _paired?.lan ?? widget.pairedEndpoint;
+  bool _supportsAutomatic(HadramoutEndpoint? endpoint) => endpoint != null &&
+      (endpoint.local || endpoint.origin == _paired?.cloud.origin);
   HadramoutEndpoint? _pending;
   HadramoutEndpoint? _resolve(String raw) => HadramoutEndpoint.parse(
-    raw, role: widget.role, saved: widget.pairedEndpoint,
+    raw, role: widget.role, saved: _trustedLan,
   );
   void _select(HadramoutEndpoint endpoint) {
     setState(() {
@@ -295,7 +306,7 @@ class _HadramoutServerSetupState extends State<HadramoutServerSetup> {
   bool _busy = false;
   String? _message;
   @override
-  void initState() { super.initState(); _origin = TextEditingController(text: hadramoutServerConfigured(widget.currentOrigin) ? widget.currentOrigin : ''); }
+  void initState() { super.initState(); _automatic = _paired != null; _origin = TextEditingController(text: hadramoutServerConfigured(widget.currentOrigin) ? widget.currentOrigin : ''); }
   @override
   void dispose() { _origin.dispose(); _code.dispose(); super.dispose(); }
   Future<void> _paste() async {
@@ -330,7 +341,7 @@ class _HadramoutServerSetupState extends State<HadramoutServerSetup> {
   }
   Future<void> _test() async {
     if (!mounted || _busy) return;
-    final stored = widget.pairedEndpoint;
+    final stored = _trustedLan;
     final endpoint = _pending ?? _resolve(_origin.text);
     if (endpoint == null) { setState(() => _message = 'أدخل رابط بوابة هذا التطبيق أو عنوان HTTPS للنظام دون بيانات دخول.'); return; }
     if (!identical(endpoint, stored) && !endpoint.verifies(_code.text)) {
@@ -346,11 +357,28 @@ class _HadramoutServerSetupState extends State<HadramoutServerSetup> {
         setState(() => _message = 'تم التحقق من الخادم، لكن خدمة تسجيل الدخول غير مهيأة. تواصل مع المسؤول لتفعيل التحقق.');
         return;
       }
-      final pair=endpoint.local && _automatic?await HadramoutPaths.pair(endpoint,widget.role,info):null;
+      HadramoutPaths? pair;
+      if (_automatic && _supportsAutomatic(endpoint)) {
+        if (endpoint.local) {
+          pair = await HadramoutPaths.pair(endpoint, widget.role, info);
+        } else {
+          // Keep the original LAN trust when reopening settings on cloud.
+          // A public address cannot nominate a new local trust anchor.
+          final old = _paired!;
+          if (!old.matches(info) || !old.viaCloud) {
+            throw const HadramoutConnectionException('تعذّر مطابقة الخادم. أعد الربط عبر الشبكة المحلية.');
+          }
+          pair = old;
+        }
+      }
       if(!mounted)return;
+      final confirmedPaths = pair;
       final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
         title: const Text('تأكيد الخادم'), scrollable: true, content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if(pair!=null) SelectableText(pair.cloud.origin,textDirection:TextDirection.ltr),
+          if (confirmedPaths != null) SelectableText(
+            endpoint.local ? confirmedPaths.cloud.origin : confirmedPaths.lan.origin,
+            textDirection: TextDirection.ltr,
+          ),
           Text(info.company), Text('إصدار النظام: ${info.version}'), SelectableText(endpoint.origin, textDirection: TextDirection.ltr),
           const Text('تم التحقق من هوية الخدمة وتوافقها. تسجيل الدخول الفعلي لم يُختبر بعد. تحقق من العنوان مع مسؤول الشبكة.'),
         ]), actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
@@ -373,17 +401,17 @@ class _HadramoutServerSetupState extends State<HadramoutServerSetup> {
         keyboardType: TextInputType.url, autocorrect: false, decoration: const InputDecoration(labelText: 'عنوان الخادم', prefixIcon: Icon(Icons.dns_outlined))),
       const SizedBox(height: 12), OutlinedButton.icon(onPressed: _busy ? null : _scanQr, icon: const Icon(Icons.qr_code_scanner_rounded), label: const Text('مسح رمز QR بالكاميرا')),
       const SizedBox(height: 8), OutlinedButton.icon(onPressed: _busy ? null : _paste, icon: const Icon(Icons.content_paste), label: const Text('لصق عنوان أو بيانات رمز الربط')),
-      if (_pending?.local == true && !identical(_pending, widget.pairedEndpoint)) ...[
+      if (_pending?.local == true && !identical(_pending, _trustedLan)) ...[
         const SizedBox(height: 14),
         const Text('تحقق من عنوان الشبكة وأدخل البصمة من شاشة جهاز الخادم مباشرة أو من مسؤول الشبكة عبر قناة موثوقة.'),
         TextField(controller: _code, enabled: !_busy, textDirection: TextDirection.ltr,
           maxLength: 16, autocorrect: false, enableSuggestions: false,
           decoration: const InputDecoration(labelText: 'بصمة الربط المحلي')),
       ],
-      if((_pending??_resolve(_origin.text))?.local==true)
+      if (_supportsAutomatic(_pending ?? _resolve(_origin.text)))
         SwitchListTile(value:_automatic,onChanged:_busy?null:(v)=>setState(()=>_automatic=v),
           title:const Text('اختيار الاتصال تلقائيًا'),
-          subtitle:const Text('يفضّل التطبيق الشبكة المحلية عند بدء التشغيل. يتطلب الانتقال بين العنوانين تسجيل الدخول مجددًا.')),
+          subtitle:const Text('يفضّل التطبيق الشبكة المحلية ويتحقق من عودتها أثناء الاستخدام. يتطلب تغيير المسار تسجيل الدخول مجددًا. لا يعيد التطبيق إرسال العمليات المنقطعة.')),
       if (_message != null) Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(_message!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
       const SizedBox(height: 12), FilledButton(onPressed: _busy ? null : _test, child: _busy ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('اختبار الاتصال')),
       const SizedBox(height: 12), const Text('لا ترسل كلمة المرور قبل التحقق من عنوان الخادم. لا يقبل الربط الجديد HTTP غير المشفر.'),

@@ -1,4 +1,4 @@
-import 'package:salfanet_shared_ui/salfanet_shared_ui.dart' show PrivateUploadSession, hadramoutApiError, hadramoutTransportAllowed, HadramoutEndpoint;
+import 'package:salfanet_shared_ui/salfanet_shared_ui.dart' show PrivateUploadSession, hadramoutApiError, hadramoutTransportAllowed, HadramoutEndpoint, HadramoutPathMonitor, HadramoutPaths;
 import 'dart:convert';
 import 'dart:io' show Directory, File, FileSystemException;
 
@@ -42,6 +42,10 @@ class ApiClient {
 
   late final Dio _dio;
   late final uploads = PrivateUploadSession(() => _dio);
+  late final _paths = HadramoutPathMonitor(
+    _dio, uploads, role: 'admin',
+    persist: _persistServer, onMoved: () => onUnauthorized?.call(),
+  );
   late final PersistCookieJar _cookieJar;
   bool _ready = false;
 
@@ -50,6 +54,7 @@ class ApiClient {
   void Function()? onUnauthorized;
 
   String get baseUrl => _dio.options.baseUrl;
+  HadramoutPaths? get automaticPaths => _paths.current;
   HadramoutEndpoint? get pairedEndpoint => HadramoutEndpoint.savedFor(_dio);
   Dio downloadClient(String target) => HadramoutEndpoint.downloadClient(_dio, target);
 
@@ -79,7 +84,7 @@ class ApiClient {
     uploads.bind();
     final saved = await AppStorage.instance.readServerUrl();
     if (saved != null && saved.isNotEmpty) {
-      await HadramoutEndpoint.start(_dio, saved, 'admin', setBaseUrl);
+      await _paths.start(saved);
     }
     _ready = true;
   }
@@ -93,7 +98,9 @@ class ApiClient {
     _ready = true;
   }
 
-  Future<void> setBaseUrl(String url) async {
+  Future<void> setBaseUrl(String url) => _paths.configure(url);
+
+  Future<void> _persistServer(String url) async {
     final normalized = url.trim().replaceAll(RegExp(r'/+$'), '');
     if (!HadramoutEndpoint.needsVerification(_dio) && await AppStorage.instance.readServerUrl() == normalized) return;
     await clearSession();
@@ -338,6 +345,9 @@ class ApiClient {
     } on ApiException {
       rethrow;
     } on DioException catch (e) {
+      if (HadramoutPathMonitor.uncertainWrite(e)) {
+        throw ApiException('تعذّر تأكيد نتيجة العملية. تحقق من السجل أو الرصيد قبل إعادة الإرسال لتجنب التكرار.');
+      }
       if (e.type == DioExceptionType.connectionTimeout || e.type == DioExceptionType.receiveTimeout || e.type == DioExceptionType.sendTimeout) {
         throw ApiException('انتهت مهلة الاتصال بالخادم. تحقق من الشبكة.');
       }

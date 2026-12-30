@@ -1,4 +1,4 @@
-import 'package:salfanet_shared_ui/salfanet_shared_ui.dart' show PrivateUploadSession, hadramoutApiError, hadramoutTransportAllowed, HadramoutEndpoint;
+import 'package:salfanet_shared_ui/salfanet_shared_ui.dart' show PrivateUploadSession, hadramoutApiError, hadramoutTransportAllowed, HadramoutEndpoint, HadramoutPathMonitor, HadramoutPaths;
 import 'package:dio/dio.dart';
 
 import '../storage/app_storage.dart';
@@ -28,6 +28,10 @@ class ApiClient {
 
   late final Dio _dio;
   late final uploads = PrivateUploadSession(() => _dio);
+  late final _paths = HadramoutPathMonitor(
+    _dio, uploads, role: 'agent',
+    persist: _persistServer, onMoved: () => onUnauthorized?.call(),
+  );
   bool _ready = false;
   String? _token;
 
@@ -35,6 +39,7 @@ class ApiClient {
   void Function()? onUnauthorized;
 
   String get baseUrl => _dio.options.baseUrl;
+  HadramoutPaths? get automaticPaths => _paths.current;
   HadramoutEndpoint? get pairedEndpoint => HadramoutEndpoint.savedFor(_dio);
   Dio downloadClient(String target) => HadramoutEndpoint.downloadClient(_dio, target);
   bool get hasToken => _token != null && _token!.isNotEmpty;
@@ -60,13 +65,15 @@ class ApiClient {
     uploads.bind();
     final saved = await AppStorage.instance.readServerUrl();
     if (saved != null && saved.isNotEmpty) {
-      await HadramoutEndpoint.start(_dio, saved, 'agent', setBaseUrl);
+      await _paths.start(saved);
     }
     _token = await AppStorage.instance.readToken();
     _ready = true;
   }
 
-  Future<void> setBaseUrl(String url) async {
+  Future<void> setBaseUrl(String url) => _paths.configure(url);
+
+  Future<void> _persistServer(String url) async {
     final normalized = url.trim().replaceAll(RegExp(r'/+$'), '');
     if (!HadramoutEndpoint.needsVerification(_dio) && await AppStorage.instance.readServerUrl() == normalized) return;
     await clearSession();
@@ -150,6 +157,9 @@ class ApiClient {
       }
       return res.data;
     } on DioException catch (e) {
+      if (HadramoutPathMonitor.uncertainWrite(e)) {
+        throw ApiException('تعذّر تأكيد نتيجة العملية. تحقق من السجل أو الرصيد قبل إعادة الإرسال لتجنب التكرار.');
+      }
       if (e.error is ApiException) rethrow;
       throw ApiException('تعذر الاتصال بالخادم. تحقق من الشبكة أو عنوان الخادم.');
     }

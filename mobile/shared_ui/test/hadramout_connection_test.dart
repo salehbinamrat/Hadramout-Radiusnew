@@ -1,8 +1,210 @@
+import 'dart:async';
+import 'dart:typed_data';
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salfanet_shared_ui/salfanet_shared_ui.dart';
+class _InterruptedWrite implements HttpClientAdapter {
+  int requests = 0;
+  final entered = Completer<void>();
+  Completer<ResponseBody>? waiting;
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options, Stream<Uint8List>? stream, Future<void>? cancel,
+  ) async {
+    requests++;
+    if (!entered.isCompleted) entered.complete();
+    final reply = waiting;
+    if (reply != null) return reply.future;
+    throw DioException(requestOptions: options, type: DioExceptionType.receiveTimeout);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('runtime hybrid paths', () {
+    const cloud = 'https://cloud.example.org';
+    final local = HadramoutEndpoint.parse(jsonEncode({
+      'product': 'hadramout-radius', 'apiVersion': 1,
+      'origin': 'https://10.0.0.4', 'localCa': base64Encode(List.filled(320, 1)),
+    }))!;
+    final verified = HadramoutConnectionInfo('fixture', '1', true,
+        installation: 'a' * 64, cloudOrigin: cloud);
+    final mismatch = HadramoutConnectionInfo('fixture', '1', true,
+        installation: 'b' * 64, cloudOrigin: cloud);
+    late Dio dio;
+    late PrivateUploadSession session;
+    late HadramoutPathMonitor monitor;
+    late _InterruptedWrite adapter;
+    late DateTime now;
+    late HadramoutPaths pair;
+    late Completer<void> moved;
+    late List<String> switches;
+    late Future<HadramoutConnectionInfo> Function(String) probe;
+
+    setUp(() async {
+      now = DateTime.utc(2026);
+      moved = Completer<void>();
+      switches = [];
+      dio = Dio(BaseOptions(followRedirects: false));
+      session = PrivateUploadSession(() => dio)..bind();
+      adapter = _InterruptedWrite();
+      pair = await HadramoutPaths.pair(local, 'agent', verified,
+          probe: (_, _) async => verified);
+      probe = (_) async => verified;
+      monitor = HadramoutPathMonitor(
+        dio, session, role: 'agent', now: () => now, stability: Duration.zero,
+        probe: (url, role) async {
+          expect(role, 'agent');
+          return probe(url);
+        },
+        persist: (value) async {
+          switches.add(value);
+          session.invalidate();
+          HadramoutEndpoint.restore(dio, value);
+        },
+        onMoved: () => moved.complete(),
+      );
+      await monitor.start(pair.stored);
+      dio.httpClientAdapter = adapter;
+      monitor.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    });
+
+    tearDown(() {
+      monitor.dispose();
+      dio.close(force: true);
+      session.dispose();
+    });
+
+    test('a lost payment response triggers only anonymous probes and a single cutover', () async {
+      final probed = <String>[];
+      probe = (url) async {
+        probed.add(url);
+        return url == cloud ? verified : mismatch;
+      };
+      await expectLater(
+        dio.post<void>('/api/payments', data: {'amount': 14}),
+        throwsA(isA<DioException>().having(
+          HadramoutPathMonitor.uncertainWrite, 'uncertain write', true,
+        )),
+      );
+      await moved.future.timeout(const Duration(seconds: 2));
+      expect(adapter.requests, 1);
+      expect(probed, [local.stored, local.stored, cloud]);
+      expect(switches, hasLength(1));
+      expect(HadramoutPaths.read(switches.single)!.active.origin, cloud);
+      expect(session.generation, 1);
+      expect(HadramoutEndpoint.savedFor(dio), isNull);
+      expect(dio.options.baseUrl, cloud);
+      // Healthy cloud traffic must not immediately bounce back to LAN.
+      await monitor.check();
+      expect(probed, hasLength(3));
+    });
+
+    test('unverified paths are blocked, backed off and recover without replacing a session', () async {
+      var attempts = 0;
+      now = now.add(const Duration(minutes: 2));
+      probe = (_) async {
+        attempts++;
+        return mismatch;
+      };
+      await monitor.check();
+      expect(HadramoutEndpoint.needsVerification(dio), isTrue);
+      expect(attempts, 3);
+      await expectLater(dio.get<void>('/api/private'), throwsA(isA<DioException>()));
+      expect(adapter.requests, 0);
+      now = now.add(const Duration(seconds: 1));
+      await monitor.check();
+      expect(attempts, 3);
+      now = now.add(const Duration(seconds: 1));
+      await monitor.check();
+      expect(attempts, 6);
+      now = now.add(const Duration(seconds: 3));
+      await monitor.check();
+      expect(attempts, 6);
+      now = now.add(const Duration(seconds: 1));
+      probe = (_) async => verified;
+      await monitor.check();
+      expect(HadramoutEndpoint.needsVerification(dio), isFalse);
+      expect(session.generation, 0);
+      expect(switches, isEmpty);
+      expect(moved.isCompleted, isFalse);
+    });
+
+    test('transport probes never interrupt a pending write or mistake 401 for a path failure', () async {
+      var attempts = 0;
+      probe = (_) async {
+        attempts++;
+        return mismatch;
+      };
+      now = now.add(const Duration(minutes: 2));
+      final waiting = Completer<ResponseBody>();
+      adapter.waiting = waiting;
+      final write = dio.post<void>('/api/payments', data: {'amount': 9});
+      await adapter.entered.future.timeout(const Duration(seconds: 2));
+      await monitor.check();
+      expect(attempts, 0);
+      waiting.complete(ResponseBody.fromString('{}', 401));
+      await expectLater(write, throwsA(isA<DioException>().having(
+        HadramoutPathMonitor.uncertainWrite, 'clear rejection', false,
+      )));
+      expect(attempts, 0);
+      expect(adapter.requests, 1);
+      expect(switches, isEmpty);
+      expect(session.generation, 0);
+    });
+
+    test('background and revoked sessions cannot switch from a delayed health check', () async {
+      final pending = Completer<HadramoutConnectionInfo>();
+      final started = Completer<void>();
+      now = now.add(const Duration(minutes: 2));
+      probe = (url) async {
+        if (url != cloud) return mismatch;
+        started.complete();
+        return pending.future;
+      };
+      final current = monitor.check();
+      await started.future.timeout(const Duration(seconds: 2));
+      monitor.didChangeAppLifecycleState(AppLifecycleState.paused);
+      session.invalidate();
+      pending.complete(verified);
+      await current;
+      expect(switches, isEmpty);
+      expect(moved.isCompleted, isFalse);
+    });
+
+    test('coalesces concurrent checks, ignores old probes after a manual edit', () async {
+      final pending = Completer<HadramoutConnectionInfo>();
+      var cloudAttempts = 0;
+      final started = Completer<void>();
+      now = now.add(const Duration(minutes: 2));
+      probe = (url) async {
+        if (url == cloud) {
+          cloudAttempts++;
+          if (!started.isCompleted) started.complete();
+          return pending.future;
+        }
+        return mismatch;
+      };
+      final current = monitor.check();
+      await monitor.check();
+      await started.future.timeout(const Duration(seconds: 2));
+      expect(cloudAttempts, 1);
+      const replacement = 'https://replacement.example.org';
+      await monitor.configure(replacement);
+      pending.complete(verified);
+      await current;
+      expect(dio.options.baseUrl, replacement);
+      expect(moved.isCompleted, isFalse);
+      expect(switches, [replacement]);
+    });
+  });
+
   test('hybrid endpoints bind each role, require stable return and refuse mismatched origins', () async {
     final local=HadramoutEndpoint.parse(jsonEncode({'product':'hadramout-radius','apiVersion':1,'origin':'https://10.0.0.4',
       'localCa':base64Encode(List.filled(320,1))}))!;
