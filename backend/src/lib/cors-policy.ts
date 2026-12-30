@@ -39,7 +39,7 @@ export function buildApiCorsHeaders(env: NodeJS.ProcessEnv = process.env): CorsH
     { key: 'Access-Control-Allow-Origin', value: allowedOrigin },
     { key: 'Vary', value: 'Origin' },
     { key: 'Access-Control-Allow-Methods', value: 'GET,POST,PUT,DELETE,PATCH,OPTIONS' },
-    { key: 'Access-Control-Allow-Headers', value: 'Content-Type, Authorization, x-cron-secret, x-requested-with' },
+    { key: 'Access-Control-Allow-Headers', value: 'Content-Type, Authorization, x-cron-secret, x-requested-with, x-backup-upload' },
     { key: 'Access-Control-Allow-Credentials', value: 'true' },
     { key: 'Cache-Control', value: 'no-store, no-cache, must-revalidate' },
   ];

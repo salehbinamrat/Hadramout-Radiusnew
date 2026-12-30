@@ -722,3 +722,63 @@ test('AWS manual NAS needs the matching fresh site peer on AWS and does not depe
   assert.equal(site.onboardingMode,'aws_pinned_manual');
   assert.deepEqual(history,['radius','REMOTE_SITE_RADIUS_ENABLED']);
 });
+
+test('database upload rechecks scope and capacity on every part and cannot publish before verification', async () => {
+  const f = fixture();
+  const log = [];
+  let busy = false, valid = false, saved = 0, active = 0;
+  Object.assign(f.deps, {
+    '@/server/runtime/workload-guard': {workloadGuard:{acquire(lane) {
+      assert.equal(lane, 'db_backup');
+      if (busy) return { acquired: false };
+      active++;
+      return { acquired: true, release() { active--; } };
+    }}},
+    '@/server/services/activity-log.service': { logActivity: async entry => log.push(entry) },
+    '@/server/services/backup-upload': await import('../src/server/services/backup-upload.ts'),
+    '@/server/services/backup.service': { saveVerifiedUpload: async () => { saved++; return 'uploaded_fixture.sql.gz.enc'; } },
+    '@/server/services/backup-mariadb': {
+      withRestoreWorkspace: run => run('isolated'),
+      liveSchema: async () => 'expected',
+      async verifyCopy(dir, file, suffix, schema, recovery, after) {
+        assert.equal(active, 1);
+        assert.deepEqual([dir, suffix, schema, recovery], ['isolated', '.sql', 'expected', undefined]);
+        assert.equal(await file.readFile('utf8'), 'lab');
+        if (!valid) throw Error('private SQL row');
+        return {savedFilename: await after?.(file, 'digest')};
+      },
+    },
+  });
+  const post = f.route('backup/restore').POST;
+  const send = (command, body) => post(new Request('https://example.test/api/backup/restore', {
+    method:'POST', headers:{'X-Backup-Upload':command,'Content-Type':'application/octet-stream'}, body,
+  }));
+  const start = () => send('start sql 3', 'lab');
+  assert.equal((await start()).status,403);
+  f.actor.role = f.session.user.role = 'SUPER_ADMIN';
+  const {uploadId,verified} = await (await start()).json();
+  assert.equal(verified, false);
+  f.actor.isActive = false;
+  const finish = () => send('save ' + uploadId + ' 3');
+  assert.equal((await finish()).status,403);
+  f.actor.isActive = true;
+  busy = true;
+  assert.equal((await finish()).status,429);
+  busy = false;
+  const failure = await finish();
+  assert.equal(failure.status,422);
+  assert.doesNotMatch(await failure.text(), /private SQL row/);
+  assert.doesNotMatch(log.at(-1).description, /private SQL row/);
+  assert.equal(saved,0);
+  valid = true;
+  for (const command of ['verify','save']) {
+    const ack = await (await start()).json();
+    const proof = await (await send(command + ' ' + ack.uploadId + ' 3')).json();
+    assert.equal(proof.verified,true);
+    assert.equal(proof.applied,false);
+    assert.equal(Boolean(proof.savedFilename),command==='save');
+  }
+  assert.equal(saved,1);
+  assert.equal(active,0);
+  assert.deepEqual(log.map(e=>e.action),['backup_upload','backup_restore_preview','backup_upload']);
+});

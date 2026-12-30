@@ -142,6 +142,7 @@ export async function GET() {
       orderBy: { name: 'asc' },
     })) : undefined,
     dbHealthy && isGlobal ? observe(() => prisma.backupHistory.findFirst({
+      where: { type: { not: 'upload' } },
       orderBy: { createdAt: 'desc' }, select: { filename: true, status: true, createdAt: true },
     })) : undefined,
     dbHealthy && isGlobal ? observe(() => prisma.activityLog.findFirst({

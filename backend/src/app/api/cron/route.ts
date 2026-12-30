@@ -306,6 +306,7 @@ export async function POST(request: NextRequest) {
               }
             }
             const lastBk = await prisma.backupHistory.findFirst({
+              where: { type: { not: 'upload' } },
               orderBy: { createdAt: 'desc' },
               select: { status: true, filename: true },
             });
