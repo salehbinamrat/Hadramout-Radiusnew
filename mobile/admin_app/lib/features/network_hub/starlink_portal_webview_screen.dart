@@ -69,6 +69,7 @@ class StarlinkPortal {
       );
       return null;
     }
-    return result == 'confirm' || row['group'] == null ? key : null;
+    // Back, cancellation and blocked navigation must leave a new account pending.
+    return result == 'confirm' ? key : null;
   }
 }

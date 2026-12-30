@@ -94,8 +94,7 @@ try {
                 managed: true,
                 at: now,
                 revision: 1,
-                linked: true,
-                signal: -55,
+                ...(edit ? { linked: true, signal: -55 } : { issue: 'TIMEOUT', signal: -61 }),
                 uptime: 7200,
                 next: new Date(now + 84000).toISOString(),
                 rule: { mode: 'daily', zone: 'Asia/Aden' },
@@ -118,6 +117,7 @@ try {
           json: {
             success: true,
             grants: ['view', 'edit', 'open', 'create'],
+            billingTotals: { minorUnits: { USD: 1750 }, review: 1 },
             profiles: [0, 1, 2].map((i) => ({
               id: 's' + i,
               name: ['المكتب الرئيسي', 'محطة الساحل', 'الفرع الشرقي'][i],
@@ -188,9 +188,15 @@ try {
     edit = false
     await page.reload()
     await page.getByText('وصلة الوادي').waitFor()
+    await page.getByText('-61 dBm').waitFor()
+    await page.getByText(/تعذر اتصال الإدارة/).waitFor()
+    assert.equal(await page.getByText(/الربط اللاسلكي (قائم|منقطع)/).count(), 0)
+    await widthCheck()
     assert.equal(await button('إعادة التشغيل الآن').count(), 0)
     await page.goto(base + '/accounts')
     await button('المكتب الرئيسي').waitFor()
+    await page.getByText('17.50 USD', { exact: true }).waitFor()
+    await page.getByText(/لم تُحسب مستحقات 1/).waitFor()
     await widthCheck()
     await capture('starlink')
     await click('المكتب الرئيسي')

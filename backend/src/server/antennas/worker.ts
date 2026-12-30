@@ -3,7 +3,7 @@ import { alignmentAvailable } from './runtime.ts'
 import { randomUUID } from 'node:crypto'
 import { maxBatch, pollWindow, type PollWindow } from './poll-window.ts'
 import type { antennaNode, Prisma } from '@prisma/client'
-import { storedConfig as config, enabled, Denied, InterfaceInspectionUnavailable, type Settings } from './policy.ts'
+import { storedConfig as config, enabled, Denied, pin, InterfaceInspectionUnavailable, type Settings } from './policy.ts'
 import { rate, stationMeasurements, type Counter } from './telemetry.ts'
 import {
   continuity,
@@ -114,7 +114,7 @@ export async function sample(
   let radio: Raw | null = null,
     issue: string | null = null
   let probe: Awaited<ReturnType<typeof ping>> | null = null
-  let indexMissing = false
+  let indexMissing = false, fallback = false
   let verifiedWebPort: number | undefined
   let web: boolean | null = null,
     sn: Awaited<ReturnType<typeof snmp>> | null = null
@@ -142,11 +142,13 @@ export async function sample(
           radio = await transport.ssh(target, backup, n.mac)
         } catch (e) {
           const code = (e as Error).message
+          fallback = (code === 'SSH' || code === 'TIMEOUT') && c.snmp === 'v3' && !!n.mac &&
+            n.state !== 'BLOCKED' && pin.safeParse(n.fingerprint).success
           issue = [...fatal, 'SSH', 'STATUS', 'TIMEOUT'].includes(code) ? code : 'SSH'
         }
         // A changed key or rejected identity must never trigger fallback authentication.
-        if (radio && !fast) {
-          const https = c.https
+        if ((radio || fallback) && !fast) {
+          const https = radio && c.https
             ? transport.httpsStatus(n.address, c.httpsPort).then(
                 (data) => {
                   if (data.mac && data.mac !== radio?.identity.mac) return false
@@ -161,7 +163,7 @@ export async function sample(
             : null
           if (c.snmp !== 'off' && c.ifIndex > 255) indexMissing = true
           else if (c.snmp !== 'off')
-            sn = await transport.snmp(target).catch((e) => {
+            sn = await transport.snmp(target, fallback ? n.mac! : undefined).catch((e) => {
               indexMissing = e?.message === 'SNMP_INDEX'
               return null
             })
@@ -200,8 +202,9 @@ export async function sample(
       stations: stationMeasurements(previous.stations, radio?.clients ?? null, c.poll * 3),
       capabilities: radio?.capabilities ?? previous.capabilities,
       ...(radio?.wireless ? { counterAt: measurementAt, counterInterface: radio.wireless.iface } : {}),
-      ...(c.snmp !== 'off' && radio && !fast ? { snmpIndexMissing: indexMissing } : {}),
-      snmp: c.snmp !== 'off' && radio && !fast && !indexMissing ? !!sn : null,
+      ...(sn && 'fallback' in sn ? { snmpFallback: true, uptime: sn.uptime } : {}),
+      ...(c.snmp !== 'off' && (radio || fallback) && !fast ? { snmpIndexMissing: indexMissing } : {}),
+      snmp: c.snmp !== 'off' && (radio || fallback) && !fast && !indexMissing ? !!sn : null,
       snmpSignal: sn?.signal ?? null,
       snmpNoise: sn?.noise ?? null,
       https: web,
@@ -322,7 +325,7 @@ export async function sample(
             latest: json({...last,checkedAt:ts}),
             request: null,
             requestedBy: null,
-            ...(probe?.ok ? {lastSeen:at} : {}),
+            ...(probe?.ok || m.snmpFallback ? {lastSeen:at} : {}),
             ...(observed
               ? { mac: observed.identity.mac, identity: json(observed.identity), lastSeen: at }
               : {}),

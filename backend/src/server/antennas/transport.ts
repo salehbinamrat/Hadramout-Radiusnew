@@ -237,19 +237,46 @@ export function snmpValues(text: string) {
     throw Error('SNMP')
   return { signal: Number(rows[0]), noise: Number(rows[1]) }
 }
-export async function snmp(target: Target) {
+// Fallback is restricted to authenticated, encrypted SNMPv3. Read all fields in
+// one response. IF-MIB ifPhysAddress must match the pinned device on the same
+// index. hrSystemUptime is host uptime, unlike the SNMP agent's sysUpTime.
+export function snmpFallbackValues(text: string, expectedMac: string) {
+  const rows = text.trim().split(/\r?\n/).map((s) => s.trim())
+  function mac(value: string) {
+    const hex = value.replace(/^"([^"]+)"$/, '$1').trim().replace(/ +/g, ':').toUpperCase()
+    return /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(hex) &&
+      hex !== '00:00:00:00:00:00' && !(parseInt(hex.slice(0, 2), 16) & 1) ? hex : null
+  }
+  if (rows.length !== 6 || mac(rows[0]) !== expectedMac.toUpperCase()) throw Error('SNMP_IDENTITY')
+  const [, ticks, mode, oper, ap, dbm] = rows
+  const uptime = /^\d{1,10}$/.test(ticks) && Number(ticks) <= 0xffffffff ? Number(ticks) / 100 : null
+  // UBNT-AirMAX-MIB 20171003: sta(1), active interface, a distinct AP
+  // and a current signed dBm reading. Do not infer association from old SSH data.
+  const station = mode === '1' && oper === '1' && mac(ap) && mac(ap) !== mac(rows[0])
+  const signal = station && /^-[1-9]\d{0,2}$/.test(dbm) && Number(dbm) >= -130 ? Number(dbm) : null
+  return { fallback: true, signal, noise: null, uptime }
+}
+export async function snmp(target: Target, expectedMac?: string) {
+  if (expectedMac !== undefined && (!expectedMac || target.config.snmp !== 'v3')) throw Error('SNMP_IDENTITY')
   const dir = await mkdtemp(join(tmpdir(), 'airmax-'))
   try {
     await writeFile(join(dir, 'snmp.conf'), snmpConfig(target), { mode: 0o600, flag: 'wx' })
     const c = target.config
     const args = [
-      '-Oqv',
+      expectedMac ? '-Oqvtex' : '-Oqv',
       '-t',
       '2',
       '-r',
       '0',
       'udp:' + target.address + ':' + c.snmpPort,
-      ...[5, 8].map((n) => '.1.3.6.1.4.1.41112.1.4.5.1.' + n + '.' + c.ifIndex),
+      ...(expectedMac ? [
+        '.1.3.6.1.2.1.2.2.1.6.' + c.ifIndex,
+        '.1.3.6.1.2.1.25.1.1.0',
+        '.1.3.6.1.4.1.41112.1.4.1.1.2.' + c.ifIndex,
+        '.1.3.6.1.2.1.2.2.1.8.' + c.ifIndex,
+        '.1.3.6.1.4.1.41112.1.4.5.1.4.' + c.ifIndex,
+        '.1.3.6.1.4.1.41112.1.4.5.1.5.' + c.ifIndex,
+      ] : [5, 8].map((n) => '.1.3.6.1.4.1.41112.1.4.5.1.' + n + '.' + c.ifIndex)),
     ]
     const { stdout } = await run('/usr/bin/snmpget', args, {
       timeout: 3500,
@@ -263,7 +290,7 @@ export async function snmp(target: Target) {
         MIBS: '',
       },
     })
-    return snmpValues(stdout)
+    return expectedMac ? snmpFallbackValues(stdout, expectedMac) : snmpValues(stdout)
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

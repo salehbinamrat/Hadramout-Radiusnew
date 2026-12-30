@@ -6,11 +6,15 @@ import 'package:admin_app/core/api/api_client.dart';
 import 'package:admin_app/core/theme/app_theme.dart';
 import 'package:admin_app/features/auth/auth_provider.dart';
 import 'package:admin_app/features/network_hub/network_hub_screen.dart';
+import 'package:admin_app/features/network_hub/starlink_portal_webview_screen.dart';
+import 'package:admin_app/features/network_hub/starlink_profiles_screen.dart';
 import 'package:admin_app/features/network_hub/starlink_readings.dart';
 import 'package:admin_app/features/network_hub/starlink_screen.dart';
 import 'package:admin_app/models/admin_user.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
@@ -51,6 +55,38 @@ class _Fixture implements HttpClientAdapter {
   Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
     calls.add(options);
     final patch = options.method == 'PATCH';
+    if (options.uri.path.startsWith(StarlinkPortal.path)) {
+      return ResponseBody.fromString(
+        jsonEncode({
+          'success': true,
+          if (patch) ...{
+            'version': _version,
+            'profile': 'profile-key',
+          } else ...{
+            'grants': ['view'],
+            'billingTotals': {
+              'minorUnits': {'USD': 1750},
+              'review': 1,
+            },
+            'profiles': [
+              for (final id in ['A', 'B'])
+                {
+                  'id': id,
+                  'name': id,
+                  'archived': false,
+                  'group': 'shared',
+                  'balanceDue': 17.5,
+                  'currency': 'USD',
+                  'billingStatus': 'SOON',
+                  'sessionState': 'VERIFY',
+                },
+            ],
+          },
+        }),
+        200,
+        headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+      );
+    }
     final page = int.parse(options.uri.queryParameters['page'] ?? '1');
     if (patch && hold != null) await hold!.future;
     final response = patch
@@ -88,10 +124,38 @@ Future<void> _tap(WidgetTester tester, String label) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late _Fixture api;
   setUp(() {
     api = _Fixture();
     ApiClient.instance.initForTest(api);
+  });
+
+  testWidgets('shared devices use the server billing summary and disclose excluded accounts', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await tester.pumpWidget(const MaterialApp(home: StarlinkProfilesScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('المستحق 17.50 USD'), findsOneWidget);
+    expect(find.textContaining('لم تُحسب مستحقات 1'), findsOneWidget);
+    expect(find.textContaining('35.00 USD'), findsNothing);
+  });
+
+  test('closing a pending account never requests confirmation implicitly', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    const channel = MethodChannel('hadramout/starlink');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var outcome = 'return';
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'open');
+      expect(call.arguments['profile'], 'profile-key');
+      return outcome;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final row = <String, dynamic>{'id': 'A', 'name': 'A', 'version': _version};
+    expect(await StarlinkPortal.visit(row), isNull);
+    outcome = 'confirm';
+    expect(await StarlinkPortal.visit(row), 'profile-key');
+    expect(api.calls.map((r) => r.data['action']), ['open', 'open']);
   });
 
   test('only a matching version, path and current verified reading are accepted', () {

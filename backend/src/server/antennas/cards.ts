@@ -10,7 +10,12 @@ import { observeKey, ping, ssh } from './transport.ts'
 import type { Last } from './worker.ts'
 
 export function evidence(last: Last, now: number, age: number) {
-  if (!last.ssh || !last.collectedAt || last.collectedAt > now || now - last.collectedAt > age) return {}
+  if (!last.collectedAt || last.collectedAt > now || now - last.collectedAt > age) return {}
+  if (!last.ssh) {
+    if (!last.snmpFallback || !last.snmp) return {}
+    const v = last.snmpSignal
+    return { uptime: last.uptime, signal: typeof v === 'number' && v < 0 && v >= -130 ? v : null }
+  }
   const station = last.mode === 'Station'
   const count = last.mode === 'AP' ? last.count : null
   const linked = station ? last.associated : count != null ? count > 0 : null
@@ -77,7 +82,7 @@ export async function cards(db: Db, a: Access) {
             ? 'UNKNOWN'
             : n.state === 'UNREACHABLE'
               ? 'OFFLINE'
-              : m.reach === true || (m.ssh && m.collectedAt && now - m.collectedAt <= c.poll * 1500)
+              : m.reach === true || ((m.ssh || (m.snmpFallback && m.snmp)) && m.collectedAt && m.collectedAt <= now && now - m.collectedAt <= c.poll * 1500)
                 ? 'ONLINE'
                 : 'UNKNOWN'
       return {

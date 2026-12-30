@@ -138,6 +138,7 @@ test('isolated A B C A C B, operator and install boundaries, mismatch, duplicate
   assert.equal((await call('GET', a.id)).profile.balanceDue, null)
   await call('PATCH', a.id, { ...invoice, number: 'ACC-123456' })
   assert.equal((await call('GET', a.id)).profile.balanceDue, 55)
+  assert.deepEqual((await call('GET')).billingTotals, { minorUnits: { USD: 5500 }, review: 0 })
   await call(
     'PATCH',
     a.id,
@@ -151,6 +152,8 @@ test('isolated A B C A C B, operator and install boundaries, mismatch, duplicate
   await call('PATCH', a.id, { action: 'clear', profile: seen[0], installation: install })
   assert.notEqual(await open(joined), seen[0])
   assert.equal(await open(list[1]), seen[1])
+  await call('PATCH', joined.id, { ...invoice, version: joined.version, number: 'ACC-123456' })
+  assert.deepEqual((await call('GET')).billingTotals, { minorUnits: {}, review: 1 })
   await db.starlinkProfile.updateMany({
     where: { id: { in: [a.id, joined.id] } },
     data: { syncMode: 'ENTERPRISE_API', enterpriseClientId: 'fixture', encryptedSessionToken: 'fixture' },
@@ -162,6 +165,7 @@ test('isolated A B C A C B, operator and install boundaries, mismatch, duplicate
   await sync(targets[1], 409)
   await pending
   assert.equal(enterpriseCalls, 1)
+  assert.deepEqual((await call('GET')).billingTotals, { minorUnits: { USD: 2400 }, review: 0 })
   for (const d of targets) assert.equal((await call('GET', d.id)).profile.balanceDue, 24)
   assert.equal((await call('GET', list[1].id)).profile.balanceDue, null)
   await call('PATCH', list[1].id, { action: 'save_session', sessionCookie: 'not-a-secret' }, 400)

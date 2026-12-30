@@ -20,6 +20,7 @@ export type Metrics = Partial<
       issue: string | null
       ssh: boolean
       snmp: boolean | null
+      snmpFallback: boolean
       https: boolean | null
       restarts: number
       snmpSignal: number | null
@@ -75,8 +76,8 @@ export type Continuity = {
   nextPoll?: number
 }
 export function continuity(prev: Continuity, m: Metrics, p: Metrics, c: Settings, now: number) {
-  const success = m.ssh === true || m.reach === true
-  const failed = m.reach === false && !m.ssh && (!m.issue || ['SSH', 'TIMEOUT'].includes(m.issue))
+  const success = m.ssh === true || m.reach === true || (m.snmp && m.snmpFallback)
+  const failed = m.reach === false && !success && (!m.issue || ['SSH', 'TIMEOUT'].includes(m.issue))
   const failures = failed ? (prev.failures ?? 0) + 1 : 0,
     successes = success ? (prev.successes ?? 0) + 1 : 0
   const lossWindow = (prev.lossWindow ?? []).slice(-19)
