@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { supportsLocalApiChange } from '@/lib/router-api-management';
 import { fieldCheck } from '@/server/services/radius/field-check';
 import { pathIssue, directConnection } from '@/server/services/network/direct-radius';
 import net from 'node:net';
@@ -85,7 +86,7 @@ export async function GET(
     where: { id },
     select: {
       id: true,
-      name: true,
+      name: true, updatedAt: true,
       type: true,
       nasname: true,
       ipAddress: true,
@@ -253,6 +254,8 @@ export async function GET(
     serverIp:direct.serverIp,backupIp:direct.backupIp||undefined,sharedBackupConfirmed:true,
     authPort:router.ports,accountingPort:direct.accountingPort});
   const network = await requirePermission('network.view');
+  const manager = operatorScope.isGlobal && supportsLocalApiChange(router)
+    ? await requirePermission('routers.manage') : null;
   const canObserve = network.authorized && network.userId === auth.userId;
   const historyFields={id:true,intent:true,state:true,createdAt:true,updatedAt:true,actorId:true,expiresAt:true} as const;
   const [traffic, historyRows, returnIssue] = await Promise.all([
@@ -314,6 +317,7 @@ export async function GET(
         accountingTime:lastAccountingPacketAt, sessions:activeSessionsCount,stale:staleSessionsCount,
         management:manual?'غير مطلوب':!supported?'غير مدعوم':!apiProbe.ok?'تعذر التحقق':
           !deep?'لم يتم اختباره':routerOsInspection?.ok?'يعمل':routerOsInspection?.authenticated?'متصل جزئيًا':'تعذر التحقق',
+        apiManagement:manager?.authorized && manager.userId===auth.userId ? {expectedUpdatedAt:router.updatedAt} : null,
         localProfiles:!!(operatorScope.isGlobal&&supported&&router.isActive&&router.authMode==='radius'&&
           router.username&&router.password&&!site&&!router.vpnClientId&&router.ports===1812&&
           (!direct||(direct.managed&&['LAN_DIRECT','PRIVATE_ROUTED'].includes(direct.method)&&['hotspot','ppp','both'].includes(direct.service)&&!direct.backupIp&&

@@ -4,6 +4,7 @@ import {useParams} from 'next/navigation';
 import Link from 'next/link';
 import {apiAdmin} from '@/lib/api';
 import {RadiusFieldCheck} from '@/components/network/RadiusFieldCheck';
+import {RouterApiAccess} from '../RouterApiAccess';
 import {LocalProfiles} from '../LocalProfiles';
 
 type Report={
@@ -14,12 +15,14 @@ type Report={
   authState:string;observedAt:string|null;decision?:string;accounting:string;ack?:boolean|null;accountingTime:string|null;
   sessions:number|null;stale:number|null;
   localProfiles?:boolean;
+  apiManagement?:{expectedUpdatedAt:string}|null;
   packetEvidence?:{state:'OBSERVED'|'NOT_SEEN'|'UNAVAILABLE';source?:string;declared:'MATCH'|'DIFFERENT'|'UNKNOWN'};
   history:null|{id:string;intent:string;state:string;updatedAt:string;canUndo?:boolean;canReview?:boolean}[];
 };
 type Detail={connectionReport:Report;checkedAt:string;checks:{id:string;titleAr:string;detailAr:string}[]};
 const tabs=['نظرة عامة','الاتصال','الراديوس','المحاسبة','الجلسات النشطة','النفق','التشخيص','الإعدادات','سجل العمليات'];
 const operations:Record<string,string>={
+  API_ENABLED:'تم ربط الإدارة عبر API-SSL',API_DISABLED:'تم فصل الإدارة عن اللوحة',API_FAILED:'تعذّر التحقق من اتصال الإدارة',
   LAN_PREVIEW:'معاينة محفوظة',LAN_RUNNING:'قيد التنفيذ أو بانتظار التحقق',
   LAN_APPLIED:'تم حفظ الإعدادات',LAN_KEPT:'الإعدادات مطابقة دون تغيير',
   LAN_REVIEW:'تعذّر التأكد من آخر خطوة',LAN_RECOVERABLE:'تطابقت آخر خطوة مؤكدة',
@@ -138,6 +141,7 @@ export default function RouterDetails(){
         </>}
         {[0,5].includes(tab)&&<Item label="النفق" value={r.tunnel} hint={r.site?[r.site.tunnelIp,time(r.site.lastVerifiedAt),r.tunnelNote].filter(Boolean).join(' · '):undefined}/>}
       </section>
+      {r.apiManagement&&[0,1].includes(tab)&&<button className={css} onClick={()=>select(7)}>إعدادات إدارة API-SSL</button>}
       {tab===5&&r.site&&<button className={css} disabled={busy} onClick={()=>read(false,r.site?.id)}>فحص النفق</button>}
       {[2,3,4,6].includes(tab)&&<><p>فحص ميداني للقراءة فقط. ابدأ الجولة، استخدم كرت اختبار، ثم حدّث القراءة. لا تفصل مشتركًا حقيقيًا.</p><RadiusFieldCheck routerId={id}/></>}
       {c&&[6,7].includes(tab)&&<section className="space-y-2 rounded-xl border p-4 text-sm">
@@ -154,6 +158,8 @@ export default function RouterDetails(){
         {detail?.checks.filter(check=>check.id!=='api_tcp'||r.tcp!=null).map(check=><Item key={check.id} label={check.titleAr} value={check.detailAr}/>)}
         <button className={css} onClick={()=>select(7)}>إصلاح مشاكل الربط</button></>}
       {tab===7&&<section className="space-y-4">
+        {c&&r.apiManagement&&<RouterApiAccess key={r.id} id={r.id} host={r.host} managed={c.managed}
+          revision={c.revision} expectedUpdatedAt={r.apiManagement.expectedUpdatedAt} refresh={read}/>}
         {r.localProfiles&&<LocalProfiles key={r.id} id={r.id} reviewId={r.history?.find(h=>h.canReview)?.id}
           previous={partial?.id??r.history?.find(h=>h.canUndo)?.id} partial={!!partial} refresh={()=>void read()}/>}
         {c&&<Provision r={r} refresh={()=>void read()}/>}

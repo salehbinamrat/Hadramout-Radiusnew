@@ -30,7 +30,8 @@ try{
     const page=await browser.newPage({viewport:{width,height:820},isMobile:width<600,hasTouch:width<600});
     page.setDefaultTimeout(5000);
     const actions=[],plans=[],requests=[];
-    let errors=0,multiple=false,recovery='';
+    let errors=0,multiple=false,recovery='',apiAllowed=false,managed=true,revision=1;
+    const stamp=new Date().toISOString(),apiSecret=crypto.randomUUID();
     page.on('pageerror',()=>errors++);
     await page.route('**/*',async route=>{
       const req=route.request(),p=new URL(req.url()).pathname;
@@ -64,19 +65,34 @@ try{
       if(p.endsWith('/diagnostics'))return json({data:{checkedAt:new Date(),checks:[],connectionReport:{
         id:'lab',name:'الفرع',source:'172.21.0.2',host:'172.21.0.3',method:'LAN_DIRECT',ports:[1812,1813,3799],
         sessions:0,stale:0,tcp:true,management:'تعذر التحقق',authState:'يعمل',registration:'يعمل',accounting:'بانتظار المحاسبة',localProfiles:!!recovery,
+        apiManagement:apiAllowed?{expectedUpdatedAt:stamp}:null,
         history:recovery?[{id:'paused',intent:'local-hotspot',state:recovery,updatedAt:new Date(),
           canReview:recovery==='LAN_REVIEW',canUndo:recovery==='LAN_RECOVERABLE'}]:[],
-        route:'يعمل',tunnel:'غير مطلوب',connection:{serverIp:'172.21.0.1',service:'hotspot',managed:true,revision:1},
+        route:'يعمل',tunnel:'غير مطلوب',connection:{serverIp:'172.21.0.1',service:'hotspot',managed,revision},
       }}});
       if(p.endsWith('/provision')){
         const {action,approved}=req.postDataJSON();
         actions.push([action,approved]);
+        if(action==='enable-api'||action==='disable-api'){
+          const request=req.postDataJSON();
+          assert.equal(request.expectedUpdatedAt,stamp);
+          assert.equal(request.revision,revision);
+          assert.equal(request.approved,true);
+          assert.ok(!('port' in request||'ipAddress' in request||'secret' in request));
+          if(action==='enable-api'){
+            assert.ok(!managed&&request.username==='inspector');
+            if(request.password!==apiSecret)return route.fulfill({status:409,json:{error:'تعذّر التحقق من API-SSL'}});
+          }else assert.ok(managed&&!('password' in request||'username' in request));
+          managed=!managed;
+          revision++;
+          return json({message:managed?'تم حفظ الإدارة في المختبر':'تم فصل الإدارة في المختبر'});
+        }
         return json({operation:'fixture',state:action==='preview'?'PREVIEW':'CANCELLED',message:'معاينة محفوظة'});
       }
       return route.abort();
     });
-    const open=async path=>{
-      await page.goto('http://localhost'+path);
+    const open=async (path,protocol='http')=>{
+      await page.goto(protocol+'://localhost'+path);
       await page.addStyleTag({content:styles.css});
       await page.addStyleTag({content:await readFile(root+'src/components/network/cloud-gateway.css','utf8')});
       await page.addScriptTag({content:bundle.outputFiles[0].text});
@@ -182,6 +198,7 @@ try{
     await page.getByPlaceholder('Public IPv4').fill('1.1.1.1');
     await page.getByLabel(/سر NAS للضبط اليدوي/).fill(crypto.randomUUID());
     await version.fill('6.49.17');
+    assert.deepEqual(await page.locator('form input:invalid').evaluateAll(fields=>fields.map(input=>input.placeholder||input.type)),[]);
     await button(/حفظ الموقع البعيد/).click();
     await page.getByRole('status').waitFor();
     assert.equal(plans.length,1);
@@ -198,6 +215,7 @@ try{
     await page.getByText('تعذر التحقق',{exact:true}).waitFor();
     await page.getByText('بانتظار المحاسبة',{exact:true}).waitFor();
     await button('الإعدادات').click();
+    assert.equal(await button('فصل الإدارة عن اللوحة').count(),0);
     await button('إعداد الراديوس تلقائيًا').click();
     await button(/إلغاء والاحتفاظ/).click();
     await page.waitForFunction(()=>!document.body.innerText.includes('أوافق على إضافة'));
@@ -220,8 +238,42 @@ try{
     assert.deepEqual(requests.slice(count+1),[{action:'rollback',operation:'paused',approved:true}]);
     await button('قراءة البروفايلات').waitFor();
     await fits();
+    apiAllowed=true;
+    managed=false;
+    recovery='';
+    await open('/test?tab=settings');
+    await page.getByText(/افتح اللوحة عبر HTTPS/).waitFor();
+    assert.equal(await page.locator('[name=password]').count(),0);
+    await open('/test','https');
+    await button('إعدادات إدارة API-SSL').click();
+    await button('ربط الإدارة عبر API-SSL').click();
+    await page.getByText('172.21.0.3:8729').waitFor();
+    await fits();
+    const password=page.getByLabel('كلمة مرور الإدارة');
+    const submit=button('اختبار الاتصال وتفعيل الإدارة');
+    await page.getByLabel('مستخدم الإدارة المحدود').fill('inspector');
+    await password.fill(crypto.randomUUID());
+    await submit.click();
+    await page.getByText('تعذّر التحقق من API-SSL',{exact:true}).waitFor();
+    assert.equal(await password.inputValue(),'');
+    assert.equal(await button('إعداد الراديوس تلقائيًا').count(),0);
+    await page.getByLabel('مستخدم الإدارة المحدود').fill('inspector');
+    await password.fill(apiSecret);
+    await submit.click();
+    await page.getByText('تم حفظ الإدارة في المختبر').waitFor();
+    await button('إعداد الراديوس تلقائيًا').waitFor();
+    assert.equal(await password.count(),0);
+    assert.equal(await page.evaluate(key=>JSON.stringify([localStorage,sessionStorage,document.body.innerText]).includes(key),apiSecret),false);
+    await button('فصل الإدارة عن اللوحة').click();
+    await fits();
+    assert.equal(actions.at(-1)[0],'enable-api');
+    await button('تأكيد حذف بيانات الإدارة فقط').click();
+    await page.getByText('تم فصل الإدارة في المختبر').waitFor();
+    await button('ربط الإدارة عبر API-SSL').waitFor();
+    assert.equal(await button('إعداد الراديوس تلقائيًا').count(),0);
+    assert.deepEqual(actions.slice(2),[['enable-api',true],['enable-api',true],['disable-api',true]]);
     assert.equal(errors,0);
-    console.log('PASS',width,'RTL, direct fields, v7 ↔ v6, AWS PPP without WG fields, independent results, preview, cancellation and confirmed recovery');
+    console.log('PASS',width,'RTL, direct fields, v7 ↔ v6, AWS PPP without WG fields, independent results, preview, cancellation, recovery and optional API-SSL management');
     await page.close();
   }
 } finally {await browser.close()}

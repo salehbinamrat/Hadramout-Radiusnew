@@ -3,6 +3,7 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {apiAdmin} from '@/lib/api';
 import {RemoteSiteWizard} from '@/components/network/RemoteSiteWizard';
+import {RouterApiCredentials} from './RouterApiAccess';
 import {LocalProfiles} from './LocalProfiles';
 
 const choices = [
@@ -138,10 +139,11 @@ export default function RouterOnboarding({legacy,close,saved}:Props){
     {local&&!method&&<div className="grid gap-3 sm:grid-cols-2">
       <button className={button+' border-primary bg-primary/5 text-start'} onClick={()=>setMethod('manual')}>
         ربط يدوي عبر الراديوس المركزي
-        <span className="mt-2 block text-sm font-normal">موصى به. احفظ الراوتر وجهّز أوامر WinBox دون بيانات إدارة أو اتصال بالإنترنت.</span></button>
+        <span className="mt-2 block text-sm font-normal">موصى به. جهّز أوامر WinBox دون بيانات إدارة أو إنترنت. {mode!=='ADVANCED'&&'يمكنك ربط الإدارة لاحقًا من إعدادات الراوتر.'}</span></button>
       <button className={button+' text-start'} onClick={()=>setMethod('managed')}>
         ربط تلقائي عبر الراديوس المركزي وAPI
-        <span className="mt-2 block text-sm font-normal">عبر API-SSL بشهادة موثوقة. راجع الخطة قبل أي تغيير على الراوتر.</span></button>
+        <span className="mt-2 block text-sm font-normal">للفحص وتجهيز الإعدادات عبر API-SSL بشهادة موثوقة. راجع الخطة قبل أي تغيير على الراوتر.</span></button>
+      <p className="text-sm text-muted-foreground sm:col-span-2">في الطريقتين تبقى الكروت والمصادقة والمحاسبة على الراديوس المركزي.</p>
       {mode==='ADVANCED'&&<button className={button} onClick={legacy}>نموذج الأجهزة والاتصالات السابق</button>}
     </div>}
     {mode&&mode!=='cloud'&&!local&&<><h3 className="font-bold">ربط راوتر سحابي</h3>
@@ -181,16 +183,7 @@ export default function RouterOnboarding({legacy,close,saved}:Props){
           <p className="text-sm">احفظ السر في مدير كلمات المرور الآن. يُخفى بعد ٣٠ ثانية أو عند مغادرة النافذة أو المعاينة ولا نسترجعه بعد الحفظ. أدخله في قالب WinBox على جهازك فقط. من 16 إلى 96 حرفًا إنجليزيًا أو رقمًا أو <bdi>_!@%+=.-</bdi></p>
         </div>}
         {managed&&<>
-          <details className="rounded-xl border p-3 text-sm sm:col-span-2">
-            <summary className="cursor-pointer py-1 font-semibold">تجهيز API-SSL لأول مرة في WinBox</summary>
-            <ol className="list-decimal space-y-2 pe-2 ps-5">
-              <li>من System ثم Certificates اختر شهادة خادم صالحة بمفتاحها الخاص. يجب أن يتضمن حقل IP SAN عنوان إدارة الراوتر وأن يثق خادم اللوحة بالجهة المصدرة.</li>
-              <li>من IP ثم Services اختر api-ssl على 8729 واربط الشهادة. قيّد Available From بعنوان خادم الإدارة الموثوق وحده ولا تنشر الخدمة على الإنترنت.</li>
-              <li>استخدم حسابًا مخصصًا بصلاحيات API وقراءة وكتابة الإعدادات اللازمة فقط. إن تعذرت الثقة اختر الربط اليدوي.</li>
-            </ol>
-          </details>
-          <label>مستخدم الإدارة المحدود<input className={field} name="username" required/></label>
-          <label>كلمة مرور الإدارة<input className={field} type="password" name="password" autoComplete="new-password" required/></label>
+          <RouterApiCredentials/>
           <p className="rounded-xl bg-muted p-3 text-sm sm:col-span-2">يلزم API-SSL على 8729 بشهادة موثوقة. {quick?'سنولّد سرًا خاصًا ونقرأ إعدادات الخدمة.':'راجع الوجهة المتقدمة من الإعدادات بعد الحفظ.'} لن نكتب على الراوتر قبل اعتماد الخطة.</p>
         </>}
         <label><input name="active" type="checkbox" defaultChecked/> تفعيل الراوتر ومزامنة NAS عند الحفظ</label>

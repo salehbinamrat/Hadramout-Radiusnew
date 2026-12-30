@@ -876,8 +876,12 @@ export default function RouterPage() {
                   <p className="text-xs text-muted-foreground mt-1.5">تظهر الراوترات التي تحتوي على إحداثيات في خريطة الشبكة.</p>
                 </div>
 
-                {/* API Port - only show for MikroTik routers, not gateway/VPS */}
-                {formData.type === 'mikrotik' && (
+                {editingRouter?.connection && isSuperAdmin && (
+                  <a className="block py-3 underline" href={'/admin/network/routers/'+encodeURIComponent(editingRouter.id)+'?tab=settings'}>
+                    إعدادات الربط وإدارة API-SSL
+                  </a>
+                )}
+                {formData.type === 'mikrotik' && !editingRouter?.connection && (
                 <div>
                   <label className="block text-sm font-medium text-foreground mb-1.5">{t('network.apiPort')}</label>
                   <NumberInput
@@ -905,8 +909,8 @@ export default function RouterPage() {
                 </div>
                 )}
 
-                {/* Credentials - only for MikroTik */}
-                {formData.type === 'mikrotik' && (
+                {/* Existing direct connections use the verified management flow. */}
+                {formData.type === 'mikrotik' && !editingRouter?.connection && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-sm font-medium text-foreground mb-1.5">{t('network.username')} *</label>

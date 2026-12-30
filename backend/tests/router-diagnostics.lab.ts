@@ -10,9 +10,10 @@ import { destinationChecks, inspectRouterOs } from "@/server/services/mikrotik/r
 
 const mocks = vi.hoisted(() => ({
   router: vi.fn(), aggregate: vi.fn(), count: vi.fn(), command: vi.fn(), close: vi.fn(), login: vi.fn(),
-  socket: vi.fn(), reachable: true, tool: vi.fn(), scope: vi.fn(), network: true, samples: vi.fn(), provisions:vi.fn(),pending:vi.fn(),
+  socket: vi.fn(), reachable: true, tool: vi.fn(), scope: vi.fn(), network: true, samples: vi.fn(), provisions:vi.fn(),pending:vi.fn(),manage:false,
 }));
-vi.mock('node:net', () => ({
+vi.mock('node:net', async original => ({
+  isIPv4: (await original<typeof import('node:net')>()).isIPv4,
   default: {
     Socket: class {
       handlers = new Map<string, () => void>();
@@ -22,6 +23,9 @@ vi.mock('node:net', () => ({
       connect() { mocks.socket(); this.handlers.get(mocks.reachable ? 'connect' : 'timeout')!(); }
     },
   },
+}));
+vi.mock('@/server/services/network/direct-radius',async original=>({
+  ...await original<typeof import('@/server/services/network/direct-radius')>(),pathIssue:async()=>null,
 }));
 vi.mock('node-routeros', () => ({
   RouterOSAPI: class {
@@ -33,6 +37,7 @@ vi.mock('node-routeros', () => ({
 }));
 vi.mock('@/server/middleware/api-auth', () => ({
   requirePermission: (key: string) => {
+    if (key === 'routers.manage') return {authorized:mocks.manage,userId:'lab'};
     if (key === 'network.view') return {authorized:mocks.network,userId:'lab'};
     expect(key).toBe('routers.view');
     return { authorized: true, userId:'lab', session: {} };
@@ -60,6 +65,7 @@ const history = (age: number) => ({ _max: {
 } });
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.manage=false;
   mocks.scope.mockResolvedValue({ isGlobal: false, allowedRouterIds: [device.id] });
   mocks.router.mockResolvedValue(device);
   mocks.aggregate.mockResolvedValue(history(5));
@@ -294,4 +300,24 @@ test('observed NAS requires scoped evidence and never returns another source or 
   expect((await run(false)).connectionReport.packetEvidence.state).toBe('UNAVAILABLE');
   mocks.network=false;
   expect((await run(false)).connectionReport.packetEvidence.state).toBe('UNAVAILABLE');
+});
+
+test('manual LAN management requires both global scope and permission, and never probes an unlinked API',async()=>{
+  const updatedAt=new Date();
+  const manual={...device,username:null,password:null,nasname:'10.0.0.3',ipAddress:'10.0.0.3',remoteSites:[],
+    updatedAt,ports:1812,connection:{method:'LAN_DIRECT',service:'hotspot',managed:false,revision:1,
+      source:'10.0.0.3',serverIp:'10.0.0.2',accountingPort:1813,syncedAt:updatedAt}};
+  mocks.router.mockResolvedValue(manual);
+  expect((await run(false)).connectionReport.apiManagement).toBeNull();
+  mocks.scope.mockResolvedValue({isGlobal:true});
+  expect((await run(false)).connectionReport.apiManagement).toBeNull();
+  mocks.manage=true;
+  const report=(await run(true)).connectionReport;
+  expect(report.apiManagement).toEqual({expectedUpdatedAt:updatedAt.toISOString()});
+  expect(report.management).toBe('غير مطلوب');
+  expect(report.localProfiles).toBe(false);
+  mocks.router.mockResolvedValue({...manual,vpnClientId:'vpn'});
+  expect((await run(false)).connectionReport.apiManagement).toBeNull();
+  expect(mocks.socket).not.toHaveBeenCalled();
+  expect(mocks.login).not.toHaveBeenCalled();
 });
