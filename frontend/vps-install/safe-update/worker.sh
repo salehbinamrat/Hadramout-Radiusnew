@@ -236,11 +236,21 @@ transition() {
 if [ "$policy" = airmax-24-to-25 ]; then
   transition
 else
-as_app git -C "$STAGE" diff --quiet "$LOCAL" "$TARGET" -- backend/prisma frontend/prisma deploy/freeradius backend/freeradius-config deploy/migrations-v24.json deploy/check-migration-history.mjs frontend/vps-install deploy/nginx deploy/nginx-salfanet.conf deploy/salfanet-subdomains.conf deploy/ecosystem.config.js deploy/deploy.sh deploy/fix-nginx-uploads.sh deploy/fix-pm2-limits.sh deploy/docker-compose.prod.yml frontend/vps-install/safe-update backend/src/server/server-update-policy.ts
+as_app git -C "$STAGE" diff --quiet "$LOCAL" "$TARGET" -- backend/prisma frontend/prisma deploy/freeradius backend/freeradius-config deploy/migrations-v24.json deploy/check-migration-history.mjs frontend/vps-install deploy/nginx deploy/nginx-salfanet.conf deploy/salfanet-subdomains.conf deploy/ecosystem.config.js deploy/deploy.sh deploy/fix-nginx-uploads.sh deploy/fix-pm2-limits.sh deploy/docker-compose.prod.yml frontend/vps-install/safe-update backend/src/server/server-update-policy.ts scripts/mobile-local-tls.py scripts/install-mobile-local-tls.sh
   if [ "$restore_source" != "-" ]; then transition; fi
 fi
 as_app git -C "$STAGE" -c core.hooksPath=/dev/null checkout --detach "$TARGET"
 verify_identity "$STAGE" "$to_version"
+# Detect an absent or stale privileged component before touching services.
+# The staged file is only compared as the app user. Never execute it as root.
+if as_app git -C "$STAGE" cat-file -e "$TARGET:scripts/install-mobile-local-tls.sh" 2>/dev/null; then
+  helper=/usr/local/lib/hadramout-mobile/helper.py
+  [[ -f "$helper" && ! -L "$helper" && $(stat -c '%u:%g:%a' "$helper") == 0:0:555 ]]
+  as_app cmp -s "$STAGE/scripts/mobile-local-tls.py" "$helper"
+  systemctl is-enabled --quiet hadramout-mobile.socket
+  systemctl is-active --quiet hadramout-mobile.socket
+  [[ -S /run/hadramout-mobile.sock ]]
+fi
 as_app bash "$LIB/copy-install-config.sh" prepare "$APP" "$STAGE"
 step stage
 as_app bash -c 'cd "$1" && pnpm install --frozen-lockfile && pnpm --filter @salfanet/shared-types build && pnpm --filter @salfanet/backend exec prisma generate' bash "$STAGE"

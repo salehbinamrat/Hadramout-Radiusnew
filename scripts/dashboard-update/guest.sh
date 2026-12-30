@@ -94,6 +94,11 @@ ENV
   (cd backend && as_app env CHECKPOINT_DISABLE=1 node node_modules/prisma/build/index.js migrate deploy)
   as_app node --env-file=.env "$lab/browser.mjs" seed
   part=proxy
+  # Stock files from a legacy host. No production listener or system CA is modified.
+  install -d -m700 /etc/ssl/private
+  openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
+    -subj /CN=localhost/O=SalfaNet/C=ID -keyout /etc/ssl/private/nginx-selfsigned.key \
+    -out /etc/ssl/certs/nginx-selfsigned.crt >/dev/null 2>&1
   cat >/etc/nginx/sites-enabled/default <<'NGINX'
 server {
   listen 127.0.0.1:80 default_server;
@@ -184,6 +189,19 @@ NGINX
     fi
     false
   fi
+  part=mobile-maintenance
+  sha256sum /etc/ssl/certs/nginx-selfsigned.crt /etc/ssl/private/nginx-selfsigned.key \
+    /etc/hadramout-update/publisher.pem /usr/local/lib/hadramout-update/worker.sh >/root/mobile-before
+  if bash "$installer" --repair-mobile /root/authorization "$(printf '%064d' 0)" >/opt/mobile-refused 2>&1; then
+    false
+  fi
+  # Rehearse missing service recovery after enrollment without replacing the app.
+  systemctl stop hadramout-mobile.socket
+  mv /usr/local/lib/hadramout-mobile/helper.py /root/previous-helper
+  bash "$installer" --repair-mobile /root/authorization "$(sha256sum </root/authorization/publisher.pem | cut -d' ' -f1)" >/opt/mobile-repair
+  grep -qx 'MOBILE_CERTIFICATE_SERVICE=READY' /opt/mobile-repair
+  cmp -s /root/previous-helper /usr/local/lib/hadramout-mobile/helper.py
+  sha256sum --check --status /root/mobile-before
   sha256sum .env ecosystem.config.js /etc/wireguard/synthetic.conf /var/lib/hadramout-links/synthetic /etc/hadramout-update/publisher.pem >/root/snapshot
   printf 'Debian %s, Node %s, pnpm %s, systemd %s, %s, base %s\n' "$(cat /etc/debian_version)" \
     "$(node -v)" "$(pnpm -v)" "$(systemctl --version | head -1)" "$(mariadb --version)" "$base" >/opt/evidence
