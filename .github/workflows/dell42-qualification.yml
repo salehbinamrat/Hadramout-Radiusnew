@@ -8,6 +8,9 @@ on:
       - .github/workflows/dell42-qualification.yml
 permissions:
   contents: read
+concurrency:
+  group: dell42-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   exact-baseline:
     strategy:

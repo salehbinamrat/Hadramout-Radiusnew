@@ -56,7 +56,16 @@ for part in backend frontend; do
 done
 verify_running() {
   local target=$1 values=$2 balance=$3
-  wait_healthy
+  if ! wait_healthy; then
+    # Safe structured diagnostics: no environment dump, session or raw app logs.
+    for url in http://127.0.0.1:3001/api/health http://127.0.0.1:3000/api/hadramout-health http://127.0.0.1:18080/api/health; do
+      curl --noproxy '*' -sS --max-time 5 "$url" |
+        node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{try{const x=JSON.parse(s);console.log("::error::Dell42 health "+JSON.stringify({status:x.status,dbReady:x.dbReady,commit:x.commit}));}catch{console.log("::error::Dell42 health response is not JSON");}})' || true
+    done
+    pm2 jlist | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{for(const p of JSON.parse(s))console.log("::error::Dell42 process "+JSON.stringify({name:p.name,status:p.pm2_env.status,restarts:p.pm2_env.restart_time}));})'
+    echo "::error::Dell42 expected build $target"
+    return 1
+  fi
   [[ $(sql "SELECT GROUP_CONCAT(value ORDER BY id) FROM radreply WHERE username='dell42_lab'") == "$values" ]]
   [[ $(sql "SELECT balance FROM pppoe_users WHERE id='p5-user'") == "$balance" ]]
   kill -0 "$radius_pid"
