@@ -49,6 +49,19 @@ trigger_sql="SELECT TRIGGER_NAME,EVENT_MANIPULATION,EVENT_OBJECT_TABLE,ACTION_TI
 "${main[@]}" --execute="$trigger_sql" >"$out/triggers.source"
 "${restore[@]}" --execute="$trigger_sql" >"$out/triggers.restored"
 cmp -s "$out/triggers.source" "$out/triggers.restored" || exit 1
+# Only the separately authorized Dell transition may supply this exact SQL.
+# It is replayed against the network-disabled restore, never the live socket.
+if [ -e "$out/dell42.sql" ]; then
+  [ ! -e "$out/airmax.sql" ]
+  [ -f "$out/dell42.sql" ] && [ ! -L "$out/dell42.sql" ] && [ "$(stat -c %u "$out/dell42.sql")" = 0 ]
+  (cd "$out"; printf '%s  dell42.sql\n' f7b554280b8331331c4c74e5668be05b08e448841ca7172646e93943c627bfd2 | sha256sum -c - >/dev/null)
+  "${restore[@]}" "$db" <"$out/dell42.sql"
+  expanded=$("${restore[@]}" --execute="SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$db' AND table_type='BASE TABLE'")
+  [ "$expanded" -eq "$((count+2))" ]
+  "${restore[@]}" --execute="$trigger_sql" >"$out/triggers.expanded"
+  cmp -s "$out/triggers.source" "$out/triggers.expanded"
+  printf '%s\n' "$expanded" >"$out/database-expanded-tables"
+fi
 # Rehearse the exact five additive tables only on the isolated restored copy.
 if [ -e "$out/airmax.sql" ]; then
   [ -f "$out/airmax.sql" ] && [ ! -L "$out/airmax.sql" ] && [ "$(stat -c %u "$out/airmax.sql")" = 0 ] || exit 1

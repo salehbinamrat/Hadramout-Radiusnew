@@ -4,13 +4,16 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { checkCandidate, checkPolicy, proposal, verifyLive, verifyPullRequest } from './verify-main-rules.mjs';
 
 const sha = '1'.repeat(40);
-const fixture = () => [...checkPolicy(proposal), 'Debian 12 signed dashboard', 'Debian 13 signed dashboard'].map(name =>
+const extraLabs = ['Debian 12 signed dashboard', 'Debian 13 signed dashboard',
+  'exact-baseline (bookworm)', 'exact-baseline (trixie)',
+  'signed-maintenance-worker (bookworm)', 'signed-maintenance-worker (trixie)'];
+const fixture = () => [...checkPolicy(proposal), ...extraLabs].map(name =>
   ({ name, head_sha: sha, app: { id: 15368 }, conclusion: 'success' }));
 
 test('main proposal only requires PR checks from GitHub Actions and a squash-only PR with one maintainer', () => {
   const jobs = fixture();
   assert.equal(checkPolicy(proposal).size, 69);
-  assert.equal(jobs.length, 71);
+  assert.equal(jobs.length, 75);
   assert.equal(checkCandidate(sha, [...jobs, ...['publish', 'sync-readme', 'radiusplus-main']
     .map(name => ({ ...jobs[0], name, conclusion: name === 'sync-readme' ? 'success' : 'skipped' }))]), 69);
   for (const name of ['agent (phase2_print, voucher-access)', 'invoice-browser', 'Debian 13 offline boot',
@@ -28,8 +31,8 @@ test('a stale, failed, skipped, missing, ambiguous or foreign check cannot quali
   assert.throws(() => checkCandidate(sha, [...fixture(), fixture()[0]]));
 });
 
-test('both signed dashboard labs must succeed on the candidate in addition to all 69 protected contexts', () => {
-  for (const name of ['Debian 12 signed dashboard', 'Debian 13 signed dashboard']) {
+test('both dashboard and all four maintenance labs must succeed in addition to all 69 protected contexts', () => {
+  for (const name of extraLabs) {
     const jobs = fixture();
     assert.throws(() => checkCandidate(sha, jobs.filter(job => job.name !== name)));
     for (const conclusion of ['failure', 'skipped', null]) {
@@ -133,6 +136,7 @@ test('only successful checks from this ordinary PR qualify, even if a dispatch u
   }
   assert.equal(review().successfulRequiredChecks, 69);
   assert.equal(review().successfulDashboardChecks, 2);
+  assert.equal(review().successfulMaintenanceChecks, 4);
   for (const mutate of [
     checks => { checks[0].check_suite.id = 13; },
     checks => { checks[0].conclusion = 'neutral'; },

@@ -1,0 +1,56 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync,mkdirSync,copyFileSync,readFileSync,appendFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {execFileSync,spawnSync} from 'node:child_process';
+import {DELL42_BASE} from './dell42-maintenance-permit.mjs';
+const root=resolve(import.meta.dirname,'..');
+const git=(cwd,...args)=>execFileSync('git',['-c','core.hooksPath=/dev/null',...args],{cwd,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
+const manifest=JSON.parse(readFileSync(join(root,'deploy/migrations-v24.json')));
+const rows=Object.entries(manifest).map(([name,hash])=>[name,hash,'1','20260101000000.000000'].join('\t'));
+function fixture(t) {
+  const folder=mkdtempSync(join(tmpdir(),'dell42-verifier-'));
+  t.after(()=>rmSync(folder,{recursive:true,force:true}));
+  const repo=join(folder,'repo'),lib=join(folder,'lib');
+  git(root,'clone','--shared','--no-checkout',root,repo);
+  git(repo,'sparse-checkout','set','backend/prisma/migrations');
+  git(repo,'checkout','--detach',DELL42_BASE);
+  mkdirSync(lib);
+  for(const name of ['verify-dell42-maintenance.mjs','dell42-maintenance-permit.mjs','dell42-permit-state.mjs']) copyFileSync(join(root,'scripts',name),join(lib,name));
+  for(const name of ['check-migration-history.mjs','migrations-v24.json']) copyFileSync(join(root,'deploy',name),join(lib,name));
+  const invoke=(args,input='')=>spawnSync(process.execPath,[join(lib,'verify-dell42-maintenance.mjs'),...args],{cwd:repo,input,encoding:'utf8'});
+  return {repo,invoke};
+}
+test('installed verifier accepts only the exact completed 42 or expanded 43 history',t=>{
+  const {repo,invoke}=fixture(t);
+  for(const count of [42,43]) assert.equal(invoke(['history',repo,String(count)],rows.slice(0,count).join('\n')+'\n').status,0);
+  for(const input of [rows.slice(0,41).join('\n'),[...rows,rows[0]].join('\n'),rows.join('\n').replace('\t1\t','\t0\t'),rows.join('\n').replace(Object.values(manifest)[0],'0'.repeat(64))]) {
+    const result=invoke(['history',repo,'43'],input);
+    assert.notEqual(result.status,0);
+    assert.equal(result.stderr.trim(),'DELL42_MAINTENANCE_HOLD');
+  }
+  appendFileSync(join(repo,'backend/prisma/migrations',Object.keys(manifest)[0],'migration.sql'),'\n-- unexpected mutation\n');
+  assert.notEqual(invoke(['history',repo,'42'],rows.slice(0,42).join('\n')).status,0);
+});
+test('transition rejects another baseline and an unqualified protected change',t=>{
+  const {repo,invoke}=fixture(t);
+  const candidate=git(root,'rev-parse','HEAD');
+  assert.equal(invoke(['transition',DELL42_BASE,candidate]).status,0);
+  assert.notEqual(invoke(['transition','a'.repeat(40),candidate]).status,0);
+  git(repo,'checkout','--detach',candidate);
+  appendFileSync(join(repo,'backend/prisma/migrations',Object.keys(manifest)[0],'migration.sql'),'\n-- unqualified schema change\n');
+  git(repo,'add','backend/prisma/migrations');
+  git(repo,'-c','user.name=Dell42 fixture','-c','user.email=dell42@example.invalid','commit','-m','fixture only; never publish');
+  assert.notEqual(invoke(['transition',DELL42_BASE,git(repo,'rev-parse','HEAD')]).status,0);
+});
+test('even a one-byte change outside the approved RADIUS receipt is rejected',t=>{
+  const {repo,invoke}=fixture(t);
+  const candidate=git(root,'rev-parse','HEAD');
+  git(repo,'sparse-checkout','add','backend/freeradius-config');
+  git(repo,'checkout','--detach',candidate);
+  appendFileSync(join(repo,'backend/freeradius-config/sites-enabled/default'),'\n');
+  git(repo,'add','backend/freeradius-config/sites-enabled/default');
+  git(repo,'-c','user.name=Dell42 fixture','-c','user.email=dell42@example.invalid','commit','-m','fixture only; unapproved site drift');
+  assert.notEqual(invoke(['transition',DELL42_BASE,git(repo,'rev-parse','HEAD')]).status,0);
+});
