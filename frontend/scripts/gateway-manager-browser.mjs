@@ -70,8 +70,15 @@ try{
         const s=g.sites[0];
         if(body.action==='measure'){
           assertPeriod(body.window);
+          if(body.target.siteId!==s.id || body.target.revision!==s.updatedAt || body.target.routerRevision!==s.routerRevision)
+            throw Error('wrong site target');
           return {measurement:{sample:{at:Date.now(),outcome:'reply',ms:42,dbMs:1},
-            summary:{n:1,answered:1,timeouts:0,p50:42,p95:42,p99:42}}};
+            summary:{n:1,answered:1,timeouts:0,p50:42,p95:42,p99:42},serverTime:Date.now(),
+            comparison:window.qualified?{
+              decision:'review',secondary:'البديل التجريبي',expires:Date.now()+60000,at:Date.now(),slots:1440,interval:60000,minimumGainMs:10,
+              current:{auth:121,accounting:40,timeouts:0,loss:0,variation:7,accountingTimeouts:0},alternate:{auth:91,accounting:39,timeouts:0,loss:0,variation:5,accountingTimeouts:0},
+              advice:'راجع تكلفة البوابة البديلة قبل التجربة.'
+            }:undefined}};
         }
         function assertPeriod(period){if(period!=='168')throw Error('period');}
         if(body.action==='health'){
@@ -309,6 +316,18 @@ try{
     await page.getByText('تمت مزامنة المختبر').waitFor();
     assert.deepEqual(await page.evaluate(()=>window.sent.at(-1)),{...bound,revision:'radius1',routerRevision:'router-3',action:'retry_radius',authorized:true});
     await fits();
+    if(automatic){
+      await page.evaluate(()=>{window.qualified=true;});
+      await button('اختبار الأداء').click();
+      await page.getByText('عرض التوصية',{exact:true}).click();
+      await page.getByText(/راجع تكلفة البوابة البديلة/).waitFor();
+      await page.getByText(/زمن المصادقة P95 · 91/).waitFor();
+      assert.equal(await page.getByText(/البيانات غير كافية لاختيار/).count(),0);
+      await fits();
+      await page.clock.fastForward(61000);
+      await page.getByText(/انتهت صلاحية المقارنة/).waitFor();
+      assert.equal(await page.getByText(/راجع تكلفة البوابة البديلة/).count(),0);
+    }
     await page.evaluate(()=>window.revokedFixture());
     await button('تحديث السجل').click();
     await page.getByText(/يلزم مفتاح عام جديد لهذا الموقع/).waitFor();

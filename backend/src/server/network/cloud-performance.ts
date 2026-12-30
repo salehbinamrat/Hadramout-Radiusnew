@@ -237,3 +237,171 @@ export function standbyDecision(input: {
     return 'hold'
   return input.failback ? 'test-primary' : 'test-standby'
 }
+
+type ObservedPath = { proof: PathProof; auth: Sample[]; accounting: Sample[]; workload: string }
+type Evidence = {
+  now: number
+  interval?: number
+  days?: number
+  lastSwitch: number
+  minimumGainMs: number
+  primary: ObservedPath
+  secondary: ObservedPath
+}
+
+// Shared by the offline report and the panel. The caller must establish the source of the evidence.
+function validate(ok: unknown): asserts ok {
+  if (!ok) throw Error('invalid evidence')
+}
+export function comparePaths(input: Evidence) {
+  const { now, interval = 60000, days = 7, primary, secondary } = input
+  validate(
+    Number.isSafeInteger(now) &&
+      Number.isSafeInteger(interval) &&
+      interval >= 1000 &&
+      Number.isInteger(days) &&
+      days >= 1 &&
+      days <= 30,
+  )
+  const slots = Math.floor((days * 86400000) / interval)
+  validate(slots >= 2 && slots <= 100000)
+  const key = ['site', 'tenant', 'nas'] as const
+  const noData = 'البيانات غير كافية لاختيار أفضل مسار.'
+  const paths = [primary, secondary]
+  if (
+    !key.every((k) => primary.proof[k] && primary.proof[k] === secondary.proof[k]) ||
+    primary.proof.gateway === secondary.proof.gateway
+  )
+    return { advice: 'تعارض هوية الموقع أو مسار البوابة.' }
+  const reports = paths.map((path, i) => {
+    const { proof } = path
+    const gate = standbyDecision({
+      now,
+      interval,
+      site: primary.proof.site,
+      tenant: primary.proof.tenant,
+      nas: primary.proof.nas,
+      active: paths[1 - i].proof.gateway,
+      target: proof,
+      failback: true,
+      failures: 0,
+      lastSwitch: input.lastSwitch,
+    })
+    const collect = (rows: Sample[]) => {
+      validate(Array.isArray(rows) && rows.length <= slots)
+      const seen = new Set()
+      for (const r of rows) {
+        const slot = Math.floor((now - r.at) / interval)
+        validate(
+          Number.isSafeInteger(r.at) &&
+            nonnegative(r.ms) && r.ms <= Number.MAX_SAFE_INTEGER &&
+            slot >= 0 &&
+            slot < slots &&
+            !seen.has(slot) &&
+            ['reply', 'reject', 'timeout', 'invalid', 'unavailable'].includes(r.outcome),
+        )
+        seen.add(slot)
+      }
+      const stats = summarize(rows, interval)
+      return { ...stats, missing: slots - seen.size }
+    }
+    const auth = collect(path.auth),
+      acct = collect(path.accounting)
+    const qualified =
+      gate === 'test-primary' &&
+      [auth, acct].every(
+        (s) =>
+          s.missing === 0 && s.p95 !== null && s.n === slots && !s.open && !s.censored && (s.success ?? 0) >= 99.9,
+      ) &&
+      auth.answered > auth.rejects &&
+      acct.rejects === 0
+    return { gate, auth, acct, qualified }
+  })
+  const [a, b] = reports
+  // Compare matched sampling windows, identical workloads and independent
+  // packet counters. Prefer the current path on ties or conflicting indicators.
+  const validCounters = (path: ObservedPath) =>
+    path.auth.every(
+      (r) =>
+        nonnegative(r.sent) && Number.isSafeInteger(r.sent) &&
+        r.sent > 0 &&
+        nonnegative(r.lost) && Number.isSafeInteger(r.lost) &&
+        r.lost <= r.sent &&
+        (!['reply', 'reject'].includes(r.outcome) || r.lost < r.sent),
+    )
+  const sameProfile =
+    typeof primary.workload === 'string' && primary.workload.trim() && primary.workload === secondary.workload
+  // Reject materially offset clocks and differing accept/reject mixes. Never turn
+  // a fast denial into a performance benefit against a successful authentication.
+  const paired = (service: 'auth' | 'accounting') => {
+    const byTime = (rows: Sample[]) => [...rows].sort((x, y) => x.at - y.at)
+    const alternate = byTime(secondary[service])
+    return byTime(primary[service]).every((x, i) => {
+      const y = alternate[i]
+      return y && Math.abs(x.at - y.at) < interval / 2 && (x.outcome === 'reject') === (y.outcome === 'reject')
+    })
+  }
+  const complete = (report: typeof a) =>
+    report.qualified && report.auth.p95 !== null && report.acct.p95 !== null &&
+    report.auth.variation !== null && report.auth.loss !== null
+  // With fewer than 20 observations the nearest-rank P95 equals the maximum.
+  const insufficient = { slots, reports, advice: noData, decision: 'insufficient' as const }
+  if (
+    slots < 20 || !sameProfile || !paths.every(validCounters) || !complete(a) || !complete(b) ||
+    !paired('auth') || !paired('accounting') || !Number.isFinite(input.minimumGainMs) || input.minimumGainMs <= 0
+  ) return insufficient
+
+  // Only consider an improvement when the other service and recovery metrics also hold.
+  const better =
+    b.auth.p95! < 250 && a.auth.p95! - b.auth.p95! >= input.minimumGainMs &&
+    b.auth.p50! <= a.auth.p50! && b.acct.p95! <= a.acct.p95! &&
+    b.auth.loss! < 0.5 && b.auth.loss! <= a.auth.loss! && b.auth.variation! <= a.auth.variation! &&
+    b.auth.timeouts <= a.auth.timeouts && b.acct.timeouts <= a.acct.timeouts &&
+    b.auth.success! >= a.auth.success! && b.acct.success! >= a.acct.success! &&
+    b.auth.incidents <= a.auth.incidents && b.acct.incidents <= a.acct.incidents &&
+    (b.auth.mttr ?? 0) <= (a.auth.mttr ?? 0) && (b.acct.mttr ?? 0) <= (a.acct.mttr ?? 0)
+  return {
+    slots, reports, decision: better ? 'review' as const : 'keep' as const,
+    advice: better
+      ? 'تحسّن زمن المصادقة في البديل دون تراجع المؤشرات المقارنة. راجع الكلفة والموارد قبل تجربة التحويل.'
+      : 'احتفظ بالمسار الحالي. لم يتحقق تحسن كافٍ دون تراجع المؤشرات المقارنة.',
+  }
+}
+
+// A field capture has a short validity window, even for long sample periods.
+// The clock, installation, selected site, source and active gateway come from the server.
+export function fieldComparison(
+  raw: unknown,
+  scope: Pick<PathProof, 'tenant' | 'site' | 'nas' | 'gateway'>,
+  now: number,
+) {
+  const input = raw as Evidence & { source: string }
+  const { primary, secondary, interval = 60000 } = input
+  validate(input.source === 'field-v1' && input.now <= now &&
+    Number.isSafeInteger(primary.proof.observedAt) && Number.isSafeInteger(secondary.proof.observedAt))
+  validate(typeof secondary.proof.gateway === 'string' && /^gw_[a-f0-9]{24}$/.test(secondary.proof.gateway))
+  const identity = ['tenant', 'site', 'nas', 'gateway'] as const
+  validate(identity.every(k => scope[k] && primary.proof[k] === scope[k]))
+  const ttl = Math.min(180000, 2 * interval)
+  const expires = Math.min(input.now, primary.proof.observedAt, secondary.proof.observedAt) + ttl
+  validate(expires > now)
+  const result = comparePaths(input)
+  validate(result.reports && result.decision)
+  if (result.decision === 'insufficient') {
+    const reason = result.reports.some(r => r.gate !== 'test-primary')
+      ? 'لم تثبت أهلية المسارين أو استقرارهما. راجع فحوص العزل والهوية والمحاسبة.'
+      : 'راجع اكتمال العينات وتزامنها وتطابق الحمل وعدادات الفقد وحد التحسن المطلوب.'
+    return { decision: result.decision, advice: result.advice + ' ' + reason }
+  }
+  const metrics = (index: number) => {
+    const { auth, acct } = result.reports[index]
+    return {
+      auth: auth.p95, accounting: acct.p95, loss: auth.loss, timeouts: auth.timeouts,
+      accountingTimeouts: acct.timeouts, recovery: auth.mttr, variation: auth.variation,
+    }
+  }
+  return {
+    decision: result.decision, advice: result.advice, secondary: secondary.proof.gateway,
+    minimumGainMs: input.minimumGainMs, expires, current: metrics(0), alternate: metrics(1), slots: result.slots, at: input.now, interval,
+  }
+}

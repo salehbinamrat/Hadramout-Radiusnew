@@ -201,3 +201,50 @@ test('path comparison needs paired windows, explicit loss evidence and approved 
   secondary.proof.nas = 'different'
   assert.match(comparePaths(data).advice, /تعارض/)
 })
+
+test('dashboard qualifies only contemporaneous paired field observations for its registered NAS', async () => {
+  const { fieldComparison } = await import('../src/server/network/cloud-performance.ts')
+  const now = Date.UTC(2026, 10, 1)
+  const primary = 'gw_' + 'a'.repeat(24), secondary = 'gw_' + 'b'.repeat(24)
+  const scope = { tenant: 'org', site: 'c' + 's'.repeat(24), nas: '10.2.1.3', gateway: primary }
+  const path = (gateway, ms) => {
+    const samples = () => Array.from({ length: 1440 }, (_, i) => ({
+      at: now - i * 60000, outcome: 'reply', ms, sent: 1, lost: 0,
+    }))
+    return {
+      workload: 'v7 hotspot', auth: samples(), accounting: samples(),
+      proof: {
+        ...scope, gateway, observedAt: now, passedSince: now - 700000,
+        secure: true, authentication: true, accounting: true, sessions: true, routes: true,
+        wanUnchanged: true, isolation: true, disconnect: true, identity: true, compatible: true,
+      },
+    }
+  }
+  const record = {
+    source: 'field-v1', now, days: 1, interval: 60000, lastSwitch: 0, minimumGainMs: 10,
+    primary: path(primary, 140), secondary: path(secondary, 90),
+  }
+  const result = fieldComparison(record, scope, now)
+  assert.equal(result.decision, 'review')
+  assert.equal(result.secondary, secondary)
+  assert.equal(result.expires, now + 120000)
+  assert.equal(result.current.auth, 140)
+  assert.equal(result.alternate.accounting, 90)
+  assert.doesNotMatch(JSON.stringify(result), /tenant|nas|sessions|workload|secret/)
+  for (const key of Object.keys(scope)) {
+    assert.throws(() => fieldComparison(record, { ...scope, [key]: 'different' }, now))
+  }
+  assert.throws(() => fieldComparison({ ...record, source: 'agent-v1' }, scope, now))
+  assert.throws(() => fieldComparison(record, scope, now - 1))
+  assert.throws(() => fieldComparison(record, scope, now + 120001))
+  const alt = record.secondary
+  for (const item of [{ workload: 'ppp' }, { proof: { ...alt.proof, wanUnchanged: false } },
+    { proof: { ...alt.proof, sessions: false } }, { accounting: alt.accounting.slice(1) },
+    { auth: alt.auth.map((r) => ({ ...r, outcome: 'reject' })) },
+    { auth: alt.auth.map((r) => ({ ...r, lost: 1 })) },
+    { auth: alt.auth.map((r) => ({ ...r, at: r.at - 59000 })) }]) {
+    const modified = { ...record, secondary: { ...alt, ...item } }
+    assert.equal(fieldComparison(modified, scope, now).decision, 'insufficient')
+  }
+  assert.equal(fieldComparison({ ...record, minimumGainMs: 70 }, scope, now).decision, 'keep')
+})

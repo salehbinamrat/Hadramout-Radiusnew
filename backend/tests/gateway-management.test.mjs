@@ -76,6 +76,7 @@ test('dashboard blocks foreign origins, revoked permissions and unpreviewed appl
     '@/server/middleware/rate-limit':{rateLimit:async()=>false},
     '@/lib/parse-body':{parseBody:async(req,schema)=>({data:schema.parse(await req.json())})},
     '@/server/cache/redis':{},'@/server/crypto/secret-vault':{},'@/server/services/network/remote-site-planner':planner,
+    '@/server/network/cloud-path-evidence':require('../src/server/network/cloud-path-evidence.ts'),
     '@/server/network/cloud-performance':require('../src/server/network/cloud-performance.ts'),
     '@/server/services/network/site-prefix':require('../src/server/services/network/site-prefix.ts'),
     '@/server/services/network/site-enrollment':{enrollmentCommand:require('zod').z.never()},
@@ -357,3 +358,126 @@ test('direct TLS preview, fresh authorization, apply, idempotent keep, conflict 
  assert.deepEqual(calls,['/radius/add','/radius/remove']);
  assert.equal(closed,8);
 });
+
+test('field capture is read only through its fixed, protected file without following links or growing files', async () => {
+  const descriptor = {uid:0, mode:0o640, nlink:1, size:2, dev:11, ino:5, ctimeMs:5, isFile:()=>true}
+  const folder = {uid:0, mode:0o750, isDirectory:()=>true}
+  let opened = descriptor, closed = 0, reads = 0
+  const expected = '/etc/hadramout-cloud/'+site.id+'.json'
+  const {constants} = require('node:fs')
+  const {readFieldEvidence} = load('server/network/cloud-path-evidence',{
+    'node:fs':{constants},
+    'node:fs/promises':{
+      lstat:async path=>path==='/etc/hadramout-cloud'?folder:descriptor,
+      open:async (path,flags)=>{
+        assert.equal(path,expected)
+        assert.ok(flags&constants.O_NOFOLLOW)
+        return {
+          stat:async()=>opened,
+          read:async(bytes,n)=>{
+            assert.equal(bytes.length,2)
+            reads++
+            bytes.write('{}'[n],n)
+            return {bytesRead:1}
+          },
+          close:async()=>{closed++},
+        }
+      },
+    },
+  })
+  await assert.rejects(readFieldEvidence('../anything'))
+  assert.deepEqual(await readFieldEvidence(site.id),{})
+  assert.equal(closed,1)
+  for(const change of [{uid:1000},{mode:0o666},{size:8*1024*1024+1},{nlink:2},{isFile:()=>false}]){
+    const saved={...descriptor}
+    Object.assign(descriptor,change)
+    await assert.rejects(readFieldEvidence(site.id))
+    Object.assign(descriptor,saved)
+  }
+  opened={...descriptor,ino:6}
+  await assert.rejects(readFieldEvidence(site.id))
+  assert.equal(closed,2)
+  assert.equal(reads,2)
+})
+
+test('dashboard scopes field advice to both gateway checks, current registration and verified accounting',async()=>{
+  const now = Date.now(), revision = new Date(now-10000)
+  const alternate = {...g,id:'gw_'+'e'.repeat(24),public:peer,hub:'10.80.1.1',dell:'10.80.1.2',
+    host:'8.8.8.8',iface:'hralt',name:'البديلة'}
+  const current={...site,updatedAt:revision,radiusEnabled:true,dellApplied:true,lastRadiusValidated:true,
+    lastVerifiedAt:new Date(now-1000),lastHandshakeAgeSec:3,lastApiReachable:true,lastReturnRouteOk:true,
+    status:'connected',router:{isActive:true,ipAddress:site.nasSourceIp,nasname:site.nasSourceIp,
+      updatedAt:revision,authMode:'radius',port:site.apiPort}}
+  let health=true, fileReads=0
+  const last = {action:'GATEWAY_MEASURE',status:'success',
+    metadata:JSON.stringify({source:'agent-v1',at:now,outcome:'reply',checkedThrough:now+90000})}
+  const db={
+    activityLog:{create:async()=>({id:'audit'}),update:async()=>{},findMany:async()=>[],findFirst:async opts=>{
+      assert.equal(opts.where.description,alternate.id)
+      return last
+    }},
+    $queryRaw:async()=>[],remoteSite:{findUnique:async()=>current},company:{findMany:async()=>[{id:'org'}]},
+    appFlag:{findUnique:async()=>null},
+  }
+  const path=(gateway,ms)=>{
+    const rows=Array.from({length:24},(_,i)=>({at:now-i*3600000,outcome:'reply',ms,sent:1,lost:0}))
+    return {workload:'test',auth:rows,accounting:rows,proof:{
+      tenant:'org',gateway,nas:site.nasSourceIp,site:site.id,observedAt:now,passedSince:now-86400000,
+      secure:true,authentication:true,accounting:true,disconnect:true,identity:true,sessions:true,
+      routes:true,isolation:true,wanUnchanged:true,compatible:true,
+    }}
+  }
+  const evidence={source:'field-v1',days:1,interval:3600000,now,minimumGainMs:10,lastSwitch:0,
+    primary:path(g.id,125),secondary:path(alternate.id,97),unrelated:'NEVER_ECHO'}
+  const api=load('app/api/network/gateways/route',{
+    'next/server':{NextResponse:Response},'@/server/db/client':{prisma:db},
+    '@/server/middleware/api-auth':{requirePermission:async p=>({authorized:p==='routers.manage',userId:'admin',
+      session:{user:{email:'test'}}})},
+    '@/server/middleware/operation-access':{requireGlobalOperation:p=>p},
+    '@/server/middleware/rate-limit':{rateLimit:async()=>false},
+    '@/lib/parse-body':{parseBody:async(req,schema)=>{
+      const parsed=schema.safeParse(await req.json())
+      return parsed.success?{data:parsed.data}:{error:Response.json({},{status:400})}
+    }},
+    '@/server/cache/redis':{},'@/server/crypto/secret-vault':{},'@/server/services/network/remote-site-planner':planner,
+    '@/server/network/cloud-path-evidence':{
+      ...require('../src/server/network/cloud-path-evidence.ts'),
+      readFieldEvidence:async id=>{fileReads++;assert.equal(id,site.id);return evidence},
+    },
+    '@/server/network/cloud-performance':require('../src/server/network/cloud-performance.ts'),
+    '@/server/services/network/site-prefix':require('../src/server/services/network/site-prefix.ts'),
+    '@/server/services/network/site-enrollment':{enrollmentCommand:require('zod').z.never()},
+    '@/server/services/network/gateway-registry':{...registry,gateways:async()=>[g,alternate],exclusive:async(id,f)=>f(),
+      command:async (host,op)=>{
+        assert.equal(op,'health')
+        assert.equal(host.id,g.id)
+        return {age:health?1:181,dellAge:1,version:'1.1.1',dellVersion:'1.1.1',
+          recoverySupported:true,recovery:0,dellRecovery:0}
+      }},
+  })
+  const origin=new URL(process.env.NEXTAUTH_URL||'https://panel.test').origin
+  const target={siteId:site.id,revision:revision.toISOString(),routerRevision:revision.toISOString()}
+  const measure=async (extra={})=>api.POST(new Request(origin+'/api/network/gateways',{method:'POST',headers:{origin},
+    body:JSON.stringify({action:'measure',id:g.id,target,authorized:true,...extra})}))
+  const compare=async (extra={})=>(await (await measure(extra)).json()).measurement.comparison
+  assert.equal((await measure({proof:evidence})).status,400)
+  assert.equal(await compare({target:undefined}),undefined)
+  assert.equal((await compare({target:{...target,routerRevision:null}})).decision,'insufficient')
+  health=false
+  assert.equal((await compare()).decision,'insufficient')
+  health=true
+  current.lastRadiusValidated=false
+  assert.equal((await compare()).decision,'insufficient')
+  assert.equal(fileReads,0)
+  current.lastRadiusValidated=true
+  const report=await compare()
+  assert.equal(report.decision,'review')
+  assert.equal(report.expires,now+90000)
+  assert.equal(report.secondary,alternate.name)
+  assert.doesNotMatch(JSON.stringify(report),/NEVER_ECHO|org|proof|session|tenant/)
+  last.status='warning'
+  assert.equal((await compare()).decision,'insufficient')
+  last.status='success'
+  last.metadata=JSON.stringify({outcome:'reply',source:'agent-v1',at:now,checkedThrough:now+86400000})
+  assert.equal((await compare()).decision,'insufficient')
+})

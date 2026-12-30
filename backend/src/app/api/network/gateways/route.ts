@@ -9,7 +9,8 @@ import { rateLimit } from '@/server/middleware/rate-limit';
 import { parseBody } from '@/lib/parse-body';
 import { invalidateKey, CACHE_KEYS } from '@/server/cache/redis';
 import { encryptSecret } from '@/server/crypto/secret-vault';
-import { summarize, historicalSample, type Sample } from '@/server/network/cloud-performance';
+import { readFieldEvidence, receiptExpiry } from '@/server/network/cloud-path-evidence';
+import { fieldComparison, summarize, historicalSample, type Sample } from '@/server/network/cloud-performance';
 import { transferAddress } from '@/server/services/network/site-prefix';
 import { gatewayBootstrap, deriveSubnetPrefix } from '@/server/services/network/remote-site-planner';
 import { gatewayPreflight, isolationPrefix, unpairPrefix, command, conflicts, freshManagement, decode, endpoint, exclusive, gateways, identifier, interfaceName,
@@ -24,8 +25,9 @@ const siteCommand=z.object({
   service:z.enum(['hotspot','ppp']).optional(),
   username:z.string().trim().min(1).max(120).optional(),password:z.string().min(1).max(191).optional(),
 }).strict();
+const measuredSite=z.object({siteId:z.string().cuid(),routerRevision:z.string().datetime().nullable(),revision:z.string().datetime()}).strict();
 const schema=z.union([
-  z.object({action:z.literal('measure'),id:identifier,authorized:z.literal(true),window:z.enum(['1','24','168']).default('168')}).strict(),
+  z.object({action:z.literal('measure'),target:measuredSite.optional(),id:identifier,authorized:z.literal(true),window:z.enum(['1','24','168']).default('168')}).strict(),
   z.object({action:z.literal('preflight'),authorized:z.literal(true)}).strict(),
   z.object({action:z.literal('pair'),descriptor:z.string().trim().max(768).regex(/^[A-Za-z0-9_-]+={0,2}$/),
     iface:interfaceName,name:label,host:endpoint,authorized:z.literal(true)}).strict(),
@@ -268,6 +270,60 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>,actor:string) 
   return json({message:active?'طُبّقت قواعد الإدارة على الطرفين. افحص الاتصال الآن.':'أزيلت إضافات الموقع عن الطرفين. بقي السجل محفوظًا.'});
 }
 
+// A gateway agent only establishes management health. RADIUS measurements
+// and eligibility must come from an independent, scoped field qualification.
+async function compareSite(g: Gateway, target: z.infer<typeof measuredSite>, checkedThrough: number) {
+  const missing = (advice: string) => ({ decision: 'insufficient' as const, advice });
+  if (checkedThrough <= Date.now()) return missing('راجع مصافحة الطرفين وحالة استعادة البوابة الأساسية.');
+  const site = await prisma.remoteSite.findUnique({
+    where: {id: target.siteId},
+    include: {router:{select:{updatedAt:true,isActive:true,nasname:true,ipAddress:true,port:true,authMode:true}}},
+  });
+  const router = site?.router;
+  if (!site || site.onboardingMode !== g.id || !matches(g, site) ||
+      site.updatedAt.toISOString() !== target.revision || !router ||
+      router.updatedAt.toISOString() !== target.routerRevision)
+    return missing('تغيّرت هوية الموقع أو الراوتر. حدّث السجل وأعد الفحص.');
+  if (site.existingPeer || !site.dellApplied || !site.radiusEnabled || !router.isActive ||
+      router.authMode !== 'radius' || router.nasname !== site.nasSourceIp ||
+      router.ipAddress !== site.nasSourceIp || router.port !== site.apiPort)
+    return missing('يلزم موقع مُدار ومفعّل وهوية NAS مطابقة لخادم الراديوس المركزي.');
+  if (!freshManagement(site) || !site.lastVerifiedAt || router.updatedAt > site.lastVerifiedAt ||
+      !site.lastRadiusValidated)
+    return missing('افحص الموقع بعد وصول محاسبة حديثة وتأكد من مسار العودة واتصال الإدارة.');
+  const organizations = await prisma.company.findMany({take:2, select:{id:true}});
+  if (organizations.length !== 1) return missing('تعذّر إثبات هوية المؤسسة.');
+  let comparison;
+  try {
+    const raw = await readFieldEvidence(site.id);
+    comparison = fieldComparison(raw, {
+      tenant: organizations[0].id, site: site.id, nas: site.nasSourceIp, gateway: g.id,
+    }, Date.now());
+  } catch {
+    return missing('البيانات غير كافية لاختيار أفضل مسار. يلزم سجل ميداني حديث وموثوق للمصادقة والمحاسبة والعزل على المسارين لنفس الموقع.');
+  }
+  if (comparison.decision === 'insufficient') return comparison;
+  if (comparison.at < Math.max(router.updatedAt.getTime(),site.dellAppliedAt?.getTime() ?? 0))
+    return missing('تغيّر إعداد الموقع بعد القياس الميداني. أعد تأهيل المسارين.');
+  const other = (await gateways()).find(row=>row.id === comparison.secondary);
+  if (!other || conflicts(other, [g]) || await prisma.appFlag.findUnique({where:{key:unpairPrefix+other.id}}))
+    return missing('لم تثبت هوية بوابة بديلة مستقلة ومعتمدة في السجل.');
+  // Never contact another gateway by implication. Require the operator to have
+  // already measured it and refuse to skip past any newer failed check.
+  const last = await prisma.activityLog.findFirst({
+    where:{module:'network',description:other.id,action:{in:['GATEWAY_MEASURE','GATEWAY_HEALTH','GATEWAY_PAIR','GATEWAY_UNPAIR']},createdAt:{gte:new Date(Date.now()-180000)}},
+    orderBy:[{createdAt:'desc'},{id:'desc'}],select:{action:true,status:true,metadata:true},
+  });
+  const now = Date.now();
+  const until = last?.action === 'GATEWAY_MEASURE' && last.status === 'success'
+    ? receiptExpiry(last.metadata, now) : 0;
+  if (until <= now) return missing('نفّذ اختبار الأداء للبوابة البديلة ' + other.name + ' أولًا ثم أعد فحص هذا الموقع.');
+  const expires = Math.min(comparison.expires, checkedThrough, until,
+    site.lastVerifiedAt.getTime() + 180000 - (site.lastHandshakeAgeSec ?? 180) * 1000);
+  if (expires <= now) return missing('انتهت صلاحية أدلة المسارين. أعد الفحص.');
+  return {...comparison, expires, secondary:other.name};
+}
+
 export async function POST(req:NextRequest) {
   if(!sameOrigin(req)) return fail('العملية متاحة من لوحة الخادم الهجين فقط.',403);
   if(await rateLimit(req,{max:20,windowMs:60000})) return fail('تمهّل ثم أعد المحاولة.',429);
@@ -322,15 +378,17 @@ export async function POST(req:NextRequest) {
           busyTicks:info?.busyTicks,totalTicks:info?.totalTicks};
         const current=await requireGlobalOperation(requirePermission('routers.manage'));
         if(!current.authorized||current.userId!==auth.userId)return fail('انتهى التفويض.',403);
-        incomplete=outcome!=='reply'||!info?.recoverySupported||info.recovery!==0||info.dellRecovery!==0||
+        incomplete=outcome!=='reply'||!info?.recoverySupported||info.pending||info.recovery!==0||info.dellRecovery!==0||
           info.age===null||info.age>180||info.dellAge===null||info.dellAge>180;
+        const checkedThrough=incomplete ? 0 : at + 1000*(180-Math.max(info?.age??180,info?.dellAge??180));
         const history=await prisma.activityLog.findMany({
           where:{action:'GATEWAY_MEASURE',module:'network',description:g.id,metadata:{not:null},
             createdAt:{gte:new Date(at-Number(body.window)*3600000)}},
           orderBy:[{createdAt:'desc'},{id:'desc'}],take:512,select:{metadata:true}});
-        await prisma.activityLog.update({where:{id:audit.id},data:{metadata:JSON.stringify(sample)}});
+        await prisma.activityLog.update({where:{id:audit.id},data:{metadata:JSON.stringify({...sample,checkedThrough})}});
         const summary=summarize([...history.slice(0,511).flatMap(r=>historicalSample(r.metadata)),sample]);
-        return json({info,measurement:{sample,summary,truncated:history.length===512},
+        const comparison=body.target ? await compareSite(g,body.target,checkedThrough) : undefined;
+        return json({info,measurement:{sample,summary,truncated:history.length===512,comparison,serverTime:Date.now()},
           message:outcome==='timeout'?'انتهت مهلة أداة الفحص.':outcome!=='reply'?'تعذّر تأكيد رد موثوق للبوابة.':
           incomplete?'استجاب الوكيل. راجع المصافحتين وحالة الاستعادة.':'وصل رد موثّق من وكيل البوابة. يلزم فحص الموقع لإثبات المحاسبة.'});
       }
