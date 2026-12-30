@@ -35,7 +35,16 @@ central_accounting() {
   local kind=$1 octets=$2 answer rc=0
   answer=$(printf 'User-Name = "dell42-central"\nNAS-IP-Address = 127.0.0.1\nNAS-Port = 12\nMessage-Authenticator = 0x00\nAcct-Session-Id = "dell42-maintenance-outage"\nAcct-Status-Type = %s\nAcct-Session-Time = 120\nAcct-Input-Octets = %s\nAcct-Input-Gigawords = 1\nAcct-Output-Octets = 500\nFramed-IP-Address = 192.0.2.10\nFramed-Protocol = PPP\n' "$kind" "$octets" |
     radclient -S /opt/dell42-radius-secret -r 2 -t 6 -s 127.0.0.1 acct 2>&1) || rc=$?
-  central_reply Accounting-Response "$answer" "$rc"
+  if ! central_reply Accounting-Response "$answer" "$rc"; then
+    # Keep the final acceptance gate FAILED, but collect SQL and independent
+    # recovery evidence instead of abandoning the rest of the isolated test.
+    touch /opt/dell42-accounting-ack-hold
+  fi
+  local expected=$((4294967296+octets)) closed=0
+  if [[ $kind == Stop ]]; then closed=1; fi
+  [[ $(sql "SELECT COUNT(*) FROM radacct WHERE acctsessionid='dell42-maintenance-outage'") == 1 ]]
+  [[ $(sql "SELECT COUNT(*) FROM radacct WHERE acctsessionid='dell42-maintenance-outage' AND username='dell42-central' AND nasipaddress='127.0.0.1' AND acctinputoctets=$expected AND (acctstoptime IS NOT NULL)=$closed") == 1 ]]
+  echo "::notice::Synthetic SQL receipt verified: stage=$kind rows=1 inputBytes=$expected closed=$closed"
 }
 central_interim() {
   [[ $(sql "SELECT COUNT(*) FROM radacct WHERE acctsessionid='dell42-maintenance-outage'") == 1 ]]
@@ -377,6 +386,11 @@ verify-success)
     central_ledger
     central_auth Access-Accept
   done
+  echo '::notice::Independent signed switch, boot recovery and committed cleanup checks completed'
+  if [[ -e /opt/dell42-accounting-ack-hold ]]; then
+    echo '::error::Qualification withheld: SQL receipts and recovery do not replace a missing Accounting-Response during Backend outage'
+    exit 1
+  fi
   node --input-type=module - <<'JS'
 import {readFileSync,writeFileSync} from 'node:fs';
 writeFileSync('/opt/dell42-result.json',JSON.stringify({baseline:'903835eb662146e8b6b328b6c2bd9bce95645dda',target:readFileSync('/opt/dell42-target','utf8').trim(),node:process.versions.node,

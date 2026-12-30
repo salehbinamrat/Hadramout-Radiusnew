@@ -113,7 +113,11 @@ test('admin and terminal use one supervisor; no unsafe reset or raw logs',()=>{
   for(const x of ['prisma.adminUser.findUnique({where:{id:auth.userId},select:{role:true,isActive:true}})','matchesApproval(update.approval,body.targetCommit,body.archiveSha256)','execFileSync','readServerUpdateStatus()'])assert.ok(route.includes(x),x);
   for(const x of ['git reset --hard','origin/master','--accept-data-loss','logTail'])assert.ok(!route.includes(x)&&!worker.includes(x)&&!terminal.includes(x),x);
   assert.ok(worker.indexOf('step backup')<worker.indexOf('step switch'));
-  assert.ok(worker.indexOf('health "$TARGET"')<worker.indexOf('status done complete'));
+  // Inspect execution order, not the earlier declaration of the completion helper.
+  const apply=worker.slice(worker.indexOf('\nstep preflight\n'));
+  const verified=apply.indexOf('\nhealth "$TARGET"\n');
+  assert.ok(verified>=0);
+  for(const finish of ['\n  complete_maintenance\n','\n  status done complete'])assert.ok(apply.indexOf(finish)>verified);
   assert.ok(worker.includes('diff --quiet "$LOCAL" "$TARGET" -- backend/prisma'));
   assert.ok(worker.includes('db-backup-verify.sh'));
   assert.ok(worker.includes('as_app bash "$LIB/check-origin.sh" "$APP"'));
@@ -191,7 +195,11 @@ test('server success and recovered release require actual standard Nginx loopbac
   assert.ok(worker.includes('source "$LIB/http-health.sh"'));
   assert.match(boot,/freeradius nginx flock/);
   assert.match(unit,/After=.*nginx\.service/);
-  assert.ok(worker.indexOf('health "$TARGET"')<worker.indexOf('status done complete'));
+  // Inspect execution order, not the earlier declaration of the completion helper.
+  const apply=worker.slice(worker.indexOf('\nstep preflight\n'));
+  const verified=apply.indexOf('\nhealth "$TARGET"\n');
+  assert.ok(verified>=0);
+  for(const finish of ['\n  complete_maintenance\n','\n  status done complete'])assert.ok(apply.indexOf(finish)>verified);
 });
 
 
