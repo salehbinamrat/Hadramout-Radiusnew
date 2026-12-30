@@ -82,6 +82,8 @@ rp_guard_directory "$cloud_state"
 [[ -f $cloud_state/dell-host && ! -L $cloud_state/dell-host ]]
 [[ ! -e $cloud_state/gateway && ! -e $cloud_state/cert.pem && ! -e $cloud_state/key.pem ]]
 [[ -f $cloud_lib/hr_gateway.py && ! -L $cloud_lib/hr_gateway.py && $(stat -c '%u:%g:%a' "$cloud_lib/hr_gateway.py") == 0:0:700 ]]
+rp_guard_directory /usr/local/sbin
+[[ -f /usr/local/sbin/hadramout-remote-site && ! -L /usr/local/sbin/hadramout-remote-site && $(stat -c '%u:%g:%a' /usr/local/sbin/hadramout-remote-site) == 0:0:755 ]]
 cmp -s "$root/frontend/vps-install/hadramout-remote-site.py" /usr/local/sbin/hadramout-remote-site
 cloud_digest=$(sha256sum "$cloud_lib/hr_gateway.py" | cut -d' ' -f1)
 case "$cloud_digest" in
@@ -99,7 +101,14 @@ if [[ -e $override/dell42.conf ]]; then
 fi
 dropins=$(systemctl show hadramout-update.service -p DropInPaths --value)
 [[ -z $dropins || $dropins == "$override/dell42.conf" ]]
-cmp -s "$root/frontend/vps-install/safe-update/hadramout-update.service" /etc/systemd/system/hadramout-update.service
+for unit in hadramout-update.service hadramout-update-failure-recover.service hadramout-update-recover.service hadramout-update-verify@.service; do
+  path="/etc/systemd/system/$unit"
+  [[ -f $path && ! -L $path && $(stat -c '%u:%g:%a' "$path") == 0:0:644 ]]
+  cmp -s "$root/frontend/vps-install/safe-update/$unit" "$path"
+done
+for unit in hadramout-update-failure-recover.service hadramout-update-recover.service "hadramout-update-verify@$user.service"; do
+  [[ -z $(systemctl show "$unit" -p DropInPaths --value) ]]
+done
 [[ -z $(find "$lib" \( -type l -o ! -user root -o -perm /022 \) -print -quit) ]]
 [[ ! -L /usr/local/sbin/hadramout-update-request ]]
 backup="$private/dell42-install-$target"

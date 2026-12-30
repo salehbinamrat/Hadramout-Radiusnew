@@ -122,7 +122,7 @@ switch_build apply "$GITHUB_SHA" before,after 4050
 history complete
 mkdir -p "$ROOT/artifacts/dell42"
 BASE="$base" TARGET="$GITHUB_SHA" node --input-type=module - <<'JS'
-import {writeFileSync} from 'node:fs';
+import {writeFileSync,readFileSync} from 'node:fs';
 writeFileSync('artifacts/dell42/result.json', JSON.stringify({
   baseline:process.env.BASE,target:process.env.TARGET,fromMigrations:42,toMigrations:43,
   environment:'disposable-debian-container',node:process.versions.node,data:'synthetic',
@@ -132,5 +132,6 @@ writeFileSync('artifacts/dell42/result.json', JSON.stringify({
   notVerified:['signed-dashboard-worker','reboot-during-upgrade','physical-router',
     'cloud-path-on-Dell','production-accounting-load'],releaseApproved:false
 },null,2)+'\n');
+console.log('::notice::DELL42_REPORT='+JSON.stringify(JSON.parse(readFileSync('artifacts/dell42/result.json','utf8'))));
 JS
 echo 'PASS: exact Dell42 baseline, Prisma43, build switch, failed health, rollback and reapply. Not signed dashboard or reboot qualification.'

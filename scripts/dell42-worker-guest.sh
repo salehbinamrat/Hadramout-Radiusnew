@@ -28,7 +28,7 @@ setup)
   chmod 700 "$root"
   target=$(git -C "$root" rev-parse HEAD)
   [[ $target == "$(cat /opt/dell42-target)" ]]
-  git clone --bare --quiet "$root" /opt/dell42-transport/mirror.git
+  git clone --bare --no-hardlinks --quiet "$root" /opt/dell42-transport/mirror.git
   git --git-dir=/opt/dell42-transport/mirror.git symbolic-ref HEAD refs/heads/main
   git config --file /opt/dell42-transport/transport.gitconfig --add safe.directory /opt/dell42-transport/mirror.git
   install -m 644 "$root/frontend/vps-install/safe-update/lab-git-transport.sh" /opt/dell42-transport/dispatch.sh
@@ -44,7 +44,7 @@ source /opt/dell42-transport/dispatch.sh
 lab_git_dispatch /usr/bin/git.dell42-real /opt/dell42-transport/mirror.git "$@"
 GIT
   chmod 755 /usr/bin/git
-  /usr/bin/git.dell42-real clone --quiet /opt/dell42-transport/mirror.git "$app"
+  /usr/bin/git.dell42-real clone --no-hardlinks --quiet /opt/dell42-transport/mirror.git "$app"
   git -C "$app" checkout --detach "$base"
   git -C "$app" remote set-url origin https://github.com/salehbinamrat/Hadramout-Radiusnew.git
   systemctl enable --now mariadb redis-server nginx freeradius
@@ -232,14 +232,22 @@ verify-recovery)
   [[ $(sql "SELECT acctinputoctets FROM radacct WHERE acctuniqueid='p5-unique'") == 4294967303 ]]
   sha256sum -c /opt/dell42-cloud-before /opt/dell42-radius-before
   cmp -s "$root/frontend/vps-install/hr_gateway.py" /usr/local/lib/hadramout-links/hr_gateway.py
-  systemctl reset-failed hadramout-update.service
+  if systemctl is-failed --quiet hadramout-update.service; then
+    systemctl reset-failed hadramout-update.service
+  fi
   systemctl start --no-block hadramout-update.service
   ;;
 verify-success)
   found=false
+  observed=false
   for i in $(seq 1 2400); do
-    if grep -q '"phase":"done"' "$state/status.json"; then found=true; break; fi
-    if grep -q '"phase":"error"' "$state/status.json"; then cat "$state/status.json"; exit 1; fi
+    # A non-blocking start can briefly retain the preceding recovered status.
+    # Success also waits for ExecStopPost and the final durable cleanup.
+    if grep -q '"phase":"done"' "$state/status.json" && [[ $(systemctl show hadramout-update.service -p ActiveState --value) == inactive ]]; then found=true; break; fi
+    if grep -q '"phase":"running"' "$state/status.json"; then observed=true; fi
+    if grep -q '"phase":"error"' "$state/status.json"; then
+      if $observed || ! grep -q '"errorCode":"recovered"' "$state/status.json" || systemctl is-failed --quiet hadramout-update.service; then cat "$state/status.json"; exit 1; fi
+    fi
     sleep 1
   done
   $found
@@ -259,6 +267,7 @@ writeFileSync('/opt/dell42-result.json',JSON.stringify({baseline:'903835eb662146
  environment:'disposable-debian-systemd-container',data:'synthetic',fromMigrations:42,toMigrations:43,releaseApproved:false,
  passed:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged'],
  notVerified:['physical-kernel-reboot','production-radius-accounting-load','physical-cloud-path','production-signing-key','real-GitHub-release-transport']},null,2)+'\n');
+console.log('::notice::DELL42_REPORT='+JSON.stringify(JSON.parse(readFileSync('/opt/dell42-result.json','utf8'))));
 JS
   ;;
 *) exit 2;;
