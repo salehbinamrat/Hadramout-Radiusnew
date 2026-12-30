@@ -135,4 +135,56 @@ test('direct LAN enrollment through SQL, source isolation, conflict, rotation an
       assert.equal(syncCount,3);
     }finally{process.env.RADIUSPLUS_DEPLOYMENT_MODE='local'}
   });
+
+  await t.test('Plus local form uses the central NAS table alongside existing sites without a connection wizard',async lab=>{
+    const {RouterOSAPI}=require('node-routeros');
+    const commands=[];
+    lab.mock.method(RouterOSAPI.prototype,'connect',async()=>{});
+    lab.mock.method(RouterOSAPI.prototype,'write',async command=>{
+      commands.push(command);
+      return [{name:'local-lab'}];
+    });
+    lab.mock.method(RouterOSAPI.prototype,'close',async()=>{});
+    process.env.RADIUS_SERVER_IP='192.168.99.3';
+    const initialSync=syncCount;
+    const key=randomUUID();
+    const local={name:'Plus lab',type:'mikrotik',authMode:'radius',ipAddress:'192.168.100.1',
+      username:'lab',password:randomUUID(),port:8728,secret:key};
+    const response=await add.POST(req(local));
+    assert.equal(response.status,200);
+    const payload=await response.json();
+    assert.ok(payload.apiVerified && !payload.radiusWarning);
+    assert.ok(!JSON.stringify(payload).includes(key) && !JSON.stringify(payload).includes(local.password));
+    const id=payload.router.id;
+    const find=()=>prisma.router.findUniqueOrThrow({where:{id},include:{connection:true}});
+    const stored=await find();
+    assert.equal(stored.connection,null);
+    assert.equal(stored.authMode,'radius');
+    assert.equal(stored.nasname,local.ipAddress);
+    assert.ok(stored.secret.startsWith('enc:v1:') && decryptSecret(stored.secret)===key);
+    assert.equal((await add.POST(req({...local,ipAddress:'192.168.100.2'}))).status,409);
+    assert.equal((await add.POST(req({...local,secret:randomUUID(),nasIpAddress:'192.168.100.3'}))).status,409);
+    const requestScript=()=>setup.POST(req({service:'hotspot',server:'lab',profile:'profile'}),{params:Promise.resolve({id})});
+    const template=await (await requestScript()).json();
+    assert.equal(template.localUpdatedAt,payload.router.updatedAt);
+    for(const source of [template.scriptRos6,template.scriptRos7]){
+      assert.ok(!source.includes(key));
+      assert.match(source,/address=192\.168\.99\.3 secret=\$hrSecret src-address=192\.168\.100\.1 /);
+    }
+    const before=commands.length;
+    const edit=await add.PUT(req({id,nasIpAddress:'192.168.100.9',expectedUpdatedAt:payload.router.updatedAt}));
+    assert.equal(edit.status,200);
+    assert.equal(commands.length,before);
+    const rotated=randomUUID();
+    assert.equal((await add.PUT(req({id,secret:rotated}))).status,200);
+    const after=await find();
+    assert.equal(after.ipAddress,local.ipAddress);
+    assert.equal(after.nasname,'192.168.100.9');
+    assert.ok(after.secret.startsWith('enc:v1:') && decryptSecret(after.secret)===rotated);
+    assert.notEqual((await (await requestScript()).json()).localUpdatedAt,template.localUpdatedAt);
+    assert.ok(commands.length>0 && commands.every(command=>command==='/system/identity/print'));
+    assert.equal(syncCount,initialSync+3);
+    assert.equal(await prisma.routerConnection.count(),2);
+    assert.equal((await load()).authMode,'radius');
+  });
 });

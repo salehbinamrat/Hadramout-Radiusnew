@@ -66,28 +66,67 @@ export function changedRouterFields(current: router, values: z.infer<typeof upda
   return data;
 }
 
-/** A failed probe must never expose transport diagnostics or leave a socket open. */
-export async function verifyRouterApi(settings: Pick<Editable, 'ipAddress' | 'username' | 'port' | 'password'>, expectedPeer?:string) {
-  if (!settings.username || !settings.password) return false;
-  let client: RouterOSAPI | undefined;
+type ApiSettings = Pick<Editable, 'ipAddress' | 'username' | 'port' | 'password'>
+
+function probeFailure(diagnosis: string, message: string) {
+  return {success: false as const, diagnosis, message}
+}
+
+// Classify internally. RouterOS, socket and TLS errors may contain sensitive values.
+function connectionFailure(error: unknown, port: number) {
+  const reason = error instanceof Error ? error.message : String(error)
+  if (/wrong password|cannot log in|invalid user|login fail|not logged in|authentication failed/i.test(reason))
+    return probeFailure('auth_failed', 'رفض MikroTik تسجيل الدخول. راجع الحساب وكلمة المرور وصلاحية API.')
+  if (/not enough permissions|not permitted|permission denied/i.test(reason))
+    return probeFailure('permission', 'راجع صلاحية قراءة هوية الراوتر لحساب API في MikroTik.')
+  if (/ECONNREFUSED/i.test(reason))
+    return probeFailure('port_refused', 'رفض الراوتر الاتصال. راجع تفعيل الخدمة ورقم المنفذ في IP → Services.')
+  if (port === 8729 && /cert|TLS|SSL|issuer|self.signed/i.test(reason))
+    return probeFailure('tls', 'تعذّر التحقق من API-SSL. راجع صلاحية الشهادة وثقة الخادم بها ومطابقتها لعنوان الراوتر.')
+  if (/timeout|timed ?out|unreachable|EHOSTUNREACH|ENETUNREACH|ENOTFOUND/i.test(reason))
+    return probeFailure('unreachable', 'تعذّر الوصول من الخادم. راجع عنوان الإدارة والمنفذ والسماح لعنوان الخادم في MikroTik.')
+  return probeFailure('unknown', 'تعذّر التحقق من اتصال MikroTik. راجع عنوان الإدارة ومنفذ API وبيانات الحساب.')
+}
+
+// The form and the final save must both prove the same read-only operation.
+export async function probeRouterApi(settings: ApiSettings, expectedPeer?: string) {
+  if (!settings.username || !settings.password)
+    return probeFailure('credentials', 'أدخل اسم المستخدم وكلمة مرور حساب MikroTik.')
+  let client: RouterOSAPI | undefined
   try {
     client = new RouterOSAPI({
-      host: settings.ipAddress, user: settings.username, password: decryptSecretSafe(settings.password),
+      host: settings.ipAddress, user: settings.username, password: settings.password,
       port: settings.port, timeout: 5,
-      ...(settings.port===8729 && {tls:{rejectUnauthorized:true}}),
-    });
-    client.on('error',()=>{});
-    await withRouterDeadline(client.connect());
-    const identity = await withRouterDeadline(client.write('/system/identity/print'));
-    if (!identity?.[0]?.name) return false;
+      ...(settings.port === 8729 && {tls: {rejectUnauthorized: true, minVersion: 'TLSv1.2' as const}}),
+    })
+    client.on('error', () => {})
+    await withRouterDeadline(client.connect())
+    const identity = await withRouterDeadline(client.write('/system/identity/print'))
+    const name = identity?.[0]?.name
+    if (typeof name !== 'string' || !name.trim())
+      return probeFailure('identity', 'لم يرسل MikroTik اسم الجهاز. راجع System → Identity وصلاحية القراءة.')
     if (expectedPeer) {
-      const interfaces = await client.write('/interface/wireguard/print',['=.proplist=public-key,disabled']);
-      return interfaces.filter(r=>r['public-key']===expectedPeer && ['false','no'].includes(String(r.disabled))).length===1;
+      const interfaces = await withRouterDeadline(client.write('/interface/wireguard/print',['=.proplist=public-key,disabled']))
+      if (interfaces.filter(r => r['public-key'] === expectedPeer && ['false','no'].includes(String(r.disabled))).length !== 1)
+        return probeFailure('peer', 'تعذّر التحقق من هوية النظير.')
     }
-    return true;
-  } catch {
-    return false;
+    return {success: true as const, identity: name, usedPort: settings.port, message: 'نجح اتصال الإدارة وقراءة هوية الراوتر.'}
+  } catch (error) {
+    return connectionFailure(error, settings.port)
   } finally {
-    try { if(client)await withRouterDeadline(Promise.resolve(client.close()),1000); } catch { /* connection already closed */ }
+    try { if (client) await withRouterDeadline(Promise.resolve(client.close()), 1000) } catch { /* already closed */ }
   }
+}
+
+export async function checkStoredRouterApi(settings: ApiSettings, expectedPeer?: string) {
+  try {
+    const password = settings.password && decryptSecretSafe(settings.password)
+    return await probeRouterApi({...settings, password}, expectedPeer)
+  } catch {
+    return probeFailure('credentials', 'تعذّرت قراءة بيانات الإدارة. أعد إدخال كلمة مرور الراوتر.')
+  }
+}
+
+export async function verifyRouterApi(settings: ApiSettings, expectedPeer?: string) {
+  return (await checkStoredRouterApi(settings, expectedPeer)).success
 }

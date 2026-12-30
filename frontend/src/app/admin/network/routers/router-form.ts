@@ -44,3 +44,16 @@ export function routerPayload(form: ReturnType<typeof routerForm>, current: Rout
   }
   return current ? { id: current.id, expectedUpdatedAt: current.updatedAt, ...data } : data
 }
+
+// Only used on explicit clipboard copy for a freshly added local router.
+// Never interpolate a stored credential or render it in the script preview.
+export function localScriptForCopy(template: string, key: string) {
+  const placeholder = ':local hrSecret ""'
+  const lines = template.split('\n')
+  const index = lines.indexOf(placeholder)
+  if (index < 0 || lines.lastIndexOf(placeholder) !== index || !/^[ -~]{6,128}$/.test(key) || /["\\{}`]/.test(key)) {
+    throw new Error('Invalid local RADIUS template or key')
+  }
+  lines[index] = ':local hrSecret "' + key.replace(/\$/g, () => '\\$') + '"'
+  return lines.filter(line => line !== '# Enter the NAS secret locally between the quotes before running.').join('\n')
+}

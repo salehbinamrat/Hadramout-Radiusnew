@@ -10,14 +10,15 @@ import { useToast } from '@/components/cyberpunk/CyberToast';
 import { useTranslation } from '@/hooks/useTranslation';
 import { Server, Plus, Trash2, Edit, MapPin, Map as MapIcon, CheckCircle, XCircle, Copy, Loader2, Shield, ShieldCheck, Radio, Wifi, Activity, RefreshCw, X, ChevronDown, ChevronUp, Info, ArrowRightCircle, RefreshCcw } from 'lucide-react';
 import { PageHeader, ActionButton, StatCard } from '@/components/ao';
-import RouterOnboarding from './RouterOnboarding'
+import CloudOnboarding from './RouterOnboarding'
+import LocalRouterSaved from './LocalRouterSaved'
 import { apiAdmin } from '@/lib/api';
 import { pppoeApi } from '@/lib/api/pppoe';
 import { useApiQuery, useApiMutation, useQueryClient, buildQueryKey } from '@/lib/api/hooks';
 import { NumberInput } from '@/components/ui/number-input';
 import MapPicker from '@/components/MapPicker';
 import { ProbeBadge, ProbeDetails, useRouterStatus } from './router-status';
-import { routerForm, routerPayload, type RouterSettings } from './router-form';
+import { localScriptForCopy, routerForm, routerPayload, type RouterSettings } from './router-form';
 import { usePermissions } from '@/hooks/usePermissions';
 
 interface Router extends RouterSettings {
@@ -60,11 +61,14 @@ interface ScriptConfig {
 
 interface RouterSaveResponse {
   radiusWarning?: string | null
-  router?: { id: string }
+  router?: { id: string; updatedAt?: string }
 }
 
 interface RadiusSetupResponse {
   script: string
+  scriptRos6?: string
+  scriptRos7?: string
+  localUpdatedAt?: string
   targetId?: string
   compatibilityNote?: string
   config: ScriptConfig
@@ -109,30 +113,64 @@ export default function RouterPage() {
   const service=fixedService?scopeService:choice
   const [server,setServer]=useState('')
   const [profile,setProfile]=useState('')
-  const [adding,setAdding]=useState(false)
+  const [cloudOpen, setCloudOpen] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const [freshKey, setFreshKey] = useState<{id: string; revision: string; value: string; expires: number} | null>(null)
+  useEffect(() => {
+    if (!freshKey) return
+    const discard = () => setFreshKey(null)
+    const timer = window.setTimeout(discard, Math.max(0, freshKey.expires - Date.now()))
+    window.addEventListener('pagehide', discard)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('pagehide', discard)
+    }
+  }, [freshKey])
+  useEffect(() => {
+    if (!canManage || !isSuperAdmin) setFreshKey(null)
+  }, [canManage, isSuperAdmin])
+  const localMikrotik = formData.type === 'mikrotik' && !useVpnClient && !editingRouter?.connection
+  const addingLocal = localMikrotik && !editingRouter
   useEffect(()=>{
     const query=new URLSearchParams(window.location.search)
     const target=query.get('script')
     if(target && /^[a-zA-Z0-9_-]{1,191}$/.test(target))setScopeRouter(target)
-    if(query.has('add'))setAdding(true)
+    else if (query.get('add') === 'cloud') setCloudOpen(true)
+    else if (query.has('add')) setShowModal(true)
   },[])
   const [showTutorial, setShowTutorial] = useState(false)
   const [scriptModalData, setScriptModalData] = useState<RadiusSetupResponse | null>(null)
+
+  const [scriptRosTab, setScriptRosTab] = useState<6 | 7>(7)
+  const plusScript = !!scriptModalData?.localUpdatedAt
+  const preview = !plusScript ? scriptModalData?.script ?? '' :
+    (scriptRosTab === 6 ? scriptModalData.scriptRos6 : scriptModalData.scriptRos7) ?? scriptModalData.script
+  const includeKey = isSuperAdmin && canManage && freshKey && freshKey.id === scriptModalData?.targetId &&
+    freshKey.revision === scriptModalData.localUpdatedAt && preview.includes(':local hrSecret ""')
 
   // Mutations: create / update
   const createMutation = useApiMutation<RouterSaveResponse>('/api/network/routers', {
     method: 'POST',
     invalidateQueries: [buildQueryKey('/api/network/routers')],
+    mutationOptions: { gcTime: 0, retry: false },
   })
   const updateMutation = useApiMutation<RouterSaveResponse>('/api/network/routers', {
     method: 'PUT',
     invalidateQueries: [buildQueryKey('/api/network/routers')],
+    mutationOptions: { gcTime: 0, retry: false },
   })
 
   // A successful test only applies to the connection that was tested.
   useEffect(() => {
     setTestResult(null)
   }, [formData.type, formData.ipAddress, formData.port, formData.username, formData.password, formData.vpnClientId])
+
+  const openAddForm = () => {
+    setCloudOpen(false)
+    setEditingRouter(null)
+    resetForm()
+    setShowModal(true)
+  }
 
   const handleVpnClientChange = (vpnClientId: string) => {
     const client = vpnClients.find(v => v.id === vpnClientId)
@@ -156,6 +194,7 @@ export default function RouterPage() {
       return
     }
 
+    setSaveError('')
     setTesting(true)
     setTestResult(null)
 
@@ -182,24 +221,15 @@ export default function RouterPage() {
           ipAddress: formData.ipAddress.trim(),
           username: formData.username.trim(),
           password: formData.password,
-          port: parseInt(formData.port) || 8728,
+          port: Number(formData.port),
         }),
       })
 
+      setTestResult(result)
       if (result.success) {
-        setTestResult(result)
-        const portInfo = ` (port ${result.usedPort})`
-        showSuccess(t('network.connectionSuccessfulTo').replace('{identity}', result.identity ?? '') + portInfo)
+        showSuccess(t('network.connectionSuccessfulTo').replace('{identity}', result.identity ?? '') + ' (' + result.usedPort + ')')
       } else {
-        setTestResult(result)
-        const diagMsg = result.diagnosis === 'port_refused'
-          ? `${result.message}\n\nتم رفض الاتصال بالمنفذ (ECONNREFUSED) — تأكد من تفعيل /ip service api وصحة رقم المنفذ.`
-          : result.diagnosis === 'auth_failed'
-          ? `${result.message}\n\nتحقق من اسم المستخدم وكلمة المرور وإعدادات ‎/ip service.`
-          : result.diagnosis === 'firewall_block'
-          ? `${result.message}\n\nانتهت مهلة الاتصال. تحقق من جدار الحماية.`
-          : result.message
-        showError(diagMsg)
+        showError(result.message)
       }
     } catch (error: unknown) {
       showError((error instanceof Error ? error.message : String(error)) || t('network.failedTestConnection'))
@@ -211,39 +241,54 @@ export default function RouterPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!canManage || (!editingRouter && !isSuperAdmin)) return
+    if (!canManage || (!editingRouter && !isSuperAdmin) || creating || testing) return
+    setSaveError('')
 
     if (!editingRouter && formData.type === 'mikrotik' && !formData.vpnClientId && !testResult?.success) {
+      setSaveError(t('network.testConnectionFirst'))
       showError(t('network.testConnectionFirst'))
       return
     }
 
     setCreating(true)
-
+    const mutation = editingRouter ? updateMutation : createMutation
     try {
-      const body = routerPayload(formData, editingRouter)
-      const mutation = editingRouter ? updateMutation : createMutation
-
+      // Generate here for a short copy window. Stored credentials never come back.
+      const generated = addingLocal && !formData.secret.trim()
+        ? Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
+        : ''
+      const body = routerPayload(generated ? { ...formData, secret: generated } : formData, editingRouter)
       const result = await mutation.mutateAsync(body)
+      if (addingLocal && result.router?.updatedAt) {
+        setFreshKey({id: result.router.id, revision: result.router.updatedAt, value: generated || formData.secret.trim(),
+          expires: Date.now() + 5 * 60_000})
+      } else if (editingRouter && editingRouter.id === freshKey?.id) {
+        setFreshKey(null)
+      }
       if (result.radiusWarning) showError(result.radiusWarning)
       else showSuccess(editingRouter ? t('network.routerUpdated') : t('network.routerCreated'))
       setShowModal(false)
       setEditingRouter(null)
       resetForm()
     } catch (error: unknown) {
-      showError((error instanceof Error ? error.message : String(error)) || t('network.failedSaveRouter'))
+      const message = (error instanceof Error ? error.message : '') || t('network.failedSaveRouter')
+      setSaveError(message)
+      showError(message)
     } finally {
+      mutation.reset()
       setCreating(false)
     }
   }
 
   const resetForm = () => {
+    setSaveError('')
     setFormData(routerForm())
     setTestResult(null)
     setUseVpnClient(false)
   }
 
   const handleEdit = (routerData: Router) => {
+    setSaveError('')
     setEditingRouter(routerData)
     setFormData(routerForm(routerData))
     setUseVpnClient(!!routerData.vpnClientId)
@@ -278,6 +323,7 @@ export default function RouterPage() {
       })
       setScopeRouter(null)
 
+      setScriptRosTab(7)
       setScriptModalData({...result,targetId:routerId})
     } catch (error: unknown) {
       showError((error instanceof Error ? error.message : String(error)) || t('network.failedGenerateRadiusScript'))
@@ -379,11 +425,28 @@ export default function RouterPage() {
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/45 dark:bg-black/60 backdrop-blur-sm" onClick={() => setScriptModalData(null)}>
           <div className="bg-card border border-border rounded-xl w-full max-w-2xl mx-4 max-h-[90vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between p-4 border-b border-border">
-              <h2 className="font-bold text-brand-500">معاينة سكربت الربط · يلزم إدخال السر</h2>
+              <h2 className="font-bold text-brand-500">{plusScript ? t('network.radiusScriptGenerated') : 'معاينة سكربت الربط · يلزم إدخال السر'}</h2>
               <button onClick={() => setScriptModalData(null)} className="text-muted-foreground hover:text-foreground" aria-label="إغلاق"><X className="w-5 h-5" /></button>
             </div>
             <div className="p-4 overflow-y-auto flex-1">
-              <p className="text-sm text-muted-foreground mb-3">هذا قالب يتوقف إذا غاب السر. بعد نسخه إلى محرر محلي موثوق، أدخل سر هذا الراوتر وحده بين علامتي الاقتباس في سطر <code dir="ltr">:local hrSecret &quot;&quot;</code> ثم نفّذه في WinBox ضمن New Terminal. لا تشارك النص المعدّل أو تحفظه في ملفات عامة. راجع إعدادات الخدمة الحالية وخذ نسخة احتياطية.</p>
+              {includeKey ? <p className="mb-3 text-sm">المفتاح مخفي في المعاينة. النسخ يضيف المفتاح الجديد إلى السكربت. الصقه في WinBox فقط ولا تشاركه.</p> :
+                <p className="text-sm text-muted-foreground mb-3">هذا قالب يتوقف إذا غاب السر. بعد نسخه إلى محرر محلي موثوق، أدخل سر هذا الراوتر وحده بين علامتي الاقتباس في سطر <code dir="ltr">:local hrSecret &quot;&quot;</code> ثم نفّذه في WinBox ضمن New Terminal. لا تشارك النص المعدّل أو تحفظه في ملفات عامة. راجع إعدادات الخدمة الحالية وخذ نسخة احتياطية.</p>}
+              {plusScript && scriptModalData.scriptRos6 && scriptModalData.scriptRos7 && (
+                <div className="flex gap-1 mb-3 bg-card rounded-lg p-1 border border-[#334155]">
+                  <button
+                    onClick={() => setScriptRosTab(6)}
+                    className={`flex-1 py-1.5 text-xs font-bold rounded-md transition-colors ${
+                      scriptRosTab === 6 ? 'bg-amber-500 text-black' : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >RouterOS 6.x</button>
+                  <button
+                    onClick={() => setScriptRosTab(7)}
+                    className={`flex-1 py-1.5 text-xs font-bold rounded-md transition-colors ${
+                      scriptRosTab === 7 ? 'ao-gradient-primary text-white' : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >RouterOS 7.x</button>
+                </div>
+              )}
               <div className="mb-3 rounded-lg border border-border bg-muted p-3 text-sm text-foreground">
                 <strong>إعداد RADIUS المشترك لإصدارات RouterOS</strong>
                 <p>راجع الأوامر المدعومة في جهازك عبر WinBox. إن غابت خاصية مطلوبة فاستخدم الإعداد اليدوي واختبر الخدمة قبل اعتمادها.</p>
@@ -391,7 +454,7 @@ export default function RouterPage() {
                 <p>بعد تنفيذ الإعداد جرّب كرتًا مخصصًا للفحص. وجود حساب محلي بالاسم نفسه قد يمنع إرسال طلب إلى الخادم.</p>
                 {scriptModalData.targetId&&<a className="block py-2 underline" href={'/admin/network/routers/'+encodeURIComponent(scriptModalData.targetId)+'?tab=radius'}>متابعة فحص المصادقة والمحاسبة</a>}
               </div>
-              <pre dir="ltr" className="bg-card border border-border rounded-lg p-4 text-foreground text-xs font-mono overflow-auto max-h-64 whitespace-pre-wrap break-all">{scriptModalData.script}</pre>
+              <pre dir="ltr" className="bg-card border border-border rounded-lg p-4 text-foreground text-xs font-mono overflow-auto max-h-64 whitespace-pre-wrap break-all">{preview}</pre>
               <div className="mt-4 bg-card border border-[#334155] rounded-lg p-3 text-sm">
                 <div className="font-semibold text-brand-500 mb-2">{t('network.configuration')}:</div>
                 <div className="text-muted-foreground space-y-1">
@@ -400,7 +463,7 @@ export default function RouterPage() {
                   <div>{t('network.coa')}: <b className="text-foreground">{scriptModalData.config.coaPort}</b></div>
                   <div>مصدر NAS في MikroTik ‏(Src. Address) <b dir="ltr" className="text-foreground">{scriptModalData.config.nasSrcAddress}</b></div>
                   <p>نفّذ أوامر الفصل الوارد فقط بعد تقييد مصادرها بالجدار الناري، فالسكربت لا يفتح المنفذ.</p>
-                  <p className="text-foreground">احفظ إعدادات الخدمة السابقة وراجع ترتيب خوادم RADIUS قبل التنفيذ. لا تغيّر المعاينة الجدار الناري أو CoA. أدخل سر NAS عبر قناة التجهيز الآمنة على الجهاز في المتغيّر <bdi dir="ltr">hrSecret</bdi>. تتوقف الأوامر عند تركه فارغًا.</p>
+                  <p className="text-foreground">احفظ إعدادات الخدمة السابقة وراجع ترتيب خوادم RADIUS قبل التنفيذ. لا تغيّر المعاينة الجدار الناري أو CoA. {!includeKey && <>أدخل سر NAS عبر قناة التجهيز الآمنة على الجهاز في المتغيّر <bdi dir="ltr">hrSecret</bdi>. تتوقف الأوامر عند تركه فارغًا.</>}</p>
                 </div>
               </div>
             </div>
@@ -408,12 +471,18 @@ export default function RouterPage() {
               <button onClick={() => setScriptModalData(null)} className="flex-1 px-4 py-2 text-sm border border-gray-600 rounded-lg text-muted-foreground hover:text-foreground">{t('network.close')}</button>
               <button onClick={async () => {
                 try {
-                  await navigator.clipboard.writeText(scriptModalData.script)
-                  addToast({ type: 'success', title: 'نُسخ القالب دون السر' })
+                  if (includeKey && Date.now() >= freshKey.expires) {
+                    setFreshKey(null)
+                    showError('انتهت مهلة المفتاح. راجع القالب وأدخل المفتاح في WinBox.')
+                    return
+                  }
+                  const text = includeKey ? localScriptForCopy(preview, freshKey.value) : preview
+                  await navigator.clipboard.writeText(text)
+                  addToast({ type: 'success', title: includeKey ? 'تم نسخ السكربت مع المفتاح. لا تشاركه.' : 'نُسخ القالب دون السر' })
                 } catch {
-                  showError('تعذّر النسخ. حدّد الأوامر وانسخها يدويًا.')
+                  showError('تعذّر النسخ. انسخ القالب يدويًا وأدخل المفتاح على الراوتر.')
                 }
-              }} className="flex-1 px-4 py-2 text-sm font-bold bg-primary text-primary-foreground rounded-lg">نسخ القالب دون السر</button>
+              }} className="flex-1 px-4 py-2 text-sm font-bold bg-primary text-primary-foreground rounded-lg">{includeKey ? t('network.copyScript') : 'نسخ القالب دون السر'}{plusScript && ' (ROS ' + scriptRosTab + ')'}</button>
             </div>
           </div>
         </div>,
@@ -423,15 +492,17 @@ export default function RouterPage() {
         <div className="relative space-y-6">
           <PageHeader
             icon={<Server />}
-            title="مركز ربط وإدارة الراوترات"
+            title={t('network.routerManagement')}
             description={t('network.routerManagementDesc')}
-            actions={canManage && isSuperAdmin && <ActionButton variant="primary" icon={<Plus />} onClick={() => {setAdding(true);window.scrollTo(0,0)}}>{t('network.addRouter')}</ActionButton>}
+            actions={canManage && isSuperAdmin && <div className="flex flex-wrap gap-2">
+              <ActionButton variant="primary" icon={<Plus />} onClick={openAddForm}>{t('network.addRouter')}</ActionButton>
+              <ActionButton onClick={() => {setCloudOpen(true);window.scrollTo(0,0)}}>ربط راوتر سحابي</ActionButton>
+            </div>}
           />
 
-          {adding&&canManage&&isSuperAdmin&&<RouterOnboarding close={()=>setAdding(false)}
-            legacy={()=>{setAdding(false);setEditingRouter(null);resetForm();setShowModal(true)}}
+          {cloudOpen && canManage && isSuperAdmin && <CloudOnboarding close={()=>setCloudOpen(false)}
             saved={()=>{void queryClient.invalidateQueries({queryKey:buildQueryKey('/api/network/routers')})}}/>}
-          {!adding&&<nav dir="rtl" className="flex flex-wrap gap-4 text-sm underline" aria-label="إدارة الشبكات">
+          {!cloudOpen&&<nav dir="rtl" className="flex flex-wrap gap-4 text-sm underline" aria-label="إدارة الشبكات">
             {canViewRadius&&<><a href="/admin/freeradius/status">تشخيص الاتصال</a><a href="/admin/freeradius/logs">سجل العمليات</a></>}
             {canViewVpn&&<a href="/admin/network/vpn-client">المواقع والفروع وإدارة الأنفاق</a>}
           </nav>}
@@ -454,10 +525,10 @@ export default function RouterPage() {
                 <div className="px-6 pb-6 border-t border-brand-500/10">
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-5">
                     {[
-                      { step: 1, icon: <Wifi className="w-4 h-4 text-primary" />, color: 'border-border bg-primary/10', title: 'اختر طريقة الربط', desc: 'استخدم محلي مباشر للشبكة نفسها أو شبكة خاصة موجهة. تحتاج الفروع البعيدة إلى مسار خاص آمن.', link: canViewVpn ? '/admin/network/vpn-client' : null, linkLabel: '← قائمة عملاء VPN' },
-                      { step: 2, icon: <Plus className="w-4 h-4 text-brand-600 dark:text-brand-400" />, color: 'border-brand-500/40 bg-brand-500/5', title: 'إضافة NAS/Router', desc: 'أدخل عنوان الراوتر وعنوان الخادم ومصدر حزم الراديوس وسرًا فريدًا. الإدارة الآلية اختيارية.', link: null, linkLabel: null },
-                      { step: 3, icon: <CheckCircle className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />, color: 'border-green-500/40 bg-green-500/5', title: 'اختبار وحفظ', desc: 'راجع البيانات ثم احفظ تعريف NAS. تحقق من مزامنة العميل قبل اختبار كرت.', link: null, linkLabel: null },
-                      { step: 4, icon: <Shield className="w-4 h-4 text-amber-700 dark:text-amber-400" />, color: 'border-amber-500/40 bg-amber-500/5', title: 'توليد سكربت RADIUS', desc: 'اضغط "سكربت RADIUS" في بطاقة NAS، وراجع الأوامر وأدخل سر NAS على الجهاز قبل التنفيذ.', link: null, linkLabel: null },
+                      { step: 1, icon: <Wifi className="w-4 h-4 text-primary" />, color: 'border-border bg-primary/10', title: 'إضافة راوتر محلي', desc: 'اضغط إضافة راوتر وأدخل الاسم وعنوان MikroTik الذي تصل إليه من الخادم. للفروع البعيدة اختر ربط راوتر سحابي.', link: canViewVpn ? '/admin/network/vpn-client' : null, linkLabel: '← قائمة عملاء VPN' },
+                      { step: 2, icon: <Plus className="w-4 h-4 text-brand-600 dark:text-brand-400" />, color: 'border-brand-500/40 bg-brand-500/5', title: 'بيانات MikroTik', desc: 'أدخل منفذ API وبيانات حساب الإدارة. اترك مصدر NAS فارغًا إذا كان هو عنوان الراوتر نفسه.', link: null, linkLabel: null },
+                      { step: 3, icon: <CheckCircle className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />, color: 'border-green-500/40 bg-green-500/5', title: 'اختبار وحفظ', desc: 'اختبر الاتصال ثم احفظ الراوتر. احفظ مفتاح RADIUS من بطاقة الراوتر قبل انتهاء المهلة. تحقق من المزامنة ثم اختبر كرتًا مخصصًا للفحص.', link: null, linkLabel: null },
+                      { step: 4, icon: <Shield className="w-4 h-4 text-amber-700 dark:text-amber-400" />, color: 'border-amber-500/40 bg-amber-500/5', title: 'توليد سكربت RADIUS', desc: 'افتح سكربت RADIUS في بطاقة الراوتر، وحدد الخدمة ثم إصدار RouterOS. تحقّق من تنبيه المفتاح قبل النسخ إلى WinBox.', link: null, linkLabel: null },
                     ].map(item => (
                       <div key={item.step} className={`rounded-xl border ${item.color} p-4`}>
                         <div className="flex items-center gap-2 mb-2">
@@ -528,7 +599,7 @@ export default function RouterPage() {
                 {t('network.noRoutersDesc')}
               </p>
               {canManage && isSuperAdmin && <button
-                onClick={() => {setAdding(true);window.scrollTo(0,0)}}
+                onClick={openAddForm}
                 className="inline-flex items-center gap-2 px-8 py-4 bg-brand-500 text-black font-bold rounded-xl transition duration-300 transform hover:scale-105"
               >
                 <Plus className="w-5 h-5" />
@@ -544,6 +615,8 @@ export default function RouterPage() {
                     key={routerData.id}
                     className="ao-card border border-border rounded-2xl overflow-hidden hover:border-brand-500/50 transition duration-300 group"
                   >
+                    {isSuperAdmin && canManage && freshKey && freshKey.id === routerData.id && freshKey.revision === routerData.updatedAt &&
+                      <LocalRouterSaved generated={freshKey.value} close={() => setFreshKey(null)} />}
                     {/* Router Header */}
                     <div className="p-6 border-b border-border">
                       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -701,19 +774,19 @@ export default function RouterPage() {
         )}
 
         {/* Add/Edit Modal */}
-        {showModal && (
+        {showModal && canManage && (editingRouter || isSuperAdmin) && (
           <div className="fixed inset-0 bg-slate-950/45 dark:bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-2.5 sm:p-4">
-            <div className="ao-card border border-border rounded-2xl max-w-[calc(100%-2rem)] sm:max-w-lg w-full p-4 sm:p-6  max-h-[90vh] overflow-y-auto">
+            <div role="dialog" aria-modal="true" aria-labelledby="router-form-title" dir="rtl" className="ao-card border border-border rounded-2xl max-w-[calc(100%-2rem)] sm:max-w-lg w-full p-4 sm:p-6  max-h-[90vh] overflow-y-auto">
               <div className="flex items-center gap-3 mb-6">
                 <div className="p-2 bg-brand-500 rounded-lg flex items-center justify-center">
                   <Server className="w-5 h-5 text-white" />
                 </div>
-                <h2 className="text-xl font-bold text-foreground">
+                <h2 id="router-form-title" className="text-xl font-bold text-foreground">
                   {editingRouter ? t('network.editRouter') : t('network.addNewRouter')}
                 </h2>
               </div>
 
-              <form onSubmit={handleSubmit}>
+              <form autoComplete="off" onSubmit={handleSubmit} onChange={() => setSaveError('')}>
                 <fieldset className="min-w-0 space-y-4" disabled={testing || creating}>
                 {/* Router Name */}
                 <div>
@@ -778,7 +851,7 @@ export default function RouterPage() {
                       checked={useVpnClient}
                       onChange={(e) => {
                         setUseVpnClient(e.target.checked)
-                        if (!e.target.checked) setFormData({ ...formData, vpnClientId: '' })
+                        if (!e.target.checked) setFormData({ ...formData, vpnClientId: '', authMode: editingRouter?.authMode ?? 'radius' })
                       }}
                       className="w-5 h-5 rounded border-border bg-background dark:bg-slate-900 text-brand-500"
                     />
@@ -814,7 +887,7 @@ export default function RouterPage() {
                   <label className="block text-sm font-medium text-foreground mb-1.5">{t('network.ipAddress')} *</label>
                   <input
                     type="text"
-                    name="ipAddress" value={formData.ipAddress}
+                    dir="ltr" autoCapitalize="off" name="ipAddress" value={formData.ipAddress}
                     onChange={(e) => setFormData({ ...formData, ipAddress: e.target.value })}
                     className="w-full px-4 py-3 bg-card border border-border rounded-[10px] text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/15 transition disabled:opacity-50 hover:border-primary/40"
                     placeholder="192.168.88.1"
@@ -898,7 +971,7 @@ export default function RouterPage() {
                 )}
 
                 {/* CoA UDP Port - customizable per router (default 3799, supports 1700 / NAT) */}
-                {(formData.type !== 'mikrotik' || formData.authMode === 'radius') && (
+                {!localMikrotik && (formData.type !== 'mikrotik' || formData.authMode === 'radius') && (
                 <div>
                   <label className="block text-sm font-medium text-foreground mb-1.5">منفذ CoA (UDP)</label>
                   <NumberInput
@@ -919,7 +992,7 @@ export default function RouterPage() {
                       <label className="block text-sm font-medium text-foreground mb-1.5">{t('network.username')} *</label>
                       <input
                         type="text"
-                        name="username" autoComplete="off" value={formData.username}
+                        dir="ltr" autoCapitalize="off" spellCheck={false} name="username" autoComplete="off" value={formData.username}
                         onChange={(e) => setFormData({ ...formData, username: e.target.value })}
                         className="w-full px-4 py-3 bg-card border border-border rounded-[10px] text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/15 transition hover:border-primary/40"
                         placeholder="admin"
@@ -946,15 +1019,16 @@ export default function RouterPage() {
                     onChange={(e) => setFormData({ ...formData, nasIpAddress: e.target.value })}
                     placeholder={editingRouter ? 'احتفظ بالعنوان المحفوظ' : 'عنوان الاتصال عند تركه فارغًا'}
                     className="mt-1.5 w-full rounded-[10px] border border-border bg-card px-4 py-3" />
-                <span className="block mt-1 text-xs text-muted-foreground">أدخل Src. Address في MikroTik كما يصل إلى الخادم بعد أي ترجمة للعناوين. لا تضع 127.0.0.1 أو عنوان خادم حضرموت.</span>
+                <span className="block mt-1 text-xs text-muted-foreground">{addingLocal ? 'اختياري. اتركه فارغًا لاستخدام عنوان الراوتر. إن اختلف المصدر، أدخل عنوانه الفعلي كما يصل إلى RADIUS.' : 'راجع Src. Address في MikroTik كما يصل إلى RADIUS. لا تغيّر عنوان الإدارة لتعديل المصدر.'}</span>
                 </label>
                 <label className="block text-sm font-medium">
                   {t('network.radiusSecret')}
                   <input type="password" name="secret" autoComplete="new-password" value={formData.secret}
                     onChange={(e) => setFormData({ ...formData, secret: e.target.value })}
                     className="mt-1.5 w-full rounded-[10px] border border-border bg-card px-4 py-3"
-                    placeholder={editingRouter ? 'اتركه فارغًا للاحتفاظ بالمفتاح الحالي' : 'يولّده الخادم إذا تركته فارغًا'} />
+                    placeholder={editingRouter ? 'اتركه فارغًا للاحتفاظ بالمفتاح الحالي' : addingLocal ? 'اتركه فارغًا لتوليد مفتاح ونسخه بعد الحفظ' : 'يولّده الخادم إذا تركته فارغًا'} />
                 </label>
+                {saveError && <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm text-destructive">{saveError}</p>}
                 {!editingRouter && formData.type !== 'other' && (
                   <div className="p-4 bg-primary/10 border border-border rounded-xl">
                     <div className="flex items-center justify-between mb-3 min-w-0">

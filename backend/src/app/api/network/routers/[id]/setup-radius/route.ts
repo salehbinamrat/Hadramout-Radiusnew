@@ -163,6 +163,9 @@ export async function POST(
       script,
       ...(local&&{requiresLocalSecret:true,globalPpp:!hotspot}),
       compatibilityNote,
+      // Bind the new form's in-memory key to this exact local record, never return a stored secret.
+      ...(!direct && !router.vpnClientId && !router.remoteSites?.length && router.type === 'mikrotik'
+        ? { localUpdatedAt: router.updatedAt } : {}),
       scriptRos6:script,
       scriptRos7:script,
       config: {

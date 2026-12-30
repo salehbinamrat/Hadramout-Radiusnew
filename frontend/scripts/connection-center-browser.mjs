@@ -16,7 +16,7 @@ const bundle=await build({
     import Onboarding from './src/app/admin/network/routers/RouterOnboarding';
     import Detail from './src/app/admin/network/routers/[id]/page';
     createRoot(document.querySelector('main')).render(location.pathname==='/test'?<Detail/>:
-      <Onboarding legacy={()=>{}} close={()=>{}} saved={()=>{}}/>);`},
+      <Onboarding close={()=>{}} saved={()=>{}}/>);`},
   write:false,bundle:true,jsx:'automatic',platform:'browser',tsconfig:root+'tsconfig.json',
   define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},
   plugins:[{name:'params',setup(b){
@@ -109,9 +109,9 @@ try{
     const shot=async name=>{
       if(width===360&&process.env.LAN_GUIDE)await page.screenshot({fullPage:true,path:process.env.LAN_GUIDE+'/'+name+'.png'});
     };
-    await button(/محلي مباشر/).waitFor();
+    await button(/نفق خاص قائم لموقع بعيد/).waitFor();
     await shot('connection');
-    await button(/محلي مباشر/).click();
+    await button(/نفق خاص قائم لموقع بعيد/).click();
     const modes=page.getByRole('button',{name:/ربط تلقائي عبر|ربط يدوي عبر/});
     assert.equal(await modes.count(),2);
     assert.match(await modes.first().innerText(),/المفضّل/);
@@ -152,11 +152,11 @@ try{
     await page.getByRole('checkbox',{name:/أوافق على تفعيل/}).check();
     await apply.click();
     await page.getByText(/اعتمدت الخطة/).waitFor();
-    assert.deepEqual(requests,[{source:'172.21.0.8',host:'172.21.0.9',method:'LAN_DIRECT',service:'ppp'},
+    assert.deepEqual(requests,[{source:'172.21.0.8',host:'172.21.0.9',method:'PRIVATE_ROUTED',service:'ppp'},
       {action:'preview'},{action:'apply',approved:true,operation:'local',selected:[],confirmPpp:true}]);
     multiple=true;
     await open('/','https');
-    await button(/محلي مباشر/).click();
+    await button(/نفق خاص قائم لموقع بعيد/).click();
     await button(/ربط يدوي عبر/).click();
     await page.locator('[name=source]').fill('10.1.2.4');
     await button(/على شبكة المصدر/).waitFor();
@@ -167,7 +167,6 @@ try{
     assert.equal(await page.locator('[name=server]').inputValue(),'10.1.2.3');
     await button(/تغيير الطريقة/).click();
     await button(/تغيير الطريقة/).click();
-    await button(/^سحابي/).click();
     await button(/خادم AWS مستقل/).click();
     await page.getByText(/خدمات الموقع على AWS مباشرة/).waitFor();
     assert.doesNotMatch(await page.locator('body').innerText(),/Dell/);
@@ -201,7 +200,6 @@ try{
     await page.locator('[name=family]').waitFor();
     await button(/تغيير الطريقة/).click();
     await button(/تغيير الطريقة/).click();
-    await button(/^سحابي/).click();
     await button(/سحابي للأجهزة القديمة/).click();
     await page.getByText(/خدمات الموقع على AWS مباشرة/).waitFor();
     assert.equal(await type.inputValue(),'v6-l2tp');
@@ -300,11 +298,11 @@ try{
     assert.equal(await button('إعداد الراديوس تلقائيًا').count(),0);
     assert.deepEqual(actions.slice(2),[['enable-api',true],['enable-api',true],['replace-api',true],['replace-api',true],['disable-api',true]]);
     await open('/');
-    await button(/محلي مباشر/).click();
+    await button(/نفق خاص قائم لموقع بعيد/).click();
     assert.equal(await button(/ربط تلقائي عبر/).isDisabled(),true);
     assert.equal(await button(/ربط يدوي عبر/).isEnabled(),true);
     await open('/','https');
-    await button(/شبكة محلية موجهة/).click();
+    await button(/نفق خاص قائم لموقع بعيد/).click();
     assert.match(await modes.first().innerText(),/المفضّل/);
     await modes.first().click();
     await page.locator('[name=name]').fill('تجربة خاصة');
@@ -330,7 +328,7 @@ try{
     assert.equal(await page.locator('[name=active]').isChecked(),false);
     await fits();
     assert.equal(errors,0);
-    console.log('PASS',width,'RTL, direct fields, v7 ↔ v6, AWS PPP without WG fields, independent results, preview, cancellation, recovery and optional API-SSL management');
+    console.log('PASS',width,'RTL, remote private route, v7 ↔ v6, AWS PPP without WG fields, independent results, preview, cancellation, recovery and optional API-SSL management');
     await page.close();
   }
 } finally {await browser.close()}

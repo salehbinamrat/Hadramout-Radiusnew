@@ -36,7 +36,10 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 850 }, serviceWorkers: 'block' });
     page.setDefaultTimeout(5000);
     const edits = [], creates = [], local = [];
-    let tests = 0, blocked = 0, errors = 0;
+    let tests = 0, blocked = 0, errors = 0, discoveries = 0, generated = '';
+    let rejectProbe = false, rejectEdit = false;
+    await page.context().grantPermissions(['clipboard-write','clipboard-read']);
+    let newRouter, stale = false;
     const source = { id: 'r', username: 'lab', description: 'original', name: 'router', type: 'mikrotik', port: 8728, ports: 1812,
       isActive: true, authMode: 'radius', nasname: '192.0.2.23', ipAddress: '192.0.2.22', updatedAt: '2036-01-01T00:00:00Z',
       hasSecret: true, hasPassword: true, latitude: 3, longitude: 6 };
@@ -45,9 +48,18 @@ try {
       const request = route.request(), pathname = new URL(request.url()).pathname;
       const api = '/api/network/routers';
       if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<meta charset="utf-8"><div id="root"></div>' });
-      if (pathname === api && request.method() === 'GET') return route.fulfill({ json: { routers: [source], vpnClients: [] } });
+      if (pathname === api && request.method() === 'GET') return route.fulfill({ json: { routers: newRouter ? [newRouter, source] : [source], vpnClients: [] } });
       if (pathname === api + '/status') return route.fulfill({ json: { statusMap: {} } });
-      if (pathname === api + '/onboarding')return route.fulfill({json:{servers:[{address:'192.168.88.8',dev:'lab'}],deployment:'local'}});
+      if (pathname === api + '/onboarding') {
+        discoveries++;
+        return route.fulfill({json:{servers:[{address:'192.168.88.8',dev:'lab'}],deployment:'local'}});
+      }
+      if (pathname === api+'/n/setup-radius') {
+        assert.deepEqual(request.postDataJSON(),{service:'hotspot',server:'hs1',profile:'prof1'});
+        const script=':local hrSecret ""';
+        return route.fulfill({json:{script,scriptRos6:script+'\n# v6',scriptRos7:script+'\n# v7',
+          localUpdatedAt:stale?'2036-02-01T00:00:00Z':newRouter.updatedAt,config:{nasSrcAddress:newRouter.nasname}}});
+      }
       if (pathname === api+'/new/local-profiles') {
         const body=request.postDataJSON();
         local.push(body);
@@ -61,10 +73,14 @@ try {
       }
       if (pathname === api + '/test') {
         tests++;
+        const payload = request.postDataJSON();
+        assert.deepEqual(Object.keys(payload).sort(), ['ipAddress','password','port','username']);
+        if (rejectProbe) return route.fulfill({json: {success: false, message: 'تعذّر الاتصال بحساب الاختبار'}});
         return route.fulfill({ json: { success: true, identity: 'lab', message: 'verified', usedPort: 8728 } });
       }
       if (pathname === api && request.method() === 'PUT') {
         const patch = request.postDataJSON();
+        if (rejectEdit) return route.fulfill({status:400, json:{error:'رفض الراوتر الاتصال. لم يُحفظ التعديل.'}});
         edits.push(Object.keys(patch).sort());
         Object.assign(source, patch);
         return route.fulfill({ json: { success: true, router: source } });
@@ -72,7 +88,7 @@ try {
       if (pathname === api && request.method() === 'POST') {
         const data = request.postDataJSON();
         if(data.connection){
-          assert.equal(data.connection.method,'LAN_DIRECT');
+          assert.equal(data.connection.method,'PRIVATE_ROUTED');
           assert.equal(data.connection.serverIp,'192.168.88.8');
           assert.equal(data.nasIpAddress,data.ipAddress);
           if(data.connection.managed){
@@ -83,6 +99,15 @@ try {
             assert.equal(data.connection.version,width===393?'v6':'v7');
             assert.ok(!data.password&&!data.username&&!data.vpnClientId);
           }
+        }
+        if (!data.connection && data.type === 'mikrotik') {
+          assert.equal(data.authMode,'radius');
+          assert.ok(!data.nasIpAddress && !data.vpnClientId);
+          assert.ok(/^[0-9a-f]{32}$/.test(data.secret));
+          generated = data.secret;
+          newRouter = {...source, name:data.name, ipAddress:data.ipAddress, nasname:data.ipAddress, id:'n'};
+          creates.push({type:data.type, login:!!data.username && !!data.password, tests});
+          return route.fulfill({json:{success:true, router:newRouter}});
         }
         creates.push({ type: data.type, login: !!data.username && !!data.password, tests });
         return route.fulfill({ json: { success: true, router: { id: 'new' } } });
@@ -96,7 +121,7 @@ try {
     await page.addScriptTag({content:bundle.outputFiles.find(f=>f.path.endsWith('.js')).text});
     const form = page.locator('form');
     const field = name => form.locator(`[name="${name}"]`);
-    const edit = () => page.getByTitle('تعديل الراوتر').click();
+    const edit = () => page.getByTitle('تعديل الراوتر').last().click();
     const save = () => form.locator('[type=submit]').click();
     await edit();
     await field('description').fill('modified');
@@ -111,8 +136,14 @@ try {
     assert.equal(tests, 0);
     for (const type of ['other', 'gateway', 'mikrotik']) {
       await page.getByText('network.addRouter', { exact: true }).first().click();
-      await page.getByRole('button',{name:/إعداد متقدم/}).click();
-      await page.getByText('نموذج الأجهزة والاتصالات السابق').click();
+      assert.equal(await page.getByRole('dialog').getAttribute('dir'),'rtl');
+      assert.equal(await field('type').inputValue(),'mikrotik');
+      assert.equal(await field('port').inputValue(),'8728');
+      assert.equal(await field('coaPort').count(),0);
+      assert.deepEqual(await form.locator('[name]').evaluateAll(els=>els.map(el=>el.name)),
+        ['name','description','type','ipAddress','latitude','longitude','port','username','password','nasIpAddress','secret']);
+      assert.equal(await form.locator('[name=server],[name=family],[name=source],[name=branch]').count(),0);
+      assert.equal(await page.getByText(/محلي مباشر|معاينة الإعداد|نموذج الأجهزة والاتصالات السابق/).count(),0);
       await field('name').fill('gateway-name');
       await field('type').selectOption(type);
       await field('ipAddress').fill('192.0.2.24');
@@ -125,6 +156,12 @@ try {
           await page.getByLabel('اختبار اتصال الجهاز').click();
           await form.getByText('verified').waitFor();
         };
+        rejectProbe=true;
+        await page.getByLabel('اختبار اتصال الجهاز').click();
+        await form.getByText('تعذّر الاتصال بحساب الاختبار').waitFor();
+        await save();
+        assert.equal(creates.length,2);
+        rejectProbe=false;
         await verify();
         await field('port').fill('8730');
         await form.getByText('verified').waitFor({ state: 'hidden' });
@@ -133,13 +170,64 @@ try {
       await save();
       await form.waitFor({ state: 'hidden' });
     }
+    assert.equal(discoveries, 0);
+    assert.equal(await page.getByRole('dialog').count(),0);
+    const dialog = page.locator('body');
+    await dialog.getByText('نسخ مفتاح RADIUS').waitFor();
+    assert.ok(generated && !(await dialog.innerText()).includes(generated));
+    await dialog.getByText('نسخ مفتاح RADIUS').click();
+    await dialog.getByText(/تم نسخ مفتاح/).waitFor();
+    assert.equal(await page.evaluate(s=>navigator.clipboard.readText().then(t=>s===t),generated),true);
+    await dialog.getByText('إظهار المفتاح مؤقتًا').click();
+    assert.ok((await dialog.innerText()).includes(generated));
+    await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+    await dialog.getByText('إظهار المفتاح مؤقتًا').waitFor();
+    assert.ok(!(await dialog.innerText()).includes(generated));
+    assert.equal(await page.evaluate(s=>JSON.stringify([localStorage,sessionStorage]).includes(s),generated),false);
+    const openScript=async()=>{
+      await page.getByTitle('Setup RADIUS Client').first().click();
+      const scope=page.getByRole('dialog',{name:'تحديد نطاق RADIUS'});
+      await scope.getByLabel(/اسم خادم Hotspot/).fill('hs1');
+      await scope.getByLabel(/ملف التعريف/).fill('prof1');
+      await scope.getByText('معاينة الأوامر').click();
+      await page.getByText('RouterOS 7.x').waitFor();
+    };
+    await openScript();
+    assert.ok((await page.locator('pre').innerText()).endsWith('# v7'));
+    await page.getByText('RouterOS 6.x').click();
+    assert.ok((await page.locator('pre').innerText()).endsWith('# v6'));
+    assert.ok(!(await dialog.innerText()).includes(generated));
+    await page.getByText('network.copyScript (ROS 6)').click();
+    await page.waitForFunction(async k=>(await navigator.clipboard.readText())===':local hrSecret "' + k + '"\n# v6', generated);
+    await page.getByLabel('إغلاق',{exact:true}).click();
+    stale=true;
+    await openScript();
+    await page.getByText(/نسخ القالب دون السر/).click();
+    await page.waitForFunction(async ()=>(await navigator.clipboard.readText())===':local hrSecret ""\n# v7');
+    await page.getByLabel('إغلاق',{exact:true}).click();
+    await page.getByText('إزالة المفتاح من الصفحة').click();
+    assert.equal(await page.getByText('نسخ مفتاح RADIUS').count(),0);
+    await edit();
+    await field('nasIpAddress').fill('192.0.2.55');
+    await save();
+    await form.waitFor({state:'hidden'});
+    assert.deepEqual(edits.at(-1),['expectedUpdatedAt','id','nasIpAddress']);
+    assert.equal(tests,3);
+    await edit();
+    rejectEdit=true;
+    await field('ipAddress').fill('192.0.2.31');
+    await save();
+    await form.getByText(/لم يُحفظ التعديل/).waitFor();
+    assert.equal(await field('ipAddress').inputValue(),'192.0.2.31');
+    await form.getByText('common.cancel').click();
+    rejectEdit=false;
     assert.deepEqual(creates, [
-      { type: 'other', login: false, tests: 0 }, { type: 'gateway', login: false, tests: 0 }, { type: 'mikrotik', login: true, tests: 2 },
+      { type: 'other', login: false, tests: 0 }, { type: 'gateway', login: false, tests: 0 }, { type: 'mikrotik', login: true, tests: 3 },
     ]);
-    await page.getByText('network.addRouter',{exact:true}).first().click();
-    await page.getByRole('button',{name:/محلي مباشر/}).click();
+    await page.getByRole('button',{name:'ربط راوتر سحابي'}).click();
+    await page.getByRole('button',{name:/نفق خاص قائم لموقع بعيد/}).click();
     await page.getByRole('button',{name:/ربط يدوي عبر/}).click();
-    assert.equal(await page.locator('section[aria-label="إضافة راوتر"]').getAttribute('dir'),'rtl');
+    assert.equal(await page.locator('section[aria-label="ربط راوتر سحابي"]').getAttribute('dir'),'rtl');
     await page.waitForFunction(()=>document.querySelector('[name=server]')?.value==='192.168.88.8');
     assert.equal(await form.locator('[name=username],[name=hubTunnelIp]').count(),0);
     await field('name').fill('فرع الاختبار');
@@ -173,9 +261,9 @@ try {
     assert.equal(await page.getByText('معاينة سكربت MikroTik',{exact:true}).getAttribute('href'),'/admin/network/routers?script=new');
     assert.equal(await page.getByText('متابعة إعداد الراوتر وفحص الاتصال').getAttribute('href'),'/admin/network/routers/new?tab=radius');
     assert.equal(await page.evaluate(k=>JSON.stringify([localStorage,sessionStorage]).includes(k),key),false);
-    await page.locator('section[aria-label="إضافة راوتر"]').getByRole('button',{name:'إغلاق'}).click();
-    await page.getByText('network.addRouter',{exact:true}).first().click();
-    await page.getByRole('button',{name:/محلي مباشر/}).click();
+    await page.locator('section[aria-label="ربط راوتر سحابي"]').getByRole('button',{name:'إغلاق'}).click();
+    await page.getByRole('button',{name:'ربط راوتر سحابي'}).click();
+    await page.getByRole('button',{name:/نفق خاص قائم لموقع بعيد/}).click();
     await page.getByRole('button',{name:/ربط تلقائي عبر/}).click();
     await page.getByLabel(/استخدام عنوان الإدارة مصدرًا/).check();
     await page.waitForFunction(()=>document.querySelector('[name=server]')?.value==='192.168.88.8');
@@ -209,7 +297,7 @@ try {
     assert.deepEqual(local.at(-1),{action:'rollback',operation:'op',approved:true});
     console.info('PASS local Hotspot selection, shared servers, apply and rollback',width);
     assert.equal(blocked + errors, 0);
-    console.info(`PASS ${width}px · metadata-only and zero coordinates, refreshed card, three device types and invalidation of a stale test, Arabic LAN preview without API or secret disclosure.`);
+    console.info(`PASS ${width}px · metadata-only and zero coordinates, refreshed card, three device types and invalidation of a stale test, Plus local form, isolated NAS edit, one-time key, private tunnel preview.`);
     await page.close();
   }
 } finally { await browser.close(); }

@@ -653,7 +653,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,onPrivateRoute,
           </details>}
         </div>
         {needsManagement&&<p className="hr-info">يمكن حفظ الموقع الآن وإكمال بيانات إدارة الراوتر قبل التفعيل. لديك نفق خاص موثوق قائم وتريد الراديوس فقط دون API؟
-          {onPrivateRoute?<button type="button" disabled={busy} className="underline" onClick={onPrivateRoute}>فتح نموذج شبكة خاصة موجهة</button>:' اختر «شبكة خاصة موجهة» من مركز ربط الراوترات.'}</p>}
+          {onPrivateRoute?<button type="button" disabled={busy} className="underline" onClick={onPrivateRoute}>فتح نموذج شبكة خاصة موجهة</button>:' اختر «ربط راوتر سحابي» ثم «نفق خاص قائم لموقع بعيد» من مركز ربط الراوترات.'}</p>}
 
         {form.kind!=='v6_l2tp'&&<label className="hr-confirm">
           <input
