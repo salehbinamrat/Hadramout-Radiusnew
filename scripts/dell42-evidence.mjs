@@ -1,9 +1,16 @@
 // Validate GitHub's read-only qualification records before exporting evidence.
 export function qualificationReports(run,jobs,annotations,target) {
   if(!Number.isSafeInteger(run?.id)||run.id<1||!/^[a-f0-9]{40}$/.test(target)||run?.head_sha!==target||run?.head_branch!=='main'||
-     run?.event!=='workflow_dispatch'||run?.path!=='.github/workflows/dell42-qualification.yml'||
+     run?.event!=='workflow_dispatch'||run?.path!=='.github/workflows/canonical-main-qualification.yml'||
      run?.repository?.full_name!=='salehbinamrat/Hadramout-Radiusnew'||run?.conclusion!=='success'||
-     run?.status!=='completed'||!Array.isArray(jobs)||jobs.length!==4) throw Error('qualification run');
+     run?.status!=='completed'||!Array.isArray(jobs)||jobs.length!==7) throw Error('qualification run');
+  if(new Set(jobs.map(j=>j.id)).size!==jobs.length||jobs.some(j=>!Number.isSafeInteger(j.id)||j.id<1||
+      j.run_id!==run.id||j.head_sha!==target||j.status!=='completed'))throw Error('qualification job identity');
+  for(const name of ['radiusplus-main','radiusplus-panel-switch','qualify-canonical-main-qualification']) {
+    const matches=jobs.filter(j=>j.name===name);
+    // The PR-only aggregate is not a substitute for either main check.
+    if(matches.length!==1||matches[0].conclusion!==(name.startsWith('qualify-')?'skipped':'success'))throw Error('canonical main checks');
+  }
   const outputs={};
   for(const os of ['bookworm','trixie'])for(const [kind,prefix,environment] of [
     ['runtime','exact-baseline','disposable-debian-container'],

@@ -23,11 +23,12 @@ try {
   const target=execFileSync('git',['--no-replace-objects','rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
   const run=await api('/actions/runs/'+runId);
   const listing=await api('/actions/runs/'+runId+'/jobs?filter=latest&per_page=100');
-  if(listing.total_count!==4||listing.jobs?.length!==4)throw Error('job count');
+  if(run.id!==Number(runId)||listing.total_count!==7||listing.jobs?.length!==7)throw Error('job count');
   const annotations={};
   for(const job of listing.jobs) {
     if(!Number.isSafeInteger(job.id)||job.id<1||job.check_run_url!==`https://api.github.com/repos/${repo}/check-runs/${job.id}`)throw Error('job identity');
-    annotations[job.id]=await api('/check-runs/'+job.id+'/annotations?per_page=100');
+    if(/^(exact-baseline|signed-maintenance-worker) \((bookworm|trixie)\)$/.test(job.name))
+      annotations[job.id]=await api('/check-runs/'+job.id+'/annotations?per_page=100');
   }
   const reports=qualificationReports(run,listing.jobs,annotations,target);
   mkdirSync(output,{mode:0o700});

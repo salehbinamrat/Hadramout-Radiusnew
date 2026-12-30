@@ -3,14 +3,16 @@ import assert from 'node:assert/strict';
 import {qualificationReports} from './dell42-evidence.mjs';
 const target='a'.repeat(40);
 function fixture() {
-  const run={id:123,head_sha:target,head_branch:'main',event:'workflow_dispatch',path:'.github/workflows/dell42-qualification.yml',repository:{full_name:'salehbinamrat/Hadramout-Radiusnew'},conclusion:'success',status:'completed'};
+  const run={id:123,head_sha:target,head_branch:'main',event:'workflow_dispatch',path:'.github/workflows/canonical-main-qualification.yml',repository:{full_name:'salehbinamrat/Hadramout-Radiusnew'},conclusion:'success',status:'completed'};
   const jobs=[],annotations={};
   for(const os of ['bookworm','trixie'])for(const [name,environment] of [['exact-baseline','disposable-debian-container'],['signed-maintenance-worker','disposable-debian-systemd-container']]) {
     const id=jobs.length+1;
     jobs.push({id,name:name+' ('+os+')',conclusion:'success',status:'completed'});
     annotations[id]=[{annotation_level:'notice',message:'DELL42_REPORT='+JSON.stringify({target,baseline:'903835eb662146e8b6b328b6c2bd9bce95645dda',environment,data:'synthetic',node:'22.24.0',fromMigrations:42,toMigrations:43,releaseApproved:false,passed:[],notVerified:[]})}];
   }
-  return {run,jobs,annotations};
+  for(const name of ['radiusplus-main','radiusplus-panel-switch','qualify-canonical-main-qualification'])
+    jobs.push({id:jobs.length+1,name,status:'completed',conclusion:name.startsWith('qualify-')?'skipped':'success'});
+  return {run,jobs:jobs.map(j=>({...j,run_id:run.id,head_sha:target})),annotations};
 }
 test('exports all four matching reports only from a completed exact main run',()=>{
   const {run,jobs,annotations}=fixture();
@@ -23,6 +25,10 @@ test('failed, missing, duplicate and mismatched job evidence cannot become a sig
   const {run,jobs,annotations}=fixture();
   assert.throws(()=>qualificationReports(run,jobs.slice(1),annotations,target));
   assert.throws(()=>qualificationReports(run,[{...jobs[0],conclusion:'skipped'},...jobs.slice(1)],annotations,target));
+  for(const patch of [{run_id:42},{head_sha:'f'.repeat(40)},{id:2}])
+    assert.throws(()=>qualificationReports(run,[{...jobs[0],...patch},...jobs.slice(1)],annotations,target));
+  for(const name of ['radiusplus-main','radiusplus-panel-switch'])
+    assert.throws(()=>qualificationReports(run,jobs.map(j=>j.name===name?{...j,conclusion:'skipped'}:j),annotations,target));
   assert.throws(()=>qualificationReports(run,jobs,{...annotations,1:[]},target));
   assert.throws(()=>qualificationReports(run,jobs,{...annotations,1:[...annotations[1],...annotations[1]]},target));
   const changed=structuredClone(annotations);

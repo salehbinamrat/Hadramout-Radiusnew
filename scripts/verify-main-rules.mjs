@@ -11,6 +11,9 @@ const conditional = new Set(['publish', 'radiusplus-main', 'sync-readme']);
 // phase5a gates its required summary on both signed update labs. Require
 // explicit evidence for them too, independently of the live branch policy.
 const dashboardLabs = ['Debian 12 signed dashboard', 'Debian 13 signed dashboard'];
+// The protected canonical summary now also depends on both two-OS matrices.
+const maintenanceLabs = ['exact-baseline', 'signed-maintenance-worker']
+  .flatMap(name => ['bookworm','trixie'].map(os => name + ' (' + os + ')'));
 
 function one(rules, type) {
   const matches = rules.filter(rule => rule.type === type);
@@ -73,7 +76,7 @@ export function checkCandidate(sha, runs) {
     seen.add(run.name);
   }
   const required = checkPolicy(proposal);
-  assert.deepEqual(seen, new Set([...required, ...dashboardLabs]), 'Missing or unexpected candidate checks');
+  assert.deepEqual(seen, new Set([...required, ...dashboardLabs, ...maintenanceLabs]), 'Missing or unexpected candidate checks');
   return required.size;
 }
 
@@ -112,7 +115,7 @@ export function verifyPullRequest(number, get) {
   assert.equal(current.draft, false);
   assert.equal(current.auto_merge, null);
   return { number: Number(number), candidate: sha, successfulRequiredChecks: count,
-    successfulDashboardChecks: dashboardLabs.length };
+    successfulDashboardChecks: dashboardLabs.length, successfulMaintenanceChecks: maintenanceLabs.length };
 }
 
 // Zero independent approvals only fits this repository while its owner
