@@ -105,7 +105,10 @@ cmp "$DIR/rows.before" "$DIR/rows.after"
 switch_build() {
   pm2 stop "${apps[@]}"
   bash "$tool/swap-dirs.sh" "$1" "$app" "$stage" "$previous"
-  pm2 restart "${apps[@]}" --update-env
+  # These fixture processes were launched with explicit loopback HOSTNAME/PORT.
+  # Preserve that saved environment; importing the container's HOSTNAME here
+  # would move the listener away from the Nginx loopback upstream.
+  pm2 restart "${apps[@]}"
   verify_running "$2" "$3" "$4"
 }
 switch_build apply "$GITHUB_SHA" before 4000
@@ -122,7 +125,7 @@ BASE="$base" TARGET="$GITHUB_SHA" node --input-type=module - <<'JS'
 import {writeFileSync} from 'node:fs';
 writeFileSync('artifacts/dell42/result.json', JSON.stringify({
   baseline:process.env.BASE,target:process.env.TARGET,fromMigrations:42,toMigrations:43,
-  environment:'disposable-debian-container',data:'synthetic',
+  environment:'disposable-debian-container',node:process.versions.node,data:'synthetic',
   passed:['baseline-build','candidate-build','prisma-migrate-deploy','schema-parity',
     'original-columns-preserved','backup-restored','switch','failed-health',
     'rollback-retains-post-upgrade-writes','reapply','freeradius-pap-available'],

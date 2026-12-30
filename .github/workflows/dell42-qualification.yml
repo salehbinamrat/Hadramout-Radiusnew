@@ -30,9 +30,11 @@ jobs:
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: '24'
+          node-version: '22.24.0'
           cache: pnpm
       - run: npm install --global pm2@6.0.8 --no-audit --no-fund
+      - name: Check maintenance permit boundaries
+        run: node --test scripts/dell42-maintenance-permit.test.mjs
       - run: bash scripts/dell42-switch-lab.sh
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
