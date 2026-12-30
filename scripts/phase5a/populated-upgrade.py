@@ -16,6 +16,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 BASE = 'ac22c2d4978f88701c34fdebd6c5bf59f0dc26ec'
 PRE_ROUTERS = '1355fbb9225bd9e80f819eb46d9179b3ce993da4'
+DELL_42 = '903835eb662146e8b6b328b6c2bd9bce95645dda'
 PRE_DEVICES = '80e5751ba0d5102b7713db58dee02b8185b2e54b'
 HISTORY = {36: '24.0.9', 40: 'beforeRouters', 42: 'beforeDevices'}
 PENDING = ['20261227000100_radius_evidence', '20261227000200_map_defaults', '20261227000300_preserve_radacct_closure', '20261227000400_radacct_receipt', '20261229000100_router_connections', '20261229000200_site_prefix', '20261230000100_antenna_starlink']
@@ -114,6 +115,9 @@ def business_rows(database):
         # Compare every legacy field. Only the ten new NULLs and false are allowed.
         rows = re.sub(rb'^(INSERT INTO `starlink_profiles` VALUES .*?)(?:,NULL){10},0\);$',
                       rb'\1);', rows, flags=re.M)
+        # Preserve the schedule without inventing an approved timer or a confirmed boot.
+        rows = re.sub(rb'^(INSERT INTO `antenna_reboot_schedules` VALUES .*?)(?:,NULL){5},0\);$',
+                      rb'\1);', rows, flags=re.M)
     return sorted(rows.splitlines())
 
 
@@ -151,8 +155,18 @@ def rehearse(tmp, local, sha, base, count):
     db.query(seed,Path(__file__).with_name('database-fixtures.sql').read_text())
     db.query(seed,"INSERT INTO map_settings(id,defaultLat,defaultLon,updatedAt) VALUES ('saved',0,0,NOW(3))")
     if base == PRE_DEVICES:
+        # The field revision and the later pre-device baseline must have identical inputs.
+        subprocess.run(['git','merge-base','--is-ancestor',DELL_42,base],check=True)
+        require(not git('diff','--name-only',DELL_42,base,'--','backend/prisma','deploy/migrations-v24.json'),
+                'unreviewed Dell schema difference')
         db.query(seed, "INSERT INTO starlink_profiles(id,name,account_number) VALUES ('legacy','station','ACC-000001')")
-    if base == PRE_ROUTERS:
+        db.query(seed, """
+            INSERT INTO antenna_nodes(id,routerId,areaId,address,fingerprint,name,config,vault,updatedAt)
+              VALUES ('fixture','legacy','area','192.0.2.2','legacy','AP','{}','inert',NOW(3));
+            INSERT INTO antenna_reboot_schedules(id,node_id,enabled,reboot_count)
+              VALUES ('legacy','fixture',1,7);
+        """)
+    if base in (PRE_ROUTERS, PRE_DEVICES):
         # A legacy router, its voucher assignment and a branch must survive without auto-enrolment.
         db.query(seed, """
             INSERT INTO nas(id,name,nasname,shortname,ipAddress,secret,updatedAt)
@@ -202,7 +216,7 @@ def rehearse(tmp, local, sha, base, count):
                 'incorrect defaults')
     require(db.structure(restored)==db.structure(seed),'recovered structure differs')
     print(json.dumps({
-        'base': base, 'sha': sha, 'mode': 'sql-only' if local else 'prisma', 'migrations': [count, 43],
+        'base': base, 'equivalentSchema': DELL_42 if base == PRE_DEVICES else None, 'sha': sha, 'mode': 'sql-only' if local else 'prisma', 'migrations': [count, 43],
         'preserved': True, 'partialFailureVerified': True, 'prismaRetryBlocked': None if local else True,
         'restored': True, 'fixtureRows': sum(line.startswith(b'INSERT INTO ') for line in before),
     }))

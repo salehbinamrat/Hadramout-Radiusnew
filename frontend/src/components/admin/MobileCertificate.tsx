@@ -57,6 +57,8 @@ function operationMessage(op:Report['operation']){
   if(!op)return ''
   if(op.state==='RUNNING')return 'جارٍ تنفيذ العملية على الخادم…'
   if(op.state==='CRITICAL')return problems.RECOVERY
+  if(op.state==='FAILED'&&(op.code==='EXPIRED'||op.code==='IP_CHANGED'))
+    return 'لم يكتمل التغيير. لا تستخدم بيانات الربط السابقة. تحقق من العنوان وأعد المحاولة عبر قناة إدارة موثوقة.'
   if(op.state!=='SUCCESS')return (problems[op.code||'']||'تعذّر إكمال العملية.')+(op.state==='RESTORED'?' استعاد الخادم الشهادة السابقة وتحقق منها.':'')
   if(op.action==='rollback')return 'تمت استعادة الشهادة السابقة. استخدم بيانات الثقة المطابقة لها.'
   return (op.action==='install'?'تم تجهيز شهادة الربط المحلي بنجاح.':'تم تحديث الشهادة. تغيّرت البصمة ويلزم إعادة ربط الهواتف.')+' اطلب رمزًا جديدًا لكل تطبيق.'

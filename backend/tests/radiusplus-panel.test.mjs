@@ -297,3 +297,9 @@ test('Git discovery retains the service HTTPS proxy while keeping the protocol a
   assert.equal(env.OTHER_VARIABLE,undefined);
   assert.equal(discoveryGitEnv({}).https_proxy,undefined);
 });
+
+test('routine panel upgrades never replace the privileged mobile helper or its installer', () => {
+  for (const path of ['scripts/mobile-local-tls.py', 'scripts/install-mobile-local-tls.sh']) {
+    assert.ok(protectedPaths.includes(path));
+  }
+});

@@ -78,3 +78,21 @@ test('native bridges assign non-default persistent profiles before first navigat
       /evaluateJavaScript|runJavaScript|CookieManager|clearCookies|sessionCookie|addJavascriptInterface/,
     )
 })
+
+test('authPriv recovery accepts fresh station evidence only and never confirms a reboot', async () => {
+  const { snmpFallbackValues, snmp } = await import('../src/server/antennas/transport.ts')
+  const pinned = '02:11:22:33:44:55'
+  const input = ['"02 11 22 33 44 55 "', '4300', '1', '1', '12 34 56 AA BB CC', '-57']
+  const read = (replace = {}) => snmpFallbackValues(Object.assign([...input], replace).join('\n'), pinned)
+  assert.deepEqual(read(), { fallback: true, uptime: 43, signal: -57, noise: null })
+  assert.throws(() => read({ 0: '12 34 56 AA BB CC' }), /SNMP_IDENTITY/)
+  assert.throws(() => read({ 0: 'No Such Instance' }), /SNMP_IDENTITY/)
+  assert.equal(read({ 1: 'No Such Object' }).uptime, null)
+  for (const fields of [{ 2: '2' }, { 3: '2' }, { 4: pinned }, { 4: '00 00 00 00 00 00' }, { 5: '53' }])
+    assert.equal(read(fields).signal, null)
+  const m = { ssh: false, snmp: true, snmpFallback: true, collectedAt: 150, snmpSignal: -57, uptime: 43 }
+  assert.deepEqual(evidence(m, 160, 20), { signal: -57, uptime: 43 })
+  assert.deepEqual(evidence(m, 171, 20), {})
+  assert.deepEqual(evidence({ ...m, snmp: false }, 160, 20), {})
+  await assert.rejects(snmp({ config: { snmp: 'v2c' } }, pinned), /SNMP_IDENTITY/)
+})

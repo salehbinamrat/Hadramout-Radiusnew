@@ -72,14 +72,14 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
     source "$root/frontend/vps-install/radiusplus-authorization.sh"
     source "$root/frontend/vps-install/radiusplus-supervisor.sh"
     usage() {
-        echo 'bash frontend/vps-install/install-radiusplus-debian.sh --check [--updates DIR PIN] | --env vm|bare|vps|lxc [--updates DIR PIN] | --configure-updates DIR PIN | --check-updates' >&2
+        echo 'bash frontend/vps-install/install-radiusplus-debian.sh --check [--updates DIR PIN] | --env vm|bare|vps|lxc [--updates DIR PIN] | --configure-updates DIR PIN | --repair-mobile DIR PIN | --check-updates' >&2
         exit 2
     }
     mode=${1:-}
     case "$mode" in
         --check) shift ;;
         --env) [[ "${2:-}" =~ ^(vm|bare|vps|lxc)$ ]] || usage; kind=$2; shift 2 ;;
-        --configure-updates) [[ $# = 3 ]] || usage; shift ;;
+        --configure-updates|--repair-mobile) [[ $# = 3 ]] || usage; shift ;;
         --check-updates)
             [[ $# = 1 && "$EUID" = 0 ]] || usage
             rp_postboot "$root"
@@ -88,7 +88,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
     esac
     bundle=
     if [[ $# -gt 0 ]]; then
-        if [[ "$mode" != --configure-updates ]]; then
+        if [[ "$mode" != --configure-updates && "$mode" != --repair-mobile ]]; then
             [[ $# = 3 && "$1" = --updates ]] || usage
             shift
         fi
@@ -100,7 +100,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
             rp_guard_directory "$root"
         fi
     fi
-    if [[ "$mode" = --configure-updates ]]; then
+    if [[ "$mode" = --configure-updates || "$mode" = --repair-mobile ]]; then
         # A retry can use the same signed checkout after main advances.
         RADIUSPLUS_PANEL_SHA=$(radiusplus_git rev-parse HEAD)
     else
@@ -117,6 +117,16 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
     fi
     if [[ "$mode" = --check ]]; then exit 0; fi
     export APP_DIR=/var/www/salfanet-radius RADIUSPLUS_PANEL_SHA
+    if [[ "$mode" == --repair-mobile ]]; then
+        # Explicit, signed maintenance for a previously enrolled host. Compare
+        # the running commit and pinned publisher, never replace the supervisor.
+        rp_guard_directory /etc/hadramout-update
+        [[ $(rp_public_pin /etc/hadramout-update/publisher.pem) = "$pin" ]] ||
+            rp_stop 'مفتاح الناشر مختلف عن مفتاح الخادم.'
+        rp_installed_host "$root" "$RADIUSPLUS_PANEL_SHA" salfanet
+        bash "$root/scripts/install-mobile-local-tls.sh" salfanet
+        exit 0
+    fi
     if [[ "$mode" = --env ]]; then
         [[ ! -L /var/data && ! -e /var/data/salfanet && ! -L /var/data/salfanet ]] ||
             rp_stop 'يوجد مسار بيانات سابق أو رابط. احفظ بياناتك واستخدم جهازًا نظيفًا.'

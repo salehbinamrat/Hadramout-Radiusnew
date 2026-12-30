@@ -26,6 +26,42 @@ if [[ $# == 1 && $1 == diagnose ]]; then
     [[ $EUID == 0 ]] || rp_stop 'شغل الفحص بصلاحية المسؤول.'
     rp_guard_directory "$root"
     status=0
+    # Compare against the trusted maintenance tree. A socket cannot attest
+    # the expiry of a certificate, and an unmanaged firewall is not a pass.
+    helper=/usr/local/lib/hadramout-mobile/helper.py
+    if [[ -f $helper && ! -L $helper && $(stat -c '%u:%g:%a' "$helper") = 0:0:555 ]] &&
+       cmp -s "$root/scripts/mobile-local-tls.py" "$helper" &&
+       systemctl is-enabled --quiet hadramout-mobile.socket &&
+       systemctl is-active --quiet hadramout-mobile.socket &&
+       [[ -S /run/hadramout-mobile.sock ]]; then
+        echo 'MOBILE_HELPER=INSTALLED'
+    else
+        echo 'MOBILE_HELPER=HOLD'
+        echo 'يلزم فحص خدمة الشهادة من حزمة الصيانة الموثوقة قبل تحديث اللوحة.'
+        status=1
+    fi
+    policy=/etc/hadramout-nas-ufw.conf
+    if [[ ! -e $policy && ! -L $policy ]]; then
+        echo 'NAS_INGRESS=EXTERNAL_REVIEW'
+        echo 'تحقق من السماح لمصدر كل راوتر مسجّل بمنفذي المصادقة والمحاسبة على الجدار الخارجي.'
+    elif [[ -f $policy && ! -L $policy && $(stat -c %u "$policy") = 0 &&
+            $((8#$(stat -c %a "$policy") & 022)) = 0 ]] &&
+         cmp -s /usr/local/sbin/hadramout-nas-sync "$root/frontend/vps-install/hadramout-nas-sync.py" &&
+         cmp -s /usr/local/lib/hadramout-nas-ufw.py "$root/frontend/vps-install/nas-ufw.py" &&
+         report=$(timeout 45 /usr/bin/python3 -IB "$root/frontend/vps-install/nas-ufw.py" status 2>/dev/null); then
+        if [[ -z $report ]]; then
+            echo 'NAS_INGRESS=NO_TARGETS'
+        elif grep -qv '^MANAGED ' <<<"$report"; then
+            echo 'NAS_INGRESS=REVIEW_PATHS'
+            echo 'راجع مسارات المصادر ومزامنة الراوترات قبل الاعتماد.'
+            status=1
+        else
+            echo 'NAS_INGRESS=MANAGED_RULES_VERIFIED'
+        fi
+    else
+        echo 'NAS_INGRESS=HOLD'
+        status=1
+    fi
     if ! remote_refs; then
         echo 'REMOTE_MAIN=HOLD'
         echo 'SERVER_APPROVED=UNKNOWN'

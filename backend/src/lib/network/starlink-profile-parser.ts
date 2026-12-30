@@ -263,3 +263,54 @@ export function buildStarlinkWhatsAppUrl(profile: {
   ].filter(Boolean);
   return `https://wa.me/${waPhone}?text=${encodeURIComponent(lines.join('\n'))}`;
 }
+
+type BillingRow = {
+  group: string | null
+  archived: boolean
+  source: string | null
+  balanceDue: number | null
+  currency: string
+  dueDate: Date | null
+  invoices: unknown
+}
+
+// Aggregate only the caller's already scoped records. An official balance is
+// account-wide. A device ID can never stand in for a manual invoice number.
+export function starlinkBillingTotals(items: BillingRow[]) {
+  const accounts = new Map<string, BillingRow[]>()
+  for (const row of items) {
+    if (!row.group || row.archived || row.balanceDue === null) continue
+    const rows = accounts.get(row.group) ?? []
+    rows.push(row)
+    accounts.set(row.group, rows)
+  }
+  const minorUnits: Record<string, number> = {}
+  let review = 0
+  for (const rows of accounts.values()) {
+    const official = rows.filter((r) => r.source === 'ENTERPRISE')
+    const bills = new Map<string, { currency: string; amount: number; due: number | undefined }>()
+    const valid = (official.length ? official : rows).every((row) => {
+      const { source, currency, balanceDue, dueDate, invoices } = row
+      if (!/^[A-Z]{3}$/.test(currency) || balanceDue === null || balanceDue < 0) return false
+      const amount = Math.round(balanceDue * 100)
+      if (!Number.isSafeInteger(amount)) return false
+      const raw: unknown = Array.isArray(invoices) ? invoices[0]?.reference : null
+      const reference = typeof raw === 'string' ? raw.trim().toUpperCase() : ''
+      if (!official.length && (source !== 'MANUAL' || (rows.length > 1 && !reference))) return false
+      const key = official.length ? '' : reference
+      const due = dueDate?.getTime()
+      const previous = bills.get(key)
+      if (previous)
+        return previous.currency === currency && previous.amount === amount && previous.due === due
+      bills.set(key, { currency, amount, due })
+      return true
+    })
+    if (!valid) {
+      review++
+      continue
+    }
+    for (const { currency, amount } of bills.values())
+      minorUnits[currency] = (minorUnits[currency] ?? 0) + amount
+  }
+  return { minorUnits, review }
+}

@@ -34,6 +34,8 @@ class _Profiles extends State<StarlinkProfilesScreen> {
   final selected = <String>{};
   List<_Row> rows = [];
   List grants = [];
+  Map<String, int> sums = {};
+  int review = 0;
   bool busy = false;
   String query = '', filter = 'ALL', notice = '';
   double? progress;
@@ -65,12 +67,17 @@ class _Profiles extends State<StarlinkProfilesScreen> {
       setState(() {
         rows = (response['profiles'] as List).cast<_Row>();
         grants = response['grants'] as List;
+        final totals = response['billingTotals'] as Map?;
+        sums = (totals?['minorUnits'] as Map?)?.cast<String, int>() ?? {};
+        review = totals?['review'] as int? ?? 0;
       });
     } catch (_) {
       if (mounted && request == sequence)
         setState(() {
           rows = [];
           grants = [];
+          sums = {};
+          review = 0;
           notice = 'تعذر تحميل الحسابات. تحقق من الصلاحيات والاتصال.';
         });
     }
@@ -193,7 +200,12 @@ class _Profiles extends State<StarlinkProfilesScreen> {
   );
   Future<void> visit(_Row row) async {
     final key = await StarlinkPortal.visit(row);
-    if (key == null) return;
+    if (key == null) {
+      if (row['group'] == null) {
+        notice = 'لإتمام الربط اختر «تأكيد رقم الحساب» من قائمة الحساب الرسمي بعد تسجيل الدخول.';
+      }
+      return;
+    }
     final value = await fields('أكّد رقم الحساب من صفحة ستارلينك', {
       'number': 'ACC-…',
     });
@@ -277,7 +289,7 @@ class _Profiles extends State<StarlinkProfilesScreen> {
           'amount': 'المستحق',
           'currency': 'رمز العملة',
           'due': 'YYYY-MM-DD',
-          'reference': 'مرجع الفاتورة',
+          'reference': 'مرجع الفاتورة (وحّده للأجهزة المشتركة فيها)',
         });
         if (data == null) break;
         final amount = double.tryParse(data['amount']!);
@@ -379,27 +391,13 @@ class _Profiles extends State<StarlinkProfilesScreen> {
                     'MISMATCH',
                   ].contains(r['sessionState']) ||
               f == 'STALE' && r['needsUpdate'] == true;
-    final accounts = <String>{}, services = <String>{}, bills = <String>{};
-    final sums = <String, int>{};
+    final accounts = <String>{}, services = <String>{};
     for (final r in active) {
       final group = r['group'] as String?;
       if (group == null) continue;
       accounts.add(group);
       if (r['subscription'] != null)
         services.add("$group|${r['subscription']}");
-      final invoices = r['invoices'] as List?;
-      final ref = invoices != null && invoices.isNotEmpty
-          ? invoices.first['reference']
-          : null;
-      final key = r['source'] == 'ENTERPRISE'
-          ? group
-          : ref != null && ref != ''
-          ? '$group|$ref'
-          : r['id'] as String;
-      final amount = r['balanceDue'] as num?;
-      if (amount == null || !bills.add(key)) continue;
-      final currency = r['currency'] as String;
-      sums[currency] = (sums[currency] ?? 0) + (amount * 100).round();
     }
     final shown = rows.where((r) => match(r, filter)).toList();
     return Scaffold(
@@ -443,6 +441,10 @@ class _Profiles extends State<StarlinkProfilesScreen> {
             for (final amount in sums.entries)
               Text(
                 'المستحق ${(amount.value / 100).toStringAsFixed(2)} ${amount.key}',
+              ),
+            if (review > 0)
+              Text(
+                'لم تُحسب مستحقات $review من الحسابات. راجع المبالغ والعملات والتواريخ واستخدم مرجع الفاتورة نفسه للأجهزة المشتركة فيها.',
               ),
             if (busy) LinearProgressIndicator(value: progress),
             if (notice.isNotEmpty) Text(notice),

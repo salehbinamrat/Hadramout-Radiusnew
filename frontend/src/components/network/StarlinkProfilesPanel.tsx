@@ -51,29 +51,9 @@ const green = 'rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white
 const date = (t?: string) => t?.slice(0, 10)
 const match = (r: Row, f: Filter) =>
   r.archived ? f === 'ARCHIVE' : f === 'ALL' || r.billingStatus === f || (f === 'STALE' && r.needsUpdate)
-function totals(items: Row[]) {
-  const accounts = new Set<string>(),
-    services = new Set<string>(),
-    bills = new Set<string>(),
-    sum = new Map<string, number>()
-  for (const r of items) {
-    if (r.archived) continue
-    if (r.group) accounts.add(r.group)
-    if (r.subscription) services.add(r.group + '|' + r.subscription)
-    const key =
-      r.source === 'ENTERPRISE'
-        ? r.group
-        : r.invoices?.[0]?.reference
-          ? r.group + '|' + r.invoices[0].reference
-          : r.id
-    if (key && !bills.has(key) && r.balanceDue != null) {
-      bills.add(key)
-      sum.set(r.currency, (sum.get(r.currency) ?? 0) + Math.round(r.balanceDue * 100))
-    }
-  }
-  return { accounts: accounts.size, services: services.size, sum: [...sum] }
-}
+type BillingTotals = { minorUnits: Record<string, number>; review: number }
 export function StarlinkProfilesPanel() {
+  const [billing, setBilling] = useState<BillingTotals>()
   const [rows, set] = useState<Row[]>([]),
     [permissions, grant] = useState<string[]>([])
   const [search, find] = useState(''),
@@ -90,16 +70,18 @@ export function StarlinkProfilesPanel() {
   async function load(q: string) {
     const n = ++seq.current
     try {
-      const r = await apiAdmin<{ profiles: Row[]; grants: string[] }>(path + '?q=' + encodeURIComponent(q), {
+      const r = await apiAdmin<{ profiles: Row[]; grants: string[]; billingTotals?: BillingTotals }>(path + '?q=' + encodeURIComponent(q), {
         cache: 'no-store',
       })
       if (seq.current === n) {
         set(r.profiles)
+        setBilling(r.billingTotals)
         grant(r.grants)
       }
     } catch {
       if (seq.current === n) {
         set([])
+        setBilling(undefined)
         grant([])
         say('تعذّر تحميل حسابات ستارلينك. راجع صلاحية العرض والاتصال.')
       }
@@ -115,9 +97,10 @@ export function StarlinkProfilesPanel() {
     if (popup) modal.current?.showModal()
   }, [popup])
   const selected = popup?.row
-  const totalsNow = totals(rows)
   const list = rows.filter((r) => match(r, filter))
   const active = rows.filter((r) => !r.archived)
+  const accounts = new Set(active.flatMap((r) => r.group ? [r.group] : []))
+  const services = new Set(active.flatMap((r) => r.group && r.subscription ? [r.group + '|' + r.subscription] : []))
   const stale = active.filter((r) => r.needsUpdate)
   const chosen = active.filter((r) => checked.includes(r.id))
   const patch = (r: Row, action: string, data: object = {}) =>
@@ -247,9 +230,9 @@ export function StarlinkProfilesPanel() {
         <>
           <div className="flex flex-wrap gap-4 rounded-2xl bg-teal-500/10 p-4 text-sm">
             <strong>{active.length} جهاز</strong>
-            <span>{totalsNow.accounts} حساب</span>
-            <span>{totalsNow.services} اشتراك</span>
-            {totalsNow.sum.map(([k, v]) => (
+            <span>{accounts.size} حساب</span>
+            <span>{services.size} اشتراك</span>
+            {Object.entries(billing?.minorUnits ?? {}).map(([k, v]) => (
               <span key={k}>
                 مستحق{' '}
                 <bdi>
@@ -258,6 +241,11 @@ export function StarlinkProfilesPanel() {
               </span>
             ))}
           </div>
+          {!!billing?.review && (
+            <p role="status" className="text-sm">
+              لم تُحسب مستحقات {billing.review} من الحسابات. راجع المبالغ والعملات والتواريخ واستخدم مرجع الفاتورة نفسه للأجهزة المشتركة فيها.
+            </p>
+          )}
           <label className="flex min-w-0 items-center gap-2">
             <Search size={20} />
             <input
@@ -600,7 +588,7 @@ export function StarlinkProfilesPanel() {
                             <input type="date" name="due" className={field} />
                           </label>
                           <label>
-                            مرجع الفاتورة
+                            مرجع الفاتورة (وحّده للأجهزة المشتركة فيها)
                             <input name="reference" className={field} maxLength={80} />
                           </label>
                         </>

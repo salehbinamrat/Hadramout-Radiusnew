@@ -45,6 +45,7 @@ export const protectedPaths = [
   'deploy/migrations-v24.json', 'deploy/check-migration-history.mjs',
   'frontend/vps-install', 'deploy/nginx', 'deploy/nginx-salfanet.conf', 'deploy/salfanet-subdomains.conf', 'deploy/ecosystem.config.js', 'deploy/deploy.sh', 'deploy/fix-nginx-uploads.sh', 'deploy/fix-pm2-limits.sh', 'deploy/docker-compose.prod.yml',
   'frontend/vps-install/safe-update', 'backend/src/server/server-update-policy.ts',
+  'scripts/mobile-local-tls.py', 'scripts/install-mobile-local-tls.sh',
 ];
 
 export function routineUpgrade(git: (args: string[]) => string, local: string, target: string) {

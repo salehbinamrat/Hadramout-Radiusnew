@@ -289,9 +289,9 @@ export function AntennaQuickServicesPanel() {
                   <bdi dir="ltr">{n.address}</bdi>
                   {n.area && <span>{n.area}</span>}
                 </div>
-                {n.linked != null && (
+                {(n.linked != null || n.signal != null) && (
                   <div className="ant-row justify-between">
-                    <span>الربط اللاسلكي {n.linked ? 'قائم' : 'منقطع'}</span>
+                    <span>{n.linked == null ? 'الإشارة' : n.linked ? 'الربط اللاسلكي قائم' : 'الربط اللاسلكي منقطع'}</span>
                     {n.signal != null && <bdi dir="ltr">{n.signal} dBm</bdi>}
                   </div>
                 )}
@@ -299,6 +299,9 @@ export function AntennaQuickServicesPanel() {
                   <p>
                     مدة التشغيل <bdi>{duration(n.uptime)}</bdi>
                   </p>
+                )}
+                {n.state === 'ONLINE' && (n.issue === 'SSH' || n.issue === 'TIMEOUT') && (
+                  <small>الجهاز يستجيب، وتعذر اتصال الإدارة عبر SSH.</small>
                 )}
                 {n.issue === 'FINGERPRINT' && (
                   <p role="alert">تغيّرت هوية SSH. أوقفت الإدارة لحماية الجهاز.</p>

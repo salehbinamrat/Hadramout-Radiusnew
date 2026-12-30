@@ -8,7 +8,7 @@ import { getUserPermissions } from '@/server/auth/permissions'
 import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scope'
 import type { OperatorScope } from '@/server/auth/tenant-scope'
 import { rateLimit, RateLimitPresets } from '@/server/middleware/rate-limit'
-import { buildStarlinkWhatsAppUrl, profileNeedsUpdate } from '@/lib/network/starlink-profile-parser'
+import { buildStarlinkWhatsAppUrl, profileNeedsUpdate, starlinkBillingTotals } from '@/lib/network/starlink-profile-parser'
 import { acc, currency, money, fetchStarlinkEnterpriseBilling } from '@/server/services/network/starlink-sync'
 
 const reply = (data: object, status = 200) =>
@@ -233,7 +233,7 @@ export async function directory(req: NextRequest, id?: string) {
         present({ ...r, encryptedSessionToken: null }, byAccount.get(r.accountId ?? '')),
       )
       if (id) return items.length ? reply({ profile: items[0] }) : reply({ error: 'الجهاز غير متاح' }, 404)
-      return reply({ profiles: items, grants })
+      return reply({ profiles: items, grants, billingTotals: starlinkBillingTotals(items) })
     }
     const native =
       !req.headers.has('origin') &&

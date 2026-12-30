@@ -376,6 +376,9 @@ class _Antennas extends State<AntennaQuickServicesScreen> {
                         if (n['linked'] != null)
                           n['linked'] == true ? 'الربط قائم' : 'الربط منقطع',
                         if (n['signal'] != null) "${n['signal']} dBm",
+                        if (n['state'] == 'ONLINE' &&
+                            (n['issue'] == 'SSH' || n['issue'] == 'TIMEOUT'))
+                          'تعذر اتصال الإدارة عبر SSH.',
                         if (n['issue'] == 'FINGERPRINT') 'تغيرت هوية SSH',
                         if (n['uptime'] != null)
                           "مدة التشغيل ${Duration(seconds: (n['uptime'] as num).toInt()).toString().split('.').first}",

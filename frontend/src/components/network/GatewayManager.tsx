@@ -146,10 +146,11 @@ export function GatewayManager(){
     const siteAction=['issue','approve','cancel','preview','edit','apply','suspend','revoke','transfer','rollback','attach','detach','isolate'].includes(action);
     const radius=action.endsWith('_radius');
     const target={gatewayId:g?.id,revision:s?.updatedAt,routerRevision:s?.routerRevision};
+    const comparison=action==='measure' && s ? {target:{siteId:s.id,revision:s.updatedAt,routerRevision:s.routerRevision}} : {};
     const body=action==='verify'?{...target,...(s?.existing&&{readOnly:true})}:
       action==='delete'?{...target,authorized:true,removeRouterRecord:false,removeFromDell:false}:
       radius?{...target,action,authorized:true}:{action,authorized:true,...(action!=='pair'&&action!=='preflight'&&{id:g?.id}),
-        ...(siteAction&&{siteId:s?.id,revision:s?.updatedAt,routerRevision:s?.routerRevision}),...fields};
+        ...(siteAction&&{siteId:s?.id,revision:s?.updatedAt,routerRevision:s?.routerRevision}),...comparison,...fields};
     setSetup(undefined);setBusy(true);setMessage('');setProblem('');setPreview(undefined);setReport(undefined);setInspection(undefined);
     try{
       const payload=JSON.stringify(body);
@@ -234,7 +235,8 @@ export function GatewayManager(){
               <button className="hr-primary" disabled={busy||g.unpairPending} aria-expanded={adding} onClick={()=>setAdding(!adding)}>{adding?'إغلاق النموذج':'+ إضافة موقع بعيد'}</button>
             </div>
             {details&&report?.who===g.id&&<AgentHealth info={details} at={report.at} now={now}/>}
-            <CloudPerformance key={'lab-'+g.id} sites={g.sites} busy={busy||!!g.unpairPending} now={now}
+            <CloudPerformance key={JSON.stringify([g.id,g.unpairPending,s?.id,s?.updatedAt,s?.routerRevision,
+              data.gateways.map(item=>[item.id,item.name,item.unpairPending])])} selected={s?.name} sites={g.sites} busy={busy||!!g.unpairPending} now={now}
               measure={async window=>(await run('measure',{window}))?.measurement}/>
             {adding&&!g.unpairPending&&<p className="hr-info">ستضيف الموقع إلى <strong>{g.name}</strong>. طابق اسم البوابة ونطاقها وافحص الوكيل قبل الحفظ.
               {data.registrationConfigured?' تم ضبط عنوان تسجيل السكربت. يتحقق الراوتر من شهادة HTTPS عند التنفيذ.':' لم يُضبط التسجيل التلقائي. يتوفر الربط اليدوي بالمفتاح العام.'}</p>}

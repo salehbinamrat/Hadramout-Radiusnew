@@ -173,3 +173,47 @@ test('RP-02 retry releases only the current lease, preserves a pending backup an
   assert.equal(transactions, 0)
   assert.deepEqual(log.mock.calls.map((x) => x.arguments), [['[antennas] local interface inspection unavailable; collection deferred']])
 })
+
+test('approved authPriv readings can recover reachability without relying on an unavailable SSH connection', async () => {
+  inspect = snapshot(good)
+  const mac = '02:11:22:33:44:55'
+  const trusted = { ...node, config: { ...node.config, areaLabel: '', limits: { down: 3, up: 1 } }, mac, fingerprint: registration.fingerprint,
+    state: 'UNREACHABLE', counters: { failures: 2 }, latest: { ssh: true, mode: 'Station', associated: true, signal: -50 } }
+  const read = async (code, overrides = {}) => {
+    let saved, reads = 0
+    const db = {
+      $queryRaw: async () => [{ allowed: 1 }], $transaction: async (fn) => fn(db),
+      antennaNode: { updateMany: async ({ data }) => { saved = data; return { count: 1 } } },
+      antennaEvent: { findMany: async () => [], createMany: async () => {} },
+      antennaRebootSchedule: { updateMany: async () => ({ count: 0 }) },
+      antennaSample: { createMany: async () => {} },
+      antennaHour: { findUnique: async () => null, createMany: async () => {} },
+    }
+    await worker.sample(db, { ...trusted, ...overrides }, {
+      ping: async () => ({ ok: false }), ssh: async () => { throw Error(code) },
+      snmp: async (_, expected) => {
+        reads++
+        assert.equal(expected, mac)
+        return { fallback: true, uptime: 40, signal: -62, noise: null }
+      },
+    }, () => registration.credentials)
+    return { saved, reads }
+  }
+  for (const code of ['TIMEOUT', 'SSH']) {
+    const { saved, reads } = await read(code)
+    assert.equal(reads, 1)
+    assert.equal(saved.state, 'DEGRADED')
+    assert.equal(saved.counters.failures, 0)
+    assert.ok(saved.lastSeen)
+    assert.equal(saved.latest.ssh, false)
+    assert.equal(saved.latest.snmp, true)
+    assert.equal(saved.latest.signal, undefined)
+    assert.equal(saved.latest.snmpSignal, -62)
+    assert.equal(saved.latest.uptime, 40)
+  }
+  for (const code of ['AUTH', 'POLICY', 'FINGERPRINT', 'IDENTITY', 'STATUS', 'UNSUPPORTED', 'UNKNOWN']) {
+    assert.equal((await read(code)).reads, 0)
+  }
+  for (const extra of [{ mac: null }, { fingerprint: '' }, { config: { ...node.config, snmp: 'off' } }])
+    assert.equal((await read('SSH', extra)).reads, 0)
+})

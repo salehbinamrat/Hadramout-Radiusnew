@@ -8,6 +8,9 @@ const repository = 'salehbinamrat/Hadramout-Radiusnew';
 export const proposal = JSON.parse(readFileSync(new URL('../docs/qualification/main-ruleset.json', import.meta.url)));
 const actions = 15368;
 const conditional = new Set(['publish', 'radiusplus-main', 'sync-readme']);
+// phase5a gates its required summary on both signed update labs. Require
+// explicit evidence for them too, independently of the live branch policy.
+const dashboardLabs = ['Debian 12 signed dashboard', 'Debian 13 signed dashboard'];
 
 function one(rules, type) {
   const matches = rules.filter(rule => rule.type === type);
@@ -69,8 +72,9 @@ export function checkCandidate(sha, runs) {
     assert.equal(run.conclusion, 'success', run.name);
     seen.add(run.name);
   }
-  assert.deepEqual(seen, checkPolicy(proposal), 'Missing or unexpected candidate checks');
-  return seen.size;
+  const required = checkPolicy(proposal);
+  assert.deepEqual(seen, new Set([...required, ...dashboardLabs]), 'Missing or unexpected candidate checks');
+  return required.size;
 }
 
 // A dispatch on the same SHA must never stand in for an ordinary review run.
@@ -107,7 +111,8 @@ export function verifyPullRequest(number, get) {
   assert.equal(current.state, 'open');
   assert.equal(current.draft, false);
   assert.equal(current.auto_merge, null);
-  return { number: Number(number), candidate: sha, successfulRequiredChecks: count };
+  return { number: Number(number), candidate: sha, successfulRequiredChecks: count,
+    successfulDashboardChecks: dashboardLabs.length };
 }
 
 // Zero independent approvals only fits this repository while its owner
