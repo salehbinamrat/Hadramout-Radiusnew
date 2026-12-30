@@ -131,7 +131,7 @@ main() {
       if [ "$free" -ge "$need" ] && [ "$backup_free" -ge "$need" ];then report DISK_SPACE PASS;else hold DISK_SPACE;fi
     else hold DISK_SPACE;fi
   else hold DATABASE_LAYOUT;hold DISK_SPACE;fi
-  if [[ -e "$state/private/swap.journal" || -e "$state/private/v24.journal" || -e "$state/private/expansion.pending" || -e "$state/private/dell42-maintenance.json" ]];then hold RECOVERY_PENDING;else report RECOVERY_PENDING PASS;fi
+  if [[ -e "$state/private/swap.journal" || -e "$state/private/v24.journal" || -e "$state/private/expansion.pending" || -e "$state/private/dell42-maintenance.json" || -e "$state/private/dell42-install.pending" ]];then hold RECOVERY_PENDING;else report RECOVERY_PENDING PASS;fi
   if [ -f "$state/status.json" ] && grep -Eq '"phase"[[:space:]]*:[[:space:]]*"running"' "$state/status.json";then hold UPDATE_IDLE;else report UPDATE_IDLE PASS;fi
   if [ -f /tmp/salfanet-update/status.json ] && grep -Eq '"phase"[[:space:]]*:[[:space:]]*"running"' /tmp/salfanet-update/status.json;then hold LEGACY_UPDATE_IDLE;else report LEGACY_UPDATE_IDLE PASS;fi
   if [ "$failures" -eq 0 ];then report RESULT PRECHECK_ONLY;return 0;else report RESULT HOLD;return 1;fi

@@ -10,6 +10,8 @@ LIB=/usr/local/lib/hadramout-update
 APP=/var/www/salfanet-radius
 PARENT=/var/www
 [ "$(id -u)" = 0 ] || exit 1
+# An interrupted root installer must be resumed before any ordinary update.
+if [ -e "$PRIVATE/dell42-install.pending" ] && [ "${1:-}" != --recover ]; then exit 1; fi
 MAINTENANCE=false
 BASE_EXPANDED=false
 permit_mode=permit
@@ -90,7 +92,11 @@ schema_matches() {
 dell42_history() {
   mariadb --no-defaults --protocol=socket --socket=/run/mysqld/mysqld.sock -uroot -BN "$DB" \
     -e "SELECT migration_name,checksum,IF(finished_at IS NULL,0,1),DATE_FORMAT(started_at,'%Y%m%d%H%i%s.%f') FROM _prisma_migrations WHERE rolled_back_at IS NULL ORDER BY started_at" |
-    as_app node "$LIB/verify-dell42-maintenance.mjs" history "$APP" "$1"
+    as_app node "$LIB/verify-dell42-maintenance.mjs" history "$APP" "$1" || return 1
+  [ "$(mariadb --no-defaults --protocol=socket --socket=/run/mysqld/mysqld.sock -uroot -BN "$DB" \
+    -e "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND EVENT_OBJECT_TABLE='radacct'
+        AND ACTION_TIMING='BEFORE' AND EVENT_MANIPULATION='UPDATE'
+        AND TRIGGER_NAME IN ('hadramout_radacct_counters','hadramout_radacct_closed_start','hadramout_radacct_closed_evidence')")" = 3 ]
 }
 recovery_database() {
   read_database || return 1

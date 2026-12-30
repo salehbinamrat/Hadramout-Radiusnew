@@ -25,7 +25,12 @@ flock -n 7
 flock -n 8
 flock -n 9
 rp_idle
-[[ ! -e $private/expansion.pending && ! -e $private/dell42-maintenance.json ]]
+[[ ! -e $private/expansion.pending ]]
+if [[ -e $private/dell42-maintenance.json || -L $private/dell42-maintenance.json ]]; then
+  [[ ! -L $private/dell42-maintenance.json && ! -L $private/dell42-maintenance.sig ]]
+  cmp -s "$bundle/maintenance.json" "$private/dell42-maintenance.json"
+  cmp -s "$bundle/maintenance.sig" "$private/dell42-maintenance.sig"
+fi
 installed=$(runuser -u "$user" -- git --no-replace-objects -c core.hooksPath=/dev/null -C /var/www/salfanet-radius rev-parse HEAD)
 [[ $installed == 903835eb662146e8b6b328b6c2bd9bce95645dda ]]
 # The permit binds both the source archive and the already trusted publisher key.
@@ -69,53 +74,61 @@ cmp -s "$root/frontend/vps-install/hadramout-nas-sync.py" /usr/local/sbin/hadram
 cmp -s "$root/frontend/vps-install/nas-ufw.py" /usr/local/lib/hadramout-nas-ufw.py
 # Complete these checks before replacing any privileged executable.
 override=/etc/systemd/system/hadramout-update.service.d
-[[ ! -L $override && ! -e $override/dell42.conf ]]
-[[ $(systemctl show hadramout-update.service -p DropInPaths --value) == "" ]]
+[[ ! -L $override ]]
+if [[ -d $override ]]; then rp_guard_directory "$override"; fi
+if [[ -e $override/dell42.conf ]]; then
+  [[ ! -L $override/dell42.conf && $(stat -c '%u:%g:%a' "$override/dell42.conf") == 0:0:644 ]]
+  printf '[Service]\nExecStart=\nExecStart=/bin/bash /usr/local/lib/hadramout-update/worker.sh --dell42-maintenance\n' | cmp -s - "$override/dell42.conf"
+fi
+dropins=$(systemctl show hadramout-update.service -p DropInPaths --value)
+[[ -z $dropins || $dropins == "$override/dell42.conf" ]]
 cmp -s "$root/frontend/vps-install/safe-update/hadramout-update.service" /etc/systemd/system/hadramout-update.service
 [[ -z $(find "$lib" \( -type l -o ! -user root -o -perm /022 \) -print -quit) ]]
-[[ ! -L /usr/local/sbin/hadramout-update-request && ! -e /usr/local/sbin/hadramout-update-request.new ]]
+[[ ! -L /usr/local/sbin/hadramout-update-request ]]
 backup="$private/dell42-install-$target"
 previous="/usr/local/lib/.hadramout-update-before-$target"
-[[ ! -e $backup && ! -e $previous ]]
-mkdir -m 700 "$backup"
-tar -C / -cf "$backup/supervisor-before.tar" usr/local/lib/hadramout-update usr/local/sbin/hadramout-update-request etc/systemd/system/hadramout-update.service
-(cd "$backup"; sha256sum supervisor-before.tar >supervisor-before.sha256; sha256sum -c supervisor-before.sha256 >/dev/null)
-[[ -z $(find "$lib" -type l -print -quit) ]]
-cp -a "$lib" "$previous"
-for f in worker.sh request.sh db-backup-verify.sh host-readiness.sh; do
-  install -o root -g root -m 755 "$root/frontend/vps-install/safe-update/$f" "$previous/$f"
-done
-for f in check-migration-history.mjs migrations-v24.json; do
-  install -o root -g root -m 644 "$root/deploy/$f" "$previous/$f"
-done
-for f in dell42-maintenance-permit.mjs verify-dell42-maintenance.mjs; do
-  install -o root -g root -m 644 "$root/scripts/$f" "$previous/$f"
-done
-# Exchange the complete supervisor directory atomically on the same filesystem.
-# Refuse unsupported kernels; never fall back to a partially copied live library.
-python3 -I - "$lib" "$previous" <<'PY'
-import ctypes, os, sys
-libc=ctypes.CDLL(None,use_errno=True)
-rename=libc.renameat2
-rename.argtypes=[ctypes.c_int,ctypes.c_char_p,ctypes.c_int,ctypes.c_char_p,ctypes.c_uint]
-rename.restype=ctypes.c_int
-if rename(-100,os.fsencode(sys.argv[1]),-100,os.fsencode(sys.argv[2]),2):
-    raise OSError(ctypes.get_errno(),'Atomic supervisor exchange failed')
-PY
-sync -f /usr/local/lib
-install -o root -g root -m 755 "$lib/request.sh" /usr/local/sbin/hadramout-update-request.new
-mv -T /usr/local/sbin/hadramout-update-request.new /usr/local/sbin/hadramout-update-request
+if [[ -e $backup ]]; then
+  rp_guard_directory "$backup"
+else
+  [[ ! -e $previous && ! -L $previous ]]
+  mkdir -m 700 "$backup"
+fi
+if [[ ! -e $backup/supervisor-before.sha256 ]]; then
+  [[ ! -e $backup/exchange.json ]]
+  tar -C / -cf "$backup/supervisor-before.tar" usr/local/lib/hadramout-update usr/local/sbin/hadramout-update-request etc/systemd/system/hadramout-update.service
+  (cd "$backup"; sha256sum supervisor-before.tar >supervisor-before.sha256)
+fi
+(cd "$backup"; sha256sum -c supervisor-before.sha256 >/dev/null)
+if [[ -e $private/dell42-install.pending || -L $private/dell42-install.pending ]]; then
+  [[ ! -L $private/dell42-install.pending && $(stat -c '%u:%g:%a' "$private/dell42-install.pending") == 0:0:600 ]]
+  [[ $(cat "$private/dell42-install.pending") == "$target" ]]
+else
+  tmp=$(mktemp "$private/install.XXXXXXXX")
+  printf '%s\n' "$target" >"$tmp"
+  mv -T "$tmp" "$private/dell42-install.pending"
+  sync -f "$private"
+fi
+# Durable before/after inventories allow repeating this command after a cut
+# before worker startup. A changed library or journal is never silently replaced.
+python3 -I "$root/scripts/dell42-supervisor-exchange.py" "$root" "$target"
+tmp=$(mktemp /usr/local/sbin/.hadramout-request.XXXXXXXX)
+install -o root -g root -m 755 "$lib/request.sh" "$tmp"
+mv -T "$tmp" /usr/local/sbin/hadramout-update-request
 install -o root -g root -m 600 "$bundle/maintenance.sig" "$private/dell42-maintenance.sig"
 install -o root -g root -m 600 "$bundle/maintenance.json" "$private/dell42-maintenance.json"
 node "$lib/verify-dell42-maintenance.mjs" permit "$target" "$digest" >/dev/null
 install -d -o root -g root -m 755 "$override"
-printf '[Service]\nExecStart=\nExecStart=/bin/bash /usr/local/lib/hadramout-update/worker.sh --dell42-maintenance\n' >"$override/dell42.conf"
-chmod 644 "$override/dell42.conf"
+tmp=$(mktemp "$override/.dell42.XXXXXXXX")
+printf '[Service]\nExecStart=\nExecStart=/bin/bash /usr/local/lib/hadramout-update/worker.sh --dell42-maintenance\n' >"$tmp"
+chmod 644 "$tmp"
+mv -T "$tmp" "$override/dell42.conf"
 tmp=$(mktemp "$private/request.XXXXXXXX")
 printf '%s\n%s\n\n' "$target" "$digest" >"$tmp"
 mv -T "$tmp" "$private/request"
 sync -f "$private"
 systemctl daemon-reload
+rm -- "$private/dell42-install.pending"
+sync -f "$private"
 flock -u 9
 flock -u 8
 flock -u 7

@@ -142,7 +142,23 @@ JS
   source "$lib/http-health.sh"
   ready=false
   for i in $(seq 1 60); do if verify_proxy_health "$base" http://127.0.0.1; then ready=true; break; fi; sleep 2; done
-  $ready
+  if ! $ready; then
+    for url in http://127.0.0.1/api/health http://127.0.0.1:3001/api/health http://127.0.0.1:3000/api/hadramout-health; do
+      curl --noproxy '*' -sS --max-time 3 "$url" | node -e 'let s="";process.stdin.on("data",x=>s+=x);process.stdin.on("end",()=>{try{const x=JSON.parse(s);console.log("::error::Fixture health "+JSON.stringify({status:x.status,dbReady:x.dbReady,commit:x.commit}));}catch{console.log("::error::Fixture health is not JSON");}})' || true
+    done
+    printf '::error::Fixture login HTTP %s\n' "$(curl --noproxy '*' -s --max-time 3 -o /dev/null -w '%{http_code}' http://127.0.0.1/admin/login)"
+    as_app pm2 jlist | node -e 'let s="";process.stdin.on("data",x=>s+=x);process.stdin.on("end",()=>{for(const p of JSON.parse(s))console.log("::error::Fixture PM2 "+JSON.stringify({name:p.name,status:p.pm2_env.status,restarts:p.pm2_env.restart_time,exit:p.pm2_env.exit_code}));})'
+    node --input-type=module - "$app/logs" <<'DIAGNOSTIC'
+import {readFileSync,readdirSync} from 'node:fs';
+const root=process.argv[2];
+for(const f of readdirSync(root).filter(x=>x.endsWith('.log'))) {
+ const text=readFileSync(root+'/'+f,'utf8');
+ const codes=[...new Set(text.match(/EACCES|ENOENT|EADDRINUSE|MODULE_NOT_FOUND|ERR_MODULE_NOT_FOUND|P100[0-9]|P101[0-9]|NEXTAUTH_SECRET is required|heap out of memory/g)||[])];
+ console.log('::error::Fixture log error codes '+JSON.stringify({file:f,codes}));
+}
+DIAGNOSTIC
+    exit 1
+  fi
   # Reject signatures before installing a service or touching the live app.
   sha256sum "$lib/worker.sh" > /opt/dell42-worker-before
   cp /root/dell42-wrong.sig /root/dell42-bundle/maintenance.sig
