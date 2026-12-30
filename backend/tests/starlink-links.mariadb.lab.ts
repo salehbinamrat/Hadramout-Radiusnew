@@ -242,6 +242,7 @@ test('505 configured terminals keep distinct, ready identities across every scop
     expect(result).toMatchObject({ total: 505, page, pageSize: 24, hasMore: page < 22, configuration: { source: 'inventory', state: 'ok' } });
     for (const row of result.terminals) {
       expect(row).toMatchObject({ routeConfigured: true, identityConfigured: true, linked: true, history: [] });
+      expect(Number.isFinite(Date.parse(row.updatedAt))).toBe(true);
       seen.add(row.id);
     }
     expect(JSON.stringify(result)).not.toMatch(/10\.22\.|utTEST_/);

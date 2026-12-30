@@ -102,6 +102,16 @@ async function call(op, id, body = '', expected = 200) {
 test('isolated A B C A C B, operator and install boundaries, mismatch, duplicate account approval and selective clearing', async () => {
   const add = async (name) => (await call('POST', undefined, { name }, 201)).profile
   const list = await Promise.all(['A', 'B', 'C'].map(add))
+  const directory = await call('GET')
+  assert.equal(directory.success, true)
+  assert.deepEqual(directory.grants.slice().sort(), ['create', 'delete', 'edit', 'open', 'view'])
+  for (const pending of list) {
+    const row = directory.profiles.find(item => item.id === pending.id)
+    assert.equal(row.billingStatus, 'UNKNOWN')
+    assert.equal(row.accountNumber, null)
+    assert.equal(row.lastSyncedAt, null)
+    assert.ok(Number.isFinite(Date.parse(row.version)))
+  }
   const install = 'a'.repeat(64)
   const open = async (r, installation = install) =>
     (await call('PATCH', r.id, { action: 'open', version: r.version, installation })).profile

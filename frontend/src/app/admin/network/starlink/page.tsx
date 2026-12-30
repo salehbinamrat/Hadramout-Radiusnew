@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Component, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ageLabel } from '../../../../lib/device-observation';
 import { SatelliteDish, RefreshCw, Plus, Pencil } from 'lucide-react';
 import { ApiError, apiAdmin } from '@/lib/api';
@@ -37,7 +37,7 @@ const blank: Draft = {
   name: '', site: '', kitNumber: '', endpointKey: '', latitude: '', longitude: '', notes: '',
   routerId: '', areaId: '', wanPort: '',
 };
-const linked = (t: Terminal) => !!(t.linked && t.routerId && t.areaId && t.wanPort?.trim());
+const linked = (t: Terminal) => !!(t.linked === true && t.routerId && t.areaId && t.wanPort?.trim());
 const binding = (t: Terminal) => JSON.stringify([t.id, t.updatedAt, t.areaId, t.routerId, t.wanPort,
   t.endpointKey, t.kitNumber, t.linked, t.routeConfigured, t.identityConfigured]);
 const input='w-full rounded-lg border border-border bg-background px-3 py-2 text-sm';
@@ -50,13 +50,55 @@ function coordinate(value:string) {
   return Number(normalized);
 }
 
-export default function StarlinkPage(){
-  const permissions = useAdminPermissions();
-  if (!permissions.includes('network.view')) return <main dir="rtl"><StarlinkProfilesPanel /></main>;
-  return <StarlinkInventory editor={permissions.includes('network.edit')} profiles={permissions.includes('starlink.view')} />;
+// A partial response must never be treated as a current binding for a probe or edit.
+function inventoryResponse(data: Inventory): Inventory {
+  const directory = (rows: DirectoryItem[]) => Array.isArray(rows) &&
+    rows.every(r => typeof r?.id === 'string' && typeof r.name === 'string');
+  if (data?.success !== true || !Number.isSafeInteger(data.total) || data.total < 0 ||
+      !Number.isSafeInteger(data.pageSize) || data.pageSize < 1 || typeof data.hasMore !== 'boolean' ||
+      (data.configuration?.messageAr != null && typeof data.configuration.messageAr !== 'string') ||
+      !directory(data.routers) || !directory(data.areas) ||
+      !Array.isArray(data.terminals) || !data.terminals.every(t =>
+        typeof t?.id === 'string' && t.id && typeof t.name === 'string' && typeof t.site === 'string' &&
+        typeof t.updatedAt === 'string' && Number.isFinite(Date.parse(t.updatedAt)) &&
+        [t.routerId, t.areaId, t.wanPort, t.kitNumber, t.endpointKey, t.notes, t.routerName, t.areaName]
+          .every(value => value == null || typeof value === 'string') &&
+        [t.linked, t.routeConfigured, t.identityConfigured].every(value => typeof value === 'boolean') &&
+        (t.history == null || (Array.isArray(t.history) &&
+          t.history.every(row => typeof row?.checkedAt === 'string'))))) {
+    throw new Error('Invalid Starlink inventory');
+  }
+  return data;
 }
 
-function StarlinkInventory({editor, profiles}: {editor:boolean; profiles:boolean}) {
+// Keep the other section mounted even if rendering a browser-specific control fails.
+class StarlinkSection extends Component<{ name: string; children: ReactNode }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <div className="ao-card p-4 text-sm" role="alert">
+      تعذّر عرض {this.props.name}. <button type="button" className={button}
+        onClick={() => this.setState({ failed: false })}>إعادة المحاولة</button>
+    </div>;
+  }
+}
+
+export default function StarlinkPage(){
+  const permissions = useAdminPermissions();
+  const profiles = permissions.includes('starlink.view');
+  const network = permissions.includes('network.view');
+  return <main dir="rtl" className="space-y-4">
+    <h1 className="flex items-center gap-2 text-xl font-bold"><SatelliteDish className="h-6 w-6 text-primary"/>إدارة أجهزة ستارلينك</h1>
+    {!network && !profiles && <p role="alert">ليست لديك صلاحية عرض حسابات ستارلينك أو سجل الصحون.</p>}
+    {profiles && <StarlinkSection name="حسابات ستارلينك"><StarlinkProfilesPanel /></StarlinkSection>}
+    {network && <StarlinkSection name="سجل الصحون">
+      <StarlinkInventory editor={permissions.includes('network.edit')} />
+    </StarlinkSection>}
+  </main>;
+}
+
+function StarlinkInventory({editor}: {editor:boolean}) {
   const cache=useQueryClient();
   const [search,setSearch]=useState('');
   const [filter,setFilter]=useState({page:1,q:''});
@@ -67,16 +109,16 @@ function StarlinkInventory({editor, profiles}: {editor:boolean; profiles:boolean
     return ()=>clearTimeout(timer);
   },[search,filter.q]);
   const {data,isLoading,error,refetch,isFetching}=useApiQuery<Inventory>(endpoint,{
-    params:filter,staleTime:0,queryOptions:{retry:1},
+    params:filter,staleTime:0,queryOptions:{retry:1,select:inventoryResponse},
   });
-  const valid = !error && data?.success === true && Array.isArray(data.terminals) && data.page === filter.page;
+  const valid = !error && data?.page === filter.page;
   const canEdit = editor && valid && data.canEdit === true;
   const configuration = valid ? data.configuration : undefined;
   const configured = configuration?.state === 'ok' || configuration?.state === 'partial';
   const routers = valid ? data.routers ?? [] : [];
   const areas = valid ? data.areas ?? [] : [];
   const terminals=valid?data.terminals:[];
-  const toolsReady=!!data?.tools?.grpcurl && !!data?.tools?.definition;
+  const toolsReady=data?.tools?.grpcurl === true && data.tools.definition === true;
   const [version,setVersion]=useState<string>();
   const [draft,setDraft]=useState<Draft>(blank);
   const [editing,setEditing]=useState<string|null>(null);
@@ -208,13 +250,17 @@ function StarlinkInventory({editor, profiles}: {editor:boolean; profiles:boolean
       setChecking(old => { const next = { ...old }; delete next[id]; return next; });
     }
   }
-  return <main dir="rtl" className="space-y-4">
+  return <section aria-label="سجل صحون ستارلينك" className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><h1 className="flex items-center gap-2 text-xl font-bold"><SatelliteDish className="h-6 w-6 text-primary"/>إدارة أجهزة ستارلينك</h1><p className="mt-1 text-sm text-muted-foreground">سجل الأجهزة والمواقع ومسارات الوصول إلى إدارة الصحون.</p></div>
-      <div className="flex flex-wrap gap-2"><button className={button} disabled={busy||isFetching} onClick={() => { setProbes({}); setFailures({}); setMessage(''); void refetch(); }}><RefreshCw className="inline h-4 w-4"/> تحديث السجل</button>{canEdit&&<button className={button+' ao-gradient-primary text-white'} disabled={busy||!!error||!valid} onClick={()=>open()}><Plus className="inline h-4 w-4"/> إضافة جهاز</button>}</div>
+      <div><h2 className="font-bold">سجل الصحون</h2>
+        <p className="mt-1 text-sm text-muted-foreground">اربط الصحن بموقعه والراوتر لفحص الوصول وقراءة التشخيص.</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button className={button} disabled={busy||isFetching} onClick={() => { setProbes({}); setFailures({}); setMessage(''); void refetch(); }}><RefreshCw className="inline h-4 w-4"/> تحديث السجل</button>
+        {canEdit&&<button className={button+' ao-gradient-primary text-white'} disabled={busy||!!error||!valid} onClick={()=>open()}><Plus className="inline h-4 w-4"/> إضافة صحن</button>}
+      </div>
     </div>
-    {profiles && <StarlinkProfilesPanel />}
-    <section className="ao-card p-4 text-sm text-muted-foreground">
+    {valid && <section className="ao-card p-4 text-sm text-muted-foreground">
       <p>يقيس فحص الوصول زمن فتح منفذ الإدارة فقط. لا تقيس هذه الفحوص جودة الإنترنت أو سرعته أو فقد الحزم. الموقع المسجل يدوي وليس تتبع GPS حياً.</p>
       <p className="mt-2">مصدر إعداد الهوية · {configuration?.source === 'inventory'
         ? 'جرد موحّد' : configuration?.source === 'legacy' ? 'إعدادات سابقة' : 'غير متاح'}</p>
@@ -229,10 +275,10 @@ function StarlinkInventory({editor, profiles}: {editor:boolean; profiles:boolean
         <span>تعريف device.proto {data.tools.definition?'متاح':'غير متاح'}</span>
         <span>توقيت القراءات حسب عدن</span>
       </div>}
-      {canEdit&&data?.tools&&!toolsReady&&<p className="mt-2">للتشخيص، راجع تثبيت الأداة وملف التعريف وملكيتَهما وصلاحياتهما على الخادم. يبقى فحص المنفذ متاحًا عند ضبط المسار.</p>}</section>
+      {canEdit&&data?.tools&&!toolsReady&&<p className="mt-2">للتشخيص، راجع تثبيت الأداة وملف التعريف وملكيتَهما وصلاحياتهما على الخادم. يبقى فحص المنفذ متاحًا عند ضبط المسار.</p>}</section>}
     {message&&<p role="status" className="ao-card p-3 text-sm">{message}</p>}
     {formOpen&&canEdit&&<form onSubmit={save} className="ao-card p-4 space-y-3">
-      <h2 className="font-bold">{editing?'تعديل الجهاز':'إضافة جهاز'}</h2>
+      <h2 className="font-bold">{editing?'تعديل الصحن':'إضافة صحن'}</h2>
       <fieldset className="grid gap-3 sm:grid-cols-3" disabled={busy}>
         <legend className="mb-2 font-medium">ربط الصحن بالشبكة</legend>
         {(['areaId','routerId'] as const).map(field => {
@@ -273,7 +319,12 @@ function StarlinkInventory({editor, profiles}: {editor:boolean; profiles:boolean
       </label>
       {valid&&<p className="text-sm">{filter.q?'نتائج البحث':'الأجهزة المسجلة'} <strong>{data.total}</strong></p>}
     </div>
-    {error&&<div role="alert" className="ao-card p-4">تعذّر تحميل السجل. <button className="underline" disabled={isFetching} onClick={()=>void refetch()}>إعادة المحاولة</button></div>}
+    {!isLoading && !valid && <div role="alert" className="ao-card p-4 text-sm">
+      {error instanceof ApiError && error.status === 403
+        ? 'لا يتوفر سجل الصحون ضمن صلاحياتك أو نطاق الراوترات المخصّصة لك.'
+        : 'تعذّر تحميل سجل الصحون أو التحقق من بياناته.'}{' '}
+      <button className="underline" disabled={isFetching} onClick={()=>void refetch()}>إعادة تحميل السجل</button>
+    </div>}
     {isLoading?<p role="status">جارٍ التحميل…</p>:valid&&<>
       {!!data.total||filter.page>1?<nav aria-label="صفحات أجهزة ستارلينك" className="flex items-center gap-3 text-sm">
         <button className={button} disabled={filter.page===1} onClick={()=>setFilter(f=>({...f,page:f.page-1}))}>السابق</button>
@@ -283,11 +334,12 @@ function StarlinkInventory({editor, profiles}: {editor:boolean; profiles:boolean
       {!terminals.length&&!error&&<p className="ao-card p-6 text-center text-muted-foreground">{filter.q?'لا توجد أجهزة مطابقة.':'لا توجد أجهزة مسجلة في هذه الصفحة.'}</p>}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{terminals.map(t=>{
         const key = binding(t);
-        const enabled = linked(t) && configured && t.routeConfigured;
+        const enabled = linked(t) && configured && t.routeConfigured === true;
         const readings = enabled && !isFetching ? probes[key] : undefined;
-        const port=readings?.reachability?.updatedAt===t.updatedAt?readings.reachability:undefined;
+        const reachability = readings?.reachability;
+        const port = reachability && reachability.updatedAt === t.updatedAt ? reachability : undefined;
         const candidate = readings?.diagnostics;
-        const diagnostic = candidate?.updatedAt === t.updatedAt && t.identityConfigured &&
+        const diagnostic = candidate && candidate.updatedAt === t.updatedAt && t.identityConfigured &&
           (candidate.state !== 'diagnostics-verified' || candidate.checkedAt === t.history?.[0]?.checkedAt)
           ? candidate : undefined;
         const blocked=busy||isFetching||!!error||!!checking[t.id]||(formOpen&&editing===t.id);
@@ -323,5 +375,5 @@ function StarlinkInventory({editor, profiles}: {editor:boolean; profiles:boolean
         </div>}
       </article>})}</div>
     </>}
-  </main>;
+  </section>;
 }

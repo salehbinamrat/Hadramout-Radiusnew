@@ -1,7 +1,7 @@
 'use client'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Plus, Satellite, RefreshCw, MessageCircle, Search } from 'lucide-react'
-import { apiAdmin } from '@/lib/api'
+import { ApiError, apiAdmin } from '@/lib/api'
 const path = '/api/network/starlink/profiles'
 const label = {
   PAID: 'مدفوع',
@@ -48,14 +48,38 @@ const field = 'min-w-0 w-full rounded-xl border border-border bg-background px-3
 const button =
   'rounded-xl border border-border px-3 py-2 text-sm font-semibold hover:bg-muted disabled:opacity-50'
 const green = 'rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50'
-const date = (t?: string) => t?.slice(0, 10)
+const date = (t?: string) => typeof t === 'string' ? t.slice(0, 10) : undefined
 const match = (r: Row, f: Filter) =>
   r.archived ? f === 'ARCHIVE' : f === 'ALL' || r.billingStatus === f || (f === 'STALE' && r.needsUpdate)
 type BillingTotals = { minorUnits: Record<string, number>; review: number }
+type Directory = { success: boolean; profiles: Row[]; grants: string[]; billingTotals?: BillingTotals }
+
+function validProfile(row: Row) {
+  return typeof row?.id === 'string' && !!row.id && typeof row.name === 'string' &&
+    typeof row.version === 'string' && Number.isFinite(Date.parse(row.version)) &&
+    typeof row.billingStatus === 'string' && Object.prototype.hasOwnProperty.call(label, row.billingStatus) &&
+    [row.phone, row.accountNumber, row.group, row.region, row.kit, row.notes, row.serviceLine,
+      row.subscription, row.terminalId, row.servicePlan, row.currency, row.source, row.whatsapp,
+      row.dueDate, row.lastSyncedAt].every(value => value == null || typeof value === 'string') &&
+    (row.balanceDue == null || Number.isFinite(row.balanceDue)) &&
+    (row.days == null || Number.isSafeInteger(row.days))
+}
+
+function validDirectory(data: Directory) {
+  if (data?.success !== true || !Array.isArray(data.grants) ||
+      !data.grants.every(key => typeof key === 'string') || !data.grants.includes('view') ||
+      !Array.isArray(data.profiles) || !data.profiles.every(validProfile)) return false
+  const totals = data.billingTotals
+  return totals == null || (Number.isSafeInteger(totals.review) && totals.review >= 0 &&
+    totals.minorUnits != null && typeof totals.minorUnits === 'object' && !Array.isArray(totals.minorUnits) &&
+    Object.values(totals.minorUnits).every(value => Number.isSafeInteger(value) && value >= 0))
+}
+
 export function StarlinkProfilesPanel() {
-  const [billing, setBilling] = useState<BillingTotals>()
-  const [rows, set] = useState<Row[]>([]),
-    [permissions, grant] = useState<string[]>([])
+  const [directory, setDirectory] = useState<Directory>()
+  const [loadError, setLoadError] = useState('')
+  const rows = directory?.profiles ?? []
+  const billing = directory?.billingTotals
   const [search, find] = useState(''),
     [filter, select] = useState<Filter>('ALL')
   const [checked, check] = useState<string[]>([]),
@@ -66,35 +90,46 @@ export function StarlinkProfilesPanel() {
     [progress, step] = useState([0, 0])
   const modal = useRef<HTMLDialogElement>(null),
     seq = useRef(0)
-  const can = (p: string) => permissions.includes(p)
-  async function load(q: string) {
+  const can = (p: string) => directory?.grants.includes(p) === true
+  const close = useCallback(() => {
+    show(undefined)
+    enqueue([])
+    step([0, 0])
+  }, [])
+  const load = useCallback(async (q: string, signal?: AbortSignal) => {
     const n = ++seq.current
+    setLoadError('')
     try {
-      const r = await apiAdmin<{ profiles: Row[]; grants: string[]; billingTotals?: BillingTotals }>(path + '?q=' + encodeURIComponent(q), {
-        cache: 'no-store',
-      })
-      if (seq.current === n) {
-        set(r.profiles)
-        setBilling(r.billingTotals)
-        grant(r.grants)
-      }
-    } catch {
-      if (seq.current === n) {
-        set([])
-        setBilling(undefined)
-        grant([])
-        say('تعذّر تحميل حسابات ستارلينك. راجع صلاحية العرض والاتصال.')
-      }
+      const data = await apiAdmin<Directory>(path + '?q=' + encodeURIComponent(q), { cache: 'no-store', signal })
+      if (signal?.aborted || seq.current !== n) return
+      if (!validDirectory(data)) throw new Error('Invalid Starlink directory')
+      setDirectory(data)
+    } catch (error) {
+      if (signal?.aborted || seq.current !== n) return
+      setDirectory(undefined)
+      check([])
+      close()
+      setLoadError(error instanceof ApiError && error.status === 403
+        ? 'ليست لديك صلاحية عرض حسابات ستارلينك.'
+        : error instanceof ApiError && error.status === 429
+          ? 'تكررت طلبات الحسابات. انتظر قليلًا ثم أعد المحاولة.'
+          : 'تعذّر تحميل حسابات ستارلينك أو التحقق من بياناتها.')
     }
-  }
+  }, [close])
   useEffect(() => {
-    const t = setTimeout(() => void load(search), 280)
+    const controller = new AbortController()
+    const t = setTimeout(() => void load(search, controller.signal), search ? 280 : 0)
     return () => {
       clearTimeout(t)
+      controller.abort()
     }
-  }, [search])
+  }, [search, load])
   useEffect(() => {
-    if (popup) modal.current?.showModal()
+    const dialog = modal.current
+    if (popup && dialog && !dialog.open) {
+      if (typeof dialog.showModal === 'function') dialog.showModal()
+      else dialog.setAttribute('open', '')
+    }
   }, [popup])
   const selected = popup?.row
   const list = rows.filter((r) => match(r, filter))
@@ -108,11 +143,6 @@ export function StarlinkProfilesPanel() {
       method: 'PATCH',
       body: JSON.stringify({ version: r.version, action, ...data }),
     })
-  function close() {
-    show(undefined)
-    enqueue([])
-    step([0, 0])
-  }
   async function request(work: () => Promise<void>) {
     if (busy) return
     wait(true)
@@ -162,7 +192,8 @@ export function StarlinkProfilesPanel() {
       const r = selected
       if (!r) {
         const created = await apiAdmin<{ profile: Row }>(path, { method: 'POST', body: JSON.stringify(v) })
-        show({ action: 'open', row: created.profile })
+        if (!validProfile(created?.profile) || !can('open')) close()
+        else show({ action: 'open', row: created.profile })
         return
       }
       if (popup?.action === 'link') {
@@ -174,6 +205,11 @@ export function StarlinkProfilesPanel() {
         const res = await apiAdmin<{ profile: Row }>(`/api/network/starlink/profiles/${r.id}`, {
           cache: 'no-store',
         })
+        if (!validProfile(res?.profile) || res.profile.id !== r.id) {
+          close()
+          say('أعد تحميل الحساب للتحقق من الربط قبل تأكيد الفاتورة.')
+          return
+        }
         show({ action: 'invoice', row: res.profile })
         return
       }
@@ -225,7 +261,14 @@ export function StarlinkProfilesPanel() {
           </button>
         )}
       </div>
-      {note && !popup && <p role="status">{note}</p>}
+      {loadError ? (
+        <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
+          <span>{loadError}</span>
+          <button type="button" className={button} onClick={() => void load(search)}>إعادة تحميل الحسابات</button>
+          {search && <button type="button" className={button} onClick={() => find('')}>مسح البحث</button>}
+        </div>
+      ) : !directory && <p role="status" className="text-sm">جارٍ تحميل حسابات ستارلينك…</p>}
+      {note && !popup && !loadError && <p role="status">{note}</p>}
       {can('view') && (
         <>
           <div className="flex flex-wrap gap-4 rounded-2xl bg-teal-500/10 p-4 text-sm">
@@ -250,6 +293,8 @@ export function StarlinkProfilesPanel() {
             <Search size={20} />
             <input
               type="search"
+              maxLength={100}
+              disabled={busy}
               placeholder="اسم، هاتف، منطقة، ACC، KIT أو اشتراك"
               aria-label="البحث في حسابات ستارلينك"
               className={field}
@@ -385,7 +430,7 @@ export function StarlinkProfilesPanel() {
                       <RefreshCw size={14} className="inline" /> تحديث
                     </button>
                   )}
-                  {r.whatsapp && !r.archived && (
+                  {r.whatsapp?.startsWith('https://wa.me/') && !r.archived && (
                     <button
                       className={button}
                       onClick={() => {
@@ -478,9 +523,13 @@ export function StarlinkProfilesPanel() {
               {popup.action === 'open' ? (
                 <>
                   <p>
-                    الويب لا يضمن عزل الجلسات. افتح الجهاز من تطبيق الإدارة على هاتف يدعم العزل. لن نفتح
-                    حسابًا في جلسة مشتركة.
+                    الويب لا يضمن عزل الجلسات. لفتح الحساب الرسمي استخدم تطبيق الإدارة على هاتف يدعم العزل.
                   </p>
+                  {can('edit') && <p className="text-sm text-muted-foreground">
+                    {selected?.group
+                      ? 'للتحديث اليدوي جهّز رقم الحساب ومعلومات الفاتورة من ستارلينك.'
+                      : 'للربط اليدوي جهّز رقم الحساب الذي يبدأ بـ ACC من ستارلينك.'}
+                  </p>}
                   {can('edit') && (
                     <button
                       type="button"
@@ -501,7 +550,11 @@ export function StarlinkProfilesPanel() {
                     selected?.subscription,
                     selected?.serviceLine,
                   ].map((v, i) => v && <p key={i}>{v}</p>)}
-                  {selected?.invoices?.length ? (
+                  {selected?.invoices != null && (!Array.isArray(selected.invoices) ||
+                    selected.invoices.some(i => !Number.isFinite(i?.amount) || typeof i.currency !== 'string' ||
+                      (i.reference != null && typeof i.reference !== 'string'))) ? (
+                    <p role="alert">تعذّر التحقق من تفاصيل الفواتير. أعد تحديث الحساب.</p>
+                  ) : selected?.invoices?.length ? (
                     selected.invoices.map((i, k) => (
                       <p key={k}>
                         <bdi>
