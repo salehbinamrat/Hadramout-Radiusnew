@@ -32,23 +32,61 @@ central_auth() {
   central_reply "$expected" "$answer" "$rc"
 }
 central_accounting() {
-  local kind=$1 octets=$2 answer rc=0
-  answer=$(printf 'User-Name = "dell42-central"\nNAS-IP-Address = 127.0.0.1\nNAS-Port = 12\nMessage-Authenticator = 0x00\nAcct-Session-Id = "dell42-maintenance-outage"\nAcct-Status-Type = %s\nAcct-Session-Time = 120\nAcct-Input-Octets = %s\nAcct-Input-Gigawords = 1\nAcct-Output-Octets = 500\nFramed-IP-Address = 192.0.2.10\nFramed-Protocol = PPP\n' "$kind" "$octets" |
+  local kind=$1 octets=$2 answer rc=0 high=1 seconds=120 output=500
+  local session=${3:-dell42-maintenance-outage} policy=${4:-receipt}
+  if [[ $kind == Start ]]; then high=0; seconds=0; output=0; fi
+  answer=$(printf 'User-Name = "dell42-central"\nNAS-IP-Address = 127.0.0.1\nNAS-Port = 12\nMessage-Authenticator = 0x00\nAcct-Session-Id = "%s"\nAcct-Status-Type = %s\nAcct-Session-Time = %s\nAcct-Input-Octets = %s\nAcct-Input-Gigawords = %s\nAcct-Output-Octets = %s\nFramed-IP-Address = 192.0.2.10\nFramed-Protocol = PPP\n' "$session" "$kind" "$seconds" "$octets" "$high" "$output" |
     radclient -S /opt/dell42-radius-secret -r 2 -t 6 -s 127.0.0.1 acct 2>&1) || rc=$?
+  if [[ $policy == deny ]]; then
+    [[ $rc != 0 && $answer != *Received* && $(grep -c '^Sent Accounting-Request ' <<<"$answer") == 2 ]]
+    [[ $(sql "SELECT COUNT(*) FROM radacct WHERE acctsessionid='$session'") == 0 ]]
+    return
+  fi
   if ! central_reply Accounting-Response "$answer" "$rc"; then
     # Keep the final acceptance gate FAILED, but collect SQL and independent
     # recovery evidence instead of abandoning the rest of the isolated test.
     touch /opt/dell42-accounting-ack-hold
   fi
-  local expected=$((4294967296+octets)) closed=0
+  local expected=$((4294967296*high+octets)) closed=0
   if [[ $kind == Stop ]]; then closed=1; fi
-  [[ $(sql "SELECT COUNT(*) FROM radacct WHERE acctsessionid='dell42-maintenance-outage'") == 1 ]]
-  [[ $(sql "SELECT COUNT(*) FROM radacct WHERE acctsessionid='dell42-maintenance-outage' AND username='dell42-central' AND nasipaddress='127.0.0.1' AND acctinputoctets=$expected AND (acctstoptime IS NOT NULL)=$closed") == 1 ]]
+  [[ $(sql "SELECT COUNT(*) FROM radacct WHERE acctsessionid='$session'") == 1 ]]
+  [[ $(sql "SELECT COUNT(*) FROM radacct WHERE acctsessionid='$session' AND username='dell42-central' AND nasipaddress='127.0.0.1' AND COALESCE(acctinputoctets,0)=$expected AND (acctstoptime IS NOT NULL)=$closed") == 1 ]]
   echo "::notice::Synthetic SQL receipt verified: stage=$kind rows=1 inputBytes=$expected closed=$closed"
 }
-central_interim() {
-  [[ $(sql "SELECT COUNT(*) FROM radacct WHERE acctsessionid='dell42-maintenance-outage'") == 1 ]]
-  [[ $(sql "SELECT COUNT(*) FROM radacct WHERE acctsessionid='dell42-maintenance-outage' AND username='dell42-central' AND nasipaddress='127.0.0.1' AND acctinputoctets=4294968296 AND acctstoptime IS NULL") == 1 ]]
+check_site() {
+  for path in /etc/freeradius/3.0/sites-{enabled,available}/default; do
+    [[ ! -L $path && $(stat -c '%U:%G:%a' "$path") == freerad:freerad:640 ]]
+    cmp "$root/backend/freeradius-config/sites-enabled/default" "$path"
+  done
+}
+test_sql_failure() {
+  # An isolated, non-transactional counter survives the forced INSERT failure.
+  # A timeout by itself would not prove the request actually reached SQL.
+  local log=/var/log/nginx/dell42-accounting.log before
+  before=$(wc -l <"$log")
+  mariadb -uroot dell42_lab <<'SQL'
+CREATE TABLE dell42_attempt (seen INT NOT NULL) ENGINE=MyISAM;
+INSERT INTO dell42_attempt VALUES (0);
+DELIMITER //
+CREATE TRIGGER dell42_block BEFORE INSERT ON radacct FOR EACH ROW
+BEGIN
+  IF NEW.acctsessionid = 'dell42-denied' THEN
+    UPDATE dell42_attempt SET seen=seen+1;
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'synthetic storage failure';
+  END IF;
+END//
+DELIMITER ;
+SQL
+  central_accounting Start 0 dell42-denied deny
+  [[ $(sql 'SELECT seen FROM dell42_attempt') -gt 0 ]]
+  sql 'DROP TRIGGER dell42_block; DROP TABLE dell42_attempt;'
+  central_accounting Failed 0 dell42-no-query deny
+  [[ $(wc -l <"$log") == "$before" ]]
+  central_accounting Start 0 dell42-denied
+  central_accounting Stop 2000 dell42-denied
+  [[ $(wc -l <"$log") == $((before+2)) ]]
+  [[ $(tail -2 "$log" | grep -cx 'POST 204') == 2 ]]
+  echo '::notice::SQL failure and no-write packets denied. REST received successful Start and Stop after storage recovery.'
 }
 central_ledger() {
   [[ $(sql "SELECT COUNT(*) FROM radacct WHERE acctsessionid='dell42-maintenance-outage' AND username='dell42-central' AND nasipaddress='127.0.0.1' AND acctinputoctets=4294969296 AND acctstoptime IS NOT NULL") == 1 ]]
@@ -115,8 +153,8 @@ ENV
   chown -R "$user:$user" "$app"
   mariadb -uroot dell42_lab <"$root/scripts/phase5a/database-fixtures.sql"
   sql "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL" | grep -qx 42
-  # Use the application's real unchanged SQL + authoritative REST policy.
-  # Only credentials, DB name and loopback bindings are fixture substitutions.
+  # The same standalone site files and mode observed on Dell. This container
+  # has no published ports. Only loopback is a registered test NAS.
   mariadb -uroot -e "CREATE USER 'lab_radius'@'127.0.0.1' IDENTIFIED BY 'fixture-radius-db'; GRANT SELECT,INSERT,UPDATE,DELETE ON dell42_lab.* TO 'lab_radius'@'127.0.0.1';"
   as_app bash -ec 'cd "$1/backend"; node --env-file=.env -' bash "$app" <<'SEED'
 const {PrismaClient}=require('@prisma/client');
@@ -129,9 +167,16 @@ const db=new PrismaClient();
 SEED
   git -C "$root" show "$base:backend/freeradius-config/mods-available/sql" |
     sed 's/localhost/127.0.0.1/g;s/salfanet_user/lab_radius/g;s/salfanet_radius/dell42_lab/g;s/DB_PASSWORD_PLACEHOLDER/fixture-radius-db/g' >/etc/freeradius/3.0/mods-available/sql
-  git -C "$root" show "$base:backend/freeradius-config/mods-available/rest" >/etc/freeradius/3.0/mods-available/rest
-  git -C "$root" show "$base:backend/freeradius-config/sites-enabled/default" |
-    sed 's/ipaddr = \*/ipaddr = 127.0.0.1/' >/etc/freeradius/3.0/sites-available/default
+  # A loopback witness forwards only accounting and records method/status.
+  # It also stops during the outage. Authentication always calls Backend directly.
+  git -C "$root" show "$base:backend/freeradius-config/mods-available/rest" |
+    sed 's|${..connect_uri}/api/radius/accounting|http://127.0.0.1:33162/api/radius/accounting|' >/etc/freeradius/3.0/mods-available/rest
+  unlink /etc/freeradius/3.0/sites-enabled/default
+  for folder in sites-available sites-enabled; do
+    git -C "$root" show "$base:backend/freeradius-config/$folder/default" >"/etc/freeradius/3.0/$folder/default"
+    chown freerad:freerad "/etc/freeradius/3.0/$folder/default"
+    chmod 640 "/etc/freeradius/3.0/$folder/default"
+  done
   ln -sf ../mods-available/sql /etc/freeradius/3.0/mods-enabled/sql
   ln -sf ../mods-available/rest /etc/freeradius/3.0/mods-enabled/rest
   openssl rand -hex 24 >/opt/dell42-radius-secret
@@ -142,11 +187,18 @@ client dell42_lab {
  require_message_authenticator = yes
 }
 CLIENT
-  chown root:freerad /etc/freeradius/3.0/clients.conf /etc/freeradius/3.0/mods-available/{sql,rest} /etc/freeradius/3.0/sites-available/default
+  chown root:freerad /etc/freeradius/3.0/clients.conf /etc/freeradius/3.0/mods-available/{sql,rest}
   chmod 640 /etc/freeradius/3.0/clients.conf /etc/freeradius/3.0/mods-available/{sql,rest} /etc/freeradius/3.0/sites-available/default
   freeradius -XC >/opt/dell42-radius-config.log 2>&1
   systemctl restart freeradius
   cat >/etc/nginx/sites-available/hadramout-lab <<'NGINX'
+log_format receipt '$request_method $status';
+server {
+ listen 127.0.0.1:33162;
+ access_log /var/log/nginx/dell42-accounting.log receipt;
+ location = /api/radius/accounting { proxy_pass http://127.0.0.1:3001; }
+ location / { return 404; }
+}
 server {
  listen 80 default_server;
  server_name _;
@@ -195,7 +247,7 @@ NGINX
   printf '# synthetic cloud preservation fixture; no tunnel enabled\n' >/etc/wireguard/dell42.conf
   printf '{"synthetic":true,"sites":[]}\n' >/var/lib/hadramout-links/dell42.json
   sha256sum /etc/wireguard/dell42.conf /var/lib/hadramout-links/dell42.json >/opt/dell42-cloud-before
-  sha256sum /etc/freeradius/3.0/clients.conf /etc/freeradius/3.0/mods-available/{sql,rest} /etc/freeradius/3.0/sites-available/default >/opt/dell42-radius-before
+  sha256sum /etc/freeradius/3.0/clients.conf /etc/freeradius/3.0/mods-available/{sql,rest} >/opt/dell42-radius-before
   install -d -m 700 /root/dell42-bundle
   cd "$root"
   node --input-type=module - <<'JS'
@@ -276,10 +328,12 @@ DIAGNOSTIC
   rm "$private/dell42-install.pending"
   install -m 755 /opt/dell42-old-request /usr/local/sbin/hadramout-update-request
   if ! bash "$root/scripts/install-dell42-maintenance.sh" /root/dell42-bundle >/opt/dell42-install.log 2>&1; then
-    sed -n -E '/^MAINTENANCE_[A-Z_]+=?(line\.[0-9]+)?$/s/^/::error::Fixture /p; /^HOLD /s/^/::error::Fixture prerequisite /p' /opt/dell42-install.log
+    sed -n -E '/^MAINTENANCE_[A-Z_]+=?(line\.[0-9]+|[A-Za-z-]+)?$/s/^/::error::Fixture /p; /^HOLD /s/^/::error::Fixture prerequisite /p' /opt/dell42-install.log
     exit 1
   fi
   cp "$private/dell42-maintenance.json" /opt/dell42-signed-state
+  check_site
+  cmp "$private/dell42-install-$target/radius-default.before" "$app/backend/freeradius-config/sites-enabled/default"
   ;;
 interrupt)
   # Stop only the synthetic proxy after preflight, to hold the real worker at
@@ -305,9 +359,7 @@ interrupt)
   central_auth Access-Reject
   central_accounting Start 0
   central_accounting Interim-Update 1000
-  central_interim
   central_accounting Interim-Update 1000
-  central_interim
   central_accounting Stop 2000
   central_ledger
   sql "INSERT INTO radreply(username,attribute,op,value) VALUES ('dell42-post-switch','Reply-Message','=','retained'); UPDATE pppoe_users SET balance=4050 WHERE id='p5-user';"
@@ -327,6 +379,7 @@ verify-recovery)
   [[ $(sql "SELECT acctinputoctets FROM radacct WHERE acctuniqueid='p5-unique'") == 4294967303 ]]
   central_ledger
   central_auth Access-Accept
+  check_site
   sha256sum -c /opt/dell42-cloud-before /opt/dell42-radius-before
   cmp -s "$root/frontend/vps-install/hr_gateway.py" /usr/local/lib/hadramout-links/hr_gateway.py
   if systemctl is-failed --quiet hadramout-update.service; then
@@ -387,6 +440,10 @@ verify-success)
     central_auth Access-Accept
   done
   echo '::notice::Independent signed switch, boot recovery and committed cleanup checks completed'
+  check_site
+  test_sql_failure
+  central_ledger
+  central_auth Access-Accept
   if [[ -e /opt/dell42-accounting-ack-hold ]]; then
     echo '::error::Qualification withheld: SQL receipts and recovery do not replace a missing Accounting-Response during Backend outage'
     exit 1
@@ -395,7 +452,7 @@ verify-success)
 import {readFileSync,writeFileSync} from 'node:fs';
 writeFileSync('/opt/dell42-result.json',JSON.stringify({baseline:'903835eb662146e8b6b328b6c2bd9bce95645dda',target:readFileSync('/opt/dell42-target','utf8').trim(),node:process.versions.node,
  environment:'disposable-debian-systemd-container',data:'synthetic',fromMigrations:42,toMigrations:43,releaseApproved:false,
- passed:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage','legacy-request-barrier','committed-cleanup-recovery'],
+ passed:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage','legacy-request-barrier','committed-cleanup-recovery','radius-site-reloaded','sql-failure-no-ack','rest-after-sql-recovery'],
  notVerified:['physical-kernel-reboot','production-radius-accounting-load','physical-cloud-path','production-signing-key','real-GitHub-release-transport']},null,2)+'\n');
 console.log('::notice::DELL42_REPORT='+JSON.stringify(JSON.parse(readFileSync('/opt/dell42-result.json','utf8'))));
 JS

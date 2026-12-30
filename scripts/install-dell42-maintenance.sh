@@ -123,6 +123,7 @@ else
   [[ ! -e $previous && ! -L $previous ]]
   mkdir -m 700 "$backup"
 fi
+python3 -I "$root/scripts/dell42-radius-site.py" check "$target"
 if [[ ! -e $backup/supervisor-before.sha256 ]]; then
   [[ ! -e $backup/exchange.json ]]
   archive_tmp=$(mktemp "$backup/.supervisor.XXXXXXXX")
@@ -191,6 +192,7 @@ savePermitState('/var/lib/hadramout-update/private/dell42-maintenance.json',perm
   archiveSha256:digest,archiveSize:permit.archiveSize,publisherSha256:createHash('sha256').update(pem).digest('hex')});
 STATE
 node "$lib/verify-dell42-maintenance.mjs" permit "$target" "$digest" >/dev/null
+python3 -I "$root/scripts/dell42-radius-site.py" apply "$target"
 install -d -o root -g root -m 755 "$override"
 tmp=$(mktemp "$override/.dell42.XXXXXXXX")
 printf '[Service]\nExecStart=\nExecStart=/bin/bash /usr/local/lib/hadramout-update/worker.sh --dell42-maintenance\n' >"$tmp"

@@ -44,3 +44,13 @@ test('transition rejects another baseline and an unqualified protected change',t
   git(repo,'-c','user.name=Dell42 fixture','-c','user.email=dell42@example.invalid','commit','-m','fixture only; never publish');
   assert.notEqual(invoke(['transition',DELL42_BASE,git(repo,'rev-parse','HEAD')]).status,0);
 });
+test('even a one-byte change outside the approved RADIUS receipt is rejected',t=>{
+  const {repo,invoke}=fixture(t);
+  const candidate=git(root,'rev-parse','HEAD');
+  git(repo,'sparse-checkout','add','backend/freeradius-config');
+  git(repo,'checkout','--detach',candidate);
+  appendFileSync(join(repo,'backend/freeradius-config/sites-enabled/default'),'\n');
+  git(repo,'add','backend/freeradius-config/sites-enabled/default');
+  git(repo,'-c','user.name=Dell42 fixture','-c','user.email=dell42@example.invalid','commit','-m','fixture only; unapproved site drift');
+  assert.notEqual(invoke(['transition',DELL42_BASE,git(repo,'rev-parse','HEAD')]).status,0);
+});

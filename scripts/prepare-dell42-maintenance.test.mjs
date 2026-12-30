@@ -27,7 +27,7 @@ test('offline package binds exact main and refuses missing or mismatched evidenc
   assert.equal(existsSync(join(folder,'missing')),false);
   const base={baseline:DELL42_BASE,target,node:'22.24.0',data:'synthetic',fromMigrations:42,toMigrations:43,releaseApproved:false};
   const checks={runtime:['baseline-build','candidate-build','prisma-migrate-deploy','schema-parity','original-columns-preserved','backup-restored','switch','failed-health','rollback-retains-post-upgrade-writes','reapply','freeradius-pap-available'],
-    worker:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage','legacy-request-barrier','committed-cleanup-recovery']};
+    worker:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage','legacy-request-barrier','committed-cleanup-recovery','radius-site-reloaded','sql-failure-no-ack','rest-after-sql-recovery']};
   let jobId=1;
   for(const os of ['bookworm','trixie'])for(const [kind,passed] of Object.entries(checks))writeFileSync(join(evidence,kind+'-'+os+'.json'),JSON.stringify({...base,passed,qualification:{runId:123,jobId:jobId++,os,kind}}),{mode:0o600});
   const bad=join(evidence,'worker-trixie.json'),good=readFileSync(bad);

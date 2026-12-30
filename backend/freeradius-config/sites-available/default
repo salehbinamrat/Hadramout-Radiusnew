@@ -121,9 +121,16 @@ server default {
     }
 
     accounting {
-        sql
-        # تُكتب المحاسبة أولًا في SQL، ثم تُراجع حدود الاستهلاك.
-        -rest
+        sql {
+            # Never acknowledge a packet for which SQL performed no operation.
+            noop = return
+        }
+        # SQL remains authoritative. Keep REST quota/disconnect processing,
+        # but a Backend outage must not cancel a durable SQL receipt.
+        -rest {
+            fail = 1
+            invalid = 1
+        }
     }
 
     post-auth {

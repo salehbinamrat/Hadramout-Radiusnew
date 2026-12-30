@@ -49,9 +49,22 @@ try {
        'A\tbackend/prisma/migrations/20261230000100_antenna_starlink/migration.sql')throw Error();
     const migration=git(['show',target+':backend/prisma/migrations/20261230000100_antenna_starlink/migration.sql'])+'\n';
     if(createHash('sha256').update(migration).digest('hex')!==DELL42_MIGRATION)throw Error();
-    // The qualified device expansion cannot carry another schema/RADIUS/network change.
+    // The only RADIUS exception is the owner's exact accounting ACK change.
+    const sites=['available','enabled'].map(name=>'backend/freeradius-config/sites-'+name+'/default');
+    if(git(['diff','--no-renames','--name-status',reference,target,'--','backend/freeradius-config'])!==
+       sites.map(path=>'M\t'+path).join('\n'))throw Error();
+    for(const path of sites) {
+      if(!git(['ls-tree',target,'--',path]).startsWith('100644 blob '))throw Error();
+      for(const [rev,expected] of [
+        [base,'47738f04473ae00767a685a98ca8c9ddff62ff9b4c1227acca06fa01bac6666a'],
+        [target,'a197d47dbc6f0c23f3519dd3c963693203ccfec56cdb57dd3231026e77ad2283'],
+      ]) {
+        const bytes=execFileSync('git',['--no-replace-objects','cat-file','blob',rev+':'+path],{maxBuffer:65536});
+        if(createHash('sha256').update(bytes).digest('hex')!==expected)throw Error();
+      }
+    }
     git(['diff','--quiet',reference,target,'--','backend/prisma','deploy/freeradius',
-      'backend/freeradius-config','backend/src/server/services/radius','backend/src/server/services/network',
+      'backend/src/app/api/radius','backend/src/server/services/radius','backend/src/server/services/network',
       'backend/src/server/services/mikrotik','deploy/migrations-v24.json','deploy/check-migration-history.mjs',
       'frontend/vps-install/hr_gateway.py','frontend/vps-install/hadramout-nas-sync.py',
       'scripts/mobile-local-tls.py','backend/src/server/server-update-policy.ts']);
