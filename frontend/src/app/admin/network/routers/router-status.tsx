@@ -86,15 +86,16 @@ export function ProbeDetails({ state, reading, stale, age, expired }: View) {
     <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
       <span>{reading.source} · {expired ? 'آخر فحص' : reachable === true ? 'تم الاتصال' :
         reachable === false ? 'تعذر الاتصال' : 'الاتصال غير مؤكّد'}</span>
-      {latencyMs != null && <span>زمن الاتصال {latencyMs} ملّي ثانية</span>}
-      {reading.identity && <span>الهوية <bdi>{reading.identity}</bdi></span>}
-      {reading.uptime && <span>مدة التشغيل <bdi>{reading.uptime}</bdi></span>}
+      {!expired && latencyMs != null && <span>زمن الاتصال {latencyMs} ملّي ثانية</span>}
+      {!expired && reading.identity && <span>الهوية <bdi>{reading.identity}</bdi></span>}
+      {!expired && reading.uptime && <span>مدة التشغيل <bdi>{reading.uptime}</bdi></span>}
     </div>
     <p className="mt-1">{lastSuccessfulAt && age != null
       ? <>آخر قراءة مكتملة <time dateTime={lastSuccessfulAt}>{clock.format(new Date(lastSuccessfulAt))}</time> بتوقيت عدن
         {' · '}{age < 60000 ? 'قبل أقل من دقيقة' : `منذ ${Math.floor(age / 60000)} دقيقة`}{stale && ' · قديمة'}</>
       : 'لا توجد قراءة مكتملة متاحة.'}</p>
-    {health?.reasons.map(reason => <p key={reason} className="mt-1 text-amber-800 dark:text-amber-200">{reason}</p>)}
+    {['failed','partial','unreachable'].includes(state)&&<p className="mt-2">هذه نتيجة فحص الإدارة فقط. راجع المصادقة والمحاسبة من تفاصيل الراوتر.</p>}
+    {!expired&&health?.reasons.map(reason => <p key={reason} className="mt-1 text-amber-800 dark:text-amber-200">{reason}</p>)}
     {state === 'stale' && <p>حدّث الفحص للتأكد من حالة الاتصال الحالية.</p>}
   </div>;
 }

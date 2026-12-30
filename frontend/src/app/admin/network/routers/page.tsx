@@ -510,7 +510,7 @@ export default function RouterPage() {
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <StatCard title={t('common.totalRouters')} value={totalRouters} icon={<Server />} tone="blue" />
 
-            <StatCard title="قراءات MikroTik المكتملة" value={probes.total} icon={<Wifi />} tone="emerald" />
+            <StatCard title="قراءات إدارة MikroTik المكتملة" value={probes.total} icon={<Wifi />} tone="emerald" />
 
             <StatCard title="MikroTik" value={mikrotikRouters} icon={<Activity />} tone="violet" />
 
@@ -555,6 +555,9 @@ export default function RouterPage() {
                             <div className="flex flex-wrap items-center gap-3">
                               <h3 className="text-xl font-bold text-foreground group-hover:text-brand-500 transition-colors"><a className="underline" href={'/admin/network/routers/'+encodeURIComponent(routerData.id)}>{routerData.name}</a></h3>
                               <ProbeBadge {...status} />
+                              {routerData.connection&&<span className="text-sm text-muted-foreground">
+                                {routerData.connection.managed?'راديوس مركزي مع API-SSL':'راديوس مركزي يدوي'}
+                              </span>}
                               {routerData.vpnClient && (
                                 <span className="px-3 py-1 text-xs font-bold rounded-lg bg-primary/10 border border-border text-primary">
                                   via VPN: {routerData.vpnClient.name}
@@ -876,8 +879,12 @@ export default function RouterPage() {
                   <p className="text-xs text-muted-foreground mt-1.5">تظهر الراوترات التي تحتوي على إحداثيات في خريطة الشبكة.</p>
                 </div>
 
-                {/* API Port - only show for MikroTik routers, not gateway/VPS */}
-                {formData.type === 'mikrotik' && (
+                {editingRouter?.connection && isSuperAdmin && (
+                  <a className="block py-3 underline" href={'/admin/network/routers/'+encodeURIComponent(editingRouter.id)+'?tab=settings'}>
+                    إعدادات الربط وإدارة API-SSL
+                  </a>
+                )}
+                {formData.type === 'mikrotik' && !editingRouter?.connection && (
                 <div>
                   <label className="block text-sm font-medium text-foreground mb-1.5">{t('network.apiPort')}</label>
                   <NumberInput
@@ -905,8 +912,8 @@ export default function RouterPage() {
                 </div>
                 )}
 
-                {/* Credentials - only for MikroTik */}
-                {formData.type === 'mikrotik' && (
+                {/* Existing direct connections use the verified management flow. */}
+                {formData.type === 'mikrotik' && !editingRouter?.connection && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-sm font-medium text-foreground mb-1.5">{t('network.username')} *</label>

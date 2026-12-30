@@ -5,14 +5,16 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { POST as status } from '@/app/api/network/routers/status/route';
 import { GET } from '@/app/api/network/routers/[id]/diagnostics/route';
 import { destinationChecks, inspectRouterOs } from "@/server/services/mikrotik/router-inspection";
 
 const mocks = vi.hoisted(() => ({
-  router: vi.fn(), aggregate: vi.fn(), count: vi.fn(), command: vi.fn(), close: vi.fn(), login: vi.fn(),
-  socket: vi.fn(), reachable: true, tool: vi.fn(), scope: vi.fn(), network: true, samples: vi.fn(), provisions:vi.fn(),pending:vi.fn(),
+  devices:vi.fn(),store:vi.fn(),client:vi.fn(),router: vi.fn(), aggregate: vi.fn(), count: vi.fn(), command: vi.fn(), close: vi.fn(), login: vi.fn(),
+  socket: vi.fn(), reachable: true, tool: vi.fn(), scope: vi.fn(), network: true, samples: vi.fn(), provisions:vi.fn(),pending:vi.fn(),manage:false,
 }));
-vi.mock('node:net', () => ({
+vi.mock('node:net', async original => ({
+  isIPv4: (await original<typeof import('node:net')>()).isIPv4,
   default: {
     Socket: class {
       handlers = new Map<string, () => void>();
@@ -23,8 +25,12 @@ vi.mock('node:net', () => ({
     },
   },
 }));
+vi.mock('@/server/services/network/direct-radius',async original=>({
+  ...await original<typeof import('@/server/services/network/direct-radius')>(),pathIssue:async()=>null,
+}));
 vi.mock('node-routeros', () => ({
   RouterOSAPI: class {
+    constructor(opts:unknown){mocks.client(opts)}
     on() {}
     connect = mocks.login;
     write = mocks.command;
@@ -33,6 +39,7 @@ vi.mock('node-routeros', () => ({
 }));
 vi.mock('@/server/middleware/api-auth', () => ({
   requirePermission: (key: string) => {
+    if (key === 'routers.manage') return {authorized:mocks.manage,userId:'lab'};
     if (key === 'network.view') return {authorized:mocks.network,userId:'lab'};
     expect(key).toBe('routers.view');
     return { authorized: true, userId:'lab', session: {} };
@@ -41,14 +48,15 @@ vi.mock('@/server/middleware/api-auth', () => ({
 vi.mock('@/server/auth/resolve-operator-scope', () => ({ resolveSessionOperatorScope: mocks.scope }));
 vi.mock('@/server/db/client', () => ({
   prisma: {
-    router: { findUnique: mocks.router },
+    router: { findUnique: mocks.router,findMany:mocks.devices },
+    sessionObservation:{findMany:async()=>[]},$executeRaw:mocks.store,
     routerProvision: { findMany: mocks.provisions, findFirst: mocks.pending },
     radacct: { aggregate: mocks.aggregate, count: mocks.count },
   },
 }));
 vi.mock('@/server/services/radius/field-check', () => ({fieldCheck:mocks.samples}));
 vi.mock('@/server/services/radius/coa.service', () => ({ isRadclientAvailable: mocks.tool }));
-vi.mock('@/server/crypto/secret-vault', () => ({ decryptSecret: (value: string) => value }));
+vi.mock('@/server/crypto/secret-vault', () => ({ decryptSecret: (value: string) => value,decryptSecretSafe:(value:string)=>value }));
 
 const device = {
   id: 'router-a', name: 'شبكة ألف', nasname: '192.0.2.5', type: 'mikrotik', port: 8728,
@@ -60,6 +68,7 @@ const history = (age: number) => ({ _max: {
 } });
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.manage=false;
   mocks.scope.mockResolvedValue({ isGlobal: false, allowedRouterIds: [device.id] });
   mocks.router.mockResolvedValue(device);
   mocks.aggregate.mockResolvedValue(history(5));
@@ -220,7 +229,7 @@ test('a different incoming port is a warning even with radclient installed', asy
 });
 
 test('latest evidence is scoped and truncation cannot show a stale success', async () => {
-  const samples = [{status:'active'}, {status:'rejected',label:'رفض موثق'}];
+  const samples = [{source:device.nasname,status:'active'}, {source:device.nasname,status:'rejected',label:'رفض موثق'}];
   mocks.samples.mockResolvedValue({samples,truncated:false});
   mocks.reachable = false;
   expect((await run(false)).connectionReport.authState).toBe('متصل جزئيًا');
@@ -295,3 +304,92 @@ test('observed NAS requires scoped evidence and never returns another source or 
   mocks.network=false;
   expect((await run(false)).connectionReport.packetEvidence.state).toBe('UNAVAILABLE');
 });
+
+test('manual LAN management requires both global scope and permission, and never probes an unlinked API',async()=>{
+  const updatedAt=new Date();
+  const manual={...device,username:null,password:null,nasname:'10.0.0.3',ipAddress:'10.0.0.3',remoteSites:[],
+    updatedAt,ports:1812,connection:{method:'LAN_DIRECT',service:'hotspot',managed:false,revision:1,
+      source:'10.0.0.3',serverIp:'10.0.0.2',accountingPort:1813,syncedAt:updatedAt}};
+  mocks.router.mockResolvedValue(manual);
+  expect((await run(false)).connectionReport.apiManagement).toBeNull();
+  mocks.scope.mockResolvedValue({isGlobal:true});
+  expect((await run(false)).connectionReport.apiManagement).toBeNull();
+  mocks.manage=true;
+  const report=(await run(true)).connectionReport;
+  expect(report.apiManagement).toEqual({expectedUpdatedAt:updatedAt.toISOString()});
+  expect(report.management).toBe('غير مطلوب');
+  expect(report.localProfiles).toBe(false);
+  mocks.router.mockResolvedValue({...manual,vpnClientId:'vpn'});
+  expect((await run(false)).connectionReport.apiManagement).toBeNull();
+  expect(mocks.socket).not.toHaveBeenCalled();
+  expect(mocks.login).not.toHaveBeenCalled();
+});
+
+test('API outage preserves a scoped accept and never links another session timestamp to it',async()=>{
+  const nasTime=new Date(Date.now()-2000);
+  mocks.aggregate.mockResolvedValue({_max:{acctstarttime:nasTime}});
+  mocks.reachable=false;
+  const sample={source:device.nasname,status:'missing',label:'قبول بلا محاسبة مرتبطة',lastReading:null};
+  mocks.samples.mockResolvedValue({samples:[sample]});
+  const report=(await run(true)).connectionReport;
+  expect(report).toMatchObject({management:'تعذر التحقق',authState:'يعمل',attemptStatus:'missing',accountingTime:null,
+    lastNasAccountingAt:nasTime.toISOString(),managementHint:expect.stringContaining('بشكل مستقل')});
+  const linked=new Date(Date.now()-42000);
+  mocks.samples.mockResolvedValue({samples:[{...sample,status:'active',lastReading:linked}]});
+  expect((await run(false)).connectionReport.accountingTime).toBe(linked.toISOString());
+  mocks.samples.mockResolvedValue({samples:[{...sample,source:'10.0.0.15',decision:'foreign',ack:true}]});
+  const foreign=(await run(false)).connectionReport;
+  expect(foreign).toMatchObject({attemptStatus:null,accountingTime:null});
+  expect(foreign.decision).toBeUndefined();
+  expect(foreign.ack).toBeUndefined();
+});
+
+test('direct managed probes never downgrade to cleartext or assume the NAS address is the API host',async()=>{
+  const local={...device,ipAddress:'10.0.0.3',nasname:'10.0.0.8',port:8729,remoteSites:[],connection:{
+    managed:true,source:'10.0.0.8',method:'LAN_DIRECT',serverIp:'10.0.0.2',service:'hotspot',accountingPort:1813}};
+  for(const change of [{port:8728},{ipAddress:''},{ipAddress:'192.0.2.5'},{nasname:'10.0.0.9'}]){
+    mocks.router.mockResolvedValue({...local,...change});
+    const report=(await run(true)).connectionReport;
+    expect(report.tcp).toBeNull();
+    expect(report.managementHint).toMatch(/8729|NAS/);
+  }
+  expect(mocks.socket).not.toHaveBeenCalled();
+  expect(mocks.login).not.toHaveBeenCalled();
+});
+
+const managedRouter={...device,ipAddress:'10.0.1.3',port:8729,nasname:'10.0.1.7',updatedAt:new Date(),
+  connection:{managed:true,source:'10.0.1.7'}};
+async function pollStatus(router:object){
+  mocks.devices.mockResolvedValue([router]);
+  const response=await status(new NextRequest('https://admin.test/api/network/routers/status',{
+    method:'POST',body:JSON.stringify({routerIds:[device.id,device.id]}),
+  }));
+  expect(response.status).toBe(200);
+  const payload=await response.json();
+  expect(JSON.stringify(payload)).not.toMatch(/private-password|private-secret/);
+  return payload.statusMap[device.id];
+}
+test('manual or insecure local records cannot open a monitoring session or generate failure alerts',async()=>{
+  for(const override of [{connection:{...managedRouter.connection,managed:false}},{port:8728},{ipAddress:'127.0.0.1'}]){
+    expect(await pollStatus({...managedRouter,...override})).toMatchObject({state:'unsupported',
+      online:null,alertAction:'suppress',lastSuccessfulAt:null});
+  }
+  expect(mocks.client).not.toHaveBeenCalled();
+  expect(mocks.store).not.toHaveBeenCalled();
+});
+test('management monitoring requests two fields only over trusted TLS and masks the saved password',async()=>{
+  mocks.command.mockResolvedValueOnce([{name:'device private-password'}]).mockResolvedValueOnce([{uptime:'1d'}]);
+  expect(await pollStatus(managedRouter)).toMatchObject({state:'ready',uptime:'1d'});
+  expect(mocks.client).toHaveBeenCalledWith(expect.objectContaining({host:managedRouter.ipAddress,port:8729,tls:{rejectUnauthorized:true}}));
+  expect(mocks.command.mock.calls).toEqual([['/system/identity/print',['=.proplist=name']],['/system/resource/print',['=.proplist=uptime']]]);
+  expect(mocks.close).toHaveBeenCalledOnce();
+  expect(mocks.store).toHaveBeenCalledOnce();
+});
+test.each([['ERR_TLS_CERT_ALTNAME_INVALID','شهادة'],['CANTLOGIN','حساب'],['ETIMEDOUT','مهلة']])(
+  '%s never implies a router outage or a RADIUS failure',async(code,hint)=>{
+    mocks.login.mockRejectedValueOnce(Object.assign(new Error('private-secret'),{code}));
+    const reading=await pollStatus(managedRouter);
+    expect(reading).toMatchObject({state:'failed',online:null,reachable:null,lastSuccessfulAt:null});
+    expect(reading.health.reasons[0]).toContain(hint);
+    expect(mocks.close).toHaveBeenCalledOnce();
+  });

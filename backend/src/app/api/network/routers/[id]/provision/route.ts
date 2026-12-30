@@ -6,14 +6,16 @@ import {requirePermission} from '@/server/middleware/api-auth';
 import {requireRouterOperation} from '@/server/middleware/operation-access';
 import {rateLimit,RateLimitPresets} from '@/server/middleware/rate-limit';
 import {encryptSecret,decryptSecret} from '@/server/crypto/secret-vault';
+import {verifyRouterApi} from '@/server/services/router-settings';
+import {localApiChange,supportsLocalApiChange,trustedManagementOrigin} from '@/lib/router-api-management';
 import {provisionDirect,type DeviceSnapshot} from '@/server/services/mikrotik/direct-provision';
 import {directConnection,pathIssue} from '@/server/services/network/direct-radius';
 import {acquireCronLock,releaseCronLock} from '@/server/services/cron-lock.service';
 import {reloadFreeRadius} from '@/server/services/radius/freeradius.service';
 import {CACHE_KEYS,invalidateKey} from '@/server/cache/redis';
 
-const schema=z.object({action:z.enum(['preview','apply','rollback','cancel','sync']),
-  operation:z.string().uuid().optional(),approved:z.boolean().optional()}).strict();
+const schema=z.union([localApiChange,z.object({action:z.enum(['preview','apply','rollback','cancel','sync']),
+  operation:z.string().uuid().optional(),approved:z.boolean().optional()}).strict()]);
 function reply(data:object,status=200){
   return Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
 }
@@ -27,9 +29,11 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>
   if(await rateLimit(req,RateLimitPresets.strict))return reply({error:'انتظر قبل إعادة المحاولة.'},429);
   const parsed=schema.safeParse(await req.json().catch(()=>null));
   if(!parsed.success)return reply({error:'راجع العملية.'},400);
-  const {action,operation,approved}=parsed.data;
+  const request=parsed.data;
+  const {action,approved}=request;
+  const operation='operation' in request?request.operation:undefined;
   if((action!=='preview'&&action!=='cancel'&&!approved) ||
-    (action!=='preview'&&action!=='sync'&&!operation))return reply({error:'اعتمد المعاينة المحددة أولاً.'},400);
+    (['cancel','apply','rollback'].includes(action)&&!operation))return reply({error:'اعتمد المعاينة المحددة أولاً.'},400);
   const {id}=await params;
   if(!/^[a-f0-9-]{36}$/.test(id))return reply({error:'يلزم سجل ربط مباشر.'},409);
   const key='direct-radius:'+id;
@@ -38,10 +42,13 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>
   const actorId=auth.userId;
   let claimed:string|undefined;
   try{
-    const current=await prisma.router.findUnique({where:{id},include:{connection:true}});
+    const current=await prisma.router.findUnique({where:{id},include:{connection:true,remoteSites:{select:{id:true}}}});
     const c=current?.connection;
     if(!current||!c||c.source!==current.nasname||!current.isActive||current.authMode!=='radius')
       return reply({error:'راجع هوية الراوتر وتفعيل RADIUS.'},409);
+    const checkPath=()=>pathIssue(directConnection.parse({method:c.method,service:c.service,serverIp:c.serverIp,
+      authPort:current.ports,accountingPort:c.accountingPort,backupIp:c.backupIp||undefined,sharedBackupConfirmed:true}),
+      current.ipAddress,current.nasname,current.coaPort);
     const authorize=async()=>{
       const grant=await check();
       if(!grant.authorized||!grant.isGlobal||grant.userId!==actorId||
@@ -49,14 +56,52 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>
         !await prisma.cronLock.findFirst({where:{jobKey:key,ownerToken:token,expiresAt:{gt:new Date(Date.now()+10000)}}}))
         throw Error('STALE');
     };
+    if(action==='enable-api'||action==='replace-api'||action==='disable-api'){
+      const enable=action!=='disable-api';
+      if(!supportsLocalApiChange(current)||c.managed!==(action!=='enable-api')||request.revision!==c.revision||
+          request.expectedUpdatedAt!==current.updatedAt.toISOString())
+        return reply({error:'راجع حالة الربط المحلي وحدّث بيانات الراوتر قبل تغيير الإدارة.'},409);
+      if(await prisma.routerProvision.findFirst({where:{routerId:id,expiresAt:{gt:new Date()},state:{in:[
+        'PREVIEW','RUNNING','CLAIMED','REVIEW','APPLIED','LAN_PREVIEW','LAN_RUNNING','LAN_REVIEW','LAN_RECOVERABLE','LAN_APPLIED',
+      ]}},select:{id:true}}))
+        return reply({error:'توجد عملية إعداد أو مهلة استعادة سارية. أكمل المراجعة أو انتظر انتهاء المهلة لحماية الاستعادة.'},409);
+
+      const event={id:randomUUID(),routerId:id,actorId,intent:request.action,expiresAt:new Date()};
+      let username:string|null=null;
+      let password:string|null=null;
+      if(request.action!=='disable-api'){
+        if(!trustedManagementOrigin(req))
+          return reply({error:'افتح اللوحة عبر HTTPS موثوق قبل إدخال بيانات الإدارة.'},403);
+        const issue=await checkPath();
+        if(issue)return reply({error:issue},409);
+        await authorize();
+        username=request.username;
+        password=encryptSecret(request.password);
+        if(!await verifyRouterApi({ipAddress:current.ipAddress,port:8729,username,password})){
+          await prisma.routerProvision.create({data:{...event,state:'API_FAILED'}});
+          return reply({error:'تعذّر التحقق من API-SSL. راجع 8729 وشهادة عنوان الإدارة وصلاحية القراءة. لم نحفظ بيانات الدخول.'},409);
+        }
+      }
+      // Login is read-only. Commit credentials, mode and audit together, without a NAS sync.
+      await authorize();
+      const state=action==='replace-api'?'API_REPLACED':enable?'API_ENABLED':'API_DISABLED';
+      await prisma.$transaction([
+        prisma.router.update({where:{id,updatedAt:current.updatedAt,vpnClientId:null,remoteSites:{none:{}},
+          connection:{is:{revision:c.revision,managed:c.managed,source:current.nasname}}},
+          data:{username,password,...(enable&&{port:8729}),connection:{update:{managed:enable,revision:{increment:1}}}},
+          select:{id:true}}),
+        prisma.routerProvision.create({data:{...event,state}}),
+      ]);
+      await invalidateKey(CACHE_KEYS.routers);
+      return reply({state,message:action==='replace-api'?'تم التحقق من الحساب الجديد وتحديث بيانات الإدارة فقط.':enable?'تم التحقق من هوية الراوتر وحفظ اتصال الإدارة دون تغيير إعداداته.':
+        'حُذفت بيانات الإدارة من النظام. بقي تسجيل الراديوس وإعداد الراوتر كما هما.'});
+    }
     const where={id:operation,routerId:id,actorId,expiresAt:{gt:new Date()},state:action==='rollback'?'APPLIED':'PREVIEW'};
     if(action==='cancel'){
       const cancelled=await prisma.routerProvision.updateMany({where,data:{state:'CANCELLED',snapshot:null}});
       return cancelled.count?reply({message:'أُلغيت المعاينة دون كتابة.'}):reply({error:'انتهت صلاحية المعاينة.'},409);
     }
-    const config=directConnection.parse({method:c.method,service:c.service,serverIp:c.serverIp,
-      authPort:current.ports,accountingPort:c.accountingPort,backupIp:c.backupIp||undefined,sharedBackupConfirmed:true});
-    const issue=await pathIssue(config,current.ipAddress,current.nasname,current.coaPort);
+    const issue=await checkPath();
     if(issue)return reply({error:issue},409);
     const prior=operation?await prisma.routerProvision.findFirst({where}):null;
     if(action!=='preview'&&action!=='sync'&&!prior?.snapshot)
@@ -96,6 +141,8 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>
         action==='apply'?'تأكد وجود الوجهة. راجع استخدام الراديوس بملف الخدمة واختبر كرتًا قبل اعتماد الربط.':
         'تأكدت إزالة الوجهة التي أنشأتها هذه العملية فقط.'});
   }catch{
+    if(action==='enable-api'||action==='replace-api'||action==='disable-api')
+      return reply({error:'تعذّر تأكيد حالة إدارة الراوتر. حدّث الفحص وتحقق من الصلاحيات وخدمة تشفير البيانات.'},409);
     if(claimed)await prisma.routerProvision.updateMany({where:{id:claimed,state:'RUNNING'},data:{state:'REVIEW'}}).catch(()=>{});
     return reply({error:'تعذر تأكيد العملية. راجع الشهادة والمدخلات المتعارضة وحالة الجهاز قبل المحاولة. لا تكرر الكتابة دون فحص.'},409);
   }finally{await releaseCronLock(key,token)}

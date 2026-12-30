@@ -101,9 +101,9 @@ vi.mock('@/server/db/client', () => ({ prisma: {
   vpnClient: { findMany: () => [] },
 } }));
 
-const endpoint = 'http://localhost/api/network/routers';
+const endpoint = 'https://localhost/api/network/routers';
 const make = (method: string, body: unknown) =>
-  new NextRequest(endpoint, { method, body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
+  new NextRequest(endpoint, { method, body: JSON.stringify(body), headers: { 'Content-Type': 'application/json',origin:'https://localhost' } });
 function sensitive(value: unknown) {
   const output = JSON.stringify(value);
   return [fixture.password, fixture.secret, fixture.community].some(piece => output.includes(piece));
@@ -297,11 +297,19 @@ test('direct enrollment requires global authority and safe credentials',async()=
 
 test('managed local HotSpot auto-generates and seals a unique NAS key without returning it',async()=>{
   vi.stubEnv('SECRETS_ENCRYPTION_KEY',crypto.randomUUID());
+  vi.stubEnv('NEXTAUTH_URL','https://localhost');
   fixture.dependency='direct';
   const connection={method:'LAN_DIRECT',managed:true,serverIp:'192.168.77.5',service:'hotspot'};
   const body={name:'فرع',ipAddress:'192.168.77.6',nasIpAddress:'192.168.77.6',username:'operator',password:fixture.password,port:8729,connection};
   expect((await POST(make('POST',{...body,nasIpAddress:undefined}))).status).toBe(400);
   expect((await POST(make('POST',{...body,port:8728}))).status).toBe(400);
+  for(const origin of ['http://localhost','https://other.test']){
+    const req=make('POST',body);
+    req.headers.set('origin',origin);
+    expect((await POST(req)).status).toBe(403);
+  }
+  expect((await POST(make('POST',{...body,password:'invalid\npassword'}))).status).toBe(400);
+  expect(fixture.probes).toBe(0);
   expect((await POST(make('POST',{...body,connection:{...connection,managed:false}}))).status).toBe(400);
   expect((await POST(make('POST',{...body,connection:{...connection,accountingPort:1913}}))).status).toBe(400);
   const response=await POST(make('POST',body));

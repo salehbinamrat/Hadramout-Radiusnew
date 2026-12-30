@@ -9,8 +9,8 @@ const app = await build({
   stdin: { loader: 'tsx', resolveDir: dir, contents: `
     import {createRoot} from 'react-dom/client';
     import {useRouterStatus, ProbeBadge, ProbeDetails} from './src/app/admin/network/routers/router-status';
-    const devices = ['good', 'partial', 'missing', 'disabled', 'gateway'].map(id =>
-      ({ id, isActive: id !== 'disabled', type: id === 'gateway' ? 'gateway' : 'mikrotik' }));
+    const devices = ['good', 'partial', 'missing', 'disabled', 'gateway', 'manual'].map(id =>
+      ({ id, connection:id==='manual'?{managed:false}:null, isActive: id !== 'disabled', type: id === 'gateway' ? 'gateway' : 'mikrotik' }));
     function Page() {
       const probes = useRouterStatus(devices);
       return <main><button onClick={probes.refresh} disabled={probes.pending}>تحديث</button>
@@ -56,9 +56,13 @@ try {
     assert.match(await page.locator('#good').innerText(), /زمن الاتصال 0/);
     assert.match(await page.locator('#missing').innerText(), /لا تتوفر قراءة/);
     assert.match(await page.locator('#disabled').innerText(), /معطّل/);
+    assert.match(await page.locator('#manual').innerText(), /API غير مطلوب/);
+    assert.match(await page.locator('#partial').innerText(), /فحص الإدارة فقط/);
     assert.match(await page.locator('#gateway').innerText(), /غير مدعوم/);
     await page.clock.fastForward(16000);
     await page.getByText('قراءة قديمة', { exact: true }).waitFor();
+    await page.clock.fastForward(1800000);
+    assert.doesNotMatch(await page.locator('#partial').innerText(), /branch-2/);
     await page.getByRole('button').click();
     await page.locator('output').getByText('غير متاح').waitFor();
     assert.doesNotMatch(await page.locator('main').innerText(), /branch-2/);

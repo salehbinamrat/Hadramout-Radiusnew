@@ -1,5 +1,6 @@
 ﻿import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
+import { apiCredentials, trustedManagementOrigin } from '@/lib/router-api-management';
 import { prepareLanRadius, reloadFreeRadius } from '@/server/services/radius/freeradius.service';
 import { logActivity } from '@/server/services/activity-log.service';
 import { requireAnyPermission, requirePermission } from '@/server/middleware/api-auth';
@@ -199,7 +200,9 @@ export async function POST(request: NextRequest) {
         !connection.backupIp && connection.authPort===1812 && connection.accountingPort===1813 && !secret;
       if(type!=='mikrotik'||authMode==='local'||(!generate&&(!secret||!safeNasKey(secret))))
         return NextResponse.json({error:'أدخل سر NAS فريدًا من 16 إلى 96 محرفًا إنجليزيًا أو رقمًا أو _!@%+=.-'},{status:400});
-      if(connection.managed && (port && port!==8729 || password?.startsWith('enc:') || Buffer.byteLength(password??'')>96))
+      if(connection.managed && !trustedManagementOrigin(request))
+        return NextResponse.json({error:'استخدم لوحة الإدارة نفسها عبر HTTPS موثوق لربط API-SSL.'},{status:403});
+      if(connection.managed && (port && port!==8729 || !apiCredentials.safeParse({username,password}).success))
         return NextResponse.json({error:'استخدم API-SSL بشهادة موثوقة ومنفذ 8729 وكلمة مرور حتى 96 بايت.'},{status:400});
       const issue=await pathIssue(connection,ipAddress,nasIpAddress||parsed.data.nasname||ipAddress,parsed.data.coaPort??3799);
       if(issue) return NextResponse.json({error:issue},{status:400});

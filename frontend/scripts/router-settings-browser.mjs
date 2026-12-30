@@ -91,7 +91,7 @@ try {
       return route.abort();
     });
 
-    await page.goto('http://localhost/');
+    await page.goto('https://localhost/');
     await page.addStyleTag({content:bundle.outputFiles.find(f=>f.path.endsWith('.css')).text});
     await page.addScriptTag({content:bundle.outputFiles.find(f=>f.path.endsWith('.js')).text});
     const form = page.locator('form');
