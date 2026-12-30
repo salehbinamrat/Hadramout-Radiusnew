@@ -220,7 +220,8 @@ test('a device connection failure closes the client without exposing driver erro
 test('preparing a script on an assigned router cannot create global RADIUS defaults', async () => {
   const f = fixture();
   const db = f.deps['@/server/db/client'].prisma;
-  db.router.findUnique = async () => ({ id: 'west', name: 'west', nasname: '192.0.2.10', isActive: true });
+  const revision = '2036-02-01T00:00:00.000Z';
+  db.router.findUnique = async () => ({ id: 'west', name: 'west', type:'mikrotik', updatedAt:revision, nasname: '192.0.2.10', isActive: true });
   db.radgroupreply = {
     async findFirst() { f.events.push('read'); return null; },
     async create() { f.events.push('write'); },
@@ -240,6 +241,7 @@ test('preparing a script on an assigned router cannot create global RADIUS defau
   assert.equal(response.status,200);
   assert.equal(response.headers.get('cache-control'),'private, no-store');
   const prepared = await response.json();
+  assert.equal(prepared.localUpdatedAt,revision);
   for (const script of [prepared.scriptRos6, prepared.scriptRos7]) {
     assert.doesNotMatch(JSON.stringify(prepared),/synthetic/);
     assert.match(script,/:local hrSecret ""[\s\S]*:error "Set the NAS secret locally/);

@@ -8,11 +8,11 @@ import { hasPermission, isSuperAdmin } from '@/server/auth/permissions';
 import crypto from 'crypto';
 import { radiusServerAddress } from '@/server/network/radius-endpoint';
 import { isIP } from 'node:net';
-import { createRouterFields, updateRouterFields, changedRouterFields, verifyRouterApi } from '@/server/services/router-settings';
+import { createRouterFields, updateRouterFields, changedRouterFields, checkStoredRouterApi } from '@/server/services/router-settings';
 import { prisma } from '@/server/db/client';
 import { pathIssue, safeNasKey } from '@/server/services/network/direct-radius';
 import { nasSecretInUse } from '@/server/services/network/nas-secret';
-import { encryptSecret, encryptSecretIfConfigured } from '@/server/crypto/secret-vault';
+import { encryptSecret, encryptSecretIfConfigured, isEncryptedSecret } from '@/server/crypto/secret-vault';
 import { cacheAside, invalidateKey, CACHE_KEYS, CACHE_TTL } from '@/server/cache/redis';
 import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scope';
 import { canAccessRouter, intersectRouterScope } from '@/server/auth/tenant-scope';
@@ -34,6 +34,16 @@ function invalidNas(address: string, secret: string) {
     return NextResponse.json({ error: 'مفتاح RADIUS غير متوافق مع ملف العملاء. استخدم حتى 128 محرفًا إنجليزيًا دون علامات اقتباس أو أقواس معقوفة أو شرطة عكسية.' }, { status: 400 });
   return null;
 }
+
+// Plus has no routerConnection row. Keep the same vault boundary for new local keys.
+function localNasSecret(value: string) {
+  if (value.length < 6 || isEncryptedSecret(value)) return null;
+  const sealed = encryptSecretIfConfigured(value);
+  return sealed && sealed.length <= 191 ? sealed : null;
+}
+const localSecretError = () => NextResponse.json({
+  error: 'راجع مفتاح RADIUS. استخدم مفتاحًا فريدًا من 16 إلى 96 حرفًا أو رقمًا.',
+}, { status: 400 });
 
 // GET - Load all routers
 // Customer, voucher and hotspot pages need the router names for their
@@ -235,14 +245,18 @@ export async function POST(request: NextRequest) {
 
     const invalid = invalidNas(nasname, finalSecret);
     if (invalid) return invalid;
+    const localMikrotik = isMikrotik && !connection && !binding && authMode !== 'local';
+    const storedNasSecret = localMikrotik ? localNasSecret(finalSecret) : connection ? encryptSecret(finalSecret) : finalSecret;
+    if (!storedNasSecret) return localSecretError();
     const existingRouter = await prisma.router.findFirst({
-      where: { OR: [{ nasname }, { ipAddress: nasname }, { nasname: ipAddress }, ...(connection ? [{ipAddress}]:[])] }, select: { id: true },
+      where: { OR: [{ nasname }, { ipAddress: nasname }, { nasname: ipAddress }, ...(connection || localMikrotik ? [{ipAddress}]:[])] }, select: { id: true },
     });
 
     if (existingRouter) {
       return NextResponse.json(
         { 
-          error: 'العنوان يتداخل مع عنوان مصدر راوتر آخر. راجع تعريفات NAS.',
+          error: localMikrotik ? 'عنوان الإدارة أو مصدر RADIUS مسجّل بالفعل. راجع الراوتر الموجود قبل إضافة جهاز آخر.' :
+            'العنوان يتداخل مع عنوان مصدر راوتر آخر. راجع تعريفات NAS.',
         },
         { status: 409 }
       );
@@ -250,8 +264,11 @@ export async function POST(request: NextRequest) {
 
     const storedPassword = needsApi ? connection ? encryptSecret(password!) : encryptSecretIfConfigured(password ?? null) : null;
     const testApi = needsApi && !binding;
-    if (testApi && !(await verifyRouterApi({ ipAddress, username: username ?? null, password: storedPassword, port: portInt }))) {
-      return NextResponse.json({ error: connection ? 'تعذّر إثبات اتصال API-SSL. راجع 8729 وصلاحيات الحساب وثقة الخادم بالشهادة ومطابقة عنوان الإدارة لها.' : 'تعذّر التحقق من اتصال MikroTik وهويته.' }, { status: 400 });
+    if (testApi) {
+      const check = await checkStoredRouterApi({ ipAddress, username: username ?? null, password: storedPassword, port: portInt });
+      if (!check.success) return NextResponse.json({
+        error: connection ? 'تعذّر إثبات اتصال API-SSL. راجع 8729 وصلاحيات الحساب وثقة الخادم بالشهادة ومطابقة عنوان الإدارة لها.' : check.message,
+      }, { status: 400 });
     }
 
     const data = {
@@ -266,7 +283,7 @@ export async function POST(request: NextRequest) {
         password: storedPassword,
         port: portInt,
         coaPort: parsed.data.coaPort ?? 3799,
-        secret: connection ? encryptSecret(finalSecret) : finalSecret,
+        secret: storedNasSecret,
         ports: connection?.authPort ?? 1812, // RADIUS auth port
         description: description || null,
         latitude: latitude ?? null,
@@ -274,10 +291,11 @@ export async function POST(request: NextRequest) {
         vpnClientId: binding,
         isActive: connection ? parsed.data.isActive ?? true : true,
       };
-    const router = connection ? await prisma.$transaction(async tx=>{
+    const router = connection || localMikrotik ? await prisma.$transaction(async tx=>{
       const addresses=[nasname,ipAddress];
       if(await nasSecretInUse(tx,finalSecret) || await tx.router.findFirst({where:{OR:[{ipAddress:{in:addresses}},{nasname:{in:addresses}}]},select:{id:true}}) ||
          await tx.remoteSite.findFirst({where:{OR:[{tunnelIp:{in:addresses}},{nasSourceIp:{in:addresses}}]},select:{id:true}})) return null;
+      if (!connection) return tx.router.create({data});
       const {authPort:_authPort,sharedBackupConfirmed:_sharedBackupConfirmed,...details}=connection;
       return tx.router.create({data:{...data,connection:{create:{...details,source:nasname}}}});
     },{isolationLevel:'Serializable'}) : await prisma.router.create({data});
@@ -395,9 +413,19 @@ export async function PUT(request: NextRequest) {
       if (!settings.username || !settings.password) {
         return NextResponse.json({ error: 'أدخل بيانات اتصال MikroTik لإتمام التغيير.' }, { status: 400 });
       }
-      if (!settings.vpnClientId && !(await verifyRouterApi(settings))) {
-        return NextResponse.json({ error: 'تعذّر التحقق من الاتصال بعد التغيير. لم يُحفظ التعديل.' }, { status: 400 });
+      if (!settings.vpnClientId) {
+        const check = await checkStoredRouterApi(settings);
+        if (!check.success) return NextResponse.json({ error: check.message + ' لم يُحفظ التعديل.' }, { status: 400 });
       }
+    }
+
+    const localKeyChange = data.secret && isMikrotik && !currentRouter.connection && !settings.vpnClientId &&
+      settings.authMode === 'radius' && !(await prisma.remoteSite.findFirst({ where: {routerId:id}, select:{id:true} }));
+    if (localKeyChange && data.secret) {
+      if (!operatorScope.isGlobal) return NextResponse.json({error:'تغيير مفتاح RADIUS متاح للمدير العام فقط.'},{status:403});
+      const sealed = localNasSecret(data.secret);
+      if (!sealed) return localSecretError();
+      data.secret = sealed;
     }
 
     const update = (db: Pick<typeof prisma,'router'>) => db.router.update({
@@ -405,7 +433,7 @@ export async function PUT(request: NextRequest) {
       data: currentRouter.connection && (data.secret || 'isActive' in data) ?
         {...data,connection:{update:{syncedAt:null,revision:{increment:1}}}} : data,
     });
-    const router = currentRouter.connection && data.secret && secret
+    const router = (currentRouter.connection || localKeyChange) && data.secret && secret
       ? await prisma.$transaction(async tx => await nasSecretInUse(tx,secret,id) ? null : update(tx),
           {isolationLevel:'Serializable'})
       : await update(prisma);

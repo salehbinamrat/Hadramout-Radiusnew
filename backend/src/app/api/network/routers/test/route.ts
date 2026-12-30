@@ -1,10 +1,9 @@
-import { getErrorMessage } from '@/lib/error-utils';
 import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server'
 import { requirePermission } from '@/server/middleware/api-auth'
 import { requireGlobalOperation } from '@/server/middleware/operation-access';
 import { rateLimit, RateLimitPresets } from '@/server/middleware/rate-limit';
-import { MikroTikConnection } from '@/server/services/mikrotik/client'
+import { probeRouterApi } from '@/server/services/router-settings'
 
 const SAFE_HOST_RE = /^[a-zA-Z0-9._:-]{1,253}$/
 const NO_STORE_HEADERS = { 'Cache-Control': 'private, no-store' }
@@ -24,9 +23,9 @@ export async function POST(request: NextRequest) {
     const password = typeof body?.password === 'string' ? body.password : ''
     const primaryPort = Number(body?.port ?? 8728)
 
-    if (!ipAddress || !SAFE_HOST_RE.test(ipAddress) || !username || !password) {
+    if (!ipAddress || !SAFE_HOST_RE.test(ipAddress) || !username || username.length > 191 || !password.trim() || password.length > 191) {
       return NextResponse.json(
-        { error: 'عنوان الخادم واسم المستخدم وكلمة المرور مطلوبة وبصيغة صالحة.' },
+        { error: 'عنوان الراوتر واسم المستخدم وكلمة المرور مطلوبة وبصيغة صالحة.' },
         { status: 400, headers: NO_STORE_HEADERS }
       )
     }
@@ -37,41 +36,11 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Test with the same transport and certificate checks as saved settings.
-    const mtik = new MikroTikConnection({
-      host: ipAddress,
-      username,
-      password,
-      port: primaryPort,
-      timeout: 8000,
-      tls: primaryPort===8729,
-      tlsAllowSelfSigned: false,
-    })
-    const result = await mtik.testConnection()
-
-    if (result.success) {
-      return NextResponse.json({ ...result, usedPort: primaryPort }, { headers: NO_STORE_HEADERS })
-    }
-
-    // Failed — return error with diagnosis
-    const primaryError = result.message || ''
-    return NextResponse.json({
-      success: false,
-      message: `Port ${primaryPort}: ${primaryError}`,
-      diagnosis: primaryError.includes('timed out') || primaryError.includes('firewall')
-        ? 'firewall_block'
-        : primaryError.includes('ECONNREFUSED')
-        ? 'port_refused'
-        : primaryError.includes('wrong password') || primaryError.includes('cannot log in')
-        ? 'auth_failed'
-        : 'unknown',
-    }, { headers: NO_STORE_HEADERS })
-
-  } catch (error: unknown) {
-    logError('Test router connection error:', error)
-    return NextResponse.json({
-      success: false,
-      message: getErrorMessage(error) || 'Connection test failed',
-    }, { headers: NO_STORE_HEADERS })
+    const result = await probeRouterApi({ipAddress, username, password, port: primaryPort})
+    return NextResponse.json(result, { headers: NO_STORE_HEADERS })
+  } catch {
+    logError('Router connection test failed')
+    return NextResponse.json({ success: false, message: 'تعذّر اختبار اتصال الراوتر.' },
+      { status: 500, headers: NO_STORE_HEADERS })
   }
 }

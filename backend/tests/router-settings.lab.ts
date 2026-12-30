@@ -5,11 +5,12 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { GET, POST, PUT, DELETE } from '@/app/api/network/routers/route';
-import { routerForm, routerPayload } from '../../frontend/src/app/admin/network/routers/router-form';
+import { POST as testApi } from '@/app/api/network/routers/test/route';
+import { localScriptForCopy, routerForm, routerPayload } from '../../frontend/src/app/admin/network/routers/router-form';
 
 const fixture = vi.hoisted(() => ({
   dependency: 'other', deletion: [] as string[],
-  probes: 0, closed: 0, reloads: 0, failSync: false, writes: 0, fail: false, denied: false, scoped: false, leaked: false,
+  emptyIdentity: false, failureReason: '', tls: false, probes: 0, closed: 0, reloads: 0, failSync: false, writes: 0, fail: false, denied: false, scoped: false, leaked: false,
   password: crypto.randomUUID(), secret: crypto.randomUUID(), community: crypto.randomUUID(),
   row: {} as Record<string, unknown>, keys: [] as string[],
 }));
@@ -19,19 +20,27 @@ vi.mock('@/server/services/network/direct-radius', async importOriginal => ({
 vi.mock('server-only', () => ({}));
 vi.mock('node-routeros', () => ({
   RouterOSAPI: class {
+    constructor(config: {tls?:{rejectUnauthorized?: boolean}}) {
+      fixture.tls = config.tls?.rejectUnauthorized === true;
+    }
     on() {}
     async connect() { fixture.probes++; }
-    async write() { if (fixture.fail) throw new Error(fixture.password); return [{ name: 'fixture' }]; }
+    async write(command:string) {
+      if (command !== '/system/identity/print') throw new Error('unexpected write');
+      if (fixture.fail) throw new Error(fixture.failureReason + ' ' + fixture.password);
+      return fixture.emptyIdentity ? [] : [{ name: 'fixture' }];
+    }
     async close() { fixture.closed++; }
   },
 }));
+vi.mock('@/server/middleware/rate-limit', () => ({rateLimit: () => null, RateLimitPresets: {strict: 'strict'}}));
 vi.mock('@/server/middleware/api-auth', () => ({
-  requirePermission: () => ({ authorized: true, session: { user: { id: 'lab' } } }),
+  requirePermission: () => ({ authorized: true, userId:'lab', session: { user: { id: 'lab', role:'SUPER_ADMIN' } } }),
   requireAnyPermission: () => ({ authorized: true, session: { user: { id: 'lab' } } }),
 }));
 vi.mock('@/server/auth/permissions', () => ({ isSuperAdmin: () => true }));
 vi.mock('@/server/auth/resolve-operator-scope', () => ({
-  resolveSessionOperatorScope: () => ({ isGlobal: !fixture.denied && !fixture.scoped, isDenied: fixture.denied, allowedRouterIds: fixture.scoped ? ['r'] : null }),
+  resolveSessionOperatorScope: () => ({ userId:'lab', role:'SUPER_ADMIN', isGlobal: !fixture.denied && !fixture.scoped, isDenied: fixture.denied, allowedRouterIds: fixture.scoped ? ['r'] : null }),
 }));
 vi.mock('@/server/cache/redis', () => ({
   cacheAside: (_key: string, _ttl: number, read: () => unknown) => read(),
@@ -57,7 +66,7 @@ vi.mock('@/server/db/client', () => ({ prisma: {
       fixture.deletion.push(name);
       return fixture.dependency === name ? { id: 'linked' } : null;
     } });
-    if(fixture.dependency==='direct') return work({
+    if(fixture.dependency==='direct'||fixture.dependency==='plus') return work({
       router: {findMany:()=>fixture.writes?[fixture.row]:[],findFirst:()=>fixture.writes?{id:'r'}:null, create:({data}:{data:Record<string,unknown>})=>{
         fixture.writes++; fixture.row=data; return data;
       }},
@@ -113,7 +122,7 @@ function metadataPreserved(before: Record<string, unknown>, allowed: string[]) {
 }
 beforeEach(() => {
   vi.stubEnv("RADIUS_SERVER_IP", "192.0.2.111");
-  Object.assign(fixture, { dependency:'other', deletion:[], probes: 0, closed: 0, reloads: 0, failSync: false, writes: 0, fail: false, denied: false, scoped: false, leaked: false, keys: [] });
+  Object.assign(fixture, { emptyIdentity:false, failureReason:'', tls:false, dependency:'other', deletion:[], probes: 0, closed: 0, reloads: 0, failSync: false, writes: 0, fail: false, denied: false, scoped: false, leaked: false, keys: [] });
   fixture.row = {
     id: 'r', name: 'fixture', shortname: 'legacy', description: 'original',
     type: 'mikrotik', authMode: 'radius', ipAddress: '192.0.2.1', nasname: '192.0.2.2',
@@ -174,6 +183,7 @@ for (const type of ['mikrotik', 'gateway', 'other']) {
   test('registration and redacted edit for ' + type, async () => {
     const form = routerForm();
     Object.assign(form, { type, name: 'بوابة', ipAddress: '192.0.2.8', description: 'lab', latitude: '0', longitude: '0' });
+    if (type === 'mikrotik') fixture.dependency='plus';
     if (type === 'mikrotik') Object.assign(form, { username: 'lab', password: fixture.password });
     const response = await POST(make('POST', routerPayload(form, null)));
     expect(response.status).toBe(200);
@@ -335,4 +345,79 @@ test('inactive routed NAS stays pending without triggering a sync',async()=>{
   expect((await POST(make('POST',body))).status).toBe(200);
   expect(fixture.row.isActive).toBe(false);
   expect(fixture.reloads).toBe(0);
+});
+
+function localRouter(port = 8728) {
+  return {name: 'الفرع', type: 'mikrotik', ipAddress: '192.168.220.1', username: 'lab',
+    password: fixture.password, port, authMode:'radius', secret: fixture.secret};
+}
+
+test('Plus test and save prove the same device identity and never treat an empty reply as success', async () => {
+  fixture.dependency = 'plus';
+  vi.stubEnv('SECRETS_ENCRYPTION_KEY',crypto.randomUUID());
+  const body = localRouter();
+  fixture.emptyIdentity = true;
+  const probe = await testApi(make('POST', body));
+  expect(probe.headers.get('cache-control')).toBe('private, no-store');
+  expect(await probe.json()).toMatchObject({success:false, diagnosis:'identity'});
+  expect((await POST(make('POST',body))).status).toBe(400);
+  expect([fixture.probes,fixture.closed,fixture.writes,fixture.reloads]).toEqual([2,2,0,0]);
+  fixture.emptyIdentity = false;
+  const ready = await testApi(make('POST', body));
+  expect(await ready.json()).toMatchObject({success:true,identity:'fixture',usedPort:8728});
+  const saved = await POST(make('POST',body));
+  expect(saved.status).toBe(200);
+  expect(sensitive(await saved.json()) || fixture.leaked).toBe(false);
+  expect(fixture.row).toMatchObject({ipAddress:body.ipAddress,nasname:body.ipAddress,authMode:'radius',port:8728});
+  expect(fixture.row.connection).toBeUndefined();
+  expect(String(fixture.row.secret).startsWith('enc:v1:')).toBe(true);
+  expect(sensitive(fixture.row)).toBe(false);
+  expect([fixture.probes,fixture.closed,fixture.writes,fixture.reloads]).toEqual([4,4,1,1]);
+  expect((await POST(make('POST',body))).status).toBe(409);
+  expect([fixture.writes,fixture.reloads]).toEqual([1,1]);
+});
+
+test.each([
+  ['cannot log in', 'auth_failed'], ['ECONNREFUSED', 'port_refused'], ['certificate rejected', 'tls'],
+  ['ETIMEDOUT', 'unreachable'], ['not enough permissions','permission'],
+])('safe management diagnosis for %s; save remains blocked and no TLS downgrade occurs',async(reason,diagnosis)=>{
+  fixture.fail=true;
+  fixture.failureReason=reason;
+  const result = await (await testApi(make('POST',localRouter(8729)))).json();
+  expect(result).toMatchObject({success:false,diagnosis});
+  expect(fixture.tls).toBe(true);
+  const edit=await PUT(make('PUT',{id:'r', port:8729}));
+  expect(edit.status).toBe(400);
+  const rejection=await edit.json();
+  expect(sensitive([result,rejection])).toBe(false);
+  expect(rejection.error).toContain(result.message);
+  expect(fixture.tls).toBe(true);
+  expect([fixture.probes,fixture.closed,fixture.writes,fixture.reloads]).toEqual([2,2,0,0]);
+});
+
+test('NAS-only edit retains management endpoint and never needs a second API login',async()=>{
+  fixture.fail=true;
+  const response=await PUT(make('PUT',{id:'r',nasIpAddress:'192.168.220.100'}));
+  expect(response.status).toBe(200);
+  expect(fixture.keys).toEqual(['nasname']);
+  expect(fixture.row.ipAddress).toBe('192.0.2.1');
+  expect([fixture.probes,fixture.writes,fixture.reloads]).toEqual([0,1,1]);
+});
+
+test('only the global manager can test and add a local MikroTik',async()=>{
+  fixture.scoped=true;
+  expect((await testApi(make('POST',localRouter()))).status).toBe(403);
+  expect((await POST(make('POST',localRouter()))).status).toBe(403);
+  expect((await PUT(make('PUT',{id:'r',secret:crypto.randomUUID()}))).status).toBe(403);
+  expect(fixture.probes+fixture.writes+fixture.reloads).toBe(0);
+});
+
+test('local clipboard uses one exact placeholder and escapes RouterOS variables',()=>{
+  const line=':local hrSecret ""';
+  const script=localScriptForCopy(line,'test$host');
+  expect(script).toBe(':local hrSecret "test\\$host"');
+  expect(()=>localScriptForCopy(line,'test"host')).toThrow();
+  expect(()=>localScriptForCopy(line,'line\nbreak')).toThrow();
+  expect(()=>localScriptForCopy(line+'\n'+line,fixture.secret)).toThrow();
+  expect(()=>localScriptForCopy('#'+line,fixture.secret)).toThrow();
 });
