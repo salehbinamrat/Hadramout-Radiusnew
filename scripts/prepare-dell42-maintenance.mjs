@@ -25,7 +25,7 @@ try {
     runtime:['baseline-build','candidate-build','prisma-migrate-deploy','schema-parity','original-columns-preserved',
       'backup-restored','switch','failed-health','rollback-retains-post-upgrade-writes','reapply','freeradius-pap-available'],
     worker:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery',
-      'wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged'],
+      'wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage'],
   };
   const evidence=[];
   for(const os of ['bookworm','trixie'])for(const [kind,checks] of Object.entries(required)) {

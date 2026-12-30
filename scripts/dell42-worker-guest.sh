@@ -13,6 +13,25 @@ base=903835eb662146e8b6b328b6c2bd9bce95645dda
 user=labapp
 as_app() { runuser -u "$user" -- env -i HOME=/home/labapp USER=labapp LOGNAME=labapp PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin LANG=C.UTF-8 COREPACK_ENABLE_DOWNLOAD_PROMPT=0 "$@"; }
 sql() { mariadb --protocol=socket -uroot -BN dell42_lab -e "$1"; }
+central_auth() {
+  local expected=$1 answer
+  answer=$(printf 'User-Name = "dell42-central"\nUser-Password = "lab-only-42"\nNAS-IP-Address = 127.0.0.1\nNAS-Port = 0\nMessage-Authenticator = 0x00\n' |
+    radclient -S /opt/dell42-radius-secret -r 1 -t 6 -s 127.0.0.1 auth 2>&1 |
+    awk '/Received Access-(Reject|Accept) / {print $2}' || true)
+  [[ $answer == "$expected" ]]
+}
+central_accounting() {
+  local kind=$1 octets=$2 answer
+  answer=$(printf 'User-Name = "dell42-central"\nNAS-IP-Address = 127.0.0.1\nNAS-Port = 12\nAcct-Session-Id = "dell42-maintenance-outage"\nAcct-Status-Type = %s\nAcct-Session-Time = 120\nAcct-Input-Octets = %s\nAcct-Input-Gigawords = 1\nAcct-Output-Octets = 500\nFramed-IP-Address = 192.0.2.10\nFramed-Protocol = PPP\n' "$kind" "$octets" |
+    radclient -S /opt/dell42-radius-secret -r 1 -t 6 -s 127.0.0.1 acct 2>&1 |
+    awk '/Received Accounting-Response / {print $2}' || true)
+  [[ $answer == Accounting-Response ]]
+}
+central_ledger() {
+  [[ $(sql "SELECT COUNT(*) FROM radacct WHERE acctsessionid='dell42-maintenance-outage' AND username='dell42-central' AND nasipaddress='127.0.0.1' AND acctinputoctets=4294969296 AND acctstoptime IS NOT NULL") == 1 ]]
+  [[ $(sql "SELECT COUNT(*) FROM radacct WHERE acctsessionid='dell42-maintenance-outage'") == 1 ]]
+  [[ $(sql "SELECT COUNT(*) FROM radpostauth WHERE username='dell42-central' AND LENGTH(pass)>0") == 0 ]]
+}
 trap 'echo "::error::Dell42 systemd fixture failed at line $LINENO (${1:-unknown})"' ERR
 case "${1:-}" in
 setup)
@@ -73,7 +92,36 @@ ENV
   chown -R "$user:$user" "$app"
   mariadb -uroot dell42_lab <"$root/scripts/phase5a/database-fixtures.sql"
   sql "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL" | grep -qx 42
-  printf '\nhadramout_ci Cleartext-Password := "fixture-radius-only"\n' >>/etc/freeradius/3.0/mods-config/files/authorize
+  # Use the application's real unchanged SQL + authoritative REST policy.
+  # Only credentials, DB name and loopback bindings are fixture substitutions.
+  mariadb -uroot -e "CREATE USER 'lab_radius'@'127.0.0.1' IDENTIFIED BY 'fixture-radius-db'; GRANT SELECT,INSERT,UPDATE,DELETE ON dell42_lab.* TO 'lab_radius'@'127.0.0.1';"
+  as_app bash -ec 'cd "$1/backend"; node --env-file=.env -' bash "$app" <<'SEED'
+const {PrismaClient}=require('@prisma/client');
+const db=new PrismaClient();
+(async()=>{
+  await db.router.create({data:{id:'dell42-nas',name:'dell42-nas',shortname:'dell42-nas',nasname:'127.0.0.1',ipAddress:'127.0.0.1',secret:'fixture-only'}});
+  await db.pppoeUser.create({data:{id:'dell42-central',routerId:'dell42-nas',username:'dell42-central',password:'lab-only-42',name:'fixture',phone:''}});
+  await db.radcheck.create({data:{username:'dell42-central',attribute:'Cleartext-Password',op:':=',value:'lab-only-42',nas_identifier:'dell42-nas'}});
+})().finally(()=>db.$disconnect()).catch(()=>{process.exitCode=1});
+SEED
+  git -C "$root" show "$base:backend/freeradius-config/mods-available/sql" |
+    sed 's/localhost/127.0.0.1/g;s/salfanet_user/lab_radius/g;s/salfanet_radius/dell42_lab/g;s/DB_PASSWORD_PLACEHOLDER/fixture-radius-db/g' >/etc/freeradius/3.0/mods-available/sql
+  git -C "$root" show "$base:backend/freeradius-config/mods-available/rest" >/etc/freeradius/3.0/mods-available/rest
+  git -C "$root" show "$base:backend/freeradius-config/sites-enabled/default" |
+    sed 's/ipaddr = \*/ipaddr = 127.0.0.1/' >/etc/freeradius/3.0/sites-available/default
+  ln -sf ../mods-available/sql /etc/freeradius/3.0/mods-enabled/sql
+  ln -sf ../mods-available/rest /etc/freeradius/3.0/mods-enabled/rest
+  openssl rand -hex 24 >/opt/dell42-radius-secret
+  cat >/etc/freeradius/3.0/clients.conf <<CLIENT
+client dell42_lab {
+ ipaddr = 127.0.0.1
+ secret = "$(cat /opt/dell42-radius-secret)"
+ require_message_authenticator = yes
+}
+CLIENT
+  chown root:freerad /etc/freeradius/3.0/clients.conf /etc/freeradius/3.0/mods-available/{sql,rest} /etc/freeradius/3.0/sites-available/default
+  chmod 640 /etc/freeradius/3.0/clients.conf /etc/freeradius/3.0/mods-available/{sql,rest} /etc/freeradius/3.0/sites-available/default
+  freeradius -XC >/opt/dell42-radius-config.log 2>&1
   systemctl restart freeradius
   cat >/etc/nginx/sites-available/hadramout-lab <<'NGINX'
 server {
@@ -124,7 +172,7 @@ NGINX
   printf '# synthetic cloud preservation fixture; no tunnel enabled\n' >/etc/wireguard/dell42.conf
   printf '{"synthetic":true,"sites":[]}\n' >/var/lib/hadramout-links/dell42.json
   sha256sum /etc/wireguard/dell42.conf /var/lib/hadramout-links/dell42.json >/opt/dell42-cloud-before
-  sha256sum /etc/freeradius/3.0/mods-config/files/authorize >/opt/dell42-radius-before
+  sha256sum /etc/freeradius/3.0/clients.conf /etc/freeradius/3.0/mods-available/{sql,rest} /etc/freeradius/3.0/sites-available/default >/opt/dell42-radius-before
   install -d -m 700 /root/dell42-bundle
   cd "$root"
   node --input-type=module - <<'JS'
@@ -171,6 +219,7 @@ for(const f of readdirSync(root).filter(x=>x.endsWith('.log'))) {
 DIAGNOSTIC
     exit 1
   fi
+  central_auth Access-Accept
   # Reject signatures before installing a service or touching the live app.
   sha256sum "$lib/worker.sh" > /opt/dell42-worker-before
   cp /root/dell42-wrong.sig /root/dell42-bundle/maintenance.sig
@@ -215,6 +264,15 @@ interrupt)
     sleep .2
   done
   $found
+  # The real central policy must reject new authentication while Backend is
+  # unavailable. SQL accounting still receives and deduplicates NAS packets.
+  as_app pm2 stop salfanet-backend
+  central_auth Access-Reject
+  central_accounting Start 0
+  central_accounting Interim-Update 1000
+  central_accounting Interim-Update 1000
+  central_accounting Stop 2000
+  central_ledger
   sql "INSERT INTO radreply(username,attribute,op,value) VALUES ('dell42-post-switch','Reply-Message','=','retained'); UPDATE pppoe_users SET balance=4050 WHERE id='p5-user';"
   touch /opt/dell42-cut-ready
   ;;
@@ -230,6 +288,8 @@ verify-recovery)
   [[ $(sql "SELECT balance FROM pppoe_users WHERE id='p5-user'") == 4050 ]]
   [[ $(sql "SELECT value FROM radreply WHERE username='dell42-post-switch'") == retained ]]
   [[ $(sql "SELECT acctinputoctets FROM radacct WHERE acctuniqueid='p5-unique'") == 4294967303 ]]
+  central_ledger
+  central_auth Access-Accept
   sha256sum -c /opt/dell42-cloud-before /opt/dell42-radius-before
   cmp -s "$root/frontend/vps-install/hr_gateway.py" /usr/local/lib/hadramout-links/hr_gateway.py
   if systemctl is-failed --quiet hadramout-update.service; then
@@ -257,15 +317,16 @@ verify-success)
   [[ $(sql "SELECT balance FROM pppoe_users WHERE id='p5-user'") == 4050 ]]
   [[ $(sql "SELECT value FROM radreply WHERE username='dell42-post-switch'") == retained ]]
   [[ $(sql "SELECT acctinputoctets FROM radacct WHERE acctuniqueid='p5-unique'") == 4294967303 ]]
+  central_ledger
+  central_auth Access-Accept
   sha256sum -c /opt/dell42-cloud-before /opt/dell42-radius-before
   cmp -s "$root/frontend/vps-install/hr_gateway.py" /usr/local/lib/hadramout-links/hr_gateway.py
   as_app pm2 jlist | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const p=JSON.parse(s);if(!["salfanet-frontend","salfanet-backend","salfanet-cron","salfanet-wa"].every(n=>p.some(x=>x.name===n&&x.pm2_env.status==="online")))process.exit(1)})'
-  radtest -t pap hadramout_ci fixture-radius-only 127.0.0.1 0 testing123 | grep -q Access-Accept
   node --input-type=module - <<'JS'
 import {readFileSync,writeFileSync} from 'node:fs';
 writeFileSync('/opt/dell42-result.json',JSON.stringify({baseline:'903835eb662146e8b6b328b6c2bd9bce95645dda',target:readFileSync('/opt/dell42-target','utf8').trim(),node:process.versions.node,
  environment:'disposable-debian-systemd-container',data:'synthetic',fromMigrations:42,toMigrations:43,releaseApproved:false,
- passed:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged'],
+ passed:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage'],
  notVerified:['physical-kernel-reboot','production-radius-accounting-load','physical-cloud-path','production-signing-key','real-GitHub-release-transport']},null,2)+'\n');
 console.log('::notice::DELL42_REPORT='+JSON.stringify(JSON.parse(readFileSync('/opt/dell42-result.json','utf8'))));
 JS
