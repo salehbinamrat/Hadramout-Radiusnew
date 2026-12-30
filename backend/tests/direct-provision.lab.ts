@@ -218,3 +218,21 @@ test('recheck authority after probe and preserve active rollback windows even wh
   expect(m.client).toHaveBeenCalledOnce();
   expect(m.path).toHaveBeenCalledOnce();
 });
+
+test('verify replacement before overwriting an API account, no detach or RADIUS resync',async()=>{
+  const change={...enable,action:'replace-api'};
+  m.read.mockReturnValue(local);
+  expect((await management(change)).status).toBe(409);
+  m.read.mockReturnValue({...local,username:'previous',password:'old',connection:{...local.connection,managed:true}});
+  m.login.mockRejectedValueOnce(new Error('denied'));
+  expect((await management(change)).status).toBe(409);
+  expect(m.update).not.toHaveBeenCalled();
+  expect((await management(change)).state).toBe('API_REPLACED');
+  expect(m.update).toHaveBeenCalledOnce();
+  const {data,where}=m.update.mock.calls[0][0];
+  expect(where.connection.is.managed).toBe(true);
+  expect(Object.keys(data).sort()).toEqual(['connection','password','port','username']);
+  expect(data.connection).toEqual({update:{managed:true,revision:{increment:1}}});
+  expect(decryptSecret(data.password)===change.password).toBe(true);
+  expect(m.command.mock.calls).toEqual([['/system/identity/print']]);
+});

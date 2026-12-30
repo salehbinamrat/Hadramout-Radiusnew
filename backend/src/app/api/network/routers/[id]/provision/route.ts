@@ -7,7 +7,7 @@ import {requireRouterOperation} from '@/server/middleware/operation-access';
 import {rateLimit,RateLimitPresets} from '@/server/middleware/rate-limit';
 import {encryptSecret,decryptSecret} from '@/server/crypto/secret-vault';
 import {verifyRouterApi} from '@/server/services/router-settings';
-import {localApiChange,supportsLocalApiChange} from '@/lib/router-api-management';
+import {localApiChange,supportsLocalApiChange,trustedManagementOrigin} from '@/lib/router-api-management';
 import {provisionDirect,type DeviceSnapshot} from '@/server/services/mikrotik/direct-provision';
 import {directConnection,pathIssue} from '@/server/services/network/direct-radius';
 import {acquireCronLock,releaseCronLock} from '@/server/services/cron-lock.service';
@@ -56,9 +56,9 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>
         !await prisma.cronLock.findFirst({where:{jobKey:key,ownerToken:token,expiresAt:{gt:new Date(Date.now()+10000)}}}))
         throw Error('STALE');
     };
-    if(action==='enable-api'||action==='disable-api'){
-      const enable=request.action==='enable-api';
-      if(!supportsLocalApiChange(current)||c.managed===enable||request.revision!==c.revision||
+    if(action==='enable-api'||action==='replace-api'||action==='disable-api'){
+      const enable=action!=='disable-api';
+      if(!supportsLocalApiChange(current)||c.managed!==(action!=='enable-api')||request.revision!==c.revision||
           request.expectedUpdatedAt!==current.updatedAt.toISOString())
         return reply({error:'راجع حالة الربط المحلي وحدّث بيانات الراوتر قبل تغيير الإدارة.'},409);
       if(await prisma.routerProvision.findFirst({where:{routerId:id,expiresAt:{gt:new Date()},state:{in:[
@@ -69,8 +69,8 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>
       const event={id:randomUUID(),routerId:id,actorId,intent:request.action,expiresAt:new Date()};
       let username:string|null=null;
       let password:string|null=null;
-      if(request.action==='enable-api'){
-        if(!req.headers.get('origin')?.startsWith('https://'))
+      if(request.action!=='disable-api'){
+        if(!trustedManagementOrigin(req))
           return reply({error:'افتح اللوحة عبر HTTPS موثوق قبل إدخال بيانات الإدارة.'},403);
         const issue=await checkPath();
         if(issue)return reply({error:issue},409);
@@ -84,7 +84,7 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>
       }
       // Login is read-only. Commit credentials, mode and audit together, without a NAS sync.
       await authorize();
-      const state=enable?'API_ENABLED':'API_DISABLED';
+      const state=action==='replace-api'?'API_REPLACED':enable?'API_ENABLED':'API_DISABLED';
       await prisma.$transaction([
         prisma.router.update({where:{id,updatedAt:current.updatedAt,vpnClientId:null,remoteSites:{none:{}},
           connection:{is:{revision:c.revision,managed:c.managed,source:current.nasname}}},
@@ -93,7 +93,7 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>
         prisma.routerProvision.create({data:{...event,state}}),
       ]);
       await invalidateKey(CACHE_KEYS.routers);
-      return reply({state,message:enable?'تم التحقق من هوية الراوتر وحفظ اتصال الإدارة دون تغيير إعداداته.':
+      return reply({state,message:action==='replace-api'?'تم التحقق من الحساب الجديد وتحديث بيانات الإدارة فقط.':enable?'تم التحقق من هوية الراوتر وحفظ اتصال الإدارة دون تغيير إعداداته.':
         'حُذفت بيانات الإدارة من النظام. بقي تسجيل الراديوس وإعداد الراوتر كما هما.'});
     }
     const where={id:operation,routerId:id,actorId,expiresAt:{gt:new Date()},state:action==='rollback'?'APPLIED':'PREVIEW'};
@@ -141,7 +141,7 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>
         action==='apply'?'تأكد وجود الوجهة. راجع استخدام الراديوس بملف الخدمة واختبر كرتًا قبل اعتماد الربط.':
         'تأكدت إزالة الوجهة التي أنشأتها هذه العملية فقط.'});
   }catch{
-    if(action==='enable-api'||action==='disable-api')
+    if(action==='enable-api'||action==='replace-api'||action==='disable-api')
       return reply({error:'تعذّر تأكيد حالة إدارة الراوتر. حدّث الفحص وتحقق من الصلاحيات وخدمة تشفير البيانات.'},409);
     if(claimed)await prisma.routerProvision.updateMany({where:{id:claimed,state:'RUNNING'},data:{state:'REVIEW'}}).catch(()=>{});
     return reply({error:'تعذر تأكيد العملية. راجع الشهادة والمدخلات المتعارضة وحالة الجهاز قبل المحاولة. لا تكرر الكتابة دون فحص.'},409);

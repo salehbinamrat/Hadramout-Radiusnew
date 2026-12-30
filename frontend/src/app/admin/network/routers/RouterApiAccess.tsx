@@ -26,18 +26,18 @@ type Props={
 
 export function RouterApiAccess({id,host,managed,revision,expectedUpdatedAt,refresh}:Props){
   const [busy,setBusy]=useState(false);
-  const [open,setOpen]=useState(false);
+  const [action,setAction]=useState<'enable-api'|'replace-api'|'disable-api'>();
+  const detach=action==='disable-api';
   const [error,setError]=useState('');
   const [message,setMessage]=useState('');
   const https=typeof window!=='undefined'&&window.location.protocol==='https:';
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
-    if(busy||(!managed&&!https))return;
+    if(busy||!action||(!detach&&!https))return;
     const form=event.currentTarget;
     const values=new FormData(form);
-    const body=JSON.stringify({approved:true,revision,expectedUpdatedAt,...(managed
-      ? {action:'disable-api'}
-      : {action:'enable-api',username:values.get('username'),password:values.get('password')})});
+    const body=JSON.stringify({approved:true,revision,expectedUpdatedAt,action,
+      ...(!detach&&{username:values.get('username'),password:values.get('password')})});
     form.reset();
     setBusy(true);
     setError('');
@@ -47,7 +47,7 @@ export function RouterApiAccess({id,host,managed,revision,expectedUpdatedAt,refr
         method:'POST',body,cache:'no-store',redirect:'error',mode:'same-origin',
       });
       setMessage(result.message);
-      setOpen(false);
+      setAction(undefined);
       await refresh();
     }catch(err){
       setError(err instanceof Error?err.message:'تعذّر تأكيد النتيجة. حدّث فحص الاتصال قبل إعادة المحاولة.');
@@ -57,21 +57,29 @@ export function RouterApiAccess({id,host,managed,revision,expectedUpdatedAt,refr
     <h2 className="font-bold">إدارة الراوتر عبر <bdi>API-SSL</bdi> · {managed?'مربوطة':'اختيارية'}</h2>
     <p className="text-sm">تبقى الكروت والمحاسبة على الراديوس المركزي حتى عند تعطل اتصال الإدارة.</p>
     {message&&<p role="status">{message}</p>}
-    {!managed&&!https?<p role="alert">افتح اللوحة عبر HTTPS موثوق لإدخال بيانات الإدارة.</p>:
-      <button type="button" aria-expanded={open} disabled={busy} className="rounded-xl border px-4 py-3 hover:bg-muted"
-        onClick={()=>{setOpen(!open);setError('');setMessage('')}}>
-        {open?'إلغاء':managed?'فصل الإدارة عن اللوحة':'ربط الإدارة عبر API-SSL'}
-      </button>}
-    {open&&<form key={expectedUpdatedAt+':'+revision} onSubmit={submit} autoComplete="off">
+    {!https&&<p role="alert">افتح اللوحة عبر HTTPS موثوق لإدخال بيانات الإدارة.</p>}
+    <div className="flex flex-wrap gap-2">
+      {action?<button type="button" disabled={busy} className="rounded-xl border px-4 py-3 hover:bg-muted"
+        onClick={()=>{setAction(undefined);setError('')}}>إلغاء</button>:<>
+        {https&&<button type="button" disabled={busy} className="rounded-xl border px-4 py-3 hover:bg-muted"
+          onClick={()=>{setMessage('');setAction(managed?'replace-api':'enable-api')}}>
+          {managed?'تحديث بيانات الإدارة':'ربط الإدارة عبر API-SSL'}
+        </button>}
+        {managed&&<button type="button" disabled={busy} className="rounded-xl border px-4 py-3 hover:bg-muted"
+          onClick={()=>{setMessage('');setAction('disable-api')}}>فصل الإدارة عن اللوحة</button>}
+      </>}
+    </div>
+    {action&&<form key={expectedUpdatedAt+':'+revision} onSubmit={submit} autoComplete="off">
       <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2" disabled={busy}>
-        {managed?<p className="sm:col-span-2">سيحذف النظام بيانات إدارة <bdi>{host}</bdi> المحفوظة لديه. ستتوقف الفحوصات والإعدادات التي تحتاجها. لن تتغير خدمة API على الراوتر أو إعدادات الراديوس.</p>:
+        {detach?<p className="sm:col-span-2">سيحذف النظام بيانات إدارة <bdi>{host}</bdi> المحفوظة لديه. ستتوقف الفحوصات والإعدادات التي تحتاجها. لن تتغير خدمة API على الراوتر أو إعدادات الراديوس.</p>:
           <>
             <p className="sm:col-span-2">سنتحقق من شهادة <bdi dir="ltr">{host}:8729</bdi> ونقرأ هوية الراوتر قبل حفظ كلمة المرور مشفّرة. لن نغيّر إعداداته.</p>
+            {managed&&<p className="sm:col-span-2">تبقى البيانات المحفوظة كما هي إذا فشل التحقق من الحساب الجديد.</p>}
             <RouterApiCredentials/>
           </>}
         {error&&<p role="alert" className="text-destructive sm:col-span-2">{error}</p>}
         <button type="submit" className="rounded-xl bg-primary px-4 py-3 font-semibold text-primary-foreground disabled:opacity-60 sm:col-span-2">
-          {busy?(managed?'جارٍ الفصل…':'جارٍ اختبار الاتصال…'):managed?'تأكيد حذف بيانات الإدارة فقط':'اختبار الاتصال وتفعيل الإدارة'}
+          {busy?(detach?'جارٍ الفصل…':'جارٍ اختبار الاتصال…'):detach?'تأكيد حذف بيانات الإدارة فقط':managed?'اختبار وحفظ بيانات الإدارة':'اختبار الاتصال وتفعيل الإدارة'}
         </button>
       </fieldset>
     </form>}

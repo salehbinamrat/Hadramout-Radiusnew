@@ -5,6 +5,8 @@ import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scop
 import { canAccessRouter } from '@/server/auth/tenant-scope';
 import { prisma } from '@/server/db/client';
 import { decryptSecretSafe } from '@/server/crypto/secret-vault';
+import { localProbeBlock } from '@/lib/router-api-management';
+import { redactSensitiveSecrets } from '@/lib/radius-security-policy';
 import { AlertCooldownTracker, evaluateNodeHealth, runBoundedConcurrency } from '@/server/network/health-evaluator';
 import { freshness, freshnessMs, probeHistory, saveProbes, type RouterState } from '@/server/network/router-observations';
 
@@ -26,7 +28,7 @@ async function within<T>(operation: Promise<T>, ms = 5000): Promise<T> {
 
 async function readField(conn: RouterOSAPI, path: string, field: string) {
   try {
-    const rows = await within(conn.write(path));
+    const rows = await within(conn.write(path,['=.proplist='+field]));
     const value = Array.isArray(rows) ? rows[0]?.[field] : null;
     return typeof value === 'string' && value.trim() ? value.trim() : null;
   } catch {
@@ -35,6 +37,7 @@ async function readField(conn: RouterOSAPI, path: string, field: string) {
 }
 
 type Target = { id: string; name: string; isActive: boolean; type: string; ipAddress: string;
+  nasname: string; connection: {managed:boolean;source:string}|null;
   port: number; username: string | null; password: string | null };
 
 async function probe(router: Target, previous: string | null) {
@@ -46,46 +49,58 @@ async function probe(router: Target, previous: string | null) {
   let state: RouterState;
   const reasons: string[] = [];
   const checkedAt = new Date().toISOString();
+  const blocked = localProbeBlock(router);
   if (!router.isActive) {
     state = 'disabled';
     reasons.push('السجل معطّل. لم يجرِ فحص الجهاز.');
   } else if (router.type !== 'mikrotik') {
     state = 'unsupported';
     reasons.push('فحص RouterOS لا ينطبق على نوع هذا الجهاز.');
+  } else if (blocked) {
+    state = 'unsupported';
+    reasons.push(blocked);
   } else if (!router.ipAddress || !router.username || !router.password) {
     state = 'failed';
     reasons.push('بيانات الاتصال بواجهة RouterOS غير مكتملة.');
   } else {
     let socketFailed = false;
     try {
+      const password=decryptSecretSafe(router.password);
       conn = new RouterOSAPI({ host: router.ipAddress, user: router.username,
-        password: decryptSecretSafe(router.password), port: router.port || 8728, timeout: 5,...(router.port===8729&&{tls:{rejectUnauthorized:true}}) });
+        password, port: router.port || 8728, timeout: 5,...(router.port===8729&&{tls:{rejectUnauthorized:true}}) });
       conn.on('error', () => { socketFailed = true; });
       const started = performance.now();
       await within(conn.connect());
       reachable = true;
       latencyMs = Math.round(performance.now() - started);
-      identity = await readField(conn, '/system/identity/print', 'name');
-      uptime = await readField(conn, '/system/resource/print', 'uptime');
+      const name = await readField(conn, '/system/identity/print', 'name');
+      const duration = await readField(conn, '/system/resource/print', 'uptime');
+      identity = name && redactSensitiveSecrets(name,[password]).slice(0,191);
+      uptime = duration && redactSensitiveSecrets(duration,[password]).slice(0,64);
       if (!identity) reasons.push('تعذّرت قراءة هوية الراوتر.');
       if (!uptime) reasons.push('تعذّرت قراءة موارد الراوتر ووقت التشغيل.');
       if (socketFailed) reasons.push('انقطع الاتصال أثناء الفحص.');
       state = socketFailed || (!identity && !uptime) ? 'failed' : identity && uptime ? 'ready' : 'partial';
     } catch (error) {
-      const code = error instanceof Error ? error.message : '';
-      if (code === 'timeout' || /ECONNREFUSED|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH/.test(code)) {
+      const code = error instanceof Error ? String('code' in error ? error.code : '') + ' ' + error.message : '';
+      if (reachable === null && /ECONNREFUSED|EHOSTUNREACH|ENETUNREACH/.test(code)) {
         reachable = false;
         state = 'unreachable';
         reasons.push('تعذّر الوصول إلى منفذ RouterOS.');
       } else {
         state = 'failed';
-        reasons.push('تعذّر إنشاء جلسة RouterOS. راجع إعدادات الاتصال وصلاحيات الحساب.');
+        reasons.push(/CERT_|SELF_SIGNED|UNABLE_TO_VERIFY|certificate/i.test(code)
+          ? 'تعذّر التحقق من شهادة الإدارة. راجع مدة الصلاحية والثقة ومطابقة عنوان الإدارة للشهادة.'
+          : /CANTLOGIN|cannot log in|invalid user name|permission denied/i.test(code)
+          ? 'تعذّر دخول الإدارة. راجع حساب RouterOS وصلاحياته.'
+          : /timeout|ETIMEDOUT/i.test(code) ? 'انتهت مهلة فحص الإدارة. لم يتأكد انقطاع الراوتر.'
+          : 'تعذّر إنشاء جلسة RouterOS. راجع إعدادات الاتصال وصلاحيات الحساب.');
       }
     } finally {
       try { if (conn) await within(Promise.resolve(conn.close()), 1000); } catch { /* connection already closed */ }
     }
   }
-  const lastSuccessfulAt = state === 'ready' ? checkedAt : previous;
+  const lastSuccessfulAt = state === 'ready' ? checkedAt : blocked ? null : previous;
   const measured = reachable === true
     ? evaluateNodeHealth({ id: router.id, name: router.name, reachable, latencyMs, packetLossPct: null })
     : null;
@@ -119,7 +134,8 @@ export async function POST(request: NextRequest) {
     const rows = await prisma.router.findMany({
       where: { id: { in: ids } },
       select: { id: true, name: true, ipAddress: true, type: true, isActive: true,
-        username: true, password: true, port: true, updatedAt: true },
+        username: true, password: true, port: true, updatedAt: true, nasname:true,
+        connection:{select:{managed:true,source:true}} },
       orderBy: { id: 'asc' },
     });
     const routers = rows.filter(r => canAccessRouter(scope, r.id));

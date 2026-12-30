@@ -58,11 +58,11 @@ export default function RouterOnboarding({legacy,close,saved}:Props){
     if(formRef.current){
       const data=new FormData(formRef.current);
       const fields=['name','branch','family','model','version','description','service'];
-      setDraft(Object.fromEntries(fields.map(k=>[k,String(data.get(k)||'')])));
+      setDraft({...Object.fromEntries(fields.map(k=>[k,String(data.get(k)||'')])),active:String(data.has('active')),coa:String(data.get('coa')||'')});
     }
-    reveal(false);setSame(false);setSummary('');setMessage('');
+    reveal(false);setSummary('');setMessage('');
     if(method)setMethod(undefined);
-    else setMode(undefined);
+    else {setSame(false);setMode(undefined)}
   }
   function generate(){
     if(!secret.current)return;
@@ -86,6 +86,7 @@ export default function RouterOnboarding({legacy,close,saved}:Props){
   },[]);
   const local=mode==='LAN_DIRECT'||mode==='PRIVATE_ROUTED'||mode==='ADVANCED';
   const managed=method==='managed';
+  const secure=typeof window!=='undefined'&&window.location.protocol==='https:';
   const quick=managed&&mode!=='ADVANCED';
   const steps=['نوع الاتصال','طريقة الربط','بيانات الراوتر','معاينة الإعداد','الاختبار والاعتماد'];
   const step=created?4:summary?3:method?2:local?1:0;
@@ -108,11 +109,11 @@ export default function RouterOnboarding({legacy,close,saved}:Props){
       connection.backupIp?'الاحتياطي '+connection.backupIp:'بلا احتياطي',connection.service, 'مصادقة '+connection.authPort,
       'محاسبة '+connection.accountingPort,'فصل '+get('coa'),isActive?'نشط':'غير نشط',managed?'إدارة API-SSL':'يدوي'].join(' · ');
     if(summary!==review){reveal(false);setSummary(review);setMessage('');return}
-    if(saving.current)return;
+    if(saving.current||(managed&&!secure))return;
     saving.current=true;
     setBusy(true);setMessage('');
     try{
-      const result=await apiAdmin<{router:{id:string};radiusWarning?:string;ingress?:string}>('/api/network/routers',{method:'POST',
+      const result=await apiAdmin<{router:{id:string};radiusWarning?:string;ingress?:string}>('/api/network/routers',{method:'POST',...(managed&&{mode:'same-origin',redirect:'error',cache:'no-store'}),
         body:JSON.stringify({name:get('name'),ipAddress,nasIpAddress,secret:quick?undefined:data.get('secret'),isActive,coaPort:Number(get('coa')),
           description:get('description'),connection,...(managed?{username:get('username'),password:data.get('password'),port:8729}:{})})});
       form.reset();setSummary('');setCreated({id:result.router.id,managed,inactive:!isActive,pending:Boolean(result.radiusWarning)});saved();
@@ -121,7 +122,12 @@ export default function RouterOnboarding({legacy,close,saved}:Props){
         result.ingress==='legacy'?'مساعد NAS قديم. تحقق من سماح الجدار للمصدر المحدد قبل الاختبار.':
         'تحقق من سماح الجدار لعنوان المصدر وحده على منفذي المصادقة والمحاسبة.';
       setMessage(!isActive?'حُفظ الراوتر دون تفعيل. فعّله من إعداداته عند الاستعداد.':result.radiusWarning||(quick?'':'حُفظ تعريف NAS. '+notice+' أكمل إعداد الراوتر ثم اختبر تسجيل الدخول من الشبكة.'));
-    }catch(err){setMessage(err instanceof Error?err.message:'تعذّر الحفظ. راجع القائمة قبل إعادة المحاولة.')}
+    }catch(err){
+      const password=form.querySelector<HTMLInputElement>('[name=password]');
+      if(password)password.value='';
+      setSummary('');
+      setMessage(err instanceof Error?err.message:'تعذّر الحفظ. راجع القائمة قبل إعادة المحاولة.');
+    }
     finally{saving.current=false;setBusy(false)}
   }
   return <section dir="rtl" aria-label="إضافة راوتر" className="space-y-4 rounded-2xl border bg-card p-4 text-foreground">
@@ -137,19 +143,21 @@ export default function RouterOnboarding({legacy,close,saved}:Props){
         <button type="button" className={button+' text-start'} key={id} onClick={()=>setMode(id)}>
           {label}<span className="mt-1 block text-sm font-normal text-muted-foreground">{hint}</span></button>)}</div>}
     {local&&!method&&<div className="grid gap-3 sm:grid-cols-2">
-      <button className={button+' border-primary bg-primary/5 text-start'} onClick={()=>setMethod('manual')}>
+      <button type="button" disabled={!secure} className={button+' border-primary bg-primary/5 text-start disabled:opacity-75'} onClick={()=>setMethod('managed')}>
+        <span className="mb-2 block text-sm font-bold text-primary">الربط المتكامل · المفضّل</span>
+        ربط تلقائي عبر الراديوس المركزي و<bdi>API-SSL</bdi>
+        <span className="mt-2 block text-sm font-normal">لفحص الجهاز ومراقبته ومعاينة الإعدادات قبل تطبيقها. يتطلب شهادة موثوقة على المنفذ 8729.</span></button>
+      <button type="button" className={button+' text-start'} onClick={()=>setMethod('manual')}>
         ربط يدوي عبر الراديوس المركزي
-        <span className="mt-2 block text-sm font-normal">موصى به. جهّز أوامر WinBox دون بيانات إدارة أو إنترنت. {mode!=='ADVANCED'&&'يمكنك ربط الإدارة لاحقًا من إعدادات الراوتر.'}</span></button>
-      <button className={button+' text-start'} onClick={()=>setMethod('managed')}>
-        ربط تلقائي عبر الراديوس المركزي وAPI
-        <span className="mt-2 block text-sm font-normal">للفحص وتجهيز الإعدادات عبر API-SSL بشهادة موثوقة. راجع الخطة قبل أي تغيير على الراوتر.</span></button>
-      <p className="text-sm text-muted-foreground sm:col-span-2">في الطريقتين تبقى الكروت والمصادقة والمحاسبة على الراديوس المركزي.</p>
+        <span className="mt-2 block text-sm font-normal">جهّز أوامر WinBox دون API أو بيانات إدارة أو إنترنت. {mode!=='ADVANCED'&&'يمكنك ربط الإدارة لاحقًا من إعدادات الراوتر.'}</span></button>
+      {!secure&&<p role="alert" className="sm:col-span-2">افتح اللوحة عبر HTTPS موثوق لاستخدام الربط المتكامل.</p>}
+      <p className="text-sm text-muted-foreground sm:col-span-2">في الطريقتين تبقى الكروت والمصادقة والمحاسبة على الراديوس المركزي. تعطل الإدارة لا يغيّر طريقة المصادقة.</p>
       {mode==='ADVANCED'&&<button className={button} onClick={legacy}>نموذج الأجهزة والاتصالات السابق</button>}
     </div>}
     {mode&&mode!=='cloud'&&!local&&<><h3 className="font-bold">ربط راوتر سحابي</h3>
       {!standalone&&mode!=='aws'&&<a className="block underline" href="/admin/network/gateways">اختيار بوابة مسجّلة وإدارة المفاتيح والأنفاق</a>}
       <div className="hr-gateway p-3"><RemoteSiteWizard key={mode} onPrivateRoute={()=>setMode('PRIVATE_ROUTED')} initialKind={mode==='legacy'?'v6_l2tp':mode==='relay'?'relay':'v7'} initialAws={mode==='aws'||standalone} onSaved={()=>saved()}/></div></>}
-    {local&&method&&!created&&<form ref={formRef} onSubmit={submit} onChange={()=>{setSummary('');setMessage('')}} autoComplete="off" className="space-y-4">
+    {local&&method&&!created&&<form key={method} ref={formRef} onSubmit={submit} onChange={()=>{setSummary('');setMessage('')}} autoComplete="off" className="space-y-4">
       <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
         <label>اسم الراوتر<input name="name" defaultValue={draft.name} className={field} required maxLength={191}/></label>
         <label>الفرع أو الموقع للتصنيف<input name="branch" className={field} maxLength={100} defaultValue={draft.branch}/></label>
@@ -186,12 +194,12 @@ export default function RouterOnboarding({legacy,close,saved}:Props){
           <RouterApiCredentials/>
           <p className="rounded-xl bg-muted p-3 text-sm sm:col-span-2">يلزم API-SSL على 8729 بشهادة موثوقة. {quick?'سنولّد سرًا خاصًا ونقرأ إعدادات الخدمة.':'راجع الوجهة المتقدمة من الإعدادات بعد الحفظ.'} لن نكتب على الراوتر قبل اعتماد الخطة.</p>
         </>}
-        <label><input name="active" type="checkbox" defaultChecked/> تفعيل الراوتر ومزامنة NAS عند الحفظ</label>
+        <label><input name="active" type="checkbox" defaultChecked={draft.active!=='false'}/> تفعيل الراوتر ومزامنة NAS عند الحفظ</label>
         <details className="sm:col-span-2" open={mode==='ADVANCED'||undefined}>
           <summary className="cursor-pointer py-3">إعدادات متقدمة ومنافذ الخدمة</summary>
           <div className="grid gap-3 sm:grid-cols-2">
           {([['auth','مصادقة الكروت',1812],['acct','محاسبة الجلسات',1813],['coa','استقبال الفصل على الراوتر',3799]] as const).map(([key,label,port])=>
-            (!quick||key==='coa')&&<label key={key}>{label}<input className={field} name={key} type="number" min="1" max="65535" required defaultValue={port}/></label>)}
+            (!quick||key==='coa')&&<label key={key}>{label}<input className={field} name={key} type="number" min="1" max="65535" required defaultValue={key==='coa'&&draft.coa?draft.coa:port}/></label>)}
           <small>تحقق من المنفذ الفعلي عبر <bdi dir="ltr">/radius incoming print</bdi> قبل اعتماد الفصل.</small>
           {!quick&&<><label>عنوان احتياطي خاص اختياري<input className={field} dir="ltr" name="backup"/><small>بلا احتياطي يتعذر قبول جلسات جديدة عند توقف الخادم.</small></label>
           <label className="sm:col-span-2"><input type="checkbox" name="shared"/> تحققت أن الاحتياطي يستخدم قاعدة الكروت والمحاسبة نفسها وسر هذا العميل. يلزم اختباره قبل الاعتماد.</label></>}
@@ -202,6 +210,7 @@ export default function RouterOnboarding({legacy,close,saved}:Props){
       </fieldset>
       {summary&&<p role="status" className="rounded-xl bg-muted p-4">{summary} — تتم المزامنة عند التفعيل. سيبقى إعداد الجهاز خطوة مستقلة.</p>}
       <button className={button+' bg-primary text-primary-foreground hover:text-foreground'} disabled={busy}>{busy?'جارٍ الحفظ…':summary?'تأكيد تسجيل الراوتر':'معاينة الإعداد'}</button>
+      {managed&&message&&<button type="button" disabled={busy} className={button} onClick={()=>{back();setMethod('manual')}}>متابعة الربط اليدوي دون API</button>}
       {mode==='ADVANCED'&&<button type="button" disabled={busy} className={button} onClick={legacy}>نموذج الأجهزة والاتصالات السابق</button>}
     </form>}
     {message&&<p className="rounded-lg bg-muted p-3" role="status">{message}</p>}

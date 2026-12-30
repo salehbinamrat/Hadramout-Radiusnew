@@ -30,7 +30,7 @@ try{
     const page=await browser.newPage({viewport:{width,height:820},isMobile:width<600,hasTouch:width<600});
     page.setDefaultTimeout(5000);
     const actions=[],plans=[],requests=[];
-    let errors=0,multiple=false,recovery='',apiAllowed=false,managed=true,revision=1;
+    let errors=0,multiple=false,rejectManagement=false,recovery='',apiAllowed=false,managed=true,revision=1;
     const stamp=new Date().toISOString(),apiSecret=crypto.randomUUID();
     page.on('pageerror',()=>errors++);
     await page.route('**/*',async route=>{
@@ -40,7 +40,11 @@ try{
       if(p.endsWith('/onboarding'))return json({deployment:'AWS_ONLY',servers:[{address:'172.21.0.1',dev:'lan',mask:'255.255.255.0'},
         {address:'172.22.0.1',dev:'wg0',tunnel:true},...(multiple?[{address:'10.1.2.3',dev:'lan2',mask:'255.255.255.0'}]:[])]});
       if(p==='/api/network/routers'&&req.method()==='POST'){
-        const {connection,nasIpAddress,ipAddress}=req.postDataJSON();
+        const {connection,nasIpAddress,ipAddress,username,password,port}=req.postDataJSON();
+        if(rejectManagement){
+          assert.ok(connection.managed&&port===8729&&!!password&&!!username);
+          return route.fulfill({status:409,json:{error:'تعذّر التحقق من الشهادة في المختبر'}});
+        }
         requests.push({source:nasIpAddress,host:ipAddress,service:connection.service,method:connection.method});
         return json({router:{id:'local'}});
       }
@@ -65,6 +69,7 @@ try{
       if(p.endsWith('/diagnostics'))return json({data:{checkedAt:new Date(),checks:[],connectionReport:{
         id:'lab',name:'الفرع',source:'172.21.0.2',host:'172.21.0.3',method:'LAN_DIRECT',ports:[1812,1813,3799],
         sessions:0,stale:0,tcp:true,management:'تعذر التحقق',authState:'يعمل',registration:'يعمل',accounting:'بانتظار المحاسبة',localProfiles:!!recovery,
+        attemptStatus:'waiting',managementHint:'تحقق من شهادة الإدارة فقط',lastNasAccountingAt:stamp,
         apiManagement:apiAllowed?{expectedUpdatedAt:stamp}:null,
         history:recovery?[{id:'paused',intent:'local-hotspot',state:recovery,updatedAt:new Date(),
           canReview:recovery==='LAN_REVIEW',canUndo:recovery==='LAN_RECOVERABLE'}]:[],
@@ -73,19 +78,20 @@ try{
       if(p.endsWith('/provision')){
         const {action,approved}=req.postDataJSON();
         actions.push([action,approved]);
-        if(action==='enable-api'||action==='disable-api'){
+        if(['enable-api','disable-api','replace-api'].includes(action)){
           const request=req.postDataJSON();
           assert.equal(request.expectedUpdatedAt,stamp);
           assert.equal(request.revision,revision);
           assert.equal(request.approved,true);
           assert.ok(!('port' in request||'ipAddress' in request||'secret' in request));
-          if(action==='enable-api'){
-            assert.ok(!managed&&request.username==='inspector');
+          if(action!=='disable-api'){
+            assert.equal(managed,action==='replace-api');
+            assert.ok(request.username==='inspector');
             if(request.password!==apiSecret)return route.fulfill({status:409,json:{error:'تعذّر التحقق من API-SSL'}});
           }else assert.ok(managed&&!('password' in request||'username' in request));
-          managed=!managed;
+          managed=action!=='disable-api';
           revision++;
-          return json({message:managed?'تم حفظ الإدارة في المختبر':'تم فصل الإدارة في المختبر'});
+          return json({message:action==='replace-api'?'تم تحديث الحساب في المختبر':managed?'تم حفظ الإدارة في المختبر':'تم فصل الإدارة في المختبر'});
         }
         return json({operation:'fixture',state:action==='preview'?'PREVIEW':'CANCELLED',message:'معاينة محفوظة'});
       }
@@ -99,13 +105,18 @@ try{
     };
     const button=name=>page.getByRole('button',{name});
     const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow '+width);
-    await open('/');
+    await open('/','https');
     const shot=async name=>{
       if(width===360&&process.env.LAN_GUIDE)await page.screenshot({fullPage:true,path:process.env.LAN_GUIDE+'/'+name+'.png'});
     };
     await button(/محلي مباشر/).waitFor();
     await shot('connection');
     await button(/محلي مباشر/).click();
+    const modes=page.getByRole('button',{name:/ربط تلقائي عبر|ربط يدوي عبر/});
+    assert.equal(await modes.count(),2);
+    assert.match(await modes.first().innerText(),/المفضّل/);
+    assert.match(await modes.first().innerText(),/API-SSL/);
+    assert.doesNotMatch(await modes.last().innerText(),/المفضّل|موصى به/);
     await shot('methods');
     await button(/ربط يدوي عبر/).click();
     await page.waitForFunction(()=>document.querySelector('[name=server]')?.value==='172.21.0.1');
@@ -144,7 +155,7 @@ try{
     assert.deepEqual(requests,[{source:'172.21.0.8',host:'172.21.0.9',method:'LAN_DIRECT',service:'ppp'},
       {action:'preview'},{action:'apply',approved:true,operation:'local',selected:[],confirmPpp:true}]);
     multiple=true;
-    await open('/');
+    await open('/','https');
     await button(/محلي مباشر/).click();
     await button(/ربط يدوي عبر/).click();
     await page.locator('[name=source]').fill('10.1.2.4');
@@ -214,6 +225,9 @@ try{
     await open('/test');
     await page.getByText('تعذر التحقق',{exact:true}).waitFor();
     await page.getByText('بانتظار المحاسبة',{exact:true}).waitFor();
+    await page.getByText('تحقق من شهادة الإدارة فقط').waitFor();
+    await page.getByText(/انتظر حزمة بدء المحاسبة/).waitFor();
+    await page.getByText('آخر حزمة محاسبة للراوتر').waitFor();
     await button('الإعدادات').click();
     assert.equal(await button('فصل الإدارة عن اللوحة').count(),0);
     await button('إعداد الراديوس تلقائيًا').click();
@@ -264,14 +278,57 @@ try{
     await button('إعداد الراديوس تلقائيًا').waitFor();
     assert.equal(await password.count(),0);
     assert.equal(await page.evaluate(key=>JSON.stringify([localStorage,sessionStorage,document.body.innerText]).includes(key),apiSecret),false);
+    await button('تحديث بيانات الإدارة').click();
+    await page.getByLabel('مستخدم الإدارة المحدود').fill('inspector');
+    await password.fill(crypto.randomUUID());
+    await button('اختبار وحفظ بيانات الإدارة').click();
+    await page.getByText('تعذّر التحقق من API-SSL',{exact:true}).waitFor();
+    assert.equal(await password.inputValue(),'');
+    assert.equal(managed,true);
+    assert.equal(revision,2);
+    await page.getByLabel('مستخدم الإدارة المحدود').fill('inspector');
+    await password.fill(apiSecret);
+    await button('اختبار وحفظ بيانات الإدارة').click();
+    await page.getByText('تم تحديث الحساب في المختبر').waitFor();
+    await page.getByText(/مراجعة 3$/).waitFor();
     await button('فصل الإدارة عن اللوحة').click();
     await fits();
-    assert.equal(actions.at(-1)[0],'enable-api');
+    assert.equal(actions.at(-1)[0],'replace-api');
     await button('تأكيد حذف بيانات الإدارة فقط').click();
     await page.getByText('تم فصل الإدارة في المختبر').waitFor();
     await button('ربط الإدارة عبر API-SSL').waitFor();
     assert.equal(await button('إعداد الراديوس تلقائيًا').count(),0);
-    assert.deepEqual(actions.slice(2),[['enable-api',true],['enable-api',true],['disable-api',true]]);
+    assert.deepEqual(actions.slice(2),[['enable-api',true],['enable-api',true],['replace-api',true],['replace-api',true],['disable-api',true]]);
+    await open('/');
+    await button(/محلي مباشر/).click();
+    assert.equal(await button(/ربط تلقائي عبر/).isDisabled(),true);
+    assert.equal(await button(/ربط يدوي عبر/).isEnabled(),true);
+    await open('/','https');
+    await button(/شبكة محلية موجهة/).click();
+    assert.match(await modes.first().innerText(),/المفضّل/);
+    await modes.first().click();
+    await page.locator('[name=name]').fill('تجربة خاصة');
+    await page.locator('[name=ipAddress]').fill('172.21.0.9');
+    await page.locator('[name=source]').fill('172.21.0.8');
+    await page.locator('[name=server]').fill('172.21.0.1');
+    await page.locator('[name=active]').uncheck();
+    await page.locator('[name=service]').selectOption('both');
+    await page.locator('[name=username]').fill('inspector');
+    await password.fill(crypto.randomUUID());
+    rejectManagement=true;
+    await button('معاينة الإعداد').click();
+    await button('تأكيد تسجيل الراوتر').click();
+    await page.getByText('تعذّر التحقق من الشهادة في المختبر').waitFor();
+    assert.equal(await password.inputValue(),'');
+    await button('متابعة الربط اليدوي دون API').click();
+    await page.locator('[name=secret]').waitFor();
+    assert.equal(await page.locator('[name=secret]').inputValue(),'');
+    assert.equal(await page.locator('[name=password]').count(),0);
+    assert.equal(await page.locator('[name=username]').count(),0);
+    assert.equal(await page.locator('[name=name]').inputValue(),'تجربة خاصة');
+    assert.equal(await page.locator('[name=service]').inputValue(),'both');
+    assert.equal(await page.locator('[name=active]').isChecked(),false);
+    await fits();
     assert.equal(errors,0);
     console.log('PASS',width,'RTL, direct fields, v7 ↔ v6, AWS PPP without WG fields, independent results, preview, cancellation, recovery and optional API-SSL management');
     await page.close();

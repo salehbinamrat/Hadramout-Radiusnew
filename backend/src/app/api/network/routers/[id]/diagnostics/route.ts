@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supportsLocalApiChange } from '@/lib/router-api-management';
+import { localProbeBlock, supportsLocalApiChange } from '@/lib/router-api-management';
 import { fieldCheck } from '@/server/services/radius/field-check';
 import { pathIssue, directConnection } from '@/server/services/network/direct-radius';
 import net from 'node:net';
@@ -109,12 +109,13 @@ export async function GET(
 
   const direct=router.connection;
   const manual = direct ? !direct.managed : router.remoteSites?.some(s=>s.onboardingMode==='aws_pinned_manual') && !router.username;
-  const supported = router.type === 'mikrotik' && !manual;
+  const blocked = localProbeBlock(router);
+  const supported = router.type === 'mikrotik' && !manual && !blocked && router.isActive !== false;
   const nas = { nasipaddress: router.nasname };
   const [apiProbe, history, activeSessionsCount, staleSessionsCount, radclientReady] = await Promise.all([
     supported && host ? probeTcpPort(host, apiPort) : Promise.resolve<ProbeOutcome>({
       ok: false, latencyMs: null, checkedAt: new Date().toISOString(),
-      error: supported ? 'عنوان IP للراوتر غير مضبوط.' : 'الجهاز لا يدعم MikroTik API.',
+      error: blocked || (supported ? 'عنوان IP للراوتر غير مضبوط.' : router.isActive===false?'السجل معطّل.':'الجهاز لا يدعم MikroTik API.'),
     }),
     // Start and Stop can be more recent than the latest interim update.
     prisma.radacct.aggregate({
@@ -143,7 +144,7 @@ export async function GET(
   const blastPolicy = resolveBlastRadiusPolicy();
 
   const routerOsInspection = !deep ? null
-    : !supported ? unavailableInspection('هذا النوع لا يدعم RouterOS.', 'unsupported')
+    : !supported ? unavailableInspection(apiProbe.error||'هذا النوع لا يدعم RouterOS.', 'unsupported')
     : !apiProbe.ok ? unavailableInspection('تعذّر الوصول إلى منفذ الإدارة.')
     : !router.username || !decryptedPassword ? unavailableInspection('بيانات الدخول إلى RouterOS غير متاحة.')
     : await inspectRouterOs({ host, port: apiPort, username: router.username, password: decryptedPassword,
@@ -220,7 +221,7 @@ export async function GET(
     },
   ];
 
-  let summary = manual?'الإدارة غير مطلوبة للربط اليدوي.':!supported ? 'هذا الجهاز لا يدعم تشخيص RouterOS.'
+  let summary = manual?'الإدارة غير مطلوبة للربط اليدوي.':!supported ? apiProbe.error||'هذا الجهاز لا يدعم تشخيص RouterOS.'
     : apiProbe.ok ? 'منفذ الإدارة قابل للوصول. لم تُختبر مصادقة API.'
     : 'تعذّر الاتصال بمنفذ الإدارة.';
   if (routerOsInspection && !manual) {
@@ -272,10 +273,11 @@ export async function GET(
     if(pending&&!historyRows.some(item=>item.id===pending.id))historyRows.push(pending);
   }
   // The guided round reads the oldest 30 in order. Never present a truncated round as current.
-  const sample=traffic?.truncated ? undefined : traffic?.samples.at(-1);
+  const latest=traffic?.truncated ? undefined : traffic?.samples.at(-1);
   // Only disclose a packet already scoped to this NAS by fieldCheck. Never
   // associate a different client's request on the strength of a declared IP.
-  const fromNas=sample?.source===router.nasname&&!!router.nasname;
+  const sample=latest?.source===router.nasname&&router.nasname ? latest : undefined;
+  const fromNas=!!sample;
   const packetEvidence={
     state:!traffic||traffic.truncated?'UNAVAILABLE':fromNas?'OBSERVED':'NOT_SEEN',
     declared:fromNas&&typeof sample?.differentAddress==='boolean'?
@@ -314,7 +316,13 @@ export async function GET(
         tunnel,tunnelNote,declaredVersion:direct?.version||site?.routerOsVersion||null,
         site,authState,packetEvidence,decision:sample?.decision,observedAt:sample?.time,
         accounting:sample?.label||(!traffic?'تعذر التحقق':traffic.truncated?'نافذة مزدحمة. ابدأ جولة ميدانية أقصر.':'لا توجد عينة مطابقة في آخر ١٥ دقيقة'),ack:sample?.ack,
-        accountingTime:lastAccountingPacketAt, sessions:activeSessionsCount,stale:staleSessionsCount,
+        accountingTime:sample?.lastReading??null, lastNasAccountingAt:lastAccountingPacketAt,
+        attemptStatus:sample?.status??null, sessions:activeSessionsCount,stale:staleSessionsCount,
+        managementHint:manual?'لا يلزم حساب إدارة لاختبار الكروت.':blocked||(!supported?apiProbe.error:
+          !apiProbe.ok?'تحقق من مسار الإدارة والمنفذ المسموح لخادم اللوحة. افحص الراديوس بشكل مستقل.':
+          !deep?'استجاب المنفذ فقط. استخدم الفحص الشامل للتحقق من دخول الإدارة.':
+          !routerOsInspection?.authenticated&&direct?'راجع شهادة API-SSL وعنوان الإدارة والحساب. لا تغيّر سر الراديوس بسبب فشل الإدارة.':
+          routerOsInspection?.error||'نجحت قراءة الإعدادات. تحقّق من وصول المصادقة والمحاسبة بصورة مستقلة.'),
         management:manual?'غير مطلوب':!supported?'غير مدعوم':!apiProbe.ok?'تعذر التحقق':
           !deep?'لم يتم اختباره':routerOsInspection?.ok?'يعمل':routerOsInspection?.authenticated?'متصل جزئيًا':'تعذر التحقق',
         apiManagement:manager?.authorized && manager.userId===auth.userId ? {expectedUpdatedAt:router.updatedAt} : null,
