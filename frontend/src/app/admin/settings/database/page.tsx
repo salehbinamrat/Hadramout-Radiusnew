@@ -5,7 +5,6 @@ import Link from 'next/link';
 import {
   Database,
   Download,
-  Upload,
   RefreshCw,
   Trash2,
   Activity,
@@ -19,6 +18,7 @@ import {
   Send,
   Cloud,
 } from 'lucide-react';
+import BackupUpload from '@/components/settings/BackupUpload';
 import BackupScheduleCloudCard from '@/components/settings/BackupScheduleCloudCard';
 import { showSuccess, showError, showConfirm } from '@/lib/sweetalert';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -32,7 +32,7 @@ interface BackupHistory {
   id: string;
   filename: string;
   filesize: number;
-  type: 'auto' | 'manual';
+  type: 'auto' | 'manual' | 'upload';
   status: 'success' | 'failed';
   method: string;
   createdAt: string;
@@ -51,18 +51,15 @@ interface DatabaseHealth {
 
 
 export default function DatabaseSettingsPage() {
-  const { hasPermission, loading: permLoading } = usePermissions();
+  const { hasPermission, loading: permLoading, isSuperAdmin, operatorKey } = usePermissions();
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const canView = hasPermission('settings.view');
   const { data: historyData, isLoading: loading } = useApiQuery<{ success: boolean; history: BackupHistory[] }>('/api/backup/history', { staleTime: 30000, enabled: canView });
   const { data: healthData } = useApiQuery<{ success: boolean; health: DatabaseHealth }>('/api/backup/health', { staleTime: 30000, enabled: canView });
   const [backing, setBacking] = useState(false);
-  const [restoring, setRestoring] = useState(false);
   const [backupHistory, setBackupHistory] = useState<BackupHistory[]>([]);
   const [dbHealth, setDbHealth] = useState<DatabaseHealth | null>(null);
-  const [verification, setVerification] = useState<{sha256: string; schema: string; counts: { subscribers: number; invoices: number; payments: number }} | null>(null);
-  const [restoreFile, setRestoreFile] = useState<File | null>(null);
   const [backupScope, setBackupScope] = useState<'full' | 'critical'>('full');
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -152,31 +149,6 @@ export default function DatabaseSettingsPage() {
       await showError(e instanceof Error ? e.message : 'فشل الرفع إلى Google Drive.');
     } finally {
       setSendingId(null);
-    }
-  };
-
-  const handleRestore = async () => {
-    if (!restoreFile) {
-      await showError(t('settings.selectBackupFileFirst'));
-      return;
-    }
-
-    if (!await showConfirm('هل تريد اختبار ملف النسخة في قاعدة مؤقتة معزولة؟ ستبقى بيانات الخادم كما هي.')) return;
-    setVerification(null);
-    setRestoring(true);
-    try {
-      const formData = new FormData();
-      formData.append('preview', restoreFile);
-      const data = await apiAdmin<NonNullable<typeof verification> & {verified: boolean; applied: boolean}>('/api/backup/restore', {
-        method: 'POST',
-        body: formData,
-      });
-      if (!data.verified || data.applied !== false) throw new Error('تعذّر إثبات نتيجة التحقق.');
-      setVerification(data);
-    } catch (error: unknown) {
-      await showError(error instanceof Error ? error.message : 'تعذّر فحص النسخة.');
-    } finally {
-      setRestoring(false);
     }
   };
 
@@ -411,54 +383,7 @@ export default function DatabaseSettingsPage() {
               </button>
             </div>
 
-            {/* Restore Card */}
-            <div className="ao-card p-6">
-              <h3 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                <Upload className="w-5 h-5" />
-                اختبار الاستعادة المعزول
-              </h3>
-              <p className="text-sm text-muted-foreground mb-4">
-                اختر نسخة SQL أو GZ أو ENC لاستيرادها في قاعدة مؤقتة وفحصها. تبقى قاعدة التشغيل دون تغيير. يتطلب التحويل الفعلي نافذة صيانة ومراجعة المدفوعات اللاحقة.
-              </p>
-              <input
-                type="file"
-                accept=".sql,.gz,.sql.gz,.enc"
-                onChange={(e) => { setVerification(null); setRestoreFile(e.target.files?.[0] || null) }}
-                className="block w-full text-sm mb-3 file:me-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20 dark:file:bg-gray-700 dark:file:text-violet-200"
-                disabled={!canEdit || restoring}
-              />
-              {restoreFile && (
-                <p className="text-xs text-muted-foreground mb-3">
-                  الملف المحدد: <span className="font-medium text-foreground">{restoreFile.name}</span> ({(restoreFile.size / 1024 / 1024).toFixed(2)} MB)
-                </p>
-              )}
-              <button
-                onClick={handleRestore}
-                disabled={!restoreFile || restoring || !canEdit}
-                className="w-full px-4 py-3 bg-primary hover:bg-primary/90 text-primary-foreground disabled:opacity-50 rounded-lg transition flex items-center justify-center gap-2 font-medium"
-              >
-                {restoring ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    جارٍ التحقق والاستيراد المعزول…
-                  </>
-                ) : (
-                  <>
-                    <Upload className="w-4 h-4" />
-                    اختبار الاستعادة المعزول
-                  </>
-                )}
-              </button>
-              {verification && (
-                <div role="status" className="mt-3 space-y-2 rounded-md bg-muted p-3 text-sm">
-                  <p>نجح الاستيراد المعزول وتطابق المخطط. لم تُستبدل بيانات التشغيل.</p>
-                  <p>المشتركون {verification.counts.subscribers} · الفواتير {verification.counts.invoices} · الدفعات {verification.counts.payments}</p>
-                  <p>احتفظ بالبصمتين للمراجعة قبل الاستعادة خلال الصيانة.</p>
-                  <code dir="ltr" className="block break-all">SQL SHA-256 {verification.sha256}</code>
-                  <code dir="ltr" className="block break-all">Schema SHA-256 {verification.schema}</code>
-                </div>
-              )}
-            </div>
+            <BackupUpload key={operatorKey} canUpload={isSuperAdmin && canEdit} onSaved={loadData} />
           </div>
 
           {/* Backup History */}
@@ -533,7 +458,7 @@ export default function DatabaseSettingsPage() {
                               : 'bg-muted text-muted-foreground'
                           }`}
                         >
-                          {backup.type === 'auto' ? 'تلقائي' : 'يدوي'}
+                          {backup.type === 'upload' ? 'مرفوعة' : backup.type === 'auto' ? 'تلقائي' : 'يدوي'}
                         </span>
                       </div>
                       {backup.status === 'success' ? (
@@ -686,7 +611,7 @@ export default function DatabaseSettingsPage() {
                                 : 'bg-muted text-muted-foreground'
                             }`}
                           >
-                            {backup.type === 'auto' ? 'تلقائي' : 'يدوي'}
+                            {backup.type === 'upload' ? 'مرفوعة' : backup.type === 'auto' ? 'تلقائي' : 'يدوي'}
                           </span>
                         </td>
                         <td className="px-6 py-4 text-sm">

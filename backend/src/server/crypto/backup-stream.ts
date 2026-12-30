@@ -12,18 +12,38 @@ export const maxSqlBytes = 8192 * MiB
 export const maxArchiveBytes = maxSqlBytes + 64 * MiB
 const reserve = 512 * MiB
 
+// Only these fixed messages may cross the API boundary. OS and database errors
+// can include client data, file paths or SQL and must stay private.
+export class BackupCheckError extends Error {}
+export class BackupSpaceError extends BackupCheckError {
+  constructor() { super('مساحة القرص المتاحة على الخادم غير كافية لفحص النسخة.') }
+}
+export class BackupLimitError extends BackupCheckError {
+  constructor() { super('تجاوزت النسخة الحجم المسموح به قبل فك الضغط أو بعده.') }
+}
+
 export async function checkSpace(dir: string, required = 0) {
   const { bavail, bsize } = await statfs(dir)
-  if (bavail * bsize < reserve + required) throw Error('مساحة القرص المتاحة غير كافية لفحص النسخة.')
+  if (bavail * bsize < reserve + required) throw new BackupSpaceError()
 }
 
 // Linux keeps the inode only while the descriptor is open, including on SIGKILL.
 // No named unencrypted SQL file is left behind if the web process exits mid-write.
-export async function withScratchFile<T>(dir: string, use: (fd: FileHandle) => Promise<T>): Promise<T> {
+export async function openScratchFile(dir: string) {
   const name = join(dir, '.hr-temp-' + randomUUID())
   const fd = await open(name, 'wx+', 0o600)
   try {
     await unlink(name)
+    return fd
+  } catch (error) {
+    await fd.close()
+    throw error
+  }
+}
+
+export async function withScratchFile<T>(dir: string, use: (fd: FileHandle) => Promise<T>): Promise<T> {
+  const fd = await openScratchFile(dir)
+  try {
     return await use(fd)
   } finally {
     await fd.close()
@@ -35,7 +55,7 @@ export function bounded(dir: string, limit: number) {
   return new Transform({
     transform(chunk: Buffer, _, cb) {
       size += chunk.length
-      if (size > limit) return cb(Error('تجاوزت النسخة الحجم المسموح.'))
+      if (size > limit) return cb(new BackupLimitError())
       if (size < nextCheck) return cb(null, chunk)
       nextCheck = size + 16 * MiB
       checkSpace(dir, chunk.length).then(() => cb(null, chunk), cb)
@@ -74,7 +94,7 @@ async function sqlDigest(dir: string, source: Readable, filters: Transform[], sq
   })
   await pipeline([source, ...filters, bounded(dir, maxSqlBytes), meter,
     sql ? sink(sql) : new Writable({ write(_chunk, _enc, cb) { cb() } })])
-  if (!verifiedBytes) throw Error('ملف النسخة فارغ.')
+  if (!verifiedBytes) throw new BackupCheckError('ملف النسخة فارغ.')
   return { verifiedBytes, sha256: sha.digest('hex') }
 }
 
@@ -94,7 +114,7 @@ export async function readBackup(dir: string, file: FileHandle, type: string, sq
     }
   })(), { objectMode: false })
   if (!isEncryptedBackupHeader(header.subarray(0, bytesRead))) {
-    if (type.endsWith('.enc')) throw Error('ترويسة النسخة المشفرة غير صالحة.')
+    if (type.endsWith('.enc')) throw new BackupCheckError('ترويسة النسخة المشفرة غير صالحة.')
     const gzip = type.endsWith('.gz') || header.readUInt16LE(0) === 0x8b1f
     return { encrypted: false, ...await sqlDigest(dir, stream(), gzip ? [createGunzip()] : [], sql) }
   }
@@ -111,10 +131,10 @@ export async function readBackup(dir: string, file: FileHandle, type: string, sq
       const digest = await sqlDigest(dir, stream(HEADER_LEN), [cipher, createGunzip()], sql)
       if (digest.sha256 === expected.toString('hex')) return { encrypted: true, ...digest }
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOSPC') throw err
+      if (err instanceof BackupCheckError || ['ENOSPC', 'EDQUOT'].includes((err as NodeJS.ErrnoException).code ?? '')) throw err
     }
   }
-  throw Error('تعذّر التحقق من سلامة النسخة المشفرة ومفتاحها.')
+  throw new BackupCheckError('تعذّر التحقق من سلامة النسخة المشفرة ومفتاحها. تأكد من اكتمال التنزيل وتوفر مفتاح النسخ الأصلي على الخادم.')
 }
 
 export async function openArchive(path: string) {

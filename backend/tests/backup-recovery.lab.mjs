@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { withScratchFile } from '../src/server/crypto/backup-stream.ts'
+import { withScratchFile, writeBackup, readBackup } from '../src/server/crypto/backup-stream.ts'
 import { dumpDatabase, liveSchema, verifyCopy, withRestoreWorkspace } from '../src/server/services/backup-mariadb.ts'
 
 test('Real encrypted dump, isolated import, failed SQL and offline re-export', async () => {
@@ -41,7 +41,16 @@ test('Real encrypted dump, isolated import, failed SQL and offline re-export', a
   // A critical backup omits log rows but must preserve the accounting triggers.
   await withRestoreWorkspace(dir => withScratchFile(dir, async file => {
     const { sha256 } = await dumpDatabase(dir, file, true, 'critical')
-    const proof = await verifyCopy(dir, file, '.enc', schema, {sha256})
+    const proof = await withScratchFile(dir, stored => verifyCopy(dir, file, '.enc', schema, {sha256},
+      async (sql, digest) => {
+        const input = sql.createReadStream({ start: 0, autoClose: false })
+        await writeBackup(dir, input, stored, true)
+        const reopened = await readBackup(dir, stored, '.enc')
+        assert.equal(reopened.sha256, digest)
+        assert.equal(reopened.encrypted, true)
+        return 'uploaded_lab.sql.gz.enc'
+      }))
+    assert.equal(proof.savedFilename, 'uploaded_lab.sql.gz.enc')
     assert.equal(proof.encrypted, true)
     assert.deepEqual(proof.counts, {subscribers:1, invoices:2, payments:1, transactions:1, cards:2, sessions:0})
   }))
@@ -51,7 +60,9 @@ test('Real encrypted dump, isolated import, failed SQL and offline re-export', a
   }))
   await withRestoreWorkspace(dir => withScratchFile(dir, async file => {
     await file.writeFile('-- MariaDB dump\nCREATE TABLE partial(id INT);\n-- Dump completed on 2026-12-19\n')
-    await assert.rejects(verifyCopy(dir, file, '.sql', schema), /مخطط/)
+    let saved = false
+    await assert.rejects(verifyCopy(dir, file, '.sql', schema, undefined, async () => { saved = true }), /مخطط/)
+    assert.equal(saved, false)
   }))
   assert.equal(await liveSchema(), schema)
 })

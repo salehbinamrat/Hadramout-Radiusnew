@@ -8,7 +8,7 @@ import * as fs from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { formatWIB, nowAden } from '@/lib/timezone'
-import { openArchive } from '../crypto/backup-stream'
+import { BackupCheckError, openArchive, writeBackup } from '../crypto/backup-stream'
 import { dumpDatabase, liveSchema, parseDbUrl, verifyCopy, withRestoreWorkspace } from './backup-mariadb'
 
 // Never put successful backups in a world-writable temporary directory.
@@ -67,6 +67,33 @@ export async function createBackup(
     throw Error(message)
   } finally {
     await fs.unlink(staging).catch(() => {})
+  }
+}
+
+// Called only after the isolated import succeeds. Do not trust uploaded names,
+// scope labels or timestamps. An uploaded archive cannot replace a scheduled dump.
+export async function saveVerifiedUpload(sql: fs.FileHandle, sha256: string) {
+  const dir = await ensureBackupDir()
+  const id = crypto.randomUUID()
+  const filename = `uploaded_${id}.sql.gz.enc`
+  const filepath = join(dir, filename)
+  const out = await fs.open(filepath, 'wx+', 0o600)
+  try {
+    const input = sql.createReadStream({ start: 0, autoClose: false })
+    const digest = await writeBackup(dir, input, out, true)
+    if (digest.sha256 !== sha256) throw new BackupCheckError('لم تتطابق بصمة النسخة المحفوظة مع نتيجة الفحص.')
+    const { size } = await out.stat()
+    await out.close()
+    await prisma.backupHistory.create({
+      data: { id, filename, filepath, filesize: size, type: 'upload', scope: 'uploaded', sha256,
+        status: 'success', method: 'local', createdAt: nowAden() },
+    })
+    return filename
+  } catch (error) {
+    await out.close().catch(() => {})
+    await fs.unlink(filepath).catch(() => {})
+    if (error instanceof BackupCheckError || (error as NodeJS.ErrnoException)?.code === 'ENOSPC') throw error
+    throw new BackupCheckError('نجح الفحص وتعذّر حفظ النسخة. راجع مفتاح التشفير وصلاحيات مجلد النسخ على الخادم.')
   }
 }
 
@@ -164,7 +191,7 @@ export async function getDatabaseHealth() {
     const uptime = `${uptimeDays}d ${uptimeHours}h`;
     
     const lastBackup = await prisma.backupHistory.findFirst({
-      where: { status: 'success' },
+      where: { status: 'success', type: { not: 'upload' } },
       orderBy: { createdAt: 'desc' },
       select: { createdAt: true },
     });
@@ -223,7 +250,7 @@ export async function cleanupOldBackups(
 ) {
   try {
     const allBackups = await prisma.backupHistory.findMany({
-      where: { status: 'success' },
+      where: { status: 'success', type: { not: 'upload' } },
       orderBy: { createdAt: 'desc' },
     });
 
@@ -285,7 +312,7 @@ export async function cleanupOldBackups(
 /** Report success only after a real import in a separate socket-only MariaDB. */
 export async function runBackupRestoreDrill(actor?: { userId: string; username: string }) {
   const latest = await prisma.backupHistory.findFirst({
-    where: { status: 'success' }, orderBy: { createdAt: 'desc' },
+    where: { status: 'success', type: { not: 'upload' } }, orderBy: { createdAt: 'desc' },
   })
   const filename = latest?.filename ?? null
   const slot = workloadGuard.acquire('db_backup', 'scheduled-drill')

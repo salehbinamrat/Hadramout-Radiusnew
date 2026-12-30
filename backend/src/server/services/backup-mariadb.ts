@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { setTimeout as pause } from 'node:timers/promises'
-import { bounded, checkSpace, maxSqlBytes, readBackup, sink, withScratchFile, writeBackup } from '../crypto/backup-stream.ts'
+import { BackupCheckError, bounded, checkSpace, maxSqlBytes, readBackup, sink, withScratchFile, writeBackup } from '../crypto/backup-stream.ts'
 
 type Connection = { args: string[], password: string }
 
@@ -197,7 +197,7 @@ async function inspectCopy(dir: string, sql: FileHandle, expected: string, expor
     // the uploaded stream to a shell, the administrative user or the live server.
     await command('mariadb', [...writer.args, '--batch', '--binary-mode', '--local-infile=0',
       '--skip-reconnect', '--default-character-set=utf8mb4'], writer.password, sql)
-    if (await schema(writer) !== expected) throw Error('لم يتطابق مخطط النسخة مع القاعدة الحالية.')
+    if (await schema(writer) !== expected) throw new BackupCheckError('لم يتطابق مخطط النسخة مع القاعدة الحالية. تحقق من توافق إصدار النظام مع النسخة.')
     await command('mariadb-check', [...writer.args.slice(0, -1), '--check', '--quick', 'restored'], writer.password)
     // A full dump temporarily disables FK checks. Re-enabling them does not
     // validate rows already imported. Stop at the first broken link, and
@@ -215,7 +215,7 @@ async function inspectCopy(dir: string, sql: FileHandle, expected: string, expor
           OR EXISTS(SELECT 1 FROM hotspot_vouchers v LEFT JOIN agents a ON v.agentId=a.id WHERE v.agentId IS NOT NULL AND a.id IS NULL)
           OR EXISTS(SELECT 1 FROM hotspot_vouchers v LEFT JOIN voucher_orders o ON v.orderId=o.id WHERE v.orderId IS NOT NULL AND o.id IS NULL));
     `)
-    if (!/^([0-9]+\t){6}0$/.test(result)) throw Error('تعذّر التحقق من جداول المشتركين والمحاسبة.')
+    if (!/^([0-9]+\t){6}0$/.test(result)) throw new BackupCheckError('تعذّر التحقق من جداول المشتركين والمحاسبة.')
     const [subscribers, invoices, payments, transactions, cards, sessions] = result.split('\t').map(Number)
     if (exportTo) {
       // Offline recovery only. Re-dump the checked, isolated instance with no
@@ -250,7 +250,8 @@ export async function withRestoreWorkspace<T>(run: (dir: string) => Promise<T>) 
 }
 
 export async function verifyCopy(dir: string, archive: FileHandle, suffix: string, expected: string,
-  recovery?: { sha256: string; exportTo?: FileHandle }) {
+  recovery?: { sha256: string; exportTo?: FileHandle },
+  onVerified?: (sql: FileHandle, sha256: string) => Promise<string>) {
   return withScratchFile(dir, async sql => {
     const proof = await readBackup(dir, archive, suffix, sql)
     if (recovery && recovery.sha256 !== proof.sha256) throw Error('فشل تطابق بصمة البيانات.')
@@ -258,10 +259,11 @@ export async function verifyCopy(dir: string, archive: FileHandle, suffix: strin
     const tail = Buffer.alloc(Math.min(1024, proof.verifiedBytes))
     await sql.read(tail, 0, tail.length, proof.verifiedBytes - tail.length)
     if (!/-- Dump completed(?: on [^\r\n]+)?\s*$/.test(tail.toString('utf8'))) {
-      throw Error('لم يُعثر على خاتمة تفريغ قاعدة البيانات.')
+      throw new BackupCheckError('لم يُعثر على خاتمة تفريغ قاعدة البيانات. أعد تنزيل نسخة كاملة من النظام.')
     }
     await checkSpace(dir, proof.verifiedBytes * 2 + 192 * 1024 * 1024)
     const counts = await inspectCopy(dir, sql, expected, recovery?.exportTo)
-    return { ...proof, counts, schema: expected }
+    const savedFilename = await onVerified?.(sql, proof.sha256)
+    return { ...proof, counts, schema: expected, ...(savedFilename && { savedFilename }) }
   })
 }
