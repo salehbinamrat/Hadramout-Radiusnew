@@ -1,6 +1,6 @@
 // Validate GitHub's read-only qualification records before exporting evidence.
 export function qualificationReports(run,jobs,annotations,target) {
-  if(!/^[a-f0-9]{40}$/.test(target)||run?.head_sha!==target||run?.head_branch!=='main'||
+  if(!Number.isSafeInteger(run?.id)||run.id<1||!/^[a-f0-9]{40}$/.test(target)||run?.head_sha!==target||run?.head_branch!=='main'||
      run?.event!=='workflow_dispatch'||run?.path!=='.github/workflows/dell42-qualification.yml'||
      run?.repository?.full_name!=='salehbinamrat/Hadramout-Radiusnew'||run?.conclusion!=='success'||
      run?.status!=='completed'||!Array.isArray(jobs)||jobs.length!==4) throw Error('qualification run');
@@ -21,7 +21,7 @@ export function qualificationReports(run,jobs,annotations,target) {
        value.environment!==environment||value.data!=='synthetic'||value.node!=='22.24.0'||
        value.fromMigrations!==42||value.toMigrations!==43||value.releaseApproved!==false||
        !Array.isArray(value.passed)||!Array.isArray(value.notVerified))throw Error('qualification identity');
-    outputs[kind+'-'+os+'.json']=value;
+    outputs[kind+'-'+os+'.json']={...value,qualification:{runId:run.id,jobId:job.id,os,kind}};
   }
   return outputs;
 }

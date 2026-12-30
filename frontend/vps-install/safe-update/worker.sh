@@ -19,6 +19,10 @@ if [ "${1:-}" = --dell42-maintenance ]; then
   [ "$#" = 1 ] || exit 1
   MAINTENANCE=true
   shift
+elif [ "${1:-}" = --recover ] && [ -f "$PRIVATE/swap.journal" ] &&
+     [ "$(sed -n '4p' "$PRIVATE/swap.journal")" = COMMITTED ]; then
+  MAINTENANCE=true
+  permit_mode=committed
 elif [ "${1:-}" = --recover ] && [ -f "$PRIVATE/dell42-maintenance.json" ] && [ -f "$PRIVATE/swap.journal" ]; then
   MAINTENANCE=true
   permit_mode=recovery-permit
@@ -69,12 +73,12 @@ LOCAL=
 STARTED=$(date +%s)
 status() {
   local phase=$1 step=$2 error=$3 new=$4 tmp
-  tmp=$(mktemp "$STATE/.status.XXXXXX")
+  tmp=$(mktemp "$STATE/.status.XXXXXX") || return 1
   printf '{"phase":"%s","step":"%s","targetCommit":"%s","localCommit":"%s","errorCode":"%s","newCommit":"%s","startedAt":%s,"finishedAt":%s}\n' \
-    "$phase" "$step" "$TARGET" "$LOCAL" "$error" "$new" "$STARTED" "$(date +%s)" >"$tmp"
-  if [ -n "$OP" ]; then sed -i 's/^{/{"operationId":"'"$OP"'",/' "$tmp"; fi
-  chmod 644 "$tmp"
-  mv -T "$tmp" "$STATE/status.json"
+    "$phase" "$step" "$TARGET" "$LOCAL" "$error" "$new" "$STARTED" "$(date +%s)" >"$tmp" || return 1
+  if [ -n "$OP" ]; then sed -i 's/^{/{"operationId":"'"$OP"'",/' "$tmp" || return 1; fi
+  chmod 644 "$tmp" || return 1
+  mv -T "$tmp" "$STATE/status.json" || return 1
   if [ "$phase" != running ] && [ -n "$OP" ]; then
     node --experimental-strip-types --no-warnings "$LIB/journal.mjs" finish "$OP" || return 1
   fi
@@ -135,6 +139,15 @@ health() {
   return 1
 }
 source "$LIB/verify-recovery.sh"
+complete_maintenance() {
+  # COMMITTED remains durable until the authorization is fully removed.
+  # A cut at any point resumes completion, never application rollback.
+  status done complete "" "$TARGET" || return 1
+  rm -f "$PRIVATE/dell42-maintenance.json" || return 1
+  sync -f "$PRIVATE" || return 1
+  rm -f "$PRIVATE/swap.journal" || return 1
+  sync -f "$PRIVATE"
+}
 recover() {
   local boot=$1
   case "$boot" in boot|runtime|verify-boot) ;; *) return 2;; esac
@@ -151,6 +164,23 @@ recover() {
   [[ "$LOCAL" =~ ^[a-f0-9]{40}$ ]] &&
     [[ "$stage" =~ ^/var/www/\.hadramout-stage-[a-f0-9]{40}-[0-9]+$ ]] &&
     [[ "$previous" =~ ^/var/www/\.hadramout-previous-[a-f0-9]{40}-[0-9]+$ ]] || { status error rollback rollback "";return 1; }
+  if [ "${j[3]:-}" = COMMITTED ]; then
+    node "$LIB/verify-dell42-maintenance.mjs" committed "$TARGET" "$DIGEST" >/dev/null || return 1
+    MAINTENANCE=true
+    permit_mode=committed
+  elif [ "${#j[@]}" != 3 ]; then
+    return 1
+  fi
+  if $MAINTENANCE && [ "$permit_mode" = committed ]; then
+    if [ "$boot" = boot ]; then return 0; fi
+    if [ "$(as_app git -C "$APP" rev-parse HEAD)" != "$TARGET" ] ||
+       ! health "$TARGET" || ! recovery_database || ! schema_matches "$APP"; then
+      status error complete verification ""
+      return 1
+    fi
+    complete_maintenance
+    return $?
+  fi
   if [ -f "$STATE/status.json" ] && grep -q '"phase":"done"' "$STATE/status.json" &&
      grep -q "\"newCommit\":\"$TARGET\"" "$STATE/status.json" &&
      [ "$(as_app git -C "$APP" rev-parse HEAD)" = "$TARGET" ]; then
@@ -450,16 +480,22 @@ pm save
 # Keep previous directory and verified backups. Success is published only after health.
 if $MAINTENANCE; then
   cp "$PRIVATE/dell42-maintenance.json" "$BACKUP/maintenance-permit.json"
-  cp "$PRIVATE/dell42-maintenance.sig" "$BACKUP/maintenance-permit.sig"
   override=/etc/systemd/system/hadramout-update.service.d/dell42.conf
   if [ -e "$override" ]; then
     [ ! -L "$override" ] && [ "$(stat -c '%u:%g:%a' "$override")" = 0:0:644 ]
     printf '[Service]\nExecStart=\nExecStart=/bin/bash /usr/local/lib/hadramout-update/worker.sh --dell42-maintenance\n' | cmp -s - "$override"
     rm -- "$override"
     systemctl daemon-reload
+    sync -f /etc/systemd/system
   fi
+  sync -f "$BACKUP"
+  tmp=$(mktemp "$PRIVATE/.committed.XXXXXXXX")
+  printf '%s\n%s\n%s\nCOMMITTED\n%s\n%s\n' "$LOCAL" "$STAGE" "$PREVIOUS" "$TARGET" "$DIGEST" >"$tmp"
+  mv -T "$tmp" "$PRIVATE/swap.journal"
+  sync -f "$PRIVATE"
+  complete_maintenance
+else
+  status done complete "" "$TARGET"
+  rm -f "$PRIVATE/swap.journal"
+  sync -f "$PRIVATE"
 fi
-status done complete "" "$TARGET"
-if $MAINTENANCE; then rm -f "$PRIVATE/dell42-maintenance.json" "$PRIVATE/dell42-maintenance.sig"; fi
-rm -f "$PRIVATE/swap.journal"
-sync -f "$PRIVATE"

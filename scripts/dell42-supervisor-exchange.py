@@ -81,7 +81,7 @@ def apply(root, target, live, previous, backup):
         updates += [(root / 'deploy' / name, 0o644)
                     for name in ('check-migration-history.mjs', 'migrations-v24.json')]
         updates += [(root / 'scripts' / name, 0o644)
-                    for name in ('dell42-maintenance-permit.mjs', 'verify-dell42-maintenance.mjs')]
+                    for name in ('dell42-maintenance-permit.mjs', 'dell42-permit-state.mjs', 'verify-dell42-maintenance.mjs')]
         for source, mode in updates:
             destination = previous / source.name
             if destination.is_symlink():

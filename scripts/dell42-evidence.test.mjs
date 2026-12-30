@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {qualificationReports} from './dell42-evidence.mjs';
 const target='a'.repeat(40);
 function fixture() {
-  const run={head_sha:target,head_branch:'main',event:'workflow_dispatch',path:'.github/workflows/dell42-qualification.yml',repository:{full_name:'salehbinamrat/Hadramout-Radiusnew'},conclusion:'success',status:'completed'};
+  const run={id:123,head_sha:target,head_branch:'main',event:'workflow_dispatch',path:'.github/workflows/dell42-qualification.yml',repository:{full_name:'salehbinamrat/Hadramout-Radiusnew'},conclusion:'success',status:'completed'};
   const jobs=[],annotations={};
   for(const os of ['bookworm','trixie'])for(const [name,environment] of [['exact-baseline','disposable-debian-container'],['signed-maintenance-worker','disposable-debian-systemd-container']]) {
     const id=jobs.length+1;
@@ -14,7 +14,9 @@ function fixture() {
 }
 test('exports all four matching reports only from a completed exact main run',()=>{
   const {run,jobs,annotations}=fixture();
-  assert.equal(Object.keys(qualificationReports(run,jobs,annotations,target)).length,4);
+  const reports=qualificationReports(run,jobs,annotations,target);
+  assert.equal(Object.keys(reports).length,4);
+  assert.deepEqual(reports['worker-trixie.json'].qualification,{runId:123,jobId:4,os:'trixie',kind:'worker'});
   for(const patch of [{head_sha:'b'.repeat(40)},{head_branch:'feature'},{event:'pull_request'},{conclusion:'failure'},{status:'in_progress'},{repository:{full_name:'foreign/repo'}},{path:'other.yml'}])assert.throws(()=>qualificationReports({...run,...patch},jobs,annotations,target));
 });
 test('failed, missing, duplicate and mismatched job evidence cannot become a signing receipt',()=>{

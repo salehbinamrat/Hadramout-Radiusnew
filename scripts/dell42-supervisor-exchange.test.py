@@ -27,7 +27,7 @@ class ExchangeTests(unittest.TestCase):
         for directory, names in [
             ('frontend/vps-install/safe-update', ['worker.sh', 'request.sh', 'db-backup-verify.sh', 'host-readiness.sh']),
             ('deploy', ['check-migration-history.mjs', 'migrations-v24.json']),
-            ('scripts', ['dell42-maintenance-permit.mjs', 'verify-dell42-maintenance.mjs']),
+            ('scripts', ['dell42-maintenance-permit.mjs', 'dell42-permit-state.mjs', 'verify-dell42-maintenance.mjs']),
         ]:
             folder = self.root / directory
             folder.mkdir(parents=True)

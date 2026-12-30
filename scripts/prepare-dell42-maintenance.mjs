@@ -25,9 +25,10 @@ try {
     runtime:['baseline-build','candidate-build','prisma-migrate-deploy','schema-parity','original-columns-preserved',
       'backup-restored','switch','failed-health','rollback-retains-post-upgrade-writes','reapply','freeradius-pap-available'],
     worker:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery',
-      'wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage'],
+      'wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage','legacy-request-barrier','committed-cleanup-recovery'],
   };
-  const evidence=[];
+  const evidence=[],jobIds=new Set();
+  let qualificationRun;
   for(const os of ['bookworm','trixie'])for(const [kind,checks] of Object.entries(required)) {
     const path=join(evidenceDir,kind+'-'+os+'.json');
     const st=lstatSync(path);
@@ -36,7 +37,12 @@ try {
     if(v.baseline!==DELL42_BASE||v.target!==target||v.node!=='22.24.0'||v.data!=='synthetic'||
        v.fromMigrations!==42||v.toMigrations!==43||v.releaseApproved!==false||
        !Array.isArray(v.passed)||!checks.every(x=>v.passed.includes(x)))throw Error();
-    evidence.push({file:kind+'-'+os+'.json',sha256:createHash('sha256').update(bytes).digest('hex')});
+    const q=v.qualification;
+    if(!q||q.os!==os||q.kind!==kind||!Number.isSafeInteger(q.runId)||q.runId<1||
+       !Number.isSafeInteger(q.jobId)||q.jobId<1||jobIds.has(q.jobId)||
+       (qualificationRun!==undefined&&qualificationRun!==q.runId))throw Error();
+    qualificationRun=q.runId;jobIds.add(q.jobId);
+    evidence.push({qualification:q,file:kind+'-'+os+'.json',sha256:createHash('sha256').update(bytes).digest('hex')});
   }
   const archive=execFileSync('git',['--no-replace-objects','archive','--format=tar',target],{cwd:root,maxBuffer:256*1024*1024});
   const value={format:'hadramout-dell42-maintenance/v1',repository:'salehbinamrat/Hadramout-Radiusnew',baseline:DELL42_BASE,

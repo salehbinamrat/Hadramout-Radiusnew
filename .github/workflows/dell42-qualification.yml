@@ -41,7 +41,7 @@ jobs:
       - name: Check maintenance permit boundaries
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          node --test scripts/dell42-maintenance-permit.test.mjs scripts/verify-dell42-maintenance.test.mjs scripts/prepare-dell42-maintenance.test.mjs scripts/dell42-evidence.test.mjs
+          node --test scripts/dell42-completion.test.mjs scripts/dell42-permit-state.test.mjs scripts/dell42-maintenance-permit.test.mjs scripts/verify-dell42-maintenance.test.mjs scripts/prepare-dell42-maintenance.test.mjs scripts/dell42-evidence.test.mjs
       - run: python3 scripts/dell42-supervisor-exchange.test.py
       - run: bash scripts/dell42-switch-lab.sh
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

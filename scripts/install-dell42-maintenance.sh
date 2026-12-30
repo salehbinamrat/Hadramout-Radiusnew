@@ -27,11 +27,6 @@ flock -n 8
 flock -n 9
 rp_idle
 [[ ! -e $private/expansion.pending ]]
-if [[ -e $private/dell42-maintenance.json || -L $private/dell42-maintenance.json ]]; then
-  [[ ! -L $private/dell42-maintenance.json && ! -L $private/dell42-maintenance.sig ]]
-  cmp -s "$bundle/maintenance.json" "$private/dell42-maintenance.json"
-  cmp -s "$bundle/maintenance.sig" "$private/dell42-maintenance.sig"
-fi
 installed=$(runuser -u "$user" -- git --no-replace-objects -c core.hooksPath=/dev/null -C /var/www/salfanet-radius rev-parse HEAD)
 [[ $installed == 903835eb662146e8b6b328b6c2bd9bce95645dda ]]
 # The permit binds both the source archive and the already trusted publisher key.
@@ -63,11 +58,20 @@ try {
     installedCommit:installed,target,tree:git(['rev-parse','HEAD^{tree}']),archiveSha256:digest,archiveSize:archive.length,
     publisherSha256:createHash('sha256').update(pem).digest('hex'),
   }))throw Error();
+  // Refuse a different target before publishing any marker or changing helpers.
+  const {validatePermitReplacement}=await import(pathToFileURL(root+'/scripts/dell42-permit-state.mjs'));
+  validatePermitReplacement('/var/lib/hadramout-update/private/dell42-maintenance.json',v,
+    readFileSync(bundle+'/maintenance.sig'),pem,{installedCommit:installed,target,tree:git(['rev-parse','HEAD^{tree}']),
+    archiveSha256:digest,archiveSize:archive.length,publisherSha256:createHash('sha256').update(pem).digest('hex')});
   console.log(target+' '+digest);
 } catch {console.error('MAINTENANCE_SIGNATURE_HOLD');process.exitCode=1;}
 JS
 )
 [[ $target =~ ^[a-f0-9]{40}$ && $digest =~ ^[a-f0-9]{64}$ ]]
+if [[ -e $private/dell42-install.pending || -L $private/dell42-install.pending ]]; then
+  [[ ! -L $private/dell42-install.pending && $(stat -c '%u:%g:%a' "$private/dell42-install.pending") == 0:0:600 ]]
+  [[ $(cat "$private/dell42-install.pending") == "$target" ]]
+fi
 (cd "$root"; node scripts/verify-dell42-maintenance.mjs transition "$installed" "$target")
 cmp -s "$root/scripts/mobile-local-tls.py" /usr/local/lib/hadramout-mobile/helper.py
 systemctl is-active --quiet hadramout-mobile.socket
@@ -130,6 +134,12 @@ if [[ ! -e $backup/supervisor-before.sha256 ]]; then
   sync -f "$backup"
 fi
 (cd "$backup"; sha256sum -c supervisor-before.sha256 >/dev/null)
+# Publish the backward-compatible request barrier while both locks are held,
+# before any pending marker or privileged-library exchange can be interrupted.
+tmp=$(mktemp /usr/local/sbin/.hadramout-request.XXXXXXXX)
+install -o root -g root -m 755 "$root/frontend/vps-install/safe-update/request.sh" "$tmp"
+mv -T "$tmp" /usr/local/sbin/hadramout-update-request
+sync -f /usr/local/sbin
 if [[ -e $private/dell42-install.pending || -L $private/dell42-install.pending ]]; then
   [[ ! -L $private/dell42-install.pending && $(stat -c '%u:%g:%a' "$private/dell42-install.pending") == 0:0:600 ]]
   [[ $(cat "$private/dell42-install.pending") == "$target" ]]
@@ -166,11 +176,20 @@ python3 -I "$root/scripts/dell42-supervisor-exchange.py" "$root" "$target"
   fi
   cmp -s "$root/frontend/vps-install/hr_gateway.py" "$cloud_lib/hr_gateway.py"
 )
-tmp=$(mktemp /usr/local/sbin/.hadramout-request.XXXXXXXX)
-install -o root -g root -m 755 "$lib/request.sh" "$tmp"
-mv -T "$tmp" /usr/local/sbin/hadramout-update-request
-install -o root -g root -m 600 "$bundle/maintenance.sig" "$private/dell42-maintenance.sig"
-install -o root -g root -m 600 "$bundle/maintenance.json" "$private/dell42-maintenance.json"
+# Installer idle checks and locks exclude an active swap. A renewed signed
+# authorization may replace an expired record only for the identical target.
+node --input-type=module - "$lib" "$bundle" "$target" "$digest" <<'STATE'
+import {readFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+import {createHash} from 'node:crypto';
+const [lib,bundle,target,digest]=process.argv.slice(2);
+const {savePermitState}=await import(pathToFileURL(lib+'/dell42-permit-state.mjs'));
+const permit=JSON.parse(readFileSync(bundle+'/maintenance.json'));
+const pem=readFileSync('/etc/hadramout-update/publisher.pem');
+savePermitState('/var/lib/hadramout-update/private/dell42-maintenance.json',permit,
+  readFileSync(bundle+'/maintenance.sig'),pem,{installedCommit:permit.baseline,target,tree:permit.tree,
+  archiveSha256:digest,archiveSize:permit.archiveSize,publisherSha256:createHash('sha256').update(pem).digest('hex')});
+STATE
 node "$lib/verify-dell42-maintenance.mjs" permit "$target" "$digest" >/dev/null
 install -d -o root -g root -m 755 "$override"
 tmp=$(mktemp "$override/.dell42.XXXXXXXX")

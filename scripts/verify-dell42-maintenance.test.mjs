@@ -17,7 +17,7 @@ function fixture(t) {
   git(repo,'sparse-checkout','set','backend/prisma/migrations');
   git(repo,'checkout','--detach',DELL42_BASE);
   mkdirSync(lib);
-  for(const name of ['verify-dell42-maintenance.mjs','dell42-maintenance-permit.mjs']) copyFileSync(join(root,'scripts',name),join(lib,name));
+  for(const name of ['verify-dell42-maintenance.mjs','dell42-maintenance-permit.mjs','dell42-permit-state.mjs']) copyFileSync(join(root,'scripts',name),join(lib,name));
   for(const name of ['check-migration-history.mjs','migrations-v24.json']) copyFileSync(join(root,'deploy',name),join(lib,name));
   const invoke=(args,input='')=>spawnSync(process.execPath,[join(lib,'verify-dell42-maintenance.mjs'),...args],{cwd:repo,input,encoding:'utf8'});
   return {repo,invoke};

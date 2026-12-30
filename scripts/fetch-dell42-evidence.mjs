@@ -32,6 +32,6 @@ try {
   const reports=qualificationReports(run,listing.jobs,annotations,target);
   mkdirSync(output,{mode:0o700});
   for(const [file,value] of Object.entries(reports))writeFileSync(join(output,file),JSON.stringify(value,null,2)+'\n',{mode:0o600,flag:'wx'});
-  writeFileSync(join(output,'github-source.json'),JSON.stringify({runId,target,url:run.html_url,reportSource:'GitHub check annotations'},null,2)+'\n',{mode:0o600,flag:'wx'});
+  writeFileSync(join(output,'github-source.json'),JSON.stringify({runId,target,url:run.html_url,reportSource:'GitHub check annotations',jobs:listing.jobs.map(j=>({id:j.id,name:j.name,url:j.check_run_url}))},null,2)+'\n',{mode:0o600,flag:'wx'});
   console.log('MAINTENANCE_EVIDENCE_READY='+target);
 } catch { console.error('MAINTENANCE_EVIDENCE_HOLD: completed main qualification for this exact SHA is required.');process.exitCode=1; }

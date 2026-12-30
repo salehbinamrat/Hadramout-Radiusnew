@@ -13,19 +13,33 @@ base=903835eb662146e8b6b328b6c2bd9bce95645dda
 user=labapp
 as_app() { runuser -u "$user" -- env -i HOME=/home/labapp USER=labapp LOGNAME=labapp PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin LANG=C.UTF-8 COREPACK_ENABLE_DOWNLOAD_PROMPT=0 "$@"; }
 sql() { mariadb --protocol=socket -uroot -BN dell42_lab -e "$1"; }
+central_reply() {
+  local expected=$1 result=$2 rc=$3
+  # Same first-send checks as gateway-lab/radius.sh; r=2 avoids radclient's
+  # known r=1 response-poll race, without permitting retries to count as success.
+  if [[ $(grep -c '^Sent ' <<<"$result") != 1 ]] ||
+     [[ $(grep -c "^Received $expected " <<<"$result") != 1 ]] ||
+     ! grep -Eq '^[[:space:]]*Lost[[:space:]]*:[[:space:]]*0$' <<<"$result" ||
+     { ((rc != 0)) && [[ $expected != Access-Reject ]]; }; then
+    echo "::error::Central RADIUS fixture expected $expected on first send (exit $rc)"
+    return 1
+  fi
+}
 central_auth() {
-  local expected=$1 answer
+  local expected=$1 answer rc=0
   answer=$(printf 'User-Name = "dell42-central"\nUser-Password = "lab-only-42"\nNAS-IP-Address = 127.0.0.1\nNAS-Port = 0\nMessage-Authenticator = 0x00\n' |
-    radclient -S /opt/dell42-radius-secret -r 1 -t 6 -s 127.0.0.1 auth 2>&1 |
-    awk '/Received Access-(Reject|Accept) / {print $2}' || true)
-  [[ $answer == "$expected" ]]
+    radclient -S /opt/dell42-radius-secret -r 2 -t 6 -s 127.0.0.1 auth 2>&1) || rc=$?
+  central_reply "$expected" "$answer" "$rc"
 }
 central_accounting() {
-  local kind=$1 octets=$2 answer
-  answer=$(printf 'User-Name = "dell42-central"\nNAS-IP-Address = 127.0.0.1\nNAS-Port = 12\nAcct-Session-Id = "dell42-maintenance-outage"\nAcct-Status-Type = %s\nAcct-Session-Time = 120\nAcct-Input-Octets = %s\nAcct-Input-Gigawords = 1\nAcct-Output-Octets = 500\nFramed-IP-Address = 192.0.2.10\nFramed-Protocol = PPP\n' "$kind" "$octets" |
-    radclient -S /opt/dell42-radius-secret -r 1 -t 6 -s 127.0.0.1 acct 2>&1 |
-    awk '/Received Accounting-Response / {print $2}' || true)
-  [[ $answer == Accounting-Response ]]
+  local kind=$1 octets=$2 answer rc=0
+  answer=$(printf 'User-Name = "dell42-central"\nNAS-IP-Address = 127.0.0.1\nNAS-Port = 12\nMessage-Authenticator = 0x00\nAcct-Session-Id = "dell42-maintenance-outage"\nAcct-Status-Type = %s\nAcct-Session-Time = 120\nAcct-Input-Octets = %s\nAcct-Input-Gigawords = 1\nAcct-Output-Octets = 500\nFramed-IP-Address = 192.0.2.10\nFramed-Protocol = PPP\n' "$kind" "$octets" |
+    radclient -S /opt/dell42-radius-secret -r 2 -t 6 -s 127.0.0.1 acct 2>&1) || rc=$?
+  central_reply Accounting-Response "$answer" "$rc"
+}
+central_interim() {
+  [[ $(sql "SELECT COUNT(*) FROM radacct WHERE acctsessionid='dell42-maintenance-outage'") == 1 ]]
+  [[ $(sql "SELECT COUNT(*) FROM radacct WHERE acctsessionid='dell42-maintenance-outage' AND username='dell42-central' AND nasipaddress='127.0.0.1' AND acctinputoctets=4294968296 AND acctstoptime IS NULL") == 1 ]]
 }
 central_ledger() {
   [[ $(sql "SELECT COUNT(*) FROM radacct WHERE acctsessionid='dell42-maintenance-outage' AND username='dell42-central' AND nasipaddress='127.0.0.1' AND acctinputoctets=4294969296 AND acctstoptime IS NOT NULL") == 1 ]]
@@ -241,10 +255,22 @@ DIAGNOSTIC
   sha256sum -c /opt/dell42-worker-before
   cp /root/dell42-valid.json /root/dell42-bundle/maintenance.json
   cp /root/dell42-valid.sig /root/dell42-bundle/maintenance.sig
+  # Exercise the new request barrier with the historical library still live.
+  cp /usr/local/sbin/hadramout-update-request /opt/dell42-old-request
+  install -m 755 "$root/frontend/vps-install/safe-update/request.sh" /usr/local/sbin/hadramout-update-request
+  touch "$private/dell42-install.pending"
+  before_status=$(sha256sum "$state/status.json" 2>/dev/null || true)
+  digest=$(node -p 'require("/root/dell42-valid.json").archiveSha256')
+  if /usr/local/sbin/hadramout-update-request "$target" "$digest"; then exit 1; fi
+  [[ $(sha256sum "$state/status.json" 2>/dev/null || true) == "$before_status" ]]
+  sha256sum -c /opt/dell42-worker-before
+  rm "$private/dell42-install.pending"
+  install -m 755 /opt/dell42-old-request /usr/local/sbin/hadramout-update-request
   if ! bash "$root/scripts/install-dell42-maintenance.sh" /root/dell42-bundle >/opt/dell42-install.log 2>&1; then
     sed -n -E '/^MAINTENANCE_[A-Z_]+=?(line\.[0-9]+)?$/s/^/::error::Fixture /p; /^HOLD /s/^/::error::Fixture prerequisite /p' /opt/dell42-install.log
     exit 1
   fi
+  cp "$private/dell42-maintenance.json" /opt/dell42-signed-state
   ;;
 interrupt)
   # Stop only the synthetic proxy after preflight, to hold the real worker at
@@ -270,7 +296,9 @@ interrupt)
   central_auth Access-Reject
   central_accounting Start 0
   central_accounting Interim-Update 1000
+  central_interim
   central_accounting Interim-Update 1000
+  central_interim
   central_accounting Stop 2000
   central_ledger
   sql "INSERT INTO radreply(username,attribute,op,value) VALUES ('dell42-post-switch','Reply-Message','=','retained'); UPDATE pppoe_users SET balance=4050 WHERE id='p5-user';"
@@ -304,6 +332,7 @@ verify-success)
     # A non-blocking start can briefly retain the preceding recovered status.
     # Success also waits for ExecStopPost and the final durable cleanup.
     if grep -q '"phase":"done"' "$state/status.json" && [[ $(systemctl show hadramout-update.service -p ActiveState --value) == inactive ]]; then found=true; break; fi
+    if [[ -f $private/swap.journal ]]; then cp "$private/swap.journal" /opt/dell42-last-journal || true; fi
     if grep -q '"phase":"running"' "$state/status.json"; then observed=true; fi
     if grep -q '"phase":"error"' "$state/status.json"; then
       if $observed || ! grep -q '"errorCode":"recovered"' "$state/status.json" || systemctl is-failed --quiet hadramout-update.service; then cat "$state/status.json"; exit 1; fi
@@ -322,11 +351,37 @@ verify-success)
   sha256sum -c /opt/dell42-cloud-before /opt/dell42-radius-before
   cmp -s "$root/frontend/vps-install/hr_gateway.py" /usr/local/lib/hadramout-links/hr_gateway.py
   as_app pm2 jlist | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const p=JSON.parse(s);if(!["salfanet-frontend","salfanet-backend","salfanet-cron","salfanet-wa"].every(n=>p.some(x=>x.name===n&&x.pm2_env.status==="online")))process.exit(1)})'
+  # Inject the two persisted completion-boundary states into this disposable
+  # fixture, then run the real recovery entry point (no production test hooks).
+  # This is state fault injection, not a second physical power-cut claim.
+  target=$(cat /opt/dell42-target)
+  digest=$(node -p 'require("/root/dell42-valid.json").archiveSha256')
+  for permit_present in yes no; do
+    head -n 3 /opt/dell42-last-journal >"$private/swap.journal"
+    printf 'COMMITTED\n%s\n%s\n' "$target" "$digest" >>"$private/swap.journal"
+    chmod 600 "$private/swap.journal"
+    if [[ $permit_present == yes ]]; then
+      install -m 600 /opt/dell42-signed-state "$private/dell42-maintenance.json"
+      # A failed completion health check must retain the committed decision,
+      # even after the visible status changes from done to error.
+      as_app pm2 stop salfanet-backend
+      if bash "$lib/worker.sh" --recover runtime; then exit 1; fi
+      [[ -f $private/swap.journal && $(sed -n '4p' "$private/swap.journal") == COMMITTED ]]
+      [[ $(as_app git -C "$app" rev-parse HEAD) == "$target" ]]
+      as_app pm2 restart salfanet-backend
+    fi
+    bash "$lib/worker.sh" --recover runtime
+    [[ ! -e $private/dell42-maintenance.json && ! -e $private/swap.journal ]]
+    [[ $(as_app git -C "$app" rev-parse HEAD) == "$target" ]]
+    grep -q '"phase":"done"' "$state/status.json"
+    central_ledger
+    central_auth Access-Accept
+  done
   node --input-type=module - <<'JS'
 import {readFileSync,writeFileSync} from 'node:fs';
 writeFileSync('/opt/dell42-result.json',JSON.stringify({baseline:'903835eb662146e8b6b328b6c2bd9bce95645dda',target:readFileSync('/opt/dell42-target','utf8').trim(),node:process.versions.node,
  environment:'disposable-debian-systemd-container',data:'synthetic',fromMigrations:42,toMigrations:43,releaseApproved:false,
- passed:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage'],
+ passed:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage','legacy-request-barrier','committed-cleanup-recovery'],
  notVerified:['physical-kernel-reboot','production-radius-accounting-load','physical-cloud-path','production-signing-key','real-GitHub-release-transport']},null,2)+'\n');
 console.log('::notice::DELL42_REPORT='+JSON.stringify(JSON.parse(readFileSync('/opt/dell42-result.json','utf8'))));
 JS

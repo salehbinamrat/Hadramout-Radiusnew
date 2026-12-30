@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {join,dirname} from 'node:path';
 import {verifyMaintenancePermit,DELL42_BASE,DELL42_MIGRATION} from './dell42-maintenance-permit.mjs';
+import {readPermitState} from './dell42-permit-state.mjs';
 const lib=dirname(fileURLToPath(import.meta.url));
 const sha=x=>/^[a-f0-9]{40}$/.test(x||'');
 const git=args=>execFileSync('git',['--no-replace-objects','-c','core.hooksPath=/dev/null',...args],{encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:15000}).trimEnd();
@@ -15,11 +16,18 @@ function protectedFile(path,max,privateFile=true) {
 }
 try {
   const [mode,...args]=process.argv.slice(2);
-  if(mode==='permit'||mode==='recovery-permit') {
+  if(mode==='committed') {
+    // This root-only record is published only after successful verification.
+    // It authorizes idempotent completion, never a new deployment.
+    if(process.getuid()!==0||args.length!==2||!sha(args[0])||!/^[a-f0-9]{64}$/.test(args[1]))throw Error();
+    const j=protectedFile('/var/lib/hadramout-update/private/swap.journal',1024).toString().trimEnd().split('\n');
+    if(j.length!==6||j[0]!==DELL42_BASE||j[3]!=='COMMITTED'||j[4]!==args[0]||j[5]!==args[1]||
+       !new RegExp('^/var/www/\\.hadramout-stage-'+args[0]+'-[0-9]+$').test(j[1])||
+       !new RegExp('^/var/www/\\.hadramout-previous-'+DELL42_BASE+'-[0-9]+$').test(j[2]))throw Error();
+  } else if(mode==='permit'||mode==='recovery-permit') {
     if(process.getuid()!==0||args.length!==2||!sha(args[0])||!/^[a-f0-9]{64}$/.test(args[1]))throw Error();
     const root='/var/lib/hadramout-update/private/';
-    const value=JSON.parse(protectedFile(root+'dell42-maintenance.json',4096));
-    const signature=protectedFile(root+'dell42-maintenance.sig',64);
+    const {permit:value,signature}=readPermitState(root+'dell42-maintenance.json');
     const pem=protectedFile('/etc/hadramout-update/publisher.pem',4096,false);
     // Expiry gates new execution. A durable journal permits only recovery of an
     // already-started transaction after expiry, never starting another update.
