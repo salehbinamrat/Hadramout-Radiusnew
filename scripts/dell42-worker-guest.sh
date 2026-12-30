@@ -11,6 +11,23 @@ state=/var/lib/hadramout-update
 private=$state/private
 base=903835eb662146e8b6b328b6c2bd9bce95645dda
 user=labapp
+proof_dir="/etc/systemd/system/hadramout-update-verify@$user.service.d"
+proof="$proof_dir/radiusplus.conf"
+check_boot_proof() {
+  cmp -s "$proof" /opt/dell42-proof.original &&
+    [[ $(systemctl show "hadramout-update-verify@$user.service" -p Result --value) == success ]] &&
+    cmp -s /etc/hadramout-update/publisher.pem /run/hadramout-update-verified.pem
+}
+expect_dropin_denial() {
+  systemctl daemon-reload
+  if bash "$root/scripts/install-dell42-maintenance.sh" /root/dell42-bundle >/opt/dell42-denied.log 2>&1; then
+    echo '::error::Untrusted service override accepted'
+    exit 1
+  fi
+  grep -qx MAINTENANCE_RECOVERY_DROPIN_HOLD /opt/dell42-denied.log
+  sha256sum -c /opt/dell42-worker-before
+  [[ ! -e $private/dell42-install.pending && ! -e $private/dell42-maintenance.json ]]
+}
 as_app() { runuser -u "$user" -- env -i HOME=/home/labapp USER=labapp LOGNAME=labapp PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin LANG=C.UTF-8 COREPACK_ENABLE_DOWNLOAD_PROMPT=0 "$@"; }
 sql() { mariadb --protocol=socket -uroot -BN dell42_lab -e "$1"; }
 central_reply() {
@@ -231,6 +248,12 @@ NGINX
   mkdir -p /etc/systemd/system/pm2-labapp.service.d
   printf '[Unit]\nRequires=hadramout-update-recover.service\nAfter=hadramout-update-recover.service\nWants=hadramout-update-verify@labapp.service\n' >/etc/systemd/system/pm2-labapp.service.d/hadramout-update.conf
   chmod 644 /etc/systemd/system/pm2-labapp.service.d/hadramout-update.conf
+  # Use the original panel installer's post-PM2 proof, including its exact
+  # whitespace. A bare template does not reproduce the production setup.
+  git -C "$root" show "$base:frontend/vps-install/radiusplus-supervisor.sh" |
+    awk '/cat >"\$tmp\/verified" <</ {copy=1; next} /^UNIT$/ {copy=0} copy' >/opt/dell42-proof.original
+  install -d -m 755 "$proof_dir"
+  install -m 644 /opt/dell42-proof.original "$proof"
   systemctl daemon-reload
   systemctl enable pm2-labapp
   bash "$root/scripts/install-mobile-local-tls.sh" "$user"
@@ -316,6 +339,17 @@ DIAGNOSTIC
   sha256sum -c /opt/dell42-worker-before
   cp /root/dell42-valid.json /root/dell42-bundle/maintenance.json
   cp /root/dell42-valid.sig /root/dell42-bundle/maintenance.sig
+  # All denials use the valid permit and must precede any supervisor switch.
+  printf '# unexpected edit\n' >>"$proof"
+  expect_dropin_denial
+  install -m 664 /opt/dell42-proof.original "$proof"
+  expect_dropin_denial
+  install -m 644 /opt/dell42-proof.original "$proof"
+  printf '[Service]\nTimeoutStartSec=600\n' >"$proof_dir/extra.conf"
+  expect_dropin_denial
+  rm "$proof_dir/extra.conf"
+  systemctl daemon-reload
+  [[ $(systemctl show "hadramout-update-verify@$user.service" -p DropInPaths --value) == "$proof" ]]
   # Exercise the new request barrier with the historical library still live.
   cp /usr/local/sbin/hadramout-update-request /opt/dell42-old-request
   install -m 755 "$root/frontend/vps-install/safe-update/request.sh" /usr/local/sbin/hadramout-update-request
@@ -332,6 +366,7 @@ DIAGNOSTIC
     exit 1
   fi
   cp "$private/dell42-maintenance.json" /opt/dell42-signed-state
+  cmp "$proof" /opt/dell42-proof.original
   check_site
   cmp "$private/dell42-install-$target/radius-default.before" "$app/backend/freeradius-config/sites-enabled/default"
   ;;
@@ -368,7 +403,8 @@ interrupt)
 verify-recovery)
   found=false
   for i in $(seq 1 180); do
-    if [[ -f $state/status.json ]] && grep -q '"errorCode":"recovered"' "$state/status.json" && [[ ! -e $private/swap.journal ]]; then found=true; break; fi
+    if [[ -f $state/status.json ]] && grep -q '"errorCode":"recovered"' "$state/status.json" &&
+       [[ ! -e $private/swap.journal ]] && check_boot_proof; then found=true; break; fi
     sleep 2
   done
   $found
@@ -404,6 +440,7 @@ verify-success)
   $found
   [[ ! -e $private/dell42-maintenance.json && ! -e $private/swap.journal ]]
   [[ ! -e /etc/systemd/system/hadramout-update.service.d/dell42.conf ]]
+  check_boot_proof
   [[ $(as_app git -C "$app" rev-parse HEAD) == "$(cat /opt/dell42-target)" ]]
   [[ $(sql "SELECT balance FROM pppoe_users WHERE id='p5-user'") == 4050 ]]
   [[ $(sql "SELECT value FROM radreply WHERE username='dell42-post-switch'") == retained ]]
@@ -452,7 +489,8 @@ verify-success)
 import {readFileSync,writeFileSync} from 'node:fs';
 writeFileSync('/opt/dell42-result.json',JSON.stringify({baseline:'903835eb662146e8b6b328b6c2bd9bce95645dda',target:readFileSync('/opt/dell42-target','utf8').trim(),node:process.versions.node,
  environment:'disposable-debian-systemd-container',data:'synthetic',fromMigrations:42,toMigrations:43,releaseApproved:false,
- passed:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage','legacy-request-barrier','committed-cleanup-recovery','radius-site-reloaded','sql-failure-no-ack','rest-after-sql-recovery'],
+ passed:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage','legacy-request-barrier','committed-cleanup-recovery','radius-site-reloaded','sql-failure-no-ack','rest-after-sql-recovery',
+    'panel-boot-proof-preserved','unexpected-recovery-dropin-denied'],
  notVerified:['physical-kernel-reboot','production-radius-accounting-load','physical-cloud-path','production-signing-key','real-GitHub-release-transport']},null,2)+'\n');
 console.log('::notice::DELL42_REPORT='+JSON.stringify(JSON.parse(readFileSync('/opt/dell42-result.json','utf8'))));
 JS
