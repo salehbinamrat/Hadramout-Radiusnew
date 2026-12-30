@@ -1,0 +1,222 @@
+#!/bin/bash
+# Disposable systemd container ONLY. Real worker, services and synthetic accounts.
+set -Eeuo pipefail
+umask 077
+[[ $EUID == 0 && -e /.dockerenv && $(hostname) == hadramout-dell42-lab && $(ps -p 1 -o comm=) == systemd ]]
+[[ -f /opt/dell42-isolated && -f /etc/debian_version ]]
+root=/root/dell42-source
+app=/var/www/salfanet-radius
+lib=/usr/local/lib/hadramout-update
+state=/var/lib/hadramout-update
+private=$state/private
+base=903835eb662146e8b6b328b6c2bd9bce95645dda
+user=labapp
+as_app() { runuser -u "$user" -- env -i HOME=/home/labapp USER=labapp LOGNAME=labapp PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin LANG=C.UTF-8 COREPACK_ENABLE_DOWNLOAD_PROMPT=0 "$@"; }
+sql() { mariadb --protocol=socket -uroot -BN dell42_lab -e "$1"; }
+trap 'echo "::error::Dell42 systemd fixture failed at line $LINENO (${1:-unknown})"' ERR
+case "${1:-}" in
+setup)
+  [[ ! -e $app && ! -e $root && ! -e $lib ]]
+  useradd -m -s /bin/bash "$user"
+  install -d -m 755 /var/www "$lib" "$state" /etc/hadramout-update /opt/dell42-transport
+  install -d -m 700 "$private"
+  git clone --quiet /opt/source.bundle "$root"
+  git -C "$root" checkout -B main
+  git -C "$root" remote set-url origin https://github.com/salehbinamrat/Hadramout-Radiusnew.git
+  git -C "$root" update-ref refs/remotes/origin/main HEAD
+  chmod 700 "$root"
+  target=$(git -C "$root" rev-parse HEAD)
+  [[ $target == "$(cat /opt/dell42-target)" ]]
+  git clone --bare --quiet "$root" /opt/dell42-transport/mirror.git
+  git --git-dir=/opt/dell42-transport/mirror.git symbolic-ref HEAD refs/heads/main
+  git config --file /opt/dell42-transport/transport.gitconfig --add safe.directory /opt/dell42-transport/mirror.git
+  install -m 644 "$root/frontend/vps-install/safe-update/lab-git-transport.sh" /opt/dell42-transport/dispatch.sh
+  chmod 444 /opt/dell42-transport/transport.gitconfig
+  find /opt/dell42-transport/mirror.git -type f -exec chmod 444 {} +
+  find /opt/dell42-transport/mirror.git -type d -exec chmod 555 {} +
+  dpkg-divert --local --rename --divert /usr/bin/git.dell42-real --add /usr/bin/git
+  cat >/usr/bin/git <<'GIT'
+#!/bin/bash
+set -euo pipefail
+[[ -e /.dockerenv && -e /opt/dell42-isolated && $(hostname) == hadramout-dell42-lab ]]
+source /opt/dell42-transport/dispatch.sh
+lab_git_dispatch /usr/bin/git.dell42-real /opt/dell42-transport/mirror.git "$@"
+GIT
+  chmod 755 /usr/bin/git
+  /usr/bin/git.dell42-real clone --quiet /opt/dell42-transport/mirror.git "$app"
+  git -C "$app" checkout --detach "$base"
+  git -C "$app" remote set-url origin https://github.com/salehbinamrat/Hadramout-Radiusnew.git
+  systemctl enable --now mariadb redis-server nginx freeradius
+  mariadb -uroot -e "CREATE DATABASE dell42_lab; CREATE USER 'fixture'@'127.0.0.1' IDENTIFIED BY 'fixture'; GRANT ALL ON dell42_lab.* TO 'fixture'@'127.0.0.1';"
+  cat >"$app/.env" <<ENV
+DATABASE_URL=mysql://fixture:fixture@127.0.0.1:3306/dell42_lab
+NEXTAUTH_SECRET=$(openssl rand -hex 32)
+CRON_SECRET=$(openssl rand -hex 32)
+NEXTAUTH_URL=http://127.0.0.1
+NEXT_PUBLIC_APP_URL=http://127.0.0.1
+UPLOAD_DIR=/var/data/salfanet/uploads
+ENV
+  cp "$app/.env" "$app/backend/.env"
+  cp "$app/.env" "$app/frontend/.env"
+  cp "$app/deploy/ecosystem.config.js" "$app/ecosystem.config.js"
+  mkdir -p "$app/logs" /var/data/salfanet/uploads /var/data/salfanet/baileys_auth
+  chown -R "$user:$user" "$app" /var/data/salfanet
+  as_app bash -ec 'cd "$1"; pnpm install --frozen-lockfile; pnpm --filter @salfanet/shared-types build; pnpm --filter @salfanet/backend exec prisma generate; pnpm --filter @salfanet/backend exec prisma migrate deploy; export NEXT_PUBLIC_HADRAMOUT_BUILD_COMMIT="$2" NEXT_TELEMETRY_DISABLED=1 DATABASE_URL=mysql://build:build@127.0.0.1:1/build; pnpm --filter @salfanet/backend build; pnpm --filter @salfanet/frontend build' bash "$app" "$base"
+  for part in frontend backend; do
+    out="$app/$part/.next/standalone/$part"
+    mkdir -p "$out/.next" "$out/public"
+    cp -a "$app/$part/.next/static" "$out/.next/"
+    if [[ -d $app/$part/public ]]; then cp -a "$app/$part/public/." "$out/public/"; fi
+    cp "$app/.env" "$out/.env"
+  done
+  chown -R "$user:$user" "$app"
+  mariadb -uroot dell42_lab <"$root/scripts/phase5a/database-fixtures.sql"
+  sql "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL" | grep -qx 42
+  printf '\nhadramout_ci Cleartext-Password := "fixture-radius-only"\n' >>/etc/freeradius/3.0/mods-config/files/authorize
+  systemctl restart freeradius
+  cat >/etc/nginx/sites-enabled/default <<'NGINX'
+server {
+ listen 127.0.0.1:80;
+ location /api/auth/ { proxy_pass http://127.0.0.1:3000; }
+ location /api/ { proxy_pass http://127.0.0.1:3001; }
+ location / { proxy_pass http://127.0.0.1:3000; }
+}
+NGINX
+  nginx -t
+  systemctl reload nginx
+  # Install the actual historical root supervisor as the starting fixture.
+  for f in journal.mjs verify-deployment.sh worker.sh db-backup-verify.sh swap-dirs.sh verify-approval.mjs copy-install-config.sh check-install-tree.sh verify-recovery.sh check-origin.sh http-health.sh host-readiness.sh failure-recover.sh; do
+    git -C "$root" show "$base:frontend/vps-install/safe-update/$f" >"$lib/$f"
+    chmod 755 "$lib/$f"
+  done
+  for f in check-migration-history.mjs migrations-v24.json; do git -C "$root" show "$base:deploy/$f" >"$lib/$f"; chmod 644 "$lib/$f"; done
+  git -C "$root" show "$base:backend/src/server/server-update-policy.ts" >"$lib/server-update-policy.ts"
+  chmod 644 "$lib/server-update-policy.ts"
+  for f in hadramout-update.service hadramout-update-recover.service hadramout-update-failure-recover.service hadramout-update-verify@.service; do
+    git -C "$root" show "$base:frontend/vps-install/safe-update/$f" >"/etc/systemd/system/$f"
+    chmod 644 "/etc/systemd/system/$f"
+  done
+  git -C "$root" show "$base:frontend/vps-install/safe-update/request.sh" >/usr/local/sbin/hadramout-update-request
+  chmod 755 /usr/local/sbin/hadramout-update-request
+  printf '%s\n' "$user" >/etc/hadramout-update/app-user
+  as_app bash -ec 'cd "$1"; pm2 start ecosystem.config.js; pm2 save' bash "$app"
+  env PATH="$PATH" pm2 startup systemd -u "$user" --hp /home/labapp
+  mkdir -p /etc/systemd/system/pm2-labapp.service.d
+  printf '[Unit]\nRequires=hadramout-update-recover.service\nAfter=hadramout-update-recover.service\nWants=hadramout-update-verify@labapp.service\n' >/etc/systemd/system/pm2-labapp.service.d/hadramout-update.conf
+  chmod 644 /etc/systemd/system/pm2-labapp.service.d/hadramout-update.conf
+  systemctl daemon-reload
+  systemctl enable pm2-labapp
+  bash "$root/scripts/install-mobile-local-tls.sh" "$user"
+  bash "$root/frontend/vps-install/install-nas-sync.sh" "$user"
+  # Inert cloud configuration fixtures. No live tunnel, peer, route or public key.
+  install -d -m 700 /etc/wireguard /var/lib/hadramout-links
+  printf '# synthetic cloud preservation fixture; no tunnel enabled\n' >/etc/wireguard/dell42.conf
+  printf '{"synthetic":true,"sites":[]}\n' >/var/lib/hadramout-links/dell42.json
+  sha256sum /etc/wireguard/dell42.conf /var/lib/hadramout-links/dell42.json >/opt/dell42-cloud-before
+  sha256sum /etc/freeradius/3.0/mods-config/files/authorize >/opt/dell42-radius-before
+  install -d -m 700 /root/dell42-bundle
+  cd "$root"
+  node --input-type=module - <<'JS'
+import {generateKeyPairSync,createHash,sign} from 'node:crypto';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {maintenanceMessage,DELL42_BASE,DELL42_MIGRATION} from './scripts/dell42-maintenance-permit.mjs';
+const pair=generateKeyPairSync('ed25519'),pem=pair.publicKey.export({type:'spki',format:'pem'});
+const git=(...args)=>execFileSync('git',args).toString().trim();
+const archive=execFileSync('git',['archive','--format=tar','HEAD'],{maxBuffer:256*1024*1024});
+const value={format:'hadramout-dell42-maintenance/v1',repository:'salehbinamrat/Hadramout-Radiusnew',baseline:DELL42_BASE,
+ target:git('rev-parse','HEAD'),tree:git('rev-parse','HEAD^{tree}'),archiveSha256:createHash('sha256').update(archive).digest('hex'),archiveSize:archive.length,
+ fromVersion:'24.0.9',version:readFileSync('VERSION','utf8').trim(),migrationSha256:DELL42_MIGRATION,fromMigrations:42,toMigrations:43,
+ publisherSha256:createHash('sha256').update(pem).digest('hex'),expiresAt:Date.now()+86400000};
+const put=(p,x)=>writeFileSync(p,x,{mode:0o600});
+put('/etc/hadramout-update/publisher.pem',pem);
+put('/root/dell42-bundle/maintenance.json',JSON.stringify(value));
+put('/root/dell42-bundle/maintenance.sig',sign(null,Buffer.from(maintenanceMessage(value)),pair.privateKey));
+put('/root/dell42-valid.json',JSON.stringify(value));
+put('/root/dell42-valid.sig',readFileSync('/root/dell42-bundle/maintenance.sig'));
+const expired={...value,expiresAt:Date.now()-1000};
+put('/root/dell42-expired.json',JSON.stringify(expired));
+put('/root/dell42-expired.sig',sign(null,Buffer.from(maintenanceMessage(expired)),pair.privateKey));
+put('/root/dell42-wrong.sig',sign(null,Buffer.from(maintenanceMessage(value)),generateKeyPairSync('ed25519').privateKey));
+JS
+  source "$lib/http-health.sh"
+  ready=false
+  for i in $(seq 1 60); do if verify_proxy_health "$base" http://127.0.0.1; then ready=true; break; fi; sleep 2; done
+  $ready
+  # Reject signatures before installing a service or touching the live app.
+  sha256sum "$lib/worker.sh" > /opt/dell42-worker-before
+  cp /root/dell42-wrong.sig /root/dell42-bundle/maintenance.sig
+  if bash "$root/scripts/install-dell42-maintenance.sh" /root/dell42-bundle; then exit 1; fi
+  sha256sum -c /opt/dell42-worker-before
+  cp /root/dell42-expired.json /root/dell42-bundle/maintenance.json
+  cp /root/dell42-expired.sig /root/dell42-bundle/maintenance.sig
+  if bash "$root/scripts/install-dell42-maintenance.sh" /root/dell42-bundle; then exit 1; fi
+  sha256sum -c /opt/dell42-worker-before
+  cp /root/dell42-valid.json /root/dell42-bundle/maintenance.json
+  cp /root/dell42-valid.sig /root/dell42-bundle/maintenance.sig
+  bash "$root/scripts/install-dell42-maintenance.sh" /root/dell42-bundle
+  ;;
+interrupt)
+  # Stop only the synthetic proxy after preflight, to hold the real worker at
+  # post-swap health until the host cuts power to this disposable container.
+  found=false
+  for i in $(seq 1 2400); do
+    if [[ -f $state/status.json ]] && grep -q '"step":"backup"' "$state/status.json"; then found=true; break; fi
+    if [[ -f $state/status.json ]] && grep -q '"phase":"error"' "$state/status.json"; then cat "$state/status.json"; exit 1; fi
+    sleep 1
+  done
+  $found
+  systemctl stop nginx
+  found=false
+  for i in $(seq 1 600); do
+    if grep -q '"step":"health"' "$state/status.json"; then found=true; break; fi
+    if grep -q '"phase":"error"' "$state/status.json"; then cat "$state/status.json"; exit 1; fi
+    sleep .2
+  done
+  $found
+  sql "INSERT INTO radreply(username,attribute,op,value) VALUES ('dell42-post-switch','Reply-Message','=','retained'); UPDATE pppoe_users SET balance=4050 WHERE id='p5-user';"
+  touch /opt/dell42-cut-ready
+  ;;
+verify-recovery)
+  found=false
+  for i in $(seq 1 180); do
+    if [[ -f $state/status.json ]] && grep -q '"errorCode":"recovered"' "$state/status.json" && [[ ! -e $private/swap.journal ]]; then found=true; break; fi
+    sleep 2
+  done
+  $found
+  [[ $(as_app git -C "$app" rev-parse HEAD) == "$base" ]]
+  [[ $(sql "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL") == 43 ]]
+  [[ $(sql "SELECT balance FROM pppoe_users WHERE id='p5-user'") == 4050 ]]
+  [[ $(sql "SELECT value FROM radreply WHERE username='dell42-post-switch'") == retained ]]
+  [[ $(sql "SELECT acctinputoctets FROM radacct WHERE acctuniqueid='p5-unique'") == 4294967303 ]]
+  sha256sum -c /opt/dell42-cloud-before /opt/dell42-radius-before
+  systemctl reset-failed hadramout-update.service
+  systemctl start --no-block hadramout-update.service
+  ;;
+verify-success)
+  found=false
+  for i in $(seq 1 2400); do
+    if grep -q '"phase":"done"' "$state/status.json"; then found=true; break; fi
+    if grep -q '"phase":"error"' "$state/status.json"; then cat "$state/status.json"; exit 1; fi
+    sleep 1
+  done
+  $found
+  [[ ! -e $private/dell42-maintenance.json && ! -e $private/swap.journal ]]
+  [[ ! -e /etc/systemd/system/hadramout-update.service.d/dell42.conf ]]
+  [[ $(as_app git -C "$app" rev-parse HEAD) == "$(cat /opt/dell42-target)" ]]
+  [[ $(sql "SELECT balance FROM pppoe_users WHERE id='p5-user'") == 4050 ]]
+  [[ $(sql "SELECT value FROM radreply WHERE username='dell42-post-switch'") == retained ]]
+  [[ $(sql "SELECT acctinputoctets FROM radacct WHERE acctuniqueid='p5-unique'") == 4294967303 ]]
+  sha256sum -c /opt/dell42-cloud-before /opt/dell42-radius-before
+  as_app pm2 jlist | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const p=JSON.parse(s);if(!["salfanet-frontend","salfanet-backend","salfanet-cron","salfanet-wa"].every(n=>p.some(x=>x.name===n&&x.pm2_env.status==="online")))process.exit(1)})'
+  radtest -t pap hadramout_ci fixture-radius-only 127.0.0.1 0 testing123 | grep -q Access-Accept
+  node --input-type=module - <<'JS'
+import {readFileSync,writeFileSync} from 'node:fs';
+writeFileSync('/opt/dell42-result.json',JSON.stringify({baseline:'903835eb662146e8b6b328b6c2bd9bce95645dda',target:readFileSync('/opt/dell42-target','utf8').trim(),node:process.versions.node,
+ environment:'disposable-debian-systemd-container',data:'synthetic',fromMigrations:42,toMigrations:43,releaseApproved:false,
+ passed:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged'],
+ notVerified:['physical-kernel-reboot','production-radius-accounting-load','physical-cloud-path','production-signing-key','real-GitHub-release-transport']},null,2)+'\n');
+JS
+  ;;
+*) exit 2;;
+esac

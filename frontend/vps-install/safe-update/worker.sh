@@ -10,6 +10,20 @@ LIB=/usr/local/lib/hadramout-update
 APP=/var/www/salfanet-radius
 PARENT=/var/www
 [ "$(id -u)" = 0 ] || exit 1
+MAINTENANCE=false
+BASE_EXPANDED=false
+permit_mode=permit
+if [ "${1:-}" = --dell42-maintenance ]; then
+  [ "$#" = 1 ] || exit 1
+  MAINTENANCE=true
+  shift
+elif [ "${1:-}" = --recover ] && [ -f "$PRIVATE/dell42-maintenance.json" ] && [ -f "$PRIVATE/swap.journal" ]; then
+  MAINTENANCE=true
+  permit_mode=recovery-permit
+elif [ -e "$PRIVATE/dell42-maintenance.json" ] && [ "${1:-}" != --recover ]; then
+  # Never consume a maintenance authorization through an ordinary panel request.
+  exit 1
+fi
 APP_USER=$(cat /etc/hadramout-update/app-user)
 [[ "$APP_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] && [ "$APP_USER" != root ] || exit 1
 APP_HOME=$(getent passwd "$APP_USER" | cut -d: -f6)
@@ -40,6 +54,10 @@ OP=${req[2]:-}
 [[ -z "$OP" || "$OP" =~ ^[a-f0-9]{32}$ ]] || exit 1
 source "$LIB/verify-deployment.sh"
 [[ "$TARGET" =~ ^[a-f0-9]{40}$ && "$DIGEST" =~ ^[a-f0-9]{64}$ ]] || exit 1
+if $MAINTENANCE; then
+  [ -z "$OP" ] || exit 1
+  node "$LIB/verify-dell42-maintenance.mjs" "$permit_mode" "$TARGET" "$DIGEST" >/dev/null
+fi
 exec 8>"$PRIVATE/worker.lock"
 flock -n 8 || exit 1
 [ ! -f "$PRIVATE/v24.journal" ] || exit 1
@@ -66,8 +84,26 @@ read_database() {
   [[ "$DB" =~ ^[A-Za-z0-9_]+$ ]]
 }
 # Never retain a successful status on boot on the strength of HEAD alone.
+schema_matches() {
+  as_app bash -ec 'cd "$1/backend"; pnpm exec prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code' bash "$1"
+}
+dell42_history() {
+  mariadb --no-defaults --protocol=socket --socket=/run/mysqld/mysqld.sock -uroot -BN "$DB" \
+    -e "SELECT migration_name,checksum,IF(finished_at IS NULL,0,1),DATE_FORMAT(started_at,'%Y%m%d%H%i%s.%f') FROM _prisma_migrations WHERE rolled_back_at IS NULL ORDER BY started_at" |
+    as_app node "$LIB/verify-dell42-maintenance.mjs" history "$APP" "$1"
+}
 recovery_database() {
-  read_database && verify_history "$APP"
+  read_database || return 1
+  if $MAINTENANCE && [ "$LOCAL" = 903835eb662146e8b6b328b6c2bd9bce95645dda ] &&
+      [ "$(as_app git -C "$APP" rev-parse HEAD)" = "$LOCAL" ]; then
+    if dell42_history 42; then schema_matches "$APP"; return $?; fi
+    dell42_history 43 || return 1
+    [ "$(as_app git -C "$stage" rev-parse HEAD)" = "$TARGET" ] || return 1
+    as_app bash "$LIB/check-install-tree.sh" "$stage" || return 1
+    verify_history "$stage" && schema_matches "$stage"
+  else
+    verify_history "$APP"
+  fi
 }
 source "$LIB/http-health.sh"
 health() {
@@ -158,6 +194,7 @@ for cmd in git node pnpm pm2 mariadb mariadb-dump mariadb-install-db mariadbd ma
 as_app bash "$LIB/check-install-tree.sh" "$APP"
 LOCAL=$(as_app git -C "$APP" rev-parse HEAD)
 [[ "$LOCAL" =~ ^[a-f0-9]{40}$ ]] && [ "$LOCAL" != "$TARGET" ] || false
+if $MAINTENANCE; then [ "$LOCAL" = 903835eb662146e8b6b328b6c2bd9bce95645dda ]; fi
 as_app bash "$LIB/check-origin.sh" "$APP"
 # Unsupported layouts fail closed. Preserve existing .env, ecosystem, and known persistent paths.
 read_database
@@ -188,6 +225,10 @@ as_app git -C "$APP" ls-files --others --exclude-standard -z |
   node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{if(s.split("\0").filter(Boolean).some(p=>!(/^(ecosystem\.config\.js|INSTALLATION_INFO\.txt|VERSION|\.env)$/.test(p)||/^(backend|frontend|public)\/public\/uploads\//.test(p)||/^(public\/uploads|data|logs|backup|backups)\//.test(p))))process.exit(1)})'
 step verify
 check_published_target() {
+  if $MAINTENANCE; then
+    node "$LIB/verify-dell42-maintenance.mjs" permit "$TARGET" "$DIGEST" >/dev/null
+    return $?
+  fi
   local refs
   refs=$(as_app timeout 20 git -c http.followRedirects=false ls-remote --exit-code \
     https://github.com/salehbinamrat/Hadramout-Radiusnew.git refs/tags/server-approved 'refs/tags/server-approved^{}') || return 1
@@ -199,11 +240,19 @@ check_published_target() {
     END {exit (bad || t!=1 || p>1 || (p ? peeled : tag)!=target)}'
 }
 check_published_target
-approved=$(node --experimental-strip-types --no-warnings "$LIB/verify-approval.mjs" "$TARGET" "$DIGEST")
+approval() {
+  if $MAINTENANCE; then node "$LIB/verify-dell42-maintenance.mjs" permit "$TARGET" "$DIGEST"
+  else node --experimental-strip-types --no-warnings "$LIB/verify-approval.mjs" "$TARGET" "$DIGEST"; fi
+}
+approved=$(approval)
 read -r tree bytes from_version to_version policy restore_source <<<"$approved"
 case "$policy" in
   unchanged) verify_history "$APP" ;;
   airmax-24-to-25) [ "$restore_source" = "-" ] ;;
+  dell42-maintenance)
+    $MAINTENANCE && [ "$restore_source" = "-" ]
+    if ! dell42_history 42; then dell42_history 43; BASE_EXPANDED=true; fi
+    ;;
   *) false ;;
 esac
 [[ "$bytes" =~ ^[1-9][0-9]{0,8}$ ]] || false
@@ -230,10 +279,14 @@ as_app git -C "$STAGE" archive --format=tar "$TARGET" |
   process.stdin.on("end",()=>{if(n!==Number(process.argv[1])||hash.digest("hex")!==process.argv[2])process.exit(1)})' "$bytes" "$DIGEST"
 # A separate signature policy admits only the pinned additive transition.
 transition() {
+  if $MAINTENANCE; then
+    as_app bash -ec 'cd "$1"; exec node "$2" transition "$3" "$4"' bash "$STAGE" "$LIB/verify-dell42-maintenance.mjs" "$LOCAL" "$TARGET"
+    return $?
+  fi
   as_app bash -ec 'cd "$1"; shift; exec node --experimental-strip-types --no-warnings "$@"' bash \
     "$STAGE" "$LIB/verify-approval.mjs" --transition "$LOCAL" "$TARGET" "$policy" "$restore_source"
 }
-if [ "$policy" = airmax-24-to-25 ]; then
+if [ "$policy" = airmax-24-to-25 ] || $MAINTENANCE; then
   transition
 else
 as_app git -C "$STAGE" diff --quiet "$LOCAL" "$TARGET" -- backend/prisma frontend/prisma deploy/freeradius backend/freeradius-config deploy/migrations-v24.json deploy/check-migration-history.mjs frontend/vps-install deploy/nginx deploy/nginx-salfanet.conf deploy/salfanet-subdomains.conf deploy/ecosystem.config.js deploy/deploy.sh deploy/fix-nginx-uploads.sh deploy/fix-pm2-limits.sh deploy/docker-compose.prod.yml frontend/vps-install/safe-update backend/src/server/server-update-policy.ts scripts/mobile-local-tls.py scripts/install-mobile-local-tls.sh
@@ -255,11 +308,18 @@ as_app bash "$LIB/copy-install-config.sh" prepare "$APP" "$STAGE"
 step stage
 as_app bash -c 'cd "$1" && pnpm install --frozen-lockfile && pnpm --filter @salfanet/shared-types build && pnpm --filter @salfanet/backend exec prisma generate' bash "$STAGE"
 step migration
-schema_matches() {
-  as_app bash -ec 'cd "$1/backend"; pnpm exec prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code' bash "$1"
-}
 expand=0
-if [ "$policy" = airmax-24-to-25 ]; then
+if $MAINTENANCE; then
+  if $BASE_EXPANDED; then
+    dell42_history 43
+    verify_history "$STAGE"
+    schema_matches "$STAGE"
+  else
+    dell42_history 42
+    schema_matches "$APP"
+    expand=1
+  fi
+elif [ "$policy" = airmax-24-to-25 ]; then
   # After a failed switch, an intact expansion may already be present.
   # A partial migration must fail both checks. Never resolve or undo it here.
   if verify_history "$STAGE" login; then
@@ -290,7 +350,11 @@ sync -f "$PRIVATE"
 stop_services "${SERVICES[@]}"
 mkdir -m 700 "$BACKUP"
 if [ "$expand" = 1 ]; then
-  as_app cat "$STAGE/backend/prisma/migrations/20261220013000_airmax_monitoring/migration.sql" >"$BACKUP/airmax.sql"
+  if $MAINTENANCE; then
+    as_app cat "$STAGE/backend/prisma/migrations/20261230000100_antenna_starlink/migration.sql" >"$BACKUP/dell42.sql"
+  else
+    as_app cat "$STAGE/backend/prisma/migrations/20261220013000_airmax_monitoring/migration.sql" >"$BACKUP/airmax.sql"
+  fi
 fi
 bash "$LIB/db-backup-verify.sh" "$DB" "$BACKUP" "$STATE/restore-$stamp"
 printf 'installed=%s\ntarget=%s\nversion=%s\noperation=%s\nbackup_completed_utc=%s\n' "$LOCAL" "$TARGET" "$from_version" "$OP" "$(date -u +%FT%TZ)" >"$BACKUP/recovery-point"
@@ -325,7 +389,7 @@ tar -C "$BACKUP/verify-files" -df "$BACKUP/files.tar"
 rm -rf -- "$BACKUP/verify-files"
 # Recheck approval and local state before switching; never accept a different target.
 check_published_target
-[ "$(node --experimental-strip-types --no-warnings "$LIB/verify-approval.mjs" "$TARGET" "$DIGEST")" = "$approved" ]
+[ "$(approval)" = "$approved" ]
 [ "$(as_app git -C "$APP" rev-parse HEAD)" = "$LOCAL" ]
 as_app bash "$LIB/check-install-tree.sh" "$APP"
 as_app bash "$LIB/copy-install-config.sh" verify "$APP" "$STAGE"
@@ -333,7 +397,7 @@ if [ "$expand" = 1 ]; then
   step migration
   transition
   as_app bash "$LIB/check-install-tree.sh" "$STAGE"
-  verify_history "$STAGE" login
+  if $MAINTENANCE; then dell42_history 42; else verify_history "$STAGE" login; fi
   schema_matches "$APP"
   # Only after a verified restore rehearsal. Keep MariaDB and RADIUS online.
   printf '%s\n' "$TARGET" >"$PRIVATE/expansion.pending"
@@ -343,7 +407,7 @@ if [ "$expand" = 1 ]; then
   schema_matches "$STAGE"
   mv -T "$PRIVATE/expansion.pending" "$BACKUP/expansion.verified"
   sync -f "$PRIVATE"
-  [ "$(node --experimental-strip-types --no-warnings "$LIB/verify-approval.mjs" "$TARGET" "$DIGEST")" = "$approved" ]
+  [ "$(approval)" = "$approved" ]
 fi
 step switch
 verify_history "$STAGE"
@@ -378,6 +442,18 @@ verify_identity "$APP" "$to_version"
 pm save
 # Never restore an old database on failure. The additive tables are backward compatible.
 # Keep previous directory and verified backups. Success is published only after health.
+if $MAINTENANCE; then
+  cp "$PRIVATE/dell42-maintenance.json" "$BACKUP/maintenance-permit.json"
+  cp "$PRIVATE/dell42-maintenance.sig" "$BACKUP/maintenance-permit.sig"
+  override=/etc/systemd/system/hadramout-update.service.d/dell42.conf
+  if [ -e "$override" ]; then
+    [ ! -L "$override" ] && [ "$(stat -c '%u:%g:%a' "$override")" = 0:0:644 ]
+    printf '[Service]\nExecStart=\nExecStart=/bin/bash /usr/local/lib/hadramout-update/worker.sh --dell42-maintenance\n' | cmp -s - "$override"
+    rm -- "$override"
+    systemctl daemon-reload
+  fi
+fi
 status done complete "" "$TARGET"
+if $MAINTENANCE; then rm -f "$PRIVATE/dell42-maintenance.json" "$PRIVATE/dell42-maintenance.sig"; fi
 rm -f "$PRIVATE/swap.journal"
 sync -f "$PRIVATE"

@@ -8,7 +8,7 @@ const pem=pair.publicKey.export({type:'spki',format:'pem'});
 const now=Date.UTC(2026,0,1);
 const value={format:'hadramout-dell42-maintenance/v1',repository:'salehbinamrat/Hadramout-Radiusnew',
   baseline:DELL42_BASE,target:'a'.repeat(40),tree:'b'.repeat(40),archiveSha256:'c'.repeat(64),
-  archiveSize:1024,migrationSha256:DELL42_MIGRATION,fromMigrations:42,toMigrations:43,
+  archiveSize:1024,fromVersion:'24.0.9',version:'24.0.11',migrationSha256:DELL42_MIGRATION,fromMigrations:42,toMigrations:43,
   publisherSha256:createHash('sha256').update(pem).digest('hex'),expiresAt:now+86400000};
 const expected={installedCommit:DELL42_BASE,target:value.target,tree:value.tree,
   archiveSha256:value.archiveSha256,archiveSize:value.archiveSize,publisherSha256:value.publisherSha256};
@@ -35,7 +35,8 @@ test('signature, target, installed baseline and trusted publisher are mandatory'
 test('expired, overlong, malformed and unrelated migration permits fail closed',()=>{
   assert.equal(check(value,signature,pem,expected,value.expiresAt),false);
   for(const patch of [{expiresAt:now+8*86400000},{expiresAt:NaN},{archiveSize:0},
-    {archiveSize:256*1024*1024+1},{fromMigrations:40},{toMigrations:44},
+    {archiveSize:256*1024*1024+1},{fromMigrations:40},{toMigrations:44},{fromVersion:'24.0.8'},
+    {version:'24.0.9'},{version:'24.0.10'},
     {migrationSha256:'0'.repeat(64)},{repository:'foreign/project'},
     {baseline:'f'.repeat(40)},{extra:true}]) assert.equal(check({...value,...patch}),false);
   assert.equal(check(value,signature,pem+'\n'),false);

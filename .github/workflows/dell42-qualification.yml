@@ -4,7 +4,10 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - scripts/dell42-switch-lab.sh
+      - scripts/dell42-*.sh
+      - scripts/dell42-*.mjs
+      - scripts/*dell42-maintenance*
+      - frontend/vps-install/safe-update/**
       - .github/workflows/dell42-qualification.yml
 permissions:
   contents: read
@@ -40,4 +43,24 @@ jobs:
         with:
           name: dell42-${{ matrix.debian }}-${{ github.sha }}
           path: artifacts/dell42/result.json
+          if-no-files-found: error
+
+  signed-maintenance-worker:
+    strategy:
+      fail-fast: false
+      matrix:
+        debian: [bookworm, trixie]
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Qualify full maintenance and systemd recovery in disposable Debian
+        run: bash scripts/dell42-worker-lab.sh "${{ matrix.debian }}"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: dell42-worker-${{ matrix.debian }}-${{ github.sha }}
+          path: artifacts/dell42-worker/worker-${{ matrix.debian }}.json
           if-no-files-found: error

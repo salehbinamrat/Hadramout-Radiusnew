@@ -3,7 +3,7 @@
 import {createHash,createPublicKey,verify} from 'node:crypto';
 export const DELL42_BASE='903835eb662146e8b6b328b6c2bd9bce95645dda';
 export const DELL42_MIGRATION='f7b554280b8331331c4c74e5668be05b08e448841ca7172646e93943c627bfd2';
-const keys=['format','repository','baseline','target','tree','archiveSha256','archiveSize',
+const keys=['format','repository','baseline','target','tree','archiveSha256','archiveSize','fromVersion','version',
   'migrationSha256','fromMigrations','toMigrations','publisherSha256','expiresAt'];
 const hex=(x,n)=>typeof x==='string'&&new RegExp('^[a-f0-9]{'+n+'}$').test(x);
 export function maintenanceMessage(value) {
@@ -12,7 +12,8 @@ export function maintenanceMessage(value) {
      value.repository!=='salehbinamrat/Hadramout-Radiusnew'||value.baseline!==DELL42_BASE||
      !hex(value.target,40)||value.target===DELL42_BASE||!hex(value.tree,40)||
      !hex(value.archiveSha256,64)||!Number.isSafeInteger(value.archiveSize)||
-     value.archiveSize<1||value.archiveSize>256*1024*1024||
+     value.archiveSize<1||value.archiveSize>256*1024*1024||value.fromVersion!=='24.0.9'||
+     !/^24\.0\.(?:1[1-9]|[2-9][0-9])$/.test(value.version)||
      value.migrationSha256!==DELL42_MIGRATION||value.fromMigrations!==42||value.toMigrations!==43||
      !hex(value.publisherSha256,64)||!Number.isSafeInteger(value.expiresAt)) throw Error('Invalid maintenance permit');
   return keys.map(k=>String(value[k])).join('\n')+'\n';
