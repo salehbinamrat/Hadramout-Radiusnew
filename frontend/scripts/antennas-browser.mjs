@@ -120,6 +120,7 @@ try {
             billingTotals: { minorUnits: { USD: 1750 }, review: 1 },
             profiles: [0, 1, 2].map((i) => ({
               id: 's' + i,
+              version: '2026-10-11T12:00:00.000Z',
               name: ['المكتب الرئيسي', 'محطة الساحل', 'الفرع الشرقي'][i],
               accountNumber: 'ACC-••••00' + i,
               region: 'حضرموت',

@@ -14,7 +14,9 @@ const bundle = await build({
     import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
     import {AdminPermissionsContext} from './src/app/admin/admin-context';
     import Page from './src/app/admin/network/starlink/page';
-    const perms=location.search?['network.view']:['network.view','network.edit'];
+    const perms=location.search==='?both'?['network.view','network.edit','starlink.view']:
+      location.search==='?accounts'?['starlink.view']:location.search==='?denied'?[]:
+      location.search?['network.view']:['network.view','network.edit'];
     createRoot(document.getElementById('root')).render(
       <QueryClientProvider client={new QueryClient()}>
         <AdminPermissionsContext.Provider value={perms}><Page/></AdminPermissionsContext.Provider>
@@ -43,6 +45,8 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 820 }, colorScheme: theme, serviceWorkers: 'block' });
     page.setDefaultTimeout(6000);
     const errors = [], patches = [], calls = [];
+    const accountCalls = [];
+    let accountMode = 'ok', inventoryMode = 'ok';
     let mode = 'ok', saved, posted, canEdit = true, generation = 0;
     let configuration = { source: 'inventory', state: 'ok', messageAr: null };
     const rows = Array.from({ length: 505 }, (_, i) => ({
@@ -57,14 +61,25 @@ try {
       const url = new URL(req.url());
       if (url.pathname === '/') return route.fulfill({ contentType: 'text/html; charset=utf-8', body:
         '<!doctype html><html lang="ar" dir="rtl" class="' + theme + '"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body><div id="root" class="hadramout-admin"></div></body></html>' });
-      if (url.pathname === '/api/network/starlink/profiles') return route.fulfill({json:{profiles:[],grants:[]}});
+      if (url.pathname === '/api/network/starlink/profiles') {
+        accountCalls.push(req.method());
+        if (accountMode === 'denied') return route.fulfill({ status: 403, json: { error: 'PRIVATE-ERROR' } });
+        const profile = { id: 'account-device', name: 'ستارلينك 1', version: time(0), group: null,
+          billingStatus: 'UNKNOWN', needsUpdate: true, source: null, balanceDue: null, days: null };
+        return route.fulfill({ json: {
+          success: true, profiles: accountMode === 'bad-row' ? [null] : [profile],
+          grants: accountMode === 'partial' ? undefined : ['view','open','edit','create'],
+          billingTotals: { minorUnits: {}, review: 0 },
+        } });
+      }
       if (url.pathname !== '/api/network/starlink') return route.abort();
       const json = (value, status = 200) => route.fulfill({ status, json: value });
       const q = url.searchParams.get('q');
       const number = Number(url.searchParams.get('page'));
       calls.push([number, q, req.method()]);
       if (req.method() === 'GET') {
-        const selected = q ? rows.filter(row => row.name === q) : rows;
+        const selected = inventoryMode === 'partial' ? [{id:'old',name:'قديم',site:'الوادي'}] :
+          inventoryMode === 'empty' ? [] : q ? rows.filter(row => row.name === q) : rows;
         return json({ success: true, terminals: selected.slice(24 * (number - 1), 24 * number), tools: { grpcurl: true, definition: true },
           routers, areas, canEdit, configuration, total: selected.length, page: number, pageSize: 24, hasMore: number * 24 < selected.length });
       }
@@ -97,10 +112,13 @@ try {
         recoveredAlerts: mode === 'recovery' ? ['obstructed'] : null });
       return json({ ...common, state: 'diagnostics-verified', diagnostics, recoveredAlerts: dish.history[0].recoveredAlerts });
     });
-    const open = async query => {
+    const mount = async query => {
       await page.goto('https://starlink.invalid/' + query);
       if (css) await page.addStyleTag({ content: css });
       await page.addScriptTag({ content: bundle.outputFiles[0].text });
+    };
+    const open = async query => {
+      await mount(query);
       await page.getByRole('heading', { name: 'صحن 1', exact: true }).waitFor();
     };
     const first = page.locator('article').first(), second = page.locator('article').nth(1);
@@ -198,7 +216,7 @@ try {
     assert.deepEqual(calls.at(-1), [1,'اسم تجريبي','GET']);
     await page.getByRole('searchbox').fill('صحن 505');
     await show('صحن 505');
-    await button('إضافة جهاز').click();
+    await button('إضافة صحن').click();
     await page.getByLabel('اسم الجهاز').fill('صحن جديد');
     await page.getByLabel('وصف الموقع').fill('الموقع الرئيسي');
     await button('حفظ').click();
@@ -225,6 +243,54 @@ try {
     await open('?view');
     assert.equal(await button('تعديل').count(), 0);
     assert.equal(await button('قراءة التشخيص').count(), 0);
+    assert.deepEqual(accountCalls, []);
+    const before = calls.length;
+    await mount('?denied');
+    await show('ليست لديك صلاحية عرض حسابات ستارلينك');
+    await page.waitForTimeout(380);
+    assert.equal(calls.length, before);
+    assert.deepEqual(accountCalls, []);
+    await mount('?accounts');
+    await show('بانتظار الربط');
+    assert.equal(calls.length, before);
+    assert.equal(await button('تحديث السجل').count(), 0);
+
+    // The full page previously fell through to the admin error screen on either incomplete GET.
+    accountMode = 'partial';
+    await open('?both');
+    await show('تعذّر تحميل حسابات ستارلينك');
+    assert.equal(await button('ستارلينك 1').count(), 0);
+    await button('فحص الوصول', first).waitFor();
+    const requests = calls.length;
+    for (const next of ['bad-row','denied','ok']) {
+      accountMode = next;
+      await button('إعادة تحميل الحسابات').click();
+      await show(next === 'ok' ? 'بانتظار الربط' : next === 'denied' ? 'ليست لديك صلاحية عرض حسابات' : 'تعذّر تحميل حسابات');
+    }
+    assert.equal(calls.length, requests);
+    assert.doesNotMatch(await page.locator('body').innerText(), /PRIVATE-ERROR/);
+    inventoryMode = 'partial';
+    await mount('?both');
+    await show('تعذّر تحميل سجل الصحون');
+    await button('ستارلينك 1').waitFor();
+    assert.equal(await button('فحص الوصول').count(), 0);
+    const accountCount = accountCalls.length;
+    inventoryMode = 'empty';
+    await button('إعادة تحميل السجل').click();
+    await show('لا توجد أجهزة مسجلة في هذه الصفحة');
+    assert.equal(accountCalls.length, accountCount);
+    assert.equal(await button('إضافة جهاز').count(), 1);
+    assert.equal(await button('إضافة صحن').count(), 1);
+    await button('ستارلينك 1').click();
+    await show('الويب لا يضمن');
+    await button('متابعة يدوية').click();
+    await page.locator('[name="number"]').waitFor();
+    await button('إغلاق').click();
+    assert.ok(calls.slice(before).every(([, , method]) => method === 'GET'));
+    assert.ok(accountCalls.every(method => method === 'GET'));
+    assert.equal(page.context().pages().length, 1);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    console.log('PASS Starlink full-page load, partial replies, scoped retry, permissions and manual link', width, theme);
     assert.deepEqual(errors, []);
     console.log('PASS Starlink', width + 'px', css ? theme : 'unstyled', '505 dishes, paging, permissions, separate outages, manual checks, recovery, relink and stale responses.');
     await page.close();
