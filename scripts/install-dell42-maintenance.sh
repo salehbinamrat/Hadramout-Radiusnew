@@ -110,9 +110,31 @@ for unit in hadramout-update.service hadramout-update-failure-recover.service ha
   [[ -f $path && ! -L $path && $(stat -c '%u:%g:%a' "$path") == 0:0:644 ]]
   cmp -s "$root/frontend/vps-install/safe-update/$unit" "$path"
 done
-for unit in hadramout-update-failure-recover.service hadramout-update-recover.service "hadramout-update-verify@$user.service"; do
-  [[ -z $(systemctl show "$unit" -p DropInPaths --value) ]]
-done
+# The panel supervisor provisions exactly one post-PM2 boot proof. Preserve
+# that file in place. Never allow an override just because its name matches.
+check_recovery_dropins() {
+  local verify="hadramout-update-verify@$user.service" unit paths proof reload
+  proof="/etc/systemd/system/$verify.d/radiusplus.conf"
+  for unit in hadramout-update-failure-recover.service hadramout-update-recover.service "$verify"; do
+    paths=$(systemctl show "$unit" -p DropInPaths --value) || return 1
+    reload=$(systemctl show "$unit" -p NeedDaemonReload --value) || return 1
+    [[ $reload == no ]] || return 1
+    if [[ $unit != "$verify" ]]; then
+      [[ -z $paths ]] || return 1
+    elif [[ -z $paths ]]; then
+      # Older bootstrap installations have no proof drop-in.
+      [[ ! -e $proof && ! -L $proof ]] || return 1
+    else
+      [[ $paths == "$proof" ]] || return 1
+      rp_guard_directory "${proof%/*}"
+      [[ -f $proof && ! -L $proof && $(stat -c '%u:%g:%a:%h' "$proof") == 0:0:644:1 ]] || return 1
+      # Exact bytes of the verified unit in radiusplus-supervisor.sh at 903835e.
+      printf '4a0e7f587d0a647dbf7bf1997ff4d78a153f9c67931ae15a95adebf729c9ba86  %s\n' "$proof" |
+        sha256sum --check --status || return 1
+    fi
+  done
+}
+check_recovery_dropins || { echo MAINTENANCE_RECOVERY_DROPIN_HOLD >&2; exit 1; }
 [[ -z $(find "$lib" \( -type l -o ! -user root -o -perm /022 \) -print -quit) ]]
 [[ ! -L /usr/local/sbin/hadramout-update-request ]]
 backup="$private/dell42-install-$target"
