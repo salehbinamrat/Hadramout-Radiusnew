@@ -156,6 +156,9 @@ void main() {
     outcome = 'confirm';
     expect(await StarlinkPortal.visit(row), 'profile-key');
     expect(api.calls.map((r) => r.data['action']), ['open', 'open']);
+    final installations = api.calls.map((r) => r.data['installation']).toSet();
+    expect(installations, hasLength(1));
+    expect(installations.single, matches(RegExp(r'^[0-9a-f]{64}$')));
   });
 
   test('only a matching version, path and current verified reading are accepted', () {

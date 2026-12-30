@@ -10,9 +10,21 @@ class StarlinkPortal {
   static const path = '/api/network/starlink/profiles';
   static const _channel = MethodChannel('hadramout/starlink');
   static const _storage = FlutterSecureStorage();
-  static Future<String>? _id;
+  static String? _id;
+  static Future<String>? _loading;
 
-  static Future<String> installation() => _id ??= _load();
+  // Coalesce concurrent first opens. A completed Future belongs to its
+  // original zone, and a transient secure-storage error must be retryable.
+  static Future<String> installation() {
+    final current = _id;
+    if (current != null) return Future.value(current);
+    return _loading ??= _load().then((value) {
+      _id = value;
+      return value;
+    }).whenComplete(() {
+      _loading = null;
+    });
+  }
 
   static Future<String> _load() async {
     const name = 'starlink.installation';
