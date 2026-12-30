@@ -1,0 +1,124 @@
+#!/bin/bash
+# Exact installed Dell baseline; disposable CI container ONLY. Never a host updater.
+set -Eeuo pipefail
+[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REPOSITORY:-} == salehbinamrat/Hadramout-Radiusnew ]]
+[[ $EUID == 0 && -f /etc/debian_version && $(ps -p 1 -o comm=) != systemd ]]
+[[ ! -e /var/www/salfanet-radius && $(pwd -P) == "$(realpath "${GITHUB_WORKSPACE:?}")" ]]
+readonly base=903835eb662146e8b6b328b6c2bd9bce95645dda
+repo_git() { git -c "safe.directory=$GITHUB_WORKSPACE" --no-replace-objects "$@"; }
+[[ $(repo_git rev-parse HEAD) == "${GITHUB_SHA:?}" ]]
+[[ $(repo_git rev-parse "$base^{tree}") == 62f79003a40e5d32933c0af75075c837083f1c83 ]]
+repo_git merge-base --is-ancestor "$base" HEAD
+[[ $(repo_git diff --name-status "$base" HEAD -- backend/prisma/migrations) == $'A\tbackend/prisma/migrations/20261230000100_antenna_starlink/migration.sql' ]]
+echo 'f7b554280b8331331c4c74e5668be05b08e448841ca7172646e93943c627bfd2  backend/prisma/migrations/20261230000100_antenna_starlink/migration.sql' | sha256sum -c -
+
+# Reuse the real candidate build, Nginx, DB, API and FreeRADIUS fixture.
+source frontend/vps-install/safe-update/debian-runtime-test.sh independent-fresh
+trap 'echo "::error::Dell42 lab failed at line $LINENO"' ERR
+apps=(hadramout-fixture-backend hadramout-fixture-frontend)
+pm2 delete "${apps[@]}"
+app="$DIR/dell-app"
+stage="$DIR/dell-stage"
+previous="$DIR/dell-previous"
+mkdir "$app" "$stage"
+repo_git archive "$base" | tar -xf - -C "$app"
+export DATABASE_URL=mysql://fixture:fixture@127.0.0.1:3306/hadramout_dell42_lab
+mariadb -uroot -e "CREATE DATABASE hadramout_dell42_lab CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; GRANT ALL ON hadramout_dell42_lab.* TO 'fixture'@'127.0.0.1';"
+(
+  cd "$app"
+  pnpm install --frozen-lockfile
+  pnpm --filter @salfanet/shared-types build
+  pnpm --filter @salfanet/backend exec prisma generate
+  pnpm --filter @salfanet/backend exec prisma migrate deploy
+  export NEXT_PUBLIC_HADRAMOUT_BUILD_COMMIT="$base"
+  export DATABASE_URL=mysql://build:build@127.0.0.1:1/build
+  pnpm --filter @salfanet/backend build
+  pnpm --filter @salfanet/frontend build
+)
+sql() { mariadb -uroot --batch --skip-column-names hadramout_dell42_lab -e "$1"; }
+history() {
+  sql "SELECT migration_name,checksum,IF(finished_at IS NULL,0,1),DATE_FORMAT(started_at,'%Y%m%d%H%i%s.%f') FROM _prisma_migrations WHERE rolled_back_at IS NULL ORDER BY started_at" |
+    node "$ROOT/deploy/check-migration-history.mjs" "$1"
+}
+history beforeDevices
+mariadb -uroot --default-character-set=utf8mb4 hadramout_dell42_lab < scripts/phase5a/database-fixtures.sql
+sql "INSERT INTO radreply (username,attribute,op,value) VALUES ('dell42_lab','Reply-Message','=','before')"
+for part in backend frontend; do
+  out="$app/$part/.next/standalone/$part"
+  test -f "$out/server.js"
+  mkdir -p "$out/.next" "$out/public" "$stage/$part/.next"
+  cp -a "$app/$part/.next/static" "$out/.next/"
+  if [[ -d $app/$part/public ]]; then cp -a "$app/$part/public/." "$out/public/"; fi
+  cp -a "$ROOT/$part/.next/standalone" "$stage/$part/.next/"
+  port=3000
+  if [[ $part == backend ]]; then port=3001; fi
+  PORT=$port HOSTNAME=127.0.0.1 pm2 start "$out/server.js" --name "hadramout-fixture-$part" --cwd "$out"
+done
+verify_running() {
+  local target=$1 values=$2 balance=$3
+  wait_healthy
+  [[ $(sql "SELECT GROUP_CONCAT(value ORDER BY id) FROM radreply WHERE username='dell42_lab'") == "$values" ]]
+  [[ $(sql "SELECT balance FROM pppoe_users WHERE id='p5-user'") == "$balance" ]]
+  kill -0 "$radius_pid"
+  local response
+  response=$(timeout 5 radtest -t pap hadramout_ci fixture-radius-only 127.0.0.1 0 testing123 2>&1)
+  grep -q Access-Accept <<<"$response"
+}
+verify_running "$base" before 4000
+chmod 711 "$DIR"
+mkdir -m 700 "$DIR/dell-backup"
+bash "$tool/db-backup-verify.sh" hadramout_dell42_lab "$DIR/dell-backup" "$DIR/dell-restore"
+(cd "$DIR/dell-backup" && sha256sum -c database.sha256)
+pm2 stop "${apps[@]}"
+# Compare every original column, including the two ALTERed tables. The only
+# permitted original-row change is Prisma's new completed migration record.
+sql "SELECT TABLE_NAME,COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='hadramout_dell42_lab' AND TABLE_NAME<>'_prisma_migrations' ORDER BY TABLE_NAME,ORDINAL_POSITION" >"$DIR/columns.tsv"
+python3 - "$DIR/columns.tsv" "$DIR/rows.sql" <<'PY'
+from pathlib import Path
+from collections import defaultdict
+import sys
+tables = defaultdict(list)
+quote = lambda s: '`' + s.replace('`', '``') + '`'
+for row in Path(sys.argv[1]).read_text().splitlines():
+    table, column = row.split('\t')
+    tables[table].append(quote(column))
+Path(sys.argv[2]).write_text('\n'.join(
+    'SELECT JSON_ARRAY(' + ','.join(columns) + ') FROM ' + quote(table) +
+    ' ORDER BY BINARY JSON_ARRAY(' + ','.join(columns) + ');'
+    for table, columns in tables.items()))
+PY
+mariadb -uroot -BN hadramout_dell42_lab <"$DIR/rows.sql" >"$DIR/rows.before"
+pnpm --filter @salfanet/backend exec prisma migrate deploy
+history complete
+pnpm --filter @salfanet/backend exec prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code
+mariadb -uroot -BN hadramout_dell42_lab <"$DIR/rows.sql" >"$DIR/rows.after"
+cmp "$DIR/rows.before" "$DIR/rows.after"
+switch_build() {
+  pm2 stop "${apps[@]}"
+  bash "$tool/swap-dirs.sh" "$1" "$app" "$stage" "$previous"
+  pm2 restart "${apps[@]}" --update-env
+  verify_running "$2" "$3" "$4"
+}
+switch_build apply "$GITHUB_SHA" before 4000
+# A real failed readiness probe must initiate rollback, not report success.
+sql "UPDATE pppoe_users SET balance=4050 WHERE id='p5-user'; INSERT INTO radreply (username,attribute,op,value) VALUES ('dell42_lab','Reply-Message','=','after')"
+pm2 stop hadramout-fixture-backend
+if verify_proxy_health "$GITHUB_SHA" "$origin"; then exit 1; fi
+switch_build restore "$base" before,after 4050
+history complete
+switch_build apply "$GITHUB_SHA" before,after 4050
+history complete
+mkdir -p "$ROOT/artifacts/dell42"
+BASE="$base" TARGET="$GITHUB_SHA" node --input-type=module - <<'JS'
+import {writeFileSync} from 'node:fs';
+writeFileSync('artifacts/dell42/result.json', JSON.stringify({
+  baseline:process.env.BASE,target:process.env.TARGET,fromMigrations:42,toMigrations:43,
+  environment:'disposable-debian-container',data:'synthetic',
+  passed:['baseline-build','candidate-build','prisma-migrate-deploy','schema-parity',
+    'original-columns-preserved','backup-restored','switch','failed-health',
+    'rollback-retains-post-upgrade-writes','reapply','freeradius-pap-available'],
+  notVerified:['signed-dashboard-worker','reboot-during-upgrade','physical-router',
+    'cloud-path-on-Dell','production-accounting-load'],releaseApproved:false
+},null,2)+'\n');
+JS
+echo 'PASS: exact Dell42 baseline, Prisma43, build switch, failed health, rollback and reapply. Not signed dashboard or reboot qualification.'

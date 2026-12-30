@@ -1,0 +1,38 @@
+name: Dell 42 to 43 qualification
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - scripts/dell42-switch-lab.sh
+      - .github/workflows/dell42-qualification.yml
+permissions:
+  contents: read
+jobs:
+  exact-baseline:
+    strategy:
+      fail-fast: false
+      matrix:
+        debian: [bookworm, trixie]
+    runs-on: ubuntu-latest
+    container: debian:${{ matrix.debian }}
+    timeout-minutes: 55
+    steps:
+      - name: Install isolated runtime dependencies
+        run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y git ca-certificates mariadb-server mariadb-client nginx curl openssl freeradius freeradius-utils python3
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: npm install --global pm2@6.0.8 --no-audit --no-fund
+      - run: bash scripts/dell42-switch-lab.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dell42-${{ matrix.debian }}-${{ github.sha }}
+          path: artifacts/dell42/result.json
+          if-no-files-found: error
