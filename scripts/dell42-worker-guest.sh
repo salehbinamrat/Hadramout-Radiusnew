@@ -17,6 +17,7 @@ trap 'echo "::error::Dell42 systemd fixture failed at line $LINENO (${1:-unknown
 case "${1:-}" in
 setup)
   [[ ! -e $app && ! -e $root && ! -e $lib ]]
+  [[ $(stat -c %u /usr/local/lib) == 0 ]]
   useradd -m -s /bin/bash "$user"
   install -d -m 755 /var/www "$lib" "$state" /etc/hadramout-update /opt/dell42-transport
   install -d -m 700 "$private"
@@ -111,6 +112,13 @@ NGINX
   systemctl enable pm2-labapp
   bash "$root/scripts/install-mobile-local-tls.sh" "$user"
   bash "$root/frontend/vps-install/install-nas-sync.sh" "$user"
+  # Match the installed Dell bridge, including its historical code, before
+  # the explicit signed initializer upgrades the read-only health extension.
+  install -d -m 700 /root/dell42-base-tools
+  for f in install-remote-site-helper.sh hadramout-remote-site.py hr_gateway.py; do
+    git -C "$root" show "$base:frontend/vps-install/$f" >"/root/dell42-base-tools/$f"
+  done
+  bash /root/dell42-base-tools/install-remote-site-helper.sh "$user"
   # Inert cloud configuration fixtures. No live tunnel, peer, route or public key.
   install -d -m 700 /etc/wireguard /var/lib/hadramout-links
   printf '# synthetic cloud preservation fixture; no tunnel enabled\n' >/etc/wireguard/dell42.conf
@@ -166,15 +174,28 @@ DIAGNOSTIC
   # Reject signatures before installing a service or touching the live app.
   sha256sum "$lib/worker.sh" > /opt/dell42-worker-before
   cp /root/dell42-wrong.sig /root/dell42-bundle/maintenance.sig
-  if bash "$root/scripts/install-dell42-maintenance.sh" /root/dell42-bundle; then exit 1; fi
+  if bash "$root/scripts/install-dell42-maintenance.sh" /root/dell42-bundle >/opt/dell42-denied.log 2>&1; then exit 1; fi
+  if ! grep -qx MAINTENANCE_SIGNATURE_HOLD /opt/dell42-denied.log; then
+    sed -n '/^HOLD /s/^/::error::Fixture prerequisite /p' /opt/dell42-denied.log
+    echo '::error::Fixture denial did not reach signature verification'
+    exit 1
+  fi
   sha256sum -c /opt/dell42-worker-before
   cp /root/dell42-expired.json /root/dell42-bundle/maintenance.json
   cp /root/dell42-expired.sig /root/dell42-bundle/maintenance.sig
-  if bash "$root/scripts/install-dell42-maintenance.sh" /root/dell42-bundle; then exit 1; fi
+  if bash "$root/scripts/install-dell42-maintenance.sh" /root/dell42-bundle >/opt/dell42-denied.log 2>&1; then exit 1; fi
+  if ! grep -qx MAINTENANCE_SIGNATURE_HOLD /opt/dell42-denied.log; then
+    sed -n '/^HOLD /s/^/::error::Fixture prerequisite /p' /opt/dell42-denied.log
+    echo '::error::Fixture denial did not reach signature verification'
+    exit 1
+  fi
   sha256sum -c /opt/dell42-worker-before
   cp /root/dell42-valid.json /root/dell42-bundle/maintenance.json
   cp /root/dell42-valid.sig /root/dell42-bundle/maintenance.sig
-  bash "$root/scripts/install-dell42-maintenance.sh" /root/dell42-bundle
+  if ! bash "$root/scripts/install-dell42-maintenance.sh" /root/dell42-bundle >/opt/dell42-install.log 2>&1; then
+    sed -n -E '/^MAINTENANCE_[A-Z_]+=?(line\.[0-9]+)?$/s/^/::error::Fixture /p; /^HOLD /s/^/::error::Fixture prerequisite /p' /opt/dell42-install.log
+    exit 1
+  fi
   ;;
 interrupt)
   # Stop only the synthetic proxy after preflight, to hold the real worker at
@@ -210,6 +231,7 @@ verify-recovery)
   [[ $(sql "SELECT value FROM radreply WHERE username='dell42-post-switch'") == retained ]]
   [[ $(sql "SELECT acctinputoctets FROM radacct WHERE acctuniqueid='p5-unique'") == 4294967303 ]]
   sha256sum -c /opt/dell42-cloud-before /opt/dell42-radius-before
+  cmp -s "$root/frontend/vps-install/hr_gateway.py" /usr/local/lib/hadramout-links/hr_gateway.py
   systemctl reset-failed hadramout-update.service
   systemctl start --no-block hadramout-update.service
   ;;
@@ -228,6 +250,7 @@ verify-success)
   [[ $(sql "SELECT value FROM radreply WHERE username='dell42-post-switch'") == retained ]]
   [[ $(sql "SELECT acctinputoctets FROM radacct WHERE acctuniqueid='p5-unique'") == 4294967303 ]]
   sha256sum -c /opt/dell42-cloud-before /opt/dell42-radius-before
+  cmp -s "$root/frontend/vps-install/hr_gateway.py" /usr/local/lib/hadramout-links/hr_gateway.py
   as_app pm2 jlist | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const p=JSON.parse(s);if(!["salfanet-frontend","salfanet-backend","salfanet-cron","salfanet-wa"].every(n=>p.some(x=>x.name===n&&x.pm2_env.status==="online")))process.exit(1)})'
   radtest -t pap hadramout_ci fixture-radius-only 127.0.0.1 0 testing123 | grep -q Access-Accept
   node --input-type=module - <<'JS'

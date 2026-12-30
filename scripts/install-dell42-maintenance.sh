@@ -2,6 +2,7 @@
 # One-time root administrator entry point. Not callable through the web sudo rule.
 # Requires a separately signed maintenance permit for this exact clean checkout.
 set -Eeuo pipefail
+trap 'echo "MAINTENANCE_HOLD=line.$LINENO" >&2' ERR
 umask 077
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin
 [[ $EUID == 0 && $# == 1 && $1 = /* ]]
@@ -72,6 +73,22 @@ cmp -s "$root/scripts/mobile-local-tls.py" /usr/local/lib/hadramout-mobile/helpe
 systemctl is-active --quiet hadramout-mobile.socket
 cmp -s "$root/frontend/vps-install/hadramout-nas-sync.py" /usr/local/sbin/hadramout-nas-sync
 cmp -s "$root/frontend/vps-install/nas-ufw.py" /usr/local/lib/hadramout-nas-ufw.py
+# The existing Dell bridge gained read-only health fields in the approved
+# application revision. Refuse unknown local edits; never run a routing action.
+cloud_lib=/usr/local/lib/hadramout-links
+cloud_state=/var/lib/hadramout-links
+rp_guard_directory "$cloud_lib"
+rp_guard_directory "$cloud_state"
+[[ -f $cloud_state/dell-host && ! -L $cloud_state/dell-host ]]
+[[ ! -e $cloud_state/gateway && ! -e $cloud_state/cert.pem && ! -e $cloud_state/key.pem ]]
+[[ -f $cloud_lib/hr_gateway.py && ! -L $cloud_lib/hr_gateway.py && $(stat -c '%u:%g:%a' "$cloud_lib/hr_gateway.py") == 0:0:700 ]]
+cmp -s "$root/frontend/vps-install/hadramout-remote-site.py" /usr/local/sbin/hadramout-remote-site
+cloud_digest=$(sha256sum "$cloud_lib/hr_gateway.py" | cut -d' ' -f1)
+case "$cloud_digest" in
+  9c0fb6379df6a881792370205a4ff4ce8da01dd6ba5adc79c2770212bc7689e8|88d00fc3a6825729694c06a6af7c062b5f24187186fdcd7b2f3bc68c81762adf) ;;
+  *) echo MAINTENANCE_CLOUD_HELPER_HOLD >&2; exit 1;;
+esac
+[[ $(sha256sum "$root/frontend/vps-install/hr_gateway.py" | cut -d' ' -f1) == 88d00fc3a6825729694c06a6af7c062b5f24187186fdcd7b2f3bc68c81762adf ]]
 # Complete these checks before replacing any privileged executable.
 override=/etc/systemd/system/hadramout-update.service.d
 [[ ! -L $override ]]
@@ -116,6 +133,30 @@ fi
 # Durable before/after inventories allow repeating this command after a cut
 # before worker startup. A changed library or journal is never silently replaced.
 python3 -I "$root/scripts/dell42-supervisor-exchange.py" "$root" "$target"
+# Serialize with both bridge installation and active site operations. Replace
+# only the code file atomically; all trust stores, keys, tunnels and routes stay
+# untouched. The additional health fields are compatible with the old app too.
+(
+  [[ ! -L /run/hadramout-links-install.lock && ! -L /run/hadramout-remote-site.lock && ! -L $cloud_state/lock ]]
+  exec 5>>/run/hadramout-links-install.lock
+  flock -w 10 5
+  exec 6>>/run/hadramout-remote-site.lock
+  flock -w 10 6
+  exec 4>>"$cloud_state/lock"
+  flock -w 10 4
+  [[ $(sha256sum "$cloud_lib/hr_gateway.py" | cut -d' ' -f1) == "$cloud_digest" ]]
+  if [[ $cloud_digest == 9c0fb6379df6a881792370205a4ff4ce8da01dd6ba5adc79c2770212bc7689e8 ]]; then
+    tmp=$(mktemp "$backup/.gateway.XXXXXXXX")
+    install -o root -g root -m 600 "$cloud_lib/hr_gateway.py" "$tmp"
+    mv -T "$tmp" "$backup/gateway-before.py"
+    sync -f "$backup"
+    tmp=$(mktemp "$cloud_lib/.gateway.XXXXXXXX")
+    install -o root -g root -m 700 "$root/frontend/vps-install/hr_gateway.py" "$tmp"
+    mv -T "$tmp" "$cloud_lib/hr_gateway.py"
+    sync -f "$cloud_lib"
+  fi
+  cmp -s "$root/frontend/vps-install/hr_gateway.py" "$cloud_lib/hr_gateway.py"
+)
 tmp=$(mktemp /usr/local/sbin/.hadramout-request.XXXXXXXX)
 install -o root -g root -m 755 "$lib/request.sh" "$tmp"
 mv -T "$tmp" /usr/local/sbin/hadramout-update-request
