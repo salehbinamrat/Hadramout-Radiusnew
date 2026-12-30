@@ -330,13 +330,13 @@ def display(files=None):
     return False
 
 
-def can_restore(vault, available):
+def can_restore(vault, available, current_ip):
     prev = vault.get('previous')
     if not prev:
         return False
     try:
         check_files(prev)
-        return bool(available) and (not prev['pair'] or ip_for(prev['pair']) in available)
+        return (ip_for(prev['pair']) or current_ip) in available
     except (ValueError, OSError, KeyError):
         return False
 
@@ -367,7 +367,7 @@ def status(action='status', address=None):
         data['checks'].append('FILES')
         nginx_guard()
         data['checks'].append('NGINX')
-        data['rollback'] = can_restore(vault, available)
+        data['rollback'] = can_restore(vault, available, ip)
         if data['rollback']:
             data['previousIp'] = ip_for(vault['previous']['pair'])
         if ip and ip not in available:
@@ -444,19 +444,39 @@ def recover(boot=False, reason='INTERRUPTED'):
         actual = snapshot()
         for field in actual:
             ensure(actual[field] in (old[field], target[field]), 'CUSTOM')
+        # Verify the journal's original identity even for an expired managed leaf.
         # A broken staged pair may itself prevent nginx -T from running.
+        ensure(journal['vault']['current'] == digest(old), 'CUSTOM')
+        prior = check_files(old, False)
         apply_files(old)
         save('vault.json', journal['vault'])
         save('checked.json', None)
         if boot:
             return  # keep journal until a live check after Nginx starts
+        nginx_guard()
         reload_nginx()
-        check_files(old)
+        ensure(snapshot() == old, 'CUSTOM')
         ip = ip_for(old['pair']) or journal['address']
-        ensure(ip in addresses(), 'IP_CHANGED')
-        verify_listener(ip, old, attempts=5)
-        display(old)
-        finish(op, 'RESTORED', reason)
+        local = addresses()
+        # A restored file set need not be a usable trust anchor. Close only
+        # a verified file rollback, never report restored TLS or publish a PIN
+        # for an expired identity or a retired listener address.
+        if old['pair'] and prior['expires'] <= stamp():
+            display()
+            finish(op, 'FAILED', 'EXPIRED')
+        elif old['pair'] and ip not in local and journal['address'] in local:
+            check_files(old)
+            # live() connects to the new local address, verifying the original
+            # IP SAN, CA and exact leaf. No trust is granted to the new address.
+            verify_listener(journal['address'], old, attempts=5)
+            display()
+            finish(op, 'FAILED', 'IP_CHANGED')
+        else:
+            check_files(old)
+            ensure(ip in local, 'IP_CHANGED')
+            verify_listener(ip, old, attempts=5)
+            display(old)
+            finish(op, 'RESTORED', reason)
         save('pending.json', None)
     except Exception as error:
         finish(op, 'CRITICAL', error_code(error))
@@ -473,7 +493,7 @@ def change(action, address, revision, identity):
     nginx_guard()
     old_ip = ip_for(current['pair'])
     if action == 'rollback':
-        ensure(can_restore(vault, available), 'NO_BACKUP')
+        ensure(can_restore(vault, available, old_ip), 'NO_BACKUP')
         target = vault['previous']
         address = ip_for(target['pair']) or old_ip
     else:

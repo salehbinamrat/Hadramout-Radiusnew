@@ -254,6 +254,62 @@ class Lifecycle(unittest.TestCase):
                 self.assertFalse(tls.status()['rollback'])
             self.assertNotEqual(managed['pair'],tls.snapshot()['pair'])
 
+    def test_expired_failed_renewal_can_be_retried_without_trusting_old_leaf(self):
+        self.prepare()
+        with patch.object(tls, 'verify_listener', return_value=dict.fromkeys(tls.ROLES, True)):
+            tls.switch('install', ADDRESS)
+            old = tls.snapshot()
+            metadata = tls.metadata
+            def expired(path):
+                result = metadata(path)
+                if path.read_text() == old['crt']:
+                    result['expires'] = tls.stamp()-1
+                return result
+            with patch.object(tls, 'metadata', expired):
+                with patch.object(tls, 'verify_listener', side_effect=tls.Failure('API')):
+                    with self.assertRaisesRegex(tls.Failure, 'API'):
+                        tls.switch('renew')
+                self.assertEqual(tls.snapshot(), old)
+                self.assertIsNone(tls.load('pending.json'))
+                info = tls.status('pin')
+                self.assertEqual(info['state'], 'EXPIRED')
+                self.assertEqual(info['operation']['state'], 'FAILED')
+                self.assertFalse(info['https'])
+                self.assertNotIn('fingerprint', info)
+                with patch.object(tls, 'reload_nginx') as reload:
+                    tls.switch('recovery')
+                    reload.assert_not_called()
+                tls.switch('renew')
+                self.assertEqual(tls.status('verify')['state'], 'VALID')
+
+    def test_moved_listener_interrupted_rotation_and_failed_recovery(self):
+        self.prepare()
+        target = '172.18.2.1'
+        with patch.object(tls, 'verify_listener', return_value=dict.fromkeys(tls.ROLES, True)):
+            tls.switch('install', ADDRESS)
+            old = tls.snapshot()
+            self.links = [link(target)]
+            self.assertFalse(tls.status()['rollback'])
+            with patch.object(tls, 'reload_nginx', side_effect=SystemExit):
+                with self.assertRaises(SystemExit):
+                    tls.switch('rotate', target)
+            tls.switch('boot')
+            self.assertEqual(tls.snapshot(), old)
+            with patch.object(tls, 'reload_nginx', side_effect=tls.Failure('RELOAD')):
+                with self.assertRaisesRegex(tls.Failure, 'RECOVERY'):
+                    tls.switch('recovery')
+            self.assertEqual(tls.status()['state'], 'RECOVERY')
+            with self.assertRaisesRegex(tls.Failure, 'RECOVERY'):
+                tls.switch('rotate', target)
+            tls.switch('recovery')
+            self.assertIsNone(tls.load('pending.json'))
+            info = tls.status('pin')
+            self.assertEqual(info['state'], 'IP_CHANGED')
+            self.assertEqual(info['operation']['state'], 'FAILED')
+            self.assertNotIn('fingerprint', info)
+            tls.switch('rotate', target)
+            self.assertEqual(tls.status('verify')['ip'], target)
+
     @unittest.skipIf(os.geteuid()==0, 'run non-root to verify the restricted service account')
     def test_socket_disconnect_and_peer_identity(self):
         self.prepare()
