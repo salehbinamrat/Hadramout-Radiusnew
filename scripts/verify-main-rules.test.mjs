@@ -4,12 +4,13 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { checkCandidate, checkPolicy, proposal, verifyLive, verifyPullRequest } from './verify-main-rules.mjs';
 
 const sha = '1'.repeat(40);
-const fixture = () => [...checkPolicy(proposal)].map(name =>
+const fixture = () => [...checkPolicy(proposal), 'Debian 12 signed dashboard', 'Debian 13 signed dashboard'].map(name =>
   ({ name, head_sha: sha, app: { id: 15368 }, conclusion: 'success' }));
 
 test('main proposal only requires PR checks from GitHub Actions and a squash-only PR with one maintainer', () => {
   const jobs = fixture();
-  assert.equal(jobs.length, 69);
+  assert.equal(checkPolicy(proposal).size, 69);
+  assert.equal(jobs.length, 71);
   assert.equal(checkCandidate(sha, [...jobs, ...['publish', 'sync-readme', 'radiusplus-main']
     .map(name => ({ ...jobs[0], name, conclusion: name === 'sync-readme' ? 'success' : 'skipped' }))]), 69);
   for (const name of ['agent (phase2_print, voucher-access)', 'invoice-browser', 'Debian 13 offline boot',
@@ -25,6 +26,18 @@ test('a stale, failed, skipped, missing, ambiguous or foreign check cannot quali
   }
   assert.throws(() => checkCandidate(sha, fixture().slice(1)));
   assert.throws(() => checkCandidate(sha, [...fixture(), fixture()[0]]));
+});
+
+test('both signed dashboard labs must succeed on the candidate in addition to all 69 protected contexts', () => {
+  for (const name of ['Debian 12 signed dashboard', 'Debian 13 signed dashboard']) {
+    const jobs = fixture();
+    assert.throws(() => checkCandidate(sha, jobs.filter(job => job.name !== name)));
+    for (const conclusion of ['failure', 'skipped', null]) {
+      assert.throws(() => checkCandidate(sha, jobs.map(job => job.name === name ? {...job, conclusion} : job)));
+    }
+    assert.throws(() => checkCandidate(sha, [...jobs, jobs.find(job => job.name === name)]));
+  }
+  assert.throws(() => checkCandidate(sha, [...fixture(), {...fixture()[0], name:'unexpected'}]));
 });
 
 function live() {
@@ -119,6 +132,7 @@ test('only successful checks from this ordinary PR qualify, even if a dispatch u
     return verifyPullRequest(8, key => data[key]);
   }
   assert.equal(review().successfulRequiredChecks, 69);
+  assert.equal(review().successfulDashboardChecks, 2);
   for (const mutate of [
     checks => { checks[0].check_suite.id = 13; },
     checks => { checks[0].conclusion = 'neutral'; },
