@@ -95,8 +95,13 @@ else
 fi
 if [[ ! -e $backup/supervisor-before.sha256 ]]; then
   [[ ! -e $backup/exchange.json ]]
-  tar -C / -cf "$backup/supervisor-before.tar" usr/local/lib/hadramout-update usr/local/sbin/hadramout-update-request etc/systemd/system/hadramout-update.service
-  (cd "$backup"; sha256sum supervisor-before.tar >supervisor-before.sha256)
+  archive_tmp=$(mktemp "$backup/.supervisor.XXXXXXXX")
+  sum_tmp=$(mktemp "$backup/.sha256.XXXXXXXX")
+  tar -C / -cf "$archive_tmp" usr/local/lib/hadramout-update usr/local/sbin/hadramout-update-request etc/systemd/system/hadramout-update.service
+  printf '%s  supervisor-before.tar\n' "$(sha256sum "$archive_tmp" | cut -d' ' -f1)" >"$sum_tmp"
+  mv -T "$archive_tmp" "$backup/supervisor-before.tar"
+  mv -T "$sum_tmp" "$backup/supervisor-before.sha256"
+  sync -f "$backup"
 fi
 (cd "$backup"; sha256sum -c supervisor-before.sha256 >/dev/null)
 if [[ -e $private/dell42-install.pending || -L $private/dell42-install.pending ]]; then

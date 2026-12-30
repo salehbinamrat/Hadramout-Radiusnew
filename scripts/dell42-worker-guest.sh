@@ -74,16 +74,19 @@ ENV
   sql "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL" | grep -qx 42
   printf '\nhadramout_ci Cleartext-Password := "fixture-radius-only"\n' >>/etc/freeradius/3.0/mods-config/files/authorize
   systemctl restart freeradius
-  cat >/etc/nginx/sites-enabled/default <<'NGINX'
+  cat >/etc/nginx/sites-available/hadramout-lab <<'NGINX'
 server {
- listen 127.0.0.1:80;
+ listen 80 default_server;
+ server_name _;
  location /api/auth/ { proxy_pass http://127.0.0.1:3000; }
  location /api/ { proxy_pass http://127.0.0.1:3001; }
  location / { proxy_pass http://127.0.0.1:3000; }
 }
 NGINX
+  rm -f /etc/nginx/sites-enabled/default
+  ln -s /etc/nginx/sites-available/hadramout-lab /etc/nginx/sites-enabled/hadramout-lab
   nginx -t
-  systemctl reload nginx
+  systemctl restart nginx
   # Install the actual historical root supervisor as the starting fixture.
   for f in journal.mjs verify-deployment.sh worker.sh db-backup-verify.sh swap-dirs.sh verify-approval.mjs copy-install-config.sh check-install-tree.sh verify-recovery.sh check-origin.sh http-health.sh host-readiness.sh failure-recover.sh; do
     git -C "$root" show "$base:frontend/vps-install/safe-update/$f" >"$lib/$f"
@@ -143,6 +146,7 @@ JS
   ready=false
   for i in $(seq 1 60); do if verify_proxy_health "$base" http://127.0.0.1; then ready=true; break; fi; sleep 2; done
   if ! $ready; then
+    nginx -T 2>&1 | sed -n -E '/^[[:space:]]*(listen|server_name|location|proxy_pass)/s/^/::error::Fixture Nginx /p' || true
     for url in http://127.0.0.1/api/health http://127.0.0.1:3001/api/health http://127.0.0.1:3000/api/hadramout-health; do
       curl --noproxy '*' -sS --max-time 3 "$url" | node -e 'let s="";process.stdin.on("data",x=>s+=x);process.stdin.on("end",()=>{try{const x=JSON.parse(s);console.log("::error::Fixture health "+JSON.stringify({status:x.status,dbReady:x.dbReady,commit:x.commit}));}catch{console.log("::error::Fixture health is not JSON");}})' || true
     done
