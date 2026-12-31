@@ -1,10 +1,10 @@
 {
   "name": "@salfanet/frontend",
-  "version": "24.0.11",
+  "version": "24.0.12",
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "cross-env NODE_OPTIONS='--max-old-space-size=1536 --max-semi-space-size=64' NEXT_TELEMETRY_DISABLED=1 next build",
+    "build": "cross-env NODE_OPTIONS='--max-old-space-size=1536 --max-semi-space-size=64' NEXT_TELEMETRY_DISABLED=1 next build && node scripts/panel-static-access.mjs",
     "sync:readme-changelog": "cd .. && node scripts/sync-readme-changelog.mjs",
     "postbuild": "node scripts/postbuild.js",
     "build:turbo": "next build --turbo",
