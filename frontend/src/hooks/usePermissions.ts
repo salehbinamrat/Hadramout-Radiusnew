@@ -16,13 +16,17 @@ import { apiAdmin } from '@/lib/api';
  */
 export function usePermissions() {
   const { data: session, status } = useSession();
-  const userId = session?.user?.id;
-  const subject = userId && JSON.stringify([userId, session?.user?.role, session?.expires]);
-  const [grants, setGrants] = useState<{ subject: string; keys: string[]; global: boolean } | null>(null);
+  const userId = status === 'authenticated' ? session?.user?.id : undefined;
+  const role = session?.user?.role;
+  // NextAuth rolls expires forward on a timer, tab focus and cross-tab notifications.
+  // Renew scoped reads then, but keep the current operator's editor mounted during the check.
+  const operatorKey = userId && JSON.stringify([userId, role]);
+  const cacheScope = userId && JSON.stringify([userId, role, session?.expires]);
+  const [grants, setGrants] = useState<{ operatorKey: string; keys: string[]; global: boolean } | null>(null);
 
   useEffect(() => {
-    setGrants(null);
-    if (!userId || !subject) return;
+    setGrants(previous => previous?.operatorKey === operatorKey ? previous : null);
+    if (!userId || !operatorKey) return;
     const controller = new AbortController();
     const read = async () => {
       let keys: string[] = [];
@@ -37,16 +41,16 @@ export function usePermissions() {
           global = data.global === true;
         }
       } catch {
-        // A failed or cancelled request cannot preserve a previous account's grants.
+        // A failed check, like a malformed reply, grants no access.
       }
-      if (!controller.signal.aborted) setGrants({ subject, keys, global });
+      if (!controller.signal.aborted) setGrants({ operatorKey, keys, global });
     };
     void read();
     return () => controller.abort();
-  }, [userId, subject]);
+  }, [userId, operatorKey, cacheScope]);
 
   // Effects run after rendering. Never expose a stale account for even one render.
-  const current = grants && grants.subject === subject ? grants : null;
+  const current = grants && grants.operatorKey === operatorKey ? grants : null;
   const permissions = current?.keys ?? [];
   const loading = status === 'loading' || Boolean(userId && !current);
 
@@ -63,11 +67,9 @@ export function usePermissions() {
   };
 
   return {
-    // Remount local choices on a different account or role. Cache reads also
-    // follow session renewals without resetting an editor just on refocus.
-    operatorKey: userId && JSON.stringify([userId, session?.user?.role]),
-    isSuperAdmin: status === 'authenticated' && current?.global === true && session?.user?.role === 'SUPER_ADMIN',
-    cacheScope: subject,
+    operatorKey,
+    isSuperAdmin: current?.global === true && role === 'SUPER_ADMIN',
+    cacheScope,
     permissions,
     hasPermission,
     hasAnyPermission,

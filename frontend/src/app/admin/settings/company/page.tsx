@@ -2,7 +2,7 @@
 
 import { HadramoutBrand } from '@/components/HadramoutBrand';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import { useTranslation } from '@/hooks/useTranslation';
 import { Building2, Mail, Phone, MapPin, Globe, Save, Loader2, RotateCcw, Upload, ImageIcon, X as XIcon } from 'lucide-react';
@@ -91,6 +91,13 @@ export default function CompanySettingsPage() {
     invoiceGenerateDays: 7,
     logo: '',
   });
+  // A background company read may finish after typing or after reconnecting.
+  // Apply changes to untouched fields only. Never persist a draft across operators.
+  const pending = useRef<Partial<CompanySettings>>({});
+  const edit = (changes: Partial<CompanySettings>) => {
+    pending.current = { ...pending.current, ...changes };
+    setSettings(previous => ({ ...previous, ...changes }));
+  };
   const [initialTimezone, setInitialTimezone] = useState('Asia/Aden');
   const [saving, setSaving] = useState(false);
   const [restarting, setRestarting] = useState(false);
@@ -116,6 +123,7 @@ export default function CompanySettingsPage() {
         footerAgent: companyData.footerAgent || '',
         invoiceGenerateDays: companyData.invoiceGenerateDays || 7,
         logo: companyData.logo || '',
+        ...pending.current,
       });
       setInitialTimezone(companyData.timezone || 'Asia/Aden');
     }
@@ -130,7 +138,7 @@ export default function CompanySettingsPage() {
       form.append('file', file);
       const data = await apiAdmin<LogoUploadResponse>('/api/upload/logo', { method: 'POST', body: form });
       if (data.success) {
-        setSettings(prev => ({ ...prev, logo: data.url }));
+        edit({ logo: data.url });
         setCompany({ logo: data.url });
         addToast({ type: 'success', title: 'تم رفع الشعار', description: 'سيظهر الشعار بعد حفظ الإعدادات.', duration: 3000 });
       } else {
@@ -191,15 +199,21 @@ export default function CompanySettingsPage() {
     }
   };
 
+  const saveCompany = async () => {
+    const submitted = pending.current;
+    await apiAdmin('/api/company', { method: 'POST', body: JSON.stringify(settings) });
+    // Inputs remain editable while saving. A response only confirms the submitted values.
+    for (const key of Object.keys(submitted) as (keyof CompanySettings)[]) {
+      if (pending.current[key] === submitted[key]) delete pending.current[key];
+    }
+  };
+
   const handleSaveAndRestart = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
 
     try {
-      await apiAdmin('/api/company', {
-        method: 'POST',
-        body: JSON.stringify(settings)
-      });
+      await saveCompany();
 
       setCompany({
         name: settings.name,
@@ -228,10 +242,7 @@ export default function CompanySettingsPage() {
     setSaving(true);
 
     try {
-      await apiAdmin('/api/company', {
-        method: 'POST',
-        body: JSON.stringify(settings)
-      });
+      await saveCompany();
 
       // Update global store with new settings (including timezone)
       setCompany({
@@ -300,7 +311,7 @@ export default function CompanySettingsPage() {
                       />
                       <button
                         type="button"
-                        onClick={() => { setSettings(prev => ({ ...prev, logo: '' })); setCompany({ logo: '' }); }}
+                        onClick={() => { edit({ logo: '' }); setCompany({ logo: '' }); }}
                         className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-red-500 hover:bg-red-600 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
                       >
                         <XIcon className="w-3 h-3 text-white" />
@@ -342,7 +353,7 @@ export default function CompanySettingsPage() {
                 <input
                   type="text"
                   value={settings.name}
-                  onChange={(e) => setSettings({ ...settings, name: e.target.value })}
+                  onChange={(e) => edit({ name: e.target.value })}
                   className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-card focus:ring-1 focus:ring-ring focus:border-primary"
                   placeholder="مثال: نجم نت"
                   required
@@ -361,7 +372,7 @@ export default function CompanySettingsPage() {
                   <input
                     type="email"
                     value={settings.email}
-                    onChange={(e) => setSettings({ ...settings, email: e.target.value })}
+                    onChange={(e) => edit({ email: e.target.value })}
                     className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-card focus:ring-1 focus:ring-ring focus:border-primary"
                     placeholder="info@company.com"
                     required
@@ -375,7 +386,7 @@ export default function CompanySettingsPage() {
                   <input
                     type="tel"
                     value={settings.phone}
-                    onChange={(e) => setSettings({ ...settings, phone: e.target.value })}
+                    onChange={(e) => edit({ phone: e.target.value })}
                     className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-card focus:ring-1 focus:ring-ring focus:border-primary"
                     placeholder="+967 7XX XXX XXX"
                     required
@@ -391,7 +402,7 @@ export default function CompanySettingsPage() {
                 </label>
                 <textarea
                   value={settings.address}
-                  onChange={(e) => setSettings({ ...settings, address: e.target.value })}
+                  onChange={(e) => edit({ address: e.target.value })}
                   className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-card focus:ring-1 focus:ring-ring focus:border-primary"
                   rows={2}
                   placeholder="العنوان الكامل للشركة"
@@ -408,7 +419,7 @@ export default function CompanySettingsPage() {
                 <input
                   type="url"
                   value={settings.baseUrl}
-                  onChange={(e) => setSettings({ ...settings, baseUrl: e.target.value })}
+                  onChange={(e) => edit({ baseUrl: e.target.value })}
                   className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-card focus:ring-1 focus:ring-ring focus:border-primary"
                   placeholder="https://billing.domain.com"
                   required
@@ -424,7 +435,7 @@ export default function CompanySettingsPage() {
                 <input
                   type="url"
                   value={settings.speedtestUrl}
-                  onChange={(e) => setSettings({ ...settings, speedtestUrl: e.target.value })}
+                  onChange={(e) => edit({ speedtestUrl: e.target.value })}
                   className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-card focus:ring-1 focus:ring-ring focus:border-primary"
                   placeholder="https://speedtest.domain.com"
                 />
@@ -441,7 +452,7 @@ export default function CompanySettingsPage() {
                   min="1"
                   max="30"
                   value={settings.invoiceGenerateDays}
-                  onChange={(e) => setSettings({ ...settings, invoiceGenerateDays: parseInt(e.target.value) || 7 })}
+                  onChange={(e) => edit({ invoiceGenerateDays: parseInt(e.target.value) || 7 })}
                   className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-card focus:ring-1 focus:ring-ring focus:border-primary"
                   placeholder="7"
                   required
@@ -457,7 +468,7 @@ export default function CompanySettingsPage() {
                 <input
                   type="text"
                   value={settings.customerIdPrefix}
-                  onChange={(e) => setSettings({ ...settings, customerIdPrefix: e.target.value.toUpperCase().replace(/[^A-Z0-9\-]/g, '').slice(0, 8) })}
+                  onChange={(e) => edit({ customerIdPrefix: e.target.value.toUpperCase().replace(/[^A-Z0-9\-]/g, '').slice(0, 8) })}
                   className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-card focus:ring-1 focus:ring-ring focus:border-primary"
                   placeholder="مثال: HR- أو ISP"
                   maxLength={8}
@@ -473,7 +484,7 @@ export default function CompanySettingsPage() {
                 <input
                   type="text"
                   value={settings.poweredBy}
-                  onChange={(e) => setSettings({ ...settings, poweredBy: e.target.value })}
+                  onChange={(e) => edit({ poweredBy: e.target.value })}
                   className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-card focus:ring-1 focus:ring-ring focus:border-primary"
                   placeholder="مثال: حضرموت راديوس"
                   maxLength={100}
@@ -488,7 +499,7 @@ export default function CompanySettingsPage() {
                 </label>
                 <select
                   value="Asia/Aden" 
-                  onChange={(e) => setSettings({ ...settings, timezone: e.target.value })}
+                  onChange={(e) => edit({ timezone: e.target.value })}
                   className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-card focus:ring-1 focus:ring-ring focus:border-primary"
                   required
                 >
