@@ -9,12 +9,15 @@ import {maintenanceMessage,verifyMaintenancePermit,DELL42_BASE} from './dell42-m
 const root=resolve(import.meta.dirname,'..');
 const git=(cwd,...args)=>execFileSync('git',['-c','core.hooksPath=/dev/null',...args],{cwd,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 // Synthetic qualification reports validate the gate, not the release itself.
-test('offline package binds exact main and refuses missing or mismatched evidence before writing',t=>{
+// Keep the old positive control pinned to the last released tree. Even matching
+// synthetic evidence must not authorize a 44th migration through Dell42.
+for (const [rev,allowed] of [['9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7',true],['HEAD',false]])
+test('offline package binds exact main and refuses missing or mismatched evidence before writing — '+rev,t=>{
   const folder=mkdtempSync(join(tmpdir(),'dell42-package-'));
   t.after(()=>rmSync(folder,{recursive:true,force:true}));
   const repo=join(folder,'repo'),evidence=join(folder,'reports');
   git(root,'clone','--shared','--no-checkout',root,repo);
-  git(repo,'checkout','-B','main','HEAD');
+  git(repo,'checkout','-B','main',rev);
   git(repo,'remote','set-url','origin','https://github.com/salehbinamrat/Hadramout-Radiusnew.git');
   const target=git(repo,'rev-parse','HEAD');
   git(repo,'update-ref','refs/remotes/origin/main',target);
@@ -43,6 +46,13 @@ test('offline package binds exact main and refuses missing or mismatched evidenc
   writeFileSync(bad,good);
   const before=git(repo,'status','--porcelain');
   const result=prepare('package');
+  if(!allowed){
+    assert.notEqual(result.status,0);
+    assert.match(result.stderr,/MAINTENANCE_PREPARATION_HOLD/);
+    assert.equal(existsSync(join(folder,'package')),false);
+    assert.equal(git(repo,'status','--porcelain'),before);
+    return;
+  }
   assert.equal(result.status,0,result.stderr);
   const out=join(folder,'package'),value=JSON.parse(readFileSync(join(out,'maintenance.json')));
   const archive=readFileSync(join(out,'source.tar'));
