@@ -5,7 +5,8 @@ import { prisma } from '@/server/db/client';
 import { requirePermission } from '@/server/middleware/api-auth';
 import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scope';
 import { buildPppoeScopeWhere, intersectRouterScope } from '@/server/auth/tenant-scope';
-import { readSessionPage, readSessionHistory } from '@/server/services/radius/session-page';
+import { readSessionHistory } from '@/server/services/radius/session-page';
+import { readLiveSessionPage } from '@/server/services/live-sessions';
 import { displaySessions, localAccountKey } from '@/server/services/mikrotik/display-sampler';
 import { lastSessionObservations } from '@/server/services/session-sync-report';
 import { parseUptime } from '@/server/services/mikrotik/active-sessions.service';
@@ -86,7 +87,7 @@ export async function GET(request: NextRequest) {
         totalDurationFormatted: formatDuration(totals.totalDuration),
       } });
     }
-    const radius = await readSessionPage(prisma,operatorScope,routerId,nasIpList,type,search,offset,limit);
+    const radius = await readLiveSessionPage(prisma,operatorScope,routerId,nasIpList,type,search,offset,limit);
     const activeSessions = radius.rows;
     // ── 3. Determine session types ──────────────────────────────────────────
     // Look up all usernames in pppoeUser and hotspotVoucher
@@ -291,7 +292,7 @@ export async function GET(request: NextRequest) {
         totalBandwidthFormatted: formatBytes(totalBandwidth),
       },
       allTimeStats: null,
-      freshness: { ...freshness, observations },
+      freshness: { ...freshness, observations, radiusReceipts: radius.receipts },
       pagination: {
         page,
         limit, total: stats.total,

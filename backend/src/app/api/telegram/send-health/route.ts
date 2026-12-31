@@ -1,3 +1,4 @@
+import { receiptWindow } from '@/server/services/session-freshness';
 import { getErrorMessage } from '@/lib/error-utils';
 import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
@@ -92,7 +93,7 @@ async function getUnifiedHealthMetrics() {
       `,
       prisma.$queryRaw<StatusRow[]>`SHOW STATUS LIKE 'Threads_connected'`,
       prisma.$queryRaw<StatusRow[]>`SHOW STATUS LIKE 'Uptime'`,
-      prisma.radacct.count({ where: { acctstoptime: null } }),
+      prisma.radacct.count({ where: { acctstoptime: null, receivedAt: receiptWindow() } }),
       prisma.pppoeUser.count(),
       prisma.pppoeUser.count({ where: { status: 'active' } }),
       prisma.invoice.count({ where: { status: { in: ['PENDING', 'OVERDUE'] } } }),

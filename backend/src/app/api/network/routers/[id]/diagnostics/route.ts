@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { localProbeBlock, supportsLocalApiChange } from '@/lib/router-api-management';
 import { fieldCheck } from '@/server/services/radius/field-check';
+import { readNasReceipts, receiptWindowMinutes } from '@/server/services/session-freshness';
 import { pathIssue, directConnection } from '@/server/services/network/direct-radius';
 import net from 'node:net';
 import { requirePermission } from '@/server/middleware/api-auth';
@@ -105,14 +106,13 @@ export async function GET(
 
   const host = router.ipAddress || router.nasname;
   const apiPort = router.port || 8728;
-  const staleCutoff = new Date(Date.now() - 6 * 60 * 60 * 1000);
 
   const direct=router.connection;
   const manual = direct ? !direct.managed : router.remoteSites?.some(s=>s.onboardingMode==='aws_pinned_manual') && !router.username;
   const blocked = localProbeBlock(router);
   const supported = router.type === 'mikrotik' && !manual && !blocked && router.isActive !== false;
   const nas = { nasipaddress: router.nasname };
-  const [apiProbe, history, activeSessionsCount, staleSessionsCount, radclientReady] = await Promise.all([
+  const [apiProbe, history, receipts, radclientReady] = await Promise.all([
     supported && host ? probeTcpPort(host, apiPort) : Promise.resolve<ProbeOutcome>({
       ok: false, latencyMs: null, checkedAt: new Date().toISOString(),
       error: blocked || (supported ? 'عنوان IP للراوتر غير مضبوط.' : router.isActive===false?'السجل معطّل.':'الجهاز لا يدعم MikroTik API.'),
@@ -121,15 +121,12 @@ export async function GET(
     prisma.radacct.aggregate({
       where: nas, _max: { acctupdatetime: true, acctstarttime: true, acctstoptime: true },
     }).catch(() => null),
-    prisma.radacct.count({ where: { ...nas, acctstoptime: null } }).catch(() => null),
-    prisma.radacct.count({
-      where: { ...nas, acctstoptime: null, OR: [
-        { acctupdatetime: { lt: staleCutoff } },
-        { acctupdatetime: null, acctstarttime: { lt: staleCutoff } },
-      ] },
-    }).catch(() => null),
+    readNasReceipts(prisma, [router.nasname], new Date()).catch(() => null),
     isRadclientAvailable().catch(() => null),
   ]);
+  const receipt = receipts?.get(router.nasname);
+  const activeSessionsCount = receipts ? receipt?.recent ?? 0 : null;
+  const staleSessionsCount = receipts ? receipt?.unconfirmed ?? 0 : null;
   const lastAccountingPacketAt = history
     ? Object.values(history._max).reduce<Date | null>((last, stamp) => stamp && (!last || stamp > last) ? stamp : last, null)
     : null;
@@ -196,9 +193,9 @@ export async function GET(
         !history ? 'تعذّرت قراءة سجل المحاسبة.'
           : packetTime ? `آخر حزمة مسجّلة في ${packetTime} بتوقيت عدن.` : 'لا توجد حزم محاسبة مسجّلة.',
         stale ? 'وقت الحزمة خارج نافذة آخر 30 دقيقة.' : '',
-        activeSessionsCount == null ? 'تعذّر عدّ الجلسات المفتوحة.' : `الجلسات المفتوحة ${activeSessionsCount}.`,
-        staleSessionsCount == null ? 'تعذّر عدّ الجلسات العالقة.' :
-          staleSessionsCount ? `منها ${staleSessionsCount} بلا تحديث لأكثر من ست ساعات.` : '',
+        activeSessionsCount == null ? 'تعذّر عدّ الجلسات.' : `جلسات بتحديث حديث ${activeSessionsCount}.`,
+        staleSessionsCount == null ? 'تعذّر عدّ الجلسات غير المؤكدة.' :
+          staleSessionsCount ? `استُبعدت ${staleSessionsCount} جلسة بلا تحديث مؤكّد خلال آخر ${receiptWindowMinutes} دقيقة.` : '',
       ].filter(Boolean).join(' '),
     },
     {
@@ -318,6 +315,7 @@ export async function GET(
         accounting:sample?.label||(!traffic?'تعذر التحقق':traffic.truncated?'نافذة مزدحمة. ابدأ جولة ميدانية أقصر.':'لا توجد عينة مطابقة في آخر ١٥ دقيقة'),ack:sample?.ack,
         accountingTime:sample?.lastReading??null, lastNasAccountingAt:lastAccountingPacketAt,
         attemptStatus:sample?.status??null, sessions:activeSessionsCount,stale:staleSessionsCount,
+        lastReceipt:receipt?.lastReceipt??null, receiptWindowMinutes,
         managementHint:manual?'لا يلزم حساب إدارة لاختبار الكروت.':blocked||(!supported?apiProbe.error:
           !apiProbe.ok?'تحقق من مسار الإدارة والمنفذ المسموح لخادم اللوحة. افحص الراديوس بشكل مستقل.':
           !deep?'استجاب المنفذ فقط. استخدم الفحص الشامل للتحقق من دخول الإدارة.':
@@ -351,7 +349,7 @@ export async function GET(
       },
       radiusAccounting: {
         ...snapshot.radiusAccounting, evidence: 'stored-packet-history',
-        state: !history ? 'untested' : accountingIncomplete ? 'degraded' : snapshot.radiusAccounting.state,
+        state: !history ? 'untested' : accountingIncomplete || staleSessionsCount ? 'degraded' : snapshot.radiusAccounting.state,
         error: accountingIncomplete ? 'تعذّرت قراءة بعض بيانات المحاسبة.' : snapshot.radiusAccounting.error,
         activeSessionsCount, staleSessionsCount,
       },

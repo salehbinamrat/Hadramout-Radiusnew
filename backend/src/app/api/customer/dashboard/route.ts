@@ -1,3 +1,4 @@
+import { receiptWindow } from '@/server/services/session-freshness';
 import { getErrorMessage } from '@/lib/error-utils';
 import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
@@ -77,7 +78,7 @@ export async function GET(request: NextRequest) {
     const activeSession = await prisma.radacct.findFirst({
       where: {
         username: user.username,
-        acctstoptime: null,
+        acctstoptime: null, receivedAt: receiptWindow(),
       },
       orderBy: {
         acctstarttime: 'desc',

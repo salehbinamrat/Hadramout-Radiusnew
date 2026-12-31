@@ -266,6 +266,9 @@ test('both web controls distinguish complete, partial, failed and unverified leg
     ];
     const state = [];
     const { SessionSyncPanel } = load('../../frontend/src/app/admin/sessions/_components/SessionSources.tsx', {
+      '@/components/admin/RadiusReceipts': load('../../frontend/src/components/admin/RadiusReceipts.tsx', {
+        'react/jsx-runtime': {jsx, jsxs:jsx, Fragment:'fragment'},
+      }),
       'react/jsx-runtime': {jsx, jsxs:jsx, Fragment:'fragment'},
       react: {useState: initial => {
         const key = state.push(initial)-1;

@@ -8,6 +8,8 @@ import { freshnessMs, saveProbes } from '@/server/network/router-observations';
 import { lastSessionObservations, storeSessionObservations } from '@/server/services/session-sync-report';
 import { POST } from '@/app/api/network/routers/status/route';
 import { GET } from '@/app/api/admin/system/health-center/route';
+import { readLiveSessionCounts, readLiveSessionPage, displaySessionSource } from '@/server/services/live-sessions';
+import { readNasReceipts } from '@/server/services/session-freshness';
 
 const actor = crypto.randomUUID();
 const globalScope = buildOperatorScope({ id: actor, role: 'SUPER_ADMIN' });
@@ -169,6 +171,65 @@ test('failures of accounting, inventory and backup history stay independent and 
   expect(report.services.backup.drillState).toBe('missing');
   expect(report.summary.totalRouters).toBe(5);
   expect(JSON.stringify(report)).not.toContain('private');
+});
+
+test('missing Stop ages each receipt out of live views only, without closing or duplicating sessions', async () => {
+  const router = ids[4], address = ip(4);
+  const code = crypto.randomUUID().replaceAll('-', '').slice(0, 16);
+  scope = branch(router);
+  const counts = () => readLiveSessionCounts(db, scope, router, [address]);
+  const page = () => readLiveSessionPage(db, scope, router, [address], 'hotspot', null, 0, 10);
+  const exported = async (mode: 'active' | 'history') => {
+    const from = displaySessionSource(scope, router, [address], 'hotspot', null,
+      {mode, username:null, start:null, endExclusive:null});
+    return (await db.$queryRaw`SELECT a.radacctid ${from}` as unknown[]).length;
+  };
+  try {
+    await db.hotspotProfile.create({data: {id:code,name:code,validityValue:1,validityUnit:'DAYS',
+      speed:'2M/2M',costPrice:1,sellingPrice:2}});
+    await db.hotspotVoucher.create({data:{id:code,profileId:code,code,routerId:router}});
+    const add = (n: number) => db.radacct.create({ data: {
+      username:code, acctsessionid:code+n, acctuniqueid:code+n, nasipaddress:address,
+      acctstarttime:old, acctinputoctets:20n, acctoutputoctets:30n,
+      framedipaddress:'192.0.2.42', acctterminatecause:'', callingstationid:'', calledstationid:'',
+    }});
+    const a = await add(1);
+    const b = await add(2);
+    const before = await counts();
+    expect(before).toMatchObject({hotspotUsers:1,hotspot:2,receipts:{recent:2,unconfirmed:0}});
+    expect(await readLiveSessionCounts(db,branch(ids[1]),ids[1],[address])).toMatchObject({hotspot:0,receipts:{unconfirmed:0}});
+    const key = {radacctid:b.radacctid};
+    const receipt = (await db.radacct.findUniqueOrThrow({where:key})).receivedAt!;
+    expect((await readNasReceipts(db,[address],new Date(+receipt-1))).get(address)?.unconfirmed).toBeGreaterThan(0);
+    vi.useFakeTimers({toFake:['Date']});
+    vi.setSystemTime(+receipt+899999);
+    expect((await counts()).hotspotUsers).toBe(1);
+    vi.setSystemTime(+receipt+900000);
+    expect(await counts()).toMatchObject({hotspotUsers:0,hotspot:0,receipts:{recent:0,unconfirmed:2}});
+    expect(await page()).toMatchObject({total:0,upload:0,download:0,rows:[],receipts:{unconfirmed:2}});
+    expect((await health()).services.freeradius).toMatchObject({activeSessionsTotal:0,unconfirmedSessionsTotal:2,status:'degraded'});
+    expect(await exported('active')).toBe(0);
+    expect(await exported('history')).toBe(2);
+    expect(await db.radacct.count({where:{username:code,acctstoptime:null}})).toBe(2);
+    // A new receipt on just one row refreshes that row, even for a long-lived session.
+    await db.radacct.update({where:key,data:{acctinputoctets:21n}});
+    const next = (await db.radacct.findUniqueOrThrow({where:key})).receivedAt!;
+    expect(+next).toBeGreaterThan(+receipt);
+    vi.setSystemTime(+receipt+900000);
+    expect(await counts()).toMatchObject({hotspotUsers:1,hotspot:1,receipts:{recent:1,unconfirmed:1}});
+    expect(await page()).toMatchObject({total:1,upload:21,download:30,rows:[{radacctid:b.radacctid}]});
+    expect((await health()).summary.activeSessionsTotal).toBe(1);
+    expect(await exported('active')).toBe(1);
+    expect((await db.radacct.findUniqueOrThrow({where:{radacctid:a.radacctid}})).acctstoptime).toBeNull();
+    await db.radacct.update({where:key,data:{acctstoptime:new Date()}});
+    expect((await counts()).hotspotUsers).toBe(0);
+    expect(await exported('history')).toBe(2);
+  } finally {
+    vi.useRealTimers();
+    await db.radacct.deleteMany({where:{username:code}});
+    await db.hotspotVoucher.deleteMany({where:{id:code}});
+    await db.hotspotProfile.deleteMany({where:{id:code}});
+  }
 });
 
 test('shared NAS addresses are not leaked or double counted across branches', async () => {

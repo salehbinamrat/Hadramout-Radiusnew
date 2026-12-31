@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { apiAdmin } from '@/lib/api';
 import { formatWIB } from '@/lib/timezone';
+import { RadiusReceiptNotice, type RadiusReceipts } from '@/components/admin/RadiusReceipts';
 
 type Kind = 'pppoe' | 'hotspot';
 type Source = {
@@ -14,6 +15,7 @@ type Source = {
   lastReadAt: string | null;
 };
 export type Freshness = {
+  radiusReceipts?: RadiusReceipts | null;
   expected: number;
   oldestSampleAt: string | null;
   ready: number;
@@ -63,10 +65,12 @@ export function SessionCoverage({ freshness, error, onRefresh }: LiveProps) {
     return () => clearInterval(timer);
   }, [pending, onRefresh]);
   if (error) return <p role="alert" className="text-destructive text-sm">تعذّر تحميل الجلسات. أعد المحاولة.</p>;
-  if (!freshness?.expected) return null;
+  const notice = <RadiusReceiptNotice value={freshness?.radiusReceipts} />;
+  if (!freshness?.expected) return notice;
   const partial = sessionMissing(freshness);
   const oldest = freshness.oldestSampleAt;
   return (
+    <>{notice}
     <details key={String(partial)} open={partial} dir="rtl" className={partial
       ? 'rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm'
       : 'text-xs text-muted-foreground'} data-testid="session-coverage">
@@ -83,7 +87,7 @@ export function SessionCoverage({ freshness, error, onRefresh }: LiveProps) {
             <LastRead value={r.lastReadAt} />
           </li>)}
       </ul>
-    </details>
+    </details></>
   );
 }
 

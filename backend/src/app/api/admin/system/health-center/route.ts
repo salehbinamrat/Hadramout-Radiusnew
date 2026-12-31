@@ -10,6 +10,7 @@ import { freshness, freshnessMs, probeHistory } from '@/server/network/router-ob
 import { workloadGuard } from '@/server/runtime/workload-guard';
 import { isDedicatedBackupKeyConfigured } from '@/server/crypto/backup-crypto';
 import { getAppVersion } from '@/server/app-version';
+import { readNasReceipts, receiptWindowMinutes } from '@/server/services/session-freshness';
 
 export const dynamic = 'force-dynamic';
 
@@ -163,14 +164,11 @@ export async function GET() {
   const unique = new Set(assignment?.filter(r => r._count._all === 1).map(r => r.nasname));
   const where = { nasipaddress: { in: [...unique] } };
   const [active, accounting] = await Promise.all([
-    unique.size ? observe(() => prisma.radacct.groupBy({
-      by: ['nasipaddress'], where: { ...where, acctstoptime: null }, _count: { _all: true },
-    })) : undefined,
+    unique.size ? observe(() => readNasReceipts(prisma, [...unique], new Date())) : undefined,
     unique.size ? observe(() => prisma.radacct.groupBy({
       by: ['nasipaddress'], where, _max: { acctupdatetime: true, acctstarttime: true, acctstoptime: true },
     })) : undefined,
   ]);
-  const counts = new Map(active?.map(row => [row.nasipaddress, row._count._all]));
   const latest = new Map(accounting?.map(row => {
     const stamps = Object.values(row._max).filter((d): d is Date => d instanceof Date);
     return [row.nasipaddress, stamps.length ? new Date(Math.max(...stamps.map(Number))).toISOString() : null];
@@ -187,7 +185,13 @@ export async function GET() {
     const probeFresh = freshness(last?.checkedAt ?? null, now).freshness === 'fresh';
     const local = r.authMode === 'local';
     const source = local ? 'RouterOS' : 'FreeRADIUS/radacct';
-    const activeSessions = matched && active ? counts.get(r.nasname) ?? 0 : null;
+    const receipts = matched && r.isActive && !local ? active?.get(r.nasname) : undefined;
+    const activeSessions = matched && active && accounting ? receipts?.recent ?? 0 : null;
+    const unconfirmedSessions = activeSessions == null ? null : receipts?.unconfirmed ?? 0;
+    const interrupted = !!unconfirmedSessions && !activeSessions && !!receipts?.lastReceipt;
+    if (unconfirmedSessions) reasons.push(interrupted
+      ? `انقطعت تحديثات جلسات RADIUS منذ ${receiptWindowMinutes} دقيقة أو أكثر. راجع وصول حزم المحاسبة.`
+      : `جلسات بلا تحديث محاسبة مؤكّد خلال آخر ${receiptWindowMinutes} دقيقة (${unconfirmedSessions}).`);
     const cached = freshness(lastSuccessfulAt, now);
     const observed = local ? cached : sample;
     const incomplete = !matched || !active || !accounting;
@@ -206,9 +210,10 @@ export async function GET() {
     const severity = reachable === false ? 'unreachable' : reasons.length ? 'degraded' : 'healthy';
     return {
       ...device, connectionMode: vpnClientId ? 'VPN' : 'LAN', severity, reasons, source, reachable,
-      activeSessions, lastAccountingAt, lastSuccessfulAt, lastProbeAt: last?.checkedAt ?? null,
+      activeSessions, unconfirmedSessions, lastReceipt: receipts?.lastReceipt ?? null,
+      lastAccountingAt, lastSuccessfulAt, lastProbeAt: last?.checkedAt ?? null,
       probeState: last?.state ?? null, latencyMs: null, packetLossPct: null,
-      freshness: failed ? 'failed' : observed.freshness, ageMs: observed.ageMs,
+      freshness: failed ? 'failed' : interrupted ? 'stale' : observed.freshness, ageMs: observed.ageMs,
     };
   });
 
@@ -216,9 +221,11 @@ export async function GET() {
   const unavailable = !inventory || !assignment || (radiusRouters.length > 0 &&
     (!active || !accounting || radiusRouters.some(r => !unique.has(r.nasname))));
   const latestAcctAt = radiusRouters.map(r => r.lastAccountingAt).filter((d): d is string => !!d).sort().at(-1) ?? null;
-  const radiusFresh = !unavailable && radiusRouters.length > 0 && radiusRouters.every(r => r.freshness === 'fresh');
+  const radiusFresh = !unavailable && radiusRouters.length > 0 && radiusRouters.every(r => r.freshness === 'fresh' && !r.unconfirmedSessions);
   const activeSessionsTotal = !inventory || !active || !accounting || routersReport.some(r => r.activeSessions === null)
     ? null : routersReport.reduce((sum, r) => sum + r.activeSessions!, 0);
+  const unconfirmedSessionsTotal = activeSessionsTotal == null ? null
+    : radiusRouters.reduce((sum, r) => sum + (r.unconfirmedSessions ?? 0), 0);
   const summary = {
     overallStatus: !dbHealthy ? 'critical'
       : !inventory || !routersReport.some(r => r.isActive) || routersReport.some(r => r.isActive && r.severity !== 'healthy') ||
@@ -237,9 +244,11 @@ export async function GET() {
         labelAr: dbHealthy ? 'متصل وسليم' : 'غير متصل' },
       freeradius: {
         source: 'FreeRADIUS/radacct', latestAccountingAt: latestAcctAt, activeSessionsTotal,
+        unconfirmedSessionsTotal, receiptWindowMinutes,
         status: !dbHealthy ? 'unreachable' : radiusFresh ? 'healthy' : 'degraded',
         labelAr: unavailable ? 'تعذّر استكمال قراءة المحاسبة أو تحديد الراوتر.'
           : !radiusRouters.length ? 'لا يوجد راوتر محاسبة مفعّل ضمن النطاق.'
+          : unconfirmedSessionsTotal ? `توجد جلسات مفتوحة بلا تحديث مؤكّد خلال آخر ${receiptWindowMinutes} دقيقة. استُبعدت من عدد المتصلين.`
           : radiusFresh ? 'توجد حزم محاسبة حديثة لكل الراوترات المفعّلة.'
           : latestAcctAt ? 'توجد أجهزة بلا حزم حديثة خلال 30 دقيقة.' : 'لم تُسجَّل حزم محاسبة بعد.',
       },

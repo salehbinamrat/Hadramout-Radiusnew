@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/server/db/client';
 import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scope';
 import { intersectRouterScope } from '@/server/auth/tenant-scope';
-import { sessionSource } from '@/server/services/radius/session-page';
+import { displaySessionSource } from '@/server/services/live-sessions';
 import { generateExcelBuffer, formatDuration } from '@/lib/utils/export';
 import { requirePermission } from '@/server/middleware/api-auth';
 import { formatWIB } from '@/lib/timezone';
@@ -42,7 +42,7 @@ export async function GET(req:NextRequest) {
         if (resolved.addresses) addresses.push(...resolved.addresses);
       }
     }
-    const source = sessionSource(operator,routerId,addresses,scope.type,scope.search,scope);
+    const source = displaySessionSource(operator,routerId,addresses,scope.type,scope.search,scope);
     stage='query';
     const raw = await prisma.$queryRaw<Row[]>(Prisma.sql`
       SELECT a.username,a.acctsessionid,a.nasipaddress,a.framedipaddress,a.callingstationid,
@@ -55,9 +55,10 @@ export async function GET(req:NextRequest) {
     const rows=raw.map(r=>({...r,acctsessiontime:parseRecordedDuration(r.acctsessiontime),acctinputoctets:parseRecordedBytes(r.acctinputoctets),acctoutputoctets:parseRecordedBytes(r.acctoutputoctets)}));
     if(rows.length>SESSION_EXPORT_LIMIT)return error('يتجاوز التقرير 10,000 سجل. ضيّق نطاق التصدير؛ لم يُنشأ ملف ناقص.',422);
     const routerName=(ip:string)=>{const matches=routers.filter(r=>r.nasname===ip||r.ipAddress===ip);return matches.length===1?matches[0].name:ip;};
+    const openLabel = scope.mode === 'active' ? 'Active' : scope.format === 'pdf' ? 'No stop recorded' : 'لم يُسجّل وقت النهاية';
     const data=rows.map((r,i)=>{
       const total=addBytes(r.acctinputoctets,r.acctoutputoctets);
-      return {no:i+1,username:r.username,sessionId:r.acctsessionid,nasIp:r.nasipaddress,router:routerName(r.nasipaddress),framedIp:r.framedipaddress,macAddress:r.callingstationid,startTime:recordedTime(r.acctstarttime),stopTime:r.acctstoptime?recordedTime(r.acctstoptime):'Active',duration:r.acctsessiontime===null?'N/A':formatDuration(r.acctsessiontime),upload:displayBytes(r.acctinputoctets),download:displayBytes(r.acctoutputoctets),total:displayBytes(total),uploadBytes:exactBytes(r.acctinputoctets),downloadBytes:exactBytes(r.acctoutputoctets),totalBytes:exactBytes(total),terminateCause:r.acctterminatecause};
+      return {no:i+1,username:r.username,sessionId:r.acctsessionid,nasIp:r.nasipaddress,router:routerName(r.nasipaddress),framedIp:r.framedipaddress,macAddress:r.callingstationid,startTime:recordedTime(r.acctstarttime),stopTime:r.acctstoptime?recordedTime(r.acctstoptime):openLabel,duration:r.acctsessiontime===null?'N/A':formatDuration(r.acctsessiontime),upload:displayBytes(r.acctinputoctets),download:displayBytes(r.acctoutputoctets),total:displayBytes(total),uploadBytes:exactBytes(r.acctinputoctets),downloadBytes:exactBytes(r.acctoutputoctets),totalBytes:exactBytes(total),terminateCause:r.acctterminatecause};
     });
     const upload=sumBytes(rows.map(r=>r.acctinputoctets)),download=sumBytes(rows.map(r=>r.acctoutputoctets));
     if(scope.format==='pdf'){

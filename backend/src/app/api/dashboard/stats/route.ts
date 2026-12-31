@@ -18,7 +18,7 @@ import {
 import { readDashboardFinancials, voucherSaleWhere, receiptWhere } from "@/server/finance/dashboard-financials";
 import { getRecentActivities } from "@/server/services/activity-log.service";
 import { displaySessions, localAccountKey, localSessionCounts } from "@/server/services/mikrotik/display-sampler";
-import { readSessionCounts } from "@/server/services/radius/session-page";
+import { readLiveSessionCounts } from "@/server/services/live-sessions";
 import { radiusTargetsForScope } from "@/server/services/radius/access-policy";
 import { execFile } from "child_process";
 import { promisify } from "util";
@@ -176,12 +176,13 @@ export async function GET(request: NextRequest) {
     let onlineHotspotUsers = 0;
     let onlinePppoeUsers = 0;
     let sessionFreshness: Awaited<ReturnType<typeof displaySessions>>['freshness'] | null = null;
+    let radiusReceipts: Awaited<ReturnType<typeof readLiveSessionCounts>>['receipts'] = null;
     // Match /api/sessions. RADIUS is counted in SQL and local accounts
     // come only from local routers. Avoid duplicate polling and counting.
     const localRouterIds = scopedRouters.filter(r => r.authMode === 'local').map(r => r.id);
     try {
       const [radius, sample] = await Promise.all([
-        readSessionCounts(prisma, operatorScope, cleanRouterFilter, scopedNasIps),
+        readLiveSessionCounts(prisma, operatorScope, cleanRouterFilter, scopedNasIps),
         displaySessions(localRouterIds).catch(() => null),
       ]);
       sessionFreshness = sample?.freshness ?? null;
@@ -201,6 +202,7 @@ export async function GET(request: NextRequest) {
         }
       }
       const local = localSessionCounts(rows, allowed);
+      radiusReceipts = radius.receipts;
       activeSessionsPPPoE = radius.pppoe + local.pppoe;
       activeSessionsHotspot = radius.hotspot + local.hotspot;
       onlineHotspotUsers = radius.hotspotUsers + local.hotspotUsers;
@@ -504,6 +506,7 @@ export async function GET(request: NextRequest) {
       },
       financials,
       sessionFreshness,
+      radiusReceipts,
       unavailable,
       quality: {
         unavailable,

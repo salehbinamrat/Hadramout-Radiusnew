@@ -1,3 +1,4 @@
+import { receiptWindow } from '@/server/services/session-freshness';
 import { logError } from '@/server/logger';
 import { distributionAccess, tree } from '@/server/auth/agent-distribution';
 import { agentOperations, agentStatement } from '@/server/services/agent-operations';
@@ -192,7 +193,7 @@ export async function GET(request: NextRequest) {
     const router = allVouchers[0]?.router;
     const ips = [router?.nasname,router?.ipAddress].filter((ip):ip is string=>!!ip);
     const sessions = ips.length ? await prisma.radacct.groupBy({by:['username'],
-      where:{username:{in:allVouchers.map(v=>v.code)},nasipaddress:{in:ips},acctstoptime:null},
+      where:{username:{in:allVouchers.map(v=>v.code)},nasipaddress:{in:ips},acctstoptime:null,receivedAt:receiptWindow()},
       _max:{acctstarttime:true}}) : [];
     const online = new Map(sessions.map(s=>[s.username,s._max.acctstarttime?.getTime() ?? 0]));
     const qris = listOnly ? null : await qrisOwnOption();
