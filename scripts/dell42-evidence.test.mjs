@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {qualificationReports} from './dell42-evidence.mjs';
+import {BILLING44} from './dell42-maintenance-permit.mjs';
 const target='a'.repeat(40);
 function fixture() {
   const run={id:123,head_sha:target,head_branch:'main',event:'workflow_dispatch',path:'.github/workflows/canonical-main-qualification.yml',repository:{full_name:'salehbinamrat/Hadramout-Radiusnew'},conclusion:'success',status:'completed'};
@@ -34,4 +35,19 @@ test('failed, missing, duplicate and mismatched job evidence cannot become a sig
   const changed=structuredClone(annotations);
   changed[1][0].message=changed[1][0].message.replace(target,'b'.repeat(40));
   assert.throws(()=>qualificationReports(run,jobs,changed,target));
+});
+
+test('billing receipts cannot be substituted by a legacy or PR report',()=>{
+  const {run,jobs,annotations}=fixture();
+  assert.throws(()=>qualificationReports(run,jobs,annotations,target,true));
+  for(const [notice] of Object.values(annotations)){
+    const report=JSON.parse(notice.message.slice('DELL42_REPORT='.length));
+    notice.message='BILLING44_REPORT='+JSON.stringify({...report,baseline:BILLING44.baseline,
+      fromMigrations:43,toMigrations:44,passed:['legacy-billing-preserved','radius-site-unchanged']});
+  }
+  assert.equal(Object.keys(qualificationReports(run,jobs,annotations,target,true)).length,4);
+  assert.throws(()=>qualificationReports(run,jobs,annotations,target));
+  assert.throws(()=>qualificationReports({...run,event:'pull_request'},jobs,annotations,target,true));
+  annotations[2][0].message=annotations[2][0].message.replace('radius-site-unchanged','radius-site-reloaded');
+  assert.throws(()=>qualificationReports(run,jobs,annotations,target,true));
 });

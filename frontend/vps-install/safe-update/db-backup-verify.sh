@@ -51,7 +51,20 @@ trigger_sql="SELECT TRIGGER_NAME,EVENT_MANIPULATION,EVENT_OBJECT_TABLE,ACTION_TI
 cmp -s "$out/triggers.source" "$out/triggers.restored" || exit 1
 # Only the separately authorized Dell transition may supply this exact SQL.
 # It is replayed against the network-disabled restore, never the live socket.
-if [ -e "$out/dell42.sql" ]; then
+if [ -e "$out/billing44.sql" ]; then
+  [[ ! -e $out/dell42.sql && ! -e $out/airmax.sql && ! -L $out/billing44.sql &&
+     -f $out/billing44.sql && $(stat -c '%u:%a:%h' "$out/billing44.sql") == 0:600:1 ]]
+  (cd "$out"; printf '%s  billing44.sql\n' fda165a34658eb2a76cc9e777fdf30a1d054a21104850d969ab6d8d86b750730 | sha256sum -c - >/dev/null)
+  legacy=$("${restore[@]}" "$db" -e 'SELECT COUNT(*) FROM starlink_profiles p JOIN starlink_accounts a ON a.id=p.accountId AND a.tenant=p.tenant WHERE p.invoices IS NOT NULL')
+  "${restore[@]}" "$db" <"$out/billing44.sql"
+  expanded=$("${restore[@]}" --execute="SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$db' AND table_type='BASE TABLE'")
+  [[ $expanded == "$((count+5))" ]]
+  [[ $("${restore[@]}" "$db" -e "SELECT COUNT(*) FROM starlink_bills WHERE origin='LEGACY' AND review=1") == "$legacy" ]]
+  [[ $("${restore[@]}" "$db" -e 'SELECT COUNT(*) FROM starlink_accounts WHERE balances IS NOT NULL OR verifiedAt IS NOT NULL') == 0 ]]
+  "${restore[@]}" --execute="$trigger_sql" >"$out/triggers.expanded"
+  cmp -s "$out/triggers.source" "$out/triggers.expanded"
+  printf '%s\n' "$expanded" >"$out/database-expanded-tables"
+elif [ -e "$out/dell42.sql" ]; then
   [ ! -e "$out/airmax.sql" ]
   [ -f "$out/dell42.sql" ] && [ ! -L "$out/dell42.sql" ] && [ "$(stat -c %u "$out/dell42.sql")" = 0 ]
   (cd "$out"; printf '%s  dell42.sql\n' f7b554280b8331331c4c74e5668be05b08e448841ca7172646e93943c627bfd2 | sha256sum -c - >/dev/null)

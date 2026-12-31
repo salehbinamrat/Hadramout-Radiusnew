@@ -191,7 +191,7 @@ def transact(backup, target, candidate, uid, gid, check_only=False):
 
 
 def main():
-    require(os.geteuid() == 0 and len(sys.argv) == 3 and sys.argv[1] in ('check', 'apply'), 'arguments')
+    require(os.geteuid() == 0 and len(sys.argv) == 3 and sys.argv[1] in ('check', 'apply', 'verify-current'), 'arguments')
     target = sys.argv[2]
     require(len(target) == 40 and all(c in '0123456789abcdef' for c in target), 'target')
     os.umask(0o077)
@@ -207,6 +207,15 @@ def main():
         require(stat.S_ISREG(os.fstat(stream.fileno()).st_mode) and os.fstat(lock).st_uid == 0, 'lock')
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         require(not Path('/run/hadramout-nas.pending').exists(), 'nas-pending')
+        if sys.argv[1] == 'verify-current':
+            require(digest(site.read_bytes()) == NEW, 'source')
+            for name in SITES:
+                with directory(BASE / name, account.pw_uid) as folder:
+                    data, _ = read_site(folder, account.pw_uid, account.pw_gid)
+                    require(digest(data) == NEW, 'current')
+            validate(account.pw_uid, account.pw_gid)
+            active_pid()
+            return
         transact(backup, target, site.read_bytes(), account.pw_uid, account.pw_gid, sys.argv[1] == 'check')
 
 

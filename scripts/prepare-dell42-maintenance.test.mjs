@@ -5,14 +5,14 @@ import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {spawnSync,execFileSync} from 'node:child_process';
 import {createHash,generateKeyPairSync,sign} from 'node:crypto';
-import {maintenanceMessage,verifyMaintenancePermit,DELL42_BASE} from './dell42-maintenance-permit.mjs';
+import {maintenanceMessage,verifyMaintenancePermit,BILLING44,DELL42_BASE} from './dell42-maintenance-permit.mjs';
 const root=resolve(import.meta.dirname,'..');
 const git=(cwd,...args)=>execFileSync('git',['-c','core.hooksPath=/dev/null',...args],{cwd,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 // Synthetic qualification reports validate the gate, not the release itself.
 // Keep the old positive control pinned to the last released tree. Even matching
 // synthetic evidence must not authorize a 44th migration through Dell42.
-for (const [rev,allowed] of [['9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7',true],['HEAD',false]])
-test('offline package binds exact main and refuses missing or mismatched evidence before writing — '+rev,t=>{
+for (const [rev,allowed,billing=false] of [['9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7',true],['HEAD',false],['HEAD',true,true]])
+test('offline package binds exact main and refuses missing or mismatched evidence before writing — '+rev+(billing?' billing':''),t=>{
   const folder=mkdtempSync(join(tmpdir(),'dell42-package-'));
   t.after(()=>rmSync(folder,{recursive:true,force:true}));
   const repo=join(folder,'repo'),evidence=join(folder,'reports');
@@ -25,12 +25,18 @@ test('offline package binds exact main and refuses missing or mismatched evidenc
   const pair=generateKeyPairSync('ed25519');
   const pem=pair.publicKey.export({type:'spki',format:'pem'});
   const pin=createHash('sha256').update(pem).digest('hex');
-  const prepare=name=>spawnSync(process.execPath,[join(repo,'scripts/prepare-dell42-maintenance.mjs'),pin,evidence,join(folder,name)],{cwd:repo,encoding:'utf8'});
+  const prepare=name=>spawnSync(process.execPath,[join(repo,'scripts/prepare-dell42-maintenance.mjs'),pin,evidence,join(folder,name),...(billing?['--billing44']:[])],{cwd:repo,encoding:'utf8'});
   assert.notEqual(prepare('missing').status,0);
   assert.equal(existsSync(join(folder,'missing')),false);
   const base={baseline:DELL42_BASE,target,node:'22.24.0',data:'synthetic',fromMigrations:42,toMigrations:43,releaseApproved:false};
   const checks={runtime:['baseline-build','candidate-build','prisma-migrate-deploy','schema-parity','original-columns-preserved','backup-restored','switch','failed-health','rollback-retains-post-upgrade-writes','reapply','freeradius-pap-available'],
     worker:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage','legacy-request-barrier','committed-cleanup-recovery','radius-site-reloaded','sql-failure-no-ack','rest-after-sql-recovery']};
+  if(billing) {
+    Object.assign(base,{baseline:BILLING44.baseline,fromMigrations:43,toMigrations:44});
+    checks.worker=checks.worker.filter(x=>x!=='radius-site-reloaded');
+    checks.worker.push('radius-site-unchanged','panel-boot-proof-preserved','unexpected-recovery-dropin-denied');
+    for(const list of Object.values(checks))list.push('legacy-billing-preserved');
+  }
   let jobId=1;
   for(const os of ['bookworm','trixie'])for(const [kind,passed] of Object.entries(checks))writeFileSync(join(evidence,kind+'-'+os+'.json'),JSON.stringify({...base,passed,qualification:{runId:123,jobId:jobId++,os,kind}}),{mode:0o600});
   const bad=join(evidence,'worker-trixie.json'),good=readFileSync(bad);
@@ -59,7 +65,7 @@ test('offline package binds exact main and refuses missing or mismatched evidenc
   assert.equal(value.archiveSha256,createHash('sha256').update(archive).digest('hex'));
   assert.equal(value.archiveSize,archive.length);
   assert.equal(readFileSync(join(out,'message'),'utf8'),maintenanceMessage(value));
-  assert.equal(verifyMaintenancePermit(value,sign(null,readFileSync(join(out,'message')),pair.privateKey),pem,{installedCommit:DELL42_BASE,target,tree:git(repo,'rev-parse','HEAD^{tree}'),archiveSha256:value.archiveSha256,archiveSize:archive.length,publisherSha256:pin}),true);
+  assert.equal(verifyMaintenancePermit(value,sign(null,readFileSync(join(out,'message')),pair.privateKey),pem,{installedCommit:base.baseline,target,tree:git(repo,'rev-parse','HEAD^{tree}'),archiveSha256:value.archiveSha256,archiveSize:archive.length,publisherSha256:pin}),true);
   assert.equal(git(repo,'status','--porcelain'),before);
   writeFileSync(join(repo,'unexpected-file'),'dirty');
   assert.notEqual(prepare('dirty').status,0);

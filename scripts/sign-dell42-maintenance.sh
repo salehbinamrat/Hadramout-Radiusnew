@@ -2,7 +2,12 @@
 # Publisher operation: fetch public qualification, then sign locally. No private key upload.
 set -euo pipefail
 umask 077
-[[ $# == 3 ]]
+mode=()
+if [[ $# == 4 && $4 == --billing44 ]]; then
+  mode=(--billing44)
+else
+  [[ $# == 3 ]]
+fi
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 keys=$1 run_id=$2 out=$3
 [[ $run_id =~ ^[0-9]{1,16}$ ]]
@@ -16,8 +21,8 @@ pin=$(rp_public_pin "$keys/publisher.pem")
 # Do not accept caller-supplied reports at the signing entry point.
 # fetch checks exact main SHA, successful jobs and each Debian job identity.
 evidence="${out}.qualification"
-node "$root/scripts/fetch-dell42-evidence.mjs" "$run_id" "$evidence"
-node "$root/scripts/prepare-dell42-maintenance.mjs" "$pin" "$evidence" "$out"
+node "$root/scripts/fetch-dell42-evidence.mjs" "$run_id" "$evidence" "${mode[@]}"
+node "$root/scripts/prepare-dell42-maintenance.mjs" "$pin" "$evidence" "$out" "${mode[@]}"
 openssl pkeyutl -sign -inkey "$keys/publisher-private.pem" -rawin -in "$out/message" -out "$out/maintenance.sig"
 openssl pkeyutl -verify -pubin -inkey "$keys/publisher.pem" -rawin -in "$out/message" -sigfile "$out/maintenance.sig"
 [[ $(stat -c %s "$out/maintenance.sig") == 64 ]]

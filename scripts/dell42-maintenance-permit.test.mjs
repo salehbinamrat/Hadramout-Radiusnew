@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,generateKeyPairSync,sign} from 'node:crypto';
-import {maintenanceMessage,verifyMaintenancePermit,DELL42_BASE,DELL42_MIGRATION} from './dell42-maintenance-permit.mjs';
+import {maintenanceMessage,verifyMaintenancePermit,BILLING44,DELL42_BASE,DELL42_MIGRATION} from './dell42-maintenance-permit.mjs';
 // Ephemeral fixture keys only; never read the publisher's real key.
 const pair=generateKeyPairSync('ed25519');
 const pem=pair.publicKey.export({type:'spki',format:'pem'});
@@ -52,4 +52,21 @@ test('the canonical message binds every field and tolerates only object-key reor
   }
   assert.equal(check({...value,archiveSize:1025}),false);
   assert.equal(check({...value,expiresAt:value.expiresAt+1}),false);
+});
+
+test('billing 44 is a separate signature domain for the exact 24.0.12 installation',()=>{
+  const permit={...value,...BILLING44};
+  const signed=sign(null,Buffer.from(maintenanceMessage(permit)),pair.privateKey);
+  const installed={...expected,installedCommit:BILLING44.baseline};
+  assert.equal(check(permit,signed,pem,installed),true);
+  assert.equal(check(permit,signed),false);
+  assert.equal(check(permit,signature,pem,installed),false);
+  assert.equal(check(value,signed),false);
+  for(const key of Object.keys(BILLING44)) {
+    const forged={...permit,[key]:value[key]};
+    assert.throws(()=>maintenanceMessage(forged));
+    assert.equal(check(forged,signed,pem,installed),false);
+  }
+  assert.throws(()=>maintenanceMessage({...permit,version:'24.0.14'}));
+  assert.equal(check(permit,signed,pem,installed,permit.expiresAt),false);
 });

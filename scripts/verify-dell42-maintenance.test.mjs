@@ -22,7 +22,7 @@ function fixture(t) {
   for(const name of ['verify-dell42-maintenance.mjs','dell42-maintenance-permit.mjs','dell42-permit-state.mjs']) copyFileSync(join(root,'scripts',name),join(lib,name));
   for(const name of ['check-migration-history.mjs','migrations-v24.json']) writeFileSync(join(lib,name),git(root,'show',published+':deploy/'+name)+'\n');
   const invoke=(args,input='')=>spawnSync(process.execPath,[join(lib,'verify-dell42-maintenance.mjs'),...args],{cwd:repo,input,encoding:'utf8'});
-  return {repo,invoke};
+  return {repo,invoke,lib};
 }
 test('installed verifier accepts only the exact completed 42 or expanded 43 history',t=>{
   const {repo,invoke}=fixture(t);
@@ -60,4 +60,32 @@ test('even a one-byte change outside the approved RADIUS receipt is rejected',t=
   git(repo,'add','backend/freeradius-config/sites-enabled/default');
   git(repo,'-c','user.name=Dell42 fixture','-c','user.email=dell42@example.invalid','commit','-m','fixture only; unapproved site drift');
   assert.notEqual(invoke(['transition',DELL42_BASE,git(repo,'rev-parse','HEAD')]).status,0);
+});
+
+test('24.0.12 recovery validates every original checksum and only the pinned billing expansion',t=>{
+  const {repo,invoke,lib}=fixture(t);
+  const head=git(root,'rev-parse','HEAD');
+  git(repo,'checkout','--detach',published);
+  for(const name of ['check-migration-history.mjs','migrations-v24.json'])
+    copyFileSync(join(root,'deploy',name),join(lib,name));
+  assert.equal(invoke(['transition',published,head]).status,0);
+  assert.notEqual(invoke(['transition',published,published]).status,0);
+  for(const count of [43,44]) {
+    const input=rows.slice(0,count).join('\n')+'\n';
+    const verify=s=>invoke(['history',repo,String(count)],s).status;
+    assert.equal(verify(input),0);
+    assert.notEqual(verify(input.replace(rows[count-1],'')),0);
+    assert.notEqual(verify(input.replace(Object.values(manifest)[count-1],'0'.repeat(64))),0);
+    assert.notEqual(verify(input.replace('\t1\t','\t0\t')),0);
+    assert.notEqual(verify(input+rows[0]+'\n'),0);
+  }
+  assert.notEqual(invoke(['history',repo,'42'],rows.slice(0,42).join('\n')).status,0);
+  appendFileSync(join(lib,'migrations-v24.json'),' ');
+  assert.notEqual(invoke(['history',repo,'44'],rows.join('\n')).status,0);
+  git(repo,'sparse-checkout','add','frontend/vps-install/safe-update');
+  git(repo,'checkout','--detach',head);
+  appendFileSync(join(repo,'frontend/vps-install/safe-update/worker.sh'),'\n');
+  git(repo,'add','frontend/vps-install/safe-update/worker.sh');
+  git(repo,'-c','user.name=Billing fixture','-c','user.email=billing@example.invalid','commit','-m','unapproved worker');
+  assert.notEqual(invoke(['transition',published,git(repo,'rev-parse','HEAD')]).status,0);
 });

@@ -16,7 +16,8 @@ async function api(path) {
 }
 try {
   const [runId,out]=process.argv.slice(2);
-  if(process.argv.length!==4||!/^\d{1,16}$/.test(runId||'')||!out?.startsWith('/'))throw Error('arguments');
+  const billing=process.argv[4]==='--billing44';
+  if(process.argv.length!==(billing?5:4)||!/^\d{1,16}$/.test(runId||'')||!out?.startsWith('/'))throw Error('arguments');
   const root=resolve(import.meta.dirname,'..'),output=resolve(out),parent=realpathSync(dirname(output));
   const st=lstatSync(parent);
   if(st.uid!==process.getuid()||(st.mode&0o022)||parent!==dirname(output)||output===root||output.startsWith(root+'/'))throw Error('output directory');
@@ -30,7 +31,7 @@ try {
     if(/^(exact-baseline|signed-maintenance-worker) \((bookworm|trixie)\)$/.test(job.name))
       annotations[job.id]=await api('/check-runs/'+job.id+'/annotations?per_page=100');
   }
-  const reports=qualificationReports(run,listing.jobs,annotations,target);
+  const reports=qualificationReports(run,listing.jobs,annotations,target,billing);
   mkdirSync(output,{mode:0o700});
   for(const [file,value] of Object.entries(reports))writeFileSync(join(output,file),JSON.stringify(value,null,2)+'\n',{mode:0o600,flag:'wx'});
   writeFileSync(join(output,'github-source.json'),JSON.stringify({runId,target,url:run.html_url,reportSource:'GitHub check annotations',jobs:listing.jobs.map(j=>({id:j.id,name:j.name,url:j.check_run_url}))},null,2)+'\n',{mode:0o600,flag:'wx'});
