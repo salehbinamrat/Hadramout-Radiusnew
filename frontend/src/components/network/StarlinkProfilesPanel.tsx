@@ -1,10 +1,13 @@
 'use client'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { Plus, Satellite, RefreshCw, MessageCircle, Search } from 'lucide-react'
+import { Plus, Satellite, RefreshCw, Search } from 'lucide-react'
+import { AssignmentList, BillActions, ImportBills, type Bill, type Assignment } from './StarlinkDocuments'
 import { ApiError, apiAdmin } from '@/lib/api'
 const path = '/api/network/starlink/profiles'
 const label = {
-  PAID: 'مدفوع',
+  PAID: 'فاتورة مدفوعة',
+  NO_DUE: 'لا مستحق حاليًا',
+  CREDIT: 'رصيد دائن',
   SOON: 'قريب الاستحقاق',
   TODAY: 'مستحق اليوم',
   OVERDUE: 'متأخر',
@@ -13,7 +16,16 @@ const label = {
 }
 const tabs = { ALL: 'الكل', ...label, STALE: 'يحتاج تحديث', ARCHIVE: 'الأرشيف' }
 type Filter = keyof typeof tabs
-type Invoice = { reference?: string; amount: number; currency: string; due?: string }
+type Job = { id: string; profileId: string; version: string; batch: string }
+type Dish = { id: string; name: string; site: string; updatedAt: string; linked: boolean }
+type Invoice = {
+  status?: string
+  paid?: number
+  reference?: string
+  amount: number
+  currency: string
+  due?: string
+}
 type Row = {
   id: string
   name: string
@@ -38,7 +50,11 @@ type Row = {
   needsUpdate: boolean
   enterprise: boolean
   archived: boolean
-  whatsapp?: string
+  sessionState?: string
+  balances?: { currency: string; dueAmount: number; due: string | null }[]
+  verifiedAt?: string
+  lastAttemptAt?: string
+  failure?: string
   source?: string
   syncFailed: boolean
 }
@@ -48,74 +64,151 @@ const field = 'min-w-0 w-full rounded-xl border border-border bg-background px-3
 const button =
   'rounded-xl border border-border px-3 py-2 text-sm font-semibold hover:bg-muted disabled:opacity-50'
 const green = 'rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50'
-const date = (t?: string) => typeof t === 'string' ? t.slice(0, 10) : undefined
+const date = (t?: string) =>
+  typeof t === 'string' && Number.isFinite(Date.parse(t))
+    ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Aden' }).format(new Date(t))
+    : undefined
 const match = (r: Row, f: Filter) =>
   r.archived ? f === 'ARCHIVE' : f === 'ALL' || r.billingStatus === f || (f === 'STALE' && r.needsUpdate)
 type BillingTotals = { minorUnits: Record<string, number>; review: number }
-type Directory = { success: boolean; profiles: Row[]; grants: string[]; billingTotals?: BillingTotals }
+type Directory = {
+  success: boolean
+  profiles: Row[]
+  grants: string[]
+  billingTotals?: BillingTotals
+  jobs?: Job[]
+  confirmed?: BillingTotals & {
+    forecast: Record<string, number>
+    drafts: {
+      key: string
+      group: string
+      reference: string
+      amount: number
+      currency: string
+      when: number
+    }[]
+  }
+  history?: Bill[]
+  assignments?: Assignment[]
+  assignAccess?: boolean
+  dishAccess?: boolean
+}
 
 function validProfile(row: Row) {
-  return typeof row?.id === 'string' && !!row.id && typeof row.name === 'string' &&
-    typeof row.version === 'string' && Number.isFinite(Date.parse(row.version)) &&
-    typeof row.billingStatus === 'string' && Object.prototype.hasOwnProperty.call(label, row.billingStatus) &&
-    [row.phone, row.accountNumber, row.group, row.region, row.kit, row.notes, row.serviceLine,
-      row.subscription, row.terminalId, row.servicePlan, row.currency, row.source, row.whatsapp,
-      row.dueDate, row.lastSyncedAt].every(value => value == null || typeof value === 'string') &&
+  return (
+    typeof row?.id === 'string' &&
+    !!row.id &&
+    typeof row.name === 'string' &&
+    typeof row.version === 'string' &&
+    Number.isFinite(Date.parse(row.version)) &&
+    typeof row.billingStatus === 'string' &&
+    Object.prototype.hasOwnProperty.call(label, row.billingStatus) &&
+    [
+      row.phone,
+      row.accountNumber,
+      row.group,
+      row.region,
+      row.kit,
+      row.notes,
+      row.serviceLine,
+      row.subscription,
+      row.terminalId,
+      row.servicePlan,
+      row.currency,
+      row.source,
+      row.failure,
+      row.verifiedAt,
+      row.lastAttemptAt,
+      row.dueDate,
+      row.lastSyncedAt,
+    ].every((value) => value == null || typeof value === 'string') &&
     (row.balanceDue == null || Number.isFinite(row.balanceDue)) &&
     (row.days == null || Number.isSafeInteger(row.days))
+  )
 }
 
 function validDirectory(data: Directory) {
-  if (data?.success !== true || !Array.isArray(data.grants) ||
-      !data.grants.every(key => typeof key === 'string') || !data.grants.includes('view') ||
-      !Array.isArray(data.profiles) || !data.profiles.every(validProfile)) return false
-  const totals = data.billingTotals
-  return totals == null || (Number.isSafeInteger(totals.review) && totals.review >= 0 &&
-    totals.minorUnits != null && typeof totals.minorUnits === 'object' && !Array.isArray(totals.minorUnits) &&
-    Object.values(totals.minorUnits).every(value => Number.isSafeInteger(value) && value >= 0))
+  if (
+    data?.success !== true ||
+    !Array.isArray(data.grants) ||
+    !data.grants.every((key) => typeof key === 'string') ||
+    !data.grants.includes('view') ||
+    !Array.isArray(data.profiles) ||
+    !data.profiles.every(validProfile)
+  )
+    return false
+  if (
+    (data.jobs != null && !Array.isArray(data.jobs)) ||
+    (data.history != null && !Array.isArray(data.history)) ||
+    data.profiles.some((r) => r.balances != null && !Array.isArray(r.balances))
+  )
+    return false
+  const totals = data.confirmed ?? data.billingTotals
+  return (
+    totals == null ||
+    (Number.isSafeInteger(totals.review) &&
+      totals.review >= 0 &&
+      totals.minorUnits != null &&
+      typeof totals.minorUnits === 'object' &&
+      !Array.isArray(totals.minorUnits) &&
+      Object.values(totals.minorUnits).every((value) => Number.isSafeInteger(value) && value >= 0))
+  )
 }
 
 export function StarlinkProfilesPanel() {
   const [directory, setDirectory] = useState<Directory>()
   const [loadError, setLoadError] = useState('')
   const rows = directory?.profiles ?? []
-  const billing = directory?.billingTotals
+  const billing = directory?.confirmed
+  const [section, setSection] = useState('الرئيسية')
+  const [health, setHealth] = useState('')
+  const [session, setSession] = useState('')
+  const [technical, setTechnical] = useState('')
+  const [dishes, setDishes] = useState<Dish[]>([])
+  const queued = directory?.jobs ?? []
   const [search, find] = useState(''),
     [filter, select] = useState<Filter>('ALL')
   const [checked, check] = useState<string[]>([]),
     [note, say] = useState(''),
     [busy, wait] = useState(false)
   const [popup, show] = useState<Popup>(),
-    [queue, enqueue] = useState<Row[]>([]),
     [progress, step] = useState([0, 0])
   const modal = useRef<HTMLDialogElement>(null),
     seq = useRef(0)
   const can = (p: string) => directory?.grants.includes(p) === true
   const close = useCallback(() => {
     show(undefined)
-    enqueue([])
+
     step([0, 0])
   }, [])
-  const load = useCallback(async (q: string, signal?: AbortSignal) => {
-    const n = ++seq.current
-    setLoadError('')
-    try {
-      const data = await apiAdmin<Directory>(path + '?q=' + encodeURIComponent(q), { cache: 'no-store', signal })
-      if (signal?.aborted || seq.current !== n) return
-      if (!validDirectory(data)) throw new Error('Invalid Starlink directory')
-      setDirectory(data)
-    } catch (error) {
-      if (signal?.aborted || seq.current !== n) return
-      setDirectory(undefined)
-      check([])
-      close()
-      setLoadError(error instanceof ApiError && error.status === 403
-        ? 'ليست لديك صلاحية عرض حسابات ستارلينك.'
-        : error instanceof ApiError && error.status === 429
-          ? 'تكررت طلبات الحسابات. انتظر قليلًا ثم أعد المحاولة.'
-          : 'تعذّر تحميل حسابات ستارلينك أو التحقق من بياناتها.')
-    }
-  }, [close])
+  const load = useCallback(
+    async (q: string, signal?: AbortSignal) => {
+      const n = ++seq.current
+      setLoadError('')
+      try {
+        const data = await apiAdmin<Directory>(path + '?q=' + encodeURIComponent(q), {
+          cache: 'no-store',
+          signal,
+        })
+        if (signal?.aborted || seq.current !== n) return
+        if (!validDirectory(data)) throw new Error('Invalid Starlink directory')
+        setDirectory(data)
+      } catch (error) {
+        if (signal?.aborted || seq.current !== n) return
+        setDirectory(undefined)
+        check([])
+        close()
+        setLoadError(
+          error instanceof ApiError && error.status === 403
+            ? 'ليست لديك صلاحية عرض حسابات ستارلينك.'
+            : error instanceof ApiError && error.status === 429
+              ? 'تكررت طلبات الحسابات. انتظر قليلًا ثم أعد المحاولة.'
+              : 'تعذّر تحميل حسابات ستارلينك أو التحقق من بياناتها.',
+        )
+      }
+    },
+    [close],
+  )
   useEffect(() => {
     const controller = new AbortController()
     const t = setTimeout(() => void load(search, controller.signal), search ? 280 : 0)
@@ -132,10 +225,26 @@ export function StarlinkProfilesPanel() {
     }
   }, [popup])
   const selected = popup?.row
-  const list = rows.filter((r) => match(r, filter))
+  const list = rows.filter(
+    (r) =>
+      match(r, filter) &&
+      (!health || (health === 'failed' ? r.syncFailed : health === 'ready' ? r.enterprise : !r.enterprise)) &&
+      (!session || r.sessionState === session) &&
+      (!technical || (technical === 'linked') === !!r.terminalId),
+  )
+  const groups = new Map<string, Row[]>()
+  for (const r of list) {
+    const key = r.group ?? r.id
+    groups.set(key, [...(groups.get(key) ?? []), r])
+  }
+  const failed = rows.filter((r) => !r.archived && r.syncFailed && r.enterprise)
+  const nameOf = (group: string) => rows.find((r) => r.group === group)?.name ?? 'حساب'
+  const sections = ['الرئيسية', 'الحسابات', 'الأجهزة', 'الفواتير', 'التنبيهات', 'الصلاحيات']
   const active = rows.filter((r) => !r.archived)
-  const accounts = new Set(active.flatMap((r) => r.group ? [r.group] : []))
-  const services = new Set(active.flatMap((r) => r.group && r.subscription ? [r.group + '|' + r.subscription] : []))
+  const accounts = new Set(active.flatMap((r) => (r.group ? [r.group] : [])))
+  const services = new Set(
+    active.flatMap((r) => (r.group && r.subscription ? [r.group + '|' + r.subscription] : [])),
+  )
   const stale = active.filter((r) => r.needsUpdate)
   const chosen = active.filter((r) => checked.includes(r.id))
   const patch = (r: Row, action: string, data: object = {}) =>
@@ -156,34 +265,67 @@ export function StarlinkProfilesPanel() {
       wait(false)
     }
   }
-  function nextManual(pending: Row[]) {
-    if (!pending.length) {
-      close()
-      return
+  async function processQueue(jobs: Job[]) {
+    let done = 0,
+      bad = 0,
+      login = 0
+    step([0, jobs.length])
+    for (const job of jobs) {
+      try {
+        await apiAdmin(`/api/network/starlink/profiles/${encodeURIComponent(job.profileId)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            action: 'sync_enterprise',
+            version: job.version,
+            task: job.id,
+          }),
+        })
+      } catch (e) {
+        bad++
+        const code = e instanceof ApiError ? (e.body as { code?: string } | undefined)?.code : undefined
+        if (code === 'AUTH' || code === 'SCOPE') login++
+        if (!code || code === 'RATE') {
+          say('توقفت الدفعة مؤقتًا. راجع النطاق ثم استأنف المهام المتبقية.')
+          return
+        }
+      }
+      step([++done, jobs.length])
     }
-    const [row, ...tail] = pending
-    enqueue(tail)
-    show({ action: row.group ? 'invoice' : 'link', row })
+    say(`نجح ${done - bad} · تعثر ${bad} · يحتاج تجديد التفويض ${login}`)
   }
   async function refresh(items: Row[]) {
-    const manual = items.filter((r) => !r.enterprise || !r.group)
-    const official = [
-      ...new Map(items.filter((r) => r.enterprise && r.group).map((r) => [r.group, r])).values(),
+    const targets = [
+      ...new Map(
+        items.filter((r) => r.enterprise && r.group).map((r) => [r.group, { id: r.id, version: r.version }]),
+      ).values(),
     ]
-    const total = official.length + manual.length
-    step([0, total])
-    let done = 0,
-      bad = 0
-    for (const r of official) {
-      try {
-        await patch(r, 'sync_enterprise')
-      } catch {
-        bad++
-      }
-      step([++done, total])
+    const manual = new Set(items.map((r) => r.group ?? r.id)).size - targets.length
+    if (!targets.length) {
+      say('لا توجد حسابات مؤسسية مفوّضة في هذا النطاق. لن تُفتح نماذج يدوية.')
+      return
     }
-    if (bad) say('تعذر التحقق من ' + bad + ' حساب. احتفظنا بآخر بيانات مؤكدة.')
-    nextManual(manual)
+    if (targets.length > 100) {
+      say('حدد حتى 100 حساب في الدفعة.')
+      return
+    }
+    if (
+      !confirm(
+        `قراءة فواتير ${targets.length} حساب مؤسسي؟ سيُستثنى ${manual} دون تفويض آلي. لن يُعدّل أي صحن.`,
+      )
+    )
+      return
+    const result = await apiAdmin<{ jobs: Job[] }>(path, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'queue', targets }),
+    })
+    await processQueue(result.jobs)
+  }
+  async function chooseDish() {
+    const result = await apiAdmin<{ terminals: Dish[] }>('/api/network/starlink?page=1', {
+      cache: 'no-store',
+    })
+    setDishes(result.terminals.filter((d) => d.linked))
+    if (!result.terminals.some((d) => d.linked)) say('لا توجد صحون مرتبطة بمسار ضمن الصفحة الأولى من الجرد.')
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -224,8 +366,7 @@ export function StarlinkProfilesPanel() {
             reference: v.reference,
           },
         })
-        step(([i, n]) => [i + 1, n])
-        nextManual(queue)
+        close()
       } else {
         await patch(r, 'update', v)
         close()
@@ -264,29 +405,160 @@ export function StarlinkProfilesPanel() {
       {loadError ? (
         <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
           <span>{loadError}</span>
-          <button type="button" className={button} onClick={() => void load(search)}>إعادة تحميل الحسابات</button>
-          {search && <button type="button" className={button} onClick={() => find('')}>مسح البحث</button>}
+          <button type="button" className={button} onClick={() => void load(search)}>
+            إعادة تحميل الحسابات
+          </button>
+          {search && (
+            <button type="button" className={button} onClick={() => find('')}>
+              مسح البحث
+            </button>
+          )}
         </div>
-      ) : !directory && <p role="status" className="text-sm">جارٍ تحميل حسابات ستارلينك…</p>}
+      ) : (
+        !directory && (
+          <p role="status" className="text-sm">
+            جارٍ تحميل حسابات ستارلينك…
+          </p>
+        )
+      )}
       {note && !popup && !loadError && <p role="status">{note}</p>}
       {can('view') && (
         <>
+          <nav className="flex flex-wrap gap-2" aria-label="أقسام ستارلينك">
+            {sections.map((t) => (
+              <button
+                type="button"
+                key={t}
+                className={section === t ? green : button}
+                aria-pressed={section === t}
+                onClick={() => setSection(t)}
+              >
+                {t}
+              </button>
+            ))}
+          </nav>
+          <p className="text-sm text-muted-foreground">
+            القراءة السكنية غير متاحة حاليًا. الدخول الرسمي والمستندات اليدوية لا يثبتان الرصيد. القراءة
+            المؤسسية قيد الاختبار.
+          </p>
           <div className="flex flex-wrap gap-4 rounded-2xl bg-teal-500/10 p-4 text-sm">
             <strong>{active.length} جهاز</strong>
             <span>{accounts.size} حساب</span>
             <span>{services.size} اشتراك</span>
             {Object.entries(billing?.minorUnits ?? {}).map(([k, v]) => (
               <span key={k}>
-                مستحق{' '}
+                مستحق مؤسسي{' '}
                 <bdi>
                   {(v / 100).toFixed(2)} {k}
                 </bdi>
               </span>
             ))}
           </div>
+          {section === 'الرئيسية' && (
+            <div className="flex flex-wrap gap-3 text-sm">
+              <span>التوقع خلال 30 يومًا بتوقيت عدن</span>
+              {Object.entries(billing?.forecast ?? {}).map(([c, v]) => (
+                <bdi key={c}>
+                  {(v / 100).toFixed(2)} {c}
+                </bdi>
+              ))}
+              {!Object.keys(billing?.forecast ?? {}).length && <span>لا توجد فواتير مطابقة للفترة</span>}
+            </div>
+          )}
+          {section === 'الحسابات' &&
+            [...groups.entries()].map(([key, devices]) => (
+              <details className="rounded-xl border border-border p-3" key={key}>
+                <summary>
+                  {devices[0].name} · {devices[0].accountNumber ?? 'غير مربوط'} · {devices.length} جهاز
+                </summary>
+                {devices[0].balances?.map((v) => (
+                  <p key={v.currency}>
+                    <bdi>
+                      {v.dueAmount} {v.currency}
+                    </bdi>{' '}
+                    · {v.due ? date(v.due) : 'بلا تاريخ مؤكد'}
+                  </p>
+                ))}
+                {devices.map((r) => (
+                  <p key={r.id}>
+                    {r.name} · {r.serviceLine ?? 'دون خط مسجل'} · {r.kit ?? 'دون KIT'}
+                  </p>
+                ))}
+              </details>
+            ))}
+          {section === 'الفواتير' && (
+            <div className="space-y-2 text-sm">
+              {can('edit') && (
+                <fieldset disabled={busy}>
+                  <ImportBills rows={active} run={request} />
+                </fieldset>
+              )}
+              <p>أحدث 100 مستند في النطاق. السجل التاريخي منفصل عن الرصيد الحالي.</p>
+              {directory?.history?.map((b) => (
+                <div key={b.id} className="rounded-xl border border-border p-3 break-words">
+                  <strong>{nameOf(b.group)}</strong> ·{' '}
+                  {b.origin === 'ENTERPRISE' ? 'مؤسسي' : b.origin === 'LEGACY' ? 'سابق' : 'يدوي'}
+                  <p>
+                    {b.reference.includes(':') ? 'مرجع يحتاج مراجعة' : b.reference} ·{' '}
+                    {b.current?.status ?? 'حالة غير مؤكدة'}
+                  </p>
+                  <bdi>
+                    {b.current?.amount} {b.current?.currency} {date(b.current?.due)}
+                  </bdi>{' '}
+                  {b.review && '· للمراجعة'}
+                  {can('edit') && b.origin !== 'LEGACY' && (
+                    <fieldset disabled={busy}>
+                      <BillActions b={b} canAssign={directory?.assignAccess === true} run={request} />
+                    </fieldset>
+                  )}
+                </div>
+              ))}
+              {!directory?.history?.length && <p>لا توجد مستندات محفوظة في النطاق</p>}
+            </div>
+          )}
+          {section === 'التنبيهات' && (
+            <div className="space-y-2 text-sm">
+              <p>مسودات داخلية فقط. الإرسال الخارجي والجدولة معطّلان.</p>
+              {billing?.drafts?.map((d) => (
+                <p key={d.key}>
+                  {nameOf(d.group)} · {d.reference} ·{' '}
+                  <bdi>
+                    {d.amount} {d.currency}
+                  </bdi>{' '}
+                  · {d.when < 0 ? 'متأخر' : `بعد ${d.when} أيام`}
+                </p>
+              ))}
+              {active
+                .filter((r) => r.failure || r.sessionState === 'EXPIRED')
+                .map((r) => (
+                  <p key={r.id}>
+                    {r.name} · {r.failure ?? 'انتهت الجلسة'}
+                  </p>
+                ))}
+            </div>
+          )}
+          {section === 'الصلاحيات' && (
+            <div className="space-y-2 text-sm">
+              <fieldset disabled={busy}>
+                <AssignmentList items={directory?.assignments ?? []} run={request} />
+              </fieldset>
+              <p>
+                صلاحياتك في النظام ·{' '}
+                {directory?.grants
+                  .map(
+                    (g) =>
+                      ({ view: 'عرض', edit: 'تعديل', open: 'دخول رسمي', create: 'إضافة', delete: 'حذف' })[
+                        g
+                      ] ?? g,
+                  )
+                  .join(' · ')}
+              </p>
+              <p>تُدار الجلسة على جهاز المالك. لا يمنح النظام صلاحية دفع أو تحكم في اشتراك ستارلينك.</p>
+            </div>
+          )}
           {!!billing?.review && (
             <p role="status" className="text-sm">
-              لم تُحسب مستحقات {billing.review} من الحسابات. راجع المبالغ والعملات والتواريخ واستخدم مرجع الفاتورة نفسه للأجهزة المشتركة فيها.
+              تحتاج {billing.review} من الحسابات إلى مراجعة المصدر أو الفواتير أو جهة الدفع.
             </p>
           )}
           <label className="flex min-w-0 items-center gap-2">
@@ -318,194 +590,329 @@ export function StarlinkProfilesPanel() {
               </button>
             ))}
           </div>
-          {can('edit') && !!active.length && (
+          <div className="grid gap-2 sm:grid-cols-3">
+            <select
+              aria-label="المزامنة"
+              className={field}
+              value={health}
+              onChange={(e) => setHealth(e.target.value)}
+            >
+              <option value="">كل طرق المزامنة</option>
+              <option value="failed">متعثر</option>
+              <option value="ready">مؤسسي</option>
+              <option value="manual">يدوي</option>
+            </select>
+            <select
+              aria-label="الجلسة"
+              className={field}
+              value={session}
+              onChange={(e) => setSession(e.target.value)}
+            >
+              <option value="">كل الجلسات</option>
+              <option value="UNBOUND">غير مربوط</option>
+              <option value="SIGNED_OUT">دون جلسة على هذا الجهاز</option>
+              <option value="EXPIRED">منتهية</option>
+            </select>
+            <select
+              aria-label="الجرد الفني"
+              className={field}
+              value={technical}
+              onChange={(e) => setTechnical(e.target.value)}
+            >
+              <option value="">كل الأجهزة</option>
+              <option value="linked">مرتبط بالجرد</option>
+              <option value="missing">دون صحن</option>
+            </select>
+          </div>
+          {can('edit') && queued.length > 0 && (
+            <fieldset className="flex flex-wrap gap-2" disabled={busy}>
+              <button className={green} onClick={() => request(() => processQueue(queued))}>
+                استئناف الدفعة ({queued.length})
+              </button>
+              <button
+                className={button}
+                onClick={() =>
+                  request(async () => {
+                    if (confirm('إلغاء المهام المتبقية؟'))
+                      await apiAdmin(path, {
+                        method: 'POST',
+                        body: JSON.stringify({ action: 'cancel', batch: queued[0].batch }),
+                      })
+                  })
+                }
+              >
+                إلغاء الدفعة
+              </button>
+            </fieldset>
+          )}
+          {can('edit') && !queued.length && !!active.length && (
             <fieldset disabled={busy} className="flex flex-wrap gap-2">
+              {!!failed.length && (
+                <button className={button} onClick={() => request(() => refresh(failed))}>
+                  إعادة محاولة المتعثر فقط
+                </button>
+              )}
               {!!stale.length && (
                 <button
                   className={button + ' grow bg-amber-500/10'}
+                  disabled={!stale.some((r) => r.enterprise && r.group)}
                   onClick={() => request(() => refresh(stale))}
                 >
                   {stale.length} بحاجة للتحديث
                 </button>
               )}
-              <button className={button} onClick={() => request(() => refresh(active))}>
+              <button
+                disabled={!active.some((r) => r.enterprise && r.group)}
+                className={button}
+                onClick={() => request(() => refresh(active))}
+              >
                 {search ? 'تحديث نتائج البحث' : 'تحديث الكل'}
               </button>
               {!!chosen.length && (
-                <button className={green} onClick={() => request(() => refresh(chosen))}>
+                <button
+                  disabled={!chosen.some((r) => r.enterprise && r.group)}
+                  className={green}
+                  onClick={() => request(() => refresh(chosen))}
+                >
                   تحديث المحدد ({chosen.length})
                 </button>
               )}
             </fieldset>
           )}
           {!popup && progressBar}
-          {!list.length && <p className="p-4 text-center text-sm">لا توجد أجهزة في هذه القائمة</p>}
-          <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
-            {list.map((r) => (
-              <article
-                key={r.id}
-                className="min-w-0 space-y-3 rounded-2xl border border-border bg-background p-4"
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  {can('edit') && !r.archived && (
-                    <input
-                      type="checkbox"
-                      aria-label={'تحديد ' + r.name}
-                      checked={checked.includes(r.id)}
-                      onChange={(e) =>
-                        check(e.target.checked ? [...checked, r.id] : checked.filter((k) => k !== r.id))
-                      }
-                    />
-                  )}
-                  <Satellite size={19} />
-                  <button
-                    className="min-w-0 flex-1 break-all text-start font-bold text-teal-700 disabled:text-foreground dark:text-teal-300"
-                    disabled={r.archived || !can('open')}
-                    onClick={() => show({ row: r, action: 'open' })}
+          {['الأجهزة', 'الرئيسية'].includes(section) && (
+            <>
+              {!list.length && <p className="p-4 text-center text-sm">لا توجد أجهزة في هذه القائمة</p>}
+              <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+                {list.map((r) => (
+                  <article
+                    key={r.id}
+                    className="min-w-0 space-y-3 rounded-2xl border border-border bg-background p-4"
                   >
-                    {r.name}
-                  </button>
-                  <span
-                    className={
-                      'rounded-full px-3 py-1 text-xs ' +
-                      (r.billingStatus === 'PAID'
-                        ? 'bg-green-500/15'
-                        : r.billingStatus === 'OVERDUE'
-                          ? 'bg-red-500/15'
-                          : 'bg-muted')
-                    }
-                  >
-                    {label[r.billingStatus]}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0 max-w-full break-all text-sm">
-                    <bdi>{r.accountNumber ?? 'بانتظار الربط'}</bdi>
-                    <p>
-                      <bdi>{r.phone}</bdi> {r.region}
-                    </p>
-                    {r.balanceDue != null && (
-                      <strong className="block text-xl">
-                        <bdi>
-                          {r.balanceDue} {r.currency}
-                        </bdi>
-                      </strong>
-                    )}
-                    {r.dueDate && (
-                      <div>
-                        الاستحقاق <bdi>{date(r.dueDate)}</bdi>
-                      </div>
-                    )}
-                  </div>
-                  {r.days != null && (
-                    <div
-                      className="grid h-20 w-20 shrink-0 place-content-center rounded-full"
-                      style={{
-                        background:
-                          'conic-gradient(#0d9488 ' +
-                          Math.min(100, Math.max(0, (r.days / 30) * 100)) +
-                          '%,#94a3b833 0)',
-                      }}
-                    >
-                      <span className="grid h-[68px] w-[68px] place-content-center rounded-full bg-background text-center text-xs">
-                        <b>{Math.abs(r.days)} يوم</b>
-                        {r.days < 0 ? 'تأخير' : 'متبقي'}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {can('edit') && !r.archived && (
+                        <input
+                          type="checkbox"
+                          aria-label={'تحديد ' + r.name}
+                          checked={checked.includes(r.id)}
+                          onChange={(e) =>
+                            check(e.target.checked ? [...checked, r.id] : checked.filter((k) => k !== r.id))
+                          }
+                        />
+                      )}
+                      <Satellite size={19} />
+                      <button
+                        className="min-w-0 flex-1 break-all text-start font-bold text-teal-700 disabled:text-foreground dark:text-teal-300"
+                        disabled={r.archived || !can('open')}
+                        onClick={() => show({ row: r, action: 'open' })}
+                      >
+                        {r.name}
+                      </button>
+                      <span
+                        className={
+                          'rounded-full px-3 py-1 text-xs ' +
+                          (r.billingStatus === 'NO_DUE'
+                            ? 'bg-green-500/15'
+                            : r.billingStatus === 'OVERDUE'
+                              ? 'bg-red-500/15'
+                              : 'bg-muted')
+                        }
+                      >
+                        {label[r.billingStatus]}
                       </span>
                     </div>
-                  )}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {r.syncFailed
-                    ? 'تعذرت المزامنة'
-                    : r.source === 'MANUAL'
-                      ? 'تأكيد يدوي'
-                      : r.source === 'ENTERPRISE'
-                        ? 'Starlink'
-                        : 'بانتظار التحقق'}{' '}
-                  {date(r.lastSyncedAt)}
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  {!r.archived && can('edit') && (
-                    <button disabled={busy} className={button} onClick={() => request(() => refresh([r]))}>
-                      <RefreshCw size={14} className="inline" /> تحديث
-                    </button>
-                  )}
-                  {r.whatsapp?.startsWith('https://wa.me/') && !r.archived && (
-                    <button
-                      className={button}
-                      onClick={() => {
-                        if (confirm('فتح مسودة تذكير واتساب إلى ' + r.phone + '؟'))
-                          location.assign(r.whatsapp!)
-                      }}
-                    >
-                      <MessageCircle className="inline" size={14} /> واتساب
-                    </button>
-                  )}
-                  <details className="w-full">
-                    <summary className="cursor-pointer py-1 text-sm">خيارات الجهاز</summary>
-                    <fieldset disabled={busy} className="flex flex-wrap gap-2">
-                      <button className={button} onClick={() => show({ action: 'details', row: r })}>
-                        التفاصيل والفواتير
-                      </button>
-                      {can('edit') && (
-                        <>
-                          {!r.archived && (
-                            <button className={button} onClick={() => show({ action: 'edit', row: r })}>
-                              تعديل
-                            </button>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0 max-w-full break-all text-sm">
+                        <bdi>{r.accountNumber ?? 'بانتظار الربط'}</bdi>
+                        <p>
+                          <bdi>{r.phone}</bdi> {r.region}
+                        </p>
+                        {r.balances &&
+                          r.balances.length > 1 &&
+                          r.balances.map((v) => (
+                            <p key={v.currency}>
+                              <bdi>
+                                {v.dueAmount} {v.currency} {date(v.due ?? undefined)}
+                              </bdi>
+                            </p>
+                          ))}
+                        {r.balanceDue != null && (
+                          <strong className="block text-xl">
+                            <bdi>
+                              {r.balanceDue} {r.currency}
+                            </bdi>
+                          </strong>
+                        )}
+                        {r.dueDate && (
+                          <div>
+                            الاستحقاق <bdi>{date(r.dueDate)}</bdi>
+                          </div>
+                        )}
+                      </div>
+                      {r.days != null && (
+                        <div
+                          className="grid h-20 w-20 shrink-0 place-content-center rounded-full"
+                          style={{
+                            background:
+                              'conic-gradient(#0d9488 ' +
+                              Math.min(100, Math.max(0, (r.days / 30) * 100)) +
+                              '%,#94a3b833 0)',
+                          }}
+                        >
+                          <span className="grid h-[68px] w-[68px] place-content-center rounded-full bg-background text-center text-xs">
+                            <b>{Math.abs(r.days)} يوم</b>
+                            {r.days < 0 ? 'تأخير' : 'متبقي'}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    {r.lastAttemptAt && (
+                      <p className="text-xs">
+                        آخر محاولة {date(r.lastAttemptAt)} · آخر تحقق {date(r.verifiedAt) ?? 'غير متاح'}{' '}
+                        {r.failure}
+                      </p>
+                    )}
+                    {r.needsUpdate && r.source && (
+                      <p className="text-xs">قراءة سابقة أو يدوية، راجع المصدر</p>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      {r.syncFailed
+                        ? 'تعذرت المزامنة'
+                        : r.source === 'MANUAL'
+                          ? 'تأكيد يدوي'
+                          : r.source === 'ENTERPRISE'
+                            ? 'Starlink'
+                            : 'بانتظار التحقق'}{' '}
+                      {date(r.lastSyncedAt)}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!r.archived && can('edit') && (
+                        <button
+                          disabled={busy || (r.enterprise && queued.length > 0)}
+                          className={button}
+                          onClick={() =>
+                            r.enterprise
+                              ? request(() => refresh([r]))
+                              : show({ action: r.group ? 'invoice' : 'link', row: r })
+                          }
+                        >
+                          <RefreshCw size={14} className="inline" />{' '}
+                          {r.enterprise ? 'قراءة الفاتورة' : r.group ? 'تسجيل مستند يدوي' : 'ربط يدوي'}
+                        </button>
+                      )}
+                      <details className="w-full">
+                        <summary className="cursor-pointer py-1 text-sm">خيارات الجهاز</summary>
+                        <fieldset disabled={busy} className="flex flex-wrap gap-2">
+                          <button className={button} onClick={() => show({ action: 'details', row: r })}>
+                            التفاصيل والفواتير
+                          </button>
+                          {can('edit') && (
+                            <>
+                              {!r.archived && (
+                                <button className={button} onClick={() => show({ action: 'edit', row: r })}>
+                                  تعديل
+                                </button>
+                              )}
+                              {!r.archived && !r.enterprise && r.group && (
+                                <button
+                                  className={button}
+                                  onClick={() => {
+                                    if (confirm('فصل الجهاز ومسح بيانات فاتورته المحلية للربط بحساب جديد؟'))
+                                      void request(async () => {
+                                        await patch(r, 'unlink')
+                                      })
+                                  }}
+                                >
+                                  إعادة الربط
+                                </button>
+                              )}
+                              {!r.archived && r.enterprise && (
+                                <button
+                                  className={button}
+                                  onClick={() =>
+                                    request(async () => {
+                                      if (confirm('إزالة التفويض المحلي عن كل أجهزة هذا الحساب؟'))
+                                        await patch(r, 'revoke')
+                                    })
+                                  }
+                                >
+                                  إزالة التفويض المحلي
+                                </button>
+                              )}
+                              {directory?.dishAccess && !r.archived && r.group && !r.terminalId && (
+                                <>
+                                  <button className={button} onClick={() => request(chooseDish)}>
+                                    اختيار صحن من الجرد
+                                  </button>
+                                  {dishes.map((d) => (
+                                    <button
+                                      key={d.id}
+                                      className={button}
+                                      onClick={() =>
+                                        request(async () => {
+                                          if (
+                                            confirm(
+                                              `إسناد ${d.name} إلى ${r.name}؟ هذا الربط لا يثبت هوية UT.`,
+                                            )
+                                          ) {
+                                            await patch(r, 'dish', {
+                                              terminalId: d.id,
+                                              updatedAt: d.updatedAt,
+                                            })
+                                            setDishes([])
+                                          }
+                                        })
+                                      }
+                                    >
+                                      {d.name} · {d.site}
+                                    </button>
+                                  ))}
+                                </>
+                              )}
+                              {!r.archived && r.enterprise && r.group && (
+                                <button
+                                  className={button}
+                                  onClick={() => show({ action: 'invoice', row: r })}
+                                >
+                                  تحديث يدوي
+                                </button>
+                              )}
+                              <button
+                                className={button}
+                                onClick={() =>
+                                  request(async () => {
+                                    await patch(r, r.archived ? 'restore' : 'archive')
+                                  })
+                                }
+                              >
+                                {r.archived ? 'استعادة' : 'أرشفة'}
+                              </button>
+                            </>
                           )}
-                          {!r.archived && !r.enterprise && r.group && (
+                          {can('delete') && (
                             <button
                               className={button}
                               onClick={() => {
-                                if (confirm('فصل الجهاز ومسح بيانات فاتورته المحلية للربط بحساب جديد؟'))
+                                if (confirm('حذف ' + r.name + ' محليًا؟ لن يُلغى اشتراك ستارلينك.'))
                                   void request(async () => {
-                                    await patch(r, 'unlink')
+                                    await apiAdmin(`/api/network/starlink/profiles/${r.id}`, {
+                                      method: 'DELETE',
+                                      headers: { 'If-Match': r.version },
+                                    })
                                   })
                               }}
                             >
-                              إعادة الربط
+                              حذف
                             </button>
                           )}
-                          {!r.archived && r.enterprise && r.group && (
-                            <button className={button} onClick={() => show({ action: 'invoice', row: r })}>
-                              تحديث يدوي
-                            </button>
-                          )}
-                          <button
-                            className={button}
-                            onClick={() =>
-                              request(async () => {
-                                await patch(r, r.archived ? 'restore' : 'archive')
-                              })
-                            }
-                          >
-                            {r.archived ? 'استعادة' : 'أرشفة'}
-                          </button>
-                        </>
-                      )}
-                      {can('delete') && (
-                        <button
-                          className={button}
-                          onClick={() => {
-                            if (confirm('حذف ' + r.name + ' محليًا؟ لن يُلغى اشتراك ستارلينك.'))
-                              void request(async () => {
-                                await apiAdmin(`/api/network/starlink/profiles/${r.id}`, {
-                                  method: 'DELETE',
-                                  headers: { 'If-Match': r.version },
-                                })
-                              })
-                          }}
-                        >
-                          حذف
-                        </button>
-                      )}
-                    </fieldset>
-                  </details>
-                </div>
-              </article>
-            ))}
-          </div>
+                        </fieldset>
+                      </details>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </>
+          )}
         </>
       )}
       {popup && (
@@ -525,11 +932,13 @@ export function StarlinkProfilesPanel() {
                   <p>
                     الويب لا يضمن عزل الجلسات. لفتح الحساب الرسمي استخدم تطبيق الإدارة على هاتف يدعم العزل.
                   </p>
-                  {can('edit') && <p className="text-sm text-muted-foreground">
-                    {selected?.group
-                      ? 'للتحديث اليدوي جهّز رقم الحساب ومعلومات الفاتورة من ستارلينك.'
-                      : 'للربط اليدوي جهّز رقم الحساب الذي يبدأ بـ ACC من ستارلينك.'}
-                  </p>}
+                  {can('edit') && (
+                    <p className="text-sm text-muted-foreground">
+                      {selected?.group
+                        ? 'للتحديث اليدوي جهّز رقم الحساب ومعلومات الفاتورة من ستارلينك.'
+                        : 'للربط اليدوي جهّز رقم الحساب الذي يبدأ بـ ACC من ستارلينك.'}
+                    </p>
+                  )}
                   {can('edit') && (
                     <button
                       type="button"
@@ -550,15 +959,20 @@ export function StarlinkProfilesPanel() {
                     selected?.subscription,
                     selected?.serviceLine,
                   ].map((v, i) => v && <p key={i}>{v}</p>)}
-                  {selected?.invoices != null && (!Array.isArray(selected.invoices) ||
-                    selected.invoices.some(i => !Number.isFinite(i?.amount) || typeof i.currency !== 'string' ||
-                      (i.reference != null && typeof i.reference !== 'string'))) ? (
+                  {selected?.invoices != null &&
+                  (!Array.isArray(selected.invoices) ||
+                    selected.invoices.some(
+                      (i) =>
+                        !Number.isFinite(i?.amount) ||
+                        typeof i.currency !== 'string' ||
+                        (i.reference != null && typeof i.reference !== 'string'),
+                    )) ? (
                     <p role="alert">تعذّر التحقق من تفاصيل الفواتير. أعد تحديث الحساب.</p>
                   ) : selected?.invoices?.length ? (
                     selected.invoices.map((i, k) => (
                       <p key={k}>
                         <bdi>
-                          {i.reference} {i.amount} {i.currency} {date(i.due)}
+                          {i.reference} {i.amount} {i.currency} {date(i.due)} {i.status}
                         </bdi>
                       </p>
                     ))

@@ -22,18 +22,19 @@ readonly closure=backend/prisma/migrations/20261227000300_preserve_radacct_closu
 readonly receipt=backend/prisma/migrations/20261227000400_radacct_receipt/migration.sql
 changes=$(repo_git diff --no-renames --name-status "$baseline" "$GITHUB_SHA" -- \
   backend/prisma/migrations backend/prisma/schema.prisma deploy/migrations-v24.json)
-if [[ "$changes" != $'A\t'"$closure"$'\nA\t'"$receipt"$'\nA\tbackend/prisma/migrations/20261229000100_router_connections/migration.sql\nA\tbackend/prisma/migrations/20261229000200_site_prefix/migration.sql\nA\tbackend/prisma/migrations/20261230000100_antenna_starlink/migration.sql\nM\tbackend/prisma/schema.prisma\nM\tdeploy/migrations-v24.json' ]]; then
-  echo '::error::Unexpected schema or migration history for the 43-migration switch fixture'
+if [[ "$changes" != $'A\t'"$closure"$'\nA\t'"$receipt"$'\nA\tbackend/prisma/migrations/20261229000100_router_connections/migration.sql\nA\tbackend/prisma/migrations/20261229000200_site_prefix/migration.sql\nA\tbackend/prisma/migrations/20261230000100_antenna_starlink/migration.sql\nA\tbackend/prisma/migrations/20261231000100_starlink_billing/migration.sql\nM\tbackend/prisma/schema.prisma\nM\tdeploy/migrations-v24.json' ]]; then
+  echo '::error::Unexpected schema or migration history for the 44-migration switch fixture'
   exit 1
 fi
 sha256sum --check - <<CHECKSUMS
 32003a9bf8b3dfb29a503c7d17615b8404c2eb20bcfaa98903d9e47e3c95d14c  $closure
 61fef7d907179605d1199e73f17c206064b44214899466a6ebd5b36cd925c756  $receipt
-ac8d6d77fef8ab2ec215df9d2f6cca32dff9265b83a2f7a0ab801cbb3e784b04  backend/prisma/schema.prisma
-70919e7ff7c3fcad13ebb9920d53608a44bcb7ea5ebec917484f727c59a73b40  deploy/migrations-v24.json
+9774af3be2a21504a10c634e11159dfccff28692498068bc02a59b1c2e13d19b  backend/prisma/schema.prisma
+58992d8053161e232424c988edce0a91ed6fd0a5c766b1ae1581bcf34dc581c9  deploy/migrations-v24.json
 fd357fc2a809da93a71e390ebb9d6c17782081adc496c5a7592c609ec9519085  backend/prisma/migrations/20261229000100_router_connections/migration.sql
 0d1623a5a189ecb8613664092d0bb8875de8bf22172129d64a0f50259aa7d27c  backend/prisma/migrations/20261229000200_site_prefix/migration.sql
 f7b554280b8331331c4c74e5668be05b08e448841ca7172646e93943c627bfd2  backend/prisma/migrations/20261230000100_antenna_starlink/migration.sql
+fda165a34658eb2a76cc9e777fdf30a1d054a21104850d969ab6d8d86b750730  backend/prisma/migrations/20261231000100_starlink_billing/migration.sql
 CHECKSUMS
 node deploy/check-migration-history.mjs files
 source frontend/vps-install/safe-update/debian-runtime-test.sh independent-fresh

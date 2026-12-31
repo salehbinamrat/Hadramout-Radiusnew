@@ -41,7 +41,7 @@ const areas = [{ id: 'a1', name: 'الوادي' }, { id: 'a2', name: 'الساح
 const time = n => new Date(Date.UTC(2026, 11, 20, 4, n)).toISOString();
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
-  for (const width of [390, 1440]) for (const theme of (css ? ['light', 'dark'] : ['light'])) {
+  for (const width of [360, 390, 768, 1440]) for (const theme of (css ? ['light', 'dark'] : ['light'])) {
     const page = await browser.newPage({ viewport: { width, height: 820 }, colorScheme: theme, serviceWorkers: 'block' });
     page.setDefaultTimeout(6000);
     const errors = [], patches = [], calls = [];
@@ -56,18 +56,31 @@ try {
       routerName: routers[0].name, areaName: areas[0].name, identityConfigured: true, routeConfigured: true, history: [],
     }));
     page.on('pageerror', e => { errors.push(e.message); console.error(e.message); });
+    const billingCalls = [];
     await page.route('**/*', async route => {
       const req = route.request();
       const url = new URL(req.url());
       if (url.pathname === '/') return route.fulfill({ contentType: 'text/html; charset=utf-8', body:
         '<!doctype html><html lang="ar" dir="rtl" class="' + theme + '"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body><div id="root" class="hadramout-admin"></div></body></html>' });
+      if (accountMode === 'batch' && url.pathname.startsWith('/api/network/starlink/profiles/')) {
+        const key = url.pathname.split('/').pop()
+        billingCalls.push(key)
+        return key === 'b' ? route.fulfill({status:409,json:{code:'AUTH',error:'renew'}}) : route.fulfill({json:{success:true}})
+      }
       if (url.pathname === '/api/network/starlink/profiles') {
+        if (req.method()==='POST' && accountMode==='batch'){
+          const body=req.postDataJSON()
+          assert.equal(body.action,'queue')
+          assert.equal(body.targets.length,3)
+          return route.fulfill({json:{success:true,jobs:body.targets.map(t=>({id:'test',profileId:t.id,version:t.version}))}})
+        }
         accountCalls.push(req.method());
         if (accountMode === 'denied') return route.fulfill({ status: 403, json: { error: 'PRIVATE-ERROR' } });
         const profile = { id: 'account-device', name: 'ستارلينك 1', version: time(0), group: null,
           billingStatus: 'UNKNOWN', needsUpdate: true, source: null, balanceDue: null, days: null };
         return route.fulfill({ json: {
-          success: true, profiles: accountMode === 'bad-row' ? [null] : [profile],
+          success: true, profiles: accountMode === 'bad-row' ? [null] : accountMode==='batch' ?
+          ['a','b','c','d','e'].map(id=>({...profile,id,name:'اختبار '+id,group:id==='d'?'a':id,enterprise:id!=='e',accountNumber:'ACC-••••LAB',billingStatus:'NO_DUE'})) : [profile],
           grants: accountMode === 'partial' ? undefined : ['view','open','edit','create'],
           billingTotals: { minorUnits: {}, review: 0 },
         } });
@@ -254,6 +267,20 @@ try {
     await show('بانتظار الربط');
     assert.equal(calls.length, before);
     assert.equal(await button('تحديث السجل').count(), 0);
+    assert.ok(await button('تحديث الكل').isDisabled())
+    assert.equal(await page.getByRole('dialog').count(),0)
+    accountMode='batch'
+    await mount('?accounts')
+    await show('لا مستحق حاليًا')
+    await button('الحسابات').click()
+    if(css && process.argv[3]) await page.screenshot({path:path.join(process.argv[3],'billing-'+width+'-'+theme+'.png')})
+    if(css) assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
+    page.once('dialog',d=>d.accept())
+    await button('تحديث الكل').click()
+    await show('تعثر 1')
+    assert.deepEqual(billingCalls,['d','b','c'])
+    assert.equal(await page.getByRole('dialog').count(),0)
+
 
     // The full page previously fell through to the admin error screen on either incomplete GET.
     accountMode = 'partial';
