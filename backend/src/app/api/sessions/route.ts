@@ -1,4 +1,5 @@
-﻿import { logError } from '@/server/logger';
+import { presencePlan, activeAddresses, samplePlan, summarizeCoverage } from '@/server/services/presence';
+import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
 import { radiusTargetsForScope } from '@/server/services/radius/access-policy';
 import { prisma } from '@/server/db/client';
@@ -51,7 +52,7 @@ export async function GET(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams;
     const requestedType = searchParams.get('type');
     const type = requestedType === 'pppoe' || requestedType === 'hotspot' ? requestedType : null;
-    const routerId = searchParams.get('routerId');
+    const routerId = searchParams.get('routerId')==='all'?null:searchParams.get('routerId');
     const routerScope = intersectRouterScope(operatorScope, routerId, 'id');
     if (!routerScope.allowed) {
       return NextResponse.json({ error: 'ليس لديك صلاحية عرض جلسات هذه الشبكة.' }, { status: 403 });
@@ -63,7 +64,7 @@ export async function GET(request: NextRequest) {
     const customerScope = buildPppoeScopeWhere(operatorScope,routerId);
     const cardScope = intersectRouterScope(operatorScope,routerId);
     // ── 1. Get active routers (for NAS IP → router mapping) ─────────────────
-    const routerWhere: any = { isActive: true, ...(routerScope.where as Record<string, unknown>) };
+    const routerWhere: any = { ...(routerScope.where as Record<string, unknown>) };
 
     const routers = await prisma.router.findMany({
       where: routerWhere,
@@ -87,7 +88,9 @@ export async function GET(request: NextRequest) {
         totalDurationFormatted: formatDuration(totals.totalDuration),
       } });
     }
-    const radius = await readLiveSessionPage(prisma,operatorScope,routerId,nasIpList,type,search,offset,limit);
+    const measuredAt=new Date();
+    const plan=await presencePlan(prisma,routers,measuredAt);
+    const radius = await readLiveSessionPage(prisma,operatorScope,routerId,activeAddresses(plan),type,search,offset,limit,measuredAt);
     const activeSessions = radius.rows;
     // ── 3. Determine session types ──────────────────────────────────────────
     // Look up all usernames in pppoeUser and hotspotVoucher
@@ -132,7 +135,7 @@ export async function GET(request: NextRequest) {
     // Sessions where the username is not in pppoeUser OR hotspotVoucher are
     // from unregistered/ghost users and must be excluded from all views.
     let allSessions = [...activeSessions
-      .filter((acct) => pppoeByUsername.has(acct.username) || voucherByCode.has(acct.username))
+      .filter((acct) => pppoeByUsername.has(acct.username) || voucherByCode.has(acct.username) || routerByNasIp.has(acct.nasipaddress))
       .map((acct) => {
       const pppoeUser = pppoeByUsername.get(acct.username);
       const voucher = voucherByCode.get(acct.username);
@@ -199,7 +202,7 @@ export async function GET(request: NextRequest) {
     // Reapply the operator's branch to each read, including cache hits.
     const localRouters = routers.filter(r => r.authMode === 'local');
     const localRouterNames = new Map(localRouters.map(r => [r.id, r.name]));
-    const { sessions: local, freshness } = await displaySessions([...localRouterNames.keys()], type);
+    const { sessions: local, freshness } = await samplePlan(plan,type);
     const localNames = [...new Set(local.filter(s => s.type === 'pppoe').map(s => s.username))];
     const details = [];
     for (let i = 0; i < localNames.length; i += 1000) {
@@ -284,6 +287,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       sessions: paginatedSessions,
+      coverage: summarizeCoverage(plan,freshness,measuredAt),
       stats: {
         ...stats,
         totalBandwidth,
@@ -292,7 +296,7 @@ export async function GET(request: NextRequest) {
         totalBandwidthFormatted: formatBytes(totalBandwidth),
       },
       allTimeStats: null,
-      freshness: { ...freshness, observations, radiusReceipts: radius.receipts },
+      freshness: { ...freshness, coverage:summarizeCoverage(plan,freshness,measuredAt), observations, radiusReceipts: radius.receipts },
       pagination: {
         page,
         limit, total: stats.total,

@@ -1,4 +1,5 @@
 "use client"
+import { UsagePicker, type Selection, type Destination } from '@/components/hotspot/UsagePicker'
 import { RadiusStockAudit } from './_components/RadiusStockAudit'
 import { showSuccess, showError, showConfirm } from '@/lib/sweetalert';
 import { formatCurrency } from '@/lib/utils';
@@ -35,6 +36,7 @@ import { VoucherAccess, type AccessCard } from './_components/VoucherAccess'
 import { VoucherQuickView } from './_components/VoucherQuickView'
 type PdfDraft = Pick<VoucherIssueDraft,'operatorId'|'batchCode'|'pdfTemplateId'|'totalQuantity'> & { options: { profileId: string } }
 interface Voucher extends AccessCard {
+  scopeLabel?:string;
   extraRouterIds?:string[];
   id: string; code: string; password: string | null; batchCode: string | null;
   status: 'WAITING' | 'ACTIVE' | 'EXPIRED' | 'SOLD'; voucherType: string; codeType: string;
@@ -148,8 +150,7 @@ function VoucherList({ globalAdmin, cacheScope, operatorId, canManage, canIssue,
   const [editForm, setEditForm] = useState({ profileId: '', routerId: '', agentId: '', clearAgent: false, clearRouter: false })
   const [editSaving, setEditSaving] = useState(false)
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false)
-  const [allRadius,setAllRadius]=useState(false)
-  const [extraRouters,setExtraRouters]=useState<string[]>([])
+  const [usage,setSelection]=useState<Selection>({kind:'routers',ids:[]})
   const [formData, setFormData] = useState({ quantity: "", profileId: "", routerId: "", agentId: "", codeLength: "6", prefix: "", voucherType: "same", codeType: "alpha-upper" })
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(100)
@@ -205,6 +206,7 @@ function VoucherList({ globalAdmin, cacheScope, operatorId, canManage, canIssue,
   const profiles = canReadProfiles ? profilesData?.profiles || [] : []
 
   // ─── React Query: Routers (rarely change - 5min stale) ───────────────────────
+  const directory=useApiQuery<{routers:Destination[];system:boolean}>('/api/hotspot/voucher/scope',{cacheScope,enabled:canIssue&&isGenerateDialogOpen,staleTime:0})
   const { data: routersData } = useApiQuery<{ routers: RouterItem[] }>('/api/network/routers', picker)
   const routers = routersData?.routers || []
 
@@ -378,9 +380,10 @@ function VoucherList({ globalAdmin, cacheScope, operatorId, canManage, canIssue,
       setStockOnly(false)
       clearFilters(); setFilterBatch(lastBatchCode);
       setGenOverlay(prev => ({ ...prev, phase: 'done', count: total }));
-      setExtraRouters([]); setAllRadius(false);
+      setSelection({kind:'routers',ids:[]});
       setFormData({ quantity: "", profileId: "", routerId: "", agentId: "", codeLength: "6", prefix: "", voucherType: "same", codeType: "alpha-upper" });
       setTimeout(() => setGenOverlay(prev => prev.batchCode === lastBatchCode ? { ...prev, open: false } : prev), 3500);
+      return true;
     } catch (err: unknown) {
       tab?.close()
       setGenOverlay(prev => ({ ...prev, phase: 'error', errorMsg: (err instanceof Error ? err.message : String(err)) || t('common.failed') }));
@@ -404,13 +407,30 @@ function VoucherList({ globalAdmin, cacheScope, operatorId, canManage, canIssue,
     e.preventDefault();
     if (!operatorId || issuing.current || reviewing) return;
     const { quantity, codeLength, ...options } = formData;
-    if (!options.routerId && !allRadius) return showError('حدّد نطاق استخدام الكروت.')
-    const totalQuantity = Number(quantity);
-    if (totalQuantity > capacity) { await showError('العدد أكبر من سعة النمط. زد طول الرمز أو اختر بادئة أقصر.'); return }
-    if (!Number.isInteger(totalQuantity) || totalQuantity < 1 || totalQuantity > 25000) return;
-    const batchCode = 'BATCH-' + Array.from(crypto.getRandomValues(new Uint8Array(12)), n => n.toString(16).padStart(2, '0')).join('');
-    const draft: VoucherIssueDraft = { operatorId, batchCode, totalQuantity, pdfTemplateId, stockOnly, confirmed: 0,
-      options: { ...options, allRadius, extraRouterIds:extraRouters, codeLength: Number(codeLength) } }
+    const {quantities,...intent}=usage;
+    const targets=quantities?intent.ids.map(id=>({intent:{...intent,ids:[id]},qty:quantities[id]})):[{intent,qty:Number(quantity)}];
+    const totalQuantity=targets.reduce((sum,x)=>sum+x.qty,0);
+    if(!targets.length||targets.some(x=>!Number.isInteger(x.qty)||x.qty<1)||totalQuantity>Math.min(25000,capacity))
+      return showError('راجع الكميات وسعة نمط الكرت.')
+    const jobs:VoucherIssueDraft[]=[];
+    const lines:string[]=[];
+    setReviewing(true);
+    try{
+      for(const target of targets){
+        const q=await apiAdmin<{digest:string;label:string;primaryRouter:string|null;extra:string[];pending:string[];snapshot:Destination[];networks:string[]}>(
+          '/api/hotspot/voucher/scope',{method:'POST',body:JSON.stringify(target.intent)});
+        const system=target.intent.kind==='system';
+        const issuer=directory.data?.routers.find(r=>r.id===q.primaryRouter);
+        lines.push([target.qty+' كرت',issuer?.owner,q.label,!system&&q.networks.length+' شبكة · '+q.snapshot.length+' راوتر',
+          !system&&q.snapshot.map(r=>r.name).join('، '),q.pending.length?'بانتظار الربط '+q.pending.join('، '):''].filter(Boolean).join(' · '));
+        const batchCode = 'BATCH-' + Array.from(crypto.getRandomValues(new Uint8Array(12)), n => n.toString(16).padStart(2, '0')).join('');
+        jobs.push({operatorId,batchCode,totalQuantity:target.qty,pdfTemplateId,stockOnly:!!quantities||stockOnly,confirmed:0,
+          options:{...options,routerId:q.primaryRouter||'',allRadius:system,extraRouterIds:q.extra,scopeDigest:q.digest,
+            scopeIntent:{...target.intent,confirmSystem:system},codeLength:Number(codeLength)}});
+      }
+      if(!await showConfirm(lines.join('\n')+'\nالإجمالي '+totalQuantity+' كرت','تأكيد نطاق الاستخدام','تأكيد الإصدار'))return;
+    }catch(e){return showError(e instanceof Error?e.message:'تعذّرت المعاينة.')}finally{setReviewing(false)}
+    const draft=jobs[0],batchCode=draft.batchCode;
     if (options.agentId) {
       if (!canManage || !eligibleAgents.some(a => a.id === options.agentId) || totalQuantity > 500)
         return showError('اختر موزعًا في الشبكة وحدّد حتى 500 كرت.')
@@ -430,7 +450,13 @@ function VoucherList({ globalAdmin, cacheScope, operatorId, canManage, canIssue,
         return showError(error instanceof Error ? error.message : 'تعذّرت مراجعة التخصيص.')
       } finally { setReviewing(false) }
     }
-    await runGeneration(draft)
+    if(jobs.length>1){
+      try{
+        for(const entry of jobs)localStorage.setItem(issueStoragePrefix(operatorId)+entry.batchCode,JSON.stringify(entry));
+        setDrafts(prev=>[...jobs,...prev]);
+      }catch{return showError('تعذّر حفظ أرقام الدفعات للاستئناف.')}
+    }
+    for(const job of jobs)if(!await runGeneration(job))break;
   };
 
 
@@ -977,7 +1003,7 @@ function VoucherList({ globalAdmin, cacheScope, operatorId, canManage, canIssue,
                       min="1"
                       max={formData.agentId ? 500 : 25000}
                       {...LTR_ENGLISH_INPUT_PROPS}
-                      value={formData.quantity}
+                      readOnly={!!usage.quantities} value={formData.quantity}
                       onChange={(e) => setFormData({ ...formData, quantity: sanitizeIntegerInput(e.target.value) })}
                       className="h-10 text-sm mt-1.5 font-mono"
                       placeholder="1 - 25000"
@@ -1081,35 +1107,19 @@ function VoucherList({ globalAdmin, cacheScope, operatorId, canManage, canIssue,
                   <h3 className="text-sm font-semibold text-foreground">{t('hotspot.assignmentOptions')}</h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div>
-                      <Label className="text-xs text-muted-foreground">نطاق استخدام الكرت</Label>
-                      <Select value={allRadius?'all':formData.routerId} onValueChange={v=>{
-                        setAllRadius(v==='all');setExtraRouters([])
-                        setFormData({...formData,routerId:v==='all'?'':v,agentId:''})
-                      }}>
-                        <SelectTrigger className="mt-1 h-10 text-sm"><SelectValue placeholder="اختر الراوتر الرئيسي" /></SelectTrigger>
-                        <SelectContent>
-                          {globalAdmin && <SelectItem value="all">جميع شبكات RADIUS بما فيها أي شبكة تضاف لاحقًا</SelectItem>}
-                          {radiusRouters.map(r=><SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                      <p className="mt-1 text-xs text-muted-foreground">يُحفظ الكرت في حضرموت فقط. يحدد الاختيار مكان الدخول.</p>
-                      {globalAdmin && formData.routerId && !formData.agentId && radiusRouters.length>1 &&
-                        <details className="mt-2 rounded-lg border p-2 text-xs">
-                          <summary className="cursor-pointer">السماح براوترات إضافية ({extraRouters.length})</summary>
-                          {radiusRouters.filter(r=>r.id!==formData.routerId).map(r=>
-                            <label key={r.id} className="flex min-h-10 items-center gap-2">
-                              <input type="checkbox" checked={extraRouters.includes(r.id)}
-                                disabled={extraRouters.length>=32&&!extraRouters.includes(r.id)}
-                                onChange={e=>setExtraRouters(e.target.checked?[...extraRouters,r.id]:extraRouters.filter(id=>id!==r.id))}/>{r.name}
-                            </label>)}
-                        </details>}
+                      <UsagePicker routers={directory.data?.routers??[]} system={!!directory.data?.system&&globalAdmin}
+                        value={usage} onChange={next=>{
+                          setSelection(next)
+                          setFormData({...formData,quantity:next.quantities?String(next.ids.reduce((n,id)=>n+(next.quantities?.[id]??0),0)):formData.quantity,agentId:'',routerId:next.kind==='routers'?next.ids[0]||'':''})
+                        }}/>
+                      {directory.isError&&<p role="alert">تعذّر تحميل نطاقات الاستخدام.</p>}
                     </div>
-                    {canManage && <label className="block text-xs font-medium text-muted-foreground">
+                    {canManage && usage.kind==='routers' && usage.ids.length===1 && <label className="block text-xs font-medium text-muted-foreground">
                       الموزع (اختياري)
                       <select className="mt-1 block h-9 w-full rounded-md border border-border bg-card px-2 text-sm text-foreground"
                         value={formData.agentId} onChange={event => {
                           const agent = eligibleAgents.find(a => a.id === event.target.value)
-                          if(agent){setExtraRouters([]);setAllRadius(false)}
+                          if(agent?.routerId)setSelection({kind:'routers',ids:[agent.routerId]})
                           setFormData({ ...formData, agentId:agent?.id ?? '', routerId:agent?.routerId ?? formData.routerId })
                         }}>
                         <option value="">دون موزع</option>
@@ -1275,7 +1285,7 @@ function VoucherList({ globalAdmin, cacheScope, operatorId, canManage, canIssue,
                   </div>
                   <div className="flex flex-col">
                     <span className="text-[11px] text-muted-foreground">{t('nav.router')}</span>
-                    <span>{v.router ? <Badge variant="outline" className="text-[11px] px-1 mt-0.5"><bdi className="whitespace-normal break-words">{v.router.name?.trim() || '—'}</bdi>{!!v.extraRouterIds?.length&&<span className="whitespace-normal break-words"> · {v.extraRouterIds.map(id=>routers.find(r=>r.id===id)?.name||'غير متاح').join('، ')}</span>}</Badge> : <span className="text-xs text-muted-foreground">عام</span>}</span>
+                    <span>{v.scopeLabel && <span className="block text-xs">{v.scopeLabel}</span>}{v.router ? <Badge variant="outline" className="text-[11px] px-1 mt-0.5"><bdi className="whitespace-normal break-words">{v.router.name?.trim() || '—'}</bdi>{!!v.extraRouterIds?.length&&<span className="whitespace-normal break-words"> · {v.extraRouterIds.map(id=>routers.find(r=>r.id===id)?.name||'غير متاح').join('، ')}</span>}</Badge> : <span className="text-xs text-muted-foreground">{v.scopeLabel?'نطاق مثبت':'يتطلب مراجعة'}</span>}</span>
                   </div>
                   <div className="flex flex-col">
                     <span className="text-[11px] text-muted-foreground">{t('nav.agent')}</span>
@@ -1338,7 +1348,7 @@ function VoucherList({ globalAdmin, cacheScope, operatorId, canManage, canIssue,
                     <TableCell className="py-1.5 font-mono font-bold text-xs"><bdi>{v.code}</bdi></TableCell>
                     <TableCell className="py-1.5 font-mono text-xs"><bdi>{v.password && v.voucherType === 'different' ? v.password : '—'}</bdi></TableCell>
                     <TableCell className="py-1.5 text-xs">{v.profile.name}</TableCell>
-                    <TableCell className="py-1.5">{v.router ? <Badge variant="outline" className="text-[11px] px-1"><bdi className="whitespace-normal break-words">{v.router.name?.trim() || '—'}</bdi>{!!v.extraRouterIds?.length&&<span className="whitespace-normal break-words"> · {v.extraRouterIds.map(id=>routers.find(r=>r.id===id)?.name||'غير متاح').join('، ')}</span>}</Badge> : <span className="text-[11px] text-muted-foreground">عام</span>}</TableCell>
+                    <TableCell className="py-1.5">{v.scopeLabel && <span className="block text-xs">{v.scopeLabel}</span>}{v.router ? <Badge variant="outline" className="text-[11px] px-1"><bdi className="whitespace-normal break-words">{v.router.name?.trim() || '—'}</bdi>{!!v.extraRouterIds?.length&&<span className="whitespace-normal break-words"> · {v.extraRouterIds.map(id=>routers.find(r=>r.id===id)?.name||'غير متاح').join('، ')}</span>}</Badge> : <span className="text-[11px] text-muted-foreground">{v.scopeLabel?'نطاق مثبت':'يتطلب مراجعة'}</span>}</TableCell>
                     <TableCell className="py-1.5">{v.agent ? <Badge variant="secondary" className="text-[11px] px-1">{v.agent.name}</Badge> : <span className="text-[11px] text-muted-foreground">-</span>}</TableCell>
                     <TableCell className="py-1.5 text-xs font-medium">{v.profile.sellingPrice == null ? 'غير مثبت' : formatCurrency(v.profile.sellingPrice)}</TableCell>
                     <TableCell className="py-1.5">

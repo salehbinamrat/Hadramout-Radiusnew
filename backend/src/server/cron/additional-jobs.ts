@@ -110,9 +110,16 @@ export async function runSessionMonitor(): Promise<{ suspicious: number; stale: 
 
 // ─── pppoe_session_sync ─────────────────────────────────────────────────────
 export async function runPppoeSessionSync(options?: PppoeSyncOptions) {
+  const scheduled=!options?.routerIds;
+  if(scheduled){
+    const {scheduleReconciliation}=await import('../services/radius/scheduled-review');
+    await scheduleReconciliation();
+    const eligible=await prisma.sessionObservation.findMany({where:{kind:{in:['acct-insert','acct-update','acct-stop']}},select:{routerId:true}});
+    options={...options,routerIds:[...new Set(eligible.map(r=>r.routerId))]};
+  }
   const result = await reconcilePppoeSessions(prisma, id => listPppActiveStrict(id, false), options);
   // Manual sync stores its combined RADIUS and live-only samples in the route.
-  if (!options?.routerIds && result.routers.length) {
+  if (scheduled && result.routers.length) {
     try {
       await storeSessionObservations('pppoe', result.routers);
     } catch {

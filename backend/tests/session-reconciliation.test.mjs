@@ -25,7 +25,7 @@ function row(id, overrides = {}) {
   return {
     radacctid: BigInt(id), username: 'u' + id, nasipaddress: nas.addresses[0],
     acctuniqueid: 'a' + id, acctsessionid: 's' + id, acctstoptime: null,
-    acctstarttime: new Date('2026-01-01T11:00:00Z'), acctupdatetime: new Date('2026-01-01T11:45:00Z'),
+    acctstarttime: new Date('2026-01-01T11:00:00Z'), acctupdatetime: new Date('2026-01-01T11:44:59Z'),
     acctsessiontime: 2700, acctinputoctets: 9007199254740993n, acctoutputoctets: 0n, ...overrides,
   };
 }
@@ -266,6 +266,7 @@ test('both web controls distinguish complete, partial, failed and unverified leg
     ];
     const state = [];
     const { SessionSyncPanel } = load('../../frontend/src/app/admin/sessions/_components/SessionSources.tsx', {
+      '@/components/admin/PresenceCoverage': {PresenceCoverage:()=>null},
       '@/components/admin/RadiusReceipts': load('../../frontend/src/components/admin/RadiusReceipts.tsx', {
         'react/jsx-runtime': {jsx, jsxs:jsx, Fragment:'fragment'},
       }),

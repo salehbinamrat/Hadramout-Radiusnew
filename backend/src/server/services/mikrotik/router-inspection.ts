@@ -55,6 +55,7 @@ function emptyValues() {
     observations: [] as Observation[],
     version: null as string | null,
     identity: null as string | null,
+    accountingRemoved:false,
     radiusEntriesCount: null as number | null,
     incomingCoaEnabled: null as boolean | null,
     incomingCoaPort: null as number | null,
@@ -96,7 +97,7 @@ export async function inspectRouterOs(router: Connection, secrets: string[]) {
     const readings = await Promise.all(sources.map(async ([id, titleAr, command]): Promise<Reading> => {
       const failed = (detailAr: string): Reading => ({ id, titleAr, state: 'failed', detailAr });
       try {
-        const fields={identity:'name',radius:router.expected?'.id,address,src-address,service,authentication-port,accounting-port,disabled':'.id',incoming:'accept,port',hotspot:router.expected?'use-radius,radius-accounting':'use-radius'};
+        const fields={identity:'name',radius:router.expected?'.id,address,src-address,service,authentication-port,accounting-port,disabled':'.id',incoming:'accept,port',hotspot:router.expected?'use-radius,radius-accounting,radius-interim-update':'use-radius'};
         const rows = await api!.write(command,['=.proplist='+fields[id]]);
         if (!Array.isArray(rows) || rows.some(row => !row || typeof row !== 'object' || Array.isArray(row))) {
           return failed('استجابة RouterOS غير صالحة.');
@@ -111,6 +112,10 @@ export async function inspectRouterOs(router: Connection, secrets: string[]) {
           }
           case 'radius': {
             if(router.expected)values.observations.push(...destinationChecks(rows,router.expected));
+            // Only a complete list can prove the configured destinations are gone.
+            // Unknown/alternate addresses may provide a fallback path.
+            values.accountingRemoved=!!router.expected && rows.every(r=>flag(r.disabled)===true ||
+              (r.address==='127.0.0.1' && r.address!==router.expected?.server && r.address!==router.expected?.backup));
             values.radiusEntriesCount = rows.length;
             detailAr = `عدد المدخلات المسجّلة ${rows.length}.`;
             break;
@@ -129,6 +134,11 @@ export async function inspectRouterOs(router: Connection, secrets: string[]) {
             if (states.includes(null)) return failed('لم يُحدّد استخدام RADIUS في كل ملفات هوتسبوت.');
             values.hotspotRadiusProfilesCount = states.filter(Boolean).length;
             if(router.expected && router.expected.service!=='ppp'){
+              const cadence=rows.filter(r=>flag(r['use-radius'])&&flag(r['radius-accounting']))
+                .map(r=>r['radius-interim-update']);
+              const periodic=cadence.length>0&&cadence.every(v=>v==='5m'||v==='00:05:00');
+              values.observations.push({id:'hotspot_cadence',titleAr:'دورة محاسبة الهوتسبوت',status:periodic?'pass':'warn',
+                detailAr:periodic?'دورة التحديث خمس دقائق.':'راجع دورة التحديث الفعلية أو قيمة RADIUS. الهدف خمس دقائق.'});
               const count=rows.filter(row=>flag(row['use-radius'])&&flag(row['radius-accounting'])).length;
               values.observations.push({id:'hotspot_accounting',titleAr:'محاسبة Hotspot',status:count?'untested':'warn',
                 detailAr:'عدد الملفات التي تجمع المصادقة والمحاسبة '+count+'. تحقق من اختيار الملف الفعلي.'});

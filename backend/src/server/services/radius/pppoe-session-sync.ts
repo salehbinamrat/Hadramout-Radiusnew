@@ -142,7 +142,7 @@ async function observeRouter(
     const [{observed}] = await db.$queryRaw<{ observed: Date }[]>`
       SELECT UTC_TIMESTAMP(3) AS observed`;
     const includeCards = staleMinutes !== undefined;
-    const grace = (staleMinutes ?? pppoeGraceMinutes()) * 60_000;
+    const grace = Math.max(15, staleMinutes ?? pppoeGraceMinutes()) * 60_000;
     const aliases = [...new Set([router.nasname, router.ipAddress].filter((ip): ip is string => !!ip))];
     const ips = aliases.filter(ip => targets.get(ip)?.id === router.id);
     if (ips.length !== aliases.length || !ips.length) {
@@ -230,14 +230,14 @@ export function reconcilePppoeSessions(db: PrismaClient, readActive: ReadActive,
   return reconcile(db, readActive, options);
 }
 
-export function reconcileStaleSessions(db: PrismaClient, ppp: ReadActive, hotspot: ReadActive, staleMinutes: number) {
+export function reconcileStaleSessions(db: PrismaClient, ppp: ReadActive, hotspot: ReadActive, staleMinutes: number, options?:PppoeSyncOptions) {
   if (!Number.isInteger(staleMinutes) || staleMinutes < 15 || staleMinutes > 43200) throw Error('Invalid grace period');
   return reconcile(db, async id => {
     const users = await ppp(id);
     const cards = await hotspot(id);
     if (!Array.isArray(users) || !Array.isArray(cards)) throw Error('Missing observations');
     return [...users, ...cards];
-  }, undefined, staleMinutes);
+  }, options, staleMinutes);
 }
 
 async function reconcile(

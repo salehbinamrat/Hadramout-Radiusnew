@@ -40,6 +40,7 @@ class DashboardStats {
     this.onlineHotspotUsers,
     this.financials,
     this.sessionNote,
+    this.coverageLabel,
     this.pendingSessionReads = false,
     this.oldestSampleAt,
     required this.unusedVouchers,
@@ -78,6 +79,7 @@ class DashboardStats {
   final int? onlineHotspotUsers;
   final DashboardFinancials? financials;
   final String? sessionNote;
+  final String? coverageLabel;
   final bool pendingSessionReads;
   final DateTime? oldestSampleAt;
   final int unusedVouchers;
@@ -137,6 +139,9 @@ class DashboardStats {
     final auth = (json['radiusAuthStats'] as Map?)?.cast<String, dynamic>() ?? {};
     final live = json['sessionFreshness'] as Map?;
     final unavailable = json['unavailable'] as List? ?? const [];
+    final coverage = json['coverage'] as Map?;
+    final current = coverage != null && !unavailable.contains('sessions') &&
+      coverage['canCount']==true && coverage['confirmedSessions'] is int && coverage['confirmedAccounts'] is int;
     final failed = unavailable.contains('sessions') || unavailable.contains('mikrotik') ||
         _i(live?['stale']) > 0 || s['activeSessionsPPPoE'] is! int || s['activeSessionsHotspot'] is! int;
     final complete = _i(live?['ready']) == _i(live?['expected']);
@@ -147,7 +152,9 @@ class DashboardStats {
       financials: unavailable.contains('financials') ? null : DashboardFinancials.read(json['financials'], json['monthKey']?.toString() ?? ''),
       pendingSessionReads: pending,
       oldestSampleAt: DateTime.tryParse(live?['oldestSampleAt']?.toString() ?? ''),
-      sessionNote: failed || !complete || pending
+      coverageLabel: current ? '${coverage['state']=='partial'?'الرصد جزئي':coverage['state']=='disconnected'?'انقطاع مثبت':'الرصد مكتمل'} · ${coverage['ready']} من ${coverage['linked']} · بانتظار الربط ${coverage['waiting']}' : null,
+      sessionNote: coverage != null ? (current ? null : coverage['state']=='waiting' ? 'لا توجد شبكات مرتبطة · بانتظار الربط ${coverage['waiting']}' : 'تعذّر التحقق') :
+        failed || !complete || pending
           ? (pending ? 'بانتظار رصد الأجهزة' : 'تعذّر تأكيد الإجمالي')
           : null,
       totalPppoeUsers: _i(s['totalPppoeUsers']),

@@ -1,7 +1,10 @@
 import 'server-only'
+import {presencePlan} from '../presence'
+import {Prisma} from '@prisma/client'
+import {recentReceipt} from '../session-freshness'
 import { prisma } from '@/server/db/client'
-import { batchListPppActive, listPppActive } from '@/server/services/mikrotik/ppp-secret.service'
-import { subscriberRouterEvidence, type SubscriberRouter } from './access-policy'
+import { listPppActive } from '@/server/services/mikrotik/ppp-secret.service'
+import { type SubscriberRouter } from './access-policy'
 
 export type OnlineCheckUser = { username: string; router: SubscriberRouter | null }
 
@@ -31,32 +34,32 @@ function readOnce(state: SessionLookup, id: string, target?: { host: string; aut
 export async function resolveOnlineUsernames(users: OnlineCheckUser[], isGlobal: boolean, state?: SessionLookup): Promise<Set<string>> {
   state?.unknown.clear()
   if (!users.length) return new Set()
-  if (isGlobal) return resolveGlobalOnline(users, state)
   const online = new Set<string>()
-  const routers = users.flatMap(user => user.router ? [user.router] : [])
-  const evidence = await subscriberRouterEvidence(prisma, routers)
-  const byName = new Map<string, string[]>()
-  const addresses = new Set<string>()
-  for (const user of users) {
-    const allowed = user.router && evidence.get(user.router.id)?.addresses
-    if (!allowed?.length) continue
-    byName.set(user.username, allowed)
-    for (const address of allowed) addresses.add(address)
+  const now=new Date()
+  const directory=new Map(users.flatMap(u=>u.router?[[u.router.id,{...u.router,name:''}] as const]:[]))
+  if(isGlobal && users.some(u=>!u.router)){
+    const central=await prisma.router.findMany({where:{isActive:true,authMode:'radius'},
+      select:{id:true,name:true,nasname:true,ipAddress:true,authMode:true,isActive:true}})
+    for(const router of central)directory.set(router.id,router)
   }
-  if (byName.size) {
-    const sessions = await prisma.radacct.findMany({
-      where: { username: { in: [...byName.keys()] }, nasipaddress: { in: [...addresses] }, acctstoptime: null },
-      select: { username: true, nasipaddress: true },
-    })
-    // Two independent IN clauses alone also match the crossed pairs.
-    for (const row of sessions) {
-      if (byName.get(row.username)?.includes(row.nasipaddress)) online.add(row.username)
-    }
+  const plan=await presencePlan(prisma,[...directory.values()],now)
+  const ready=new Map(plan.filter(r=>r.state==='ready'&&r.services.includes('pppoe')).map(r=>[r.id,r]))
+  const all=[...ready.values()].flatMap(r=>r.addresses)
+  const byName=new Map(users.map(u=>[u.username,u.router?ready.get(u.router.id)?.addresses:isGlobal?all:undefined]))
+  if(all.length){
+    const sessions=await prisma.$queryRaw<{username:string;nasipaddress:string}[]>`
+      SELECT DISTINCT a.username,a.nasipaddress FROM radacct a
+      WHERE a.username IN (${Prisma.join([...byName.keys()])}) AND a.nasipaddress IN (${Prisma.join(all)})
+        AND a.acctstoptime IS NULL AND ${recentReceipt(now)}
+        AND a.acctsessionid NOT LIKE 'mt-sync-%' AND a.acctsessionid NOT LIKE 'hs-sync-%'`
+    for(const row of sessions)if(byName.get(row.username)?.includes(row.nasipaddress))online.add(row.username)
   }
   const pending = new Map<string, { host: string; authMode: string; names: string[] }>()
   for (const { username, router } of users) {
     if (online.has(username)) continue
-    const host = router && evidence.get(router.id)?.liveHost
+    const device=router&&ready.get(router.id)
+    if(device&&!device.local)continue
+    const host = router && device?.local && device.lastRead.pppoe>device.epoch && (router.ipAddress||router.nasname)
     if (!router || !host) {
       state?.unknown.add(username)
       continue
@@ -80,51 +83,5 @@ export async function resolveOnlineUsernames(users: OnlineCheckUser[], isGlobal:
       }
     }))
   }
-  return online
-}
-
-async function resolveGlobalOnline(users: OnlineCheckUser[], state?: SessionLookup): Promise<Set<string>> {
-  const wanted = new Set(users.map((u) => u.username))
-  const open = await prisma.radacct.findMany({
-    where: { username: { in: [...wanted] }, acctstoptime: null },
-    select: { username: true },
-  })
-  const online = new Set(open.map((s) => s.username))
-
-  const routerIds = new Set<string>()
-  let unassignedOffline = false
-  for (const u of users) {
-    if (online.has(u.username)) continue
-    if (u.router?.id) routerIds.add(u.router.id)
-    else unassignedOffline = true
-  }
-
-  if (unassignedOffline) {
-    const active = await prisma.router.findMany({ where: { isActive: true }, select: { id: true } })
-    for (const r of active) routerIds.add(r.id)
-  }
-
-  if (state) {
-    const ids = [...routerIds]
-    const failed = new Set<string>()
-    for (let i = 0; i < ids.length; i += 8) {
-      await Promise.all(ids.slice(i,i+8).map(async id => {
-        const names = await readOnce(state,id)
-        if (!names) { failed.add(id); return }
-        for (const name of names) if (wanted.has(name)) online.add(name)
-      }))
-    }
-    for (const {username,router} of users) {
-      if (!online.has(username) && (router ? failed.has(router.id) : !ids.length || failed.size > 0)) {
-        state.unknown.add(username)
-      }
-    }
-  } else if (routerIds.size > 0) {
-    const live = await batchListPppActive([...routerIds])
-    for (const name of live) {
-      if (wanted.has(name)) online.add(name)
-    }
-  }
-
   return online
 }

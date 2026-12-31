@@ -340,7 +340,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   value: s.sessionNote == null && s.onlinePppoeUsers != null && s.onlineHotspotUsers != null
                       ? '${s.onlinePppoeUsers! + s.onlineHotspotUsers!}' : '—',
                   label: 'حسابات متصلة',
-                  detail: s.sessionNote ?? 'PPPoE ${s.onlinePppoeUsers ?? '—'} · Hotspot ${s.onlineHotspotUsers ?? '—'}',
+                  detail: s.sessionNote ?? s.coverageLabel ?? 'PPPoE ${s.onlinePppoeUsers ?? '—'} · Hotspot ${s.onlineHotspotUsers ?? '—'}',
                   onTap: can('sessions.view') ? () => _open(const SessionListScreen()) : null,
                 ),
               ),
@@ -353,7 +353,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   label: s.oldestSampleAt == null || s.sessionNote != null
                       ? 'جلسات آخر رصد'
                       : 'جلسات الرصد ${formatDateTime(s.oldestSampleAt!).split(' ').last}',
-                  detail: s.sessionNote ?? 'PPPoE ${s.activeSessionsPPPoE} · Hotspot ${s.activeSessionsHotspot}',
+                  detail: s.sessionNote ?? s.coverageLabel ?? 'PPPoE ${s.activeSessionsPPPoE} · Hotspot ${s.activeSessionsHotspot}',
                   onTap: can('sessions.view') ? () => _open(const SessionListScreen()) : null,
                 ),
               ),

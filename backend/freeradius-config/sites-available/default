@@ -26,6 +26,27 @@ server default {
             invalid = reject
         }
         if (&control:Auth-Type == Reject) {
+            # Credential proof can only refine the rejection. Never activate,
+            # accept or reserve a device from this branch.
+            if (&control:Tmp-String-6 == "hr1" && &control:Tmp-String-4 =~ /^HR[0-9][0-9]$/ && &control:Cleartext-Password) {
+                if (&CHAP-Password) {
+                    chap.authenticate {
+                        reject = 1
+                        invalid = 1
+                        fail = 1
+                    }
+                    if (ok) {
+                        update reply {
+                            Reply-Message := &control:Tmp-String-4
+                        }
+                    }
+                }
+                elsif (&User-Password && &User-Password == &control:Cleartext-Password) {
+                    update reply {
+                        Reply-Message := &control:Tmp-String-4
+                    }
+                }
+            }
             reject
         }
         # A stale SQL rule must not skip the credential check requested
@@ -179,6 +200,11 @@ server default {
                 -rest
             }
             sql
+            if (!&reply:Reply-Message || &reply:Reply-Message !~ /^HR(0[1-9]|1[0-9]|20)$/) {
+                update reply {
+                    Reply-Message := "HR05"
+                }
+            }
             attr_filter.access_reject
         }
     }

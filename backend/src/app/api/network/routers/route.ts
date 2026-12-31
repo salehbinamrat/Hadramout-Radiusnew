@@ -535,7 +535,7 @@ export async function DELETE(request: NextRequest) {
     // silently turn restricted stock into vouchers valid on every NAS.
     const removed=await prisma.$transaction(async tx=>{
       const locked=await tx.$queryRaw<{id:string}[]>`SELECT id FROM nas WHERE id=${id} FOR UPDATE`;
-      if (locked.length!==1 || await tx.hotspotVoucher.findFirst({where:{routerId:id},select:{id:true}}) ||
+      if (locked.length!==1 || await tx.voucherRadiusGrant.count({where:{routerId:id}}) || await tx.radiusMember.count({where:{routerId:id}}) || await tx.hotspotVoucher.findFirst({where:{routerId:id},select:{id:true}}) ||
           await tx.pppoeUser.findFirst({where:{routerId:id},select:{id:true}}) ||
           await tx.remoteSite.findFirst({where:{routerId:id},select:{id:true}})) return false;
       await tx.router.delete({where:{id}});

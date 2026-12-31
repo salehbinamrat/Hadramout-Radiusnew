@@ -80,6 +80,7 @@ case "${LAB_SCENARIO:-failover}" in
   devices) "${runNode[@]}" --test tests/antenna-starlink.lab.cjs; exit ;;
   direct) "${runNode[@]}" --test tests/direct-enrollment.lab.cjs; exit ;;
   gateways) "${runNode[@]}" --test tests/gateway-flow.lab.cjs; exit ;;
+  presence|scope) "${runNode[@]}" "tests/p0-${LAB_SCENARIO}.lab.cjs"; exit ;;
   failover|cohort) ;;
   *) exit 2 ;;
 esac

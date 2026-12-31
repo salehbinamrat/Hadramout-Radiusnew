@@ -5,6 +5,8 @@ import { isIP } from 'node:net';
 import { type AccountingEvidence, disconnectEvidence, disconnectLabels, readAck, type StoredAck } from './accounting-evidence.ts';
 
 export const outcomes: Record<string, string> = {
+  STALE_SESSION:'تعذّر تأكيد انتهاء الجلسة',FROZEN:'الكرت مجمّد',CANCELLED:'الكرت ملغى',
+  NETWORK_DENIED:'شبكة أخرى',OTHER_ROUTER:'راوتر آخر',
   ACCEPT: 'قُبل الدخول',
   PENDING: 'لم يتأكد إتمام المصادقة',
   AUTH: 'رفض المصادقة بعد مراجعة السياسة',
@@ -75,6 +77,15 @@ export async function noteDecision(
   }
 }
 
+export async function uncertainSlot(db:Pick<PrismaClient,'$queryRaw'>,code:string){
+  const [row]=await db.$queryRaw<{stale:bigint}[]>`SELECT EXISTS(SELECT 1 FROM radacct a
+    WHERE a.username=${code} AND a.acctstoptime IS NULL AND (a.receivedAt IS NULL
+    OR a.receivedAt>UTC_TIMESTAMP(3) OR a.receivedAt<=UTC_TIMESTAMP(3)-INTERVAL 15 MINUTE
+    OR EXISTS (SELECT 1 FROM nas n JOIN session_observations o ON o.router_id=n.id
+      WHERE n.nasname=a.nasipaddress AND o.kind IN ('epoch','link-down') AND o.read_at>=a.receivedAt))) AS stale`;
+  return Boolean(row.stale);
+}
+
 // A row lock serializes competing post-auth callbacks across application workers.
 // Hold a slot until the SQL Start arrives, bounded for lost replies and legacy NASes.
 export async function reserveAdmission(
@@ -89,6 +100,17 @@ export async function reserveAdmission(
       SELECT (SELECT p.sharedUsers FROM hotspot_profiles p WHERE p.id=v.profileId) AS sharedUsers FROM hotspot_vouchers v
       WHERE v.id=${card.id} AND v.code=${code} AND v.routerId <=> ${card.routerId}
         AND v.pausedAt IS NULL AND v.cancelledAt IS NULL AND v.status IN ('ACTIVE','WAITING','SOLD')
+        AND EXISTS (SELECT 1 FROM nas n
+          LEFT JOIN voucher_usage_bindings vb ON vb.voucherId=${card.id}
+          LEFT JOIN voucher_usage_scopes vs ON vs.batchCode=vb.batchCode
+          LEFT JOIN radius_members rm ON rm.routerId=n.id
+          LEFT JOIN radius_networks net ON net.id=rm.networkId
+          WHERE n.id=${a.routerId} AND n.authMode='radius' AND n.isActive=1 AND
+            (vs.kind IS NULL AND v.routerId IS NOT NULL OR
+             vs.primaryRouter <=> v.routerId AND (vs.kind='system' AND v.routerId IS NULL OR
+              vs.kind IN ('routers','networks','owner') AND v.routerId IS NOT NULL AND
+              (vs.ownerId IS NULL AND v.routerId=n.id AND rm.networkId IS NULL OR
+               vs.ownerId=net.ownerId AND JSON_CONTAINS(vs.snapshot,JSON_OBJECT('id',n.id,'networkId',rm.networkId))))))
         AND (v.routerId IS NULL OR v.routerId=${a.routerId} OR EXISTS (
           SELECT 1 FROM voucher_radius_grants g WHERE g.voucher_id=v.id AND g.owner_id=v.routerId AND g.router_id=${a.routerId}))
       FOR UPDATE`;
@@ -104,7 +126,7 @@ export async function reserveAdmission(
           (SELECT COUNT(*) FROM radius_attempts WHERE voucher_id=${card.id}
            AND created_at > UTC_TIMESTAMP(3) - INTERVAL 15 SECOND
            AND outcome IN ('PENDING','ACCEPT') AND accounted_at IS NULL) AS n`;
-        if (Number(slots.n) >= max) return 'SIMULTANEOUS_LIMIT';
+        if (Number(slots.n) >= max) return await uncertainSlot(tx,code)?'STALE_SESSION':'SIMULTANEOUS_LIMIT';
       }
       await save(tx, a, 'PENDING', card.id);
       return 'OK';

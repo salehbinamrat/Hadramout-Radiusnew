@@ -1,5 +1,6 @@
 'use client';
 
+import { PresenceCoverage, type Coverage } from '@/components/admin/PresenceCoverage';
 import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { apiAdmin } from '@/lib/api';
@@ -15,6 +16,7 @@ type Source = {
   lastReadAt: string | null;
 };
 export type Freshness = {
+  coverage?: Coverage;
   radiusReceipts?: RadiusReceipts | null;
   expected: number;
   oldestSampleAt: string | null;
@@ -39,6 +41,7 @@ type Reply = { summary?: Report; error?: string };
 type LiveProps = { freshness?: Freshness; error: boolean; onRefresh: () => void };
 
 export function sessionMissing(freshness?: Freshness) {
+  if(freshness?.coverage && freshness.coverage.state!=='complete')return true;
   return !!freshness && (freshness.ready < freshness.expected || freshness.stale > 0);
 }
 
@@ -65,7 +68,7 @@ export function SessionCoverage({ freshness, error, onRefresh }: LiveProps) {
     return () => clearInterval(timer);
   }, [pending, onRefresh]);
   if (error) return <p role="alert" className="text-destructive text-sm">تعذّر تحميل الجلسات. أعد المحاولة.</p>;
-  const notice = <RadiusReceiptNotice value={freshness?.radiusReceipts} />;
+  const notice = <>{freshness?.coverage && <PresenceCoverage value={freshness.coverage} retry={onRefresh} />}<RadiusReceiptNotice value={freshness?.radiusReceipts} /></>;
   if (!freshness?.expected) return notice;
   const partial = sessionMissing(freshness);
   const oldest = freshness.oldestSampleAt;

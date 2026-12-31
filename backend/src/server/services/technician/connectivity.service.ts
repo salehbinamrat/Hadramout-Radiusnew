@@ -2,7 +2,7 @@ import 'server-only'
 import { receiptWindow } from '@/server/services/session-freshness';
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/server/db/client'
-import { displaySessions } from '@/server/services/mikrotik/display-sampler'
+import {presencePlan,samplePlan} from '@/server/services/presence'
 import { radiusTargets } from '@/server/services/radius/target'
 import { parseUptime, type MikrotikActiveSession } from '@/server/services/mikrotik/active-sessions.service'
 
@@ -70,14 +70,16 @@ export async function getConnectivitySnapshot(scope: Prisma.pppoeUserWhereInput,
   const where = routerId ? { AND: [scope, { routerId }] } : scope
   const selected = routers.filter(r => !routerId || r.id === routerId)
   const ids = new Set(selected.map(r => r.id))
-  const routerByNas = new Map([...radiusTargets(directory)].filter(([, r]) => ids.has(r.id)))
-  const sample = await displaySessions([...ids], 'pppoe', 1500)
+  const plan=await presencePlan(prisma,directory.filter(r=>ids.has(r.id)),new Date())
+  const central=new Map(plan.filter(r=>!r.local&&r.state==='ready'&&r.services.includes('pppoe')).map(r=>[r.id,r]))
+  const routerByNas = new Map([...radiusTargets(directory)].filter(([ip, r]) => central.get(r.id)?.addresses.includes(ip)))
+  const sample = await samplePlan(plan,'pppoe',1500)
   const live = new Map<string, MikrotikActiveSession>()
   for (const row of sample.sessions) {
     if (owners.get(row.username) === row.routerId && !live.has(row.username)) live.set(row.username, row)
   }
   const ready = new Set(sample.freshness.observations.filter(o => o.status === 'ready').map(o => o.routerId))
-  const unreachable = selected.filter(r => !ready.has(r.id))
+  const unreachable = selected.filter(r => !ready.has(r.id)&&!central.has(r.id)&&plan.some(n=>n.id===r.id&&n.state!=='waiting'))
   const nowMs = Date.now()
   const sessions = new Map<string, LiveSession>()
   // This GET must not end accounting rows. Read current records in keyset

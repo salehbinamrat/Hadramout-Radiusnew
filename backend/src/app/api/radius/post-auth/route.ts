@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
     const evidence:{nasId?:string}={};
     const login = await loginPolicy(prisma, code, source,evidence);
     if (login.kind === 'deny') return NextResponse.json({
-      'control:Auth-Type': 'Reject', ...(traced ? {'control:Tmp-String-7':'CHANGED'} : {}),
+      'control:Auth-Type': 'Reject', ...(traced ? {'control:Tmp-String-7':'CHANGED','reply:Reply-Message':'HR17'} : {}),
     });
     if (login.kind === 'subscriber') {
       if (audit && evidence.nasId) await audit.noteDecision(prisma,source,body,evidence.nasId);
@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
     const record = audit && evidence.nasId ? audit.attempt(evidence.nasId,source,body.declared,body.started) : null;
     if (audit && record) {
       const admission=await audit.reserveAdmission(prisma,record,login.voucher,code);
-      if(admission!=='OK') return NextResponse.json({'control:Auth-Type':'Reject','control:Tmp-String-7':admission});
+      if(admission!=='OK') return NextResponse.json({'control:Auth-Type':'Reject','control:Tmp-String-7':admission,'reply:Reply-Message':admission==='CHANGED'?'HR17':admission==='STALE_SESSION'?'HR11':'HR10'});
     }
     const now = new Date();
     const result = await activateVoucher(prisma, code, now, now, login.voucher);
@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         'control:Auth-Type': 'Reject',
         'control:Tmp-String-7':result==='expired'?'CALENDAR_EXPIRED':'CHANGED',
-        'reply:Reply-Message': result === 'expired' ? 'انتهت صلاحية الكرت' : 'تغيّرت بيانات الكرت. أعد المحاولة.',
+        'reply:Reply-Message': result === 'expired' ? 'HR04' : 'HR17',
       });
     }
     return new NextResponse(null, { status: 204 });

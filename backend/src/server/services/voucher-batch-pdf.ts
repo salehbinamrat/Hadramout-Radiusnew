@@ -90,7 +90,7 @@ export async function createBatchPdf(scope: OperatorScope, body: Record<string, 
     quota: formatQuotaBytes(snapshot.usage[0] ? BigInt(snapshot.usage[0]) : null),
     duration: interval(snapshot.usage[1], snapshot.usage[2]) };
   const { bytes, design } = await renderCardPdf(first.rows.map((voucher, index) => ({
-    voucher, template, common, serial: batchCode + '-' + String(index + 1).padStart(4, '0'),
+    voucher, template, common:{...common,usageScope:voucher.usageBinding?.snapshot.label??''}, serial: batchCode + '-' + String(index + 1).padStart(4, '0'),
   })), 'a4');
   const last = await stock();
   if (last.rows.length !== totalQuantity ||
@@ -121,7 +121,7 @@ type PdfCard = {
   template: { id: string; visualConfig: unknown; backgroundImage: string | null };
   voucher: { code: string; voucherType: string; password: string | null; snapshotSellingPrice: number | null };
   serial: string;
-  common: { agentContact: string; network: string; profile: string; validity: string; quota: string; duration: string };
+  common: { usageScope?:string; agentContact: string; network: string; profile: string; validity: string; quota: string; duration: string };
 };
 
 async function prepareLayout(doc: PDFKit.PDFDocument, template: PdfCard['template'], paper: string) {
@@ -197,7 +197,7 @@ export async function renderCardPdf(cards: PdfCard[], paper: string) {
       const pass = resolveVoucherPrintPassword(v.voucherType, v.code, v.password);
       if (!pass.valid) throw changed();
       if (pass.mode === 'different' && !fields.has('password')) throw voucherInputError('أضف كلمة المرور المستقلة إلى القالب.');
-      const values = { ...common, username: v.code, password: pass.passwordDisplay,
+      const values = { ...common, usageScope:common.usageScope??'', username: v.code, password: pass.passwordDisplay,
         serial, price: String(v.snapshotSellingPrice ?? 'غير مثبت') };
       for (const item of design.items) {
         const x = x0 + item.x * mm, y = y0 + item.y * mm, w = item.width * mm, h = item.height * mm;

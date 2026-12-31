@@ -43,7 +43,7 @@ async function main(){
  const user=rows[0].code;
  assert.equal(user.length,10);
  const session=randomUUID();
- let invalid=false;
+ let invalid=false,expected;
  const packet=(peer,stage,n,tag,deny=false)=>{
   const auth=stage==='auth';
   const lines=['Packet-Src-IP-Address = 127.0.0.'+peer,'User-Name = "'+user+'"','NAS-Port = 8','NAS-IP-Address = 127.0.0.'+peer,'Message-Authenticator = 0x00'];
@@ -58,6 +58,11 @@ async function main(){
   }
   const text=reply.stdout+reply.stderr;
   assert.equal(text.match(/Received ([\w-]+)/)?.[1],auth?(deny?'Access-Reject':'Access-Accept'):'Accounting-Response');
+  if(deny){
+    const tags=Array.from(text.matchAll(/Reply-Message\s*=\s*"(HR\d\d)"/g),m=>m[1]);
+    console.log('Reject tags', tags);
+    if(expected)assert.deepEqual(tags,[expected]);
+  }
   console.log("NAS",peer,stage,n||0,text.match(/Received ([\w-]+)/)?.[1]); if(auth && !deny) {
   const cap=text.match(/Mikrotik-Total-Limit\s*=\s*(\d+)/i)?.[1];
   console.log('NAS',peer,'remaining',cap);
@@ -66,13 +71,14 @@ async function main(){
  return text.match(/\bClass = (0x[0-9a-f]+)/i)?.[1]
  };
 
- invalid=true;
+ expected='HR05';invalid=true;
  packet(1,'auth',0,undefined,true);
- invalid=false;
+ invalid=false;expected='HR12';
  await db.hotspotVoucher.update({where:{code:user},data:{pausedAt:new Date()}});
  packet(1,'auth',0,undefined,true);
- await db.hotspotVoucher.update({where:{code:user},data:{pausedAt:null}});
+ await db.hotspotVoucher.update({where:{code:user},data:{pausedAt:null}});expected='HR15';
  packet(3,'auth',0,undefined,true);
+ expected=undefined;
  const a=packet(1,'auth'); assert.ok(a);
  packet(2,'auth',0,undefined,true);
  packet(1,'Start',0,a);
@@ -84,6 +90,8 @@ async function main(){
  packet(2,'Start',0,b);
  primary=await start(process.env.FR);
  packet(2,'Stop',60,b);
+ invalid=true;expected='HR05';packet(1,'auth',0,undefined,true);
+ invalid=false;expected='HR02';
  packet(1,'auth',0,undefined,true);
  packet(2,'auth',0,undefined,true);
  const result=await db.radacct.findMany({where:{username:user},orderBy:{nasipaddress:'asc'}});

@@ -1,3 +1,4 @@
+import '../../core/push/push_service.dart';
 import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
@@ -665,6 +666,7 @@ CrudConfig vouchersConfig() {
           InfoRow('رقم الكرت / اسم المستخدم', str(v, 'code'), copyable: true),
           InfoRow('كلمة المرور', str(v, 'password') ?? 'غير محفوظة', copyable: v['password'] != null),
           InfoRow('مدة الصلاحية', validityText(profileOf(v))),
+          InfoRow('نطاق الاستخدام', str(v,'scopeLabel') ?? 'راجع نطاق الإصدار'),
         ],
       ),
       DetailSection(
@@ -692,9 +694,9 @@ CrudConfig vouchersConfig() {
         initial: 'APP-${DateTime.now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(1 << 30)}',
         helper: 'عند انقطاع الاتصال أعد الإرسال من هذا النموذج حتى لا يتكرر الإصدار.'),
       const FieldSpec('quantity', 'عدد الكروت', type: FieldType.integer, required: true, initial: 10, min: 1, max: 25000),
-      FieldSpec('routerId', 'نطاق استخدام الكروت', type: FieldType.select, required: true,
-        loadOptions: () => Lookups.radiusRouters(includeAll: true),
-        helper: 'يبقى الكرت في حضرموت. اختر الشبكة التي يُسمح بالدخول منها.'),
+      const FieldSpec('destinations', 'أين يعمل الكرت؟', type: FieldType.multiSelect, required: true,
+        loadOptions: Lookups.voucherDestinations,
+        helper: 'اختر راوترات محددة أو شبكات كاملة لمالك واحد. الرصيد مركزي.'),
       const FieldSpec.note('للتخصيص بعد الإصدار، حدّد الكروت واختر تعديل الوكيل لمراجعة صافي الخصم قبل الطباعة.'),
       const FieldSpec.section('تنسيق رمز الكرت'),
       const FieldSpec('prefix', 'البادئة (حروف إنجليزية وأرقام)', helper: 'يُسمح بالحروف الإنجليزية والأرقام والرموز (- _ .) مثل HS-'),
@@ -732,17 +734,37 @@ CrudConfig vouchersConfig() {
     createLabel: 'إنشاء كروت',
     create: (v) async {
       if (v['lockMac'] == true) throw ApiException('ربط الكرت بأول جهاز غير مدعوم في خدمة الإصدار الحالية.');
-      final router = v['routerId'];
-      if (router is! String || router.trim().isEmpty) throw ApiException('حدّد نطاق استخدام الكروت.');
+      final choices = v['destinations'];
+      if (choices is! List || choices.isEmpty) throw ApiException('حدّد نطاق استخدام الكروت.');
+      final parts = choices.cast<String>();
+      final kind = parts.first.split(':').first;
+      if (parts.any((s)=> !s.startsWith('$kind:')) || (['owner','system'].contains(kind) && parts.length != 1)) {
+        throw ApiException('اختر نوع نطاق واحدًا.');
+      }
+      final intent = <String,dynamic>{
+        'kind':kind, 'ids': ['owner','system'].contains(kind) ? <String>[] : parts.map((s)=>s.substring(kind.length+1)).toList(),
+        if (kind == 'owner') 'ownerId':parts.first.substring(6),
+      };
       final total = v['quantity'];
       if (total is! int || total < 1 || total > 25000) throw ApiException('راجع عدد الكروت.');
+      final preview = await _api.post('/api/hotspot/voucher/scope', data:intent);
+      final ctx = PushService.instance.navigatorKey.currentState?.overlay?.context;
+      if (preview is! Map || preview['digest'] is! String || ctx == null || !ctx.mounted) {
+        throw ApiException('تعذّرت مراجعة النطاق.');
+      }
+      final pending = (preview['pending'] as List).join('، ');
+      final ok = await confirmAction(ctx,title:'مراجعة نطاق $total كرت',
+        message:'${preview['label']}${pending.isEmpty?'':' · بانتظار الربط $pending'}',confirmLabel:'تأكيد الإصدار');
+      if (!ok) throw ApiException('أُلغي الإصدار.');
       // The first replay returns the last committed count, even after a lost response.
       var issued = 0;
       while (issued < total) {
         final part = issued ~/ 2000 + 1;
         final quantity = math.min(2000, total - issued);
         final data = await _api.postLong('/api/hotspot/voucher/issue/part', data: {
-          ...v, 'routerId': router == '*' ? '' : router, 'allRadius': router == '*',
+          ...v, 'routerId': preview['primaryRouter'] ?? '', 'allRadius':kind == 'system',
+          'extraRouterIds':preview['extra'], 'scopeDigest':preview['digest'],
+          'scopeIntent':{...intent, 'confirmSystem':kind == 'system'},
           'part': part, 'quantity': quantity, 'totalQuantity': total,
         });
         final next = data is Map ? data['issued'] : null;

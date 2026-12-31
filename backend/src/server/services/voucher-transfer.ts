@@ -119,6 +119,13 @@ async function transferInTransaction(tx: Prisma.TransactionClient, ids: string[]
   if (recipient && assigned.length && recipient.balance-charge < Math.max(0,recipient.minBalance))
     throw invalid('رصيد الوكيل لا يغطي صافي التخصيص.');
   const snapshot = createHash('sha256').update(JSON.stringify([actor,changes,target?.updatedAt,stock,agents.sort((a,b)=>a.id.localeCompare(b.id))])).digest('hex');
+  if(changes.routerId===null)throw invalid('إزالة الراوتر لا تمنح نطاقًا عامًا.');
+  const reset=stock.filter(v=>extra!==undefined || (nextRouter!==undefined && v.routerId!==nextRouter) || nextAgent).map(v=>v.id);
+  if(reset.length && await tx.voucherUsageBinding.count({where:{voucherId:{in:reset},
+    ...(extra===undefined&&nextRouter===undefined?{snapshot:{kind:{not:'routers'}}}:{})}}))
+    throw invalid('نطاق الدفعة ثابت. راجع النطاق قبل النقل.');
+  if(nextAgent && await tx.voucherRadiusGrant.count({where:{voucherId:{in:reset}}}))
+    throw invalid('لا يمكن إلغاء منح الكروت المشتركة بتخصيص موزع.');
   const summary = {snapshot, charge:assigned.length?charge:null, count:stock.length, moving:moving.length, price:target?.sellingPrice ?? null};
   if (preview) return summary;
   if (typeof expected === 'object' ? expected.charge !== summary.charge : expected !== snapshot) throw invalid('تغيّرت معاينة النقل. راجع الاختيار من جديد.');
@@ -140,7 +147,7 @@ async function transferInTransaction(tx: Prisma.TransactionClient, ids: string[]
     }
   }
   // Moving ownership or assigning a distributor must never carry hidden grants.
-  const reset=stock.filter(v=>extra!==undefined || (nextRouter!==undefined && v.routerId!==nextRouter) || nextAgent).map(v=>v.id);
+
   if (reset.length) await tx.voucherRadiusGrant.deleteMany({where:{voucherId:{in:reset}}});
   if (extra?.length && nextRouter) {
     const data=ids.flatMap(voucherId=>extra.map(routerId=>({voucherId,ownerId:nextRouter,routerId})));

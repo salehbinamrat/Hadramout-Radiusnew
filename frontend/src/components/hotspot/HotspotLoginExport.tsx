@@ -20,7 +20,7 @@ export function HotspotLoginExport() {
   return (
     <details className="ao-card p-4">
       <summary className="cursor-pointer font-bold">صفحة دخول الهوتسبوت</summary>
-      <p className="my-3 text-sm text-muted-foreground">اختر نمط الدخول المطابق للكروت. التنزيل يحفظ الملف محليًا ولا يغيّر إعدادات الراوتر.</p>
+      <p className="my-3 text-sm text-muted-foreground">اختر نمط الدخول المطابق للكروت. التنزيل يحفظ الملف محليًا ولا يغيّر إعدادات الراوتر. احتفظ بنسخة القالب الحالي وتحقق من صفحة فشل الدخول وملف الأخطاء قبل تطبيق الرسائل.</p>
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <select aria-label="نمط الدخول" className="max-w-full rounded-lg border p-2"
           value={mode} onChange={e => setMode(e.target.value as HotspotLoginMode)}>

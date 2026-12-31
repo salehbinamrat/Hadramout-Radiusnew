@@ -54,13 +54,14 @@ export function createDisplaySampler<T extends Row>(read: Read<T>, options: Opti
     return flight.promise;
   }
 
-  async function sample(routerIds: string[], protocol: DisplayProtocol | null = null, budgetMs = 650) {
+  async function sample(routerIds: string[], protocol: DisplayProtocol | null = null, budgetMs = 650, enabled?: ReadonlyMap<string,readonly DisplayProtocol[]>) {
     const begun = now(), deadline = begun + budgetMs;
     const ids = [...new Set(routerIds)];
     const types: DisplayProtocol[] = protocol ? [protocol] : ['pppoe','hotspot'];
     const out = new Map<string, Entry<T>>();
     const tasks: { id: string; type: DisplayProtocol; key: string }[] = [];
     for (const id of ids) for (const type of types) {
+      if (enabled && !enabled.get(id)?.includes(type)) continue;
       const key = type + ':' + id;
       const previous = cache.get(key);
       if (previous) out.set(key, previous);
@@ -107,6 +108,7 @@ export function createDisplaySampler<T extends Row>(read: Read<T>, options: Opti
     const time = now();
     let ready = 0, failed = 0, stale = 0, oldestAgeMs: number | null = null;
     for (const routerId of ids) for (const type of types) {
+      if (enabled && !enabled.get(routerId)?.includes(type)) continue;
       const item = out.get(type + ':' + routerId);
       const valid = item && current(item, time);
       const ageMs = item?.rows ? time - item.at : null;

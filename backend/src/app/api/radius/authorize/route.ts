@@ -1,3 +1,4 @@
+import { normalizeVoucherLoginMode } from '@/lib/radius-quota';
 import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from "next/server";
 import { loginPolicy } from '@/server/services/radius/login-policy';
@@ -59,9 +60,30 @@ export async function POST(request: NextRequest) {
 
     const evidence:{reason?:string; secondary?:boolean}={};
     const login = await loginPolicy(prisma, username, requestNasIp,evidence);
-    if (login.kind === 'deny') return NextResponse.json({
-      'control:Auth-Type': 'Reject', 'reply:Reply-Message': login.message, ...metadata(evidence.reason || 'POLICY'),
-    });
+    // Always reject at policy level. Only FreeRADIUS, after independent
+    // credential verification, may expose the allowlisted offline message.
+    function deny(reason:string, card?:{voucherType:string|null;password:string|null;code:string}|null) {
+      const tags:Record<string,string>={DATA_QUOTA_EXCEEDED:'HR02',USAGE_DURATION_EXCEEDED:'HR03',
+        CALENDAR_EXPIRED:'HR04',SIMULTANEOUS_LIMIT:'HR10',STALE_SESSION:'HR11',FROZEN:'HR12',
+        ADMIN_DISABLED:'HR13',CANCELLED:'HR14',ROUTER_SCOPE_DENIED:'HR15',OTHER_ROUTER:'HR19',
+        NETWORK_DENIED:'HR20',CHANGED:'HR17'};
+      const result:Record<string,string>={'control:Auth-Type':'Reject','reply:Reply-Message':'HR05'};
+      if (traced && card && tags[reason]) {
+        const mode=normalizeVoucherLoginMode(card.voucherType);
+        const proof=mode==='different'?card.password:card.code;
+        if(proof && (mode!=='different'||proof!==card.code)) {
+          result['control:Cleartext-Password']=proof;
+          result['control:Tmp-String-4']=tags[reason];
+        }
+      }
+      return NextResponse.json({...result,...metadata(reason)});
+    }
+    if (login.kind==='deny') {
+      const reason=evidence.reason||'POLICY';
+      const card=['ROUTER_SCOPE_DENIED','OTHER_ROUTER','NETWORK_DENIED'].includes(reason) ?
+        await prisma.hotspotVoucher.findUnique({where:{code:username},select:{code:true,password:true,voucherType:true}}):null;
+      return deny(reason,card);
+    }
     if (login.kind === 'subscriber') return new NextResponse(null, { status: 204 });
 
     // Load only the fields used for the decision, and only for the same card
@@ -70,7 +92,7 @@ export async function POST(request: NextRequest) {
       where: { code: username },
       select: {
         id: true, code: true, password: true, voucherType: true, status: true, routerId: true,
-        pausedAt: true, firstLoginAt: true, expiresAt: true, updatedAt: true,
+        cancelledAt:true, pausedAt: true, firstLoginAt: true, expiresAt: true, updatedAt: true,
         profile: { select: {
           usageDuration: true, usageDurationUnit: true, usageQuota: true, validityValue: true,
           validityUnit: true, sharedUsers: true, speed: true, updatedAt: true,
@@ -78,12 +100,11 @@ export async function POST(request: NextRequest) {
         router: { select: { nasname: true, ipAddress: true } },
       },
     });
-    if (!voucher || voucher.pausedAt || voucher.id !== login.voucher.id || voucher.routerId !== login.voucher.routerId)
-      return NextResponse.json({ 'control:Auth-Type': 'Reject', ...metadata(voucher?.pausedAt?'ADMIN_DISABLED':'CHANGED') });
-
-    if (voucher.voucherType === 'different' && !voucher.password) {
-      return NextResponse.json({ "control:Auth-Type": "Reject", "reply:Reply-Message": "بيانات الكرت غير مكتملة", ...metadata("INVALID_CREDENTIAL_CONFIG") }, { status: 200 });
-    }
+    if (!voucher || voucher.id !== login.voucher.id || voucher.routerId !== login.voucher.routerId)
+      return deny('CHANGED');
+    if (voucher.cancelledAt) return deny('CANCELLED',voucher);
+    if (voucher.pausedAt) return deny('FROZEN',voucher);
+    if (voucher.voucherType === 'different' && !voucher.password) return deny('INVALID_CREDENTIAL_CONFIG');
     const now = nowAden();
 
     const { liveUsage, archivedUsage, activeSessionCount } = await readVoucherUsageSnapshot(voucher.code);
@@ -129,7 +150,13 @@ export async function POST(request: NextRequest) {
     });
 
     if (!decision.allowed) {
-      const replyMessage = decision.replyMessage || 'انتهت صلاحية الكرت';
+      if(decision.reason==='SIMULTANEOUS_LIMIT'){
+        const {uncertainSlot}=await import('@/server/services/radius/attempts');
+        if(await uncertainSlot(prisma,voucher.code)) {
+          void import('@/server/services/radius/scheduled-review').then(m=>m.scheduleReconciliation()).catch(()=>logError('[RADIUS] تعذّرت مراجعة الجلسات'));
+          return deny('STALE_SESSION',voucher);
+        }
+      }
 
       // Mark voucher EXPIRED in DB when calendar, quota, or usage duration is exhausted
       if (
@@ -147,12 +174,8 @@ export async function POST(request: NextRequest) {
         });
       }
 
-      return NextResponse.json({
-        "control:Auth-Type": "Reject",
-        "reply:Reply-Message": replyMessage, ...metadata(decision.reason || "POLICY"),
-      }, { status: 200 });
+      return deny(decision.reason||'POLICY',voucher);
     }
-
 
     const response: Record<string, string> = {};
 

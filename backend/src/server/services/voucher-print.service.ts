@@ -66,7 +66,7 @@ export async function printVoucherHtml(
     const vouchers = await prisma.hotspotVoucher.findMany({
       where: { pausedAt: null, code: { in: codes }, ...(agentId ? { agentId } : {}), ...(scopeCheck.where as Record<string, unknown>) },
       select: {
-        code: true, password: true, voucherType: true, updatedAt: true, batchCode: true, snapshotSellingPrice: true,
+        usageBinding:{select:{snapshot:{select:{label:true}}}}, code: true, password: true, voucherType: true, updatedAt: true, batchCode: true, snapshotSellingPrice: true,
         routerId: true, profileId: true,
         profile: { select: {
           name: true, voucherTemplateId: true, usageQuota: true, usageDuration: true,
@@ -186,7 +186,7 @@ export async function printVoucherHtml(
       const pdf = await renderCardPdf(resolved.map(({ v, idx, template }) => ({
         template: template!, voucher: v, serial: (v.batchCode || 'HR') + '-' + String(jobSlice.startOffset + idx + 1).padStart(4, '0'),
         common: {
-          agentContact: '', network: v.router?.name || company?.name || 'حضرموت راديوس', profile: v.profile.name,
+          usageScope:v.usageBinding?.snapshot.label??'',agentContact: '', network: v.router?.name || company?.name || 'حضرموت راديوس', profile: v.profile.name,
           quota: formatQuotaBytes(v.profile.usageQuota),
           duration: v.profile.usageDuration ? v.profile.usageDuration + ' ' + (unitAr[v.profile.usageDurationUnit] || v.profile.usageDurationUnit) : 'غير محدود',
           validity: v.profile.validityValue + ' ' + (unitAr[v.profile.validityUnit] || v.profile.validityUnit),
@@ -269,7 +269,7 @@ export async function printVoucherHtml(
             price: v.snapshotSellingPrice == null ? 'غير مثبت' : String(v.snapshotSellingPrice), quota: formatQuotaBytes(v.profile.usageQuota),
             duration: v.profile.usageDuration ? `${v.profile.usageDuration} ${unitAr[v.profile.usageDurationUnit] || v.profile.usageDurationUnit}` : 'غير محدود',
             validity: `${v.profile.validityValue} ${unitAr[v.profile.validityUnit] || v.profile.validityUnit}`,
-            serial: `${v.batchCode || 'HR'}-${serial}${copyTag}`, network: networkName,
+            serial: `${v.batchCode || 'HR'}-${serial}${copyTag}`, network: networkName, usageScope:v.usageBinding?.snapshot.label??'',
             agentContact: issuer ? [issuer.name,issuer.phone].join(' · ') : '',
           }, qrImage, template.backgroundImage, {
             backgroundClassName: templateBgClass.get(template.id) ?? null,

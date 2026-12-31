@@ -257,6 +257,7 @@ model voucherCodeHistory {
 }
 
 model hotspotVoucher {
+  usageBinding voucherUsageBinding?
   grants voucherRadiusGrant[]
   settlementPoint String? @db.VarChar(16)
   fundingSource String? @db.VarChar(12)
@@ -296,7 +297,7 @@ model hotspotVoucher {
   snapshotResellerFee  Int?                    @map("snapshot_reseller_fee")
   order        voucherOrder?           @relation(fields: [orderId], references: [id])
   profile      hotspotProfile          @relation(fields: [profileId], references: [id])
-  router       router?                 @relation(fields: [routerId], references: [id])
+  router       router?                 @relation(fields: [routerId], references: [id], onDelete: Restrict, map: "voucher_primary_nas")
   agent        agent?                  @relation(fields: [agentId], references: [id])
 
   @@index([batchCode])
@@ -456,6 +457,7 @@ model vpnClient {
 }
 
 model router {
+  membership radiusMember?
   connection routerConnection?
   grants voucherRadiusGrant[]
   @@index([ipAddress], map: "radius_ip_alias")
@@ -818,6 +820,7 @@ model radacctArchive {
 }
 
 model radacct {
+  @@index([nasipaddress,receivedAt], map:"radius_receipts")
   receivedAt          DateTime? @db.DateTime(3)
   @@index([nasipaddress, acctupdatetime], map: "radius_acct_recent")
   radacctid           BigInt    @id @default(autoincrement())
@@ -4187,4 +4190,49 @@ model routerProvision {
   updatedAt DateTime @updatedAt
   @@index([routerId,createdAt])
   @@map("router_provisions")
+}
+
+model radiusNetwork {
+  id String @id
+  ownerId String
+  name String
+  createdBy String
+  createdAt DateTime @default(now())
+  members radiusMember[]
+  @@index([ownerId],map:"radius_network_owner")
+  @@map("radius_networks")
+}
+
+model radiusMember {
+  routerId String @id
+  networkId String
+  assignedBy String
+  assignedAt DateTime @default(now())
+  network radiusNetwork @relation(fields:[networkId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  router router @relation(fields:[routerId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  @@index([networkId],map:"radius_network_members")
+  @@map("radius_members")
+}
+
+model voucherUsageScope {
+  batchCode String @id
+  kind String @db.VarChar(20)
+  ownerId String?
+  issuedBy String
+  primaryRouter String?
+  label String @db.Text
+  snapshot Json
+  digest String @db.Char(64)
+  approvedAt DateTime @default(now())
+  bindings voucherUsageBinding[]
+  @@map("voucher_usage_scopes")
+}
+
+model voucherUsageBinding {
+  voucherId String @id
+  batchCode String
+  snapshot voucherUsageScope @relation(fields:[batchCode],references:[batchCode],onDelete:Restrict,onUpdate:Restrict)
+  voucher hotspotVoucher @relation(fields:[voucherId],references:[id],onDelete:Cascade,onUpdate:Cascade)
+  @@index([batchCode],map:"usage_scope_bindings")
+  @@map("voucher_usage_bindings")
 }

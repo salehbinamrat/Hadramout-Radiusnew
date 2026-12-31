@@ -11,7 +11,7 @@ import { MAX_PRINT_JOB_VOUCHERS, voucherPrintJobManager } from './voucher-print-
 // The issuance price is stored on the voucher. A later tariff change must not
 // change the price printed on an already issued card.
 const fields = {
-  id: true, code: true, updatedAt: true, createdAt: true, batchCode: true, routerId: true,
+  id: true, usageBinding:{select:{snapshot:{select:{label:true}}}}, code: true, updatedAt: true, createdAt: true, batchCode: true, routerId: true,
   agentId: true, profileId: true, snapshotSellingPrice: true, voucherType: true,
   pausedAt: true, password: true, expiresAt: true, status: true, firstLoginAt: true, orderId: true, lastUsedBy: true,
   profile: { select: { voucherTemplateId:true, name: true, speed: true, validityValue: true, validityUnit: true } },
