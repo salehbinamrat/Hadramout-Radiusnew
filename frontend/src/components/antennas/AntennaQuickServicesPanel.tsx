@@ -1,7 +1,7 @@
 'use client'
 import { useState, useEffect, useRef, type FormEvent } from 'react'
 import { RadioTower, RefreshCw, Timer, Power, Plus, Pencil } from 'lucide-react'
-import { apiAdmin } from '@/lib/api'
+import { ApiError, apiAdmin } from '@/lib/api'
 
 const states = {
   ONLINE: 'متصل',
@@ -74,7 +74,14 @@ function duration(s: number) {
 }
 const url = '/api/antennas'
 const network = 'airOS-local'
-type Editor = { kind: 'device' | 'timer'; row?: NodeCard }
+type Editor = { kind: 'device'; row?: NodeCard; credentials: boolean } | { kind: 'timer'; row: NodeCard }
+function stillAllowed(editor: Editor, next: Dashboard) {
+  const can = (grant: string) => next.grants.includes(grant)
+  if (!can('view') || (editor.row && !next.items.some(n => n.id === editor.row?.id))) return false
+  if (editor.kind === 'timer') return can('schedule')
+  return can('monitor') && (editor.row ? can('update') : next.global && can('create')) &&
+    (!editor.credentials || can('manage_credentials'))
+}
 export function AntennaQuickServicesPanel() {
   const [data, set] = useState<Dashboard>(),
     [error, fail] = useState(''),
@@ -92,12 +99,15 @@ export function AntennaQuickServicesPanel() {
     try {
       const next = await apiAdmin<Dashboard>(url + '?cards=1', { cache: 'no-store' })
       if (request !== sequence.current) return
+      if (!Array.isArray(next?.grants) || !Array.isArray(next.items)) throw new Error('Invalid dashboard')
+      open(editor => editor && stillAllowed(editor, next) ? editor : undefined)
       offset.current = next.serverTime - Date.now()
       clock(next.serverTime)
       set(next)
       fail('')
-    } catch {
+    } catch (error) {
       if (request === sequence.current) {
+        if (error instanceof ApiError && [401, 403].includes(error.status)) open(undefined)
         set(undefined)
         fail('تعذر تحميل الأجهزة. تحقق من اتصالك وصلاحيات العرض.')
       }
@@ -156,6 +166,7 @@ export function AntennaQuickServicesPanel() {
     send('timer', { id: n.id, version: n.version, mode, rule })
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (!dialog || !data || !stillAllowed(dialog, data)) return
     const v = Object.fromEntries(new FormData(e.currentTarget))
     if (dialog?.kind === 'timer' && row) {
       void timer(row, 'save', {
@@ -184,7 +195,7 @@ export function AntennaQuickServicesPanel() {
             className="ant-primary"
             onClick={() => {
               say('')
-              open({ kind: 'device' })
+              open({ kind: 'device', credentials: !!can('manage_credentials') })
             }}
           >
             <Plus className="inline" size={18} /> إضافة انتينا
@@ -382,7 +393,7 @@ export function AntennaQuickServicesPanel() {
                     <button
                       onClick={() => {
                         say('')
-                        open({ kind: 'device', row: n })
+                        open({ kind: 'device', row: n, credentials: !!can('manage_credentials') })
                       }}
                     >
                       <Pencil className="inline" size={15} /> تعديل
@@ -415,7 +426,12 @@ export function AntennaQuickServicesPanel() {
           className="m-auto max-h-[90dvh] w-[min(94%,420px)] overflow-auto rounded-2xl bg-background p-5 text-foreground backdrop:bg-black/60"
         >
           <form onSubmit={submit}>
-            <fieldset disabled={busy} className="grid gap-3 [&_input]:w-full">
+            {error && <div role="alert">
+              تعذّر تحديث بيانات الانتينا. بقيت مدخلاتك في هذه النافذة. أعد التحقق قبل الحفظ.
+              <button type="button" disabled={busy} onClick={load}>إعادة التحقق</button>
+              <button type="button" disabled={busy} onClick={() => open(undefined)}>إغلاق دون حفظ</button>
+            </div>}
+            <fieldset disabled={busy || !data} className="grid gap-3 [&_input]:w-full">
               {dialog.kind === 'device' ? (
                 <>
                   <h2>{row ? 'تعديل الانتينا' : 'إضافة انتينا'}</h2>
@@ -437,7 +453,7 @@ export function AntennaQuickServicesPanel() {
                     المنطقة (اختياري)
                     <input name="area" maxLength={100} defaultValue={row?.area} />
                   </label>
-                  {can('manage_credentials') && (
+                  {dialog.credentials && (
                     <>
                       <small>
                         {row?.managed
