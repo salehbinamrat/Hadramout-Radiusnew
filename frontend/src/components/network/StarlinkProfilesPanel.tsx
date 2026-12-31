@@ -1,7 +1,14 @@
 'use client'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Plus, Satellite, RefreshCw, Search } from 'lucide-react'
-import { AssignmentList, BillActions, ImportBills, type Bill, type Assignment } from './StarlinkDocuments'
+import {
+  AssignmentList,
+  BillActions,
+  ImportBills,
+  ImportPdfs,
+  type Bill,
+  type Assignment,
+} from './StarlinkDocuments'
 import { ApiError, apiAdmin } from '@/lib/api'
 const path = '/api/network/starlink/profiles'
 const label = {
@@ -155,7 +162,13 @@ function validDirectory(data: Directory) {
   )
 }
 
-export function StarlinkProfilesPanel() {
+export function StarlinkProfilesPanel({
+  selectedDish,
+  dismissAction,
+}: {
+  selectedDish?: Dish
+  dismissAction?: () => void
+}) {
   const [directory, setDirectory] = useState<Directory>()
   const [loadError, setLoadError] = useState('')
   const rows = directory?.profiles ?? []
@@ -164,7 +177,7 @@ export function StarlinkProfilesPanel() {
   const [health, setHealth] = useState('')
   const [session, setSession] = useState('')
   const [technical, setTechnical] = useState('')
-  const [dishes, setDishes] = useState<Dish[]>([])
+  const [picker, setPicker] = useState<{ row: string; page: number; more: boolean; dishes: Dish[] }>()
   const queued = directory?.jobs ?? []
   const [search, find] = useState(''),
     [filter, select] = useState<Filter>('ALL')
@@ -248,7 +261,7 @@ export function StarlinkProfilesPanel() {
   const stale = active.filter((r) => r.needsUpdate)
   const chosen = active.filter((r) => checked.includes(r.id))
   const patch = (r: Row, action: string, data: object = {}) =>
-    apiAdmin<{ join?: boolean }>(`/api/network/starlink/profiles/${r.id}`, {
+    apiAdmin<{ success: boolean; join?: boolean }>(`/api/network/starlink/profiles/${r.id}`, {
       method: 'PATCH',
       body: JSON.stringify({ version: r.version, action, ...data }),
     })
@@ -320,12 +333,32 @@ export function StarlinkProfilesPanel() {
     })
     await processQueue(result.jobs)
   }
-  async function chooseDish() {
-    const result = await apiAdmin<{ terminals: Dish[] }>('/api/network/starlink?page=1', {
-      cache: 'no-store',
-    })
-    setDishes(result.terminals.filter((d) => d.linked))
-    if (!result.terminals.some((d) => d.linked)) say('لا توجد صحون مرتبطة بمسار ضمن الصفحة الأولى من الجرد.')
+  async function chooseDish(row: Row, page = 1) {
+    const result = await apiAdmin<{ success: boolean; terminals: Dish[]; page: number; hasMore: boolean }>(
+      `/api/network/starlink?page=${page}`,
+      {
+        cache: 'no-store',
+      },
+    )
+    if (!result.success || result.page !== page || !Array.isArray(result.terminals))
+      throw Error('تعذّر التحقق من صفحة الجرد')
+    const dishes = result.terminals.filter(
+      (d) => d.linked && d.id && d.updatedAt && !rows.some((r) => r.terminalId === d.id),
+    )
+    setPicker({ row: row.id, page, more: result.hasMore, dishes })
+  }
+  async function attachDish(row: Row, d: Dish) {
+    if (
+      !confirm(
+        `إسناد ${d.name} في ${d.site} إلى ${row.name} · ${row.accountNumber ?? ''}؟ هذا الربط لا يثبت هوية UT.`,
+      )
+    )
+      return
+    const result = await patch(row, 'dish', { terminalId: d.id, updatedAt: d.updatedAt })
+    if (result?.success !== true) throw Error('لم يؤكد الخادم إسناد الصحن.')
+    setPicker(undefined)
+    dismissAction?.()
+    say('تم ربط الصحن بالملف المحدد.')
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -402,6 +435,53 @@ export function StarlinkProfilesPanel() {
           </button>
         )}
       </div>
+      {selectedDish && (
+        <fieldset disabled={busy} className="rounded-xl border border-border p-3 space-y-2">
+          <legend className="font-bold break-words">
+            ربط {selectedDish.name} · {selectedDish.site}
+          </legend>
+          {can('edit') && directory?.dishAccess ? (
+            rows.some((r) => r.terminalId === selectedDish.id) ? (
+              <p>الصحن مسند إلى ملف بالفعل.</p>
+            ) : (
+              <form
+                className="grid gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  const id = new FormData(e.currentTarget).get('profile')
+                  const row = active.find((r) => r.id === id && r.group && !r.terminalId)
+                  if (row) void request(() => attachDish(row, selectedDish))
+                }}
+              >
+                <p className="text-sm">اختر ملفًا مرتبطًا بحساب ولم يُسند إليه صحن ضمن نتائج البحث.</p>
+                <select
+                  required
+                  name="profile"
+                  aria-label="ملف الحساب للصحن"
+                  className={field}
+                  defaultValue=""
+                  key={selectedDish.id}
+                >
+                  <option value="">اختر ملف الحساب</option>
+                  {active
+                    .filter((r) => r.group && !r.terminalId)
+                    .map((r) => (
+                      <option value={r.id} key={r.id}>
+                        {r.name} · {r.accountNumber} · {r.serviceLine || r.kit || r.region}
+                      </option>
+                    ))}
+                </select>
+                <button className={green}>تأكيد إسناد الصحن</button>
+              </form>
+            )
+          ) : (
+            <p>يلزم تحميل الملفات وصلاحية تعديل الحسابات والجرد.</p>
+          )}
+          <button type="button" className={button} onClick={dismissAction}>
+            إلغاء الإسناد
+          </button>
+        </fieldset>
+      )}
       {loadError ? (
         <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
           <span>{loadError}</span>
@@ -491,6 +571,7 @@ export function StarlinkProfilesPanel() {
               {can('edit') && (
                 <fieldset disabled={busy}>
                   <ImportBills rows={active} run={request} />
+                  <ImportPdfs bills={directory?.history ?? []} rows={active} run={request} />
                 </fieldset>
               )}
               <p>أحدث 100 مستند في النطاق. السجل التاريخي منفصل عن الرصيد الحالي.</p>
@@ -841,32 +922,42 @@ export function StarlinkProfilesPanel() {
                               )}
                               {directory?.dishAccess && !r.archived && r.group && !r.terminalId && (
                                 <>
-                                  <button className={button} onClick={() => request(chooseDish)}>
+                                  <button className={button} onClick={() => request(() => chooseDish(r))}>
                                     اختيار صحن من الجرد
                                   </button>
-                                  {dishes.map((d) => (
-                                    <button
-                                      key={d.id}
-                                      className={button}
-                                      onClick={() =>
-                                        request(async () => {
-                                          if (
-                                            confirm(
-                                              `إسناد ${d.name} إلى ${r.name}؟ هذا الربط لا يثبت هوية UT.`,
-                                            )
-                                          ) {
-                                            await patch(r, 'dish', {
-                                              terminalId: d.id,
-                                              updatedAt: d.updatedAt,
-                                            })
-                                            setDishes([])
-                                          }
-                                        })
-                                      }
-                                    >
-                                      {d.name} · {d.site}
-                                    </button>
-                                  ))}
+                                  {picker?.row === r.id && (
+                                    <div className="flex w-full flex-wrap gap-2">
+                                      {picker.dishes.map((d) => (
+                                        <button
+                                          key={d.id}
+                                          className={button}
+                                          onClick={() => request(() => attachDish(r, d))}
+                                        >
+                                          {d.name} · {d.site}
+                                        </button>
+                                      ))}
+                                      {!picker.dishes.length && <p>لا توجد صحون متاحة في هذه الصفحة.</p>}
+                                      {picker.page > 1 && (
+                                        <button
+                                          className={button}
+                                          onClick={() => request(() => chooseDish(r, picker.page - 1))}
+                                        >
+                                          الصحون السابقة
+                                        </button>
+                                      )}
+                                      {picker.more && (
+                                        <button
+                                          className={button}
+                                          onClick={() => request(() => chooseDish(r, picker.page + 1))}
+                                        >
+                                          الصحون التالية
+                                        </button>
+                                      )}
+                                      <button className={button} onClick={() => setPicker(undefined)}>
+                                        إغلاق الجرد
+                                      </button>
+                                    </div>
+                                  )}
                                 </>
                               )}
                               {!r.archived && r.enterprise && r.group && (

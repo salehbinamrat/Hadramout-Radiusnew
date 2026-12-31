@@ -117,7 +117,8 @@ try {
           json: {
             success: true,
             grants: ['view', 'edit', 'open', 'create'],
-            billingTotals: { minorUnits: { USD: 1750 }, review: 1 },
+            billingTotals: { minorUnits: { USD: 99999 }, review: 0 },
+            confirmed: { minorUnits: { USD: 1750 }, review: 1, forecast: {}, drafts: [] },
             profiles: [0, 1, 2].map((i) => ({
               id: 's' + i,
               version: '2026-10-11T12:00:00.000Z',
@@ -197,7 +198,8 @@ try {
     await page.goto(base + '/accounts')
     await button('المكتب الرئيسي').waitFor()
     await page.getByText('17.50 USD', { exact: true }).waitFor()
-    await page.getByText(/لم تُحسب مستحقات 1/).waitFor()
+    await page.getByText(/تحتاج 1 من الحسابات إلى مراجعة/).waitFor()
+    assert.equal(await page.getByText('999.99 USD', { exact:true }).count(), 0)
     await widthCheck()
     await capture('starlink')
     await click('المكتب الرئيسي')

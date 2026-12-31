@@ -14,7 +14,7 @@ const bundle = await build({
     import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
     import {AdminPermissionsContext} from './src/app/admin/admin-context';
     import Page from './src/app/admin/network/starlink/page';
-    const perms=location.search==='?both'?['network.view','network.edit','starlink.view']:
+    const perms=location.search==='?both'?['network.view','network.edit','starlink.view','starlink.edit']:
       location.search==='?accounts'?['starlink.view']:location.search==='?denied'?[]:
       location.search?['network.view']:['network.view','network.edit'];
     createRoot(document.getElementById('root')).render(
@@ -56,7 +56,7 @@ try {
       routerName: routers[0].name, areaName: areas[0].name, identityConfigured: true, routeConfigured: true, history: [],
     }));
     page.on('pageerror', e => { errors.push(e.message); console.error(e.message); });
-    const billingCalls = [];
+    const billingCalls = [], attachments = [], links = [];
     await page.route('**/*', async route => {
       const req = route.request();
       const url = new URL(req.url());
@@ -64,12 +64,25 @@ try {
         '<!doctype html><html lang="ar" dir="rtl" class="' + theme + '"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body><div id="root" class="hadramout-admin"></div></body></html>' });
       if (accountMode === 'batch' && url.pathname.startsWith('/api/network/starlink/profiles/')) {
         const key = url.pathname.split('/').pop()
+        const data=req.postDataJSON()
+        if(data.action==='dish'){
+          links.push([key,data.terminalId,data.updatedAt])
+          return route.fulfill({json:{success:true}})
+        }
         billingCalls.push(key)
         return key === 'b' ? route.fulfill({status:409,json:{code:'AUTH',error:'renew'}}) : route.fulfill({json:{success:true}})
       }
       if (url.pathname === '/api/network/starlink/profiles') {
         if (req.method()==='POST' && accountMode==='batch'){
           const body=req.postDataJSON()
+          if(body.action==='attach'){
+            assert.equal(req.headers()['x-starlink-document'],'redacted')
+            assert.equal(body.redacted,true)
+            assert.equal(body.version,time(0))
+            assert.equal('name' in body,false)
+            attachments.push(body.billId)
+            return attachments.length===1 ? route.fulfill({status:409,json:{error:'review'}}) : route.fulfill({json:{success:true}})
+          }
           assert.equal(body.action,'queue')
           assert.equal(body.targets.length,3)
           return route.fulfill({json:{success:true,jobs:body.targets.map(t=>({id:'test',profileId:t.id,version:t.version}))}})
@@ -82,6 +95,11 @@ try {
           success: true, profiles: accountMode === 'bad-row' ? [null] : accountMode==='batch' ?
           ['a','b','c','d','e'].map(id=>({...profile,id,name:'اختبار '+id,group:id==='d'?'a':id,enterprise:id!=='e',accountNumber:'ACC-••••LAB',billingStatus:'NO_DUE'})) : [profile],
           grants: accountMode === 'partial' ? undefined : ['view','open','edit','create'],
+          dishAccess:accountMode==='batch',
+          history:accountMode==='batch' ? ['a','b'].map(id=>({
+            id,group:id,origin:'MANUAL',review:false,reference:'DOC-'+id,updatedAt:time(0),
+            current:{amount:20,currency:'USD'},events:[],attachments:[],
+          })) : [],
           billingTotals: { minorUnits: {}, review: 0 },
         } });
       }
@@ -281,6 +299,40 @@ try {
     assert.deepEqual(billingCalls,['d','b','c'])
     assert.equal(await page.getByRole('dialog').count(),0)
 
+
+    await button('الفواتير').click()
+    await page.getByText('إرفاق ملفات PDF دفعة واحدة').click()
+    await page.getByLabel('ملفات الأرشيف المنقحة').setInputFiles(['one','two'].map(name=>({
+      name:name+'.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 '+name+' synthetic %%EOF'),
+    })))
+    const upload=button('حفظ الملفات بعد المراجعة')
+    assert.ok(await upload.isDisabled())
+    await page.getByLabel('فاتورة المستند 1').selectOption({index:2})
+    await page.getByLabel('فاتورة المستند 2').selectOption({index:1})
+    page.once('dialog',d=>d.accept())
+    await upload.click()
+    await show('تأكد حفظ 1 من 2')
+    assert.deepEqual(attachments,['b','a'])
+    page.once('dialog',d=>d.accept())
+    await upload.click()
+    await show('تأكد حفظ 1 من 1')
+    assert.deepEqual(attachments,['b','a','b'])
+    await open('?both')
+    await button('اختيار الحساب لهذا الصحن').first().click()
+    await page.getByLabel('ملف الحساب للصحن').selectOption('b')
+    page.once('dialog',d=>d.accept())
+    await button('تأكيد إسناد الصحن').click()
+    await show('تم ربط الصحن بالملف المحدد')
+    assert.deepEqual(links,[['b',rows[0].id,rows[0].updatedAt]])
+    await button('الأجهزة').click()
+    await page.getByText('خيارات الجهاز',{exact:true}).first().click()
+    await button('اختيار صحن من الجرد').click()
+    await button('الصحون التالية').click()
+    page.once('dialog',d=>d.accept())
+    await button('صحن 26 · موقع 25').click()
+    await show('تم ربط الصحن بالملف المحدد')
+    assert.deepEqual(links[1],['a',rows[25].id,rows[25].updatedAt])
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1))
 
     // The full page previously fell through to the admin error screen on either incomplete GET.
     accountMode = 'partial';

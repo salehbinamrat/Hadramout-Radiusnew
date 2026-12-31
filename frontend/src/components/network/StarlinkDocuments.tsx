@@ -29,10 +29,13 @@ export type Bill = {
 }
 export type Assignment = { id: string; incoming: boolean; expiresAt: string }
 const post = (body: object, upload = false) =>
-  apiAdmin<{ pdf?: string; invoice?: Invoice }>(endpoint, {
+  apiAdmin<{ success: boolean; pdf?: string; invoice?: Invoice }>(endpoint, {
     method: 'POST',
     headers: upload ? { 'X-Starlink-Document': 'redacted' } : {},
     body: JSON.stringify(body),
+  }).then((result) => {
+    if (result?.success !== true) throw Error('لم يؤكد الخادم العملية.')
+    return result
   })
 async function pdfData(file: File) {
   if (file.size > 524288 || file.type !== 'application/pdf')
@@ -293,6 +296,137 @@ export function ImportBills({
           اعتماد المستندات التاريخية بعد المعاينة
         </button>
       </form>
+    </details>
+  )
+}
+
+// These are local, operator-reviewed attachments. No file name is a billing identity.
+type PendingDocument = { file: File; target: string; failed?: boolean }
+export function ImportPdfs({
+  bills,
+  rows,
+  run,
+}: {
+  bills: Bill[]
+  rows: { name: string; group?: string; accountNumber?: string }[]
+  run: Run
+}) {
+  const [pending, setPending] = useState<PendingDocument[]>([])
+  const [message, report] = useState('')
+  const targets = new Map<string, { bill: Bill; label: string }>()
+  for (const bill of bills) {
+    const account = rows.find((r) => r.group === bill.group)
+    if (!account || bill.review || bill.origin === 'LEGACY') continue
+    const label = [
+      account.name,
+      account.accountNumber,
+      bill.reference,
+      bill.current.amount,
+      bill.current.currency,
+    ].join(' · ')
+    targets.set(JSON.stringify([bill.group, bill.id, bill.updatedAt]), { bill, label })
+  }
+  if (!targets.size && !pending.length) return null
+  const ready = pending.length > 0 && pending.every((p) => targets.has(p.target))
+  async function submit() {
+    const items = pending.map((p) => ({ ...p, selected: targets.get(p.target) }))
+    if (
+      !ready ||
+      !confirm(
+        'أؤكد تنقيح الملفات من بيانات الدفع والدخول ومراجعة كل إسناد قبل رفع ' +
+          items.length +
+          ' مستندات للأرشيف فقط.',
+      )
+    )
+      return
+    const retry: PendingDocument[] = []
+    for (const { file, target, selected } of items) {
+      if (!selected) continue
+      const { bill } = selected
+      try {
+        const pdf = await pdfData(file)
+        await post({ action: 'attach', billId: bill.id, version: bill.updatedAt, pdf, redacted: true }, true)
+      } catch {
+        retry.push({ file, target, failed: true })
+      }
+    }
+    setPending(retry)
+    report(
+      'تأكد حفظ ' +
+        (items.length - retry.length) +
+        ' من ' +
+        items.length +
+        (retry.length ? ' · راجع الملفات المتبقية ونسخ الفواتير والتكرار قبل إعادة المحاولة.' : ''),
+    )
+  }
+  return (
+    <details className="mt-3">
+      <summary className="cursor-pointer">إرفاق ملفات PDF دفعة واحدة</summary>
+      <div className="grid min-w-0 gap-3 pt-2">
+        <p>
+          اختر حتى 10 ملفات منقحة، بحد أقصى 512 كيلوبايت للملف. حدّد لكل ملف فاتورة بلا تعارض من السجل
+          المعروض. لا تتغير الأرصدة.
+        </p>
+        <input
+          className={field}
+          type="file"
+          multiple
+          accept="application/pdf"
+          aria-label="ملفات الأرشيف المنقحة"
+          disabled={!!pending.length}
+          onChange={(e) => {
+            const files = Array.from(e.target.files ?? [])
+            e.target.value = ''
+            report('')
+            if (
+              files.length > 10 ||
+              files.some((f) => f.size > 524288 || !f.size || f.type !== 'application/pdf')
+            ) {
+              report('راجع نوع الملفات وحجمها وعددها قبل المتابعة.')
+              return
+            }
+            setPending(files.map((file) => ({ file, target: '' })))
+          }}
+        />
+        {pending.map(({ file, target, failed }, index) => (
+          <div className="min-w-0 space-y-1" key={index}>
+            <p className="break-all">
+              <bdi>{file.name}</bdi> · {Math.ceil(file.size / 1024)} كيلوبايت {failed && '· لم يتأكد الحفظ'}
+            </p>
+            <select
+              aria-label={'فاتورة المستند ' + (index + 1)}
+              className={field}
+              value={targets.has(target) ? target : ''}
+              onChange={(e) =>
+                setPending(pending.map((p, i) => (i === index ? { file, target: e.target.value } : p)))
+              }
+            >
+              <option value="">اختر حسابًا وفاتورة</option>
+              {Array.from(targets, ([key, { label }]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            {target && !targets.has(target) && (
+              <p role="alert">تغيّر المستند أو خرج من النطاق. أعد مراجعة الإسناد.</p>
+            )}
+            <button
+              className={button}
+              type="button"
+              onClick={() => setPending(pending.filter((_, i) => i !== index))}
+            >
+              استبعاد الملف
+            </button>
+          </div>
+        ))}
+        {pending.length > 0 && (
+          <button className={button} type="button" disabled={!ready} onClick={() => run(submit)}>
+            حفظ الملفات بعد المراجعة
+          </button>
+        )}
+        {message && <p role="status">{message}</p>}
+      </div>
     </details>
   )
 }
