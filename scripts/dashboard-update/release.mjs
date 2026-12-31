@@ -16,10 +16,14 @@ const git = (...args) => execFileSync('git',args,{maxBuffer:256*1024*1024})
 const target = git('rev-parse','HEAD').toString().trim()
 const base = process.argv[3] ?? target
 const exact = base !== target
-if (target!==process.argv[2] || (exact &&
-    (base!=='903835eb662146e8b6b328b6c2bd9bce95645dda' ||
-     git('rev-parse','HEAD^1').toString().trim()!==base ||
-     readFileSync('VERSION','utf8').trim()!=='24.0.10'))) process.exit(2)
+const version = readFileSync('VERSION','utf8').trim()
+const routerPair = version==='24.0.10' && base==='903835eb662146e8b6b328b6c2bd9bce95645dda' &&
+  git('rev-parse','HEAD^1').toString().trim()===base
+const dellPair = version==='24.0.12' && base==='6dd1693fdd8b04c7c09eb29862b3311f089741d8' &&
+  git('rev-parse',base+'^{tree}').toString().trim()==='a925b64e94791a8ed4bbd82bbe23ca80a8672664'
+if (target!==process.argv[2] || (exact && !routerPair && !dellPair) ||
+    (version==='24.0.12' && !dellPair)) process.exit(2)
+if (exact) git('merge-base','--is-ancestor',base,target)
 // Keep the target in the offline mirror. Only the ephemeral install clone
 // changes to the previous revision for the boot and authorization checks.
 git('clone','-q','--no-local','.', work+'/releases')

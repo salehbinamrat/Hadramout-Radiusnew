@@ -15,7 +15,7 @@ cat >"$lab/Dockerfile" <<'DOCKER'
 ARG DEBIAN_VERSION
 FROM debian:${DEBIAN_VERSION}
 ENV container=docker
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y systemd systemd-sysv dbus git ca-certificates curl xz-utils openssl sudo python3 build-essential mariadb-server mariadb-client nginx redis-server freeradius freeradius-utils freeradius-mysql freeradius-rest rsync procps iproute2 && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y systemd systemd-sysv dbus git ca-certificates curl xz-utils openssl sudo python3 build-essential mariadb-server mariadb-client nginx acl redis-server freeradius freeradius-utils freeradius-mysql freeradius-rest rsync procps iproute2 && rm -rf /var/lib/apt/lists/*
 RUN cd /tmp && curl -fsSLO https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.xz && curl -fsSLO https://nodejs.org/dist/v22.24.0/SHASUMS256.txt && awk '$2=="node-v22.24.0-linux-x64.tar.xz"{print}' SHASUMS256.txt >node.sha256 && test "$(wc -l <node.sha256)" = 1 && sha256sum -c node.sha256 && tar --no-same-owner -xJf node-v22.24.0-linux-x64.tar.xz --strip-components=1 -C /usr/local && rm node-v22.24.0-linux-x64.tar.xz SHASUMS256.txt node.sha256 && npm install -g pnpm@11.21.0 pm2@6.0.8 --no-audit --no-fund
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]

@@ -7,6 +7,9 @@ on:
   push:
     branches: [main]
     paths:
+      - 'VERSION'
+      - 'scripts/dashboard-update/**'
+      - 'frontend/scripts/panel-static-access.mjs'
       - 'scripts/phase5a/**'
       - 'frontend/vps-install/**'
       - 'deploy/ecosystem.config.js'

@@ -5,7 +5,7 @@ trap 'echo "::error::Guest preparation line $LINENO"' ERR
 export DEBIAN_FRONTEND=noninteractive
 apt-get -o Acquire::Retries=4 -o APT::Update::Error-Mode=any update -qq
 apt-get -o Acquire::Retries=4 install -qq -y --no-install-recommends \
-  systemd-sysv mariadb-server mariadb-client git redis-server redis-tools nginx freeradius freeradius-utils \
+  systemd-sysv mariadb-server mariadb-client git redis-server redis-tools nginx acl freeradius freeradius-utils \
   curl openssl ca-certificates python3 procps util-linux iproute2 sudo passwd hostname tzdata rsync \
   gcc g++ make chromium fonts-noto-core >/dev/null
 # Use a supported synchronous I/O path in the private systemd namespace.
@@ -56,7 +56,7 @@ cat > /etc/systemd/system/qualification.service <<'UNIT'
 After=mariadb.service redis-server.service nginx.service freeradius.service pm2-salfanet.service
 [Service]
 Type=oneshot
-ExecStart=/bin/bash /opt/source/scripts/dashboard-update/guest.sh
+ExecStart=/bin/bash /opt/dashboard-guest.sh
 TimeoutStartSec=48min
 [Install]
 WantedBy=multi-user.target

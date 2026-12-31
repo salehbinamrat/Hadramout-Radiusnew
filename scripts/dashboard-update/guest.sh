@@ -14,6 +14,24 @@ app=/var/www/salfanet-radius
 lab=/opt/source/scripts/dashboard-update
 installer=/opt/source/frontend/vps-install/install-radiusplus-debian.sh
 as_app() { runuser -u salfanet -- env HOME=/home/salfanet PATH="$PATH" "$@"; }
+static_health() {
+  local html ext url result
+  html=$(curl --noproxy '*' -fsS -m 10 http://127.0.0.1:3000/admin/login)
+  for ext in js css; do
+    url=$(grep -oE "/_next/static/[A-Za-z0-9_./~-]+\\.$ext" <<< "$html" | sed -n '1p')
+    [[ -n $url ]]
+    result=$(curl --noproxy '*' -fsS -m 10 -o /dev/null -w '%{http_code} %{content_type}' "http://127.0.0.1$url")
+    if [[ $ext == js ]]; then
+      [[ $result == '200 application/javascript'* || $result == '200 text/javascript'* ]]
+    else
+      [[ $result == '200 text/css'* ]]
+    fi
+    cmp <(curl --noproxy '*' -fsS -m 10 "http://127.0.0.1$url") "$app/frontend/.next/${url#/_next/}"
+  done
+  for secret in .env frontend/.env ecosystem.config.js; do
+    if runuser -u www-data -- test -r "$app/$secret"; then return 1; fi
+  done
+}
 live() {
   for i in {1..45}; do
     if curl --noproxy '*' -m 5 -fsS http://127.0.0.1:3001/api/health | grep -q "$1" &&
@@ -113,6 +131,7 @@ server {
   location /api/auth/ { proxy_pass http://127.0.0.1:3000; }
   location = /api/hadramout-health { proxy_pass http://127.0.0.1:3000; }
   location /api/ { proxy_pass http://127.0.0.1:3001; }
+  location /_next/static/ { alias /var/www/salfanet-radius/frontend/.next/static/; }
   location / { proxy_pass http://127.0.0.1:3000; }
 }
 NGINX
@@ -154,6 +173,14 @@ NGINX
   systemctl daemon-reload
   systemctl start pm2-salfanet
   live "$base"
+  part=static-before
+  # Reproduce Dell's old 0700 build and its existing, directory-only ACL fix.
+  chmod 700 "$app" frontend frontend/.next
+  path=$(find frontend/.next/static -name '*.js' -type f -print -quit)
+  [[ -n $path && $(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1/_next/${path#frontend/.next/}") == 403 ]]
+  setfacl -m u:www-data:--x "$app" frontend frontend/.next
+  find frontend/.next/static -type d -exec setfacl -m u:www-data:--x {} +
+  static_health
   part=pin
   if bash "$installer" --configure-updates /root/authorization "$(printf '%064d' 0)" >/opt/wrong-pin 2>&1; then
     false
@@ -332,11 +359,15 @@ with socket.socket(socket.AF_UNIX) as s:
     part="integrity.$kind"
     [[ $(as_app git rev-parse HEAD) == "$expected" && $(cat VERSION) == "$(cat /opt/healthy.version)" ]]
     live "$expected"
+    part="static.$kind"
+    static_health
+    [[ $(mariadb -BN update_lab -e 'SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL') == 43 ]]
+    part="snapshot.$kind"
     sha256sum -c /root/snapshot
     radius "$kind"
     [[ $(mariadb -BN update_lab -e "SELECT COUNT(*) FROM admin_users WHERE username='update-lab'") == 1 ]]
     test ! -e /var/lib/hadramout-update/private/swap.journal
-    echo "Test $kind requested $target running $expected. Builds, database, gateway sentinel and RADIUS passed." >>/opt/evidence
+    echo "Test $kind requested $target running $expected. Nginx JS/CSS, private config, 43 migrations, gateway sentinel and RADIUS passed." >>/opt/evidence
   done
 fi
 touch /opt/"$stage".passed

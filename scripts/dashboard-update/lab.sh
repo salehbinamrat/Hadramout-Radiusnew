@@ -9,7 +9,8 @@ work=${RUNNER_TEMP:?}/update-lab
 mkdir -m700 "$work"
 trap 'echo "::error::Dashboard Debian $1 runner line $LINENO"' ERR
 sudo apt-get -qq update
-sudo apt-get -qq install -y --no-install-recommends systemd-container
+sudo apt-get -qq install -y --no-install-recommends systemd-container acl
+node scripts/dashboard-update/access-lab.mjs
 # Never inherit runner config, credentials, remotes or hooks.
 git clone -q --no-local --no-checkout . "$work/source"
 git -C "$work/source" switch -q -C main "$GITHUB_SHA"
@@ -19,7 +20,13 @@ git -C "$work/source" update-ref refs/remotes/origin/main "$GITHUB_SHA"
 # exercise the reviewed target, including its original tree and archive.
 base=$GITHUB_SHA
 router_base=903835eb662146e8b6b328b6c2bd9bce95645dda
-if [[ $(git rev-parse "$GITHUB_SHA^1") == "$router_base" && $(cat VERSION) == 24.0.10 ]]; then
+dell43=6dd1693fdd8b04c7c09eb29862b3311f089741d8
+if [[ $(cat VERSION) == 24.0.12 ]]; then
+  base=$dell43
+  git merge-base --is-ancestor "$base" "$GITHUB_SHA"
+  git merge-base --is-ancestor 132ec6a625fd5bd6914e47d759cbd352af4e644e "$GITHUB_SHA"
+  node scripts/panel-switch-lab.mjs "$base"
+elif [[ $(git rev-parse "$GITHUB_SHA^1") == "$router_base" && $(cat VERSION) == 24.0.10 ]]; then
   base=$router_base
   node scripts/panel-switch-lab.mjs "$base"
 fi
@@ -41,8 +48,11 @@ npm install --prefix "$work/tools" --ignore-scripts --no-audit --no-fund pm2@6.0
 cd "$work"
 name=dashboard-${GITHUB_RUN_ID:?}-$1
 docker pull "debian:$suite-slim"
-docker create --name "$name" "debian:$suite-slim" /bin/bash /opt/source/scripts/dashboard-update/prepare.sh "$base" >/dev/null
+docker create --name "$name" "debian:$suite-slim" /bin/bash /opt/dashboard-prepare.sh "$base" >/dev/null
 trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
+# Keep the test harness outside the pristine installed baseline.
+docker cp "$GITHUB_WORKSPACE/scripts/dashboard-update/prepare.sh" "$name:/opt/dashboard-prepare.sh"
+docker cp "$GITHUB_WORKSPACE/scripts/dashboard-update/guest.sh" "$name:/opt/dashboard-guest.sh"
 docker cp source "$name:/opt/source"
 docker cp node "$name:/usr/local/bin/node"
 docker cp tools "$name:/opt/tools"
