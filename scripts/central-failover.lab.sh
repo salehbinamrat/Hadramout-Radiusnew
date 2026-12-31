@@ -70,7 +70,17 @@ GRANT ALL ON phase_radsql.* TO 'fixture'@'127.0.0.1';
 CREATE USER IF NOT EXISTS 'lab_aaa'@'127.0.0.1' IDENTIFIED BY '$(cat "$T/dbkey")';
 GRANT SELECT, INSERT, UPDATE, DELETE ON phase_radsql.* TO 'lab_aaa'@'127.0.0.1';
 SQL
-for x in backend/prisma/migrations/*/migration.sql;do local_sql phase_radsql < "$x";done
+for x in backend/prisma/migrations/*/migration.sql; do
+  if [[ ${LAB_SCENARIO:-} == upgrade && $x == */20270101000100_central_presence/migration.sql ]]; then
+    (cd backend && node --conditions=react-server --import tsx tests/p0-upgrade.lab.cjs seed)
+    mariadb-dump --no-defaults --socket="$DB/lab.sock" --user="$(id -un)" --single-transaction --triggers phase_radsql > "$T/p0-backup.sql"
+    local_sql -e 'CREATE DATABASE phase_restore CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
+    local_sql phase_restore < "$T/p0-backup.sql"
+    audit='SELECT acctuniqueid,receivedAt,acctinputoctets,acctoutputoctets,acctsessiontime FROM radacct ORDER BY radacctid; SELECT id,routerId,firstLoginAt,expiresAt,status FROM hotspot_vouchers ORDER BY id; SELECT * FROM voucher_radius_grants ORDER BY voucher_id,router_id;'
+    local_sql -N phase_restore -e "$audit" > "$T/restored"
+  fi
+  local_sql phase_radsql < "$x"
+done
 echo migrated
 freeradius -C -l stdout -d "$FR" -D "$LAB_DICTIONARY" > "$T/config.log" 2>&1
 echo configured
@@ -80,6 +90,12 @@ case "${LAB_SCENARIO:-failover}" in
   devices) "${runNode[@]}" --test tests/antenna-starlink.lab.cjs; exit ;;
   direct) "${runNode[@]}" --test tests/direct-enrollment.lab.cjs; exit ;;
   gateways) "${runNode[@]}" --test tests/gateway-flow.lab.cjs; exit ;;
+  upgrade)
+    local_sql -N phase_radsql -e "$audit" > "$T/current"
+    cmp "$T/restored" "$T/current"
+    echo 'PASS isolated restore and comparison of accounting, receipts, stock and grants'
+    "${runNode[@]}" tests/p0-upgrade.lab.cjs verify
+    exit ;;
   presence|scope) "${runNode[@]}" "tests/p0-${LAB_SCENARIO}.lab.cjs"; exit ;;
   failover|cohort) ;;
   *) exit 2 ;;

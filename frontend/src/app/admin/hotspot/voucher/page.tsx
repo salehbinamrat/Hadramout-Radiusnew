@@ -1,5 +1,5 @@
 "use client"
-import { UsagePicker, type Selection, type Destination } from '@/components/hotspot/UsagePicker'
+import { RegisterNetwork, type NetworkOwner, UsagePicker, type Selection, type Destination } from '@/components/hotspot/UsagePicker'
 import { RadiusStockAudit } from './_components/RadiusStockAudit'
 import { showSuccess, showError, showConfirm } from '@/lib/sweetalert';
 import { formatCurrency } from '@/lib/utils';
@@ -84,13 +84,13 @@ export default function HotspotVoucherPage() {
     return <p role="status" dir="rtl" className="ao-card p-4">عرض الكروت يتطلب إذنًا من مسؤول الشبكة.</p>;
   }
   const canReadProfiles = permissions.includes('hotspot.view');
-  return <VoucherList globalAdmin={session.user.role==='SUPER_ADMIN'} key={account} cacheScope={cacheScope} operatorId={operatorId}
+  return <VoucherList canPrint={permissions.includes('vouchers.print')||session.user.role==='SUPER_ADMIN'} canExport={permissions.includes('vouchers.export')||session.user.role==='SUPER_ADMIN'} globalAdmin={session.user.role==='SUPER_ADMIN'} key={account} cacheScope={cacheScope} operatorId={operatorId}
     canDelete={permissions.includes('vouchers.delete')} canSend={permissions.includes('whatsapp.send')}
     canManage={permissions.includes('hotspot.manage')} canReadProfiles={canReadProfiles} canIssue={canReadProfiles && permissions.includes('vouchers.generate')} />;
 }
 
-function VoucherList({ globalAdmin, cacheScope, operatorId, canManage, canIssue, canReadProfiles, canDelete, canSend }: {
-  globalAdmin:boolean; cacheScope: string; operatorId: string; canDelete: boolean; canSend: boolean; canManage: boolean; canIssue: boolean; canReadProfiles: boolean }) {
+function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, canManage, canIssue, canReadProfiles, canDelete, canSend }: {
+  canPrint:boolean;canExport:boolean;globalAdmin:boolean; cacheScope: string; operatorId: string; canDelete: boolean; canSend: boolean; canManage: boolean; canIssue: boolean; canReadProfiles: boolean }) {
   const { t } = useTranslation()
   const [view,setView] = useState<HotspotView>('table')
   const [layoutMode, setLayoutMode] = useState<'quick' | 'advanced'>('advanced')
@@ -206,7 +206,7 @@ function VoucherList({ globalAdmin, cacheScope, operatorId, canManage, canIssue,
   const profiles = canReadProfiles ? profilesData?.profiles || [] : []
 
   // ─── React Query: Routers (rarely change - 5min stale) ───────────────────────
-  const directory=useApiQuery<{routers:Destination[];system:boolean}>('/api/hotspot/voucher/scope',{cacheScope,enabled:canIssue&&isGenerateDialogOpen,staleTime:0})
+  const directory=useApiQuery<{routers:Destination[];system:boolean;owners:NetworkOwner[]}>('/api/hotspot/voucher/scope',{cacheScope,enabled:canIssue&&isGenerateDialogOpen,staleTime:0})
   const { data: routersData } = useApiQuery<{ routers: RouterItem[] }>('/api/network/routers', picker)
   const routers = routersData?.routers || []
 
@@ -424,7 +424,7 @@ function VoucherList({ globalAdmin, cacheScope, operatorId, canManage, canIssue,
         lines.push([target.qty+' كرت',issuer?.owner,q.label,!system&&q.networks.length+' شبكة · '+q.snapshot.length+' راوتر',
           !system&&q.snapshot.map(r=>r.name).join('، '),q.pending.length?'بانتظار الربط '+q.pending.join('، '):''].filter(Boolean).join(' · '));
         const batchCode = 'BATCH-' + Array.from(crypto.getRandomValues(new Uint8Array(12)), n => n.toString(16).padStart(2, '0')).join('');
-        jobs.push({operatorId,batchCode,totalQuantity:target.qty,pdfTemplateId,stockOnly:!!quantities||stockOnly,confirmed:0,
+        jobs.push({operatorId,batchCode,totalQuantity:target.qty,pdfTemplateId,stockOnly:!canPrint||!!quantities||stockOnly,confirmed:0,
           options:{...options,routerId:q.primaryRouter||'',allRadius:system,extraRouterIds:q.extra,scopeDigest:q.digest,
             scopeIntent:{...target.intent,confirmSystem:system},codeLength:Number(codeLength)}});
       }
@@ -544,6 +544,7 @@ function VoucherList({ globalAdmin, cacheScope, operatorId, canManage, canIssue,
   const handleSelectVoucher = (id: string) => { setSelectedVouchers(prev => prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]); }
   const handleSelectAll = () => setSelectedVouchers(allSelected ? [] : selectable)
   const handlePrintSelected = async () => {
+    if(!canPrint)return showError('تحتاج إلى صلاحية الطباعة.')
     const cards = vouchers.filter(v => selectedIds.has(v.id) && !v.pausedAt && v.status === 'WAITING')
     if (!cards.length || cards.length !== selectedVouchers.length || cards.length > 500) {
       await showError('تغيّرت القائمة. اختر من 1 إلى 500 كرت متاح من الصفحة الحالية.')
@@ -570,6 +571,7 @@ function VoucherList({ globalAdmin, cacheScope, operatorId, canManage, canIssue,
   }
 
   const handlePrintBatch = () => {
+    if(!canPrint)return showError('تحتاج إلى صلاحية الطباعة.')
     setPrintSelection(null)
     setIsBatchPrintModalOpen(true)
   }
@@ -960,8 +962,8 @@ function VoucherList({ globalAdmin, cacheScope, operatorId, canManage, canIssue,
         </nav>
         <div className="flex gap-1.5 flex-wrap">
           <Button variant="outline" size="sm" onClick={handleDownloadTemplate} className="h-7 text-[11px] px-2"><Download className="h-3 w-3 mr-1" />{t('nav.template')}</Button>
-          <Button variant="outline" size="sm" onClick={handleExportExcel} disabled={listPending || !voucherSnapshot || !!exporting} aria-busy={exporting === 'excel'} className="h-7 text-[11px] px-2 border-success text-success hover:bg-success/10">{exporting === 'excel' ? <Loader2 className="h-3 w-3 mr-1 animate-spin" /> : <Download className="h-3 w-3 mr-1" />}Excel</Button>
-          <Button variant="outline" size="sm" onClick={handleExportPDFList} disabled={listPending || !voucherSnapshot || !!exporting} aria-busy={exporting === 'pdf'} className="h-7 text-[11px] px-2 border-destructive text-destructive hover:bg-destructive/10">{exporting === 'pdf' ? <Loader2 className="h-3 w-3 mr-1 animate-spin" /> : <Download className="h-3 w-3 mr-1" />}PDF</Button>
+          <Button variant="outline" size="sm" onClick={handleExportExcel} disabled={!canExport || listPending || !voucherSnapshot || !!exporting} aria-busy={exporting === 'excel'} className="h-7 text-[11px] px-2 border-success text-success hover:bg-success/10">{exporting === 'excel' ? <Loader2 className="h-3 w-3 mr-1 animate-spin" /> : <Download className="h-3 w-3 mr-1" />}Excel</Button>
+          <Button variant="outline" size="sm" onClick={handleExportPDFList} disabled={!canExport || listPending || !voucherSnapshot || !!exporting} aria-busy={exporting === 'pdf'} className="h-7 text-[11px] px-2 border-destructive text-destructive hover:bg-destructive/10">{exporting === 'pdf' ? <Loader2 className="h-3 w-3 mr-1 animate-spin" /> : <Download className="h-3 w-3 mr-1" />}PDF</Button>
           <Button variant="outline" size="sm" onClick={handleExportVoucherCards} disabled={listPending} className="h-7 text-[11px] px-2 border-primary text-primary hover:bg-primary/10"><Printer className="h-3 w-3 mr-1" />طباعة كروت الصفحة</Button>
           <Button variant="outline" size="sm" onClick={handlePrintBatch} disabled={filtersPending} className="h-7 text-[11px] px-2 border-[#800020] text-[#800020] hover:bg-[#800020]/10 dark:border-[#e5989b] dark:text-[#e5989b]"><Layers className="h-3 w-3 me-1" />طباعة دفعية (25,000)</Button>
           {canIssue && <Button variant="outline" size="sm" title="استيراد CSV وExcel وPDF أو لصق الكروت" onClick={() => setIsImportDialogOpen(true)} className="h-7 text-[11px] px-2"><Upload className="h-3 w-3 mr-1" />استيراد الكروت</Button>}
@@ -1112,6 +1114,20 @@ function VoucherList({ globalAdmin, cacheScope, operatorId, canManage, canIssue,
                           setSelection(next)
                           setFormData({...formData,quantity:next.quantities?String(next.ids.reduce((n,id)=>n+(next.quantities?.[id]??0),0)):formData.quantity,agentId:'',routerId:next.kind==='routers'?next.ids[0]||'':''})
                         }}/>
+                      {globalAdmin&&directory.data?.system&&<RegisterNetwork owners={directory.data.owners??[]}
+                        routers={directory.data.routers} assign={async(ownerId,name,ids)=>{
+                          const owner=directory.data.owners.find(o=>o.id===ownerId)
+                          const selected=directory.data.routers.filter(r=>ids.includes(r.id))
+                          if(!owner||selected.length!==ids.length)return showError('أعد تحميل سجل الراوترات.')
+                          const summary=[name,owner.name+' ('+owner.username+')',selected.map(r=>r.name).join('، ')].join('\n')
+                          if(!await showConfirm(summary,'تثبيت ملكية الشبكة والراوترات','تسجيل الشبكة'))return
+                          try{
+                            await apiAdmin('/api/hotspot/voucher/scope',{method:'POST',body:JSON.stringify({action:'assign',name,ownerId,ids,confirm:true})})
+                            setSelection({kind:'routers',ids:[]})
+                            setFormData({...formData,agentId:'',routerId:''})
+                            await directory.refetch()
+                          }catch{showError('تعذّر التسجيل. راجع الكروت الحالية وملكية الراوترات قبل إعادة المحاولة.')}
+                        }}/>}
                       {directory.isError&&<p role="alert">تعذّر تحميل نطاقات الاستخدام.</p>}
                     </div>
                     {canManage && usage.kind==='routers' && usage.ids.length===1 && <label className="block text-xs font-medium text-muted-foreground">
@@ -1128,11 +1144,11 @@ function VoucherList({ globalAdmin, cacheScope, operatorId, canManage, canIssue,
                       <span className="mt-1 block">{eligibleAgents.length ? 'اختيار الموزع يحدّد شبكته تلقائيًا.' : 'لا يوجد موزع متاح لهذه الشبكة والباقة.'}</span>
                     </label>}
                     <label className="flex items-center gap-2 text-sm">
-                      <input type="checkbox" checked={stockOnly} onChange={e => setStockOnly(e.target.checked)} />
+                      <input type="checkbox" checked={!canPrint||stockOnly||!!usage.quantities} disabled={!canPrint||!!usage.quantities} onChange={e => setStockOnly(e.target.checked)} />
                       إصدار الكروت دون تجهيز PDF
                     </label>
                   </div>
-                  {stockOnly ? <p className="text-xs text-muted-foreground">{formData.agentId ? 'تُحفظ الدفعة للموزع بعد مراجعة الصافي.' : 'يمكن تخصيص المخزون لاحقًا من خيار تعديل الكروت.'}</p> :
+                  {!canPrint||stockOnly||usage.quantities ? <p className="text-xs text-muted-foreground">{formData.agentId ? 'تُحفظ الدفعة للموزع بعد مراجعة الصافي.' : 'يمكن تخصيص المخزون لاحقًا من خيار تعديل الكروت.'}</p> :
                   <label className="block space-y-1 text-sm">قالب الصورة لملف PDF
                     <select aria-label="قالب الصورة لملف PDF" className="block w-full border rounded bg-background p-2"
                       value={pdfTemplateId} onChange={e => setPdfTemplateId(e.target.value)}>

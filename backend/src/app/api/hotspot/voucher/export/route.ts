@@ -11,7 +11,6 @@ import { formatWIB } from '@/lib/timezone';
 const exportLimit = 10_000;
 
 export async function GET(req: NextRequest) {
-  // Any signed-in admin could export before; now the same permission as the list.
   const auth = await requirePermission('vouchers.view');
   if (!auth.authorized) {
     return auth.response;
@@ -19,6 +18,8 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url);
   const format = searchParams.get('format') || 'excel';
+  const permission=await requirePermission(format==='voucher-cards'?'vouchers.print':'vouchers.export');
+  if(!permission.authorized)return permission.response;
   const profileId = searchParams.get('profileId');
   const routerId = searchParams.get('routerId');
   const agentId = searchParams.get('agentId');
@@ -100,16 +101,16 @@ export async function GET(req: NextRequest) {
 
     if (format === 'pdf') {
       // Generate PDF data for client-side rendering
-      const headers = ['م', 'الكرت', 'الباقة', 'السعر', 'الحالة', 'الراوتر', 'الوكيل', 'الدفعة'];
+      const headers = ['م', 'الكرت', 'الباقة', 'السعر', 'الحالة', 'الراوتر', 'الوكيل', 'الدفعة', 'نطاق الاستخدام'];
       const rows = vouchers.map((v, idx) => [
         idx + 1,
         v.code,
         v.profile.name,
         v.profile.sellingPrice === null ? 'غير مثبت' : formatCurrencyExport(v.profile.sellingPrice),
         statusLabel(v),
-        v.router?.name || 'جميع الشبكات',
+        v.router?.name || 'غير معيّن',
         v.agent?.name || '-',
-        v.batchCode || '-'
+        v.batchCode || '-',v.scopeLabel || 'راجع نطاق الإصدار'
       ]);
 
       return NextResponse.json({
@@ -125,6 +126,9 @@ export async function GET(req: NextRequest) {
 
     // Voucher cards PDF for printing
     if (format === 'voucher-cards') {
+      // The legacy PDF renderer has no Arabic scope field. Never emit a
+      // misleading single-router card for an immutable scope.
+      if(vouchers.some(v=>v.scopeLabel))return NextResponse.json({error:'استخدم قالب الكروت المرئي وحقل نطاق الاستخدام.'},{status:409});
       const company = await prisma.company.findFirst();
       
       const codes = vouchers.filter(v => v.status === 'WAITING').map(v => v.code);
@@ -165,6 +169,7 @@ export async function GET(req: NextRequest) {
       { key: 'secondsAtPause', header: 'المتبقي عند التعليق بالثواني', width: 30 },
       { key: 'router', header: 'الراوتر', width: 15 },
       { key: 'agent', header: 'الوكيل', width: 15 },
+      { key: 'usageScope', header: 'نطاق الاستخدام', width: 36 },
       { key: 'batch', header: 'الدفعة', width: 18 },
       { key: 'firstLogin', header: 'أول استخدام', width: 18 },
       { key: 'expiresAt', header: 'الانتهاء', width: 18 },
@@ -180,8 +185,9 @@ export async function GET(req: NextRequest) {
       validity: `${v.profile.validityValue} ${v.profile.validityUnit.toLowerCase()}`,
       status: statusLabel(v),
       secondsAtPause: v.remainingAtPauseMs === null ? '' : Math.floor(v.remainingAtPauseMs / 1000),
-      router: v.router?.name || 'جميع الشبكات',
+      router: v.router?.name || 'غير معيّن',
       agent: v.agent?.name || '',
+      usageScope: v.scopeLabel || 'راجع نطاق الإصدار',
       batch: v.batchCode || '',
       firstLogin: v.firstLoginAt ? formatDateExport(v.firstLoginAt) : '',
       expiresAt: v.expiresAt ? formatDateExport(v.expiresAt) : '',

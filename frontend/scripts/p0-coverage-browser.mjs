@@ -15,7 +15,12 @@ try{
   stats:{totalVouchers:100,activeSessionsPPPoE:0,activeSessionsHotspot:80,onlineHotspotUsers:74,upcomingInvoices:[]},
   sessionFreshness:{expected:before?4:0,ready:0,failed:before?4:0,pending:0,oldestAgeMs:null,ttlMs:8500,observations:before?observations:[]},
   unavailable:before?['mikrotik']:[]}
- if(!before) input.coverage=JSON.parse(await fs.readFile(process.env.P0_COVERAGE,'utf8'))
+ if(!before){
+  const actual=JSON.parse(await fs.readFile(process.env.P0_COVERAGE,'utf8'))
+  input.coverage=actual.coverage
+  input.sessionFreshness=actual.sessionFreshness
+  Object.assign(input.stats,actual.stats)
+ }
  await page.route('**/*',async route=>{
    const {pathname}=new URL(route.request().url())
    if(pathname==='/') return route.fulfill({contentType:'text/html',body:'<!doctype html><html dir="rtl" lang="ar"><body><div id="root"></div></body></html>'})
@@ -32,6 +37,21 @@ try{
  if(!before)assert.match(text,/80/)
  await card.scrollIntoViewIfNeeded()
  await page.screenshot({path:dir+'/'+(before?'before':'after')+width+'.png'})
+ if(!before)for(const [name,match] of [['partial',/74[\s\S]*80[\s\S]*جزئي/],['unavailable',/غير متاح/],['waiting',/بانتظار الربط/]]){
+   const actual=JSON.parse(await fs.readFile(process.env.P0_COVERAGE+'.'+name,'utf8'))
+   Object.assign(input,actual,{stats:{...input.stats,...actual.stats}})
+   await page.reload()
+   await page.addStyleTag({content:style});await page.addScriptTag({content:script})
+   await page.getByText('إجمالي الكروت',{exact:true}).first().waitFor({timeout:6000})
+   await page.waitForTimeout(250)
+   const current=await card.innerText({timeout:4000})
+   assert.match(current,match)
+   console.log(width,name,current)
+   if(width===393){
+     await card.scrollIntoViewIfNeeded()
+     await page.screenshot({path:dir+'/'+name+'.png'})
+   }
+ }
  await page.close()
  }
 }finally{await browser.close()}

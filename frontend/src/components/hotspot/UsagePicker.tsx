@@ -52,3 +52,35 @@ export function UsagePicker({routers,value,onChange,system}:{routers:Destination
     </>}
   </fieldset>;
 }
+
+export type NetworkOwner={id:string;name:string;username:string};
+export function RegisterNetwork({owners,routers,assign}:{owners:NetworkOwner[];routers:Destination[];
+  assign:(id:string,name:string,ids:string[])=>Promise<void>}) {
+  const [owner,setOwner]=useState('');
+  const [name,setName]=useState('');
+  const [ids,setIds]=useState<string[]>([]);
+  const [saving,setSaving]=useState(false);
+  const options=routers.filter(r=>!r.networkId);
+  if(!options.length)return null;
+  const field='block w-full border rounded-md bg-card p-2 my-2';
+  return <details className="my-3 text-sm">
+    <summary className="cursor-pointer">تسجيل شبكة لراوترات بلا مالك معتمد</summary>
+    <fieldset disabled={saving}>
+      <select className={field} aria-label="مالك الشبكة" value={owner} onChange={e=>setOwner(e.target.value)}>
+        <option value="">اختر مالك الشبكة</option>
+        {owners.map(o=><option key={o.id} value={o.id}>{o.name} ({o.username})</option>)}
+      </select>
+      <input className={field} maxLength={100} aria-label="اسم الشبكة" placeholder="اسم الشبكة"
+        value={name} onChange={e=>setName(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault()}}/>
+      <div className="max-h-44 overflow-auto">{options.map(r=><label key={r.id} className="flex items-center min-h-10 gap-2">
+        <input type="checkbox" checked={ids.includes(r.id)} onChange={e=>setIds(e.target.checked?[...ids,r.id]:ids.filter(id=>id!==r.id))}/>
+        {r.name}
+      </label>)}</div>
+      <button className={field} type="button" disabled={!ids.length||!owner||!name.trim()} onClick={async()=>{
+        setSaving(true);
+        try{await assign(owner,name.trim(),ids)}finally{setSaving(false)}
+      }}>مراجعة تسجيل الشبكة</button>
+      <p>التسجيل لا ينقل الملكية ولا يمنح صلاحيات إدارة أو طباعة. تحتاج الكروت المثبتة بلا مالك إلى مراجعة قبل التسجيل.</p>
+    </fieldset>
+  </details>;
+}

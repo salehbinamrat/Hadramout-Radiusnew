@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
     // credential verification, may expose the allowlisted offline message.
     function deny(reason:string, card?:{voucherType:string|null;password:string|null;code:string}|null) {
       const tags:Record<string,string>={DATA_QUOTA_EXCEEDED:'HR02',USAGE_DURATION_EXCEEDED:'HR03',
-        CALENDAR_EXPIRED:'HR04',SIMULTANEOUS_LIMIT:'HR10',STALE_SESSION:'HR11',FROZEN:'HR12',
+        CALENDAR_EXPIRED:'HR04',OTHER_DEVICE:'HR09',SIMULTANEOUS_LIMIT:'HR10',STALE_SESSION:'HR11',FROZEN:'HR12',
         ADMIN_DISABLED:'HR13',CANCELLED:'HR14',ROUTER_SCOPE_DENIED:'HR15',OTHER_ROUTER:'HR19',
         NETWORK_DENIED:'HR20',CHANGED:'HR17'};
       const result:Record<string,string>={'control:Auth-Type':'Reject','reply:Reply-Message':'HR05'};
@@ -92,7 +92,7 @@ export async function POST(request: NextRequest) {
       where: { code: username },
       select: {
         id: true, code: true, password: true, voucherType: true, status: true, routerId: true,
-        cancelledAt:true, pausedAt: true, firstLoginAt: true, expiresAt: true, updatedAt: true,
+        cancelledAt:true,pauseFreeze:true, pausedAt: true, firstLoginAt: true, expiresAt: true, updatedAt: true,
         profile: { select: {
           usageDuration: true, usageDurationUnit: true, usageQuota: true, validityValue: true,
           validityUnit: true, sharedUsers: true, speed: true, updatedAt: true,
@@ -103,7 +103,7 @@ export async function POST(request: NextRequest) {
     if (!voucher || voucher.id !== login.voucher.id || voucher.routerId !== login.voucher.routerId)
       return deny('CHANGED');
     if (voucher.cancelledAt) return deny('CANCELLED',voucher);
-    if (voucher.pausedAt) return deny('FROZEN',voucher);
+    if (voucher.pausedAt) return deny(voucher.pauseFreeze?'FROZEN':'ADMIN_DISABLED',voucher);
     if (voucher.voucherType === 'different' && !voucher.password) return deny('INVALID_CREDENTIAL_CONFIG');
     const now = nowAden();
 
@@ -155,6 +155,11 @@ export async function POST(request: NextRequest) {
         if(await uncertainSlot(prisma,voucher.code)) {
           void import('@/server/services/radius/scheduled-review').then(m=>m.scheduleReconciliation()).catch(()=>logError('[RADIUS] تعذّرت مراجعة الجلسات'));
           return deny('STALE_SESSION',voucher);
+        }
+        if(traced && voucher.profile.sharedUsers===1 && /^[0-9a-f]{24,34}$/i.test(body.station||'')){
+          const station=Buffer.from(body.station,'hex').toString('ascii').replace(/[:-]/g,'').toLowerCase();
+          const {otherDevice}=await import('@/server/services/radius/attempts');
+          if(await otherDevice(prisma,voucher.code,station))return deny('OTHER_DEVICE',voucher);
         }
       }
 
@@ -211,7 +216,7 @@ export async function POST(request: NextRequest) {
     // P0 Fail-Closed: NEVER return HTTP 204 on error (which would bypass quota/expiry via SQL fallback)
     return NextResponse.json({
       "control:Auth-Type": "Reject",
-      "reply:Reply-Message": "تعذر التحقق من صلاحية الحساب مؤقتاً - يرجى المحاولة لاحقاً",
+      "reply:Reply-Message": "HR16",
     }, { status: 200 });
   }
 }

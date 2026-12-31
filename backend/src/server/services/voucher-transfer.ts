@@ -84,6 +84,17 @@ async function transferInTransaction(tx: Prisma.TransactionClient, ids: string[]
   if (extra && (!nextRouter || stock.some(v=>nextAgent===undefined ? v.agentId : nextAgent) ||
       await tx.router.count({where:{id:{in:extra},isActive:true,authMode:'radius'}})!==extra.length))
     throw invalid('راجع نشاط الراوترات. لا يتاح النطاق الإضافي للمخزون المخصص لموزع.');
+  if(extra?.length||nextRouter&&stock.some(v=>v.routerId!==nextRouter)){
+    // A change of sale destination must not bridge owners, even for unbound
+    // legacy batches or an operator with visibility over the whole system.
+    const destinations=[...new Set([...stock.map(v=>v.routerId),nextRouter,...(extra??[])])];
+    if(destinations.some(id=>!id))throw invalid('راجع ملكية المخزون قبل النقل.');
+    const members=await tx.radiusMember.findMany({
+      where:{routerId:{in:destinations as string[]}},select:{network:{select:{ownerId:true}}},
+    });
+    if(members.length!==destinations.length || new Set(members.map(m=>m.network.ownerId)).size!==1)
+      throw invalid('يتطلب النقل ملكية واحدة موثقة لكل الوجهات.');
+  }
   const agentIds = [...new Set(stock.map(v=>nextAgent === undefined ? v.agentId : nextAgent).filter((id): id is string=>!!id))];
   const agents = await tx.agent.findMany({where:{id:{in:agentIds},isActive:true},select:{...parentSelection,...tree,accrualPoint:true,balance:true,minBalance:true}});
   const rules = new Map(agents.map(a=>[a.id,distributionAccess(a)]));
@@ -124,7 +135,7 @@ async function transferInTransaction(tx: Prisma.TransactionClient, ids: string[]
   if(reset.length && await tx.voucherUsageBinding.count({where:{voucherId:{in:reset},
     ...(extra===undefined&&nextRouter===undefined?{snapshot:{kind:{not:'routers'}}}:{})}}))
     throw invalid('نطاق الدفعة ثابت. راجع النطاق قبل النقل.');
-  if(nextAgent && await tx.voucherRadiusGrant.count({where:{voucherId:{in:reset}}}))
+  if(reset.length && (nextAgent || extra===undefined) && await tx.voucherRadiusGrant.count({where:{voucherId:{in:reset}}}))
     throw invalid('لا يمكن إلغاء منح الكروت المشتركة بتخصيص موزع.');
   const summary = {snapshot, charge:assigned.length?charge:null, count:stock.length, moving:moving.length, price:target?.sellingPrice ?? null};
   if (preview) return summary;

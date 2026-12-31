@@ -20,7 +20,6 @@ import { readDashboardFinancials, voucherSaleWhere, receiptWhere } from "@/serve
 import { getRecentActivities } from "@/server/services/activity-log.service";
 import { displaySessions, localAccountKey, localSessionCounts } from "@/server/services/mikrotik/display-sampler";
 import { readLiveSessionCounts } from "@/server/services/live-sessions";
-import { radiusTargetsForScope } from "@/server/services/radius/access-policy";
 import { execFile } from "child_process";
 import { promisify } from "util";
 
@@ -96,8 +95,6 @@ export async function GET(request: NextRequest) {
     if (cleanRouterFilter && !selectedRouters.length) {
       return NextResponse.json({ success: false, error: 'الشبكة المحددة غير متاحة.' }, { status: 404 });
     }
-    const scopedNasIps = [...(await radiusTargetsForScope(prisma, scopedRouters)).keys()];
-    const shouldFilterRadacctByNas = !operatorScope.isGlobal || Boolean(cleanRouterFilter);
 
     // ==================== 1. Hotspot Voucher KPIs (6 Prominent Cards) ====================
     let totalVouchers = 0;
@@ -445,23 +442,9 @@ export async function GET(request: NextRequest) {
       if (out && out !== 'unknown') {
         radiusStatus = false;
       } else {
-        try {
-          const since = new Date(now.getTime() - 3600000);
-          const alive = await prisma.radacct.findFirst({
-            where: {
-              ...(shouldFilterRadacctByNas ? { nasipaddress: { in: scopedNasIps } } : {}),
-              OR: [
-                { acctstoptime: null },
-                { acctupdatetime: { gte: since } },
-                { acctstarttime: { gte: since } },
-              ],
-            },
-            select: { radacctid: true },
-          });
-          radiusStatus = !!alive;
-        } catch {
-          radiusStatus = null;
-        }
+        // An open row can outlive a stopped daemon. No evidence means unknown.
+        radiusStatus = coverage?.sources.some(r=>r.state==='ready'&&
+          (r.startAt||r.interimAt||r.stopAt))?true:null;
       }
     }
 

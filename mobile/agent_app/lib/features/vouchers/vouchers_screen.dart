@@ -304,8 +304,7 @@ class _VouchersScreenState extends State<VouchersScreen> {
               if (v['agentPrintCount'] != null)
                 _kv(ctx, 'الطبعات المؤكدة', str(v, 'agentPrintCount')),
               _kv(ctx, 'آخر تأكيد طباعة', formatDateTimeOrNull(dateOf(v, 'agentPrintedAt')?.toLocal())),
-              if (v['online'] != null)
-                _kv(ctx, 'الجلسة', v['online'] == true ? 'متصلة' : 'غير متصلة'),
+              _kv(ctx, 'الجلسة', v['online'] == null ? 'تعذّر التحقق' : v['online'] == true ? 'متصلة' : 'غير متصلة'),
               if (v['remainingSeconds'] is int)
                 _kv(ctx, v['pauseFreeze'] == true ? 'المدة المجمّدة' : 'المدة المتبقية',
                   formatDuration(Duration(seconds: v['remainingSeconds'] as int))),

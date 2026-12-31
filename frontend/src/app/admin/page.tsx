@@ -338,14 +338,16 @@ export default function AdminDashboard() {
   const [selectedRouterId, setSelectedRouterId] = useState<string>('all');
   const { t } = useTranslation();
   // Every dashboard panel gets a distinct React Query key for each router.
+  const { data: session } = useSession();
+  const cacheScope=JSON.stringify([session?.user?.id,session?.user?.role,selectedRouterId]);
   const routerFilter = selectedRouterId === 'all' ? {} : { routerId: selectedRouterId };
 
   // ─── React Query: Dashboard stats (30s visibility-aware polling) ──────────
   const dashboardQuery = useApiQuery<DashboardStatsResponse>('/api/dashboard/stats', {
-    params: { month: dashboardMonth, ...routerFilter },
+    cacheScope, params: { month: dashboardMonth, ...routerFilter },
     refetchInterval: 30000,
     staleTime: 0,
-    queryOptions: { refetchIntervalInBackground: false },
+    queryOptions: { refetchIntervalInBackground: false, refetchOnReconnect:true,refetchOnWindowFocus:true },
   });
 
   // ─── React Query: Analytics (5min visibility-aware polling) ───────────────
@@ -449,7 +451,6 @@ export default function AdminDashboard() {
     setDashboardMonth(next);
   };
 
-  const { data: session } = useSession();
   const permissions = useAdminPermissions();
   const global = useGlobalOperator();
   const can = (p: string) => permissions.includes(p);

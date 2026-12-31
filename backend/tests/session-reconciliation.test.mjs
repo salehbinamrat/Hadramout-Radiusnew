@@ -309,9 +309,10 @@ test('a recent server receipt or three unelapsed accounting intervals prevent an
   assert.equal(rows[1].acctsessiontime,2700);
 });
 test('a receipt during the second router read prevents closure even with identical counters',async()=>{
-  const rows=[row(1,{receivedAt:new Date(+clock()-800000)})];
+  const rows=[row(1,{receivedAt:new Date(+clock()-910000)})];
   let n=0;
   const result=await reconcile(fixture(rows).db,[nas],async()=>{if(++n===2) rows[0].receivedAt=clock();return [];});
+  assert.equal(n,2);
   assert.equal(result.closed,0);
 });
 test('manual cleanup requires two complete PPP and hotspot reads on the owner, including after prolonged outage',async()=>{

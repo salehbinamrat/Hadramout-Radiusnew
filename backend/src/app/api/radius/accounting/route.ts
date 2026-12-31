@@ -103,9 +103,7 @@ export async function POST(request: NextRequest) {
             AND n.isActive=1 AND n.authMode='radius'
             AND NOT EXISTS (SELECT 1 FROM nas other WHERE other.id<>n.id
               AND (other.nasname=r.nasipaddress OR other.ipAddress=r.nasipaddress))
-            AND (v.routerId IS NULL OR v.routerId=n.id OR EXISTS (
-              SELECT 1 FROM voucher_radius_grants g
-              WHERE g.voucher_id=v.id AND g.owner_id=v.routerId AND g.router_id=n.id))
+            AND EXISTS (SELECT 1 FROM voucher_nas_access av WHERE av.voucherId=v.id AND av.routerId=n.id)
             AND r.acctstarttime>=v.createdAt AND r.acctstoptime BETWEEN r.acctstarttime AND UTC_TIMESTAMP(3)
             AND (r.acctupdatetime IS NULL OR r.acctupdatetime BETWEEN r.acctstarttime AND r.acctstoptime)
             AND (r.acctstoptime>=v.pausedAt OR

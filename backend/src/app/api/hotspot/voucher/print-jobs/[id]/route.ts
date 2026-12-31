@@ -36,6 +36,8 @@ export async function GET(
 ) {
   const auth = await requirePermission('vouchers.view');
   if (!auth.authorized) return auth.response;
+  const print=await requirePermission('vouchers.print');
+  if(!print.authorized)return print.response;
 
   const { id } = await context.params;
   const operatorScope = await resolveSessionOperatorScope(auth.session);
@@ -147,6 +149,8 @@ export async function PATCH(
 ) {
   const auth = await requirePermission('vouchers.view');
   if (!auth.authorized) return auth.response;
+  const print=await requirePermission('vouchers.print');
+  if(!print.authorized)return print.response;
 
   const { id } = await context.params;
   const body = await request.json().catch(() => null);

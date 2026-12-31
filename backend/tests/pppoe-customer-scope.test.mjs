@@ -90,15 +90,25 @@ export const prisma = {
     },
   },
   router: { findMany: () => [west, east] },
-  radacct: { findMany: () => sessions },
+  $queryRaw: (query,...values) => {
+    const text=query.sql??query.join(' ');
+    if(text.includes('FROM nas n LEFT JOIN radius_members')) {
+      return [west,east].map(({id})=>({id,start:new Date(Date.now()-5000)}));
+    }
+    assert.match(text,/SELECT DISTINCT a.username,a.nasipaddress/);
+    assert.match(values.map(v=>v.sql).join(' '),/receivedAt/);
+    return sessions;
+  },
 };
 
-const fakes = new Set(['next/server', 'exceljs', '@/lib/utils/export', '@/lib/timezone', '@/server/db/client',
+export function listPppActive(){throw Error('Unexpected local PPP poll')}
+export function displaySessions(){throw Error('Unexpected local enumeration')}
+const fakes = new Set(['server-only','./mikrotik/display-sampler','@/server/services/mikrotik/ppp-secret.service','next/server', 'exceljs', '@/lib/utils/export', '@/lib/timezone', '@/server/db/client',
   '@/server/middleware/api-auth', '@/server/middleware/rate-limit']);
 const hooks = registerHooks({ resolve(name, context, next) {
   if (fakes.has(name)) return { shortCircuit: true, url: import.meta.url };
   if (name.startsWith('@/')) return { shortCircuit: true, url: new URL('../src/' + name.slice(2) + '.ts', import.meta.url).href };
-  if (name === './tenant-scope') return { shortCircuit: true, url: new URL(name + '.ts', context.parentURL).href };
+  if (['./tenant-scope','../presence','../session-freshness','./session-freshness','./radius/access-policy','./access-policy'].includes(name)) return { shortCircuit: true, url: new URL(name + '.ts', context.parentURL).href };
   return next(name, context);
 } });
 after(() => hooks.deregister());

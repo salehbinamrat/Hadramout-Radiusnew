@@ -16,6 +16,8 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   const auth = await requirePermission('vouchers.view');
   if (!auth.authorized) return auth.response;
+  const print=await requirePermission('vouchers.print');
+  if(!print.authorized)return print.response;
 
   const operatorScope = await resolveSessionOperatorScope(auth.session);
   if (operatorScope.isDenied) {
@@ -35,6 +37,8 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   const auth = await requirePermission('vouchers.view');
   if (!auth.authorized) return auth.response;
+  const print=await requirePermission('vouchers.print');
+  if(!print.authorized)return print.response;
 
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== 'object' || Array.isArray(body) ||

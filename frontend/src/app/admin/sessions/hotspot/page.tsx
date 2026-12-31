@@ -1,5 +1,6 @@
 'use client';
 
+import { useSession } from 'next-auth/react';
 import { useEffect, useState } from 'react';
 import { Power, RefreshCw, WifiOff, Search } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -83,21 +84,23 @@ export default function HotspotSessionsPage() {
   if (routerFilter) sessionsParams.routerId = routerFilter;
   if (searchFilter) sessionsParams.search = searchFilter;
 
+  const viewer=useSession().data?.user;
+  const cacheScope=JSON.stringify([viewer?.id,viewer?.role]);
   const { data: sessionsData, isError, isPlaceholderData, isLoading, refetch } = useApiQuery<{
     freshness?: Freshness;
     sessions?: Session[];
     stats?: Stats;
     pagination?: Pagination;
   }>('/api/sessions', {
-    params: sessionsParams,
+    cacheScope, params: sessionsParams,
     // 10 detik - live bytes dari MikroTik API
     refetchInterval: 10000, staleTime: 0,
     queryOptions: { refetchOnWindowFocus: true },
   });
 
-  const incomplete = isError || sessionMissing(sessionsData?.freshness);
-  const sessions = isError ? [] : sessionsData?.sessions || [];
-  const stats = isError ? null : sessionsData?.stats ?? null;
+  const incomplete = isError || isPlaceholderData || sessionMissing(sessionsData?.freshness);
+  const sessions = isError || isPlaceholderData ? [] : sessionsData?.sessions || [];
+  const stats = isError || isPlaceholderData ? null : sessionsData?.stats ?? null;
   const pagination = sessionsData?.pagination ?? { total: 0, page: 1, limit: pageSize, totalPages: 1 };
 
   // Routers query

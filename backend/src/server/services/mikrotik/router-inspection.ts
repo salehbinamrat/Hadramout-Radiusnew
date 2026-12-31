@@ -114,8 +114,9 @@ export async function inspectRouterOs(router: Connection, secrets: string[]) {
             if(router.expected)values.observations.push(...destinationChecks(rows,router.expected));
             // Only a complete list can prove the configured destinations are gone.
             // Unknown/alternate addresses may provide a fallback path.
-            values.accountingRemoved=!!router.expected && rows.every(r=>flag(r.disabled)===true ||
-              (r.address==='127.0.0.1' && r.address!==router.expected?.server && r.address!==router.expected?.backup));
+            // Loopback can itself be a proxy. An enabled alternative is
+            // inconclusive, even when the directly managed entry is absent.
+            values.accountingRemoved=!!router.expected && rows.every(r=>flag(r.disabled)===true);
             values.radiusEntriesCount = rows.length;
             detailAr = `عدد المدخلات المسجّلة ${rows.length}.`;
             break;

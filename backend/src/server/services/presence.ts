@@ -59,7 +59,7 @@ export async function presencePlan(db: PrismaClient, routers: Router[], now: Dat
     const services=protocols.filter(kind=>local?time(e[kind])>0:
       !e.service || e.service==='both'||e.service===(kind==='pppoe'?'ppp':kind));
     return {id:r.id,network:e.network?'network:'+e.network:'router:'+r.id,name:e.name||r.name,local,state,services,
-      epoch,addresses:identity?.addresses??[],lastSuccess:iso(local?last:lastAccounting),
+      epoch,cutoff:Math.max(epoch,time(e.down)),addresses:identity?.addresses??[],lastSuccess:iso(local?last:lastAccounting),
       authenticationAt:iso(time(e.auth)),startAt:iso(time(e.start)),interimAt:iso(time(e.interim)),stopAt:iso(time(e.stop)),
       lastRead:{hotspot:time(e.hotspot),pppoe:time(e.pppoe)}};
   });
@@ -75,10 +75,10 @@ export function activeAddresses(plan:Plan) {
 export async function samplePlan(plan:Plan, protocol:DisplayProtocol|null=null, budget=650) {
   const devices=plan.filter(r=>r.local && r.state==='ready');
   const enabled=new Map(devices.map(r=>[r.id,r.services.filter(p=>r.lastRead[p]>r.epoch)]));
-  return displaySessions(devices.map(r=>r.id),protocol,budget,enabled);
+  return displaySessions(devices.map(r=>r.id),protocol,budget,enabled,new Map(devices.map(d=>[d.id,d.epoch])));
 }
 
-export function summarizeCoverage(plan:Plan, sample:Awaited<ReturnType<typeof samplePlan>>['freshness']|null, now:Date) {
+export function summarizeCoverage(plan:Plan, sample:Awaited<ReturnType<typeof samplePlan>>['freshness']|null, now:Date, focus:DisplayProtocol|null=null) {
   const obs=new Map(sample?.observations.map(o=>[o.routerId+':'+o.type,o]));
   function summarize(kind?:DisplayProtocol) {
     const groups=new Map<string, {name:string; states:Result[]; last:number}>();
@@ -117,7 +117,24 @@ export function summarizeCoverage(plan:Plan, sample:Awaited<ReturnType<typeof sa
       issues:networks.filter(n=>['partial','unavailable','disconnected'].includes(n.state)).map(n=>({...n,
         reason:n.state==='disconnected'?'ثبت غياب مسارات المحاسبة':'تعذّر تأكيد القراءة الحالية'}))};
   }
-  return {...summarize(),measuredAt:now.toISOString(),hotspot:summarize('hotspot'),pppoe:summarize('pppoe'),
+  return {...summarize(focus??undefined),measuredAt:now.toISOString(),hotspot:summarize('hotspot'),pppoe:summarize('pppoe'),
     sources:plan.map(({id,state,services,lastSuccess,authenticationAt,startAt,interimAt,stopAt})=>
       ({id,state,services,lastSuccess,authenticationAt,startAt,interimAt,stopAt}))};
+}
+
+// Single-NAS views use exactly the identity and revocation boundary of the
+// central plan. A later successful receipt never revives the previous rows.
+export async function routerPresence(db:PrismaClient,id:string|null,now:Date) {
+  if(!id)return null;
+  const router=await db.router.findUnique({where:{id},select:{
+    id:true,name:true,ipAddress:true,nasname:true,isActive:true,authMode:true,
+  }});
+  return router?(await presencePlan(db,[router],now))[0]:null;
+}
+export function currentSessionWhere(row:Plan[number]|null,kind:DisplayProtocol,now:Date): Prisma.radacctWhereInput {
+  const window=receiptWindow(now);
+  const allowed=row?.state==='ready'&&!row.local&&row.services.includes(kind);
+  return {acctstoptime:null,nasipaddress:{in:allowed?row.addresses:[]},
+    receivedAt:{gt:new Date(Math.max(+window.gt,row?.cutoff??0)),lte:now},
+    NOT:[{acctsessionid:{startsWith:'mt-sync-'}},{acctsessionid:{startsWith:'hs-sync-'}}]};
 }

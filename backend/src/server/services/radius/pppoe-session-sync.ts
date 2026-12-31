@@ -59,7 +59,7 @@ async function classify(
     select: { username: true, routerId: true, connectionType: true },
   });
   const cards = await tx.hotspotVoucher.findMany({
-    where: { code: { in: keys } }, select: { code: true, routerId: true, createdAt: true },
+    where: { code: { in: keys } }, select: { code: true, routerId: true, createdAt: true, grants:{where:{routerId:router.id},select:{ownerId:true}} },
   });
   const customers = new Map(users.map(u => [normalize(u.username), u]));
   const vouchers = new Map(cards.map(v => [normalize(v.code), v]));
@@ -72,7 +72,7 @@ async function classify(
     const voucher = vouchers.get(key);
     if (!customer && !voucher) { orphaned++; return false; }
     if (voucher) {
-      if (!includeCards || customer || voucher.code !== row.username || voucher.routerId !== router.id ||
+      if (!includeCards || customer || voucher.code !== row.username || (voucher.routerId !== router.id && !voucher.grants?.some(g=>g.ownerId===voucher.routerId)) ||
           !row.acctstarttime || row.acctstarttime < voucher.createdAt || row.framedprotocol?.toUpperCase() === 'PPP') return false;
     } else if (!customer || customer.username !== row.username || customer.connectionType !== 'PPPOE' ||
         customer.routerId !== router.id || (row.framedprotocol && row.framedprotocol.toUpperCase() !== 'PPP')) return false;

@@ -45,7 +45,16 @@ class _SessionListScreenState extends State<SessionListScreen> {
     return user?.can('customers.isolate') == true || user?.can('network.edit') == true;
   }
 
-  bool get _partial => numOf(_freshness, 'ready') < numOf(_freshness, 'expected') || numOf(_freshness, 'stale') > 0;
+  Map<String,dynamic>? get _coverage => mapOf(_freshness, 'coverage');
+  bool get _unconfirmed => _coverage != null && _coverage?['canCount'] != true;
+  String get _notice => switch (_coverage?['state']) {
+    'waiting' => 'بانتظار الربط',
+    'disconnected' => 'انقطاع مثبت · صفر مؤكد',
+    'unavailable' => 'تعذّر التحقق',
+    'partial' => 'الرصد جزئي',
+    _ => 'الرصد مكتمل',
+  };
+  bool get _partial => _coverage != null ? _coverage?['state'] != 'complete' : numOf(_freshness, 'ready') < numOf(_freshness, 'expected') || numOf(_freshness, 'stale') > 0;
 
   @override
   void initState() {
@@ -91,7 +100,15 @@ class _SessionListScreenState extends State<SessionListScreen> {
         _error = e is ApiException ? e.message : 'تعذر قراءة بيانات الجلسات.';
       }
     } finally {
-      if (mounted && request == _request) setState(() => _loading = false);
+      if (mounted && request == _request) {
+        setState(() => _loading = false);
+        if (_probe?.isActive != true) {
+          _probe = Timer(const Duration(seconds: 30), () {
+            if (!mounted || request != _request) return;
+            if (!_syncing && !_disconnecting && ModalRoute.of(context)?.isCurrent == true) _load(retry: 1);
+          });
+        }
+      }
     }
   }
 
@@ -283,7 +300,7 @@ class _SessionListScreenState extends State<SessionListScreen> {
         child: Row(
           children: [
             Expanded(
-              child: LabeledFigure(label: 'الجلسات النشطة', value: _partial ? '${_data.total} (جزئي)' : '${_data.total}', valueSize: 18),
+              child: LabeledFigure(label: 'الجلسات النشطة', value: _unconfirmed ? '—' : _coverage?['state']=='disconnected' ? '0 مؤكد' : _partial ? '${_data.total} (جزئي)' : '${_data.total}', valueSize: 18),
             ),
             Container(width: 1, height: 36, color: context.colors.outlineVariant),
             const SizedBox(width: Gap.lg),
@@ -386,7 +403,7 @@ class _SessionListScreenState extends State<SessionListScreen> {
             TextButton.icon(
               icon: const Icon(Icons.refresh_rounded),
               onPressed: () => _load(),
-              label: Text('بيانات جزئية · جاهز ${_freshness?['ready']} من ${_freshness?['expected']} · إعادة القراءة'),
+              label: Text(_coverage != null ? '$_notice · ${_coverage?['ready']} من ${_coverage?['linked']} · إعادة القراءة' : 'بيانات جزئية · جاهز ${_freshness?['ready']} من ${_freshness?['expected']} · إعادة القراءة'),
             ),
           if (_disconnecting || _syncing)
             const LinearProgressIndicator()
@@ -403,7 +420,7 @@ class _SessionListScreenState extends State<SessionListScreen> {
               onRetry: _load,
               isEmpty: _data.sessions.isEmpty,
               emptyIcon: Icons.wifi_off_rounded,
-              emptyMessage: _partial ? 'تعذّر تحديد العدد حتى تكتمل القراءة' : _search.isNotEmpty ? 'لا توجد جلسات مطابقة' : 'لا توجد جلسات ${_type == 'pppoe' ? 'PPPoE' : 'Hotspot'} متصلة حاليًا',
+              emptyMessage: _coverage != null && _partial ? _notice : _partial ? 'تعذّر تحديد العدد حتى تكتمل القراءة' : _search.isNotEmpty ? 'لا توجد جلسات مطابقة' : 'لا توجد جلسات ${_type == 'pppoe' ? 'PPPoE' : 'Hotspot'} متصلة حاليًا',
               child: RefreshableList(
                 onRefresh: _load,
                 header: _summary(context),

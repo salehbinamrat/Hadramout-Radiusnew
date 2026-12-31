@@ -49,10 +49,14 @@ export async function issueVoucherRequest(request: Request, session: Session, re
       }
       body.routerId = targetRouterId;
     }
-    if(body.scopeIntent){
-      const {verifyScope}=await import('./voucher-scope');
-      await verifyScope(prisma,operatorScope.userId,body);
+    // Older clients can name exactly one NAS. Resolve its identity now, then
+    // verify the same snapshot under the part's database transaction.
+    const {previewScope,verifyScope}=await import('./voucher-scope');
+    if(!body.scopeIntent && body.routerId){
+      body.scopeIntent={kind:'routers',ids:[body.routerId]};
+      body.scopeDigest=(await previewScope(prisma,operatorScope,body.scopeIntent)).digest;
     }
+    await verifyScope(prisma,operatorScope.userId,body);
     if (body.agentId || body.previewAssignment) {
       // Both issuance routes already authenticate vouchers.generate. Check the
       // second grant against the active operator, without opening a second session.

@@ -14,7 +14,8 @@ export function recentReceipt(now: Date) {
   const { gt, lte } = receiptWindow(now);
   return Prisma.sql`(a.receivedAt > ${gt} AND a.receivedAt <= ${lte}
     AND NOT EXISTS (SELECT 1 FROM nas origin JOIN session_observations cut ON cut.router_id=origin.id
-      WHERE origin.nasname=a.nasipaddress AND cut.kind IN ('epoch','link-down') AND cut.read_at>=a.receivedAt))`;
+      LEFT JOIN router_connections path ON path.routerId=origin.id
+      WHERE (origin.nasname=a.nasipaddress OR path.routerId IS NULL AND origin.ipAddress=a.nasipaddress) AND cut.kind IN ('epoch','link-down') AND cut.read_at>=a.receivedAt))`;
 }
 
 export type ReceiptCounts = { opened: bigint; recent: bigint; lastReceipt: Date | null };

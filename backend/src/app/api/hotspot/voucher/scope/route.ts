@@ -10,7 +10,12 @@ export async function GET(){
   if(!auth.authorized)return auth.response;
   const actor=await resolveSessionOperatorScope(auth.session);
   if(actor.isDenied)return badRequest('لا توجد صلاحية.');
-  return ok({routers:await catalogue(prisma,actor),system:actor.isGlobal,role:actor.role});
+  const system=actor.isGlobal && actor.role==='SUPER_ADMIN';
+  const owners=system?await prisma.adminUser.findMany({
+    where:{isActive:true,role:{notIn:['VIEWER','COLLECTOR']}},
+    select:{id:true,name:true,username:true},orderBy:{name:'asc'},
+  }):[];
+  return ok({routers:await catalogue(prisma,actor),system,owners,role:actor.role});
 }
 export async function POST(req:Request){
   const auth=await requirePermission('vouchers.generate');
@@ -29,6 +34,11 @@ export async function POST(req:Request){
         const owner=await tx.adminUser.findFirst({where:{id:body.ownerId,role:{notIn:['VIEWER','COLLECTOR']},isActive:true},select:{id:true}});
         const devices=await catalogue(tx,actor);
         if(!owner||!body.ids.every((id:string)=>devices.some(r=>r.id===id&&!r.networkId)))invalidScope();
+        // Membership changes the identity underlying an unassigned snapshot.
+        // Never invalidate an outstanding sale from this create-only operation.
+        if(await tx.voucherUsageScope.findFirst({where:{
+          primaryRouter:{in:body.ids},ownerId:null,bindings:{some:{}}
+        },select:{batchCode:true}}))invalidScope();
         return tx.radiusNetwork.create({data:{id:randomUUID(),name:body.name.trim(),createdBy:actor.userId,
           ownerId:owner.id,members:{create:body.ids.map((routerId:string)=>({routerId,assignedBy:actor.userId}))}},
           select:{id:true,name:true}});

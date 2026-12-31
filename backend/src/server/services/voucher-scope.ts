@@ -74,7 +74,7 @@ export async function verifyScope(db:DB,userId:string,body:RequestedScope) {
     if(!permitted)invalidScope();
   }
   const check=await previewScope(db,buildOperatorScope(user),body.scopeIntent);
-  const {extra,pending,networks,...record}=check;
+  const {extra,pending:_pending,networks:_networks,...record}=check;
   if(check.digest!==body.scopeDigest||check.primaryRouter!==(body.routerId||null)||
     extra.length!==(body.extraRouterIds??[]).length||extra.some(id=>!body.extraRouterIds?.includes(id))||
     (body.allRadius===true)!==(check.kind==='system')||

@@ -7,6 +7,8 @@ import { workloadGuard } from '@/server/runtime/workload-guard';
 export async function POST(request: NextRequest) {
   const auth = await requirePermission('vouchers.view');
   if (!auth.authorized) return auth.response;
+  const print=await requirePermission('vouchers.print');
+  if(!print.authorized)return print.response;
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== 'object') return NextResponse.json({ error: 'طلب غير صالح' }, { status: 400 });
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { useSession } from 'next-auth/react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Activity, Filter, Power, RefreshCw, Wifi, WifiOff, Search, Download } from 'lucide-react';
@@ -120,10 +121,12 @@ export default function SessionsPage() {
   if (routerFilter) sessionsParams.routerId = routerFilter;
   if (searchFilter) sessionsParams.search = searchFilter;
 
+  const viewer=useSession().data?.user;
+  const cacheScope=JSON.stringify([viewer?.id,viewer?.role]);
   const { data: sessionsData, isError, isPlaceholderData, isLoading, refetch } = useApiQuery<SessionsResponse>(
     '/api/sessions',
     {
-      params: sessionsParams,
+      cacheScope, params: sessionsParams,
       // Auto-refresh setiap 10 detik - silent refresh to prevent full-page spinner
       refetchInterval: 10000, staleTime: 0,
       // Refresh immediately when tab becomes visible (browser throttles background timers)
@@ -131,11 +134,11 @@ export default function SessionsPage() {
     },
   );
 
-  const incomplete = isError || sessionMissing(sessionsData?.freshness);
-  const sessions = isError ? [] : sessionsData?.sessions || [];
-  const stats = isError ? null : sessionsData?.stats ?? null;
+  const incomplete = isError || isPlaceholderData || sessionMissing(sessionsData?.freshness);
+  const sessions = isError || isPlaceholderData ? [] : sessionsData?.sessions || [];
+  const stats = isError || isPlaceholderData ? null : sessionsData?.stats ?? null;
   const history = useApiQuery<{allTimeStats:AllTimeStats}>('/api/sessions', {
-    params: {historyOnly:1, routerId:routerFilter || undefined}, enabled:false,
+    cacheScope, params: {historyOnly:1, routerId:routerFilter || undefined}, enabled:false,
   });
   const allTimeStats = history.isError ? null : history.data?.allTimeStats;
   const pagination = sessionsData?.pagination ?? { total: 0, page: 1, limit: pageSize, totalPages: 1 };

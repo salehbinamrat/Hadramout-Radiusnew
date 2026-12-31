@@ -55,10 +55,52 @@ async function main(){
  const owner=await run('owner',[],[1,2,3],scope,'op')
  const sys=await run('system',[],[1,2,3,4],sa)
  const {card,data,session}=await run('routers',['r1','r3'],[1,3])
+ const image=await require('sharp')({create:{width:320,height:160,channels:3,background:'#deefff'}}).png().toBuffer()
+ const items=['username','usageScope','qr'].map((field,i)=>({field,id:field,x:i===2?60:1,y:i===2?1:2+i*9,
+   width:i===2?16:56,height:i===2?16:8,fontPt:9,color:'#112233',bold:true,align:'center',text:''}))
+ const design={size:{width:80,height:22},mode:'same',fit:'cover',items,a4:{columns:2,rows:3,marginMm:5,gapMm:2}}
+ await db.voucherTemplate.create({data:{id:'p',name:'p',htmlTemplate:'test',backgroundImage:'data:image/png;base64,'+image.toString('base64'),visualConfig:design}})
+ const {createBatchPdf}=require('../src/server/services/voucher-batch-pdf.ts')
+ const {getDocumentProxy}=await import('unpdf')
+ for(const reprint of [false,true]){
+   const start=performance.now()
+   const pdf=await createBatchPdf(scope,{profileId:'prof',batchCode:data.batchCode,templateId:reprint?'@original':'p',totalQuantity:1,reprint})
+   const parsed=await getDocumentProxy(new Uint8Array(pdf))
+   try{
+     const page=await parsed.getPage(1)
+     const content=await page.getTextContent()
+     const text=content.items.map(i=>i.str||'').join(' ')
+     assert.ok(text.includes(card.code),'missing code')
+     assert.ok(text.includes('r1')&&text.includes('r3')&&!text.includes('r2'),'scope mismatch')
+     console.log('PDF',reprint?'reprint':'issue','scope matched',Math.round(performance.now()-start),'ms')
+   }finally{await parsed.loadingTask.destroy()}
+ }
  const reserve=i=>reserveAdmission(db,attempt('r'+i,ipa(i),ipa(i),Date.now()),{id:card.id,routerId:'r1'},card.code)
  assert.equal(await reserve(4),'CHANGED')
  const slots=await Promise.all([reserve(1),reserve(3)])
  assert.deepEqual(slots.sort(),['OK','SIMULTANEOUS_LIMIT'])
+ await db.hotspotProfile.update({where:{id:'prof'},data:{sharedUsers:2}})
+ const multi=i=>reserveAdmission(db,attempt('r'+i,ipa(i),ipa(i),Date.now()),{id:owner.card.id,routerId:owner.card.routerId},owner.card.code)
+ assert.deepEqual(await Promise.all([multi(1),multi(3)]),['OK','OK'])
+ await db.hotspotProfile.update({where:{id:'prof'},data:{sharedUsers:1}})
+ console.log('PASS concurrent single and double device slots')
+ const start=performance.now()
+ const first={...data,batchCode:'BATCH-'+randomUUID().replaceAll('-','').slice(0,24),part:1,quantity:2000,totalQuantity:2001}
+ const second={...first,part:2,quantity:1}
+ const where={batchCode:first.batchCode}
+ await generateVouchers(first,session)
+ assert.ok((await generateVouchers(first,session)).replayed)
+ await db.adminUser.update({where:{id:'op'},data:{collectorRouterIds:['r1']}})
+ await assert.rejects(generateVouchers(second,session))
+ assert.equal(await db.hotspotVoucher.count({where}),2000)
+ await db.adminUser.update({where:{id:'op'},data:{collectorRouterIds:ids}})
+ await assert.rejects(generateVouchers({...second,codeLength:9},session))
+ await generateVouchers(second,session)
+ assert.ok((await generateVouchers(second,session)).replayed)
+ assert.equal(await db.hotspotVoucher.count({where}),2001)
+ assert.equal(await db.voucherUsageBinding.count({where}),2001)
+ assert.equal(await db.voucherRadiusGrant.count({where:{voucher:where}}),2001)
+ console.log('PASS 2001 cards, 2001 grants, interrupt, replay, permission checks, resume',Math.round(performance.now()-start),'ms')
  await db.adminUser.update({where:{id:'op'},data:{collectorRouterIds:['r1']}})
  await assert.rejects(generateVouchers(data,session))
  const added=Array.from({length:40},(_,i)=>nas('a'+i,i+4))
@@ -68,6 +110,33 @@ async function main(){
  assert.equal((await loginPolicy(db,sys.card.code,ipa(5))).kind,'voucher')
  const large=await run('owner',[],[1,2,3],sa,'op')
  assert.equal(await db.voucherRadiusGrant.count({where:{voucherId:large.card.id}}),42)
+ const authFile=require.resolve('../src/server/middleware/api-auth.ts')
+ let current='op'
+ const auth={requirePermission:async key=>key==='vouchers.generate'?
+    {authorized:true,session:{user:{id:current,username:'lab'}}}:{authorized:false,response:new Response(null,{status:403})}}
+ require.cache[authFile]={exports:auth,loaded:true,id:authFile,filename:authFile}
+ const endpoint=require('../src/app/api/hotspot/voucher/scope/route.ts')
+ const issue=require('../src/app/api/hotspot/voucher/issue/part/route.ts')
+ const post=async(route,body)=>route.POST(new Request('http://127.0.0.1/',{method:'POST',body:JSON.stringify(body)}))
+ const assign={action:'assign',ownerId:'op',name:'مختبر',confirm:true,ids:['new']}
+ await db.router.create({data:nas('new',60)})
+ const before=await db.hotspotVoucher.count()
+ assert.equal((await post(endpoint,assign)).status,400)
+ assert.equal((await post(endpoint,{kind:'routers',ids:['r1','r3']})).status,400)
+ const direct={batchCode:'api-legacy',profileId:'prof',quantity:1,totalQuantity:1,part:1,routerId:'r1'}
+ assert.equal((await post(issue,{...direct,extraRouterIds:['r4']})).status,403)
+ assert.equal((await post(issue,{...direct,routerId:null,allRadius:true})).status,400)
+ assert.equal(await db.hotspotVoucher.count(),before)
+ assert.equal((await post(issue,direct)).status,201)
+ assert.equal(await db.voucherUsageBinding.count({where:{batchCode:direct.batchCode}}),1)
+ assert.equal((await post(issue,direct)).status,200)
+ assert.equal(await db.hotspotVoucher.count(),before+1)
+ current='s'
+ const result=await post(endpoint,assign)
+ assert.equal(result.status,200)
+ assert.equal((await post(endpoint,{...assign,ownerId:'foreign'})).status,400)
+ assert.equal((await db.radiusMember.findUniqueOrThrow({where:{routerId:'new'},include:{network:true}})).network.ownerId,'op')
+ console.log('PASS API registration create-only, direct scope denial, legacy single snapshot and replay')
  await db.radiusNetwork.update({where:{id:'المكلا'},data:{ownerId:'foreign'}})
  assert.equal((await loginPolicy(db,card.code,ipa(3))).kind,'deny')
  assert.equal(await reserve(3),'CHANGED')

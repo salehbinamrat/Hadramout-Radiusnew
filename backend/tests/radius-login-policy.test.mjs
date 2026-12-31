@@ -7,6 +7,7 @@ const row = {
   nasId: 'nas',
   authMode: 'radius',
   isActive: true,
+  validScope:1,
   voucherId: null,
   voucherRouter: null,
   userId: 'u',

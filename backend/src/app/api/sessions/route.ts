@@ -8,7 +8,7 @@ import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scop
 import { buildPppoeScopeWhere, intersectRouterScope } from '@/server/auth/tenant-scope';
 import { readSessionHistory } from '@/server/services/radius/session-page';
 import { readLiveSessionPage } from '@/server/services/live-sessions';
-import { displaySessions, localAccountKey } from '@/server/services/mikrotik/display-sampler';
+import { localAccountKey } from '@/server/services/mikrotik/display-sampler';
 import { lastSessionObservations } from '@/server/services/session-sync-report';
 import { parseUptime } from '@/server/services/mikrotik/active-sessions.service';
 
@@ -151,7 +151,9 @@ export async function GET(request: NextRequest) {
       const router = routerByNasIp.get(acct.nasipaddress) || { id: 'unknown', name: acct.nasipaddress };
       return {
         id: String(acct.radacctid),
-        username: acct.username,
+        // A serving operator can count a roaming session without learning
+        // a login credential belonging to someone else's inventory.
+        username: pppoeUser || voucher ? acct.username : 'كرت مشترك',
         sessionId: acct.acctsessionid,
         type: sessionType,
         nasIpAddress: acct.nasipaddress,
@@ -285,9 +287,10 @@ export async function GET(request: NextRequest) {
     const localOffset=Math.max(0,offset-radius.total);
     const paginatedSessions=allSessions.slice(0,radiusRows).concat(localSessions.slice(localOffset,localOffset+limit-radiusRows));
 
+    const coverage = summarizeCoverage(plan,freshness,measuredAt,type);
     return NextResponse.json({
       sessions: paginatedSessions,
-      coverage: summarizeCoverage(plan,freshness,measuredAt),
+      coverage: {...coverage,confirmedSessions:coverage.canCount?stats.total:null,unconfirmed:radius.receipts?.unconfirmed??0},
       stats: {
         ...stats,
         totalBandwidth,
@@ -296,7 +299,7 @@ export async function GET(request: NextRequest) {
         totalBandwidthFormatted: formatBytes(totalBandwidth),
       },
       allTimeStats: null,
-      freshness: { ...freshness, coverage:summarizeCoverage(plan,freshness,measuredAt), observations, radiusReceipts: radius.receipts },
+      freshness: { ...freshness, coverage, observations, radiusReceipts: radius.receipts },
       pagination: {
         page,
         limit, total: stats.total,

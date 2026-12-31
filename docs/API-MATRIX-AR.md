@@ -433,6 +433,7 @@
 | [`/api/hotspot/voucher/export`](../backend/src/app/api/hotspot/voucher/export/route.ts) | `GET` — |
 | [`/api/hotspot/voucher/import`](../backend/src/app/api/hotspot/voucher/import/route.ts) | `GET` ويب، إ<br>`POST` ويب، إ |
 | [`/api/hotspot/voucher/issue/part`](../backend/src/app/api/hotspot/voucher/issue/part/route.ts) | `POST` ويب، إ |
+| [`/api/hotspot/voucher/scope`](../backend/src/app/api/hotspot/voucher/scope/route.ts) | `GET` `POST` ويب، إ · دليل النطاق والمعاينة وتسجيل عضوية جديدة للمدير العام |
 | [`/api/hotspot/voucher/print-html`](../backend/src/app/api/hotspot/voucher/print-html/route.ts) | `POST` إ |
 | [`/api/hotspot/voucher/print-jobs`](../backend/src/app/api/hotspot/voucher/print-jobs/route.ts) | `GET` —<br>`POST` — |
 | [`/api/hotspot/voucher/print-jobs/[id]`](../backend/src/app/api/hotspot/voucher/print-jobs/%5Bid%5D/route.ts) | `GET` —<br>`PATCH` — |

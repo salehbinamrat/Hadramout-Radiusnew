@@ -84,3 +84,22 @@ INSERT INTO session_observations (router_id,kind,read_at)
  (OLD.acctstoptime IS NULL AND NEW.acctstoptime IS NOT NULL AND NEW.acctterminatecause NOT IN ('Stale-Session-Cleanup','Session-Timeout-Cron')))
  HAVING COUNT(*)=1 AND MIN(n.isActive)=1 AND MIN(n.authMode)='radius'
  ON DUPLICATE KEY UPDATE read_at=GREATEST(read_at,VALUES(read_at));
+
+-- Single effective usage rule. It exposes no credentials or sale history.
+-- Always constrain by voucher and serving NAS in the caller.
+CREATE ALGORITHM=MERGE SQL SECURITY INVOKER VIEW voucher_nas_access AS
+SELECT v.id AS voucherId, n.id AS routerId
+FROM hotspot_vouchers v JOIN nas n ON n.isActive=1 AND n.authMode='radius'
+LEFT JOIN router_connections c ON c.routerId=n.id
+LEFT JOIN voucher_radius_grants g ON g.voucher_id=v.id AND g.owner_id=v.routerId AND g.router_id=n.id
+LEFT JOIN voucher_usage_bindings b ON b.voucherId=v.id
+LEFT JOIN voucher_usage_scopes s ON s.batchCode=b.batchCode
+LEFT JOIN radius_members m ON m.routerId=n.id
+LEFT JOIN radius_networks w ON w.id=m.networkId
+WHERE (c.service IS NULL OR c.service IN ('hotspot','both')) AND
+ ((v.routerId IS NULL AND s.kind='system' AND s.primaryRouter IS NULL)
+  OR (v.routerId IS NOT NULL AND (v.routerId=n.id OR g.router_id=n.id)
+      AND (b.voucherId IS NULL OR
+        (s.kind IN ('routers','networks','owner') AND s.primaryRouter=v.routerId AND
+          ((s.ownerId IS NULL AND n.id=v.routerId AND m.networkId IS NULL) OR
+            (s.ownerId=w.ownerId AND JSON_CONTAINS(s.snapshot,JSON_OBJECT('id',n.id,'networkId',m.networkId))))))));

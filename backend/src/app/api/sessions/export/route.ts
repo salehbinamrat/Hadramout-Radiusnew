@@ -4,6 +4,8 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/server/db/client';
 import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scope';
 import { intersectRouterScope } from '@/server/auth/tenant-scope';
+import { activeAddresses, presencePlan } from '@/server/services/presence';
+import { routerPredicate } from '@/server/finance/revenue-series';
 import { displaySessionSource } from '@/server/services/live-sessions';
 import { generateExcelBuffer, formatDuration } from '@/lib/utils/export';
 import { requirePermission } from '@/server/middleware/api-auth';
@@ -29,7 +31,7 @@ export async function GET(req:NextRequest) {
     if (!intersectRouterScope(operator,routerId).allowed) {
       return error('ليس لديك صلاحية تصدير جلسات هذه الشبكة.',403);
     }
-    const routers = await prisma.router.findMany({select:{id:true,name:true,nasname:true,ipAddress:true}});
+    const routers = await prisma.router.findMany({select:{id:true,name:true,nasname:true,ipAddress:true,authMode:true,isActive:true}});
     // Resolve against all recorded routers so cross-network NAS collisions also fail closed.
     const selected = resolveExportRouter(routers,routerId);
     if (selected.error) return error(selected.error==='ambiguous'?'عنوان NAS مشترك بين عدة راوترات؛ لا يمكن فصل السجل بدقة.':'الراوتر المحدد غير موجود.', selected.error==='ambiguous'?409:404);
@@ -42,10 +44,16 @@ export async function GET(req:NextRequest) {
         if (resolved.addresses) addresses.push(...resolved.addresses);
       }
     }
+    if(scope.mode==='active'){
+      const scoped=routers.filter(r=>(!routerId||routerId===r.id)&&(operator.isGlobal||operator.allowedRouterIds?.includes(r.id)));
+      const plan=await presencePlan(prisma,scoped,new Date());
+      addresses=activeAddresses(plan);
+    }
+    const stock=routerPredicate(intersectRouterScope(operator,routerId),Prisma.sql`v.routerId`);
     const source = displaySessionSource(operator,routerId,addresses,scope.type,scope.search,scope);
     stage='query';
     const raw = await prisma.$queryRaw<Row[]>(Prisma.sql`
-      SELECT a.username,a.acctsessionid,a.nasipaddress,a.framedipaddress,a.callingstationid,
+      SELECT IF(u.id IS NOT NULL OR (${stock}),a.username,'كرت مشترك') AS username,a.acctsessionid,a.nasipaddress,a.framedipaddress,a.callingstationid,
         DATE_FORMAT(a.acctstarttime,'%Y-%m-%d %H:%i:%s') AS acctstarttime,
         DATE_FORMAT(a.acctstoptime,'%Y-%m-%d %H:%i:%s') AS acctstoptime,
         CAST(a.acctsessiontime AS CHAR) AS acctsessiontime,CAST(a.acctinputoctets AS CHAR) AS acctinputoctets,

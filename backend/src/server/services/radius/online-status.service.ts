@@ -36,7 +36,7 @@ export async function resolveOnlineUsernames(users: OnlineCheckUser[], isGlobal:
   if (!users.length) return new Set()
   const online = new Set<string>()
   const now=new Date()
-  const directory=new Map(users.flatMap(u=>u.router?[[u.router.id,{...u.router,name:''}] as const]:[]))
+  const directory=new Map<string,SubscriberRouter & {name:string}>(users.flatMap(u=>u.router?[[u.router.id,{...u.router,name:''}] as const]:[]))
   if(isGlobal && users.some(u=>!u.router)){
     const central=await prisma.router.findMany({where:{isActive:true,authMode:'radius'},
       select:{id:true,name:true,nasname:true,ipAddress:true,authMode:true,isActive:true}})

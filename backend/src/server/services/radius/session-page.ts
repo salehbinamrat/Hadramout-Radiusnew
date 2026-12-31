@@ -16,11 +16,7 @@ export function sessionSource(scope: OperatorScope, routerId: string | null,
     SELECT 1 FROM nas serving
       LEFT JOIN router_connections rc ON rc.routerId=serving.id
       WHERE (serving.nasname=a.nasipaddress OR rc.routerId IS NULL AND serving.ipAddress=a.nasipaddress)
-      AND serving.isActive=1 AND serving.authMode='radius' AND (rc.service IS NULL OR rc.service IN ('hotspot','both'))
-      AND (serving.id=v.routerId OR EXISTS (SELECT 1 FROM voucher_radius_grants g
-        WHERE g.owner_id=v.routerId AND g.voucher_id=v.id AND g.router_id=serving.id)
-        OR v.routerId IS NULL AND EXISTS (SELECT 1 FROM voucher_usage_bindings b
-          JOIN voucher_usage_scopes s ON s.batchCode=b.batchCode WHERE b.voucherId=v.id AND s.kind='system')))`;
+      AND EXISTS (SELECT 1 FROM voucher_nas_access av WHERE av.voucherId=v.id AND av.routerId=serving.id))`;
   const conditions: Prisma.Sql[] = [];
   if (ips !== null) {
     conditions.push(ips.length ? Prisma.sql`a.nasipaddress IN (${Prisma.join(ips)})` : Prisma.sql`0=1`);
@@ -35,9 +31,10 @@ export function sessionSource(scope: OperatorScope, routerId: string | null,
   if (type === 'pppoe') conditions.push(Prisma.sql`u.id IS NOT NULL`);
   else if (type === 'hotspot') conditions.push(Prisma.sql`u.id IS NULL AND v.id IS NOT NULL`);
   else if (ledger?.mode!=='history' || !scope.isGlobal) conditions.push(Prisma.sql`(u.id IS NOT NULL OR v.id IS NOT NULL)`);
-  if (search) conditions.push(Prisma.sql`(LOCATE(${search},a.username)>0 OR LOCATE(${search},a.framedipaddress)>0
+  const visible=Prisma.sql`(u.id IS NOT NULL OR (${stock}))`;
+  if (search) conditions.push(Prisma.sql`((${visible} AND LOCATE(${search},a.username)>0) OR LOCATE(${search},a.framedipaddress)>0
     OR LOCATE(${search},a.callingstationid)>0 OR LOCATE(${search},u.name)>0 OR LOCATE(${search},u.phone)>0)`);
-  if (ledger?.username) conditions.push(Prisma.sql`LOCATE(${ledger.username},a.username)>0`);
+  if (ledger?.username) conditions.push(Prisma.sql`${visible} AND LOCATE(${ledger.username},a.username)>0`);
   if (ledger?.start) conditions.push(Prisma.sql`a.acctstarttime >= ${ledger.start}`);
   if (ledger?.endExclusive) conditions.push(Prisma.sql`a.acctstarttime < ${ledger.endExclusive}`);
   return Prisma.sql`FROM radacct a

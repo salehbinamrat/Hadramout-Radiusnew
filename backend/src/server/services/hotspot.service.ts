@@ -106,9 +106,7 @@ export async function listVouchers(params: ListVouchersParams) {
       ids.push(g.routerId);
       grouped.set(g.voucherId,ids);
     }
-    const bindings=await tx.voucherUsageBinding.findMany({where:{voucherId:{in:rows.map(v=>v.id)}},select:{voucherId:true,snapshot:{select:{label:true}}}});
-    const labels=new Map(bindings.map(b=>[b.voucherId,b.snapshot.label]));
-    return {...summary,vouchers:rows.map(v=>({...v,scopeLabel:labels.get(v.id)??null,extraRouterIds:grouped.get(v.id)??[]}))};
+    return {...summary,vouchers:rows.map(v=>({...v,extraRouterIds:grouped.get(v.id)??[]}))};
   }, { isolationLevel: 'RepeatableRead', timeout: 30_000 });
 
   const batchesWhere = scopedRouterIds !== null

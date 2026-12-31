@@ -41,9 +41,16 @@ server default {
                         }
                     }
                 }
-                elsif (&User-Password && &User-Password == &control:Cleartext-Password) {
-                    update reply {
-                        Reply-Message := &control:Tmp-String-4
+                elsif (&User-Password) {
+                    pap.authenticate {
+                        reject = 1
+                        invalid = 1
+                        fail = 1
+                    }
+                    if (ok) {
+                        update reply {
+                            Reply-Message := &control:Tmp-String-4
+                        }
                     }
                 }
             }
@@ -130,6 +137,20 @@ server default {
                 }
             }
             elsif (&User-Name && &Acct-Session-Id) {
+                # For untagged *new* voucher sessions enforce the current NAS scope.
+                # A known exact session can still deliver its final counter delta.
+                if ("%{sql:SELECT NOT EXISTS(SELECT 1 FROM hotspot_vouchers v \
+                    WHERE v.code=UNHEX('%{hex:&User-Name}') \
+                    AND NOT EXISTS(SELECT 1 FROM radacct r WHERE r.acctuniqueid='%{Acct-Unique-Session-Id}' \
+                      AND BINARY r.username=BINARY v.code AND r.nasipaddress='%{Packet-Src-IP-Address}' \
+                      AND BINARY r.acctsessionid=UNHEX('%{hex:&Acct-Session-Id}')) \
+                    AND ((SELECT COUNT(*) FROM nas n LEFT JOIN router_connections c ON c.routerId=n.id \
+                       WHERE (n.nasname='%{Packet-Src-IP-Address}' OR (c.routerId IS NULL AND n.ipAddress='%{Packet-Src-IP-Address}'))) != 1 \
+                    OR NOT EXISTS(SELECT 1 FROM nas n JOIN voucher_nas_access av ON av.routerId=n.id \
+                      LEFT JOIN router_connections c ON c.routerId=n.id WHERE av.voucherId=v.id AND \
+                      (n.nasname='%{Packet-Src-IP-Address}' OR (c.routerId IS NULL AND n.ipAddress='%{Packet-Src-IP-Address}')))))}" != "1") {
+                    fail
+                }
                 # A lost or replaced echo must not fork a known card session.
                 if ("%{sql:SELECT NOT EXISTS(SELECT 1 FROM hotspot_vouchers v JOIN radacct r ON r.username=v.code \
                        WHERE v.code=UNHEX('%{hex:&User-Name}') AND r.nasipaddress='%{Packet-Src-IP-Address}' \
