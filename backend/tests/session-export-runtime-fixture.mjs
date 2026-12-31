@@ -15,8 +15,14 @@ try{
  await prisma.router.create({data:{id:router,name:router,nasname:'192.0.2.11',ipAddress:'192.0.2.12',shortname:router,secret:randomBytes(24).toString('hex'),isActive:false}});
  await prisma.hotspotProfile.create({data:{id:profile,name:profile,costPrice:1,sellingPrice:2,speed:'',validityValue:1,validityUnit:'DAYS'}});
  await prisma.hotspotVoucher.create({data:{id:code,code,profileId:profile,routerId:router,status:'WAITING',voucherType:'same',codeType:'numeric'}});
- const row=(username,id,ip,start,upload)=>({username,acctuniqueid:id,acctsessionid:id,nasipaddress:ip,acctstarttime:new Date(start),acctsessiontime:60,acctinputoctets:upload,acctoutputoctets:BigInt(1),calledstationid:'',callingstationid:'CI-MAC',acctterminatecause:'',framedipaddress:'192.0.2.20'});
- await prisma.radacct.createMany({data:[row(code,'ci-export-1','192.0.2.11','2026-12-11T23:59:59Z',BigInt('9007199254740993')),row(code,'ci-export-2','192.0.2.12','2026-12-12T00:00:00Z',BigInt('4294967297')),row(unknown,'ci-export-3','192.0.2.11','2026-12-11T23:59:59Z',BigInt(0)),row(code,'ci-export-4','192.0.2.99','2026-12-11T23:59:59Z',null)]});
+ // This schema-only lab uses db push. It has no migration triggers to
+ // stamp new rows, so model both valid receipts and unconfirmed rows here.
+ const row=(username,id,ip,start,upload,receivedAt=new Date())=>({username,receivedAt,acctuniqueid:id,acctsessionid:id,nasipaddress:ip,acctstarttime:new Date(start),acctsessiontime:60,acctinputoctets:upload,acctoutputoctets:BigInt(1),calledstationid:'',callingstationid:'CI-MAC',acctterminatecause:'',framedipaddress:'192.0.2.20'});
+ await prisma.radacct.createMany({data:[row(code,'ci-export-1','192.0.2.11','2026-12-11T23:59:59Z',BigInt('9007199254740993')),row(code,'ci-export-2','192.0.2.12','2026-12-12T00:00:00Z',BigInt('4294967297')),row(unknown,'ci-export-3','192.0.2.11','2026-12-11T23:59:59Z',BigInt(0)),row(code,'ci-export-4','192.0.2.99','2026-12-11T23:59:59Z',null),
+   row(code,'ci-export-5','192.0.2.11','2026-12-12T01:00:00Z',3n,null),
+   row(code,'ci-export-6','192.0.2.11','2026-12-12T02:00:00Z',4n,new Date(Date.now()-16*60000)),
+   row(code,'ci-export-7','192.0.2.11','2026-12-12T03:00:00Z',5n,new Date(Date.now()+3600000)),
+ ]});
  const jwt=await encode({secret:process.env.NEXTAUTH_SECRET,maxAge:300,token:{id:admin,username:admin,name:admin,sub:admin,role:'SUPER_ADMIN'}});
  const get=(q,auth=true)=>fetch(origin+'/api/sessions/export?'+q,{headers:auth?{cookie:'next-auth.session-token='+jwt}:{},signal:AbortSignal.timeout(30000),redirect:'error'});
  const scope='mode=history&type=hotspot&routerId='+router+'&startDate=2026-12-11&endDate=2026-12-11';
@@ -28,7 +34,14 @@ try{
  assert.equal(sheet.getRow(2).getCell(8).value,'2026-12-11 23:59:59');
  assert.equal(sheet.getRow(2).getCell(10).value,'1m 0s');
  const pdf=await get(scope+'&format=pdf');assert.equal(pdf.status,200);assert.equal((await pdf.json()).pdfData.rows.length,1);
- const both=await get('mode=active&type=hotspot&routerId='+router+'&search=CI-MAC&format=pdf');assert.equal(both.status,200);assert.equal((await both.json()).pdfData.rows.length,2);
+ const both=await get('mode=active&type=hotspot&routerId='+router+'&search=CI-MAC&format=pdf');assert.equal(both.status,200);const active=(await both.json()).pdfData.rows;
+ assert.equal(active.length,2);
+ assert.deepEqual(active.map(r=>r[9]).sort(),['ci-export-1','ci-export-2']);
+ const ledger=await get('mode=history&type=hotspot&routerId='+router+'&search=CI-MAC&format=pdf');
+ assert.equal(ledger.status,200);
+ const recorded=(await ledger.json()).pdfData.rows;
+ assert.deepEqual(recorded.map(r=>r[9]).sort(),['ci-export-1','ci-export-2','ci-export-5','ci-export-6','ci-export-7']);
+ assert.ok(recorded.every(r=>r[4]==='No stop recorded'));
  const missing=await get('mode=active&type=hotspot&search=192.0.2.20&format=pdf');assert.equal(missing.status,200);
  const missingData=(await missing.json()).pdfData;assert.ok(missingData.rows.some(r=>r[6]==='N/A'&&r[8]==='N/A'));
  const none=await get('mode=active&type=pppoe&routerId='+router+'&format=pdf');assert.equal(none.status,200);assert.equal((await none.json()).pdfData.rows.length,0);
@@ -37,7 +50,7 @@ try{
  assert.equal((await get(scope,false)).status,401);
  console.log('PASS: real MariaDB accounting export, service/NAS/date/search filters, exact Excel octets, and invalid/unauthenticated requests.');
 }finally{
- await prisma.radacct.deleteMany({where:{acctuniqueid:{in:['ci-export-1','ci-export-2','ci-export-3','ci-export-4']}}});
+ await prisma.radacct.deleteMany({where:{acctuniqueid:{in:['ci-export-1','ci-export-2','ci-export-3','ci-export-4','ci-export-5','ci-export-6','ci-export-7']}}});
  await prisma.hotspotVoucher.deleteMany({where:{id:code}});
  await prisma.hotspotProfile.deleteMany({where:{id:profile}});
  await prisma.router.deleteMany({where:{id:router}});
