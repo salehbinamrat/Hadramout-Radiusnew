@@ -150,6 +150,14 @@ try{
       return Array.from(select.options).filter(o=>ctx.measureText(o.text).width>available).map(o=>o.value);
     });
     assert.deepEqual(clipped,[],'transport names must fit beside the native dropdown arrow');
+    await transport.selectOption('v6-l2tp');
+    await page.getByLabel(/رقم إصدار RouterOS الكامل/).fill('6.49.20');
+    await page.getByLabel(/طراز الجهاز كما يظهر/).fill('RB Lab');
+    await page.getByLabel(/تحققت من دعم L2TP/).check();
+    assert.equal(await page.getByLabel(/المفتاح العام لـ WireGuard/).count(),0);
+    await fits();
+    await transport.selectOption('v7');
+    assert.equal(await page.getByLabel(/طراز الجهاز كما يظهر/).count(),0);
     await page.waitForFunction(()=>Array.from(document.querySelectorAll('input')).some(input=>input.value==='10.85.1.3'));
     await fits();
     await button('+ حفظ الموقع البعيد وتوليد الخطوات').click();
@@ -366,6 +374,19 @@ try{
     await page.getByText('ينقص الخادم nft').waitFor();
     await page.getByText('تجهيز الخادم للسكربت غير مكتمل').waitFor();
     assert.deepEqual(await page.evaluate(()=>window.sent.at(-1)),{action:'preflight',authorized:true});
+    await fits();
+    await page.evaluate(()=>{
+      const g=window.inventory[0];
+      g.sites=[{id:'lab',kind:'v6_l2tp',name:'مختبر',slot:9,updatedAt:'1',status:'saved',
+        ip:'10.85.2.9',nas:'10.85.2.9',api:8729,routerRevision:'1',bootstrap:'/interface l2tp-client add disabled=yes'}];
+    });
+    await button('تحديث السجل').click();
+    await page.getByRole('button',{name:/مختبر/}).click();
+    await page.getByText('سكربت RouterOS 6 المعطّل').waitFor();
+    assert.equal(await page.getByLabel('المفتاح العام من الفني').count(),0);
+    assert.ok(await button('تطبيق الربط').isDisabled());
+    await button('معاينة الطرفين').click();
+    await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.innerText==='تطبيق الربط'&&!b.disabled));
     await fits();
     await page.evaluate(()=>{window.inventory=[];});
     await button('تحديث السجل').click();

@@ -309,7 +309,7 @@ export async function PATCH(
         }
         if (managed && (!enabling || !site.radiusEnabled) && await prisma.appFlag.findUnique({where:{key:'links.radius.'+site.id}}))
           return NextResponse.json({error:'أزل مدخل RADIUS المُدار من الراوتر أولًا.'},{status:409});
-        if (managed && enabling && !retry && (!freshManagement(site) || !(await inspectSite(site)).ready || !freshManagement(site)))
+        if (managed && enabling && !retry && (!freshManagement(site) || !(await (site.kind==='v6_l2tp'?(await import('@/server/managed-links')).inspectPpp(site):inspectSite(site))).ready || !freshManagement(site)))
           return NextResponse.json({error:'تغيّر اتصال الموقع. أعد التحقق من الطرفين.'},{status:409});
         // Inspection and lock acquisition can outlive the original grants.
         const allowed=async()=>{
@@ -397,7 +397,8 @@ export async function PATCH(
               }))throw Error('SYNC_REVIEW_REQUIRED');
             };
             await checkPending();
-            await command(g,'apply',pending);
+            if(site.kind==='v6_l2tp')await (await import('@/server/managed-links')).pppCommand(g,'apply',pending);
+            else await command(g,'apply',pending);
             await checkPending();
           }
           await reloadFreeRadius();
@@ -507,6 +508,8 @@ export async function DELETE(
     if(allowed.userId!==authCheck.userId)return NextResponse.json({error:'انتهى التفويض.'},{status:403});
     if(!matchesGatewayTarget(opts,site))
       return NextResponse.json({error:'تغيّرت بيانات الموقع أو الراوتر. راجع السجل قبل الحذف.'},{status:409});
+    if(site.kind==='v6_l2tp'&&site.status==='suspended')
+      return NextResponse.json({error:'اسحب عنوان PPP وبياناته بالتراجع قبل حذف السجل.'},{status:409});
     if(!sameOrigin(req)||opts.removeFromDell||site.dellApplied||
       !['saved','revoked','pending_bootstrap','suspended'].includes(site.status) ||
       await prisma.appFlag.findUnique({where:{key:'links.radius.'+site.id}}))
