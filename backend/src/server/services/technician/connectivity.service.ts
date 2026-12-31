@@ -1,5 +1,5 @@
 import 'server-only'
-import { receiptWindow } from '@/server/services/radius/session-freshness';
+import { receiptWindow } from '@/server/services/session-freshness';
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/server/db/client'
 import { displaySessions } from '@/server/services/mikrotik/display-sampler'

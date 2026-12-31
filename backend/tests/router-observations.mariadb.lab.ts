@@ -8,8 +8,8 @@ import { freshnessMs, saveProbes } from '@/server/network/router-observations';
 import { lastSessionObservations, storeSessionObservations } from '@/server/services/session-sync-report';
 import { POST } from '@/app/api/network/routers/status/route';
 import { GET } from '@/app/api/admin/system/health-center/route';
-import { readSessionCounts, readSessionPage, sessionSource } from '@/server/services/radius/session-page';
-import { readNasReceipts } from '@/server/services/radius/session-freshness';
+import { readLiveSessionCounts, readLiveSessionPage, displaySessionSource } from '@/server/services/live-sessions';
+import { readNasReceipts } from '@/server/services/session-freshness';
 
 const actor = crypto.randomUUID();
 const globalScope = buildOperatorScope({ id: actor, role: 'SUPER_ADMIN' });
@@ -177,10 +177,10 @@ test('missing Stop ages each receipt out of live views only, without closing or 
   const router = ids[4], address = ip(4);
   const code = crypto.randomUUID().replaceAll('-', '').slice(0, 16);
   scope = branch(router);
-  const counts = () => readSessionCounts(db, scope, router, [address]);
-  const page = () => readSessionPage(db, scope, router, [address], 'hotspot', null, 0, 10);
+  const counts = () => readLiveSessionCounts(db, scope, router, [address]);
+  const page = () => readLiveSessionPage(db, scope, router, [address], 'hotspot', null, 0, 10);
   const exported = async (mode: 'active' | 'history') => {
-    const from = sessionSource(scope, router, [address], 'hotspot', null,
+    const from = displaySessionSource(scope, router, [address], 'hotspot', null,
       {mode, username:null, start:null, endExclusive:null});
     return (await db.$queryRaw`SELECT a.radacctid ${from}` as unknown[]).length;
   };
@@ -197,7 +197,7 @@ test('missing Stop ages each receipt out of live views only, without closing or 
     const b = await add(2);
     const before = await counts();
     expect(before).toMatchObject({hotspotUsers:1,hotspot:2,receipts:{recent:2,unconfirmed:0}});
-    expect(await readSessionCounts(db,branch(ids[1]),ids[1],[address])).toMatchObject({hotspot:0,receipts:{unconfirmed:0}});
+    expect(await readLiveSessionCounts(db,branch(ids[1]),ids[1],[address])).toMatchObject({hotspot:0,receipts:{unconfirmed:0}});
     const key = {radacctid:b.radacctid};
     const receipt = (await db.radacct.findUniqueOrThrow({where:key})).receivedAt!;
     expect((await readNasReceipts(db,[address],new Date(+receipt-1))).get(address)?.unconfirmed).toBeGreaterThan(0);

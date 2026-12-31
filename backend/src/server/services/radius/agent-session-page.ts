@@ -1,7 +1,6 @@
 import { isIP } from 'node:net';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { onlineRouterSelect, subscriberNasAddresses } from './access-policy';
-import { recentReceipt } from './session-freshness';
 
 export type AgentSessionRow = {
   radacctid: bigint; username: string; nasipaddress: string; nasportid: string | null;
@@ -62,7 +61,6 @@ export async function readAgentSessions(
       JOIN hotspot_vouchers v ON v.code=a.username AND BINARY v.code=BINARY a.username
       WHERE v.agentId=${agentId} AND v.routerId=${agent.router.id}
         AND a.nasipaddress IN (${Prisma.join(addresses)}) AND a.acctstoptime IS NULL
-        AND ${recentReceipt(new Date())}
         AND a.acctsessionid NOT LIKE 'hs-sync-%' AND a.acctsessionid NOT LIKE 'mt-sync-%'
         AND NOT EXISTS (SELECT 1 FROM pppoe_users u WHERE u.username=a.username)
         ${search}`;

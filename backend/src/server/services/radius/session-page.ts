@@ -1,15 +1,12 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { buildPppoeScopeWhere, intersectRouterScope, type OperatorScope } from '@/server/auth/tenant-scope';
 import { customerPredicate, routerPredicate } from '@/server/finance/revenue-series';
-import { recentReceipt, receiptColumns, receiptSummary, type ReceiptCounts } from './session-freshness';
-
-type Ledger = {mode: 'active' | 'history'; username: string | null; start: string | null; endExclusive: string | null};
 
 // The table, KPI and both export formats share classification and literal search.
 // Only the global accounting ledger may retain deleted/unregistered accounts.
-function scopedSource(scope: OperatorScope, routerId: string | null,
+export function sessionSource(scope: OperatorScope, routerId: string | null,
     ips: string[] | null, type: string | null, search: string | null,
-    ledger?: Ledger) {
+    ledger?: {mode: 'active' | 'history'; username: string | null; start: string | null; endExclusive: string | null}) {
   const customers = buildPppoeScopeWhere(scope,routerId);
   const cards = intersectRouterScope(scope,routerId);
   const conditions: Prisma.Sql[] = [];
@@ -37,28 +34,18 @@ function scopedSource(scope: OperatorScope, routerId: string | null,
     WHERE ${conditions.length ? Prisma.join(conditions,' AND ') : Prisma.sql`1=1`}`;
 }
 
-export function sessionSource(scope: OperatorScope, routerId: string | null,
-    ips: string[] | null, type: string | null, search: string | null, ledger?: Ledger) {
-  const source = scopedSource(scope, routerId, ips, type, search, ledger);
-  return ledger?.mode === 'history' ? source : Prisma.sql`${source} AND ${recentReceipt(new Date())}`;
-}
-
 export async function readSessionCounts(db: PrismaClient, scope: OperatorScope, routerId: string | null, ips: string[]) {
-  if (!ips.length) return { pppoe: 0, hotspot: 0, pppoeUsers: 0, hotspotUsers: 0, receipts: null };
-  const joins = scopedSource(scope, routerId, ips, null, null);
-  const now = new Date();
-  const fresh = recentReceipt(now);
-  const [row] = await db.$queryRaw<Array<ReceiptCounts & {
-    ppp: bigint; pppUsers: bigint; hotspotUsers: bigint;
+  if (!ips.length) return { pppoe: 0, hotspot: 0, pppoeUsers: 0, hotspotUsers: 0 };
+  const joins = sessionSource(scope, routerId, ips, null, null);
+  const [row] = await db.$queryRaw<Array<{
+    qty: bigint; ppp: bigint; pppUsers: bigint; hotspotUsers: bigint;
   }>>`
-    SELECT ${receiptColumns(now)},
-      COUNT(CASE WHEN ${fresh} THEN u.id END) AS ppp,
-      COUNT(DISTINCT CASE WHEN ${fresh} THEN u.id END) AS pppUsers,
-      COUNT(DISTINCT CASE WHEN ${fresh} AND u.id IS NULL THEN v.id END) AS hotspotUsers
+    SELECT COUNT(*) AS qty, COUNT(u.id) AS ppp,
+      COUNT(DISTINCT u.id) AS pppUsers,
+      COUNT(DISTINCT CASE WHEN u.id IS NULL THEN v.id END) AS hotspotUsers
     ${joins}`;
   return {
-    receipts: receiptSummary(row),
-    pppoe: Number(row.ppp), hotspot: Number(row.recent) - Number(row.ppp),
+    pppoe: Number(row.ppp), hotspot: Number(row.qty) - Number(row.ppp),
     pppoeUsers: Number(row.pppUsers), hotspotUsers: Number(row.hotspotUsers),
   };
 }
@@ -67,23 +54,18 @@ export async function readSessionCounts(db: PrismaClient, scope: OperatorScope, 
  * One row per accounting id, even if more than one account has the same name. */
 export async function readSessionPage(db: PrismaClient, scope: OperatorScope, routerId: string | null,
   ips: string[], type: string | null, search: string | null, offset: number, limit: number) {
-  const joins = scopedSource(scope, routerId, ips, type, search);
-  const now = new Date();
-  const fresh = recentReceipt(now);
+  const joins = sessionSource(scope, routerId, ips, type, search);
   return db.$transaction(async tx => {
-    const [t] = await tx.$queryRaw<Array<ReceiptCounts & { ppp:bigint; up:bigint; down:bigint }>>`
-      SELECT ${receiptColumns(now)},
-        COUNT(CASE WHEN ${fresh} THEN u.id END) AS ppp,
-        SUM(CASE WHEN ${fresh} THEN a.acctinputoctets END) AS up,
-        SUM(CASE WHEN ${fresh} THEN a.acctoutputoctets END) AS down ${joins}`;
-    const total = Number(t.recent);
+    const [t] = await tx.$queryRaw<Array<{ qty:bigint; ppp:bigint; up:bigint; down:bigint }>>`
+      SELECT COUNT(*) AS qty, COUNT(u.id) AS ppp, SUM(a.acctinputoctets) AS up, SUM(a.acctoutputoctets) AS down ${joins}`;
+    const total = Number(t.qty);
     const page = offset < total ? await tx.$queryRaw<Array<{radacctid:bigint}>>`
-      SELECT a.radacctid ${joins} AND ${fresh} ORDER BY a.acctstarttime DESC, a.radacctid DESC LIMIT ${limit} OFFSET ${offset}` : [];
+      SELECT a.radacctid ${joins} ORDER BY a.acctstarttime DESC, a.radacctid DESC LIMIT ${limit} OFFSET ${offset}` : [];
     const rows = page.length ? await tx.radacct.findMany({
       where:{radacctid:{in:page.map(p=>p.radacctid)}},
       orderBy:[{acctstarttime:'desc'},{radacctid:'desc'}],take:limit,
     }) : [];
-    return { rows,total,receipts:receiptSummary(t),pppoe:Number(t.ppp),hotspot:total-Number(t.ppp),upload:Number(t.up??0),download:Number(t.down??0) };
+    return { rows,total,pppoe:Number(t.ppp),hotspot:total-Number(t.ppp),upload:Number(t.up??0),download:Number(t.down??0) };
   }, { isolationLevel:'RepeatableRead' });
 }
 

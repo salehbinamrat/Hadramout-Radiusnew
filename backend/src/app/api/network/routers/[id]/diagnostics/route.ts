@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { localProbeBlock, supportsLocalApiChange } from '@/lib/router-api-management';
 import { fieldCheck } from '@/server/services/radius/field-check';
-import { readNasReceipts, receiptWindowMinutes } from '@/server/services/radius/session-freshness';
+import { readNasReceipts, receiptWindowMinutes } from '@/server/services/session-freshness';
 import { pathIssue, directConnection } from '@/server/services/network/direct-radius';
 import net from 'node:net';
 import { requirePermission } from '@/server/middleware/api-auth';

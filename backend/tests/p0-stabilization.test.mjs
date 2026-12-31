@@ -291,7 +291,6 @@ test('payroll approval remains an atomic APPROVED-to-PAID transition; duplicate 
 test('RADIUS connection status rejects users without network.view before database or TCP access', async () => {
   for (const status of [401,403]) {
     const route = load('backend/src/app/api/radius/connection-status/route.ts', {
-      '@/server/services/radius/session-freshness': { receiptWindow: () => { throw new Error('unauthorized session read'); } },
       'next/server': { NextResponse: reply },
       '@/server/middleware/api-auth': { requirePermission: async key => {
         assert.equal(key, 'network.view');

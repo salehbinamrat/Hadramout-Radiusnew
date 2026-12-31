@@ -1,4 +1,4 @@
-import { receiptWindow } from '@/server/services/radius/session-freshness';
+import { receiptWindow } from '@/server/services/session-freshness';
 import { logError } from '@/server/logger';
 import { distributionAccess, tree } from '@/server/auth/agent-distribution';
 import { agentOperations, agentStatement } from '@/server/services/agent-operations';

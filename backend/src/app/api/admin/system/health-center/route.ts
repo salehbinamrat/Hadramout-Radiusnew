@@ -10,7 +10,7 @@ import { freshness, freshnessMs, probeHistory } from '@/server/network/router-ob
 import { workloadGuard } from '@/server/runtime/workload-guard';
 import { isDedicatedBackupKeyConfigured } from '@/server/crypto/backup-crypto';
 import { getAppVersion } from '@/server/app-version';
-import { readNasReceipts, receiptWindowMinutes } from '@/server/services/radius/session-freshness';
+import { readNasReceipts, receiptWindowMinutes } from '@/server/services/session-freshness';
 
 export const dynamic = 'force-dynamic';
 

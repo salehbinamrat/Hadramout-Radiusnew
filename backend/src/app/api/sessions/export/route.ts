@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/server/db/client';
 import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scope';
 import { intersectRouterScope } from '@/server/auth/tenant-scope';
-import { sessionSource } from '@/server/services/radius/session-page';
+import { displaySessionSource } from '@/server/services/live-sessions';
 import { generateExcelBuffer, formatDuration } from '@/lib/utils/export';
 import { requirePermission } from '@/server/middleware/api-auth';
 import { formatWIB } from '@/lib/timezone';
@@ -42,7 +42,7 @@ export async function GET(req:NextRequest) {
         if (resolved.addresses) addresses.push(...resolved.addresses);
       }
     }
-    const source = sessionSource(operator,routerId,addresses,scope.type,scope.search,scope);
+    const source = displaySessionSource(operator,routerId,addresses,scope.type,scope.search,scope);
     stage='query';
     const raw = await prisma.$queryRaw<Row[]>(Prisma.sql`
       SELECT a.username,a.acctsessionid,a.nasipaddress,a.framedipaddress,a.callingstationid,

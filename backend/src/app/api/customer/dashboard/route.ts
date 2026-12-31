@@ -1,4 +1,4 @@
-import { receiptWindow } from '@/server/services/radius/session-freshness';
+import { receiptWindow } from '@/server/services/session-freshness';
 import { getErrorMessage } from '@/lib/error-utils';
 import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';

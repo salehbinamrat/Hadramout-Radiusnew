@@ -1,4 +1,3 @@
-import { receiptWindow, receiptWindowMinutes } from '@/server/services/radius/session-freshness';
 import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
 import { requirePermission } from '@/server/middleware/api-auth';
@@ -84,7 +83,7 @@ export async function GET(request: NextRequest) {
     const routers = allRouters.filter((r) => canAccessRouter(operatorScope, r.id));
     const evidence = await subscriberRouterEvidence(prisma, routers);
     // Three missed default interim intervals warrant inspection, not a Stop.
-    const window = receiptWindow();
+    const staleBefore = new Date(Date.now() - 3 * 300 * 1000);
     const recentThreshold = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
     const { recentAttempts } = await import('@/server/services/radius/attempts');
@@ -149,15 +148,14 @@ export async function GET(request: NextRequest) {
         };
         const [activeSessions, staleSessions, lastAcct, newestStart] = addresses.length ? await Promise.all([
           prisma.radacct.count({
-            where: { ...measured, acctstoptime: null, receivedAt: window },
+            where: { ...measured, acctstoptime: null },
           }),
           prisma.radacct.count({
             where: {
               ...measured, acctstoptime: null,
               OR: [
-                { receivedAt: null },
-                { receivedAt: { lte: window.gt } },
-                { receivedAt: { gt: window.lte } },
+                { acctupdatetime: { lt: staleBefore } },
+                { acctupdatetime: null, acctstarttime: { lt: staleBefore } },
               ],
             },
           }),
@@ -183,7 +181,7 @@ export async function GET(request: NextRequest) {
           ? {
               status: !staleSessions && lastAcctDate >= recentThreshold ? 'online' : 'degraded',
               labelAr: staleSessions ? 'قراءة متأخرة' : lastAcctDate >= recentThreshold ? 'نشط' : 'خامل',
-              detail: `جلسات بتحديث حديث ${activeSessions} · غير مؤكدة خلال آخر ${receiptWindowMinutes} دقيقة ${staleSessions}`,
+              detail: `جلسات مفتوحة ${activeSessions} · بلا تحديث منذ 15 دقيقة ${staleSessions}`,
               lastActivityAt: lastAcctDate.toISOString(),
             }
           : {

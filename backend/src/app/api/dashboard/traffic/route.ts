@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requirePermission } from "@/server/middleware/api-auth";
 import { resolveSessionOperatorScope } from "@/server/auth/resolve-operator-scope";
 import { intersectRouterScope } from "@/server/auth/tenant-scope";
-import { sessionSource } from '@/server/services/radius/session-page';
+import { displaySessionSource } from '@/server/services/live-sessions';
 import { subscriberRouterEvidence, onlineRouterSelect } from '@/server/services/radius/access-policy';
 import { prisma } from "@/server/db/client";
 
@@ -52,7 +52,7 @@ export async function GET(request: NextRequest) {
     const evidence = await subscriberRouterEvidence(prisma,routers);
     const aliases = new Map<string, string>();
     for (const [id,r] of evidence) for (const ip of r.addresses) aliases.set(ip,id);
-    const source = sessionSource(operatorScope, requestedRouterId, [...aliases.keys()], null, null);
+    const source = displaySessionSource(operatorScope, requestedRouterId, [...aliases.keys()], null, null);
     const totals = await prisma.$queryRaw<Array<{ip:string; rx:bigint; tx:bigint; qty:bigint}>>`
       SELECT a.nasipaddress AS ip, SUM(a.acctoutputoctets) AS rx, SUM(a.acctinputoctets) AS tx,
         COUNT(*) AS qty ${source} GROUP BY a.nasipaddress`;
