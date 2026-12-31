@@ -89,7 +89,7 @@ try {
     if(git(['diff','--no-renames','--name-status',reference,target,'--','backend/freeradius-config'])!==
        sites.map(path=>'M\t'+path).join('\n'))throw Error();
     for(const path of sites) {
-      if(!git(['ls-tree',target,'--',path]).startsWith(mode+' blob '))throw Error();
+      if(!git(['ls-tree',target,'--',path]).startsWith('100644 blob '))throw Error();
       for(const [rev,expected] of [
         [base,'47738f04473ae00767a685a98ca8c9ddff62ff9b4c1227acca06fa01bac6666a'],
         [target,'a197d47dbc6f0c23f3519dd3c963693203ccfec56cdb57dd3231026e77ad2283'],
