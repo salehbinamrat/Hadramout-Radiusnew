@@ -1,0 +1,17 @@
+{
+  "repository": "salehbinamrat/Hadramout-Radiusnew",
+  "branch": "main",
+  "commit": "9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7",
+  "tree": "96bfc831261cef0e13e5794b924b4687d581bba0",
+  "fromVersion": "24.0.11",
+  "version": "24.0.12",
+  "platform": "linux-x64",
+  "schemaPolicy": "unchanged",
+  "labAccepted": true,
+  "keyId": "01c3ddb461ea7b4bb8fc0555",
+  "expiresAt": "2027-01-07T16:35:56.071Z",
+  "notes": "تحديث من 24.0.11 إلى 24.0.12 لنظام حضرموت راديوس الحديث.\nتبسيط ربط MikroTik المحلي، وتحسين فتح ستارلينك، والحفاظ على مدخلات الراوترات والأنتينات وإعدادات الشركة عند تجديد الجلسة، وتجهيز وصول Nginx إلى ملفات الواجهة بعد التحديث.\nيتطلب تثبيتًا مكتملًا على 43 هجرة وحساب www-data وأداة setfacl. لا تغيير لمخطط البيانات أو إعدادات FreeRADIUS أو البوابات السحابية.\nاحفظ نسخة خارجية واختر فترة صيانة لتوقف خدمات اللوحة مؤقتًا. بعد التحديث افحص تسجيل الدخول والمصادقة والمحاسبة والربط السحابي.",
+  "archiveSize": 42967040,
+  "archiveSha256": "4dafdcba7d81e86c0350e98a5abfadb3daa7468286450b75c68e27f426cdf9b0",
+  "signature": "mPuN/kaZnRzxxjA3RCvz2n3uRpMjMXWKmRoAapb3BWcuLYS3JSSovsFQSVqArV9TpRqI+QgpJ4yb/GjXpLiSDQ=="
+}
