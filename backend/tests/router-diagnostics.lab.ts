@@ -51,7 +51,7 @@ vi.mock('@/server/db/client', () => ({
     router: { findUnique: mocks.router,findMany:mocks.devices },
     sessionObservation:{findMany:async()=>[]},$executeRaw:mocks.store,
     routerProvision: { findMany: mocks.provisions, findFirst: mocks.pending },
-    radacct: { aggregate: mocks.aggregate, count: mocks.count },
+    radacct: { aggregate: mocks.aggregate }, $queryRaw: mocks.count,
   },
 }));
 vi.mock('@/server/services/radius/field-check', () => ({fieldCheck:mocks.samples}));
@@ -72,7 +72,7 @@ beforeEach(() => {
   mocks.scope.mockResolvedValue({ isGlobal: false, allowedRouterIds: [device.id] });
   mocks.router.mockResolvedValue(device);
   mocks.aggregate.mockResolvedValue(history(5));
-  mocks.count.mockResolvedValue(0);
+  mocks.count.mockResolvedValue([]);
   mocks.tool.mockResolvedValue(true);
   mocks.network = true;
   mocks.samples.mockResolvedValue(null);
@@ -97,6 +97,15 @@ async function run(deep: boolean, fixture?: string, expected = 200) {
 }
 const check = (data: { checks: { id: string; status: string; detailAr: string }[] }, id: string) =>
   data.checks.find(row => row.id === id)!;
+
+test('a reachable API cannot turn unconfirmed RADIUS sessions into active ones', async () => {
+  const lastReceipt = new Date(Date.now() - 20 * 60000);
+  mocks.count.mockResolvedValue([{ip:device.nasname, opened:98n, recent:0n, lastReceipt}]);
+  const report = await run(false);
+  expect(report.connectionReport).toMatchObject({sessions:0, stale:98, receiptWindowMinutes:15,
+    lastReceipt:lastReceipt.toISOString()});
+  expect(report.radiusAccounting).toMatchObject({state:'degraded', activeSessionsCount:0, staleSessionsCount:98});
+});
 
 test('TCP alone proves neither API auth nor RADIUS auth or CoA readiness', async () => {
   const data = await run(false, 'basic');

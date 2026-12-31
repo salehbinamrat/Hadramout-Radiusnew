@@ -176,6 +176,7 @@ export async function GET(request: NextRequest) {
     let onlineHotspotUsers = 0;
     let onlinePppoeUsers = 0;
     let sessionFreshness: Awaited<ReturnType<typeof displaySessions>>['freshness'] | null = null;
+    let radiusReceipts: Awaited<ReturnType<typeof readSessionCounts>>['receipts'] = null;
     // Match /api/sessions. RADIUS is counted in SQL and local accounts
     // come only from local routers. Avoid duplicate polling and counting.
     const localRouterIds = scopedRouters.filter(r => r.authMode === 'local').map(r => r.id);
@@ -201,6 +202,7 @@ export async function GET(request: NextRequest) {
         }
       }
       const local = localSessionCounts(rows, allowed);
+      radiusReceipts = radius.receipts;
       activeSessionsPPPoE = radius.pppoe + local.pppoe;
       activeSessionsHotspot = radius.hotspot + local.hotspot;
       onlineHotspotUsers = radius.hotspotUsers + local.hotspotUsers;
@@ -504,6 +506,7 @@ export async function GET(request: NextRequest) {
       },
       financials,
       sessionFreshness,
+      radiusReceipts,
       unavailable,
       quality: {
         unavailable,

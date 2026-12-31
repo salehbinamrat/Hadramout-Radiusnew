@@ -1,4 +1,5 @@
 import 'server-only'
+import { receiptWindow } from '@/server/services/radius/session-freshness';
 import { prisma } from '@/server/db/client'
 import { batchListPppActive, listPppActive } from '@/server/services/mikrotik/ppp-secret.service'
 import { subscriberRouterEvidence, type SubscriberRouter } from './access-policy'
@@ -45,7 +46,7 @@ export async function resolveOnlineUsernames(users: OnlineCheckUser[], isGlobal:
   }
   if (byName.size) {
     const sessions = await prisma.radacct.findMany({
-      where: { username: { in: [...byName.keys()] }, nasipaddress: { in: [...addresses] }, acctstoptime: null },
+      where: { username: { in: [...byName.keys()] }, nasipaddress: { in: [...addresses] }, acctstoptime: null, receivedAt: receiptWindow() },
       select: { username: true, nasipaddress: true },
     })
     // Two independent IN clauses alone also match the crossed pairs.
@@ -86,7 +87,7 @@ export async function resolveOnlineUsernames(users: OnlineCheckUser[], isGlobal:
 async function resolveGlobalOnline(users: OnlineCheckUser[], state?: SessionLookup): Promise<Set<string>> {
   const wanted = new Set(users.map((u) => u.username))
   const open = await prisma.radacct.findMany({
-    where: { username: { in: [...wanted] }, acctstoptime: null },
+    where: { username: { in: [...wanted] }, acctstoptime: null, receivedAt: receiptWindow() },
     select: { username: true },
   })
   const online = new Set(open.map((s) => s.username))

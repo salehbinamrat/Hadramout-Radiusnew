@@ -16,7 +16,7 @@ interface HealthCenterPayload {
     activeSessionsTotal?: number | null;
   };
   services?: {
-    freeradius?: { status?: string; activeSessionsTotal?: number | null };
+    freeradius?: { status?: string; activeSessionsTotal?: number | null; unconfirmedSessionsTotal?: number | null };
     backup?: BackupReport | null;
   };
   resources?: {
@@ -41,6 +41,7 @@ function HealthStatus() {
 
   const radiusStatus = data?.services?.freeradius?.status ?? 'unknown';
   const radiusSessions = data?.services?.freeradius?.activeSessionsTotal;
+  const unconfirmed = data?.services?.freeradius?.unconfirmedSessionsTotal;
   const activeSessions = radiusSessions === undefined ? data?.summary?.activeSessionsTotal ?? null : radiusSessions;
   const isGlobal = data?.scope?.isGlobal === true;
   const backup = data?.services?.backup;
@@ -99,7 +100,8 @@ function HealthStatus() {
             <strong className="font-mono tabular-nums text-foreground" dir="ltr">
               {activeSessions !== null ? activeSessions.toLocaleString('en-US') : 'غير متاح'}
             </strong>
-            {activeSessions !== null && <span className="hidden sm:inline">جلسة نشطة</span>}
+            {activeSessions !== null && <span className="hidden sm:inline">جلسة حديثة</span>}
+            {!!unconfirmed && <span className="text-amber-800 dark:text-amber-300">· {unconfirmed} غير مؤكدة</span>}
           </span>
 
           {isGlobal && (

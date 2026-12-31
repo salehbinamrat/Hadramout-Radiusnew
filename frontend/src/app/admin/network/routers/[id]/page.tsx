@@ -14,7 +14,7 @@ type Report={
   site:null|{id:string;tunnelIp:string;lastVerifiedAt:string|null;lastHandshakeAgeSec:number|null};
   authState:string;observedAt:string|null;decision?:string;accounting:string;ack?:boolean|null;accountingTime:string|null;
   managementHint?:string; attemptStatus?:string|null; lastNasAccountingAt?:string|null;
-  sessions:number|null;stale:number|null;
+  sessions:number|null;stale:number|null;lastReceipt?:string|null;receiptWindowMinutes?:number;
   localProfiles?:boolean;
   apiManagement?:{expectedUpdatedAt:string}|null;
   packetEvidence?:{state:'OBSERVED'|'NOT_SEEN'|'UNAVAILABLE';source?:string;declared:'MATCH'|'DIFFERENT'|'UNKNOWN'};
@@ -154,7 +154,10 @@ export default function RouterDetails(){
         {[0,3,4].includes(tab)&&<>
           <Item label="محاسبة آخر محاولة" value={r.accounting} hint={accountingAdvice(r)}/>
           {r.lastNasAccountingAt&&<Item label="آخر حزمة محاسبة للراوتر" value={time(r.lastNasAccountingAt)} hint="تشمل جميع جلسات هذا الراوتر."/>}
-          <Item label="جلسات بلا نهاية مسجلة" value={r.sessions??'تعذر التحقق'} hint={'قراءات متأخرة '+(r.stale??'غير معروفة')}/>
+          <Item label="جلسات RADIUS بتحديث حديث" value={r.sessions??'تعذر التحقق'}
+            hint={r.receiptWindowMinutes ? 'خلال آخر '+r.receiptWindowMinutes+' دقيقة' : undefined}/>
+          {!!r.stale && <Item label={r.sessions===0&&r.lastReceipt?'انقطعت تحديثات جلسات RADIUS':'جلسات غير مؤكدة'}
+            value={r.stale+' خارج عدد المتصلين'} hint={r.lastReceipt?'آخر تحديث بتوقيت عدن · '+new Date(r.lastReceipt).toLocaleString('ar-YE-u-nu-latn',{timeZone:'Asia/Aden'}):'لم يتوفر وقت استلام موثوق.'}/>}
           <Item label="إقرار الفصل لآخر محاولة" value={r.ack==null?'لم يتم اختباره':r.ack?'وصل الإقرار':'لم يتأكد'} hint="راجع نهاية الجلسة وعداداتها في الفحص الميداني."/>
         </>}
         {[0,5].includes(tab)&&<Item label="النفق" value={r.tunnel} hint={r.site?[r.site.tunnelIp,time(r.site.lastVerifiedAt),r.tunnelNote].filter(Boolean).join(' · '):undefined}/>}

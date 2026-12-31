@@ -1,4 +1,5 @@
 import 'server-only'
+import { receiptWindow } from '@/server/services/radius/session-freshness';
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/server/db/client'
 import { displaySessions } from '@/server/services/mikrotik/display-sampler'
@@ -83,14 +84,14 @@ export async function getConnectivitySnapshot(scope: Prisma.pppoeUserWhereInput,
   // batches, including the 5001st identity even if earlier rows are duplicates.
   let cursor = 0n
   const addresses = [...routerByNas.keys()]
+  const receivedAt = receiptWindow(new Date(nowMs))
   const last = addresses.length ? await prisma.radacct.findFirst({
-    where: { acctstoptime: null, nasipaddress: { in: addresses } }, orderBy: { radacctid: 'desc' }, select: { radacctid: true },
+    where: { acctstoptime: null, receivedAt, nasipaddress: { in: addresses } }, orderBy: { radacctid: 'desc' }, select: { radacctid: true },
   }) : null
   while (last && cursor < last.radacctid) {
     const rows = await prisma.radacct.findMany({
       where: {
-        acctstoptime: null, nasipaddress: { in: addresses }, radacctid: { gt: cursor, lte: last.radacctid },
-        OR: [{ acctupdatetime: null }, { acctupdatetime: { gte: new Date(nowMs - 8 * 3600000) } }],
+        acctstoptime: null, receivedAt, nasipaddress: { in: addresses }, radacctid: { gt: cursor, lte: last.radacctid },
         NOT: [{ acctsessionid: { startsWith: 'mt-sync-' } }, { acctsessionid: { startsWith: 'hs-sync-' } }],
       },
       select: {

@@ -1,3 +1,4 @@
+import { receiptWindow } from '@/server/services/radius/session-freshness';
 import { logError as pinoLogError, logWarn } from '@/server/logger';
 import { secureRandomInt } from '@/server/crypto/secure-random';
 import { validSubscriberDocuments } from './upload-claim';
@@ -288,7 +289,7 @@ export async function getPppoeUserById(id: string, scopeWhere: Record<string, un
   const addresses = isGlobal ? null : evidence?.addresses ?? [];
   const activeSession = addresses?.length === 0 ? null : await prisma.radacct.findFirst({
     where: {
-      username: user.username, acctstoptime: null,
+      username: user.username, acctstoptime: null, receivedAt: receiptWindow(),
       ...(addresses && { nasipaddress: { in: addresses } }),
     },
     orderBy: { acctstarttime: 'desc' },

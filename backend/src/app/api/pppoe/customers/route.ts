@@ -1,3 +1,4 @@
+import { receiptWindow } from '@/server/services/radius/session-freshness';
 import { getErrorCode } from '@/lib/error-utils';
 import { secureRandomAlphaNum, secureRandomInt } from '@/server/crypto/secure-random';
 import { yemenMobile, yemenPhoneVariants } from '@/lib/yemen-phone';
@@ -55,7 +56,7 @@ async function activeUsers(users: { username: string; router: SubscriberRouter |
   const names = users.map(u => u.username);
   if (global) {
     const rows = await prisma.radacct.findMany({
-      where: { username: { in: names }, acctstoptime: null },
+      where: { username: { in: names }, acctstoptime: null, receivedAt: receiptWindow() },
       select: { username: true }, distinct: ['username'],
     });
     for (const row of rows) online.add(row.username);
@@ -70,7 +71,7 @@ async function activeUsers(users: { username: string; router: SubscriberRouter |
   if (!addresses.size) return online;
   const rows = await prisma.radacct.findMany({
     where: {
-      username: { in: [...addresses.keys()] }, acctstoptime: null,
+      username: { in: [...addresses.keys()] }, acctstoptime: null, receivedAt: receiptWindow(),
       nasipaddress: { in: [...new Set([...addresses.values()].flat())] },
     },
     select: { username: true, nasipaddress: true },

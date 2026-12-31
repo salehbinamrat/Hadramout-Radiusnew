@@ -1,6 +1,7 @@
 'use client';
 
 import PanelReadError from './PanelReadError';
+import { RadiusReceiptNotice, type RadiusReceipts } from '@/components/admin/RadiusReceipts';
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
@@ -207,6 +208,7 @@ interface AgentSaleEntry {
 }
 
 interface DashboardStatsResponse {
+  radiusReceipts?: RadiusReceipts | null;
   success: boolean;
   stats: DashboardStats;
   financials?: MonthlyFinancials | null;
@@ -632,6 +634,8 @@ export default function AdminDashboard() {
           )}
         </div>
       )}
+
+      {!sessionError && <RadiusReceiptNotice value={dashboardQuery.data?.radiusReceipts} partial={incomplete} />}
 
       {/* 1. MOST PROMINENT: 6 Clickable Hotspot KPI Cards */}
       <section aria-label="إحصائيات الهوتسبوت">

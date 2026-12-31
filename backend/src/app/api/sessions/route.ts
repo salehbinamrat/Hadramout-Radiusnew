@@ -291,7 +291,7 @@ export async function GET(request: NextRequest) {
         totalBandwidthFormatted: formatBytes(totalBandwidth),
       },
       allTimeStats: null,
-      freshness: { ...freshness, observations },
+      freshness: { ...freshness, observations, radiusReceipts: radius.receipts },
       pagination: {
         page,
         limit, total: stats.total,

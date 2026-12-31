@@ -71,6 +71,7 @@ interface HealthCenterPayload {
     isActive: boolean;
     connectionMode: 'VPN' | 'LAN';
     activeSessions: number | null;
+    unconfirmedSessions?: number | null;
     lastAccountingAt: string | null;
     source?: string;
     reachable?: boolean | null;
@@ -395,7 +396,9 @@ export default function SystemHealthCenterPage() {
                           <td className="px-4 py-2.5">
                             <Badge variant="outline">{r.connectionMode}</Badge>
                           </td>
-                          <td className="px-4 py-2.5 font-mono font-semibold">{r.activeSessions ?? 'غير متاح'}</td>
+                          <td className="px-4 py-2.5 font-mono font-semibold">{r.activeSessions ?? 'غير متاح'}
+                            {!!r.unconfirmedSessions && <div className="text-xs text-amber-800 dark:text-amber-300">{r.unconfirmedSessions} غير مؤكدة</div>}
+                          </td>
                           <td className="min-w-[200px] space-y-1 px-4 py-2.5 text-xs">
                             <div className="flex flex-wrap items-center gap-2">
                               {statusBadge(r.severity)}

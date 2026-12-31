@@ -77,6 +77,8 @@ async function check(root) {
         };
         return route.fulfill({json:{
           success:true,routers:[{id:'fixture',name:'شبكة مختبر'}],
+          radiusReceipts: {recent:calls===3?1:0,unconfirmed:calls===2?98:calls===3?97:0,
+            lastReceipt:'2026-12-31T17:24:15.792Z',windowMinutes:15},
           stats:{totalVouchers:calls===5?76:9876,activeSessionsPPPoE:17,activeSessionsHotspot:0,onlineHotspotUsers:0,upcomingInvoices:[]},
           sessionFreshness:live,unavailable:calls===4?['sessions']:status==='ready'?[]:['mikrotik'],
         }});
@@ -96,14 +98,20 @@ async function check(root) {
       await verify('ready',/اكتمل رصد/);
       assert.equal(calls,2);
       assert.match(await cards.innerText(),/0 جلسة نشطة/);
+      const gap = page.getByRole('status').filter({hasText:'جلسات غير مؤكدة'});
+      assert.match(await gap.innerText(),/انقطعت تحديثات جلسات RADIUS[\s\S]+98[\s\S]+بتوقيت عدن/);
+      assert.ok(await gap.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
       await verify('stale',/آخر رصد/);
       assert.doesNotMatch(await cards.innerText(),/المتصلون الآن/);
       const retry=page.getByRole('button',{name:'تحديث الرصد'});
       await retry.click();
       await verify('partial',/تعذّر 1/);
+      assert.match(await gap.innerText(),/رصد جلسات RADIUS[\s\S]+97/);
+      assert.doesNotMatch(await gap.innerText(),/انقطعت/);
       assert.match(await cards.innerText(),/غير متاح/);
       await retry.click();
       await verify('error',/تعذّر تحديث الجلسات/);
+      assert.equal(await gap.count(),0);
       assert.equal(calls,4);
       assert.match(await cards.innerText(),/9,876/);
       await page.selectOption('#dashboard-router-filter','fixture');
