@@ -1,0 +1,14 @@
+SCOPE routers خاص براوتر r1 فقط allowed [ 1 ] replay true
+SCOPE networks يعمل في تريم allowed [ 1, 2 ] replay true
+SCOPE networks يعمل في المكلا allowed [ 3 ] replay true
+SCOPE networks يعمل في تريم، المكلا allowed [ 1, 2, 3 ] replay true
+SCOPE owner راوترات اختبار المعتمدة لهذه الدفعة · r1، r2، r3 allowed [ 1, 2, 3 ] replay true
+SCOPE system جميع شبكات النظام الحالية والمستقبلية allowed [ 1, 2, 3, 4 ] replay true
+SCOPE routers يعمل على r1، r3 allowed [ 1, 3 ] replay true
+PDF issue scope matched 618 ms
+PDF reprint scope matched 383 ms
+PASS concurrent single and double device slots
+PASS 2001 cards, 2001 grants, interrupt, replay, permission checks, resume 3894 ms
+SCOPE owner راوترات اختبار المعتمدة لهذه الدفعة · a0، a1، a10، a11، a12، a13، a14، a15، a16، a17، a18، a19، a2، a20، a21، a22، a23، a24، a25، a26، a27، a28، a29، a3، a30، a31، a32، a33، a34، a35، a36، a37، a38، a39، a4، a5، a6، a7، a8، a9، r1، r2، r3 allowed [ 1, 2, 3 ] replay true
+PASS API registration create-only, direct scope denial, legacy single snapshot and replay
+PASS scope, 43 devices, authorization, concurrency, revoked permission, ownership, explicit global

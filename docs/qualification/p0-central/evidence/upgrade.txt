@@ -1,0 +1,5 @@
+PASS populated pre-migration schema
+PASS isolated restore and comparison of accounting, receipts, stock and grants
+PASS preserved grants, unproven NULL denied, delete blocked, 850 -> 820 B, 90 -> 100 s
+PASS independent archive and current session counted once
+PASS freeze and resume 90 minutes after simulated two hours, no duplicate renewal

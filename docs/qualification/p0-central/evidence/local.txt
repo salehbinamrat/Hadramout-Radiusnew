@@ -1,0 +1,32 @@
+ℹ tests 983
+ℹ pass 983
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 75575.176778
+ℹ tests 115
+ℹ pass 115
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 330.784621
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 693.919822
+ℹ tests 36
+ℹ pass 36
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3127.85999
+ Test Files  7 passed (7)
+      Tests  228 passed (228)
+   Duration  1.31s (import 64%, tests 19%, transform 13%, worker 4%)
+All local groups passed. External integration checks are separate.
