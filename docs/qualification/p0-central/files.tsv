@@ -1,3 +1,4 @@
+M	.github/workflows/agent-vouchers.yml
 M	CHANGELOG.md
 M	README.md
 M	VERSION
@@ -68,8 +69,10 @@ M	backend/tests/p0-hardening-suite.test.mjs
 A	backend/tests/p0-presence.lab.cjs
 A	backend/tests/p0-scope.lab.cjs
 A	backend/tests/p0-upgrade.lab.cjs
+M	backend/tests/phase1-security-hardening.test.mjs
 M	backend/tests/phase8-production-hardening.test.ts
 M	backend/tests/pppoe-customer-scope.test.mjs
+M	backend/tests/pppoe-session-sync.lab.cjs
 M	backend/tests/radius-duration-runtime-fixture.mjs
 M	backend/tests/radius-login-policy.test.mjs
 M	backend/tests/radius-login.lab.cjs
