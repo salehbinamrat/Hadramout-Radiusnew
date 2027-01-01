@@ -36,6 +36,11 @@ try {
     ['scripts/verify-dell42-maintenance.mjs'],
     ['scripts/dell42-worker-guest.sh'],
     ['deploy/migrations-v24.json'],
+    ['deploy/check-migration-history.mjs'],
+    ['backend/prisma/schema.prisma'],
+    ['backend/prisma/migrations/20270101000600_plan_editions/migration.sql'],
+    ['scripts/dell42-switch-lab.sh'],
+    ['backend/src/server/services/radius/stock-audit.ts','100644','87eaa503c6af229ccd2a4b663d8d8701ff407e31'],
   ]) {
     git(['read-tree', head]);
     git(['update-index', '--add', '--cacheinfo', mode ?? '100644', oid ?? blob, path]);

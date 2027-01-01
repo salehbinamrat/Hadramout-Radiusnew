@@ -20,6 +20,7 @@ export function checkDelegationBoundary(target) {
   assert.equal(denied.status, 1);
   assert.equal(denied.stderr.trim(), 'DELL42_MAINTENANCE_HOLD');
   git(['merge-base', '--is-ancestor', reviewed49, target]);
+  git(['merge-base', '--is-ancestor', qualified49, target]);
   checkReviewedInputs(target);
 }
 
@@ -39,6 +40,18 @@ const protectedChanges = [
   ['backend/src/server/services/voucher-access.ts', 'd2a9c7e199161450bdb507eb8cc3ad2fe789b92d', '206d0ef5d7b500d162abfbe5bbb048d11d222000'],
 ];
 
+const qualified49 = 'f45acab46671ad975e843809c4184efc74085c92';
+// Keep every previous control. Check the new diff separately against the
+// immutable qualification commit, including both old and new blob identities.
+const editionChanges = [
+  ['backend/prisma/migrations/20270101000600_plan_editions/migration.sql',null,'7f64a006032f14998a3512453179dfb9d649e00b'],
+  ['backend/prisma/schema.prisma','011f3396e2f9c8d39b169ec4be697ad9c51abf97','992f2cc983318beb563202d454592feec3abd759'],
+  ['backend/src/server/services/radius/stock-audit.ts','87eaa503c6af229ccd2a4b663d8d8701ff407e31','c021597fb8e2de02d6284dc150aab4a954143b2e'],
+  ['deploy/check-migration-history.mjs','d39da9c83124bf9073de900a1745fedff54a1c57','35a546cf8b8affd9a5e2d393f39fe0f0b670ac86'],
+  ['deploy/migrations-v24.json','eefe74facd1df54884a9acb2c4b41d9e90afe51a','9e80cd0fd5c3bb16b9640a3ab948de1e1e4be65d'],
+  ['scripts/dell42-switch-lab.sh','3c5ab81e6ea561d5a8e090ae9945ebc66c59d3fa','2128edda8e07b4f5cc40a1a25d8b970fef5b6209'],
+];
+
 export function checkReviewedInputs(target) {
   assert.match(target, /^[0-9a-f]{40}$/);
   checkSchema49(reviewed49);
@@ -49,12 +62,20 @@ export function checkReviewedInputs(target) {
     ['backend/src/server/services/voucher-access.ts', '206d0ef5d7b500d162abfbe5bbb048d11d222000'],
     ['backend/src/server/services/retirement-queue.ts', '10a10a9a7edc0abe27fe45344506b29ab84f1cf6'],
   ];
+  checkStep(reviewed49,qualified49,roots,protectedChanges);
+  const updated = new Map(roots);
+  updated.set('backend/prisma','b55c2714c4f8fc6f95f18e5380b9871ce194bfdd');
+  updated.set('backend/src/server/services/radius','24984c219d9907c55bd4c539006c9e4da72ae34f');
+  checkStep(qualified49,target,[...updated],editionChanges);
+}
+
+function checkStep(base,target,roots,changes) {
   for (const [dir, oid] of roots) assert.equal(git(['rev-parse', target + ':' + dir]), oid, dir);
-  const raw = git(['diff', '--raw', '--no-abbrev', '--no-renames', reviewed49, target, '--',
+  const raw = git(['diff', '--raw', '--no-abbrev', '--no-renames', base, target, '--',
     ...roots.map(([path]) => path), ...unchanged, 'deploy', 'backend/src/server/services/network',
     'scripts/publisher-repository.mjs', 'scripts/dell42-worker-guest.sh',
     'scripts/dell42-switch-lab.sh', 'scripts/panel-switch-lab.mjs']);
-  const expected = protectedChanges.map(([path, before, after]) =>
+  const expected = changes.map(([path, before, after]) =>
     `:${before ? '100644' : '000000'} 100644 ${before ?? '0'.repeat(40)} ${after} ${before ? 'M' : 'A'}\t${path}`);
   assert.deepEqual(raw.split('\n').sort(), expected.sort(), 'Unreviewed protected input or mode');
 }
