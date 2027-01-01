@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePermissions } from '@/hooks/usePermissions';
 
 type Item = { id: string; name: string };
-type Rule = { operation: string; routers: string[]; networks: string[]; all: boolean };
+type Rule = { batches?: string[]; operation: string; routers: string[]; networks: string[]; all: boolean };
 type Policy = {
   app: boolean;
   web: boolean;
@@ -25,11 +25,13 @@ type Directory = {
   events: { id: string; action: string; createdAt: string; actorId: string; organizationId: string }[];
   profiles: Item[];
   antennas: Item[];
-  terminals: Item[];
+  terminals: (Item & {digest?:string;linkedFiles?:number;routerId?:string})[];
   resources: { resourceId: string; organizationId: string; kind: string }[];
   review: { kind: string; _count: number }[];
 };
 type Preview = {
+  history?:Item[];
+  batchLimit?: string[];
   rights: Record<string, string[]>;
   denied: string[];
   live: boolean;
@@ -39,6 +41,7 @@ type Preview = {
 const labels: Record<string, string> = {
   presence: 'المتصلون والجلسات',
   routers: 'حالة الراوترات',
+  'finance.history': 'مقبوضات ومبيعات الكروت بحسب شبكة الأصل، بما فيها الراوترات المنقولة',
   'finance.receipts': 'المقبوضات الخارجية',
   'subscribers.count': 'أعداد المشتركين',
   'subscribers.list': 'أسماء المشتركين وحالاتهم',
@@ -48,12 +51,24 @@ const labels: Record<string, string> = {
   'vouchers.issue': 'إصدار الكروت',
   'vouchers.multi': 'إصدار مشترك',
   'vouchers.owner': 'جميع الوجهات المصرّح بها',
+  'vouchers.view': 'قائمة الكروت المقنّعة',
+  'vouchers.freeze': 'تجميد الكرت',
+  'vouchers.pause': 'إيقاف الكرت',
+  'vouchers.resume': 'استئناف الكرت',
+  'vouchers.disconnect': 'طلب فصل جلسات الكرت',
+  'vouchers.delete': 'حذف كرت غير مستخدم وغير مطبوع',
+  'vouchers.archive': 'أرشفة كرت منتهي',
+  'vouchers.batch_history': 'سجل دفعات الكروت',
   'vouchers.print': 'طباعة PDF',
   'vouchers.reprint': 'إعادة الطباعة',
   'vouchers.codes': 'الأرقام الكاملة في الملف',
   'vouchers.qr': 'رمز QR في الملف',
+  'notifications.receive': 'استلام تنبيهات الربط والمحاسبة',
+  'notifications.view': 'فتح تفاصيل التنبيه',
   'antennas.view': 'جرد الانتينات',
+  'antennas.remove': 'إيقاف مراقبة الانتينا وأرشفتها',
   'starlink.view': 'جرد أطباق ستارلينك',
+  'starlink.remove': 'فك الربط المحلي لصحن مستقل',
   'reports.csv': 'تصدير المقبوضات',
 };
 const panel = 'rounded-2xl border bg-card p-5 space-y-4 shadow-sm';
@@ -87,6 +102,93 @@ async function api<T>(body?: unknown): Promise<T> {
   });
   if (!res.ok) throw Error();
   return res.json();
+}
+type Unassigned = {
+  kind: 'receipt' | 'invoice';
+  page: number;
+  total: string;
+  records: number;
+  more: boolean;
+  rows: { id: string; amount: number }[];
+};
+function HistoricalLedger({org}:{org:string}) {
+  type Result={period:string;sites:{name:string;id:string;receipts:string;sales:string|null}[]};
+  const [data,set]=useState<Result>();
+  const [month,choose]=useState('');
+  const [busy,wait]=useState(false);
+  const [error,fail]=useState(false);
+  async function read() {
+    wait(true);
+    fail(false);
+    set(undefined);
+    try {
+      const result=await api<Result>({action:'history',organizationId:org,month:month||undefined});
+      choose(result.period);
+      set(result);
+    } catch {
+      fail(true);
+    } finally {wait(false);}
+  }
+  return <section className={panel} aria-label="مراجعة الإسناد المالي">
+    <h2 className="font-bold">السجل المالي بحسب شبكة الأصل</h2>
+    <p>مقبوضات الفواتير الخارجية وقيمة مبيعات دفعات الكروت ذات الملكية المثبتة في شهر عدن المحدد.</p>
+    <div className="flex flex-wrap items-center gap-2">
+      <input aria-label="شهر السجل المالي" type="month" value={month} disabled={busy}
+        onChange={e=>{set(undefined);fail(false);choose(e.target.value);}}/>
+      <button type="button" disabled={busy} onClick={read}>عرض السجل المالي</button>
+    </div>
+    {error && <p role="alert">تعذرت قراءة السجل. تحقق من وجود شبكات للجهة والفترة المختارة.</p>}
+    {data && <>
+      <p>المقبوضات الخارجية المسندة · {data.sites.reduce((s,r)=>s+BigInt(r.receipts),BigInt(0)).toString()} ر.ي</p>
+      {data.sites.map(n=><p key={n.id}>{n.name} · المقبوضات {n.receipts} ر.ي · الكروت {n.sales===null?'قيد المراجعة':n.sales+' ر.ي'}</p>)}
+    </>}
+  </section>;
+}
+function UnassignedLedger() {
+  const [data, set] = useState<Unassigned>();
+  const [busy, wait] = useState(false);
+  const [failed, fail] = useState(false);
+  async function read(kind: Unassigned['kind'], page = 1) {
+    wait(true);
+    fail(false);
+    set(undefined);
+    try {
+      set(await api<Unassigned>({ action: 'unassigned', kind, page }));
+    } catch {
+      fail(true);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <fieldset disabled={busy} className={panel}>
+      <legend>مراجعة الحركات غير المسندة في النظام</legend>
+      <p>الفواتير بقيمتها الاسمية، والمقبوضات الخارجية بسجل السداد. لا تُجمع القائمتان كإيراد واحد.</p>
+      <button className="underline" onClick={() => read('receipt')}>
+        المقبوضات
+      </button>
+      {' · '}
+      <button className="underline" onClick={() => read('invoice')}>
+        الفواتير
+      </button>
+      {busy && <p>جارٍ التحقق…</p>}
+      {failed && <p role="alert">تعذّر التحقق من السجل.</p>}
+      {data && (
+        <>
+          <p>
+            {data.kind === 'receipt' ? 'مقبوضات' : 'فواتير'} غير مسندة · {data.records} · {data.total} ريال يمني
+          </p>
+          {data.rows.map((r) => (
+            <p key={r.id}>
+              <bdi>{r.id}</bdi> · {r.amount} ريال
+            </p>
+          ))}
+          {data.page > 1 && <button onClick={() => read(data.kind, data.page - 1)}>السابق</button>}
+          {data.more && <button onClick={() => read(data.kind, data.page + 1)}>التالي</button>}
+        </>
+      )}
+    </fieldset>
+  );
 }
 function Workspace() {
   const [data, set] = useState<Directory>();
@@ -203,6 +305,24 @@ function Workspace() {
               {data.review.reduce((n, r) => n + r._count, 0)}
             </p>
           </section>
+          <UnassignedLedger />
+          {selected && <HistoricalLedger key={org+':history:'+epoch} org={org} />}
+          {selected && data.terminals.filter(t=>t.digest && t.routerId && data.resources.some(
+            b=>b.organizationId===org && b.kind==='terminal' && b.resourceId===t.id
+          )).map(t=><details className={panel} key={t.digest}>
+            <summary>مراجعة فك الربط المحلي · {t.name} · {t.id.slice(0,8)}</summary>
+            <p>سيُفصل الصحن عن الراوتر وعن {t.linkedFiles} من ملفات الخدمة، وتُلغى مهام هذه الملفات المعلّقة والجارية محليًا. تبقى ملفات الخدمة وحساب المزود والفواتير كما هي.</p>
+            <form onSubmit={e=>{
+              e.preventDefault();
+              const reason=String(new FormData(e.currentTarget).get('reason')??'').trim();
+              if(reason.length<5 || !confirm('اعتماد فك الربط المحلي لهذا الصحن وإيقاف مهامه؟')) return;
+              void save({action:'detachTerminal',terminalId:t.id,digest:t.digest,organizationId:org,reason,confirm:true});
+            }}>
+              <label>سبب فك الربط <input name="reason" required minLength={5} maxLength={191}/></label>
+              <button className={btn} type="submit">فك الربط المحلي بعد المراجعة</button>
+            </form>
+          </details>)}
+          {selected?.active && <Transfer key={org+epoch} data={data} org={org} save={save} />}
           {selected?.active && <Editor key={org + epoch} data={data} org={org} save={save} />}
           <details className={panel}>
             <summary>أحدث عمليات الإدارة</summary>
@@ -257,7 +377,9 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
         active: fields.has('active'),
         startsAt: fromLocal(get('start')),
         endsAt: get('end') ? fromLocal(get('end')) : null,
-        grants: grantList,
+        grants: grantList.map(g => g.batches ? {
+          ...g, batches: g.batches.map(b => b.trim()).filter(Boolean),
+        } : g),
       };
       const command = {
         organizationId: org,
@@ -265,6 +387,7 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
         version: current?.version,
         policy,
         futureConfirmed: fields.has('future'),
+        ...(fields.has('clearBatchLimit') ? { clearBatchLimit: true } : {}),
       };
       if (!commit) {
         const result = await api<Preview>({ ...command, action: 'preview' });
@@ -513,15 +636,32 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
                       <input
                         type="checkbox"
                         checked={g.all}
-                        onChange={() => update({ ...blank(operation), all: !g.all })}
+                        onChange={() => update({ ...blank(operation), batches:g.batches, all: !g.all })}
                       />{' '}
                       جميع شبكات الجهة الحالية والمستقبلية
                     </label>
+                    {operation === 'vouchers.batch_history' && (
+                      <>
+                        <label>
+                          <input type="checkbox" checked={!!g.batches}
+                            onChange={() => update({ ...g, batches: g.batches ? undefined : [] })} />{' '}
+                          قصر السجل والمخزون والطباعة على دفعات محددة
+                        </label>
+                        {g.batches && <label>
+                          معرّفات الدفعات من سجل الإصدار، حتى 100 دفعة، كل معرّف في سطر
+                          <textarea className="w-full" dir="ltr" value={g.batches.join('\n')}
+                            onChange={e => update({ ...g, batches: e.target.value.split(/[\n،,]/) })} />
+                        </label>}
+                      </>
+                    )}
                     {!g.all &&
                       networks.map((n) => {
                         const list = routers.filter((r) => r.membership?.networkId === n.id);
                         const live = g.networks.includes(n.id);
                         const filtered = list.filter((r) => n.name.includes(query) || r.name.includes(query));
+                        if(operation==='finance.history') return <label key={n.id}>
+                          <input type="checkbox" checked={live} onChange={()=>update({...g,routers:[],networks:toggle(g.networks,n.id)})}/> {n.name}
+                        </label>;
                         if (!filtered.length) return null;
                         return (
                           <div key={n.id} className="border-s-2 ps-4">
@@ -570,10 +710,15 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
               النطاقات المحددة
             </label>
           )}
+          {current?.grants.some(g => g.batches) && !grantList.some(g => g.batches) &&
+            grantList.some(g => ['vouchers.batch_history','vouchers.print'].includes(g.operation)) && (
+            <label><input name="clearBatchLimit" type="checkbox" required /> أؤكد إزالة قيد الدفعات وتوسيع الوصول ضمن الراوترات المحددة</label>
+          )}
           {err && <p role="alert">{err}</p>}
           {preview && (
             <div className="rounded-xl border-s-4 border-teal-500 p-4">
               <h3>{preview.live ? 'العمليات المتاحة حاليًا' : 'التفويض غير سارٍ حاليًا'}</h3>
+              {preview.history?.length ? <p>السجل المالي بحسب شبكة الأصل · {preview.history.map(n=>n.name).join('، ')}</p> : null}
               {Object.entries(preview.rights).map(([k, ids]) => (
                 <p key={k}>
                   {labels[k]} ·{' '}
@@ -583,6 +728,7 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
                     .join('، ')}
                 </p>
               ))}
+              {preview.batchLimit && <p>الدفعات المسموحة فقط · <bdi>{preview.batchLimit.join('، ')}</bdi></p>}
               {preview.previous.length > 0 && (
                 <details>
                   <summary>الصلاحيات السابقة</summary>
@@ -655,4 +801,57 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
       </section>
     </>
   );
+}
+
+function Transfer({data,org,save}:{data:Directory;org:string;save:(body:unknown)=>Promise<void>}) {
+  type Preview = {previewId:string;sourceName:string;targetName:string;recipient:string;subscribers:number;rights:number;accounts:number};
+  const [source,pick]=useState('');
+  const [selected,select]=useState<string[]>([]);
+  const [to,choose]=useState('');
+  const [reason,explain]=useState('');
+  const [result,show]=useState<Preview>();
+  const [pending,wait]=useState(false);
+  const [error,fail]=useState('');
+  const sites=data.networks.filter(n=>n.organizationId===org);
+  const destination=data.networks.filter(n=>n.organizationId && n.organizationId!==org &&
+    data.organizations.some(o=>o.id===n.organizationId && o.active));
+  const body={action:'transfer',organizationId:org,sourceNetworkId:source,
+    targetNetworkId:to,routerIds:selected,reason};
+  const candidates=data.routers.filter(r=>r.membership?.networkId===source);
+  async function review(){
+    wait(true);fail('');show(undefined);
+    try { show(await api<Preview>(body)); }
+    catch { fail('تعذرت المعاينة. راجع الملكية والراوترات والدفعات غير المنجزة وارتباط الموزعين والأجهزة.'); }
+    finally { wait(false); }
+  }
+  return <details className={panel}>
+    <summary>نقل راوترات بين مالكين</summary>
+    <p>يُنقل إسناد الخدمة للمشتركين المرتبطين بالراوترات المحددة. تبقى الحركات السابقة للجهة الأصلية وتستمر حقوق استخدام الكروت دون نقل مخزونها. يمنع ارتباط أجهزة أو موزعين مستقلين النقل حتى مراجعتهم.</p>
+    <fieldset disabled={pending} className="space-y-3 min-w-0" onChange={()=>{show(undefined);fail('');}}>
+      <label>شبكة المصدر <select value={source} onChange={e=>{pick(e.target.value);select([]);}}>
+        <option value="">اختر الشبكة</option>{titled(sites)}
+      </select></label>
+      <div>{candidates.map(r=><label key={r.id} className="me-4">
+        <input type="checkbox" checked={selected.includes(r.id)}
+          onChange={()=>select(toggle(selected,r.id))}/> {r.name} · {r.id.slice(0,6)}
+      </label>)}</div>
+      <label>جهة الاستلام والشبكة <select value={to} onChange={e=>choose(e.target.value)}>
+        <option value="">اختر الوجهة</option>
+        {destination.map(n=><option key={n.id} value={n.id}>{data.organizations.find(o=>o.id===n.organizationId)?.name} · {n.name} · {n.id.slice(0,6)}</option>)}
+      </select></label>
+      <div><label>سبب النقل <input maxLength={191} value={reason} onChange={e=>explain(e.target.value)}/></label></div>
+      <button type="button" className={btn} disabled={!to || !selected.length || reason.trim().length<5} onClick={review}>معاينة أثر النقل</button>
+      {error && <p role="alert">{error}</p>}
+      {result && <section className="border-s-4 border-amber-500 p-3 space-y-2">
+        <p>{result.sourceName} ← {result.recipient} · {result.targetName}</p>
+        <p>الراوترات {selected.length} · المشتركون {result.subscribers} · حقوق الاستخدام المحفوظة {result.rights} · عضويات الجهتين {result.accounts}</p>
+        <p>ستنتهي جلسات مسؤولي الجهتين وستُزال المنح الثابتة للراوترات المنقولة. تُطبّق المنح المتجددة بحسب الوجهة. تنتهي المعاينة خلال خمس دقائق.</p>
+        <button type="button" className={btn} onClick={()=>{
+          if (!confirm('تأكيد النقل وإسناد المشتركين وفق المعاينة؟')) return;
+          show(undefined);
+          void save({...body,approval:{previewId:result.previewId,confirm:true}});
+        }}>اعتماد النقل الموثّق</button>
+      </section>}
+    </fieldset>
+  </details>;
 }

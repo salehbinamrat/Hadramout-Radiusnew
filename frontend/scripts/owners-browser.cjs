@@ -6,7 +6,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { randomUUID } = require('node:crypto');
 const assert = require('node:assert/strict');
-module.exports = async function test({ handler, organizationId, verify }) {
+module.exports = async function test({ handler, organizationId, verify, prepareReview, seedFinance, simulate }) {
   const dest = process.env.OWNERS_SCREEN_DIR;
   const frontend = path.resolve(__dirname, '..');
   const css = fs.readFileSync(process.env.OWNERS_CSS, 'utf8');
@@ -30,10 +30,14 @@ module.exports = async function test({ handler, organizationId, verify }) {
           '</style><body><div id="root"></div></body></html>',
       });
     });
-    const render = async (pathName) => {
+    const render = async (pathName, review=false) => {
       const output = await build({
         stdin: {
-          contents: `
+          contents: review ? `
+    import React from 'react';
+    import {createRoot} from 'react-dom/client';
+    import {ReviewQueue} from './src/app/admin/freeradius/status/ReviewQueue';
+    createRoot(document.getElementById('root')).render(<ReviewQueue edit={true}/>);` : `
     import React from 'react';
     import {createRoot} from 'react-dom/client';
     import Page from './src/app/${pathName}/page';
@@ -53,6 +57,16 @@ module.exports = async function test({ handler, organizationId, verify }) {
           {
             name: 'super-session',
             setup(b) {
+              if (review) {
+                b.onResolve({filter:/^@\/lib\/api$/},()=>({path:'http',namespace:'fixture'}));
+                b.onLoad({filter:/^http$/,namespace:'fixture'},()=>({
+                  contents:`export async function apiAdmin(url,init){
+                    const response=await fetch(url,init);
+                    if (!response.ok) throw Error('request');
+                    return response.json();
+                  }`,
+                }));
+              }
               b.onResolve({ filter: /^@\/hooks\/usePermissions$/ }, () => ({
                 path: 'super',
                 namespace: 'fixture',
@@ -83,7 +97,12 @@ module.exports = async function test({ handler, organizationId, verify }) {
     }
     await page.locator('input[name="web"]').check();
     await page.getByLabel('المتصلون والجلسات').check();
-    for (const name of ['نجم نت ·', 'انتظار 2 ·', 'انتظار 3 ·']) await page.getByLabel(name).check();
+    for (const name of ['نجم نت ·', 'انتظار 2 ·', 'انتظار 3 ·']) await page.getByRole('checkbox',{name}).check();
+    for (const label of ['استلام تنبيهات الربط والمحاسبة','فتح تفاصيل التنبيه']){
+      await page.getByLabel(label).check();
+      // Select every router displayed for this operation, including the pending sources.
+      for (const name of ['نجم نت ·', 'انتظار 2 ·', 'انتظار 3 ·']) await page.getByRole('checkbox',{name}).last().check();
+    }
     await button('معاينة ما سيراه المسؤول').click();
     await button('تأكيد حفظ التفويض').waitFor();
     await snap('grant', [page.locator('input[name="password"]'), page.locator('input[name="phone"]')]);
@@ -100,13 +119,133 @@ module.exports = async function test({ handler, organizationId, verify }) {
     await snap('network-manager');
     await page.setViewportSize({ width: 390, height: 844 });
     await snap('network-manager-narrow');
+    // R36. Hold a real background refresh after decoding its response. This
+    // exercises the stale-result guard even when fetch itself cannot be aborted.
+    const network = page.getByLabel('الشبكة', { exact: true });
+    await network.selectOption({ label: 'نجم نت' });
+    await page.getByText('74 حسابًا').waitFor();
+    await page.evaluate(() => {
+      const decode = Response.prototype.json;
+      Response.prototype.json = async function () {
+        const body = await decode.call(this);
+        if (new URL(this.url).pathname === '/api/network-manager') {
+          Response.prototype.json = decode;
+          await new Promise((release) => { window.releaseOld = release; });
+          window.returnedOld = true;
+        }
+        return body;
+      };
+      window.dispatchEvent(new Event('online'));
+    });
+    await page.waitForFunction(() => typeof window.releaseOld === 'function');
+    await network.selectOption({ label: 'تريم' });
+    const pending = page.getByRole('heading', { name: /^بانتظار الربط · التغطية 0 من 0/ });
+    await pending.waitFor();
+    await page.evaluate(() => window.releaseOld());
+    await page.waitForFunction(() => window.returnedOld === true);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await pending.isVisible(), true);
+    assert.equal(await network.locator('option:checked').textContent(), 'تريم');
+    assert.doesNotMatch(await page.locator('body').innerText(), /74 حساب/);
+    await network.selectOption('');
+    await page.getByText('74 حسابًا').waitFor();
+    console.log('PASS R36 held refresh from Najm returned after Tarim, pending state and selection retained');
     await page.getByLabel('الراوتر', { exact: true }).selectOption('r2');
     await page.getByRole('heading', { name: /^بانتظار الربط · التغطية 0 من 0/ }).waitFor();
     assert.doesNotMatch(await page.locator('body').innerText(), /74 حساب/);
     await page.getByLabel('الراوتر', { exact: true }).selectOption('r1');
     await page.getByText('74 حسابًا').waitFor();
+    await simulate('auth');
+    await page.getByLabel('الراوتر', { exact: true }).selectOption('r2');
+    const coverage = name=>page.getByRole('heading',{name,exact:true}).waitFor();
+    await coverage('تعذّر التحقق · التغطية 0 من 1');
+    assert.doesNotMatch(await page.locator('body').innerText(), /0 حسابًا/);
+    await button('فتح التنبيه').click();
+    await page.getByText(/تريم · انتظار 2 · آخر محاسبة/).waitFor();
+    await snap('accounting-gap');
+    await page.getByLabel('الراوتر', { exact: true }).selectOption('');
+    await coverage('الرصد جزئي · التغطية 1 من 2');
+    await page.getByText('74 حسابًا').waitFor();
+    await simulate('acct-stop');
+    await network.selectOption({label:'تريم'});
+    await coverage('الرصد مكتمل · التغطية 1 من 1');
+    assert.equal(await page.getByText('0 حسابًا',{exact:true}).count(),2);
+    assert.equal(await button('فتح التنبيه').count(),0);
+    await simulate('link-down');
+    await button('تحديث').click();
+    await coverage('منقطعة · التغطية 0 من 1');
+    await page.getByText(/انقطاع ربط موثّق/).waitFor();
+    await simulate('acct-stop');
+    await network.selectOption('');
+    await coverage('الرصد مكتمل · التغطية 2 من 2');
+    await page.getByText('74 حسابًا').waitFor();
+    console.log('PASS A05 T46 R31 Chromium pending, unavailable, scoped alert, partial, empty, disconnected, recovered 74/80');
     await button('تسجيل الخروج').click();
     await button('تسجيل الدخول').waitFor();
+    const {password:auditor,source,destination}=await seedFinance();
+    await page.setViewportSize({width:1150,height:900});
+    await render('admin/owners');
+    await page.getByLabel('الجهة النشطة').selectOption(organizationId);
+    const compare=async()=>{
+      await page.getByText('المقبوضات الخارجية المسندة · 1500 ر.ي',{exact:true}).waitFor();
+      await page.getByText(/^تريم · المقبوضات 1000 ر.ي/).waitFor();
+      await page.getByText(/^المكلا · المقبوضات 500 ر.ي/).waitFor();
+    };
+    const month=()=>page.getByLabel('شهر السجل المالي');
+    await month().fill('2026-01');
+    await button('عرض السجل المالي').click();
+    await compare();
+    if(dest)await page.getByLabel('مراجعة الإسناد المالي').screenshot({path:path.join(dest,'origin-admin.png')});
+    await render('network-manager');
+    await page.locator('input[name="username"]').fill('finance-lab');
+    await page.locator('input[name="password"]').fill(auditor);
+    await button('تسجيل الدخول').click();
+    await month().fill('2026-01');
+    await compare();
+    await snap('origin-manager');
+    const file=page.waitForEvent('download');
+    await button('تنزيل كشف المقبوضات').click();
+    const csv=fs.readFileSync(await (await file).path(),'utf8');
+    assert.match(csv,/2026-01,"تريم","انتظار 2",1000,YER/);
+    assert.match(csv,/2026-01,"المكلا","انتظار 3",500,YER/);
+    assert.equal(csv.trim().split(/\r?\n/).length,4);
+    await button('تسجيل الخروج').click();
+    await button('تسجيل الدخول').waitFor();
+    console.log('PASS R17 same subscriber moved, admin + manager Chromium, exported CSV, Tarim 1000, Mukalla 500, total 1500');
+    await render('admin/owners');
+    await page.getByLabel('الجهة النشطة').selectOption(organizationId);
+    await page.getByText('نقل راوترات بين مالكين',{exact:true}).click();
+    await page.getByLabel('شبكة المصدر').selectOption(source);
+    await page.getByRole('checkbox',{name:'انتظار 2 · r2'}).check();
+    await page.getByLabel('جهة الاستلام والشبكة').selectOption(destination);
+    const reason=page.getByLabel('سبب النقل');
+    await reason.fill('نقل مختبري موثّق');
+    await button('معاينة أثر النقل').click();
+    await button('اعتماد النقل الموثّق').waitFor();
+    await reason.fill('تعديل سبب النقل');
+    assert.equal(await button('اعتماد النقل الموثّق').count(),0);
+    await button('معاينة أثر النقل').click();
+    await button('اعتماد النقل الموثّق').waitFor();
+    if(dest)await page.locator('details').filter({hasText:'نقل راوترات بين مالكين'}).first()
+      .screenshot({path:path.join(dest,'transfer-preview.png')});
+    page.once('dialog',d=>d.accept());
+    await button('اعتماد النقل الموثّق').click();
+    await page.getByText(/حُفظ التغيير/).waitFor();
+    await month().fill('2026-01');
+    await button('عرض السجل المالي').click();
+    await compare();
+    console.log('PASS T14 Chromium preview invalidated on edit, confirmed move, history unchanged');
+    const hidden = await prepareReview();
+    await render('admin/freeradius/status',true);
+    await button('إعادة فحص الجلسات').click();
+    await page.getByText(/حجز الكرت قائم/).waitFor();
+    assert.equal((await page.locator('body').innerText()).includes(hidden),false);
+    assert.equal(await page.locator('article').count(),1);
+    await snap('review-queue');
+    page.once('dialog', dialog=>dialog.accept());
+    await button('مطابقة سجلات هذا الراوتر').click();
+    await page.getByText(/لا توجد جلسات غير مؤكدة/).waitFor();
+    await page.getByText(/أُغلق 1 سجل/).waitFor();
     assert.deepEqual(errors, []);
     console.log('PASS Chromium admin save, real web login/DB, no finance, 74/80, pending, 74/80 and logout');
   } finally {

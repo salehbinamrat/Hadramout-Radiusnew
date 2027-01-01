@@ -25,7 +25,7 @@ if [[ $(cat VERSION) == 24.0.15 ]]; then
   # Verify the protected boundary separately, then test ordinary signed panel
   # upgrades on the expanded schema using disposable future versions.
   node scripts/panel-switch-lab.mjs 9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7
-  echo "Schema 46 requires separate authorization. Dashboard tests start on the candidate."
+  echo "The expanded schema requires separate authorization. Dashboard tests start on the candidate."
 elif [[ $(cat VERSION) == 24.0.12 ]]; then
   base=$dell43
   git merge-base --is-ancestor "$base" "$GITHUB_SHA"

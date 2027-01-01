@@ -24,6 +24,8 @@ jobs:
         with:
           node-version: '24'
       - run: pnpm install --frozen-lockfile
+      - name: Generate Prisma SQL helpers for central admission tests
+        run: pnpm --filter @salfanet/backend exec prisma generate
       - name: Run P0 RADIUS, Guard & Security Unit Tests
         run: node --import ./scripts/test-paths.mjs --test backend/tests/p0-hardening-suite.test.mjs backend/tests/p0-behavioral-radius-and-vouchers.test.mjs backend/tests/coa-safety.test.mjs backend/tests/central-radius.test.mjs
       - name: Check RADIUS login policy and antenna retention

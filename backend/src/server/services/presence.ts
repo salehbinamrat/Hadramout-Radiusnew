@@ -1,11 +1,12 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { displaySessions, type DisplayProtocol } from './mikrotik/display-sampler';
 import { subscriberRouterEvidence, type SubscriberRouter } from './radius/access-policy';
-import { receiptWindow } from './session-freshness';
+import { fallbackSeconds, receiptWindow } from './session-freshness';
 
 type Router = SubscriberRouter & {name:string};
 type Evidence = {
   id:string; network:string|null; name:string|null; service:string|null;
+  hsWindow:number|bigint|null; pppWindow:number|bigint|null;
   epoch:Date|null; hotspot:Date|null; pppoe:Date|null; auth:Date|null;
   start:Date|null; interim:Date|null; stop:Date|null; down:Date|null; receipt:Date|null;
 };
@@ -22,6 +23,8 @@ export async function presencePlan(db: PrismaClient, routers: Router[], now: Dat
   const owners=await subscriberRouterEvidence(db,routers);
   const rows=ids.length?await db.$queryRaw<Evidence[]>`
     SELECT n.id, m.networkId AS network, w.name, c.service,
+      (SELECT w.windowSeconds FROM radius_windows w WHERE w.routerId=n.id AND w.service='hotspot' AND w.verifiedAt<=${now}) AS hsWindow,
+      (SELECT w.windowSeconds FROM radius_windows w WHERE w.routerId=n.id AND w.service='pppoe' AND w.verifiedAt<=${now}) AS pppWindow,
       MAX(IF(o.kind='epoch',o.read_at,NULL)) AS epoch,
       MAX(IF(o.kind='hotspot',o.read_at,NULL)) AS hotspot,
       MAX(IF(o.kind='pppoe',o.read_at,NULL)) AS pppoe,
@@ -33,7 +36,7 @@ export async function presencePlan(db: PrismaClient, routers: Router[], now: Dat
         AND t.outcome NOT IN ('PENDING','UNKNOWN') AND t.created_at<=${now}
         AND (t.source_ip=n.nasname OR (c.routerId IS NULL AND t.source_ip=n.ipAddress))) AS auth,
       (SELECT MAX(a.receivedAt) FROM radacct a WHERE a.nasipaddress=n.nasname
-        AND a.receivedAt>${receiptWindow(now).gt} AND a.receivedAt<=${now}
+        AND a.receivedAt<=${now}
         AND a.acctstoptime IS NULL AND a.acctsessionid NOT LIKE 'mt-sync-%'
         AND a.acctsessionid NOT LIKE 'hs-sync-%') AS receipt
     FROM nas n LEFT JOIN radius_members m ON m.routerId=n.id
@@ -53,12 +56,14 @@ export async function presencePlan(db: PrismaClient, routers: Router[], now: Dat
     const disconnected=!local && time(e.down)>Math.max(lastAccounting,epoch);
     const last=local?max(e.hotspot,e.pppoe):Math.max(lastAccounting,time(e.auth));
     const linked=last>0;
+    const windows={hotspot:Number(e.hsWindow??fallbackSeconds),pppoe:Number(e.pppWindow??fallbackSeconds)};
+    const maxWindow=e.service==='ppp'?windows.pppoe:e.service==='hotspot'?windows.hotspot:Math.max(windows.hotspot,windows.pppoe);
     const state:Result=!r.isActive?'disabled':!linked?'waiting':disconnected?'disconnected':
       local?(identity?.liveHost && last>epoch?'ready':'unavailable'):
-      identity?.addresses.length && lastAccounting>Math.max(epoch,+receiptWindow(now).gt)?'ready':'unavailable';
+      identity?.addresses.length && lastAccounting>Math.max(epoch,+receiptWindow(now,maxWindow).gt)?'ready':'unavailable';
     const services=protocols.filter(kind=>local?time(e[kind])>0:
       !e.service || e.service==='both'||e.service===(kind==='pppoe'?'ppp':kind));
-    return {id:r.id,network:e.network?'network:'+e.network:'router:'+r.id,name:e.name||r.name,local,state,services,
+    return {windows,verified:{hotspot:e.hsWindow!=null,pppoe:e.pppWindow!=null},id:r.id,network:e.network?'network:'+e.network:'router:'+r.id,name:e.name||r.name,local,state,services,
       epoch,cutoff:Math.max(epoch,time(e.down)),addresses:identity?.addresses??[],lastSuccess:iso(local?last:lastAccounting),
       authenticationAt:iso(time(e.auth)),startAt:iso(time(e.start)),interimAt:iso(time(e.interim)),stopAt:iso(time(e.stop)),
       lastRead:{hotspot:time(e.hotspot),pppoe:time(e.pppoe)}};
@@ -94,7 +99,9 @@ export function summarizeCoverage(plan:Plan, sample:Awaited<ReturnType<typeof sa
           g.last=Math.max(g.last,ready?Date.parse(found!.sampledAt!):row.lastRead[p]);
         }
       } else {
-        g.states.push(row.state);
+        const staleService = !row.local && row.state==='ready' && kind &&
+          Date.parse(row.lastSuccess??'')<=+receiptWindow(now,row.windows?.[kind]).gt;
+        g.states.push(staleService?'unavailable':row.state);
         g.last=Math.max(g.last,Date.parse(row.lastSuccess??'')||0);
       }
       groups.set(row.network,g);
@@ -118,8 +125,8 @@ export function summarizeCoverage(plan:Plan, sample:Awaited<ReturnType<typeof sa
         reason:n.state==='disconnected'?'ثبت غياب مسارات المحاسبة':'تعذّر تأكيد القراءة الحالية'}))};
   }
   return {...summarize(focus??undefined),measuredAt:now.toISOString(),hotspot:summarize('hotspot'),pppoe:summarize('pppoe'),
-    sources:plan.map(({id,state,services,lastSuccess,authenticationAt,startAt,interimAt,stopAt})=>
-      ({id,state,services,lastSuccess,authenticationAt,startAt,interimAt,stopAt}))};
+    sources:plan.map(({id,state,services,lastSuccess,authenticationAt,startAt,interimAt,stopAt,windows,verified})=>
+      ({id,state,services,lastSuccess,authenticationAt,startAt,interimAt,stopAt,windows,verified}))};
 }
 
 // Single-NAS views use exactly the identity and revocation boundary of the
@@ -132,7 +139,7 @@ export async function routerPresence(db:PrismaClient,id:string|null,now:Date) {
   return router?(await presencePlan(db,[router],now))[0]:null;
 }
 export function currentSessionWhere(row:Plan[number]|null,kind:DisplayProtocol,now:Date): Prisma.radacctWhereInput {
-  const window=receiptWindow(now);
+  const window=receiptWindow(now,row?.windows[kind]);
   const allowed=row?.state==='ready'&&!row.local&&row.services.includes(kind);
   return {acctstoptime:null,nasipaddress:{in:allowed?row.addresses:[]},
     receivedAt:{gt:new Date(Math.max(+window.gt,row?.cutoff??0)),lte:now},

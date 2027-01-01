@@ -1,0 +1,5 @@
+PASS R21 issue-only HTTP preview and issuance, one voucher, no code, no stock or PDF
+PASS R38 dynamic sites 3 to 4, fixed presence 1, previous voucher denied on fourth router
+PASS R37 all waiting, no linked networks, both services null in HTTP payload
+PASS R18 prior receipts 1500 retained by A, B saw 0 then 70, foreign filter rejected
+PASS restored all synthetic rows, trigger count, NAS grants and receipt origins in separate schema

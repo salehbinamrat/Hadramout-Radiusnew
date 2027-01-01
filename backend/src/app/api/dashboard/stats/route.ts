@@ -4,7 +4,8 @@ import { getErrorMessage } from '@/lib/error-utils';
 import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/server/db/client";
-import { customerPredicate } from "@/server/finance/revenue-series";
+import { externalReceipt } from "@/server/finance/payment-receipts";
+import { originPredicate } from "@/server/finance/revenue-series";
 import { Prisma } from "@prisma/client";
 import { requirePermission } from "@/server/middleware/api-auth";
 import { resolveSessionOperatorScope } from "@/server/auth/resolve-operator-scope";
@@ -17,7 +18,7 @@ import {
   combineComprehensiveRevenue,
   formatHadramoutCurrency,
 } from "@/server/finance/aden-period";
-import { readDashboardFinancials, voucherSaleWhere, receiptWhere } from "@/server/finance/dashboard-financials";
+import { readDashboardFinancials, voucherSaleWhere } from "@/server/finance/dashboard-financials";
 import { getRecentActivities } from "@/server/services/activity-log.service";
 import { displaySessions, localAccountKey, localSessionCounts } from "@/server/services/mikrotik/display-sampler";
 import { readLiveSessionCounts } from "@/server/services/live-sessions";
@@ -80,10 +81,6 @@ export async function GET(request: NextRequest) {
       pppoeScopeResult.allowed && Object.keys(pppoeScopeResult.where).length === 0
         ? undefined
         : pppoeScopeResult.where;
-
-    const scopedInvoiceWhere: Record<string, unknown> | undefined = scopedPppoeWhere
-      ? { user: scopedPppoeWhere }
-      : undefined;
 
     // Fetch authorized active routers first (used for NAS-scoped radacct + MikroTik supplement)
     const unavailable: string[] = [];
@@ -246,24 +243,19 @@ export async function GET(request: NextRequest) {
     if (canFinance) try {
       const end = new Date(+startOfToday + 7 * 86400000);
       const [raw, [counts]] = await Promise.all([
-        prisma.invoice.findMany({
-          where: {
-            ...scopedInvoiceWhere,
-            status: { in: ['PENDING', 'OVERDUE'] },
-            dueDate: { gte: startOfToday, lt: end },
-          },
-          orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
-          take: 20,
-          select: { invoiceNumber: true, customerName: true, customerUsername: true,
-            amount: true, dueDate: true, status: true },
-        }),
+        prisma.$queryRaw<Array<{invoiceNumber:string; customerName:string|null; customerUsername:string|null;
+            amount:number; dueDate:Date; status:string}>>`
+          SELECT i.invoiceNumber,i.customerName,i.customerUsername,i.amount,i.dueDate,i.status
+          FROM invoices i LEFT JOIN management_origins o ON o.kind='invoice' AND o.recordId=i.id
+          WHERE i.status IN ('PENDING','OVERDUE') AND i.dueDate>=${startOfToday} AND i.dueDate<${end}
+            AND ${originPredicate(pppoeScopeResult)} ORDER BY i.dueDate,i.id LIMIT 20`,
         prisma.$queryRaw<Array<{qty: bigint; customers: bigint; past: bigint}>>`
           SELECT COUNT(CASE WHEN i.dueDate >= ${startOfToday} THEN 1 END) AS qty,
             COUNT(DISTINCT CASE WHEN i.dueDate >= ${startOfToday} THEN i.userId END) AS customers,
             COUNT(CASE WHEN i.dueDate < ${startOfToday} THEN 1 END) AS past
-          FROM invoices i LEFT JOIN pppoe_users u ON u.id = i.userId
+          FROM invoices i LEFT JOIN management_origins o ON o.kind='invoice' AND o.recordId=i.id
           WHERE i.status IN ('PENDING','OVERDUE') AND i.dueDate < ${end}
-            AND ${customerPredicate(pppoeScopeResult)}`,
+            AND ${originPredicate(pppoeScopeResult)}`,
       ]);
       dueSummary = { invoices: Number(counts.qty), customers: Number(counts.customers), past: Number(counts.past) };
       upcomingInvoices = raw.map(inv => ({
@@ -319,27 +311,26 @@ export async function GET(request: NextRequest) {
       // A wallet-funded invoice counts as paid but is not a second cash receipt.
       // Preserve the invoice counts independently of the external amounts.
       if (!pppoeScopeResult.allowed) throw Error('Dashboard customer scope denied');
-      const today = receiptWhere(startOfToday, endOfTodaySoFar, pppoeScopeResult.where);
-      const [todayCount, monthCount, unpaidCount, allTimeAgg, todayAgg] = await Promise.all([
-        prisma.invoice.count({
-          where: { ...scopedInvoiceWhere, status: 'PAID', paidAt: { gte: startOfToday, lt: endOfTodaySoFar } },
-        }),
-        prisma.invoice.count({
-          where: { ...scopedInvoiceWhere, status: 'PAID', paidAt: { gte: startOfMonth, lt: monthEnd } },
-        }),
-        prisma.invoice.count({
-          where: { ...scopedInvoiceWhere, status: { in: ['PENDING', 'OVERDUE'] } },
-        }),
-        prisma.payment.aggregate({ where: { ...today, paidAt: { lt: endOfTodaySoFar } }, _sum: { amount: true } }),
-        isCurrentMonth ? null : prisma.payment.aggregate({ where: today, _sum: { amount: true } }),
+      const scope = originPredicate(pppoeScopeResult);
+      const [[counts], [amounts]] = await Promise.all([
+        prisma.$queryRaw<Array<{today:bigint;month:bigint;unpaid:bigint}>>`
+          SELECT COUNT(IF(i.status='PAID' AND i.paidAt>=${startOfToday} AND i.paidAt<${endOfTodaySoFar},1,NULL)) AS today,
+              COUNT(IF(i.status='PAID' AND i.paidAt>=${startOfMonth} AND i.paidAt<${monthEnd},1,NULL)) AS month,
+              COUNT(IF(i.status IN ('PENDING','OVERDUE'),1,NULL)) AS unpaid
+          FROM invoices i LEFT JOIN management_origins o ON o.kind='invoice' AND o.recordId=i.id WHERE ${scope}`,
+        prisma.$queryRaw<Array<{total:bigint|null;today:bigint|null}>>`
+          SELECT SUM(p.amount) AS total,SUM(IF(p.paidAt>=${startOfToday},p.amount,0)) AS today
+          FROM payments p JOIN invoices i ON i.id=p.invoiceId
+          LEFT JOIN management_origins o ON o.kind='receipt' AND o.recordId=p.id
+          WHERE ${scope} AND ${externalReceipt} AND p.paidAt<${endOfTodaySoFar}`,
       ]);
-      invoiceCountToday = todayCount;
-      invoiceCountMonth = monthCount;
-      unpaidInvoicesCount = unpaidCount;
-      totalAllTimeInvoiceRevenue = Number(allTimeAgg._sum.amount) || 0;
-      if (!financials) throw Error('Dashboard receipts unavailable');
+      invoiceCountToday = Number(counts.today);
+      invoiceCountMonth = Number(counts.month);
+      unpaidInvoicesCount = Number(counts.unpaid);
+      totalAllTimeInvoiceRevenue = Number(amounts.total ?? 0);
+      if (!financials || !Number.isSafeInteger(totalAllTimeInvoiceRevenue)) throw Error('Dashboard receipts unavailable');
       invoiceRevenue = financials.totals.collected;
-      invoiceRevenueToday = todayAgg ? Number(todayAgg._sum.amount ?? 0) : financials.daily.at(-1)?.collected ?? 0;
+      invoiceRevenueToday = Number(amounts.today ?? 0);
     } catch (e) {
       unavailable.push('invoiceRevenue');
       logError('[Dashboard] Error calculating invoice revenue:', e);

@@ -6,7 +6,7 @@ umask 077
 [[ -f backend/tests/central-failover.lab.cjs && -f ${FR_TEMPLATE:?}/radiusd.conf ]] || exit 2
 P=${LAB_ROOT:-}
 mkdir -p node_modules/.hr-check
-T=$(mktemp -d "$PWD/node_modules/.hr-check/lab.XXXXXX")
+T=$(mktemp -d "${LAB_TMPDIR:-$PWD/node_modules/.hr-check}/lab.XXXXXX")
 [[ "$T$P" =~ ^[a-zA-Z0-9_./-]+$ ]] || exit 2
 export NODE_ENV=test RADIUSPLUS_LAB_MARIADB=1
 export LD_LIBRARY_PATH=$P/usr/lib/x86_64-linux-gnu:$P/usr/lib/freeradius
@@ -51,10 +51,13 @@ sed -e 's/ipaddr = \*/ipaddr = 127.0.0.1/;5s/port = 0/port = 38152/;11s/port = 0
 if [[ ! -d "$DB/mysql" ]]; then
 mariadb-install-db --no-defaults --basedir="$P/usr" --datadir="$DB" --auth-root-authentication-method=socket --skip-test-db >"$T/init.log" 2>&1
 fi
+function start_db {
 mariadbd --no-defaults --basedir="$P/usr" --datadir="$DB" --socket="$DB/lab.sock" --pid-file="$DB/lab.pid" --bind-address=127.0.0.1 --port=33953 --innodb-buffer-pool-size=96M --log-error="$DB/error" &
 dbpid=$!
+}
+start_db
 cleanup(){
-for pid in ${pressurepid:-} ${frpid:-} ${apipid:-} "$dbpid"; do kill "$pid" 2>/dev/null || :; done
+for pid in ${probe:-} ${pressurepid:-} ${frpid:-} ${apipid:-} ${dbpid:-}; do kill "$pid" 2>/dev/null || :; done
 wait || :
 }
 trap cleanup EXIT
@@ -96,13 +99,32 @@ case "${LAB_SCENARIO:-failover}" in
     cmp "$T/restored" "$T/current"
     [[ $(local_sql -N phase_radsql -e "SELECT COUNT(*) FROM starlink_bills WHERE accountId='prior' AND origin='LEGACY' AND review=1") == 1 ]]
     [[ $(local_sql -N phase_radsql -e "SELECT COUNT(*) FROM starlink_accounts WHERE id='prior' AND balances IS NULL AND verifiedAt IS NULL") == 1 ]]
-    echo 'PASS billing rows remain unverified through the 43 to 46 upgrade'
+    echo 'PASS billing rows remain unverified through the 43 to 48 upgrade'
     echo 'PASS isolated restore and comparison of accounting, receipts, stock and grants'
     "${runNode[@]}" tests/p0-upgrade.lab.cjs verify
     exit ;;
+  remediation)
+    "${runNode[@]}" tests/remediation.lab.cjs
+    # Compare all rows after a fresh restore, not just a successful dump exit.
+    function dump_fixture {
+      mariadb-dump --no-defaults --socket="$DB/lab.sock" --user="$(id -un)" --single-transaction         --triggers --skip-comments --order-by-primary --hex-blob "$1"
+    }
+    dump_fixture phase_radsql > "$T/fixture.sql"
+    local_sql -e 'CREATE DATABASE phase_recovered CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
+    local_sql phase_recovered < "$T/fixture.sql"
+    for schema in phase_radsql phase_recovered; do
+      local_sql -BN "$schema" -e 'SELECT voucherId,routerId FROM voucher_nas_access ORDER BY voucherId,routerId;
+        SELECT kind,recordId,organizationId,routerId,areaId FROM management_origins ORDER BY kind,recordId;
+        SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema=DATABASE()' > "$T/$schema.rows"
+      dump_fixture "$schema" | grep '^INSERT INTO' | sha256sum > "$T/$schema.sha"
+    done
+    cmp "$T/phase_radsql.rows" "$T/phase_recovered.rows"
+    cmp "$T/phase_radsql.sha" "$T/phase_recovered.sha"
+    echo 'PASS restored all synthetic rows, trigger count, NAS grants and receipt origins in separate schema'
+    exit ;;
   owners-ui) "${runNode[@]}" tests/p0-owners-ui.lab.cjs; exit ;;
   presence|scope|owners) "${runNode[@]}" "tests/p0-${LAB_SCENARIO}.lab.cjs"; exit ;;
-  failover|cohort|starlink-pressure) ;;
+  failover|cohort|starlink-pressure|outage) ;;
   *) exit 2 ;;
 esac
 "${runNode[@]}" tests/central-handlers.lab.cjs > "$T/api.log" 2>&1 &
@@ -121,7 +143,33 @@ if [[ ${LAB_SCENARIO:-} == starlink-pressure ]]; then
   for i in {1..60}; do grep -q '^pressure_ready' "$T/pressure.log" && break; sleep .25; done
   grep -q '^pressure_ready' "$T/pressure.log"
 fi
-time "${runNode[@]}" tests/central-failover.lab.cjs
+if [[ ${LAB_SCENARIO:-} == outage ]]; then
+  # Only the child created by start_db, never an externally supplied PID.
+  function wait_probe {
+    for i in {1..1600}; do
+      [[ -f "$T/$1" ]] && return 0
+      kill -0 "$probe" || return 1
+      sleep .1
+    done
+    return 1
+  }
+  PROBE_DIR="$T" "${runNode[@]}" tests/central-failover.lab.cjs &
+  probe=$!
+  wait_probe prepared
+  kill -TERM "$dbpid"
+  wait "$dbpid"
+  unset dbpid
+  touch "$T/unavailable"
+  wait_probe retry
+  start_db
+  for i in {1..120}; do local_sql -e 'SELECT 1' >/dev/null 2>&1 && break; sleep .25; done
+  local_sql -e 'SELECT 1' >/dev/null
+  touch "$T/recovered"
+  wait "$probe"
+  unset probe
+else
+  time "${runNode[@]}" tests/central-failover.lab.cjs
+fi
 if [[ -n ${pressurepid:-} ]]; then
   kill -USR2 "$pressurepid"
   wait "$pressurepid"

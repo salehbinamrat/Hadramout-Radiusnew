@@ -3,6 +3,8 @@ import { prisma } from '@/server/db/client';
 import { catalogue, previewScope, type Intent } from '@/server/services/voucher-scope';
 import {
   authority,
+  batchTargets,
+  checkBatch,
   scoped,
   deny,
   fingerprint,
@@ -50,7 +52,7 @@ export async function review(db: DB, ctx: Authority, input: Intent, profileId: s
   const intent = { kind: input.kind, ids: input.ids, ownerId: org };
   const q = await previewScope(db, scope, intent);
   const targets = q.snapshot.map((r) => r.id);
-  if (!targets.length || q.ownerId !== org || q.pending.length) deny();
+  if (!targets.length || q.ownerId !== org) deny();
   if (targets.length > 1) scoped(ctx, 'vouchers.multi', targets);
   if (input.kind === 'owner') scoped(ctx, 'vouchers.owner', targets);
   const binding = await db.managementResource.findFirst({
@@ -208,15 +210,62 @@ export async function split(ctx: Authority, credential: Credential, input: unkno
   );
 }
 
+// Paginate only after checking every destination of the immutable snapshot.
+// A history-only grant discloses no voucher credentials and cannot create a PDF.
+export async function batchHistory(ctx: Authority, data: unknown) {
+  const { page } = z
+    .object({ page: z.number().int().min(1).max(100000) })
+    .strict()
+    .parse(data);
+  const allowed = JSON.stringify(scoped(ctx, 'vouchers.batch_history').allowedRouterIds);
+  const limit = JSON.stringify(ctx.batchLimit ?? []);
+  const rows = await prisma.$queryRaw<
+    Array<{
+      batchCode: string;
+      label: string;
+      total: number;
+      issued: number;
+      printCount: number;
+      createdAt: Date;
+      targets: string;
+    }>
+  >`
+    SELECT s.batchCode, s.label, b.total, b.issued, b.printCount, b.created_at AS createdAt,
+      CAST(JSON_EXTRACT(s.snapshot,'$[*].id') AS CHAR) AS targets
+    FROM voucher_usage_scopes s JOIN voucher_issue_batches b ON b.batch_code=s.batchCode
+    WHERE s.ownerId=${ctx.member.organizationId} AND s.kind IN ('owner','networks','routers')
+      AND BINARY s.batchCode REGEXP '^BATCH-[a-f0-9]{24}$'
+      AND NOT EXISTS (SELECT 1 FROM hotspot_vouchers v
+        WHERE v.batchCode=s.batchCode AND v.agentId IS NOT NULL)
+      AND (JSON_LENGTH(${limit})=0 OR JSON_CONTAINS(${limit},JSON_QUOTE(s.batchCode)))
+      AND JSON_TYPE(s.snapshot)='ARRAY' AND JSON_LENGTH(s.snapshot)>0
+      AND JSON_LENGTH(JSON_EXTRACT(s.snapshot,'$[*].id'))=JSON_LENGTH(s.snapshot)
+      AND JSON_CONTAINS(${allowed},JSON_EXTRACT(s.snapshot,'$[*].id'))
+      AND JSON_CONTAINS(s.snapshot,JSON_OBJECT('id',s.primaryRouter))
+    ORDER BY b.created_at DESC, b.batch_code DESC LIMIT 21 OFFSET ${(page - 1) * 20}`;
+  const batches = rows.slice(0, 20).map(({ targets, ...batch }) => {
+    checkBatch(ctx, batch.batchCode);
+    const ids = z.array(id).min(1).parse(JSON.parse(targets));
+    scoped(ctx, 'vouchers.batch_history', ids);
+    const reprint = batch.printCount > 0;
+    const permitted = ids.every(
+      (r) =>
+        ctx.rights.get('vouchers.print')?.includes(r) &&
+        ctx.rights.get('vouchers.codes')?.includes(r) &&
+        ctx.rights.get('vouchers.qr')?.includes(r) &&
+        (!reprint || ctx.rights.get('vouchers.reprint')?.includes(r)),
+    );
+    return { ...batch, reprint, printable: permitted && batch.issued === batch.total && batch.total <= 2000 };
+  });
+  return { page, batches, more: rows.length > 20 };
+}
+
 async function mayPrint(db: DB, ctx: Authority, batchCode: string, reprint: boolean) {
+  checkBatch(ctx, batchCode);
   const saved = await db.voucherUsageScope.findFirst({ where: { batchCode, ownerId: ctx.member.organizationId } });
-  if (!saved || !saved.primaryRouter || !Array.isArray(saved.snapshot)) deny();
-  const targets = z
-    .array(z.object({ id }))
-    .min(1)
-    .parse(saved.snapshot)
-    .map((x) => x.id);
-  if (!targets.includes(saved.primaryRouter)) deny();
+  if (!saved?.primaryRouter || !['owner','routers','networks'].includes(saved.kind)) deny();
+  const targets = batchTargets(saved.snapshot, saved.primaryRouter, ctx.routers);
+  if (ctx.batchLimit) scoped(ctx, 'vouchers.batch_history', targets);
   const scope = scoped(ctx, 'vouchers.print', targets);
   scoped(ctx, 'vouchers.codes', targets);
   scoped(ctx, 'vouchers.qr', targets);

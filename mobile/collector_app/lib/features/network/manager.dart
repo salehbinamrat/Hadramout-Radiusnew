@@ -156,6 +156,8 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
     bool login = false,
     String? switchTo,
     bool background = false,
+    Map? removal,
+    String? alert,
   }) async {
     if (busy) return;
     final attempt = ++epoch;
@@ -196,7 +198,12 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
         section = 0;
         page = 1;
       }
+      if (removal != null) {
+        await api.manager('removeDevice', {...removal, 'confirm': true}, bearer);
+        if (!current() || !visible) return;
+      }
       final response = await api.manager('read', {
+        if (alert != null) 'alert': alert,
         if (network != null) 'networkId': network,
         if (router != null) 'routerId': router,
         'page': page,
@@ -230,6 +237,33 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
     }
   }
 
+  Widget removalButton(Map item) {
+    final action = item['removal'] as Map;
+    final title = action['kind'] == 'antenna'
+        ? 'إيقاف المراقبة وأرشفة الانتينا'
+        : 'فك الربط المحلي فقط';
+    return TextButton(
+      onPressed: busy ? null : () async {
+        final attempt = epoch;
+        final accepted = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(title),
+            content: Text("${item['name']}؟ سيبقى السجل التاريخي محفوظًا."),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تأكيد')),
+            ],
+          ),
+        );
+        if (mounted && visible && epoch == attempt && accepted == true) {
+          await refresh(removal: action);
+        }
+      },
+      child: Text(title),
+    );
+  }
+
   Widget selector(
     String title,
     String? value,
@@ -260,13 +294,15 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
     final values = (data?['values'] ?? {}) as Map;
     final routes = (info?['routers'] ?? []) as List;
     final p = values['presence'], cash = values['finance.receipts'];
+    final history = values['finance.history'];
     final subs = values['subscribers.list'];
     final tabs = <String, IconData>{
       'الرئيسية': Icons.home_outlined,
       if (values['routers'] != null) 'شبكاتي': Icons.router_outlined,
       if (subs != null || values['subscribers.count'] != null)
         'المشتركون': Icons.people_outline,
-      if (rights.containsKey('vouchers.issue') ||
+      if (rights.containsKey('vouchers.batch_history') ||
+          rights.containsKey('vouchers.issue') ||
           values['vouchers.count'] != null)
         'الكروت': Icons.confirmation_number_outlined,
       'المزيد': Icons.more_horiz,
@@ -425,6 +461,14 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
                       ),
                     Text("جلسات غير مؤكدة ${p['unconfirmed']}"),
                   ],
+                  if (history != null) ...[
+                    Text("السجل المالي بحسب شبكة الأصل · ${history['period']}"),
+                    for (final row in history['sites']) ...[
+                      line("${row['name']} · المقبوضات", "${row['receipts']} ريال"),
+                      line("${row['name']} · قيمة الكروت المبيعة",
+                          row['sales'] == null ? 'قيد المراجعة' : "${row['sales']} ريال"),
+                    ],
+                  ],
                   if (cash != null) ...[
                     line("مقبوضات ${cash['period']}", "${cash['amount']} ريال"),
                     for (final site in cash['sites'])
@@ -432,7 +476,7 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
                         "${site['network']} · ${site['name']}   ${site['amount']} ريال",
                       ),
                   ],
-                  if (p == null && cash == null)
+                  if (p == null && cash == null && history == null)
                     const Text('اختر خدمة من القائمة حسب تفويضك.'),
                 ],
                 if (tab == 'شبكاتي')
@@ -475,6 +519,16 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
                 if (tab == 'الكروت') ...[
                   for (final c in values['vouchers.count'] ?? [])
                     line(_label(c['status']), "${c['_count']}"),
+                  if (rights.containsKey('vouchers.batch_history'))
+                    BatchHistoryPanel(
+                      showStock: rights.containsKey('vouchers.view'),
+                      key: ValueKey((
+                        info['membership'],
+                        info['version'],
+                        info['orgVersion'],
+                      )),
+                      token: bearer!,
+                    ),
                   if (rights.containsKey('vouchers.issue'))
                     IssuePanel(
                       key: ValueKey(info['membership']),
@@ -483,13 +537,34 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
                     ),
                 ],
                 if (tab == 'المزيد') ...[
-                  for (final a in values['antennas.view'] ?? [])
+                  if (values['notifications.receive'] != null)
+                    const Text('تنبيهات الربط والمحاسبة'),
+                  if (values['notifications.receive']?.isEmpty == true)
+                    const Text('لا توجد تنبيهات حالية ضمن النطاق.'),
+                  for (final n in values['notifications.receive'] ?? []) ...[
+                    line(n['title'], _time(n['since'])),
+                    if (n['detail'] != null)
+                      line(
+                        "${n['detail']['network']} · ${n['detail']['router']}",
+                        "آخر محاسبة ${_time(n['detail']['lastAccounting'])}",
+                      )
+                    else if (n['canOpen'] == true)
+                      TextButton(
+                        onPressed: busy ? null : () => refresh(alert: n['key']),
+                        child: const Text('فتح التنبيه'),
+                      ),
+                  ],
+                  for (final a in values['antennas.view'] ?? []) ...[
                     line(
                       "انتينا · ${a['name']}",
                       "${_label(a['state'])} · ${_time(a['lastSeen'])}",
                     ),
-                  for (final s in values['starlink.view'] ?? [])
+                    if (a['removal'] != null) removalButton(a as Map),
+                  ],
+                  for (final s in values['starlink.view'] ?? []) ...[
                     line('ستارلينك', s['name']),
+                    if (s['removal'] != null) removalButton(s as Map),
+                  ],
                   const AppVersionFooter(appName: 'مسؤول الشبكة'),
                   TextButton(
                     onPressed: leave,

@@ -1,0 +1,31 @@
+11.8.9-MariaDB-0+deb13u1 from Debian
+migrated
+configured
+{"type":"invoice","n":4999,"SQL":12997400,"screen":12997400,"exported":12997400,"rows":4999}
+  ✔ SQL = screen = export @ 4999 (1331.626401ms)
+{"type":"invoice","n":5000,"SQL":13002500,"screen":13002500,"exported":13002500,"rows":5000}
+  ✔ SQL = screen = export @ 5000 (1391.620418ms)
+{"type":"invoice","n":5001,"SQL":13007601,"screen":13007601,"exported":13007601,"rows":5001}
+  ✔ SQL = screen = export @ 5001 (1485.267205ms)
+{"type":"profile","n":9999,"SQL":12745001,"screen":12745001,"exported":12745001,"rows":5}
+  ✔ SQL = screen = export @ 9999 (785.424183ms)
+{"type":"profile","n":10000,"SQL":12755101,"screen":12755101,"exported":12755101,"rows":5}
+  ✔ SQL = screen = export @ 10000 (482.352834ms)
+{"type":"profile","n":10001,"SQL":12755101,"screen":12755101,"exported":12755101,"rows":5}
+  ✔ SQL = screen = export @ 10001 (326.294904ms)
+{"type":"installer","n":14999,"SQL":28492501,"screen":28492501,"exported":28492501,"rows":502}
+  ✔ SQL = screen = export @ 14999 (464.350883ms)
+{"type":"installer","n":15000,"SQL":28507601,"screen":28507601,"exported":28507601,"rows":502}
+  ✔ SQL = screen = export @ 15000 (474.448271ms)
+{"type":"installer","n":15001,"SQL":28507601,"screen":28507601,"exported":28507601,"rows":502}
+  ✔ SQL = screen = export @ 15001 (478.710619ms)
+  ✔ old invoices keep their terms after changing the subscription AND catalog (959.350373ms)
+  ✔ a newly issued renewal keeps the agreed pre-discount price, not the profile catalog price (94.550328ms)
+  ✔ invoice PDF source, export preview and Excel all keep historical labels after subscription changes (476.79029ms)
+  ✔ scope, stable order, changed detail, malformed inputs and empty periods (1018.115576ms)
+✔ M08 · unbounded SQL totals, paginated report and export (17312.152677ms)
+ℹ tests 14
+ℹ pass 14
+ℹ fail 0
+ℹ skipped 0
+ℹ duration_ms 19028.273169

@@ -15,7 +15,7 @@ export function RadiusReceiptNotice({ value, partial = false }: {
   return (
     <div dir="rtl" role="status" className="space-y-1 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm leading-relaxed">
       <strong>{interrupted ? 'انقطعت تحديثات جلسات RADIUS المعروضة' : 'رصد جلسات RADIUS'}</strong>
-      <p>جلسات بتحديث خلال آخر {value.windowMinutes} دقيقة <bdi>{value.recent}</bdi>
+      <p>جلسات ضمن مهلة التحديث لكل خدمة <bdi>{value.recent}</bdi>
         {value.unconfirmed > 0 && <> · جلسات غير مؤكدة استُبعدت من المتصلين <bdi>{value.unconfirmed}</bdi></>}
       </p>
       {last && Number.isFinite(+last) && <p>آخر تحديث لجلسة مفتوحة بتوقيت عدن{' '}

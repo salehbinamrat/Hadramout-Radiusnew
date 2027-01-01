@@ -6,6 +6,10 @@ assert.equal(url.hostname, '127.0.0.1');
 assert.equal(url.port, '33953');
 assert.equal(url.pathname, '/phase_radsql');
 assert.equal(process.env.V24_DISPOSABLE_DB, 'yes');
+const fs = require('node:fs');
+const path = require('node:path');
+const tmp = fs.mkdtempSync(path.join(process.env.LAB_TMPDIR || require('node:os').tmpdir(),'private-'));
+process.env.UPLOAD_DIR = tmp;
 process.env.NETWORK_MANAGER_ENABLED = 'true';
 process.env.REDIS_URL = 'redis://127.0.0.1:1';
 process.env.NEXTAUTH_SECRET = randomUUID();
@@ -99,6 +103,64 @@ async function main() {
   const { token } = await logged.json();
   const app = { token, channel: 'app' };
   const ctx = await authority(db, app);
+  {
+    // A synthetic administrative session with the current role cannot grant
+    // entry through legacy generic handlers even if the account is active.
+    const {verifyAuth}=require('../src/server/auth/config.ts');
+    const {encode}=require('next-auth/jwt');
+    const attachment = ['pppoe-customers','id-cards',randomUUID()+'.jpg'];
+    const marker = randomUUID();
+    fs.mkdirSync(path.join(tmp,...attachment.slice(0,-1)),{recursive:true});
+    fs.writeFileSync(path.join(tmp,...attachment),marker);
+    await db.pppoeUser.create({data:{id:marker,name:marker,username:marker,phone:'',password:randomUUID(),
+      routerId:'r4',idCardPhoto:'/uploads/'+attachment.join('/')}});
+    // NextAuth gets its request context from Next's header store in production.
+    // Supply just the store here. Decode the real JWT and run each real GET.
+    const slot = require.resolve('next/headers');
+    require(slot);
+    const originalHeaders = require.cache[slot].exports;
+    try {
+      for (const [id,role,permitted] of [[root,'SUPER_ADMIN',true],[member.userId,'NETWORK_ADMIN',false]]) {
+        const cookie=await encode({secret:process.env.NEXTAUTH_SECRET,maxAge:60,token:{id,sub:id,role,username:id}});
+        const request=new NextRequest('https://lab.invalid/api/admin/search?q='+marker,{
+          headers:{cookie:'next-auth.session-token='+cookie+'; __Secure-next-auth.session-token='+cookie}});
+        require.cache[slot].exports = {...originalHeaders,headers:async()=>request.headers,cookies:async()=>request.cookies};
+        assert.equal(!!(await verifyAuth(request)),permitted);
+        const routes = [
+          ['admin/search',require('../src/app/api/admin/search/route.ts')],
+          ['settings/map',require('../src/app/api/settings/map/route.ts')],
+          ['customers/with-location',require('../src/app/api/customers/with-location/route.ts')],
+          ['network/nodes',require('../src/app/api/network/nodes/route.ts')],
+          ['network/connections',require('../src/app/api/network/connections/route.ts')],
+          ['admin/payment-proofs',require('../src/app/api/admin/payment-proofs/route.ts')],
+        ];
+        if (!permitted) routes.push(
+          ['backup/download/'+marker,require('../src/app/api/backup/download/[id]/route.ts')],
+          ['invoices/export',require('../src/app/api/invoices/export/route.ts')],
+          ['sessions/export',require('../src/app/api/sessions/export/route.ts')],
+          ['hotspot/voucher/export',require('../src/app/api/hotspot/voucher/export/route.ts')],
+        );
+        for(const [route,handler] of routes) {
+          const req=new NextRequest('https://lab.invalid/api/'+route+'?routerId=r4&q='+marker,{headers:request.headers});
+          const response=await handler.GET(req,{params:Promise.resolve({id:marker})});
+          assert.equal(response.status,permitted?200:403,route+' '+response.status);
+          if(!permitted) assert.equal((await response.text()).includes(marker),false);
+        }
+        const read = require('../src/app/api/uploads/[...path]/route.ts').GET;
+        const doc = await read(new NextRequest('https://lab.invalid/api/uploads/'+attachment.join('/'),
+          {headers:request.headers}), {params:Promise.resolve({path:attachment})});
+        assert.equal(doc.status,permitted?200:404);
+        assert.equal(await doc.text(),permitted?marker:'');
+        assert.match(doc.headers.get('Cache-Control'),/no-store/);
+      }
+    } finally {
+      require.cache[slot].exports = originalHeaders;
+      await db.pppoeUser.delete({where:{id:marker}});
+      fs.rmSync(tmp,{recursive:true,force:true});
+    }
+    console.log('PASS T11 signed NextAuth cookie, scoped delegation refused search, map settings, locations, nodes, connections, proofs, backup, three exports and private file');
+    console.log('PASS T11 separate staff JWT boundary, live root allowed, active delegated account denied');
+  }
   assert.deepEqual(scoped(ctx, 'finance.receipts').allowedRouterIds, ['r3']);
   assert.throws(() => scoped(ctx, 'finance.receipts', ['r1']));
   assert.throws(() => scoped(ctx, 'routers', ['r3']));
@@ -228,6 +290,13 @@ async function main() {
   assert.equal((await issue(ctx, app, body)).issued, 1);
   assert.equal((await issue(ctx, app, body)).replayed, true);
   const outputReceipt = async (token, reprint) => call('pdf', { batchCode: body.batchCode, reprint }, token);
+  await db.voucherTemplate.update({where:{id:'p'},data:{routerId:'r4'}});
+  const foreignPdf = await outputReceipt(token,false);
+  assert.equal(foreignPdf.status,403);
+  assert.equal(foreignPdf.headers.has('content-disposition'),false);
+  assert.equal((await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:body.batchCode}})).printCount,0);
+  await db.voucherTemplate.update({where:{id:'p'},data:{routerId:null}});
+  console.log('PASS T11 foreign template refused before first PDF or print claim');
   for (const reprint of [false, true]) {
     const reply = await outputReceipt(token, reprint);
     assert.equal(reply.status, 200);
@@ -240,8 +309,143 @@ async function main() {
     );
   }
   assert.equal((await db.voucherIssueBatch.findUnique({ where: { batchCode: body.batchCode } })).printCount, 2);
+  const staff = async (username, grants) => {
+    const entry = await admin({ ...data, person: { ...person, username }, policy: { ...policy, grants } });
+    return db.$transaction((tx) => newSession(tx, entry.userId, entry.id, 'app'));
+  };
+  const printing = [
+    'vouchers.batch_history',
+    'vouchers.print',
+    'vouchers.codes',
+    'vouchers.qr',
+    'vouchers.reprint',
+  ];
+  const printer = await staff(
+    'printonly',
+    printing.map((op) => rule(op, ['r1', 'r2', 'r3'])),
+  );
+  const narrow = await staff(
+    'limitedprinter',
+    printing.map((op) => rule(op, ['r1'])),
+  );
+  const issuer = await staff('issueonly', [rule('vouchers.issue', ['r1'])]);
+  const history = async (user) => {
+    const res = await call('batches', { page: 1 }, user);
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  assert.equal((await call('options', {}, printer)).status, 403);
+  assert.equal((await call('issue', body, printer)).status, 403);
+  const listed = await history(printer);
+  assert.equal(listed.batches.length, 1);
+  assert.equal(listed.batches[0].batchCode, body.batchCode);
+  assert.equal(listed.batches[0].printable, true);
+  assert.equal((await outputReceipt(printer, true)).status, 200);
+  const printedAfterDelegation = (
+    await db.voucherIssueBatch.findUniqueOrThrow({ where: { batchCode: body.batchCode } })
+  ).printCount;
+  assert.equal(printedAfterDelegation, 3);
+  // Revoke after PDFKit finishes the document and before the final claim.
+  // Use the real transaction and a second committed write, no fake decisions.
+  const race = await staff('revokedprinter',printing.map(op=>rule(op,['r1','r2','r3'])));
+  const PDFDocument = require('pdfkit');
+  const {fingerprint}=require('../src/server/owners/authority.ts');
+  const originalEnd=PDFDocument.prototype.end;
+  const originalTransaction=db.$transaction;
+  let rendered=false;
+  let interrupted=false;
+  try {
+    PDFDocument.prototype.end=function(...args){
+      const result=originalEnd.apply(this,args);
+      rendered=true;
+      return result;
+    };
+    db.$transaction=async function(...args){
+      if(rendered && !interrupted){
+        interrupted=true;
+        await db.managementSession.update({where:{digest:fingerprint(race)},data:{revokedAt:new Date()}});
+      }
+      return originalTransaction.apply(db,args);
+    };
+    const denied=await outputReceipt(race,true);
+    assert.ok(rendered && interrupted);
+    assert.equal(denied.status,403);
+    assert.ok(!denied.headers.get('content-type')?.includes('pdf'));
+  } finally {
+    db.$transaction=originalTransaction;
+    PDFDocument.prototype.end=originalEnd;
+  }
+  assert.equal((await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:body.batchCode}})).printCount,3);
+  console.log('PASS R22 revoked after PDF render, final transaction refused PDF and print count unchanged');
+  assert.equal((await history(narrow)).batches.length, 0);
+  assert.equal((await outputReceipt(narrow, true)).status, 403);
+  assert.equal((await call('batches', { page: 1 }, issuer)).status, 403);
+  assert.equal((await outputReceipt(issuer, true)).status, 403);
+  assert.equal((await call('options', {}, issuer)).status, 200);
+  assert.ok(!JSON.stringify(listed).includes((await db.hotspotVoucher.findFirstOrThrow()).code));
+  console.log('PASS R20 R21 independent history, print-only PDF, snapshot subset denied, issuer cannot print');
   console.log('PASS T39 delegated PDF and reprint from authenticated HTTP');
   const card = await db.hotspotVoucher.findFirstOrThrow();
+  const operator = await staff(
+    'stockop',
+    [
+      'vouchers.batch_history',
+      'vouchers.view',
+      'vouchers.freeze',
+      'vouchers.resume',
+      'vouchers.disconnect',
+      'vouchers.delete',
+      'vouchers.archive',
+    ].map((op) => rule(op, ['r1', 'r2', 'r3'])),
+  );
+  const view = { batchCode: body.batchCode, page: 1 };
+  assert.equal((await call('stock', view, printer)).status, 403);
+  const inventory = await (await call('stock', view, operator)).json();
+  assert.equal(inventory.cards.length, 1);
+  assert.ok(!JSON.stringify(inventory).includes(card.code));
+  const command = { card: card.id, revision: 0, action: 'pause', confirm: true, batchCode: body.batchCode };
+  assert.equal((await call('transition', command, printer)).status, 403);
+  assert.equal((await call('transition', { ...command, action: 'stop' }, operator)).status, 403);
+  assert.equal((await call('transition', { ...command, action: 'delete' }, operator)).status, 403);
+  assert.equal((await call('transition', command, operator)).status, 200);
+  assert.ok((await db.hotspotVoucher.findUniqueOrThrow({ where: { id: card.id } })).pausedAt);
+  assert.notEqual((await call('transition', command, operator)).status, 200);
+  assert.equal((await call('transition', { ...command, action: 'resume', revision: 1 }, operator)).status, 200);
+  assert.equal((await db.hotspotVoucher.findUniqueOrThrow({ where: { id: card.id } })).pausedAt, null);
+  const disposable = { ...body, batchCode: 'BATCH-' + randomUUID().replaceAll('-', '').slice(0, 24) };
+  assert.equal((await issue(ctx, app, disposable)).issued, 1);
+  const unused = await db.hotspotVoucher.findFirstOrThrow({ where: { batchCode: disposable.batchCode } });
+  assert.equal(
+    (
+      await call(
+        'transition',
+        { ...command, card: unused.id, batchCode: disposable.batchCode, action: 'delete' },
+        operator,
+      )
+    ).status,
+    200,
+  );
+  assert.equal(await db.hotspotVoucher.count({ where: { id: unused.id } }), 0);
+  console.log(
+    'PASS delegated masked inventory, freeze/resume, stale revision, printed protection and unused deletion',
+  );
+  const historyCard = { ...disposable, batchCode: 'BATCH-' + randomUUID().replaceAll('-', '').slice(0,24) };
+  assert.equal((await issue(ctx,app,historyCard)).issued,1);
+  const used = await db.hotspotVoucher.findFirstOrThrow({where:{batchCode:historyCard.batchCode}});
+  const archive = { ...command, card:used.id, batchCode:historyCard.batchCode, action:'archive' };
+  assert.equal((await call('transition',archive,operator)).status,403);
+  const usedAt = new Date();
+  await db.hotspotVoucher.update({where:{id:used.id},data:{firstLoginAt:usedAt,soldAt:usedAt,status:'EXPIRED'}});
+  const prior = await db.hotspotVoucher.findUniqueOrThrow({where:{id:used.id}});
+  assert.equal((await call('transition',{...archive,action:'delete'},operator)).status,403);
+  assert.equal((await call('transition',archive,printer)).status,403);
+  assert.equal((await call('transition',archive,operator)).status,200);
+  assert.equal((await call('transition',archive,operator)).status,403);
+  const archived = await (await call('stock',{page:1,batchCode:archive.batchCode},operator)).json();
+  assert.equal(archived.cards[0].state,'ARCHIVED');
+  assert.deepEqual(archived.cards[0].actions,[]);
+  assert.deepEqual(await db.hotspotVoucher.findUniqueOrThrow({where:{id:used.id}}), prior);
+  console.log('PASS T38 printed and used protected, unused deleted, expired stock archived once with original row intact');
   for (let i = 1; i <= 4; i++)
     assert.equal((await loginPolicy(db, card.code, '192.0.2.' + i)).kind, i === 4 ? 'deny' : 'voucher');
   await assert.rejects(review(db, ctx, { kind: 'system', ids: [] }, 'plan', 1));
@@ -277,7 +481,73 @@ async function main() {
       }
     }
     assert.equal(codes.size, total);
+    const limited = (list) => printing.map(op => ({
+      ...rule(op, ['r1', 'r2', 'r3']),
+      ...(op === 'vouchers.batch_history' ? { batches: list } : {}),
+    }));
+    await assert.rejects(staff('emptylist', limited([])));
+    await assert.rejects(staff('unknownlist', limited(['BATCH-'+'0'.repeat(24)])));
+    const restricted = await staff('batch-'+kind, limited([batches[0].batchCode]));
+    assert.deepEqual((await history(restricted)).batches.map(b => b.batchCode), [batches[0].batchCode]);
+    assert.equal((await outputReceipt(restricted, true)).status,403);
+    assert.equal((await call('issue',body,restricted)).status,403);
+    const print = (batch, who, reprint=false) => call('pdf',{batchCode:batch.batchCode,reprint},who);
+    assert.equal((await print(batches[1],restricted)).status,403);
+    for (const [index,b] of batches.entries()) {
+      const reply = await print(b, index===0 ? restricted : printer);
+      assert.equal(reply.status,200);
+      assert.equal(Buffer.from(await reply.arrayBuffer()).subarray(0,4).toString(),'%PDF');
+      const saved = await db.voucherUsageScope.findUniqueOrThrow({where:{batchCode:b.batchCode}});
+      assert.equal(saved.label,b.label);
+      assert.equal((await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:b.batchCode}})).printCount,1);
+    }
+    assert.equal((await print(batches[0],restricted,true)).status,200);
+    console.log('PASS R20',kind,'authorized single batch, history, PDF and reprint, denied other batches and issue');
     console.log('PASS T29 independent', kind, 'atomic mixed denial, replay, distinct cards', total);
+  }
+  const assignedIds=[];
+  // A single batch crosses the distributor boundary, never the owner boundary.
+  {
+    const {transferStock}=require('../src/server/services/voucher-transfer.ts');
+    for (const r of ['r1','r4']) await db.agent.create({data:{
+      id:'agent-'+r,name:'الموزع',phone:'lab-'+r,routerId:r,canSell:true,balance:1000,
+    }});
+    const restricted = await staff('combo',[...printing.map(op=>rule(op,['r1'])),
+      rule('finance.receipts',['r3']),rule('presence',['r1','r2'])]);
+    const stranger=await admin({...data,organizationId:b,person:{...person,username:'outsiderprinter'},
+      policy:{...policy,grants:[...printing,'vouchers.issue'].map(k=>rule(k,['r4']))}});
+    const outside=await db.$transaction(tx=>newSession(tx,stranger.userId,stranger.id,'app'));
+    const intent={kind:'routers',ids:['r1']};
+    const draft=await review(db,ctx,intent,'plan',1);
+    const batchCode='BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
+    const request={...body,batchCode,intent,digest:draft.digest};
+    assert.equal((await call('issue',request,outside)).status,403);
+    assert.equal(await db.hotspotVoucher.count({where:{batchCode}}),0);
+    assert.equal((await issue(ctx,app,request)).issued,1);
+    const card=await db.hotspotVoucher.findFirstOrThrow({where:{batchCode}});
+    assignedIds.push(card.id);
+    const visible=async who=>(await history(who)).batches.find(b=>b.batchCode===batchCode);
+    assert.equal((await visible(restricted)).printable,true);
+    assert.equal(await visible(outside),undefined);
+    const pdf=who=>call('pdf',{batchCode,reprint:false},who);
+    assert.equal((await pdf(outside)).status,403);
+    const assign=(r,preview=true,digest)=>transferStock([card.id],{agentId:'agent-'+r},{routerId:'r1'},root,preview,digest);
+    await assert.rejects(assign('r4'));
+    const offer=await assign('r1');
+    await assign('r1',false,offer.snapshot);
+    assert.equal((await db.hotspotVoucher.findUniqueOrThrow({where:{id:card.id}})).agentId,'agent-r1');
+    for(const who of [outside,restricted,printer]){
+      const denied=await pdf(who);
+      assert.equal(denied.status,403);
+      assert.equal(denied.headers.has('content-disposition'),false);
+      assert.ok(!(await denied.text()).includes(card.code));
+      assert.equal(await visible(who),undefined,'assigned batch still advertised');
+    }
+    assert.equal((await loginPolicy(db,card.code,'192.0.2.1')).kind,'voucher');
+    assert.equal((await loginPolicy(db,card.code,'192.0.2.4')).kind,'deny');
+    assert.equal((await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode}})).printCount,0);
+    assert.equal((await call('stock',{batchCode,page:1},operator)).status,403);
+    console.log('PASS V03 composite delegation, two owners, rejected foreign issuance and assignment, delegated batch hidden after distributor allocation, no PDF or code');
   }
   await admin({ action: 'assign', organizationId: a, networkId: tarim, routerIds: ['r5'], confirm: true });
   const after = await authority(db, app);
@@ -295,7 +565,10 @@ async function main() {
   await assert.rejects(admin(changed));
   await assert.rejects(authority(db, app));
   await assert.rejects(issue(ctx, app, body));
-  assert.equal(await db.hotspotVoucher.count(), 10);
+  // The additional archive fixture survives revocation and must remain protected.
+  assert.equal(await db.hotspotVoucher.count({where:{id:{notIn:[used.id,...assignedIds]}}}),10);
+  assert.equal(await db.hotspotVoucher.count({where:{id:{in:assignedIds},agentId:'agent-r1'}}),1);
+  assert.equal(await db.hotspotVoucher.count({where:{id:used.id,status:'EXPIRED'}}), 1);
   await assert.rejects(db.$transaction((tx) => newSession(tx, member.userId, member.id, 'web')));
   const renewed = {
     token: await db.$transaction((tx) => newSession(tx, member.userId, member.id, 'app')),
@@ -303,7 +576,10 @@ async function main() {
   };
   assert.equal((await outputReceipt(renewed.token, true)).status, 403);
   assert.equal((await outputReceipt(token, true)).status, 403);
-  assert.equal((await db.voucherIssueBatch.findUnique({ where: { batchCode: body.batchCode } })).printCount, 2);
+  assert.equal(
+    (await db.voucherIssueBatch.findUnique({ where: { batchCode: body.batchCode } })).printCount,
+    printedAfterDelegation,
+  );
   console.log('PASS T15 prior and renewed finance-only sessions cannot reprint after revocation');
   const totals = (await summary(await authority(db, renewed), { month: '2026-01' })).values['finance.receipts'];
   assert.equal(totals.amount, '1500');
@@ -358,6 +634,17 @@ async function main() {
       }
     }
   }
+  await replace([rule('routers', fixed)]);
+  const failsClosed = await start('app');
+  const loadDirectory = db.radiusNetwork.findMany;
+  try {
+    db.radiusNetwork.findMany = async () => { throw Error('simulated unavailable permissions store'); };
+    const failed = await call('read', {}, failsClosed);
+    assert.equal(failed.status,503);
+    assert.deepEqual(Object.keys(await failed.json()),['error']);
+  } finally { db.radiusNetwork.findMany = loadDirectory; }
+  assert.equal((await read(failsClosed)).info.routers.length,3);
+  console.log('PASS T09 permission load failed closed, HTTP 503, no inventory or fallback grants');
   await replace([rule('routers', fixed)], {
     endsAt: '2021-01-01T00:00:00.000Z',
   });
@@ -423,9 +710,7 @@ async function main() {
     assert.deepEqual(after.values, row.values);
     assert.deepEqual(after.info, row.info);
   }
-  console.log(
-    'PASS T05 T12 four distinct accounts unchanged by foreign subscriber, receipt and router status',
-  );
+  console.log('PASS T05 T12 four distinct accounts unchanged by foreign subscriber, receipt and router status');
   // New service after a move, distinct from the late settlement case above.
   const month = new Date('2026-01-31T21:00:00Z');
   await db.pppoeUser.update({
@@ -450,6 +735,291 @@ async function main() {
   assert.equal(await report('2026-01'), '2500');
   assert.equal(await report('2025-12'), '500');
   console.log('PASS T18 T21 new service after transfer, receipt deltas 1000 and 500, month and year in Aden');
+  // Equal internal addresses belong to distinct, explicitly bound paths.
+  for (const [org,r] of [[a,'r1'],[b,'r4']]) {
+    const id = 'node-'+r;
+    await db.antennaNode.create({data:{id,routerId:r,areaId:'area-'+r,name:id,
+      address:'192.168.236.2',fingerprint:randomUUID(),config:{},vault:'',request:'probe'}});
+    await admin({action:'bind',organizationId:org,kind:'antenna',routerId:r,resourceId:id,confirm:true});
+    await db.starlinkTerminal.create({data:{id:'dish-'+r,name:'dish-'+r,site:'test',routerId:r,wanPort:'WAN1',endpointKey:'isolated-'+r}});
+    await admin({action:'bind',organizationId:org,kind:'terminal',routerId:r,resourceId:'dish-'+r,confirm:true});
+  }
+  const rights = ['antennas.view','starlink.view'];
+  const actions = [...rights,'antennas.remove','starlink.remove'];
+  const watcher = await staff('watchonly',rights.map(k=>rule(k,['r1'])));
+  const dev = await staff('dev',actions.map(k=>rule(k,['r1'])));
+  const neighbor = await admin({...data,organizationId:b,person:{...person,username:'neighbor'},
+    policy:{...policy,grants:[...actions,'finance.receipts'].map(k=>rule(k,['r4']))}});
+  const nt = await db.$transaction(tx=>newSession(tx,neighbor.userId,neighbor.id,'app'));
+  const beforeB = (await read(nt)).values;
+  const beforeA = (await read(dev)).values;
+  const financeOnly = await read(accountant);
+  assert.deepEqual(Object.keys(financeOnly.values),['finance.receipts']);
+  assert.deepEqual(Object.keys(beforeA).sort(),rights.slice().sort());
+  assert.equal((await call('export',{month:'2026-01'},dev)).status,403);
+  assert.equal((await call('export',{month:'2026-01'},watcher)).status,403);
+  const departing = await staff('departing',rights.map(k=>rule(k,['r1'])));
+  const outgoing = (await authority(db,{token:departing,channel:'app'})).member;
+  const bindingKey = {kind_resourceId:{kind:'terminal',resourceId:'dish-r1'}};
+  {
+    const withdrawing=await staff('device-withdrawn',actions.map(k=>rule(k,['r1'])));
+    const ref=beforeA['starlink.view'][0].removal;
+    const original=db.$transaction;
+    let intercepted=false;
+    try {
+      db.$transaction=async function(...args){
+        if(!intercepted) {
+          intercepted=true;
+          await db.managementSession.update({where:{digest:fingerprint(withdrawing)},data:{revokedAt:new Date()}});
+        }
+        return original.apply(db,args);
+      };
+      assert.equal((await call('removeDevice',{...ref,confirm:true},withdrawing)).status,403);
+    }finally{db.$transaction=original}
+    assert.equal(intercepted,true);
+    assert.equal((await db.starlinkTerminal.findUniqueOrThrow({where:{id:ref.id}})).linkVersion,ref.revision);
+    const events=await db.managementEvent.findMany({where:{action:'OPERATION_INTERRUPTED'}});
+    assert.deepEqual(events.map(e=>e.evidence.action).sort(),['pdf','removeDevice']);
+    console.log('PASS T16 PDF and local device command revoked in flight, no download, no device write, interrupted events retained');
+  }
+  const terminalOrigin = await db.managementResource.findUniqueOrThrow({where:bindingKey});
+  const pendingProbe = await db.antennaNode.findUniqueOrThrow({where:{id:'node-r1'}});
+  assert.equal(pendingProbe.request,'probe');
+  const fetchNodes=db.antennaNode.findMany;
+  // Permission is revoked after the queued probe's inventory was loaded, while
+  // the old HTTP handler is still awaiting the result from the device store.
+  try{
+    db.antennaNode.findMany=async args=>{
+      const rows=await fetchNodes(args);
+      await admin({...data,userId:outgoing.userId,version:outgoing.version,
+        policy:{...policy,grants:[rule('presence',['r1'])]}});
+      return rows;
+    };
+    const refused=await call('read',{},departing);
+    assert.equal(refused.status,403);
+    assert.deepEqual(Object.keys(await refused.json()),['error']);
+  }finally{db.antennaNode.findMany=fetchNodes}
+  const assigned=await staff('incoming',rights.map(k=>rule(k,['r1'])));
+  assert.deepEqual((await read(assigned)).values['starlink.view'],[{name:'dish-r1'}]);
+  assert.deepEqual(await db.managementResource.findUniqueOrThrow({where:bindingKey}),terminalOrigin);
+  assert.equal((await call('read',{},departing)).status,403);
+  console.log('PASS R26 T58 pending local probe, revocation before response, new delegate reads dish, same ownership proof');
+  const stolen={action:'bind',organizationId:a,kind:'terminal',routerId:'r1',resourceId:'dish-r4',confirm:true};
+  await assert.rejects(admin(stolen));
+  const switchOwner={action:'assign',organizationId:a,networkId:tarim,routerIds:['r4'],confirm:true};
+  await assert.rejects(admin(switchOwner));
+  assert.equal((await call('assign',switchOwner,dev)).status,400);
+  assert.deepEqual((await read(nt)).values,beforeB);
+  console.log('PASS T14 unauthorized reassignment and duplicate ownership denied, foreign directory unchanged');
+  const observer = (await read(watcher)).values;
+  assert.equal(JSON.stringify(observer).includes('removal'),false);
+  assert.equal(JSON.stringify(observer).includes('fingerprint'),false);
+  for(const op of rights) {
+    assert.equal(beforeA[op].length,1);
+    assert.equal(beforeB[op].length,1);
+    assert.ok(beforeA[op][0].name.endsWith('r1') && beforeB[op][0].name.endsWith('r4'));
+    const entry=beforeA[op][0].removal;
+    const remove=(key,ref)=>call('removeDevice',{...ref,confirm:true},key);
+    assert.equal((await remove(accountant,entry)).status,403);
+    assert.equal((await remove(watcher,entry)).status,403);
+    assert.equal((await remove(dev,beforeB[op][0].removal)).status,403);
+    assert.equal((await remove(dev,{...entry,revision:entry.revision+1})).status,403);
+    assert.equal((await remove(dev,entry)).status,200);
+    assert.equal((await remove(dev,entry)).status,403);
+    assert.deepEqual((await read(dev)).values[op],[]);
+  }
+  assert.deepEqual((await read(nt)).values,beforeB);
+  const oldNode = await db.antennaNode.findUniqueOrThrow({where:{id:'node-r1'}});
+  assert.equal(oldNode.state,'ARCHIVED');
+  assert.equal(oldNode.request,null);
+  const dish = await db.starlinkTerminal.findUniqueOrThrow({where:{id:'dish-r1'}});
+  assert.equal(dish.endpointKey,null); assert.equal(dish.routerId,null); assert.equal(dish.linkVersion,2);
+  assert.equal(await db.managementEvent.count({where:{action:{in:['ANTENNA_ARCHIVE','TERMINAL_DETACH']}}}),2);
+  console.log('PASS T06 two local device commands denied to finance, device operators and observer refused financial export');
+  console.log('PASS T04 T60 T61 similar names and identical IP, restricted local detach, audit retained, no change to neighboring devices');
+  {
+    const tenant='a'.repeat(64),accountId='shared-account';
+    const terminalId='dish-reviewed';
+    const old=await db.starlinkTerminal.create({data:{id:terminalId,name:'مشترك',site:'test',routerId:'r1',wanPort:'WAN1',endpointKey:'isolated-r1'}});
+    await admin({action:'bind',organizationId:a,kind:'terminal',routerId:'r1',resourceId:terminalId,confirm:true});
+    const account=await db.starlinkAccount.create({data:{id:accountId,tenant,number:'synthetic',balances:[{currency:'USD',dueAmount:56}]}});
+    const bill=await db.starlinkBill.create({data:{accountId,reference:'two-lines',current:{dueAmount:56},origin:'LAB',review:true}});
+    const version=new Date(),lease=new Date(+version+120000);
+    const sibling='other-line',profileId='local-line';
+    for(const id of [profileId,sibling]){
+      await db.starlinkProfile.create({data:{id,name:id,accountId,tenant,terminalId:id===profileId?terminalId:'dish-r4',
+        syncLease:id===profileId?lease:null,serviceLine:id}});
+    }
+    for(const [id,line,state] of [['run',profileId,'RUNNING'],['wait',profileId,'PENDING'],['done',profileId,'DONE'],['other',sibling,'PENDING']]){
+      await db.starlinkTask.create({data:{id,tenant,batch:randomUUID(),operatorId:root,accountId,profileId:line,state,version}});
+    }
+    const siblingBefore=await db.starlinkProfile.findUniqueOrThrow({where:{id:sibling}});
+    assert.equal(siblingBefore.terminalId,'dish-r4');
+    assert.deepEqual((await read(nt)).values['starlink.view'],[{name:'dish-r4'}]);
+    const visible=(await read(dev)).values['starlink.view'];
+    assert.deepEqual(visible,[{name:'مشترك'}]);
+    const plan=async()=>({action:'detachTerminal',organizationId:a,terminalId,
+      digest:(await directory(root)).terminals.find(t=>t.id===terminalId).digest,reason:'فك محلي موثّق',confirm:true});
+    const first=await plan();
+    assert.equal((await call('removeDevice',{kind:'terminal',id:terminalId,revision:1,updatedAt:old.updatedAt.toISOString(),confirm:true},dev)).status,403);
+    await assert.rejects(administer(neighbor.userId,first));
+    await assert.rejects(admin({...first,organizationId:b}));
+    await db.starlinkProfile.update({where:{id:profileId},data:{updatedAt:new Date(+version+2000)}});
+    await assert.rejects(admin(first));
+    const fresh=await plan();
+    assert.deepEqual(await admin(fresh),{removed:true,cancelled:2,unlinked:1});
+    await assert.rejects(admin(fresh));
+    const {accept}=require('../src/server/services/starlink-links.ts');
+    await assert.rejects(accept({isGlobal:true,isDenied:false},old,{host:null,expected:null}),e=>e.status===409);
+    assert.equal((await db.starlinkTask.updateMany({where:{id:'run',version,state:'RUNNING'},data:{state:'DONE'}})).count,0);
+    const states=Object.fromEntries((await db.starlinkTask.findMany({where:{accountId}})).map(t=>[t.id,t.state]));
+    assert.deepEqual(states,{run:'CANCELLED',wait:'CANCELLED',done:'DONE',other:'PENDING'});
+    assert.deepEqual(await db.starlinkBill.findUniqueOrThrow({where:{id:bill.id}}),bill);
+    assert.deepEqual(await db.starlinkAccount.findUniqueOrThrow({where:{id:accountId}}),account);
+    assert.equal(await db.starlinkProfile.count({where:{accountId,terminalId:null,syncLease:null}}),1);
+    assert.deepEqual(await db.starlinkProfile.findUniqueOrThrow({where:{id:sibling}}),siblingBefore);
+    assert.deepEqual((await read(nt)).values['starlink.view'],[{name:'dish-r4'}]);
+    console.log('PASS T59 two organizations and terminals, two lines on one account, unallocated shared bill withheld, sibling profile unchanged');
+    assert.equal((await db.starlinkTerminal.findUniqueOrThrow({where:{id:terminalId}})).routerId,null);
+    assert.deepEqual((await read(dev)).values['starlink.view'],[]);
+    console.log('PASS T60 reviewed local detach 2 jobs cancelled, old probe refused, 2 profiles and shared account, invoice, sibling task and finished job preserved');
+  }
+  const joined = await staff('bothsites',[rule('routers',[],[],true),rule('finance.receipts',[],[],true)]);
+  const checkSites = async (n,m) => {
+    for (const [networkId,count,amount] of [[tarim,n,'2000'],[mukalla,m,'500'],[undefined,n+m,'2500']]) {
+      const result = await read(joined,{networkId});
+      assert.equal(result.values.routers.length,count);
+      assert.equal(result.values['finance.receipts'].amount,amount);
+    }
+  };
+  await checkSites(3,1);
+  const extra=['r7','r8','r9'];
+  await db.router.createMany({data:extra.map((id,index)=>({id,name:id,shortname:id,ipAddress:'192.0.2.'+(index+7),
+    nasname:'192.0.2.'+(index+7),authMode:'radius',secret:randomUUID()}))});
+  await admin({action:'assign',organizationId:a,networkId:mukalla,routerIds:extra,confirm:true});
+  await checkSites(3,4);
+  console.log('PASS T03 Tarim / Mukalla counts 3:1 then 3:4, financial origin 2000/500, aggregate 2500');
+  // An accepted login alone is not evidence of working accounting.
+  const receive='notifications.receive';
+  const alertRules=[rule(receive,['r7','r8']),rule('notifications.view',['r7'])];
+  const alerts=await staff('alerts',alertRules);
+  const recipient=(await authority(db,{token:alerts,channel:'app'})).member;
+  const other=await admin({...data,organizationId:b,userId:recipient.userId,policy:{
+    ...policy,grants:[rule(receive,['r4']),rule('notifications.view',['r4'])]}});
+  const inbox=async key=>(await read(key)).values[receive];
+  const observed=Date.now();
+  const attemptRow=(id,seconds)=>({id:randomUUID().replaceAll('-',''),routerId:id,sourceIp:'192.0.2.'+id.slice(1),
+    outcome:'ACCEPT',createdAt:new Date(observed-seconds*1000),voucherId:card.id});
+  await db.radiusAttempt.createMany({data:[attemptRow('r7',40),attemptRow('r8',30)]});
+  assert.deepEqual(await inbox(alerts),[]);
+  await db.radiusAttempt.createMany({data:[attemptRow('r7',1000),attemptRow('r7',1100),attemptRow('r8',1200)]});
+  const notices=await inbox(alerts);
+  assert.equal(notices.length,2);
+  assert.deepEqual(await inbox(alerts),notices);
+  assert.ok(notices.every(n=>!n.detail && n.title.includes('محاسبة')));
+  const alert=notices.find(n=>n.canOpen).key;
+  const details=(await read(alerts,{alert})).values[receive].find(n=>n.detail).detail;
+  assert.equal(details.router,'r7');
+  assert.equal(details.lastAccounting,null);
+  assert.equal((await call('read',{alert:notices.find(n=>!n.canOpen).key},alerts)).status,403);
+  assert.equal((await call('read',{alert},watcher)).status,403);
+  await db.sessionObservation.create({data:{routerId:'r8',kind:'acct-stop',readAt:new Date()}});
+  assert.equal((await inbox(alerts)).length,1);
+  console.log('PASS R31 accept without accounting after grace, one alert per source, no inferred usage, recovery cleared, details separately authorized');
+  // Swap membership when the SQL result is ready, before delivery.
+  const raw=db.$queryRaw;
+  let movedToken;
+  try {
+    db.$queryRaw=async (...args)=>{
+      const rows=await raw.apply(db,args);
+      if(args[0].join?.('').includes('AS first, MAX(t.created_at)')){
+        const switched=await call('switch',other.id,alerts);
+        assert.equal(switched.status,200);
+        movedToken=(await switched.json()).token;
+      }
+      return rows;
+    };
+    const stale=await call('read',{alert},alerts);
+    assert.equal(stale.status,403);
+    assert.deepEqual(Object.keys(await stale.json()),['error']);
+  }finally{db.$queryRaw=raw}
+  assert.ok(movedToken);
+  assert.equal((await call('read',{alert},movedToken)).status,403);
+  assert.equal((await call('read',{alert},alerts)).status,403);
+  const another=await db.$transaction(tx=>newSession(tx,recipient.userId,recipient.id,'app'));
+  const pending=(await inbox(another))[0].key;
+  await admin({...data,userId:recipient.userId,version:recipient.version,policy:{...policy,grants:[rule(receive,['r7'])]}});
+  assert.equal((await call('read',{alert:pending},another)).status,403);
+  console.log('PASS T10 T69 membership changed mid-delivery, previous and foreign alert links denied, details revoked');
+  {
+    const {transferStock}=require('../src/server/services/voucher-transfer.ts');
+    const {importStock}=require('../src/server/services/radius/import-stock.ts');
+    const {readVoucherFile}=require('../src/server/services/radius/voucher-file.ts');
+    const {printVoucherHtml}=require('../src/server/services/voucher-print.service.ts');
+    const {buildOperatorScope}=require('../src/server/auth/tenant-scope.ts');
+    const sa=buildOperatorScope(await db.adminUser.findUniqueOrThrow({where:{id:root}}));
+    const income={id:'cat-income-hotspot',type:'INCOME',name:'مدفوعات الهوتسبوت'};
+    await db.transactionCategory.upsert({where:{id:income.id},create:income,update:{}});
+    const code='00'+randomUUID().replaceAll('-','').slice(0,14);
+    const source=await readVoucherFile('legacy.csv',Buffer.from('username,password,status,profile\n'+code+',,new,old'),'same');
+    const options={batchCode:'legacy-origin',profileId:'plan',routerId:'r1',action:'preview',snapshot:''};
+    await assert.rejects(importStock(sa,{...options,routerId:''},source));
+    const draft=await importStock(sa,options,source);
+    const commit={...options,action:'commit',snapshot:draft.snapshot};
+    await db.radiusNetwork.update({where:{id:tarim},data:{name:'تريم الجديدة'}});
+    await assert.rejects(importStock(sa,commit,source));
+    assert.equal(await db.hotspotVoucher.count({where:{code}}),0);
+    commit.snapshot=(await importStock(sa,options,source)).snapshot;
+    assert.equal((await importStock(sa,commit,source)).saved,true);
+    assert.equal((await importStock(sa,commit,source)).replayed,true);
+    const lookup=()=>db.hotspotVoucher.findUniqueOrThrow({where:{code},include:{usageBinding:{include:{snapshot:true}}}});
+    const original=await lookup();
+    assert.equal(original.usageBinding.snapshot.ownerId,a);
+    assert.equal(original.usageBinding.snapshot.primaryRouter,'r1');
+    const move=(changes,preview=true,digest)=>transferStock([original.id],changes,{routerId:'r1'},root,preview,digest);
+    await assert.rejects(move({routerId:'r4'}));
+    await assert.rejects(move({agentId:'agent-r4'}));
+    const changes={agentId:'agent-r1'};
+    const offer=await move(changes);
+    await move(changes,false,offer.snapshot);
+    const template=await db.voucherTemplate.findUniqueOrThrow({where:{id:'p'}});
+    await db.voucherTemplate.create({data:{id:'new-style',name:'new-style',htmlTemplate:'<div class="hr-voucher-card"><b>{{username}}</b><span dir="rtl">{{usageScope}}</span>{{qr}}</div>',backgroundImage:template.backgroundImage,
+      visualConfig:{...design,items:items.map(item=>({...item,color:'#152244'}))}}});
+    await db.hotspotProfile.update({where:{id:'plan'},data:{voucherTemplateId:'new-style'}});
+    assert.equal((await printVoucherHtml({codes:[code]},'agent-r4')).status,404);
+    await db.voucherTemplate.update({where:{id:'new-style'},data:{routerId:'r4'}});
+    assert.equal((await printVoucherHtml({codes:[code]},'agent-r1')).status,404);
+    assert.equal((await printVoucherHtml({codes:[code],templateId:'new-style'},'agent-r1')).status,404);
+    await db.voucherTemplate.update({where:{id:'new-style'},data:{routerId:'r1'}});
+    const response=await printVoucherHtml({codes:[code]},'agent-r1');
+    assert.equal(response.status,200);
+    const rendered=await response.json();
+    assert.equal(rendered.template.id,'new-style');
+    assert.ok(rendered.html.includes(original.usageBinding.snapshot.label));
+    assert.ok(rendered.html.includes(code));
+    const result=await lookup();
+    assert.equal(result.agentId,'agent-r1');
+    assert.deepEqual(result.usageBinding,original.usageBinding);
+    for(const key of ['id','routerId','profileId','snapshotSellingPrice','status','firstLoginAt','expiresAt'])assert.equal(result[key],original[key]);
+    assert.equal(await db.radacct.count({where:{username:code}}),0);
+    for(const n of [1,2,4])assert.equal((await loginPolicy(db,code,'192.0.2.'+n)).kind,n===1?'voucher':'deny');
+    console.log('PASS T40 generated legacy CSV, stale commit denied, replay, original scoped card assigned to local agent, switched template, foreign print denied, no usage');
+  }
+  const timings=[];
+  const begin=performance.now();
+  await Promise.all(Array.from({length:4},async (_,index)=>{
+    for(let j=0;j<25;j++){
+      const first=(index+j)%2===0;
+      const ts=performance.now();
+      const {values}=await read(first?accountant:nt);
+      assert.equal(values['finance.receipts'].amount,first?'2500':beforeB['finance.receipts'].amount);
+      assert.equal(values['finance.receipts'].sites.length,first?7:1);
+      timings.push(performance.now()-ts);
+    }
+  }));
+  timings.sort((a,b)=>a-b);
+  console.log('MEASURE 2 tenants 4 readers 100 reads duration ms',Math.round(performance.now()-begin),
+    'p50/p95/p99 ms',...[49,94,98].map(i=>timings[i].toFixed(2)));
   process.env.NETWORK_MANAGER_ENABLED = 'false';
   await assert.rejects(authority(db, { token: second, channel: 'web' }));
   assert.equal((await loginPolicy(db, card.code, '192.0.2.1')).kind, 'voucher');

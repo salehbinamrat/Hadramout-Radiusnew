@@ -1,0 +1,14 @@
+classification	networks
+ADOPTION	1
+REVIEW	3
+UNASSIGNED	1
+vouchersOnConflictingNetworks	batchesToCompare
+0	0
+kind	stock	sold	activated
+NULL	2	0	0
+rowsInLedger	unclosed	upstream	downstream	secondsRecorded
+1	1	140	10	90
+unassignedReceipts	externalAmountYER
+0	NULL
+PASS populated 46, unique verified adoption only before interruption
+PASS replay 47, five legacy principals preserved, missing/conflicting/duplicate/NULL not adopted

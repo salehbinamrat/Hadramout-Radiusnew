@@ -20,10 +20,10 @@ async function runReview(){
     LEFT JOIN session_observations lease ON lease.router_id=n.id AND lease.kind='review-lease'
     WHERE n.isActive=1 AND n.authMode='radius' AND n.username<>'' AND n.password<>''
     AND (lease.read_at IS NULL OR lease.read_at<UTC_TIMESTAMP(3)-INTERVAL 4 MINUTE)
-    AND EXISTS(SELECT 1 FROM radacct a WHERE a.nasipaddress=n.nasname AND a.acctstoptime IS NULL
+    AND EXISTS(SELECT 1 FROM radacct a WHERE (a.nasipaddress=n.nasname OR (a.nasipaddress=n.ipAddress AND NOT EXISTS (SELECT 1 FROM router_connections rc WHERE rc.routerId=n.id))) AND a.acctstoptime IS NULL
       AND a.acctsessionid NOT LIKE 'mt-sync-%' AND a.acctsessionid NOT LIKE 'hs-sync-%'
       AND NOT EXISTS (SELECT 1 FROM session_observations cut WHERE cut.router_id=n.id
-        AND cut.kind IN ('epoch','link-down') AND cut.read_at>=a.receivedAt)
+        AND cut.kind='epoch' AND cut.read_at>=a.receivedAt)
       AND a.receivedAt<UTC_TIMESTAMP(3)-INTERVAL ${minutes} MINUTE)
     ORDER BY lease.read_at,n.id LIMIT 8`;
   const routerIds:string[]=[];

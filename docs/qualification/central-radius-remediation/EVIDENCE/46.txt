@@ -1,0 +1,11 @@
+11.8.9-MariaDB-0+deb13u1 from Debian
+PASS populated pre-migration schema
+PASS populated 46, unique verified adoption only before interruption
+PASS replay 47, five legacy principals preserved, missing/conflicting/duplicate/NULL not adopted
+migrated
+configured
+PASS billing rows remain unverified through the 43 to 47 upgrade
+PASS isolated restore and comparison of accounting, receipts, stock and grants
+PASS preserved grants, unproven NULL denied, delete blocked, 850 -> 820 B, 90 -> 100 s
+PASS independent archive and current session counted once
+PASS freeze and resume 90 minutes after simulated two hours, no duplicate renewal

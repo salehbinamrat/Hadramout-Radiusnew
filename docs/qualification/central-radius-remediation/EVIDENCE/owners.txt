@@ -1,0 +1,19 @@
+11.8.9-MariaDB-0+deb13u1 from Debian
+migrated
+configured
+PASS T01 T06 T09 T13 T64 role, stored membership, channel, restricted API and atomic rejection
+PASS T03 T07 T08 stats-only, one of two financial networks, same names
+PASS T19 T21 T22 old invoice, separate collection, wallet exclusion, Aden boundary, unknown ownership
+PASS R22 revoked after PDF render, final transaction refused PDF and print count unchanged
+PASS R20 R21 independent history, print-only PDF, snapshot subset denied, issuer cannot print
+PASS T39 delegated PDF and reprint from authenticated HTTP
+PASS delegated masked inventory, freeze/resume, stale revision, printed protection and unused deletion
+PASS T29 independent networks atomic mixed denial, replay, distinct cards 3
+PASS T29 independent routers atomic mixed denial, replay, distinct cards 6
+PASS T17 T26 T28 persisted operator-issued shared voucher, no future expansion or foreign grant
+PASS T15 prior and renewed finance-only sessions cannot reprint after revocation
+PASS T02 fixed single network 3 -> 2 -> 1, previous tokens and removed routers denied
+PASS T09 T67 inactive, expired, empty and disabled, four channel combinations enforced
+PASS T05 T12 four distinct accounts unchanged by foreign subscriber, receipt and router status
+PASS T18 T21 new service after transfer, receipt deltas 1000 and 500, month and year in Aden
+PASS T10 T15 T18 T41 T67 T77 stale access denied, 1000 + 500 = 1500, subscriber policy independent

@@ -1,0 +1,14 @@
+## custody-devices | UTC 2027-01-01 | exit 0 | 12s
+✔ isolated A B C A C B, operator and install boundaries, mismatch, duplicate account approval and selective clearing (1562.775138ms)
+PASS T57 fresh worker ignored archived node, no network reads, audit retained
+PASS R27 address reused with a new identity, no sample, lease, old command or timer inherited
+✔ ping-only registration, down x3, one recovery, no key entry or credentials sent on untrusted identity (351.623819ms)
+✔ simultaneous manual requests, loss after dispatch, confirmed count, missed and revoked timers (686.061419ms)
+✔ durable scoped batches: two dishes, one revoked credential, isolated retry and invoice-only delegation (1249.768628ms)
+ℹ tests 4
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6002.529844

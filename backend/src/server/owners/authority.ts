@@ -12,17 +12,30 @@ export const operations = [
   'subscribers.list',
   'subscribers.phone',
   'finance.receipts',
+  'finance.history',
   'vouchers.count',
   'vouchers.issue',
   'vouchers.multi',
   'vouchers.owner',
   'vouchers.independent',
+  'vouchers.view',
+  'vouchers.freeze',
+  'vouchers.pause',
+  'vouchers.resume',
+  'vouchers.disconnect',
+  'vouchers.delete',
+  'vouchers.archive',
+  'vouchers.batch_history',
   'vouchers.print',
   'vouchers.reprint',
   'vouchers.codes',
   'vouchers.qr',
   'antennas.view',
+  'antennas.remove',
   'starlink.view',
+  'starlink.remove',
+  'notifications.receive',
+  'notifications.view',
   'reports.csv',
 ] as const;
 export type Operation = (typeof operations)[number];
@@ -37,6 +50,7 @@ export const templates: Record<string, Operation[]> = {
     'vouchers.issue',
     'vouchers.multi',
     'vouchers.owner',
+    'vouchers.batch_history',
     'vouchers.print',
     'vouchers.codes',
     'vouchers.qr',
@@ -50,6 +64,7 @@ export const templates: Record<string, Operation[]> = {
     'vouchers.count',
     'vouchers.issue',
     'vouchers.multi',
+    'vouchers.batch_history',
     'vouchers.print',
     'vouchers.codes',
     'vouchers.qr',
@@ -65,9 +80,13 @@ const ids = z
   .array(id)
   .max(1000)
   .refine((a) => a.length === new Set(a).size);
+export const batchId = z.string().regex(/^BATCH-[a-f0-9]{24}$/);
+const batchList = z.array(batchId).min(1).max(100).refine(a => new Set(a).size === a.length);
 const grant = z
-  .object({ operation: z.enum(operations), routers: ids, networks: ids, all: z.boolean() })
+  .object({ operation: z.enum(operations), routers: ids, networks: ids, all: z.boolean(), batches: batchList.optional() })
   .strict()
+  .refine((g) => g.operation !== 'finance.history' || (!g.routers.length && (g.all || g.networks.length > 0)))
+  .refine((g) => !g.batches || g.operation === 'vouchers.batch_history')
   .refine((g) => (g.all ? !g.routers.length && !g.networks.length : g.routers.length + g.networks.length > 0));
 export const grants = z
   .array(grant)
@@ -100,7 +119,7 @@ export async function audit(
   resource: string | null = null,
   evidence: Prisma.InputJsonObject = {},
 ) {
-  await db.managementEvent.create({
+  return db.managementEvent.create({
     data: {
       id: randomUUID(),
       actorId,
@@ -140,12 +159,19 @@ export function resolveGrants(raw: unknown, networks: Inventory, validating = fa
   const knownRouters = new Set(routers.map((r) => r.id));
   const knownNetworks = new Set(networks.map((n) => n.id));
   const rights = new Map<Operation, string[]>();
+  let history: {id:string;name:string}[] = [];
   for (const rule of rules) {
     if (
       validating &&
       (rule.routers.some((r) => !knownRouters.has(r)) || rule.networks.some((n) => !knownNetworks.has(n)))
     )
       deny();
+    if (rule.operation === 'finance.history') {
+      // Historical networks can be empty after a transfer. This grant must
+      // never make a current router visible to a former operator.
+      history = networks.filter(n=>rule.all || rule.networks.includes(n.id)).map(({id,name})=>({id,name}));
+      continue;
+    }
     const list = routers.filter(
       (r) => rule.all || rule.routers.includes(r.id) || rule.networks.includes(r.networkId),
     );
@@ -155,7 +181,8 @@ export function resolveGrants(raw: unknown, networks: Inventory, validating = fa
         list.map((r) => r.id),
       );
   }
-  return { rights, routers };
+  const batchLimit = rules.find(g => g.operation === 'vouchers.batch_history')?.batches;
+  return { rights, routers, batchLimit, history };
 }
 
 const include = {
@@ -222,6 +249,17 @@ export async function authority(db: DB, credential: Credential, lock = false) {
   return { member: m, sessionId: s.id, channel, ...resolveGrants(m.grants, networks) };
 }
 export type Authority = Awaited<ReturnType<typeof authority>>;
+// Restrictions follow all stock and print paths, including the final PDF transaction.
+export function checkBatch(ctx: Authority, batchCode: string) {
+  if (ctx.batchLimit && !ctx.batchLimit.includes(batchCode)) deny();
+}
+export function batchTargets(snapshot: unknown, primary: string | null, routers: Authority['routers']) {
+  const sites = z.array(z.object({ id, networkId: id })).min(1).max(256).parse(snapshot);
+  const targets = sites.map(site => site.id);
+  if (!primary || !targets.includes(primary) || new Set(targets).size !== targets.length ||
+      sites.some(site => !routers.some(r => r.id === site.id && r.networkId === site.networkId))) deny();
+  return targets;
+}
 export function scoped(ctx: Authority, op: Operation, requested: string[] = []): OperatorScope {
   const allowed = ctx.rights.get(op);
   if (!allowed?.length || requested.some((id) => !allowed.includes(id))) deny();
@@ -245,6 +283,7 @@ export function describe(ctx: Authority) {
     version: ctx.member.version,
     orgVersion: ctx.member.organization.version,
     expires: ctx.member.endsAt,
+    ...(ctx.history?.length ? {history:ctx.history} : {}),
     rights: Object.fromEntries(ctx.rights),
     routers: ctx.routers
       .filter((r) => visible.has(r.id))

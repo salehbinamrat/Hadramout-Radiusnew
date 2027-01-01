@@ -29,6 +29,16 @@ export function customerPredicate(scope: ScopedWhere) {
   return Prisma.sql`${router} AND u.areaId = ${area}`;
 }
 
+// Alias o always points to the immutable invoice or receipt origin, never
+// to today's subscriber assignment. Missing origins only survive global reads.
+export function originPredicate(scope: ScopedWhere) {
+  const router = routerPredicate(scope, Prisma.sql`o.routerId`);
+  const area = scope.where.areaId;
+  if (area === undefined) return router;
+  if (typeof area !== 'string' || !area) throw new Error('Invalid origin scope');
+  return Prisma.sql`${router} AND o.areaId = ${area}`;
+}
+
 type Comparison = { previousEnd: Date; currentStart: Date };
 
 /** Preserve index range scans on each raw UTC timestamp. During a partial
@@ -41,7 +51,11 @@ export function revenueRange(start: Date, end: Date, comparison?: Comparison) {
 }
 
 export function voucherSalePredicate(cards: ScopedWhere, range: ReturnType<typeof revenueRange>) {
-  return Prisma.sql`${routerPredicate(cards, Prisma.sql`v.routerId`)} AND (
+  return Prisma.sql`${routerPredicate(cards, Prisma.sql`v.routerId`)} AND ${voucherSalePeriod(range)}`;
+}
+
+export function voucherSalePeriod(range: ReturnType<typeof revenueRange>) {
+  return Prisma.sql`(
     ${range(Prisma.sql`v.soldAt`)}
     OR (v.soldAt IS NULL AND v.status IN ('ACTIVE','EXPIRED','SOLD') AND ${range(Prisma.sql`v.firstLoginAt`)})
     OR (v.soldAt IS NULL AND v.status = 'SOLD' AND v.firstLoginAt IS NULL AND ${range(Prisma.sql`v.createdAt`)})
@@ -83,8 +97,8 @@ export async function readRevenueSeries(
     if (customers.allowed) requests.push(db.$queryRaw<Row[]>`
       SELECT DATE_FORMAT(DATE_ADD(p.paidAt, INTERVAL 3 HOUR), ${fmt}) AS bucket,
         'broadband' AS category, SUM(p.amount) AS total, 0 AS known, 0 AS missing
-      FROM payments p JOIN invoices i ON i.id = p.invoiceId JOIN pppoe_users u ON u.id = i.userId
-      WHERE ${customerPredicate(customers)} AND ${externalReceipt}
+      FROM payments p JOIN invoices i ON i.id = p.invoiceId JOIN management_origins o ON o.kind='receipt' AND o.recordId=p.id
+      WHERE ${originPredicate(customers)} AND ${externalReceipt}
         AND ${range(Prisma.sql`p.paidAt`)}
       GROUP BY bucket`);
   }

@@ -164,6 +164,47 @@ test('Agent inventory, historical commissions and sales reporting',async t=>{
       assert.equal((await sell()).replayed,true);
       assert.equal((await db.agent.findUniqueOrThrow({where:{id:child}})).balance,100);
       assert.equal(await db.agentSale.count({where:{voucherCode:stock.code}}),3);
+      // One book and one currency. Match the sale, all recipients, a distinct
+      // expense and a reviewed cash reversal. Never add a receipt to income twice.
+      const {settleInvoice}=require('@/server/finance/settle-invoice');
+      const {reverseCashTopup,ReversalConflict}=require('@/server/finance/invoice-reversal');
+      const {readRevenueSeries}=require('@/server/finance/revenue-series');
+      const {externalReceipt}=require('@/server/finance/payment-receipts');
+      const {buildOperatorScope}=require('@/server/auth/tenant-scope');
+      const [clerk,reviewer,userId,invoiceId]=Array.from({length:4},()=>crypto.randomUUID());
+      const invoiceNumber='TOPUP-'+invoiceId,amount=10000;
+      for(const id of [clerk,reviewer])await db.adminUser.create({data:{
+        id,username:id,name:'Lab',password:crypto.randomUUID(),role:'SUPER_ADMIN'}});
+      await db.pppoeUser.create({data:{id:userId,username:userId,name:key,routerId,password:crypto.randomUUID(),phone:'',balance:150}});
+      const paidAt=new Date();
+      await db.invoice.create({data:{id:invoiceId,invoiceNumber,userId,amount,invoiceType:'TOPUP',dueDate:paidAt}});
+      const post=()=>db.$transaction(tx=>settleInvoice(tx,{invoiceId,paidAt,method:'cash',actorId:clerk,paymentMethod:'cash',notes:'Lab'}));
+      assert.equal((await post()).state,'settled');
+      await post();
+      const cash=async()=>Number((await db.$queryRaw`SELECT COALESCE(SUM(p.amount),0) total FROM payments p
+        JOIN invoices i ON i.id=p.invoiceId WHERE i.userId=${userId} AND ${externalReceipt}`)[0].total);
+      assert.equal(await cash(),amount);
+      const input={invoiceId,invoiceNumber,amount,reason:'تصحيح قبض تجريبي'};
+      await reverseCashTopup(db,input,reviewer);
+      await assert.rejects(reverseCashTopup(db,input,reviewer),ReversalConflict);
+      assert.equal((await db.pppoeUser.findUniqueOrThrow({where:{id:userId}})).balance,150);
+      for (const [method,value] of [['wallet',60],['discount',40]]) {
+        const id=crypto.randomUUID();
+        await db.invoice.create({data:{id,userId,invoiceNumber:id,amount:value,dueDate:paidAt,paymentMethod:method,status:'PAID'}});
+        await db.payment.create({data:{id,invoiceId:id,method,amount:value,status:'paid',paidAt}});
+      }
+      assert.equal(await cash(),0);
+      await db.transactionCategory.create({data:{id:key+'manual',name:key+'manual',type:'EXPENSE'}});
+      await db.transaction.create({data:{id:key+'expense',type:'EXPENSE',date:paidAt,amount:50,
+        categoryId:key+'manual',description:'مصاريف تجريبية',reference:key+'expense'}});
+      const report=await readRevenueSeries(db,buildOperatorScope({role:'SUPER_ADMIN',id:reviewer}),null,
+        new Date(+paidAt-60000),new Date(+paidAt+60000),'day');
+      const sum=key=>[...report.values()].reduce((a,row)=>a+row[key],0);
+      assert.deepEqual([sum('income'),sum('expense'),sum('income')-sum('expense')],[1000,150,850]);
+      assert.equal((await db.agentSale.aggregate({where:{voucherCode:stock.code},_sum:{amount:true}}))._sum.amount,100);
+      assert.equal(await db.payment.count({where:{invoiceId,status:'reversed'}}),1);
+      console.log('PASS T20 YER sale 1000, 3 shares = 100, expense 50, 10000 cash reversed once, internal wallet and discount excluded, net 850');
+
     });
   } finally {
     await db.transaction.deleteMany({where:{reference:'cash-'+key+'cash'}});

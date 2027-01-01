@@ -105,6 +105,11 @@ async function main(){
  }
  const sleep=()=>new Promise(resolve=>setTimeout(resolve,12))
  const now=new Date()
+ const {localSessionCounts}=req('server/services/mikrotik/display-sampler')
+ const alias=(routerId,type='hotspot')=>({routerId,type,username:'same-name'})
+ assert.deepEqual(localSessionCounts([alias('a'),alias('a'),alias('b'),alias('a','pppoe')]),
+   {hotspot:3,pppoe:1,hotspotUsers:2,pppoeUsers:1})
+ console.log('PASS A08 same local name separated across routers and services, two devices on one account')
  const local=id=>({id,network:'lab',name:'مختبر',state:'ready',local:true,epoch:0,
     services:['hotspot','pppoe'],lastRead:{hotspot:+now,pppoe:+now}})
  for(const type of ['hotspot','pppoe']){
@@ -227,6 +232,31 @@ async function main(){
  assert.ok(settled.acctstoptime)
  assert.equal(settled.acctinputoctets-prior.acctinputoctets,30n)
  console.log('PASS SQL reconciliation, two simulated reads, concurrent update protected, late delta 30')
+ // FreeRADIUS SQL can timestamp Start at the start of the second.
+ // Neither same-second coincidence nor a foreign NAS attempt is proof.
+ const floored=new Date(Math.floor(+stale/1000)*1000-5000)
+ const rounded=['linked','no-link','wrong-source','prior-attempt']
+ await db.$transaction(async tx=>{
+   await tx.$executeRaw`SET timestamp=UNIX_TIMESTAMP()-3600`
+   try{
+     for (const [n,username] of rounded.entries()) {
+       const key=String(n+1).repeat(32)
+       await tx.hotspotVoucher.create({data:{id:username,code:username,profileId:'v',routerId:'r1',
+         createdAt:new Date(+floored+648)}})
+       await tx.radacct.create({data:{...row,radacctid:undefined,acctstarttime:floored,acctupdatetime:stale,
+         username,acctuniqueid:key,acctsessionid:username}})
+       if(username!=='no-link') await tx.radiusAttempt.create({data:{id:key,
+         routerId:'r1',sourceIp:username==='wrong-source'?'192.0.2.111':ip,
+         voucherId:username,sessionKey:key,outcome:'ACCEPT',accountedAt:stale,
+         createdAt:new Date(+floored+(username==='prior-attempt'?500:725))}})
+     }
+   }finally{await tx.$executeRaw`SET timestamp=DEFAULT`}
+ })
+ const roundedReport=await reconcile(db,async()=>[],async()=>[],15,{routerIds:['r1']})
+ assert.equal(roundedReport.closed,1)
+ const stillOpen=await db.radacct.findMany({where:{username:{in:rounded},acctstoptime:null},select:{username:true}})
+ assert.deepEqual(stillOpen.map(r=>r.username).sort(),rounded.slice(1).sort())
+ console.log('PASS R12 same-second Start required exact admission, earlier attempt, wrong source and missing link held')
  // Real cumulative trigger path, including an overlapping newer session.
  const sequence='cumulative'
  await db.radacct.create({data:{...row,radacctid:undefined,acctuniqueid:sequence,acctsessionid:sequence,

@@ -24,6 +24,7 @@ export function PresenceCoverage({value:c,retry}:{value:Coverage;retry:()=>void}
       {(['hotspot','pppoe'] as const).map(k=><span key={k}>{k==='hotspot'?'Hotspot':'PPPoE'} · {c[k].linked?
         <>{labels[c[k].state]} ({c[k].ready} من {c[k].linked})</>:'لا توجد مصادر مرتبطة'}</span>)}
     </div>
+    {c.registered===1&&c.waiting===1&&<p>هذه الشبكة مضافة إلى النظام ولم يثبت ارتباطها بعد.</p>}
     {c.state==='partial' && <p>الأعداد تخصّ القراءات المؤكدة فقط.</p>}
     {c.issues.map((issue,i)=><p key={i}>{issue.name} · {issue.reason} {issue.lastSuccess&&'· آخر نجاح '+aden(issue.lastSuccess)}</p>)}
   </section>;

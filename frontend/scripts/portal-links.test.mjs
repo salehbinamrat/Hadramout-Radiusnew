@@ -35,6 +35,7 @@ function render(path, grants, { loading = false, running = true, fixtures = {}, 
     '@/components/MapPicker': { default: blank },
     './router-form': { routerForm: () => ({}) },
     './RouterOnboarding': {default:()=>null},
+    './ReviewQueue': {ReviewQueue:blank},
     './LocalRouterSaved': {default:()=>null},
     './router-status': { useRouterStatus: () => ({}) },
     '@/lib/api/hooks': {

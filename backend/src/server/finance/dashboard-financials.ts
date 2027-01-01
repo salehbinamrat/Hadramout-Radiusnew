@@ -1,7 +1,7 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { buildPppoeScopeWhere, canAccessRouter, intersectRouterScope, type OperatorScope } from '@/server/auth/tenant-scope';
 import { ADEN_OFFSET_MS, ADEN_TIMEZONE, getAdenMonthKey, type AdenMonthRange } from './aden-period';
-import { customerPredicate, revenueRange, voucherSalePredicate } from './revenue-series';
+import { originPredicate, revenueRange, voucherSalePredicate } from './revenue-series';
 import { externalReceipt } from './payment-receipts';
 
 export { receiptWhere } from './payment-receipts';
@@ -35,7 +35,7 @@ function add(target: Amounts, row: Row) {
 
 /** One consistent SQL read produces all cards, bars and tables. Group by
  * router and local date in MariaDB, never transfer individual payment rows.
- * Payment site follows the account's current assignment (as in reports). */
+ * A transfer after collection cannot move this receipt to the new site. */
 export async function readDashboardFinancials(
   db: Pick<PrismaClient, '$queryRaw'>, operator: OperatorScope, routerId: string | null,
   routers: readonly { id: string; name: string }[], period: AdenMonthRange, end: Date,
@@ -61,12 +61,12 @@ export async function readDashboardFinancials(
     GROUP BY bucket, v.routerId` : Prisma.empty;
   const groups = await db.$queryRaw<Row[]>`
     SELECT DATE_FORMAT(DATE_ADD(p.paidAt, INTERVAL 3 HOUR), '%Y-%m-%d') AS bucket,
-      u.routerId AS site, SUM(p.amount) AS collected, COUNT(*) AS paymentCount,
+      o.routerId AS site, SUM(p.amount) AS collected, COUNT(*) AS paymentCount,
       0 AS voucherSales, 0 AS voucherCount, 0 AS missingPrices
-    FROM payments p JOIN invoices i ON i.id = p.invoiceId LEFT JOIN pppoe_users u ON u.id = i.userId
-    WHERE ${customerPredicate(customers)} AND ${inPeriod(Prisma.sql`p.paidAt`)}
+    FROM payments p JOIN invoices i ON i.id = p.invoiceId LEFT JOIN management_origins o ON o.kind='receipt' AND o.recordId=p.id
+    WHERE ${originPredicate(customers)} AND ${inPeriod(Prisma.sql`p.paidAt`)}
       AND ${externalReceipt}
-    GROUP BY bucket, u.routerId
+    GROUP BY bucket, o.routerId
     ${voucherSales}`;
   const daily = new Map<string, { date: string } & Amounts>();
   for (let time = +start; time < +end; time += DAY) {

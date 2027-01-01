@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 type Site = { id: string; name: string; networkId: string; network: string };
+type Removal = { kind: 'antenna' | 'terminal'; id: string; revision: number; updatedAt?: string };
 type Count = { state: string; accounts: number | null; sessions: number | null; ready: number; linked: number };
 type Model = {
   info: {
@@ -10,12 +11,15 @@ type Model = {
     membership: string;
     version: number;
     orgVersion: number;
+    history?: {id:string;name:string}[];
     routers: Site[];
     rights: Record<string, string[]>;
   };
   memberships: { id: string; name: string }[];
   measuredAt: string;
   values: {
+    'notifications.receive'?: { key:string; canOpen:boolean; title:string; since:string;
+      detail?: {router:string; network:string; lastAccounting:string|null; latestAccept:string|null; windowSeconds:number} }[];
     presence?: {
       state: string;
       registered: number;
@@ -31,6 +35,7 @@ type Model = {
       issues: { name: string; reason: string; lastSuccess?: string }[];
     };
     routers?: { id: string; state: string; lastSuccess: string | null }[];
+    'finance.history'?: {period:string;sites:{id:string;name:string;receipts:string;sales:string|null}[]};
     'finance.receipts'?: {
       period: string;
       amount: string;
@@ -42,11 +47,13 @@ type Model = {
       rows: { name: string; phone?: string; status: string; routerId: string }[];
     };
     'vouchers.count'?: { status: string; _count: number }[];
-    'antennas.view'?: { name: string; state: string; lastSeen: string | null }[];
-    'starlink.view'?: { name: string }[];
+    'antennas.view'?: { removal?: Removal; name: string; state: string; lastSeen: string | null }[];
+    'starlink.view'?: { removal?: Removal; name: string }[];
   };
 };
 const states: Record<string, string> = {
+  ARCHIVED: 'مؤرشف',
+  EXPIRED: 'منتهي',
   complete: 'الرصد مكتمل',
   partial: 'الرصد جزئي',
   waiting: 'بانتظار الربط',
@@ -86,7 +93,7 @@ async function download(action: string, data: unknown, name: string, signal?: Ab
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
-type Filter = { networkId?: string; routerId?: string; month?: string; page?: number };
+type Filter = { alert?: string; networkId?: string; routerId?: string; month?: string; page?: number };
 export default function NetworkManager() {
   const [data, set] = useState<Model>();
   const [state, mode] = useState<'busy' | 'login' | 'read' | 'error'>('busy');
@@ -209,9 +216,20 @@ export default function NetworkManager() {
   const info = data?.info,
     v = data?.values,
     p = v?.presence,
+    history = v?.['finance.history'],
     cash = v?.['finance.receipts'],
     customers = v?.['subscribers.list'];
+  function removalButton(item: {name: string; removal?: Removal}) {
+    const request = item.removal;
+    if (!request) return null;
+    const text = request.kind === 'antenna' ? 'إيقاف المراقبة وأرشفة الانتينا' : 'فك الربط المحلي فقط';
+    return <button className={button} onClick={() => {
+      if (window.confirm(`${text} · ${item.name}؟ سيبقى السجل التاريخي محفوظًا.`))
+        void refresh(filter, 'removeDevice', { ...request, confirm: true });
+    }}>{text}</button>;
+  }
   const networks = new Map(info?.routers.map((r) => [r.networkId, r.network]));
+  for(const n of info?.history ?? []) if (!networks.has(n.id)) networks.set(n.id,n.name+' · سجل مالي');
   const names = new Map(info?.routers.map((r) => [r.id, r.name]));
   return (
     <main
@@ -321,7 +339,7 @@ export default function NetworkManager() {
               </div>
               <p className="text-sm">آخر قراءة بتوقيت عدن · {date(data.measuredAt)}</p>
             </section>
-            {!Object.keys(info.rights).length && <p>لا يوجد نطاق مصرح به حاليًا.</p>}
+            {!history && !Object.keys(info.rights).length && <p>لا يوجد نطاق مصرح به حاليًا.</p>}
             {p && (
               <section className={panel}>
                 <h2 className="font-bold">
@@ -368,6 +386,15 @@ export default function NetworkManager() {
                     {names.get(r.id)} · {label(r.state)} · {date(r.lastSuccess)}
                   </p>
                 ))}
+              </section>
+            )}
+            {history && (
+              <section className={panel}>
+                <h2 className="font-bold">السجل المالي بحسب شبكة الأصل</h2>
+                <p>يشمل الراوترات المنقولة. المقبوضات وقيمة الكروت المبيعة بندان مستقلان ولا يُجمعان.</p>
+                <input type="month" aria-label="شهر السجل المالي" value={history.period}
+                  onChange={e=>change({...filter, month:e.target.value || undefined})} />
+                {history.sites.map(n=><p key={n.id}>{n.name} · المقبوضات {n.receipts} ر.ي · الكروت {n.sales===null?'قيد المراجعة':n.sales+' ر.ي'}</p>)}
               </section>
             )}
             {cash && (
@@ -428,12 +455,26 @@ export default function NetworkManager() {
                 )}
               </section>
             )}
+            {v['notifications.receive'] && (
+              <section className={panel} aria-live="polite">
+                <h2>تنبيهات الربط والمحاسبة</h2>
+                {!v['notifications.receive'].length && <p>لا توجد تنبيهات حالية ضمن النطاق.</p>}
+                {v['notifications.receive'].map(n => (
+                  <div key={n.key}>
+                    <p>{n.title} · {date(n.since)}</p>
+                    {n.detail ? <p>{n.detail.network} · {n.detail.router} · آخر محاسبة {date(n.detail.lastAccounting)}
+                      {n.detail.latestAccept && <> · آخر قبول {date(n.detail.latestAccept)} · مهلة الرصد {n.detail.windowSeconds} ثانية</>}</p>
+                      : n.canOpen && <button onClick={() => void refresh({...filter,alert:n.key})}>فتح التنبيه</button>}
+                  </div>
+                ))}
+              </section>
+            )}
             {v['antennas.view'] && (
               <section className={panel}>
                 <h2>الانتينات المسندة</h2>
                 {v['antennas.view'].map((r, i) => (
                   <p key={i}>
-                    {r.name} · {r.state} · {date(r.lastSeen)}
+                    {r.name} · {r.state} · {date(r.lastSeen)} {removalButton(r)}
                   </p>
                 ))}
               </section>
@@ -442,9 +483,15 @@ export default function NetworkManager() {
               <section className={panel}>
                 <h2>جرد ستارلينك المحلي</h2>
                 {v['starlink.view'].map((r, i) => (
-                  <p key={i}>{r.name}</p>
+                  <p key={i}>{r.name} {removalButton(r)}</p>
                 ))}
               </section>
+            )}
+            {info.rights['vouchers.batch_history'] && (
+              <BatchHistory
+                showStock={!!info.rights['vouchers.view']}
+                key={[info.membership, info.version, info.orgVersion].join('/')}
+              />
             )}
             {info.rights['vouchers.issue'] && (
               <Issuance key={[info.membership, info.version, info.orgVersion].join('/')} rights={info.rights} />
@@ -457,7 +504,158 @@ export default function NetworkManager() {
 }
 type Intent = { kind: 'routers' | 'networks' | 'owner'; ids: string[] };
 type Batch = { label: string; total: number; batchCode: string };
+type HistoryRow = Batch & { createdAt: string; issued: number; reprint: boolean; printable: boolean };
+function BatchHistory({ showStock }: { showStock: boolean }) {
+  const [data, set] = useState<{ page: number; more: boolean; batches: HistoryRow[] }>();
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState(false);
+  const current = useRef<AbortController | null>(null);
+  useEffect(() => () => current.current?.abort(), []);
+  async function run(page: number, row?: HistoryRow) {
+    current.current?.abort();
+    const ctl = new AbortController();
+    current.current = ctl;
+    wait(true);
+    fail(false);
+    try {
+      if (row)
+        await download(
+          'pdf',
+          { batchCode: row.batchCode, reprint: row.reprint },
+          row.batchCode + '.pdf',
+          ctl.signal,
+        );
+      const next = await json<NonNullable<typeof data>>('batches', { page }, ctl.signal);
+      if (!ctl.signal.aborted) set(next);
+    } catch {
+      if (!ctl.signal.aborted) {
+        set(undefined);
+        fail(true);
+      }
+    } finally {
+      if (!ctl.signal.aborted) wait(false);
+    }
+  }
+  return (
+    <fieldset className={panel} disabled={busy}>
+      <legend className="font-bold">سجل الدفعات المصرح بها</legend>
+      <button className={button} onClick={() => run(1)}>
+        {busy ? 'جارٍ التحميل…' : 'تحديث السجل'}
+      </button>
+      {error && <p role="alert">تعذر جلب الدفعات أو تسليم الملف. راجع الاتصال والصلاحيات.</p>}
+      {data?.batches.length === 0 && <p>لا توجد دفعات في هذه الصفحة</p>}
+      {data?.batches.map((row) => (
+        <div className="border-t py-2" key={row.batchCode}>
+          <p>
+            {row.label} · {row.issued} من {row.total} · {date(row.createdAt)}
+          </p>
+          {showStock && <Stock key={row.batchCode} batchCode={row.batchCode} />}
+          <bdi>{row.batchCode}</bdi>{' '}
+          {row.printable && (
+            <button className={button} onClick={() => run(data.page, row)}>
+              {row.reprint ? 'إعادة الطباعة' : 'طباعة PDF'}
+            </button>
+          )}
+        </div>
+      ))}
+      {data && data.page > 1 && (
+        <button className={button} onClick={() => run(data.page - 1)}>
+          السابق
+        </button>
+      )}
+      {data?.more && (
+        <button className={button} onClick={() => run(data.page + 1)}>
+          التالي
+        </button>
+      )}
+    </fieldset>
+  );
+}
+const commandText = {
+  pause: 'تجميد',
+  stop: 'إيقاف',
+  resume: 'استئناف',
+  retry: 'إعادة طلب الفصل',
+  delete: 'حذف نهائي',
+  archive: 'أرشفة',
+};
+type Command = keyof typeof commandText;
+type StockCard = {
+  id: string;
+  number: number;
+  state: string;
+  disconnect?: string;
+  actions: Command[];
+  revision: number;
+};
+function Stock({ batchCode }: { batchCode: string }) {
+  const [page, setPage] = useState<{ cards: StockCard[]; more: boolean; page: number }>();
+  const [busy, setBusy] = useState(false);
+  const [message, say] = useState('');
+  const ref = useRef<AbortController | null>(null);
+  useEffect(() => () => ref.current?.abort(), []);
+  async function load(index: number, card?: StockCard, action?: Command) {
+    if (
+      busy ||
+      (card &&
+        action &&
+        !window.confirm(commandText[action] + ' الكرت رقم ' + card.number + ' من الدفعة ' + batchCode + '؟'))
+    )
+      return;
+    ref.current?.abort();
+    const ctl = new AbortController();
+    ref.current = ctl;
+    setBusy(true);
+    say('');
+    try {
+      if (card && action) {
+        const result = await json<{ disconnectState?: string }>(
+          'transition',
+          { batchCode, action, card: card.id, revision: card.revision, confirm: true },
+          ctl.signal,
+        );
+        if (ctl.signal.aborted) return;
+        say(
+          ['pending', 'awaiting_stop'].includes(result.disconnectState ?? '')
+            ? 'حُفظ التغيير، وبانتظار إثبات انتهاء الجلسة'
+            : 'حُفظ الإجراء',
+        );
+      }
+      const rows = await json<NonNullable<typeof page>>('stock', { batchCode, page: index }, ctl.signal);
+      if (!ctl.signal.aborted) setPage(rows);
+    } catch {
+      if (!ctl.signal.aborted) {
+        setPage(undefined);
+        say('تعذّر تأكيد النتيجة. حدّث السجل وتحقق من الصلاحيات.');
+      }
+    } finally {
+      if (!ctl.signal.aborted) setBusy(false);
+    }
+  }
+  return (
+    <fieldset disabled={busy} className="my-2 space-y-2">
+      <button className={button} onClick={() => load(1)}>
+        كروت الدفعة
+      </button>
+      <p role="status">{message}</p>
+      {page?.cards.map((card) => (
+        <div key={card.id}>
+          كرت {card.number} · {label(card.state)}{' '}
+          {card.actions.map((op) => (
+            <button key={op} className={button} onClick={() => load(page.page, card, op)}>
+              {commandText[op]}
+            </button>
+          ))}
+        </div>
+      ))}
+      {page && !page.cards.length && <p>لا توجد كروت متاحة</p>}
+      {page && page.page > 1 && <button onClick={() => load(page.page - 1)}>السابق</button>}
+      {page?.more && <button onClick={() => load(page.page + 1)}>التالي</button>}
+    </fieldset>
+  );
+}
 type Draft = {
+  pending?: string[];
   payload: object;
   lines: Pick<Batch, 'label' | 'total'>[];
   batchCode: string;
@@ -505,13 +703,14 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
         const input = separate
           ? { kind, profileId: plan, lines }
           : { intent: { ids, kind }, profileId: plan, total };
-        const q = await json<{ lines?: Batch[]; label: string; digest: string }>(
+        const q = await json<{ lines?: Batch[]; pending?: string[]; label: string; digest: string }>(
           separate ? 'previewSplit' : 'preview',
           input,
           ctl.signal,
         );
         preview({
           payload: { ...input, digest: q.digest, batchCode, ...(separate ? {} : { part: 1 }) },
+          pending: q.pending,
           split: separate,
           total,
           batchCode,
@@ -547,6 +746,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
         </button>
       ) : draft ? (
         <>
+          {!!draft.pending?.length && <p>استُبعدت وجهات بانتظار الربط · {draft.pending.join('، ')}</p>}
           <p>الإجمالي {draft.total} كرتًا</p>
           {done ? (
             <>

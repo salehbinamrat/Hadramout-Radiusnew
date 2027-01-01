@@ -1,0 +1,5 @@
+11.8.9-MariaDB-0+deb13u1 from Debian
+migrated
+configured
+PASS Chromium admin save, real web login/DB, no finance, 74/80, pending, 74/80 and logout
+PASS R36 held refresh from Najm returned after Tarim, pending state and selection retained

@@ -1,0 +1,23 @@
+ℹ {"paths":501,"pairs":747,"verbs":{"GET":300,"POST":300,"PATCH":22,"DELETE":67,"PUT":58},"pages":165,"counts":{"backend":{"files":965,"functions":7102,"button":0,"Button":0,"onClick":0,"onChange":0,"onSubmit":0},"frontend":{"files":308,"functions":3691,"button":522,"Button":56,"onClick":569,"onChange":300,"onSubmit":32},"pages":{"files":165,"functions":4851,"button":1005,"Button":217,"onClick":1237,"onChange":718,"onSubmit":52}},"changedPageEventCounts":["/admin/antennas","/admin/network/routers","/admin/network/routers/[id]","/admin/network/starlink","/admin/owners","/admin/settings/database","/network-manager"]}
+ℹ tests 1005
+ℹ pass 1005
+ℹ fail 0
+ℹ skipped 0
+ℹ duration_ms 92140.548912
+ℹ tests 115
+ℹ pass 115
+ℹ fail 0
+ℹ skipped 0
+ℹ duration_ms 394.158968
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ skipped 0
+ℹ duration_ms 656.836889
+ℹ tests 36
+ℹ pass 36
+ℹ fail 0
+ℹ skipped 0
+ℹ duration_ms 4259.279554
+      Tests  228 passed (228)
+All local groups passed. External integration checks are separate.

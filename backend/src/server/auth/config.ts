@@ -238,7 +238,7 @@ export async function verifyAuth(request: NextRequest | Request) {
         },
       });
       
-      if (!user?.isActive || user.role !== token.role || user.id !== token.id) {
+      if (!user?.isActive || user.role === 'NETWORK_ADMIN' || user.role !== token.role || user.id !== token.id) {
         return null;
       }
       

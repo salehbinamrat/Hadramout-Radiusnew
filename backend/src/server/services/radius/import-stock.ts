@@ -1,3 +1,4 @@
+import { previewScope } from '../voucher-scope';
 import { categoryHealth, voucherCategoryFilter } from '../../finance/voucher-categories';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { prisma } from '@/server/db/client';
@@ -62,7 +63,13 @@ export async function importStock(scope: OperatorScope, options: RequestOptions,
     const available = source.cards.filter(c => choices.has(c.code.toLowerCase()));
     const count = available.length;
     const profileSnapshot = voucherProfileSnapshot(profile);
-    const review = sign([fingerprint, router.updatedAt, profile.updatedAt, profileSnapshot, [...choices.keys()]]);
+    // Existing unmanaged imports stay router-restricted. For an assigned
+    // network freeze the proven commercial origin, not just a movable NAS.
+    const member = await tx.radiusMember.findUnique({where:{routerId},select:{networkId:true,assignedAt:true}});
+    const pinned = member ? await previewScope(tx,scope,{kind:'routers',ids:[routerId]})
+      .catch(()=>{throw new ImportFormatError('تعذر إثبات ملكية الراوتر وربطه. راجع النطاق قبل الاستيراد.');}) : null;
+    const review = sign([fingerprint, router.updatedAt, profile.updatedAt, profileSnapshot, [...choices.keys()],
+      member,pinned?.digest]);
     if (!commit) {
       const passwords = available.filter(c => c.voucherType === 'different').length;
       const usernameOnly = available.filter(c => c.voucherType === 'username_only').length;
@@ -84,10 +91,17 @@ export async function importStock(scope: OperatorScope, options: RequestOptions,
     } });
     await claimCodes(tx, [...choices.values()]);
     const prices = snapshotVoucherPrices(profile);
-    await insertVoucherStock(tx, profile, available.map(({ code, password, voucherType }) => ({
+    const imported = available.map(({ code, password, voucherType }) => ({
       id: crypto.randomUUID(), batchCode, profileId, routerId, code, password, voucherType,
-      status: 'WAITING', ...prices,
-    })));
+      status: 'WAITING' as const, ...prices,
+    }));
+    await insertVoucherStock(tx, profile, imported);
+    if (pinned) {
+      const {kind,ownerId,issuedBy,primaryRouter,label,snapshot,digest}=pinned;
+      await tx.voucherUsageScope.create({data:{batchCode,kind,ownerId,issuedBy,primaryRouter,label,snapshot,digest}});
+      const saved=await tx.voucherUsageBinding.createMany({data:imported.map(v=>({voucherId:v.id,batchCode}))});
+      if(saved.count!==count) throw new ImportFormatError('تعذر تثبيت نطاق الدفعة.');
+    }
     await tx.activityLog.create({ data: {
       userId: scope.userId, username: scope.username, userRole: scope.role,
       action: 'IMPORT_VOUCHERS', module: 'hotspot', description: 'استيراد كروت برصيد الباقة الكامل',

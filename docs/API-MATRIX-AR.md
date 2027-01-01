@@ -387,7 +387,7 @@
 | المسار | الفعل ومصدر الاستدعاء المباشر |
 |---|---|
 | [`/api/freeradius/auth-log`](../backend/src/app/api/freeradius/auth-log/route.ts) | `GET` ويب، إ |
-| [`/api/freeradius/cleanup-stale`](../backend/src/app/api/freeradius/cleanup-stale/route.ts) | `POST` ويب |
+| [`/api/freeradius/cleanup-stale`](../backend/src/app/api/freeradius/cleanup-stale/route.ts) | `GET` مراجعة محجوبة عن غير المدير العام<br>`POST` مطابقة وتأكيد الفاصل بتفويض التعديل |
 | [`/api/freeradius/config/list`](../backend/src/app/api/freeradius/config/list/route.ts) | `GET` ويب، إ |
 | [`/api/freeradius/config/read`](../backend/src/app/api/freeradius/config/read/route.ts) | `POST` ويب، إ |
 | [`/api/freeradius/config/save`](../backend/src/app/api/freeradius/config/save/route.ts) | `POST` ويب، إ |

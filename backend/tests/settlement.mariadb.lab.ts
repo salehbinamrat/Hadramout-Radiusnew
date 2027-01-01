@@ -2,6 +2,7 @@
  * Real HTTP handlers, database transactions and constraints. No external I/O. */
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+import { getAdenMonthKey } from '@/server/finance/aden-period';
 import { prisma as db } from '@/server/db/client';
 import { POST as collect } from '@/app/api/collector/mark-paid/route';
 import { PUT as review } from '@/app/api/admin/payment-proofs/[id]/verify/route';
@@ -319,4 +320,23 @@ test('dashboard keeps the authorized directory and scopes payments, stats and ti
   expect(chart.series).toHaveLength(7);
   expect(chart.totals).toMatchObject({ income: 1320, previousIncome: 0 });
   expect(chart.series[6]).toMatchObject({ income: 1320, previousIncome: 0 });
+  // Invoices predate assignment. Moving A to B after cash collection must
+  // not move A's receipt to B, nor change the legacy invoice origin.
+  await db.pppoeUser.update({ where: { id: a }, data: { routerId: b } });
+  const receipt = await db.payment.findFirstOrThrow({ where: { invoiceId: a, status: 'completed' } });
+  const original = await db.managementOrigin.findUniqueOrThrow({
+    where: { kind_recordId: { kind: 'invoice', recordId: a } },
+  });
+  expect(original.routerId).toBeNull();
+  const month = getAdenMonthKey(receipt.paidAt);
+  for (const filter of ['', '&month=' + month]) {
+    for (const site of [a, b]) {
+      const response = await activity(new NextRequest('http://localhost/api/dashboard/payment-activity?routerId=' + site + filter));
+      expect(response.status).toBe(200);
+      expect((await response.json()).activities).toEqual([expect.objectContaining({
+        id: site, amount: 1320, methodLabel: 'collector',
+        ...(site === a ? { paidAt: receipt.paidAt.toISOString() } : {}),
+      })]);
+    }
+  }
 });

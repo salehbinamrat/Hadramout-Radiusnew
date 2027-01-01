@@ -361,15 +361,23 @@ with socket.socket(socket.AF_UNIX) as s:
     live "$expected"
     part="static.$kind"
     static_health
-    expected_count=43
-    if [[ $(cat /opt/source/VERSION) == 24.0.15 ]]; then expected_count=46; fi
-    [[ $(mariadb -BN update_lab -e 'SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL') == $expected_count ]]
+    applied_count=$(mariadb -BN update_lab -e 'SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL')
+    if [[ $(cat /opt/source/VERSION) == 24.0.15 ]]; then
+      # Check every applied name, digest and completion against the lab source,
+      # including after a rollback of the application on the expanded schema.
+      mariadb -BN update_lab -e "SELECT migration_name,checksum,IF(finished_at IS NULL,0,1),
+        DATE_FORMAT(started_at,'%Y%m%d%H%i%s.%f') FROM _prisma_migrations
+        WHERE rolled_back_at IS NULL ORDER BY started_at" |
+        as_app node /opt/source/deploy/check-migration-history.mjs complete
+    else
+      [[ $applied_count == 43 ]]
+    fi
     part="snapshot.$kind"
     sha256sum -c /root/snapshot
     radius "$kind"
     [[ $(mariadb -BN update_lab -e "SELECT COUNT(*) FROM admin_users WHERE username='update-lab'") == 1 ]]
     test ! -e /var/lib/hadramout-update/private/swap.journal
-    echo "Test $kind requested $target running $expected. Nginx JS/CSS, private config, $expected_count migrations, gateway sentinel and RADIUS passed." >>/opt/evidence
+    echo "Test $kind requested $target running $expected. Nginx JS/CSS, private config, $applied_count migrations, gateway sentinel and RADIUS passed." >>/opt/evidence
   done
 fi
 touch /opt/"$stage".passed

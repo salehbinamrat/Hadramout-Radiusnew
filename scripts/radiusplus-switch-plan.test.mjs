@@ -122,3 +122,19 @@ test('RP-01 rejects a different installer blob, wrong mode, missing file or an a
     assert.equal(reads, extra ? 0 : 1);
   }
 });
+
+test('both switch labs pin each migration after schema 43 by exact path and digest', () => {
+  const later = Object.entries(manifest).slice(43);
+  assert.ok(later.length > 0);
+  for (const script of ['dell42-switch-lab.sh', 'radiusplus-switch-lab.sh']) {
+    const lines = readFileSync(new URL(script, import.meta.url), 'utf8').split('\n');
+    const paths = later.map(([name]) => 'backend/prisma/migrations/' + name + '/migration.sql');
+    const additions = paths.map(path => 'A\\t' + path).join('\\n');
+    assert.equal(lines.filter(line => line.includes(additions)).length, 1, script + ' migration list');
+    for (const [index, [, hash]] of later.entries()) {
+      const entry = hash + '  ' + paths[index];
+      const pin = script === 'dell42-switch-lab.sh' ? "echo '" + entry + "' | sha256sum -c -" : entry;
+      assert.equal(lines.filter(line => line === pin).length, 1, script + ' ' + paths[index]);
+    }
+  }
+});

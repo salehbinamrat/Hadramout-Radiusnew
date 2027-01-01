@@ -1,0 +1,215 @@
+## release-sql-agent-stock | UTC 2027-01-01 | exit 0 | 8s
+✔ new administrative issuance cannot skip reviewed allocation (39.19643ms)
+✔ transferred stock uses frozen recipients despite a later change of policy (173.715979ms)
+✔ Aden creation and sale dates, scoped beneficiary totals, no fees counted as sales (89.845544ms)
+✔ a valid original issuance receipt restores all three shares even after policy changes (61.656809ms)
+✔ a historical gap without evidence requires review exactly once (25.742642ms)
+✔ only available stock contributes to dashboard count and report value (201.983784ms)
+✔ assignment charge and reattempted cash sale post only once (167.306739ms)
+✔ Agent inventory, historical commissions and sales reporting (2988.566439ms)
+ℹ tests 8
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3155.32826
+
+## release-sql-antenna-access | UTC 2027-01-01 | exit 0 | 10s
+✔ scheduler starts an isolated collector without environment flags and stops it cleanly (1531.200819ms)
+✔ installed scheduler starts the worker on an empty database without an external service (2416.676584ms)
+✔ live scope, enrollment, encrypted snapshot, native preflight, revocation and recovery (1327.137967ms)
+ℹ tests 3
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6033.016179
+
+## release-sql-antenna-retention | UTC 2027-01-01 | exit 0 | 4s
+✔ bounded retention keeps open incidents and recent recovery recipients (757.665228ms)
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 900.732088
+
+## release-sql-collector-receipt-mariadb | UTC 2027-01-01 | exit 0 | 7s
+PASS cash TOPUP 150 + 3000 = 3150, parallel calls, unchanged service and one posting
+PASS transfer TOPUP 150 + 3000 = 3150, duplicate submission, conflicting channels, full rollback, parallel approval and audit
+PASS rejection, replay and unchanged overdue billing/service state
+PASS changed service blocked, legacy posted transfer preserved for manual reconciliation
+PASS 7-day renewal, unsupported ADDON held, package transfer changes plan without extending expiry
+PASS manual TOPUP, payment-channel exclusions, duplicate approval and late file upload blocked
+✔ tests/collector-receipt-mariadb.lab.ts (2243.024857ms)
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2257.137938
+
+## release-sql-collector-retirement | UTC 2027-01-01 | exit 0 | 7s
+PASS T64 T68 blank and case mismatch kept both phones, exact retirement replay 1/0, revoked recipient not dispatched
+✔ T64 T68 R26 retire only the current phone and revalidate the collector just before send (600.171927ms)
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4162.628443
+
+## release-sql-collector-selection | UTC 2027-01-01 | exit 0 | 6s
+✔ two identical amounts, distinct dates and no implicit reminder or exposed payment token in the list (61.005045ms)
+✔ generated links are repeatable and identify only selected invoice, without dispatch (48.737481ms)
+✔ reject changed dates, IDs, scope and wrong subscriber before any action (76.695623ms)
+✔ parallel promise requests create one promise and notices for the selected number (42.330438ms)
+✔ one cash receipt fulfills only selected promise, blocks new reminders and leaves earlier bill untouched (99.192673ms)
+✔ pending evidence blocks a second payment link and promise (37.794989ms)
+✔ M16 | one selected invoice across reminders, payment links, promises and receipts (1637.631413ms)
+ℹ tests 7
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2366.758796
+
+## release-sql-dashboard-financials | UTC 2027-01-01 | exit 0 | 11s
+✔ two devices per account, only the shared voucher may roam to B (181.574995ms)
+✔ leap month includes both local boundaries and uses receipt data, not invoice face value (69.352081ms)
+✔ selected month anchors monthly series, 7/30/90-day trends and customer list (148.639141ms)
+✔ running month excludes future rows; previous comparison stops at same local time (50.754552ms)
+✔ router and area intersection, area-only anonymity, unassigned global receipts (108.607302ms)
+✔ global ledger remains separate from receipts, gross sales and scoped income (66.250108ms)
+✔ an empty month and 5,001 same-instant payments have bounded daily detail and exact sums (3038.700342ms)
+✔ M23 dashboard periods, receipts, site scopes and device counts (4249.403228ms)
+ℹ tests 8
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7825.335098
+
+## release-sql-laporan | UTC 2027-01-01 | exit 0 | 43s
+✔ SQL = screen = export @ 4999 (2111.058312ms)
+✔ SQL = screen = export @ 5000 (2054.833262ms)
+✔ SQL = screen = export @ 5001 (3156.3304ms)
+✔ SQL = screen = export @ 9999 (986.327928ms)
+✔ SQL = screen = export @ 10000 (722.122476ms)
+✔ SQL = screen = export @ 10001 (876.959562ms)
+✔ SQL = screen = export @ 14999 (1159.283268ms)
+✔ SQL = screen = export @ 15000 (1154.29829ms)
+✔ SQL = screen = export @ 15001 (1022.129157ms)
+✔ old invoices keep their terms after changing the subscription AND catalog (949.702398ms)
+✔ a newly issued renewal keeps the agreed pre-discount price, not the profile catalog price (198.088454ms)
+✔ invoice PDF source, export preview and Excel all keep historical labels after subscription changes (673.498042ms)
+✔ scope, stable order, changed detail, malformed inputs and empty periods (1764.236652ms)
+✔ M08 · unbounded SQL totals, paginated report and export (32442.910984ms)
+ℹ tests 14
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 35300.124454
+
+## release-sql-payment-receipts | UTC 2027-01-01 | exit 0 | 9s
+✔ cash top-up and spend at 2026-02-10T12:00:00.000+03:00 (177.499424ms)
+✔ cash top-up and spend at 2026-04-01T00:00:00.000+03:00 (106.220749ms)
+✔ Aden midnight is exclusive for the previous day and previous month (7.976205ms)
+✔ method on either side, legacy states and attempts remain distinct (187.766782ms)
+✔ ب02 · External receipts, internal settlements and payment attempts (958.598543ms)
+ℹ tests 5
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3330.448719
+
+## release-sql-pppoe-session-sync | UTC 2027-01-01 | exit 0 | 18s
+✔ a saved NAS with credentials but no accounting proof never receives a scheduled read (524.07227ms)
+✔ monitor ignores a 31-day session with a recent local receipt and respects interim intervals (42.450692ms)
+✔ a new session starts after the observation begins (102.826542ms)
+✔ 501 original sessions and a delayed insert with an old start time (1470.710165ms)
+✔ late SQL interim neither reopens the ended identity nor changes another session (18.612128ms)
+✔ late Start upsert cannot place Start after Stop. A different open identity remains editable (11.843762ms)
+✔ keyset pages do not skip rows while the first 500 disappear from the open set (3130.452476ms)
+✔ receipt grace, returning names and failed confirmation protect open accounting (2224.07663ms)
+✔ independent observations, scoped reads, failed devices, unknown accounts and hotspots (2459.241847ms)
+✔ concurrent Stop and Interim win after page read. Count only one actual write (1110.802586ms)
+✔ expired request budget skips device polling and cannot close accounting (24.921738ms)
+✔ a new NAS assignment while the reader is in flight rejects the page (1119.955571ms)
+✔ five NAS, four workers, one per-device clock and ordered results (90.988485ms)
+✔ shared NAS addresses are never attributed by a restricted operator list (53.536291ms)
+✔ M10 | PPPoE observation boundaries and accounting identity (13098.28347ms)
+ℹ tests 15
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 14432.924129
+
+## release-sql-session-scope | UTC 2027-01-01 | exit 0 | 11s
+PASS scoped session table, Excel and PDF payload: Arabic, phone, literal search, duplicate account, NAS, branch, history and disabled scope.
+✔ tests/session-scope.lab.cjs (4353.86995ms)
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4367.82246
+
+## release-sql-voucher-access | UTC 2027-01-01 | exit 0 | 9s
+✔ receipt totals never report open rows as measured disconnects (3.622049ms)
+✔ cleanup during transport cannot turn an ACK into a verified Stop (67.66552ms)
+✔ two hours on hold restore exactly 90 minutes once, leaving the usage counters intact (107.793007ms)
+✔ a delayed accounting Stop must belong to this pause and its NAS (321.739305ms)
+✔ a late worker cannot overwrite the new disconnect result on either NAS (105.37755ms)
+✔ revalidate the NAS, grant and session after the asynchronous ownership check (55.113954ms)
+✔ a PPPoE ACK cannot close a reassigned session or overwrite a measured Stop (61.391504ms)
+✔ a cutoff set before first login is absolute, including on a legacy pause (154.066214ms)
+✔ late Start, Interim and duplicate Stop preserve the original timeline and cleanup cause (36.688988ms)
+PASS scoped reject, two sessions, partial ACK, pending retry, stale/concurrent resume, freeze, unused credential, independent ban, foreign NAS.
+✔ Class binds only a matching NAS, exact voucher and measured Stop (52.503095ms)
+✔ Freeze, disconnect, retry and restore only the suspended balance (3751.776127ms)
+ℹ tests 11
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4046.573465
+
+## release-sql-voucher-export | UTC 2027-01-01 | exit 0 | 13s
+PASS M09 same-count membership exchange / missing -> 0 / agent rename / login time refused with 409. Snapshot stable across pages and after nonmatching change.
+PASS frozen PDF row and 3600 seconds in Excel.
+PASS M09 10001 cards: bounded list of 100 in 209 ms, both formats refused oversized scope with 413 before writing a file.
+PASS M09 MariaDB: 7 records -> 2 matched in list / PDF data / parsed ExcelJS workbook. Router, agent, batch, profile, status, literal SE_%, IDs, disabled and SOLD stock, snapshot 200 vs current 900 and missing price, 400/403/409 responses.
+✔ tests/voucher-export.lab.cjs (7610.277266ms)
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7620.804104
+
+## release-sql-voucher-pdf | UTC 2027-01-01 | exit 0 | 8s
+✔ Image PDF, credentials, eligibility and permanent code reservation (2973.234645ms)
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3471.036046

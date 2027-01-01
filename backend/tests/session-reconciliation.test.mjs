@@ -149,7 +149,7 @@ function load(file, deps, env = {}) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX },
   });
   const exports = {};
-  vm.runInNewContext(outputText, { process: {env}, exports, Date, Error, URLSearchParams, clearInterval, require: key => {
+  vm.runInNewContext(outputText, { process: {env}, exports, Date, Error, URLSearchParams, clearInterval, setTimeout: fn=>fn(), require: key => {
     if (key === '@/server/logger') return testLogger;
     if (key === '@/lib/error-utils') return errorUtils;
     assert.ok(Object.hasOwn(deps, key), key);

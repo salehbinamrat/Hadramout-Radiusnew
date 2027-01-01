@@ -1,0 +1,10 @@
+## custody-mixed | UTC 2027-01-01 | exit 0 | 135s
+{"count":500,"sent":2000,"elapsedMs":29424,"perSecond":68,"auth":{"n":500,"answered":500,"p50":81.62,"p95":120.35,"p99":176.26,"retryRate":0},"acct":{"n":1500,"answered":1500,"p50":47.72,"p95":72.98,"p99":88.85,"retryRate":0},"radiusCpuTicks":162,"radiusRssKB":57588}
+PASS cohort 500 unique sales and closed same-id sessions
+{"count":500,"sent":2000,"elapsedMs":27731,"perSecond":72.1,"auth":{"n":500,"answered":500,"p50":76.25,"p95":100.6,"p99":113.77,"retryRate":0},"acct":{"n":1500,"answered":1500,"p50":45.7,"p95":67.68,"p99":87.96,"retryRate":0},"radiusCpuTicks":162,"radiusRssKB":57728}
+PASS cohort 500 unique sales and closed same-id sessions
+{"count":500,"sent":2000,"elapsedMs":27265,"perSecond":73.4,"auth":{"n":500,"answered":500,"p50":74.73,"p95":101.85,"p99":120.95,"retryRate":0},"acct":{"n":1500,"answered":1500,"p50":45.27,"p95":66.06,"p99":78.96,"retryRate":0},"radiusCpuTicks":158,"radiusRssKB":57780}
+PASS cohort 500 unique sales and closed same-id sessions
+{"cycles":623,"discarded":623,"elapsedMs":123601}
+MEASURE mixed {"readCounts":[731,729],"ms":124958,"p50":85,"p95":137,"p99":159,"samples":123,"maxConnections":26,"active":4,"peakWaiters":0,"peakHeapMiB":224,"queue":0,"waits":1,"lockMs":0,"deadlocks":0,"slow":0}
+PASS T78 lab 2 owners, 43 NAS each, 4 API readers, 3 x 500 logins, matched receipts, no rejected or repeated messages

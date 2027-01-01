@@ -1,0 +1,16 @@
+11.8.9-MariaDB-0+deb13u1 from Debian
+migrated
+configured
+  ✔ two devices per account, only the shared voucher may roam to B (250.250865ms)
+  ✔ leap month includes both local boundaries and uses receipt data, not invoice face value (170.883397ms)
+  ✔ selected month anchors monthly series, 7/30/90-day trends and customer list (419.358293ms)
+  ✔ running month excludes future rows; previous comparison stops at same local time (135.151466ms)
+  ✔ router and area intersection, area-only anonymity, unassigned global receipts (398.03588ms)
+  ✔ global ledger remains separate from receipts, gross sales and scoped income (162.771271ms)
+  ✔ an empty month and 5,001 same-instant payments have bounded daily detail and exact sums (6146.447296ms)
+✔ M23 dashboard periods, receipts, site scopes and device counts (8557.760815ms)
+ℹ tests 8
+ℹ pass 8
+ℹ fail 0
+ℹ skipped 0
+ℹ duration_ms 12825.649932

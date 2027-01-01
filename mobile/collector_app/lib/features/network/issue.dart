@@ -247,6 +247,10 @@ class _IssueState extends State<IssuePanel> {
               Text("الإجمالي ${preview!['total']} كرتًا"),
             ] else
               Text("${preview!['label']} · $count كرتًا"),
+            if ((preview!['pending'] as List?)?.isNotEmpty ?? false)
+              Text(
+                "استُبعدت وجهات بانتظار الربط · ${(preview!['pending'] as List).join('، ')}",
+              ),
             if (!done)
               FilledButton(
                 onPressed: () => run('issue'),
@@ -287,4 +291,228 @@ class _IssueState extends State<IssuePanel> {
       ),
     );
   }
+}
+
+class BatchHistoryPanel extends StatefulWidget {
+  const BatchHistoryPanel({
+    super.key,
+    required this.token,
+    required this.showStock,
+  });
+  final bool showStock;
+  final String token;
+
+  @override
+  State<BatchHistoryPanel> createState() => _HistoryState();
+}
+
+class _HistoryState extends State<BatchHistoryPanel> {
+  List? rows;
+  int page = 1;
+  bool busy = false, failed = false, more = false;
+
+  Future<void> load(int target, [Map? batch]) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      failed = false;
+    });
+    final session = widget.token;
+    try {
+      if (batch != null) {
+        final bytes = await ApiClient.instance.manager('pdf', {
+          'batchCode': batch['batchCode'],
+          'reprint': batch['reprint'],
+        }, session);
+        if (!mounted || session != widget.token) return;
+        await Printing.layoutPdf(
+          onLayout: (_) async =>
+              Uint8List.fromList(List<int>.from(bytes as List)),
+        );
+      }
+      if (!mounted || session != widget.token) return;
+      final result = await ApiClient.instance.manager('batches', {
+        'page': target,
+      }, session);
+      if (!mounted || session != widget.token) return;
+      rows = result['batches'] as List;
+      more = result['more'] == true;
+      page = target;
+    } catch (_) {
+      rows = null;
+      more = false;
+      failed = true;
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Column(
+      children: [
+        TextButton(
+          onPressed: busy ? null : () => load(1),
+          child: const Text('سجل الدفعات المصرح بها'),
+        ),
+        if (busy) const LinearProgressIndicator(),
+        if (failed)
+          const Text(
+            'تعذر جلب الدفعات أو تسليم الملف. راجع الاتصال والصلاحيات.',
+          ),
+        if (rows?.isEmpty ?? false) const Text('لا توجد دفعات في هذه الصفحة'),
+        for (final row in rows ?? const []) ...[
+          ListTile(
+            title: Text(
+              "${row['label']} · ${row['issued']} من ${row['total']}",
+            ),
+            subtitle: Text(row['batchCode'] as String),
+            trailing: row['printable'] == true
+                ? IconButton(
+                    icon: const Icon(Icons.print),
+                    tooltip: row['reprint'] == true
+                        ? 'إعادة الطباعة'
+                        : 'طباعة PDF',
+                    onPressed: busy ? null : () => load(page, row as Map),
+                  )
+                : null,
+          ),
+          if (widget.showStock)
+            _StockPanel(
+              key: ValueKey(row['batchCode']),
+              session: widget.token,
+              batch: row['batchCode'] as String,
+            ),
+        ],
+        if (page > 1 && rows != null)
+          TextButton(
+            onPressed: busy ? null : () => load(page - 1),
+            child: const Text('السابق'),
+          ),
+        if (more)
+          TextButton(
+            onPressed: busy ? null : () => load(page + 1),
+            child: const Text('التالي'),
+          ),
+      ],
+    ),
+  );
+}
+
+class _StockPanel extends StatefulWidget {
+  const _StockPanel({super.key, required this.session, required this.batch});
+  final String session, batch;
+
+  @override
+  State<_StockPanel> createState() => _StockState();
+}
+
+class _StockState extends State<_StockPanel> {
+  bool busy = false, more = false;
+  int page = 1;
+  List? cards;
+  String message = '';
+  static const commands = {
+    'pause': 'تجميد',
+    'stop': 'إيقاف',
+    'resume': 'استئناف',
+    'delete': 'حذف نهائي',
+    'archive': 'أرشفة',
+    'retry': 'إعادة طلب الفصل',
+  };
+  Future<void> load(int index, [Map? card, String? action]) async {
+    if (busy) return;
+    final session = widget.session;
+    if (card != null && action != null) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text("${commands[action]} الكرت رقم ${card['number']}؟"),
+          content: Text(widget.batch),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('رجوع'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('تأكيد'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true || session != widget.session) return;
+    }
+    setState(() {
+      busy = true;
+      message = '';
+    });
+    try {
+      if (card != null) {
+        final result = await ApiClient.instance.manager('transition', {
+          'batchCode': widget.batch,
+          'card': card['id'],
+          'revision': card['revision'],
+          'action': action,
+          'confirm': true,
+        }, session);
+        if (!mounted || session != widget.session) return;
+        message =
+            ['pending', 'awaiting_stop'].contains(result['disconnectState'])
+            ? 'حُفظ التغيير، وبانتظار إثبات انتهاء الجلسة'
+            : 'حُفظ الإجراء';
+      }
+      final result = await ApiClient.instance.manager('stock', {
+        'batchCode': widget.batch,
+        'page': index,
+      }, session);
+      if (!mounted || session != widget.session) return;
+      cards = result['cards'] as List;
+      page = index;
+      more = result['more'] == true;
+    } catch (_) {
+      cards = null;
+      more = false;
+      message = 'تعذّر تأكيد النتيجة. حدّث السجل وتحقق من الصلاحيات.';
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      TextButton(
+        onPressed: busy ? null : () => load(1),
+        child: const Text('كروت الدفعة'),
+      ),
+      if (message.isNotEmpty) Text(message),
+      if (cards?.isEmpty ?? false) const Text('لا توجد كروت متاحة'),
+      for (final card in cards ?? const [])
+        ListTile(
+          title: Text("كرت ${card['number']} · ${card['state'] == 'ARCHIVED' ? 'مؤرشف' : card['state']}"),
+          subtitle: Wrap(
+            children: [
+              for (final op in card['actions'])
+                TextButton(
+                  onPressed: busy
+                      ? null
+                      : () => load(page, card as Map, op as String),
+                  child: Text(commands[op] ?? ''),
+                ),
+            ],
+          ),
+        ),
+      if (page > 1 && cards != null)
+        TextButton(
+          onPressed: busy ? null : () => load(page - 1),
+          child: const Text('السابق'),
+        ),
+      if (more)
+        TextButton(
+          onPressed: busy ? null : () => load(page + 1),
+          child: const Text('التالي'),
+        ),
+    ],
+  );
 }

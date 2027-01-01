@@ -10,7 +10,9 @@ const frontend=path.join(root,'frontend');
 const tmp=path.dirname(fileURLToPath(import.meta.url));
 const bundle=await build({
  stdin:{contents:"import React from 'react';import {createRoot} from 'react-dom/client';import SystemPage from './src/app/admin/system/page';createRoot(document.getElementById('root')).render(<SystemPage/>);",resolveDir:frontend,loader:'tsx'},
- bundle:true,write:false,jsx:'automatic',platform:'browser',format:'iife',define:{'process.env.NEXT_PUBLIC_API_URL':'""'},nodePaths:[path.join(tmp,'node_modules')],
+ bundle:true,write:false,jsx:'automatic',platform:'browser',format:'iife',
+ // Next replaces client-side environment references when compiling next/link.
+ define:{'process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_API_URL':'""','process.env':'{}'},nodePaths:[path.join(tmp,'node_modules')],
  plugins:[{name:'lab-api-only',setup(b){
   b.onResolve({filter:/^@\/components\/admin\/ServerUpdatePanel$/},()=>({path:path.join(frontend,'src/components/admin/ServerUpdatePanel.tsx')}));
   b.onResolve({filter:/^@\/lib\/api\/hooks$/},()=>({path:'system-info',namespace:'fixture'}));
@@ -82,6 +84,9 @@ try{
  assert.doesNotMatch(await page.locator('main').innerText(),/Hadramout-RadiusPlus|راديوس بلس/i);
  await visible('متطلبات التحديث غير مكتملة');
  await visible('مفتاح التحقق العام للناشر');
+ for (const [name,href] of [['مراجعة الراوترات','/admin/network/routers'],['نسخ إعدادات FreeRADIUS','/admin/freeradius/backup']]) {
+  assert.equal(await page.getByRole('link',{name,exact:true}).getAttribute('href'),href);
+ }
  await button('فحص محلي للخادم').click();
  await visible('إيرادات الكروت · ناقصة');
  const pending=page.waitForEvent('download');

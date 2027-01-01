@@ -28,6 +28,12 @@ test('administrator issues and allocates stock atomically with a reviewed quote'
     await db.adminUser.create({data:{id:key,username:key,name:key,role:'SUPER_ADMIN',password:'lab-invalid',isActive:false}});
     assert.equal((await submit({...input,previewAssignment:true})).status,403);
     await db.adminUser.update({where:{id:key},data:{isActive:true}});
+    // Registration alone cannot qualify this NAS, even for SUPER_ADMIN.
+    assert.equal((await submit({...input,previewAssignment:true})).status,400);
+    assert.equal(await db.voucherIssueBatch.count({where:{batchCode:input.batchCode}}),0);
+    assert.equal((await db.agent.findUniqueOrThrow({where:{id:key}})).balance,200);
+    // An accounting receipt proves prior linkage without requiring an active subscriber.
+    await db.sessionObservation.create({data:{routerId,kind:'acct-stop',readAt:new Date()}});
     assert.equal((await submit(input)).status,400);
     const preview = await submit({...input,previewAssignment:true});
     assert.equal(preview.status,200);

@@ -1,3 +1,4 @@
+import { recentReceipt } from '../session-freshness.ts';
 import { logWarn } from '@/server/logger';
 import type { PrismaClient, Prisma } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
@@ -84,8 +85,7 @@ export async function otherDevice(db:Pick<PrismaClient,'$queryRaw'>,code:string,
     FROM radacct a JOIN nas n ON n.nasname=a.nasipaddress
     JOIN radius_attempts t ON t.router_id=n.id AND t.session_key=a.acctuniqueid AND t.outcome='ACCEPT'
     WHERE a.username=${code} AND n.isActive=1 AND n.authMode='radius' AND a.acctstoptime IS NULL
-      AND a.receivedAt>UTC_TIMESTAMP(3)-INTERVAL 15 MINUTE AND a.receivedAt<=UTC_TIMESTAMP(3)
-      AND NOT EXISTS(SELECT 1 FROM session_observations o WHERE o.router_id=n.id AND o.kind IN ('epoch','link-down') AND o.read_at>=a.receivedAt)
+      AND ${recentReceipt(new Date())}
     LIMIT 2`;
   const station=rows[0]?.station||'';
   return rows.length===1&&/^[0-9a-f]{12}$/.test(station)&&!/^0+$/.test(station)&&station!==mac;
@@ -94,9 +94,7 @@ export async function otherDevice(db:Pick<PrismaClient,'$queryRaw'>,code:string,
 export async function uncertainSlot(db:Pick<PrismaClient,'$queryRaw'>,code:string){
   const [row]=await db.$queryRaw<{stale:bigint}[]>`SELECT EXISTS(SELECT 1 FROM radacct a
     WHERE a.username=${code} AND a.acctstoptime IS NULL AND (a.receivedAt IS NULL
-    OR a.receivedAt>UTC_TIMESTAMP(3) OR a.receivedAt<=UTC_TIMESTAMP(3)-INTERVAL 15 MINUTE
-    OR EXISTS (SELECT 1 FROM nas n JOIN session_observations o ON o.router_id=n.id
-      WHERE n.nasname=a.nasipaddress AND o.kind IN ('epoch','link-down') AND o.read_at>=a.receivedAt))) AS stale`;
+    OR NOT ${recentReceipt(new Date())})) AS stale`;
   return Boolean(row.stale);
 }
 

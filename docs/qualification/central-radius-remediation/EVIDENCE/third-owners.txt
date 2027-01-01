@@ -1,0 +1,37 @@
+## custody-owners | UTC 2027-01-01 | exit 0 | 33s
+PASS T11 signed NextAuth cookie, scoped delegation refused search, map settings, locations, nodes, connections, proofs, backup, three exports and private file
+PASS T11 separate staff JWT boundary, live root allowed, active delegated account denied
+PASS T01 T06 T09 T13 T64 role, stored membership, channel, restricted API and atomic rejection
+PASS T03 T07 T08 stats-only, one of two financial networks, same names
+PASS T19 T21 T22 old invoice, separate collection, wallet exclusion, Aden boundary, unknown ownership
+PASS T11 foreign template refused before first PDF or print claim
+PASS R22 revoked after PDF render, final transaction refused PDF and print count unchanged
+PASS R20 R21 independent history, print-only PDF, snapshot subset denied, issuer cannot print
+PASS T39 delegated PDF and reprint from authenticated HTTP
+PASS delegated masked inventory, freeze/resume, stale revision, printed protection and unused deletion
+PASS T38 printed and used protected, unused deleted, expired stock archived once with original row intact
+PASS R20 networks authorized single batch, history, PDF and reprint, denied other batches and issue
+PASS T29 independent networks atomic mixed denial, replay, distinct cards 3
+PASS R20 routers authorized single batch, history, PDF and reprint, denied other batches and issue
+PASS T29 independent routers atomic mixed denial, replay, distinct cards 6
+PASS V03 composite delegation, two owners, rejected foreign issuance and assignment, delegated batch hidden after distributor allocation, no PDF or code
+PASS T17 T26 T28 persisted operator-issued shared voucher, no future expansion or foreign grant
+PASS T15 prior and renewed finance-only sessions cannot reprint after revocation
+PASS T02 fixed single network 3 -> 2 -> 1, previous tokens and removed routers denied
+PASS T09 permission load failed closed, HTTP 503, no inventory or fallback grants
+PASS T09 T67 inactive, expired, empty and disabled, four channel combinations enforced
+PASS T05 T12 four distinct accounts unchanged by foreign subscriber, receipt and router status
+PASS T18 T21 new service after transfer, receipt deltas 1000 and 500, month and year in Aden
+PASS T16 PDF and local device command revoked in flight, no download, no device write, interrupted events retained
+PASS R26 T58 pending local probe, revocation before response, new delegate reads dish, same ownership proof
+PASS T14 unauthorized reassignment and duplicate ownership denied, foreign directory unchanged
+PASS T06 two local device commands denied to finance, device operators and observer refused financial export
+PASS T04 T60 T61 similar names and identical IP, restricted local detach, audit retained, no change to neighboring devices
+PASS T59 two organizations and terminals, two lines on one account, unallocated shared bill withheld, sibling profile unchanged
+PASS T60 reviewed local detach 2 jobs cancelled, old probe refused, 2 profiles and shared account, invoice, sibling task and finished job preserved
+PASS T03 Tarim / Mukalla counts 3:1 then 3:4, financial origin 2000/500, aggregate 2500
+PASS R31 accept without accounting after grace, one alert per source, no inferred usage, recovery cleared, details separately authorized
+PASS T10 T69 membership changed mid-delivery, previous and foreign alert links denied, details revoked
+PASS T40 generated legacy CSV, stale commit denied, replay, original scoped card assigned to local agent, switched template, foreign print denied, no usage
+MEASURE 2 tenants 4 readers 100 reads duration ms 1105 p50/p95/p99 ms 39.67 76.11 96.62
+PASS T10 T15 T18 T41 T67 T77 stale access denied, 1000 + 500 = 1500, subscriber policy independent

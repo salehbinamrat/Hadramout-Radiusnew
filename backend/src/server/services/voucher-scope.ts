@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { buildOperatorScope, type OperatorScope } from '@/server/auth/tenant-scope';
 import { subscriberRouterEvidence } from './radius/access-policy';
@@ -13,11 +13,19 @@ export async function catalogue(db:DB, actor:OperatorScope) {
   const rows=await db.router.findMany({
     where:{isActive:true,authMode:'radius',...(!actor.isGlobal?{id:{in:actor.allowedRouterIds??[]}}:{})},
     orderBy:{id:'asc'},
-    select:{id:true,name:true,nasname:true,ipAddress:true,authMode:true,isActive:true,
+    select:{connection:{select:{service:true}},id:true,name:true,nasname:true,ipAddress:true,authMode:true,isActive:true,
       membership:{select:{network:{select:{id:true,name:true,ownerId:true,organization:{select:{id:true,name:true,active:true}}}}}}},
   });
   const owners=[...new Set(rows.flatMap(r=>r.membership?[r.membership.network.ownerId]:[]))];
   const names=new Map((await db.adminUser.findMany({where:{id:{in:owners}},select:{id:true,name:true}})).map(o=>[o.id,o.name]));
+  const uncertain=rows.flatMap(r=>{
+    const w=r.membership?.network;
+    return w?.organization && w.ownerId!==w.organization.id?[w.id]:[];
+  });
+  const proofs=new Set(uncertain.length?(await db.$queryRaw<{id:string}[]>`
+    SELECT n.id FROM radius_networks n JOIN radius_adoptions a ON a.networkId=n.id
+    AND a.organizationId=n.organizationId AND a.legacyOwner=n.ownerId
+    WHERE n.id IN (${Prisma.join(uncertain)})`).map(r=>r.id):[]);
   const sources=await subscriberRouterEvidence(db,rows);
   const observations=await db.sessionObservation.findMany({where:{routerId:{in:rows.map(r=>r.id)},
     readAt:{lte:new Date()},kind:{in:['epoch','acct-insert','acct-update','acct-stop']}},
@@ -28,11 +36,11 @@ export async function catalogue(db:DB, actor:OperatorScope) {
     const network=r.membership?.network;
     const organization=network?.organization;
     if(organization){
-      if(!organization.active)return [];
+      if(!organization.active||network!.ownerId!==organization.id&&!proofs.has(network!.id))return [];
       names.set(organization.id,organization.name);
     }
     const owner=organization?.id??network?.ownerId;
-    if(!sources.get(r.id)?.addresses.includes(r.nasname)||network&&(!owner||!names.has(owner))) return [];
+    if(r.connection?.service==='ppp'||!sources.get(r.id)?.addresses.includes(r.nasname)||network&&(!owner||!names.has(owner))) return [];
     return [{id:r.id, name:r.name,networkId:network?.id??null,network:network?.name??null,
       ownerId:owner??null,owner:owner?names.get(owner)!:null,linked:seen.has(r.id)}];
   });
@@ -46,8 +54,13 @@ export async function previewScope(db:DB,actor:OperatorScope,input:Intent) {
   if(global&&(!actor.isGlobal||actor.role!=='SUPER_ADMIN'||ids.length||input.ownerId))invalidScope();
   if(kind==='owner'&&(!input.ownerId||ids.length))invalidScope();
   const all=global?[]:await catalogue(db,actor);
-  const selected=all.filter(r=>kind==='owner'?r.ownerId===input.ownerId:
+  const requested=all.filter(r=>kind==='owner'?r.ownerId===input.ownerId:
     kind==='networks'?!!r.networkId&&ids.includes(r.networkId):ids.includes(r.id));
+  // An owner-wide batch is a snapshot, including only already linked destinations.
+  // Explicit partial selections must never be silently contracted.
+  const excluded=requested.filter(r=>!r.linked);
+  if(excluded.length&&kind!=='owner')invalidScope();
+  const selected=requested.filter(r=>r.linked);
   const primary=selected.find(r=>kind==='routers'&&r.id===ids[0])??selected[0];
   const ownerId=primary?.ownerId??null;
   if(!global&&(!primary||selected.length>256||
@@ -68,9 +81,9 @@ export async function previewScope(db:DB,actor:OperatorScope,input:Intent) {
     (kind==='owner'?'راوترات '+primary.owner+' المعتمدة لهذه الدفعة · ':'يعمل على ')+selected.map(r=>r.name).join('، ');
   const snapshot=selected.map(({id,name,networkId,network})=>({id,name,networkId,network}));
   const primaryRouter=primary?.id??null;
-  const digest=createHash('sha256').update(JSON.stringify([actor.userId,actor.role,kind,ownerId,primaryRouter,label,snapshot])).digest('hex');
+  const digest=createHash('sha256').update(JSON.stringify([actor.userId,actor.role,kind,ownerId,primaryRouter,label,snapshot,excluded.map(r=>r.id)])).digest('hex');
   return {kind,ownerId,issuedBy:actor.userId,primaryRouter,label,snapshot,digest,
-    pending:selected.filter(r=>!r.linked).map(r=>r.name),extra:selected.filter(r=>r!==primary).map(r=>r.id),networks};
+    pending:excluded.map(r=>r.name),extra:selected.filter(r=>r!==primary).map(r=>r.id),networks};
 }
 export type RequestedScope={scopeIntent?:Intent;scopeDigest?:string;routerId?:string;extraRouterIds?:string[];allRadius?:boolean;agentId?:string};
 export async function verifyScope(db:DB,userId:string,body:RequestedScope&{profileId?:string;totalQuantity?:number;batchCode?:string;part?:number},delegation?:import('../owners/authority').Credential) {

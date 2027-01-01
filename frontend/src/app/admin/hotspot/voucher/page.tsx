@@ -422,7 +422,7 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
         const system=target.intent.kind==='system';
         const issuer=directory.data?.routers.find(r=>r.id===q.primaryRouter);
         lines.push([target.qty+' كرت',issuer?.owner,q.label,!system&&q.networks.length+' شبكة · '+q.snapshot.length+' راوتر',
-          !system&&q.snapshot.map(r=>r.name).join('، '),q.pending.length?'بانتظار الربط '+q.pending.join('، '):''].filter(Boolean).join(' · '));
+          !system&&q.snapshot.map(r=>r.name).join('، '),q.pending.length?'مستبعدة من الإصدار بانتظار الربط '+q.pending.join('، '):''].filter(Boolean).join(' · '));
         const batchCode = 'BATCH-' + Array.from(crypto.getRandomValues(new Uint8Array(12)), n => n.toString(16).padStart(2, '0')).join('');
         jobs.push({operatorId,batchCode,totalQuantity:target.qty,pdfTemplateId,stockOnly:!canPrint||!!quantities||stockOnly,confirmed:0,
           options:{...options,routerId:q.primaryRouter||'',allRadius:system,extraRouterIds:q.extra,scopeDigest:q.digest,

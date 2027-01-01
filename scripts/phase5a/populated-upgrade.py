@@ -20,8 +20,9 @@ DELL_42 = '903835eb662146e8b6b328b6c2bd9bce95645dda'
 PRE_DEVICES = '80e5751ba0d5102b7713db58dee02b8185b2e54b'
 PRE_PRESENCE = '9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7'
 PRE_DELEGATION = 'c45221113e0d653cb1bd027f7307bec41bd06634'
-HISTORY = {45:'beforeDelegation',43:'beforeUnified',36: '24.0.9', 40: 'beforeRouters', 42: 'beforeDevices'}
-PENDING = ['20261227000100_radius_evidence', '20261227000200_map_defaults', '20261227000300_preserve_radacct_closure', '20261227000400_radacct_receipt', '20261229000100_router_connections', '20261229000200_site_prefix', '20261230000100_antenna_starlink', '20261231000100_starlink_billing','20270101000100_central_presence', '20270101000200_network_delegation']
+PRE_REMEDIATION = '27928ee428f844dd0a8ce6469d4ebca961f0a613'
+HISTORY = {46:'beforeRemediation',45:'beforeDelegation',43:'beforeUnified',36: '24.0.9', 40: 'beforeRouters', 42: 'beforeDevices'}
+PENDING = ['20261227000100_radius_evidence', '20261227000200_map_defaults', '20261227000300_preserve_radacct_closure', '20261227000400_radacct_receipt', '20261229000100_router_connections', '20261229000200_site_prefix', '20261230000100_antenna_starlink', '20261231000100_starlink_billing','20270101000100_central_presence', '20270101000200_network_delegation', '20270101000300_radius_remediation','20270101000400_router_custody']
 MARK = 'hr_lab_interrupted'
 SPEC = importlib.util.spec_from_file_location('restore', Path(__file__).with_name('database-restore.py'))
 db = importlib.util.module_from_spec(SPEC)
@@ -111,6 +112,13 @@ def business_rows(database):
         require(db.query(database, 'SELECT COUNT(*) FROM remote_sites WHERE lanPrefix IS NOT NULL') == ['0'],
                 'invented site prefix')
         rows = re.sub(rb'^(INSERT INTO `remote_sites` VALUES .*),NULL\);$', rb'\1);', rows, flags=re.M)
+    # Schema 47 adds two nullable location fields. A legacy invoice or
+    # receipt has no proof of either location. Compare every original byte.
+    if db.query(database, """SELECT 1 FROM information_schema.columns
+            WHERE table_schema=DATABASE() AND table_name='management_origins' AND column_name='areaId'"""):
+        require(db.query(database, """SELECT COUNT(*) FROM management_origins
+            WHERE areaId IS NOT NULL OR installerId IS NOT NULL""") == ['0'], 'invented financial location')
+        rows = re.sub(rb'^(INSERT INTO `management_origins` VALUES .*),NULL,NULL\);$', rb'\1);', rows, flags=re.M)
     if db.query(database, "SHOW COLUMNS FROM starlink_profiles LIKE 'accountId'"):
         require(db.query(database, 'SELECT COUNT(*) FROM starlink_browsers') == ['0'],
                 'unexpected browser profile creation')
@@ -181,6 +189,9 @@ def rehearse(tmp, local, sha, base, count):
     require(sample == ['4000','P5-001\tPAID\t3000\t3000\t3000','P5-002\tPENDING\t1200\t0\t0',
                        'P5-TEST-A\tWAITING\t125\t150','P5-TEST-B\tEXPIRED\t125\t150',
                        '1\t3600\tp5-lab\t4294967303\t8589934599'], 'invalid baseline balances')
+    if base == PRE_REMEDIATION:
+        require(db.query(seed, """SELECT kind,recordId FROM management_origins ORDER BY kind,recordId""") ==
+                ['invoice\tp5-i1','invoice\tp5-i2','receipt\tp5-payment'], 'missing historical origins')
     before,structure = business_rows(seed),db.structure(seed)
     backup = db.execute(['mariadb-dump',*db.CLIENT,'--single-transaction','--triggers',
                          '--skip-add-drop-table','--hex-blob',seed])
@@ -193,7 +204,7 @@ def rehearse(tmp, local, sha, base, count):
             history(target,HISTORY[count])
     recover(failed)
     apply(failed,fail_dir,local,pending,pending[0])
-    created = {BASE: 'radius_attempts', PRE_ROUTERS: 'router_connections', PRE_DEVICES: 'starlink_browsers', PRE_PRESENCE:'starlink_bills', PRE_DELEGATION:'management_organizations'}[base]
+    created = {BASE: 'radius_attempts', PRE_ROUTERS: 'router_connections', PRE_DEVICES: 'starlink_browsers', PRE_PRESENCE:'starlink_bills', PRE_DELEGATION:'management_organizations', PRE_REMEDIATION:'radius_adoptions'}[base]
     require(db.query(failed,f"SHOW TABLES LIKE '{created}'")==[created] and
             business_rows(failed)==before,'partial DDL or business rows not as expected')
     recover(restored)
@@ -231,6 +242,6 @@ if __name__=='__main__':
     local = sys.argv[1]=='--local-sql'
     sha = git('rev-parse','HEAD')
     guard(local,sha)
-    for base, count in ((BASE, 36), (PRE_ROUTERS, 40), (PRE_DEVICES, 42), (PRE_PRESENCE,43), (PRE_DELEGATION,45)):
+    for base, count in ((BASE, 36), (PRE_ROUTERS, 40), (PRE_DEVICES, 42), (PRE_PRESENCE,43), (PRE_DELEGATION,45), (PRE_REMEDIATION,46)):
         with tempfile.TemporaryDirectory(prefix='hr-upgrade-') as directory:
             rehearse(Path(directory),local,sha,base,count)

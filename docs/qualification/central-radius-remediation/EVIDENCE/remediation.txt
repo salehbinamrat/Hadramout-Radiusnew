@@ -1,0 +1,16 @@
+11.8.9-MariaDB-0+deb13u1 from Debian
+migrated
+configured
+R05 R06 targets with pending router 2 2
+R07 late link did not extend an issued scope and invalidated pending preview
+R01 R02 R03 new/adopted, sold/adopted, new/native, sold/native [ 'voucher', 'voucher', 'voucher', 'deny' ]
+R04 ambiguous ownership denied by preview and login
+R17 admin / manager { r1: 1000, r2: 500, r3: 0 } { r2: 500, r3: 0, r1: 1000 }
+R11 two unconfirmed holds, accounting preserved, no credentials in queue
+R08 R10 R12 R14 reads / closed / admission 2 2 [ 'SIMULTANEOUS_LIMIT', 'OK' ]
+admin receipts 10 warmups, 100 queries p50/p95/p99 ms [ '1.358', '3.680', '6.273' ]
+R15 R16 idle time progress, four measured interval boundaries passed
+R09 changed identity kept earlier evidence for review
+R28 legacy invoice and cash without organization visible to root only
+PASS restored all synthetic rows, trigger count, NAS grants and receipt origins in separate schema
+PASS R30 worker loss mid-transaction, 500 committed, 1 resumed, 0 repeated, unique audit and unchanged counters

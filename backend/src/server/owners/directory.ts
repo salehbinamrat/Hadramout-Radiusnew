@@ -1,3 +1,7 @@
+import { originTotals } from './history';
+import { terminalReview, detachRequest, detachTerminal } from './terminal-review';
+import { transferRequest, transferRouters } from './transfer';
+import { externalReceipt } from '@/server/finance/payment-receipts';
 import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
@@ -5,6 +9,7 @@ import { prisma } from '@/server/db/client';
 import { accountEmail } from '@/server/services/account-email';
 import {
   access,
+  fingerprint,
   audit,
   deny,
   enabled,
@@ -12,6 +17,8 @@ import {
   inventory,
   operations,
   resolveGrants,
+  batchTargets,
+  grants,
   templates,
   type DB,
 } from './authority';
@@ -38,10 +45,21 @@ const change = {
   ...organization,
   policy: access,
   futureConfirmed: z.boolean(),
+  clearBatchLimit: z.literal(true).optional(),
   version: revision.optional(),
   userId: id.optional(),
 };
 const command = z.discriminatedUnion('action', [
+  transferRequest,
+  detachRequest,
+  z.object({action:z.literal('history'),...organization,month:z.string().regex(/^\d{4}-\d{2}$/).optional()}).strict(),
+  z
+    .object({
+      action: z.literal('unassigned'),
+      kind: z.enum(['receipt', 'invoice']),
+      page: z.number().int().min(1).max(100000),
+    })
+    .strict(),
   z
     .object({
       action: z.literal('bind'),
@@ -138,16 +156,18 @@ export async function directory(actor: string) {
     prisma.managementEvent.findMany({ orderBy: { createdAt: 'desc' }, take: 100 }),
     prisma.managementOrigin.groupBy({ by: ['kind'], where: { organizationId: null }, _count: true }),
     prisma.hotspotProfile.findMany({ where: { isActive: true }, select: { id: true, name: true } }),
-    prisma.antennaNode.findMany({ select: { id: true, name: true } }),
-    prisma.starlinkTerminal.findMany({ select: { id: true, name: true, routerId: true } }),
+    prisma.antennaNode.findMany({ where: { state: { not: 'ARCHIVED' } }, select: { id: true, name: true } }),
+    prisma.starlinkTerminal.findMany({ select: terminalReview }),
     prisma.managementResource.findMany({
+      where: { kind: { in: ['profile', 'antenna', 'terminal'] } },
       select: { kind: true, resourceId: true, organizationId: true, routerId: true },
     }),
   ]);
   return {
     profiles,
     antennas,
-    terminals,
+    terminals:terminals.map(t=>({id:t.id,name:t.name,routerId:t.routerId,
+      ...(t.profiles.length?{digest:fingerprint(JSON.stringify(t)),linkedFiles:t.profiles.length}:{})})),
     resources,
     organizations,
     networks,
@@ -165,11 +185,50 @@ export async function directory(actor: string) {
 export async function administer(actor: string, input: unknown) {
   enabled();
   const x = command.parse(input);
+  if (x.action === 'unassigned') {
+    // Read on demand, outside the serializable grant mutation path. Older
+    // records may not have an origin row at all. Do not consult today's NAS.
+    await requireRoot(prisma, actor);
+    type Entry = { id: string; amount: number; total: string; records: bigint };
+    const offset = (x.page - 1) * 30;
+    const result =
+      x.kind === 'receipt'
+        ? await prisma.$queryRaw<Entry[]>`
+      SELECT p.id,p.amount,CAST(SUM(p.amount) OVER() AS CHAR) total,COUNT(*) OVER() records
+      FROM payments p JOIN invoices i ON i.id=p.invoiceId
+      LEFT JOIN management_origins o ON o.kind='receipt' AND o.recordId=p.id
+      WHERE (o.organizationId IS NULL OR o.routerId IS NULL OR o.networkId IS NULL) AND ${externalReceipt}
+      ORDER BY p.paidAt DESC,p.id LIMIT 30 OFFSET ${offset}`
+        : await prisma.$queryRaw<Entry[]>`
+      SELECT i.id,i.amount,CAST(SUM(i.amount) OVER() AS CHAR) total,COUNT(*) OVER() records
+      FROM invoices i LEFT JOIN management_origins o ON o.kind='invoice' AND o.recordId=i.id
+      WHERE o.organizationId IS NULL OR o.routerId IS NULL OR o.networkId IS NULL
+      ORDER BY i.id LIMIT 30 OFFSET ${offset}`;
+    await requireRoot(prisma, actor);
+    const records = Number(result[0]?.records ?? 0);
+    if (!records && offset) deny();
+    return {
+      page: x.page,
+      kind: x.kind,
+      total: result[0]?.total ?? '0',
+      records,
+      more: records > offset + result.length,
+      rows: result.map(({ id, amount }) => ({ id, amount })),
+    };
+  }
   const password = x.action === 'save' ? x.person?.password : x.action === 'reset' ? x.password : null;
   const hash = password ? await bcrypt.hash(password, 12) : null;
   return prisma.$transaction(
     async (db) => {
       await requireRoot(db, actor);
+      if (x.action === 'history') {
+        const sites = await db.radiusNetwork.findMany({
+          where:{organizationId:x.organizationId},select:{id:true,name:true},orderBy:{id:'asc'},
+        });
+        return originTotals(db,x.organizationId,sites,x.month);
+      }
+      if (x.action === 'detachTerminal') return detachTerminal(db,actor,x);
+      if (x.action === 'transfer') return transferRouters(db, actor, x);
       if (x.action === 'createOrg') {
         const org = await db.managementOrganization.create({ data: { id: randomUUID(), name: x.name } });
         await audit(db, actor, 'ORGANIZATION_CREATE', org.id, null);
@@ -225,7 +284,7 @@ export async function administer(actor: string, input: unknown) {
           proof = row.createdAt.toISOString();
         } else if (x.kind === 'antenna') {
           const row = await db.antennaNode.findUniqueOrThrow({ where: { id: resourceId } });
-          if (row.routerId !== routerId && row.routerId !== 'airOS-local') deny();
+          if (row.state === 'ARCHIVED' || (row.routerId !== routerId && row.routerId !== 'airOS-local')) deny();
           proof = row.fingerprint + '@' + row.createdAt.toISOString();
         } else {
           const row = await db.starlinkTerminal.findUniqueOrThrow({ where: { id: resourceId } });
@@ -246,7 +305,12 @@ export async function administer(actor: string, input: unknown) {
           where: { id: old.id, organizationId: null },
           data: { organizationId: org },
         });
-        await audit(db, actor, 'NETWORK_ADOPT', org, null, old.id, { legacyOwner: old.ownerId, reason: x.reason });
+        const proof = await audit(db, actor, 'NETWORK_ADOPT', org, null, old.id, {
+          legacyOwner: old.ownerId,
+          reason: x.reason,
+        });
+        await db.$executeRaw`INSERT INTO radius_adoptions(networkId,legacyOwner,organizationId,eventId,adoptedAt)
+          VALUES (${old.id},${old.ownerId},${org},${proof.id},${proof.createdAt})`;
         return { id: old.id };
       }
       if (x.action === 'network' || x.action === 'assign') {
@@ -270,13 +334,28 @@ export async function administer(actor: string, input: unknown) {
       const p = x.policy;
       if (!x.futureConfirmed && p.grants.some((g) => g.all || g.networks.length)) deny();
       const networks = await inventory(db, org);
-      const { rights } = resolveGrants(p.grants, networks, true);
+      const { rights, routers, batchLimit, history } = resolveGrants(p.grants, networks, true);
       const existing = x.userId
         ? await db.managementMembership.findUnique({
             where: { organizationId_userId: { organizationId: org, userId: x.userId } },
           })
         : null;
       if (existing?.version !== x.version) deny();
+      const priorLimit = existing && grants.parse(existing.grants).find(g => g.batches)?.batches;
+      if (priorLimit && !batchLimit && !x.clearBatchLimit &&
+          p.grants.some(g => ['vouchers.batch_history','vouchers.print'].includes(g.operation))) deny();
+      if (batchLimit) {
+        const saved = await db.voucherUsageScope.findMany({
+          where: { ownerId: org, batchCode: { in: batchLimit }, kind: { in: ['routers','networks','owner'] } },
+          select: { batchCode:true, snapshot:true, primaryRouter:true },
+        });
+        if (saved.length !== batchLimit.length) deny();
+        for (const b of saved) {
+          const targets = batchTargets(b.snapshot, b.primaryRouter, routers);
+          if (!batchLimit.includes(b.batchCode) ||
+              !targets.every(r => rights.get('vouchers.batch_history')?.includes(r))) deny();
+        }
+      }
       if (x.userId) {
         const u = await db.adminUser.findUniqueOrThrow({
           where: { id: x.userId, isActive: true, role: 'NETWORK_ADMIN', areaId: null },
@@ -292,9 +371,11 @@ export async function administer(actor: string, input: unknown) {
         return {
           organization: organization.name,
           live,
+          batchLimit,
           previous: existing?.grants ?? [],
+          history: live ? history : [],
           rights: live ? Object.fromEntries(rights) : {},
-          denied: operations.filter((k) => !live || !rights.has(k)),
+          denied: operations.filter((k) => !live || (k==='finance.history' ? !history.length : !rights.has(k))),
           future: p.grants.filter((g) => g.all || g.networks.length).map((g) => g.operation),
         };
       }
@@ -329,6 +410,6 @@ export async function administer(actor: string, input: unknown) {
       });
       return { id: m.id, userId, version: m.version };
     },
-    { isolationLevel: 'Serializable' },
+    { isolationLevel: 'Serializable', ...(x.action === 'transfer' ? { timeout: 30000 } : {}) },
   );
 }

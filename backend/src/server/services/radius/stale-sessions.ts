@@ -9,8 +9,8 @@ export function configuredGrace(value = process.env.RADIUS_STALE_SESSION_MINUTES
 
 // Manual, global operation only. A timeout, missing source or partial list is
 // never interpreted as an empty NAS. No RouterOS writes or synthetic Stops.
-export function inspectStaleSessions(minutes = configuredGrace(), reviewer?:{id:string;role:string}) {
-  return reconcileStaleSessions(prisma, id => listPppActiveStrict(id, false), listHotspotActiveStrict, minutes,{reviewer});
+export function inspectStaleSessions(minutes = configuredGrace(), reviewer?:{id:string;role:string},routerId?:string) {
+  return reconcileStaleSessions(prisma, id => listPppActiveStrict(id, false), listHotspotActiveStrict, minutes,{reviewer,routerIds:routerId?[routerId]:undefined});
 }
 
 export async function cleanupStaleSessions(): Promise<number> {

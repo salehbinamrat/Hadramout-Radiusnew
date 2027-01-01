@@ -86,7 +86,7 @@ export async function printVoucherHtml(
     const explicit = body.templateId ? await prisma.voucherTemplate.findFirst({
       where: { id: String(body.templateId), isActive: true },
     }) : null;
-    if (body.templateId && !explicit) {
+    if (body.templateId && (!explicit || (explicit.routerId && vouchers.some(v=>v.routerId!==explicit.routerId)))) {
       return NextResponse.json({ error: 'القالب المحدد غير متاح' }, { status: 404 });
     }
     // 4-level print template hierarchy (Phase 37):
@@ -150,8 +150,8 @@ export async function printVoucherHtml(
     const fallback = explicit || vouchers.every(profileTemplate) ? null : (await prisma.voucherTemplate.findFirst({
       where: { isActive: true, isDefault: true, routerId: null }, orderBy: { id: 'asc' },
     })) ?? (await prisma.voucherTemplate.findFirst({
-      where: { isActive: true, isDefault: true }, orderBy: { id: 'asc' },
-    })) ?? (await prisma.voucherTemplate.findFirst({ where: { isActive: true }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] }));
+      where: { isActive: true, isDefault: true, routerId: { in: routerIds } }, orderBy: { id: 'asc' },
+    })) ?? (await prisma.voucherTemplate.findFirst({ where: { isActive: true, OR:[{routerId:null},{routerId:{in:routerIds}}] }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] }));
     const company = await prisma.company.findFirst({ select: { name: true } });
     const issuer = agentId && vouchers.some(v=>profileTemplate(v)?.htmlTemplate.includes('{{agentContact}}') ||
       explicit?.htmlTemplate.includes('{{agentContact}}') || fallback?.htmlTemplate.includes('{{agentContact}}'))
@@ -166,13 +166,13 @@ export async function printVoucherHtml(
       const cred = resolveVoucherPrintPassword(v.voucherType, v.code, v.password);
       return { v, idx, template, cred };
     });
-    if (resolved.some((item) => !item.template)) {
+    if (resolved.some(({v,template}) => !template || (template.routerId && template.routerId!==v.routerId))) {
       return NextResponse.json({ error: 'لا يوجد قالب نشط لإحدى الباقات' }, { status: 404 });
     }
     const invalidCred = resolved.find((item) => !item.cred.valid);
     if (invalidCred) {
       return NextResponse.json(
-        { error: `الكرت ${invalidCred.v.code} بياناته لا تتطابق مع نمط الدخول — تعذرت الطباعة لمنع طباعة بيانات خاطئة.` },
+        { error: 'تعذرت الطباعة لأن بيانات أحد الكروت لا تتطابق مع نمط الدخول.' },
         { status: 409 },
       );
     }

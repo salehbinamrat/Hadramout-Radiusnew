@@ -39,7 +39,8 @@ export async function checkAuth(): Promise<AuthCheckResult> {
     const account = await prisma.adminUser.findUnique({
       where: { id }, select: { id: true, username: true, name: true, email: true, isActive: true, role: true },
     });
-    if (account?.id !== id || !account.isActive || account.role !== session.user.role) {
+    // Delegated users authenticate only through the scoped membership endpoint.
+    if (account?.id !== id || !account.isActive || account.role === 'NETWORK_ADMIN' || account.role !== session.user.role) {
       return denied();
     }
     const { username, role, name, email } = account;
