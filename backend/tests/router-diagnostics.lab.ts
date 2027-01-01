@@ -259,6 +259,24 @@ test('each destination and service is independent from packet evidence',()=>{
   }
   expect(destinationChecks([entry,entry],expected)[0].detailAr).toContain('أكثر من وجهة');
 });
+test.each([
+  ['00:05:00','300s','pass','pass'],
+  ['5m0s','1m','pass','warn'],
+  ['received','00:00:00','warn','warn'],
+  ['1m','5m','warn','pass'],
+  ['5m','raw-secret','pass','warn'],
+])('profile cadence for PPP %s and Hotspot %s is independently inspected',async(ppp,hotspot,pStatus,hStatus)=>{
+  mocks.command.mockImplementation(async(cmd:string)=>{
+    if(cmd==='/ppp/aaa/print')return [{'use-radius':'yes',accounting:'yes','interim-update':ppp}];
+    if(cmd==='/ip/hotspot/profile/print')return [{'use-radius':'yes','radius-accounting':'yes','radius-interim-update':hotspot}];
+    return [];
+  });
+  const data=await inspectRouterOs({host:expected.source,port:8729,username:'lab',password:'private-password',expected},[]);
+  expect(data.observations.find(r=>r.id==='ppp_cadence')?.status).toBe(pStatus);
+  expect(data.observations.find(r=>r.id==='hotspot_cadence')?.status).toBe(hStatus);
+  expect(JSON.stringify(data)).not.toContain('raw-secret');
+  expect(mocks.command.mock.calls.every(([cmd])=>cmd.endsWith('/print'))).toBe(true);
+});
 test('optional time, PPP and profile readings omit raw secrets and never mutate settings',async()=>{
   mocks.command.mockImplementation(async (cmd:string)=>{
     const fixtures:Record<string,object> = {

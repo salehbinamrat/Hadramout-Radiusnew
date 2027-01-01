@@ -78,6 +78,7 @@ M	backend/tests/pppoe-session-sync.lab.cjs
 M	backend/tests/radius-duration-runtime-fixture.mjs
 M	backend/tests/radius-login-policy.test.mjs
 M	backend/tests/radius-login.lab.cjs
+M	backend/tests/router-diagnostics.lab.ts
 M	backend/tests/router-settings.lab.ts
 M	backend/tests/session-export-runtime-fixture.mjs
 M	backend/tests/session-reconciliation.test.mjs

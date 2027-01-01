@@ -2,6 +2,8 @@
  * V24_DISPOSABLE_DB=yes pnpm exec vitest run --config tests/subscriber-register.lab.config.ts
  * Account roles are read from the database. No router or outbound provider is contacted.
  */
+import { buildOperatorScope } from '@/server/auth/tenant-scope';
+import { readLiveSessionCounts } from '@/server/services/live-sessions';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { prisma as db } from '@/server/db/client';
@@ -317,9 +319,13 @@ test('a session on the previous router cannot mark the subscriber online in a br
   await setTransport('radius');
   const username = id(61);
   try {
+    const visible = () => readLiveSessionCounts(db,buildOperatorScope({id:admin, role:'SUPER_ADMIN', isActive:true}),
+      null,['192.0.2.1','192.0.2.2']);
     await db.radacct.create({ data: accounting(61, '192.0.2.2') });
+    expect((await visible()).pppoe).toBe(1);
     expect(await poll(61)).toEqual([username]);
     await db.pppoeUser.update({ where: { id: username }, data: { routerId: id(1) } });
+    expect((await visible()).pppoe).toBe(0);
     // The former router's session is historical evidence, not proof of
     // a current session on the new assignment, even for a global operator.
     expect(await poll(61)).toEqual([]);

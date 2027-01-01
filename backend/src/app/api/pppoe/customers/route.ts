@@ -1,4 +1,4 @@
-import { resolveOnlineUsernames } from '@/server/services/radius/online-status.service';
+import { resolveOnlineUsernames, sessionLookup } from '@/server/services/radius/online-status.service';
 import { getErrorCode } from '@/lib/error-utils';
 import { secureRandomAlphaNum, secureRandomInt } from '@/server/crypto/secure-random';
 import { yemenMobile, yemenPhoneVariants } from '@/lib/yemen-phone';
@@ -106,18 +106,20 @@ export async function GET(request: NextRequest) {
         },
       },
     });
-    const active = await resolveOnlineUsernames(customers.flatMap(c => c.pppoeUsers), scope.isGlobal);
+    const lookup = sessionLookup();
+    const active = await resolveOnlineUsernames(customers.flatMap(c => c.pppoeUsers), scope.isGlobal, lookup);
     const enriched = customers.map(({ pppoeUsers, ...customer }) => {
       const accounts = pppoeUsers.map(({ username }) => ({ username }));
       const onlineCount = accounts.filter(u => active.has(u.username)).length;
-      const sessionStatus = !onlineCount ? 'offline' : onlineCount === accounts.length ? 'online' : 'partial';
+      const unknownCount = accounts.filter(u => lookup.unknown.has(u.username)).length;
+      const sessionStatus = !onlineCount ? (unknownCount ? 'unknown' : 'offline') : onlineCount === accounts.length ? 'online' : 'partial';
       return {
-        ...customer, pppoeUsers: accounts, _count: { pppoeUsers: accounts.length }, sessionStatus, onlineCount,
+        ...customer, pppoeUsers: accounts, _count: { pppoeUsers: accounts.length }, sessionStatus, onlineCount, unknownCount,
       };
     });
     const session = searchParams.get('session');
     return json({ customers: enriched.filter(c => session === 'online' ? c.onlineCount > 0 :
-      session === 'offline' ? c.onlineCount === 0 : true) });
+      session === 'offline' ? c.sessionStatus === 'offline' : session === 'unknown' ? c.unknownCount > 0 : true) });
   } catch {
     return json({ error: 'Internal server error' }, { status: 500 });
   }
