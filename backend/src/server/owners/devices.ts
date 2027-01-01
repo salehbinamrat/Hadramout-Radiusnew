@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { checkDish, checkTerminal } from './dish-check';
 import { enabled as monitoring } from '@/server/antennas/runtime';
 import { prisma } from '@/server/db/client';
 import { authority, audit, deny, id, scoped, type Credential } from './authority';
@@ -61,6 +62,7 @@ export async function removeDevice(credentials: Credential, data: unknown) {
 
 const label = z.string().trim().min(1).max(100).regex(/^[^\u0000-\u001f\u007f]+$/u);
 const update = z.discriminatedUnion('kind',[
+  checkDish,
   z.object({...reference,kind:z.literal('antenna'),name:label}).strict(),
   z.object({...reference,kind:z.literal('checkAntenna')}).strict(),
   z.object({...reference,kind:z.literal('registerAntenna'),offeredAt:z.string().datetime()}).strict(),
@@ -73,6 +75,7 @@ const update = z.discriminatedUnion('kind',[
 // billing require their own verified workflows and cannot be supplied here.
 export async function editDevice(credentials:Credential,data:unknown){
   const change=update.parse(data);
+  if(change.kind==='checkTerminal') return checkTerminal(credentials,change);
   return prisma.$transaction(async tx=>{
     const ctx=await authority(tx,credentials,true);
     const {organizationId,userId}=ctx.member;

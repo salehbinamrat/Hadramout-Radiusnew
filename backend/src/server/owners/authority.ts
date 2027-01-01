@@ -47,6 +47,7 @@ export const operations = [
   'antennas.remove',
   'starlink.view',
   'starlink.monitor',
+  'starlink.testConnection',
   'starlink.create',
   'starlink.update',
   'starlink.remove',

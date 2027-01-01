@@ -1066,6 +1066,59 @@ async function main() {
     console.log('PASS F20 queued scoped read, revoked before worker dispatch, audited denial with zero transport calls');
     console.log('PASS F19 F22 F29 local approved enrollment, canceled, superseded, wrong owner and replay denied, unsupported has no metrics, no raw credentials in response or audit');
   }
+  {
+    const config='HADRAMOUT_STARLINK_INVENTORY';
+    const route={key:'wan13',endpoint:'192.168.100.113',deviceId:'ut01000000-00000000-00000013'};
+    process.env[config]=JSON.stringify([route]);
+    const areaId='dish-test-area';
+    await db.pppoeArea.create({data:{id:areaId,name:areaId}});
+    const dish=await db.starlinkTerminal.create({data:{name:'dish-local',site:'test',routerId:'r1',areaId,
+      wanPort:'WAN13',endpointKey:route.key}});
+    await admin({action:'bind',kind:'terminal',resourceId:dish.id,routerId:'r1',organizationId:a,confirm:true});
+    const operator=await staff('checkdish',['starlink.view','starlink.monitor','starlink.testConnection'].map(k=>rule(k,['r1'])));
+    const visible=async key=>(await read(key)).values['starlink.view'].find(r=>r.name===dish.name);
+    assert.equal((await visible(maintainer)).check,undefined);
+    const cmd={...(await visible(operator)).check,confirm:true};
+    assert.equal(cmd.kind,'checkTerminal');
+    const {checkTerminal}=require('../src/server/owners/dish-check.ts');
+    const credential=token=>({channel:'app',token});
+    let calls=0;
+    // No real host is contacted. Exercise the same service with a bound test transport.
+    const respond=async (host,expected)=>{
+      assert.equal(host,route.endpoint);
+      assert.equal(expected,route.deviceId);
+      calls++;
+      return {state:'diagnostics-verified',diagnostics:{id:expected,softwareVersion:'test.sw',
+        hardwareVersion:'test.hw',disablementCode:null,activeAlerts:null}};
+    };
+    assert.equal((await call('editDevice',{...cmd,host:route.endpoint},operator)).status,400);
+    for(const key of [nt,watcher,maintainer]) await assert.rejects(checkTerminal(credential(key),cmd,respond));
+    assert.equal(calls,0);
+    const res=await checkTerminal(credential(operator),cmd,async (...args)=>{
+      const r=await respond(...args);
+      r.diagnostics.id='another-device';
+      return r;
+    });
+    assert.equal(res.diagnostic,'unconfirmed');
+    const n=()=>db.starlinkReading.count({where:{terminalId:dish.id}});
+    assert.equal(await n(),0);
+    assert.equal((await checkTerminal(credential(operator),cmd,respond)).diagnostic,'verified');
+    const shown=await visible(operator);
+    assert.equal(shown.reading.software,'test.sw');
+    assert.equal(await n(),1);
+    assert.ok(!JSON.stringify(shown).includes(route.deviceId));
+    assert.ok(!JSON.stringify(shown).includes(route.endpoint));
+    const current=await authority(db,credential(operator));
+    await assert.rejects(checkTerminal(credential(operator),cmd,async (...args)=>{
+      const r=await respond(...args);
+      await db.managementSession.update({where:{id:current.sessionId},data:{revokedAt:new Date()}});
+      return r;
+    }),/MANAGEMENT_DENIED/);
+    assert.equal(calls,3);
+    assert.equal(await n(),1);
+    delete process.env[config];
+    console.log('PASS F26 synthetic dish transport, wrong role, endpoint injection, mismatched device and revoked in-flight read denied, one verified reading only');
+  }
   console.log('PASS T06 two local device commands denied to finance, device operators and observer refused financial export');
   console.log('PASS T04 T60 T61 similar names and identical IP, restricted local detach, audit retained, no change to neighboring devices');
   {

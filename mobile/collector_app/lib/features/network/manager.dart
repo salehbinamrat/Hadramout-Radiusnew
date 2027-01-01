@@ -202,9 +202,11 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
         section = 0;
         page = 1;
       }
+      String? diagnostic;
       if (deviceRequest != null) {
-        await api.manager('editDevice', {...deviceRequest, 'confirm': true}, bearer);
+        final result = await api.manager('editDevice', {...deviceRequest, 'confirm': true}, bearer);
         if (!current()) return;
+        diagnostic = result['diagnostic'] as String?;
       }
       if (removal != null) {
         await api.manager('removeDevice', {...removal, 'confirm': true}, bearer);
@@ -216,10 +218,16 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
         if (router != null) 'routerId': router,
         'page': page,
       }, bearer);
-      if (current())
-        setState(() {
-          snapshot = response as RecordMap;
-        });
+      if (!mounted || !current()) return;
+      setState(() {
+        snapshot = response as RecordMap;
+      });
+      if (diagnostic != null) {
+        final message = diagnostic == 'verified'
+            ? 'تم التحقق من هوية الصحن وتسجيل القراءة.'
+            : diagnostic == 'busy' ? 'يوجد فحص جارٍ.' : 'تعذّر تأكيد قراءة الصحن.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
     } catch (e) {
       if (!current()) return;
       if (login ||
@@ -606,6 +614,11 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
                   for (final s in values['starlink.view'] ?? []) ...[
                     line('ستارلينك', s['name']),
                     if (s.containsKey('reading')) line('آخر قياس موثق',s['reading']==null?'غير متاح':_time(s['reading']['at'])),
+                    if (s['check'] != null)
+                      TextButton(
+                        onPressed: busy ? null : () => refresh(deviceRequest: s['check'] as Map),
+                        child: const Text('فحص قراءة الصحن'),
+                      ),
                     if (s['removal'] != null) removalButton(s as Map),
                   ],
                   if (values['starlink.view']!=null || values['antennas.view']!=null)

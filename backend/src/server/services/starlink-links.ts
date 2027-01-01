@@ -168,8 +168,10 @@ function verify(terminal: starlinkTerminal, binding: Binding) {
 
 // No lock is held across external I/O. Reacquire the current record and
 // serialize verification + insert with edits and other worker processes.
-export async function accept(scope: OperatorScope, prior: starlinkTerminal, binding: Binding, diagnostics?: Diagnostic) {
+export async function accept(scope: OperatorScope, prior: starlinkTerminal, binding: Binding, diagnostics?: Diagnostic,
+  reauthorize?: (tx: Tx) => Promise<void>) {
   return prisma.$transaction(async tx => {
+    if (reauthorize) await reauthorize(tx);
     await tx.$queryRaw`SELECT id FROM starlink_terminals WHERE id = ${prior.id} FOR UPDATE`;
     const terminal = await current(scope, prior.id, prior.updatedAt, tx);
     verify(terminal, binding);

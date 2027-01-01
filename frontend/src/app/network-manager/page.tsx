@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 type Site = { id: string; name: string; networkId: string; network: string };
 type Removal = { kind: 'antenna' | 'terminal'; id: string; revision: number; updatedAt?: string };
 type Device = {name:string; diagnostic?:null|{at:string;state:'verified'|'unsupported'|'reachOnly'|'unconfirmed'};
-  checking?:boolean; check?:{kind:'checkAntenna';id:string;revision:number}; edit?:Removal; removal?:Removal; reading?:null|{
+  checking?:boolean; check?:{kind:'checkAntenna'|'checkTerminal';updatedAt?:string;id:string;revision:number}; edit?:Removal; removal?:Removal; reading?:null|{
   at:string; software?:string|null; hardware?:string|null; metrics?:Record<string,number>
 }};
 const quantities:Record<string,string>={signal:'الإشارة dBm',snmpSignal:'الإشارة dBm',noise:'الضوضاء dBm',
@@ -155,7 +155,7 @@ export default function NetworkManager() {
     }
     say('');
     try {
-      if (action !== 'read') await json(action, payload, signal);
+      const receipt = action !== 'read' ? await json<{diagnostic?:string}>(action, payload, signal) : undefined;
       if (signal.aborted) return;
       if (action === 'logout') {
         mode('login');
@@ -168,6 +168,8 @@ export default function NetworkManager() {
       const next = await json<Model>('read', f, signal);
       if (!signal.aborted) {
         set(next);
+        if(receipt?.diagnostic) say(receipt.diagnostic==='verified'?'تم التحقق من هوية الصحن وتسجيل القراءة.':
+          receipt.diagnostic==='busy'?'يوجد فحص جارٍ.':'تعذّر تأكيد قراءة الصحن. لم يتم تحديث القياس.');
         mode('read');
       }
     } catch (e) {
@@ -296,7 +298,7 @@ export default function NetworkManager() {
       }[item.diagnostic.state]}</span>}
       {item.checking && <span> · في انتظار نتيجة العامل</span>}
       {item.check && <button className={button} onClick={()=>{
-        if(window.confirm('طلب فحص الهوائي للقراءة فقط؟')) void refresh(filter,'editDevice',{...item.check,confirm:true});
+        if(window.confirm('طلب فحص الجهاز للقراءة فقط؟')) void refresh(filter,'editDevice',{...item.check,confirm:true});
       }}>طلب فحص الاتصال</button>}
       {item.edit && <button className={button} onClick={()=>{
         const name=window.prompt('اسم الجهاز في الجرد المحلي',item.name)?.trim();

@@ -161,6 +161,7 @@ async function devices(ctx: Authority, ids: string[], kind: 'antenna' | 'termina
     include: {_count: { select: { profiles: true } }},
   });
   const readings=new Map<string,{at:Date;software:string|null;hardware:string|null}|null>();
+  const checks=new Set<string>();
   if(ctx.rights.has('starlink.monitor')){
     const {bindingKey}=await import('../services/starlink-links');
     const {starlinkReadiness}=await import('@/lib/network/starlink-diagnostics');
@@ -171,7 +172,11 @@ async function devices(ctx: Authority, ids: string[], kind: 'antenna' | 'termina
         row.routerId!==proof.get(row.id)?.routerId||proof.get(row.id)?.proof!==row.linkVersion+'@'+row.createdAt.toISOString())continue;
       readings.set(row.id,null);
       const binding=config.binding(row.endpointKey);
-      if(binding.host && binding.expected && row.areaId && row.wanPort) links.set(row.id,bindingKey(row,binding));
+      if(binding.host && binding.expected && row.areaId && row.wanPort &&
+        !['conflict','invalid','too-large'].includes(config.configuration.state)){
+        links.set(row.id,bindingKey(row,binding));
+        if(ctx.rights.get('starlink.testConnection')?.includes(row.routerId)) checks.add(row.id);
+      }
     }
     if(links.size){
       const recent=await prisma.starlinkTerminal.findMany({where:{id:{in:[...links.keys()]}},
@@ -192,6 +197,7 @@ async function devices(ctx: Authority, ids: string[], kind: 'antenna' | 'termina
     )
     .map(r => ({
       name: r.name,
+      ...(checks.has(r.id)?{check:{kind:'checkTerminal',id:r.id,revision:r.linkVersion,updatedAt:r.updatedAt}}:{}),
       ...(readings.has(r.id)?{reading:readings.get(r.id)}:{}),
       ...(r.routerId && ctx.rights.get('starlink.update')?.includes(r.routerId) ?
         {edit:{kind,id:r.id,revision:r.linkVersion,updatedAt:r.updatedAt}}:{}),

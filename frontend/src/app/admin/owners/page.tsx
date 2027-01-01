@@ -80,6 +80,7 @@ const labels: Record<string, string> = {
   'antennas.update': 'تسمية الهوائي محليًا',
   'antennas.remove': 'إيقاف مراقبة الانتينا وأرشفتها',
   'starlink.view': 'جرد أطباق ستارلينك',
+  'starlink.testConnection': 'فحص الصحن المرتبط للقراءة فقط',
   'starlink.monitor': 'قراءات الصحن الموثقة',
   'starlink.create': 'تسجيل صحن محلي دون اتصال تجاري',
   'starlink.update': 'تسمية الصحن محليًا',
