@@ -12,7 +12,7 @@ export async function GET(){
   if(actor.isDenied)return badRequest('لا توجد صلاحية.');
   const system=actor.isGlobal && actor.role==='SUPER_ADMIN';
   const owners=system?await prisma.adminUser.findMany({
-    where:{isActive:true,role:{notIn:['VIEWER','COLLECTOR']}},
+    where:{isActive:true,role:{notIn:['VIEWER','COLLECTOR','NETWORK_ADMIN']}},
     select:{id:true,name:true,username:true},orderBy:{name:'asc'},
   }):[];
   return ok({routers:await catalogue(prisma,actor),system,owners,role:actor.role});
@@ -31,7 +31,7 @@ export async function POST(req:Request){
         !Array.isArray(body.ids)||!body.ids.length||body.ids.length>256||
         body.ids.some((id:unknown)=>typeof id!=='string')||new Set(body.ids).size!==body.ids.length)invalidScope();
       return ok(await prisma.$transaction(async tx=>{
-        const owner=await tx.adminUser.findFirst({where:{id:body.ownerId,role:{notIn:['VIEWER','COLLECTOR']},isActive:true},select:{id:true}});
+        const owner=await tx.adminUser.findFirst({where:{id:body.ownerId,role:{notIn:['VIEWER','COLLECTOR','NETWORK_ADMIN']},isActive:true},select:{id:true}});
         const devices=await catalogue(tx,actor);
         if(!owner||!body.ids.every((id:string)=>devices.some(r=>r.id===id&&!r.networkId)))invalidScope();
         // Membership changes the identity underlying an unassigned snapshot.

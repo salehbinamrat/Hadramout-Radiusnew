@@ -1,0 +1,269 @@
+import { z } from 'zod';
+import { prisma } from '@/server/db/client';
+import { catalogue, previewScope, type Intent } from '@/server/services/voucher-scope';
+import {
+  authority,
+  scoped,
+  deny,
+  fingerprint,
+  id,
+  audit,
+  type Authority,
+  type DB,
+  type Credential,
+} from './authority';
+
+const intent = z.object({ kind: z.enum(['routers', 'networks', 'owner']), ids: z.array(id).max(256) }).strict();
+export const previewRequest = z
+  .object({ intent, profileId: id, total: z.number().int().min(1).max(25000) })
+  .strict();
+export const issueRequest = previewRequest.extend({
+  part: z.number().int().min(1).max(13),
+  digest: z.string().regex(/^[0-9a-f]{64}$/),
+  batchCode: z.string().regex(/^BATCH-[a-f0-9]{24}$/),
+});
+export const printRequest = z
+  .object({ batchCode: z.string().regex(/^BATCH-[a-f0-9]{24}$/), reprint: z.boolean() })
+  .strict();
+export async function options(ctx: Authority) {
+  const scope = scoped(ctx, 'vouchers.issue');
+  const bindings = await prisma.managementResource.findMany({
+    where: { kind: 'profile', organizationId: ctx.member.organizationId },
+  });
+  const profiles = await prisma.hotspotProfile.findMany({
+    where: { id: { in: bindings.map((b) => b.resourceId) }, isActive: true },
+    select: { id: true, name: true, createdAt: true },
+  });
+  const sites = await catalogue(prisma, scope);
+  return {
+    profiles: profiles
+      .filter((p) => bindings.some((b) => b.resourceId === p.id && b.proof === p.createdAt.toISOString()))
+      .map(({ id, name }) => ({ id, name })),
+    sites: sites.filter((r) => r.ownerId === ctx.member.organizationId),
+  };
+}
+
+export async function review(db: DB, ctx: Authority, input: Intent, profileId: string, total: number) {
+  const scope = scoped(ctx, 'vouchers.issue');
+  const org = ctx.member.organizationId;
+  if (input.kind === 'system') deny();
+  const intent = { kind: input.kind, ids: input.ids, ownerId: org };
+  const q = await previewScope(db, scope, intent);
+  const targets = q.snapshot.map((r) => r.id);
+  if (!targets.length || q.ownerId !== org || q.pending.length) deny();
+  if (targets.length > 1) scoped(ctx, 'vouchers.multi', targets);
+  if (input.kind === 'owner') scoped(ctx, 'vouchers.owner', targets);
+  const binding = await db.managementResource.findFirst({
+    where: { organizationId: org, kind: 'profile', resourceId: profileId },
+  });
+  if (!binding) deny();
+  const profile = await db.hotspotProfile.findUniqueOrThrow({ where: { id: profileId, isActive: true } });
+  if (profile.createdAt.toISOString() !== binding.proof) deny();
+  const digest = fingerprint(
+    JSON.stringify([
+      q.digest,
+      ctx.member.id,
+      ctx.member.version,
+      ctx.member.organization.version,
+      profileId,
+      profile.updatedAt,
+      total,
+    ]),
+  );
+  return { ...q, digest };
+}
+
+export async function issue(ctx: Authority, credentials: Credential, request: z.infer<typeof issueRequest>) {
+  const { generateVouchers } = await import('@/server/services/hotspot.service');
+  const { batchCode, part, profileId, total, digest, intent } = request;
+  const q = await review(prisma, ctx, intent, profileId, total);
+  if (q.digest !== digest || !q.primaryRouter) deny();
+  const result = await generateVouchers(
+    {
+      batchCode,
+      part,
+      profileId,
+      quantity: Math.min(2000, total - (part - 1) * 2000),
+      totalQuantity: total,
+      scopeIntent: intent,
+      scopeDigest: digest,
+      routerId: q.primaryRouter,
+      extraRouterIds: q.extra,
+      codeLength: 12,
+      voucherType: 'same',
+    },
+    {
+      user: {
+        id: ctx.member.userId,
+        name: ctx.member.user.name,
+        username: ctx.member.user.username,
+        role: 'NETWORK_ADMIN',
+      },
+      expires: ctx.member.endsAt?.toISOString() ?? new Date(Date.now() + 60000).toISOString(),
+    },
+    credentials,
+  );
+  return { ...result, label: q.label };
+}
+
+// One group is small enough for a single transaction. Validate every
+// destination and quantity before writing any stock, even on a replay.
+const splitInput = z
+  .object({
+    kind: z.enum(['routers', 'networks']),
+    profileId: id,
+    lines: z
+      .array(z.object({ id, total: z.number().int().min(1).max(2000) }).strict())
+      .min(2)
+      .max(64),
+  })
+  .strict();
+const confirmedSplit = splitInput.extend({
+  batchCode: issueRequest.shape.batchCode,
+  digest: issueRequest.shape.digest,
+});
+async function planSplit(db: DB, ctx: Authority, request: z.infer<typeof splitInput>) {
+  const { kind, profileId, lines } = request;
+  const total = lines.reduce((sum, line) => sum + line.total, 0);
+  if (total > 2000 || new Set(lines.map((row) => row.id)).size !== lines.length) deny();
+  const destinationIds = lines.map((row) => row.id);
+  const permitted = scoped(ctx, 'vouchers.issue');
+  const sites = (await catalogue(db, permitted)).filter((s) => s.ownerId === ctx.member.organizationId);
+  const chosen = sites.filter((s) => destinationIds.includes(kind === 'routers' ? s.id : (s.networkId ?? '')));
+  if (chosen.length === 0) deny();
+  scoped(
+    ctx,
+    'vouchers.independent',
+    chosen.map((s) => s.id),
+  );
+  const plans = [];
+  for (const line of lines) {
+    const intent = { kind, ids: [line.id] };
+    const q = await review(db, ctx, intent, profileId, line.total);
+    if (!q.primaryRouter) deny();
+    plans.push({
+      intent,
+      total: line.total,
+      routerId: q.primaryRouter,
+      extra: q.extra,
+      label: q.label,
+      digest: q.digest,
+    });
+  }
+  const digest = fingerprint(JSON.stringify(plans.map((q) => q.digest)));
+  return { plans, total, digest };
+}
+
+export async function split(ctx: Authority, credential: Credential, input: unknown, commit: boolean) {
+  if (!commit) {
+    const { plans, total, digest } = await planSplit(prisma, ctx, splitInput.parse(input));
+    return { total, digest, lines: plans.map(({ total, label }) => ({ total, label })) };
+  }
+  const request = confirmedSplit.parse(input);
+  const { generateVouchers } = await import('@/server/services/hotspot.service');
+  return prisma.$transaction(
+    async (tx) => {
+      const live = await authority(tx, credential, true);
+      const { plans, digest, total } = await planSplit(tx, live, request);
+      if (request.digest !== digest || live.member.id !== ctx.member.id) deny();
+      const batches = [];
+      for (const [i, q] of plans.entries()) {
+        const batchCode =
+          i === 0 ? request.batchCode : 'BATCH-' + fingerprint(request.batchCode + '/' + i).slice(0, 24);
+        const result = await generateVouchers(
+          {
+            batchCode,
+            part: 1,
+            profileId: request.profileId,
+            quantity: q.total,
+            totalQuantity: q.total,
+            scopeIntent: q.intent,
+            scopeDigest: q.digest,
+            routerId: q.routerId,
+            extraRouterIds: q.extra,
+            codeLength: 12,
+            voucherType: 'same',
+          },
+          {
+            user: { id: live.member.userId, username: live.member.user.username, role: 'NETWORK_ADMIN' },
+            expires: live.member.endsAt?.toISOString() ?? new Date(Date.now() + 60000).toISOString(),
+          },
+          credential,
+          { tx, digest },
+        );
+        batches.push({ batchCode, label: q.label, total: q.total, replayed: result.replayed });
+      }
+      await audit(
+        tx,
+        live.member.userId,
+        'INDEPENDENT_BATCHES',
+        live.member.organizationId,
+        live.member,
+        request.batchCode,
+        { total, count: batches.length },
+      );
+      return { batches, total };
+    },
+    { isolationLevel: 'Serializable', timeout: 90000 },
+  );
+}
+
+async function mayPrint(db: DB, ctx: Authority, batchCode: string, reprint: boolean) {
+  const saved = await db.voucherUsageScope.findFirst({ where: { batchCode, ownerId: ctx.member.organizationId } });
+  if (!saved || !saved.primaryRouter || !Array.isArray(saved.snapshot)) deny();
+  const targets = z
+    .array(z.object({ id }))
+    .min(1)
+    .parse(saved.snapshot)
+    .map((x) => x.id);
+  if (!targets.includes(saved.primaryRouter)) deny();
+  const scope = scoped(ctx, 'vouchers.print', targets);
+  scoped(ctx, 'vouchers.codes', targets);
+  scoped(ctx, 'vouchers.qr', targets);
+  const batch = await db.voucherIssueBatch.findUniqueOrThrow({ where: { batchCode } });
+  if (batch.printCount > 0 || reprint) scoped(ctx, 'vouchers.reprint', targets);
+  const first = await db.hotspotVoucher.findFirstOrThrow({ where: { batchCode, routerId: saved.primaryRouter } });
+  const profile = await db.hotspotProfile.findUniqueOrThrow({
+    where: { id: first.profileId },
+    select: { createdAt: true },
+  });
+  if (
+    !(await db.managementResource.findFirst({
+      where: {
+        kind: 'profile',
+        resourceId: first.profileId,
+        organizationId: ctx.member.organizationId,
+        proof: profile.createdAt.toISOString(),
+      },
+    }))
+  )
+    deny();
+  const matching = await db.hotspotVoucher.count({
+    where: {
+      batchCode,
+      profileId: first.profileId,
+      routerId: saved.primaryRouter,
+      agentId: null,
+      usageBinding: { batchCode },
+    },
+  });
+  if (matching !== batch.total || batch.total > 2000) deny();
+  return { scope, profileId: first.profileId, totalQuantity: batch.total };
+}
+export async function pdf(ctx: Authority, credentials: Credential, request: z.infer<typeof printRequest>) {
+  const { createBatchPdf } = await import('@/server/services/voucher-batch-pdf');
+  const { batchCode, reprint } = request;
+  const { scope, profileId, totalQuantity } = await mayPrint(prisma, ctx, batchCode, reprint);
+  return createBatchPdf(scope, { batchCode, profileId, totalQuantity, reprint }, async (tx) => {
+    const latest = await authority(tx, credentials, true);
+    await mayPrint(tx, latest, batchCode, reprint);
+    await audit(
+      tx,
+      latest.member.userId,
+      reprint ? 'PDF_REPRINT' : 'PDF',
+      latest.member.organizationId,
+      latest.member,
+      batchCode,
+    );
+  });
+}

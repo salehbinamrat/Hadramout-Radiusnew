@@ -46,7 +46,8 @@ String? _pairingOrigin(String text, String? role) {
   ).firstMatch(text);
   if (match == null || match[2]!.endsWith(':')) return null;
   final path = (match[3] ?? '').replaceFirst(RegExp(r'/$'), '');
-  if (path.isNotEmpty && path != _portalPaths[role]) return null;
+  if (path.isNotEmpty && path != _portalPaths[role] &&
+      !(role == 'collector' && path == '/network-manager')) return null;
   var host = match[2]!;
   if (match[1]?.toLowerCase() == 'http') {
     host = host.replaceFirst(RegExp(r':80$'), '');

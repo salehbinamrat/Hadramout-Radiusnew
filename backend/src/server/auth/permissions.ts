@@ -30,7 +30,7 @@ async function readPermissions(userId: string, editing: boolean) {
     },
   });
 
-  if (!user || (!editing && !user.isActive)) {
+  if (!user || user.role === 'NETWORK_ADMIN' || (!editing && !user.isActive)) {
     return [];
   }
 
@@ -137,7 +137,7 @@ export async function setUserPermissions(
   const data = await permissionRows(permissionKeys);
   if (!data) return false;
   await prisma.adminUser.update({
-    where: { id: userId },
+    where: { id: userId, role: {not:'NETWORK_ADMIN'} },
     data: { userPermissions: { deleteMany: {}, createMany: { data } } },
     select: { id: true },
   });
@@ -150,7 +150,7 @@ export async function setUserPermissions(
  */
 export async function resetUserPermissionsToRole(userId: string): Promise<void> {
   await prisma.userPermission.deleteMany({
-    where: { userId },
+    where: { userId, user: { role: { not: 'NETWORK_ADMIN' } } },
   });
 }
 

@@ -16,7 +16,7 @@ function pairingTarget(value: unknown, role?: unknown) {
   const match = /^(?:(https?):\/\/)?([^\/?#@\\\s%\x00-\x1f\x7f]+)(\/[^?#\\\s%]*)?$/i.exec(value.trim());
   if (!match || match[2].endsWith(':')) return null;
   const path = match[3]?.replace(/\/$/, '');
-  const portal = path ? MOBILE_ROLES.find(key => paths[key] === path) : undefined;
+  const portal = path === '/network-manager' ? 'collector' : path ? MOBILE_ROLES.find(key => paths[key] === path) : undefined;
   if (path && (!portal || (role !== undefined && portal !== role))) return null;
   try {
     const u = new URL('https://' + match[2]);

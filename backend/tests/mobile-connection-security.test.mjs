@@ -5,12 +5,12 @@ import vm from 'node:vm';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 const require=createRequire(import.meta.url), ts=require('typescript');
-function load(file,deps={}) {
+function load(file,deps={},environment={}) {
  const module={exports:{}};
  const source=fs.readFileSync(new URL('../src/'+file,import.meta.url),'utf8');
  const out=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true},reportDiagnostics:true});
  assert.equal(out.diagnostics.filter(x=>x.category===ts.DiagnosticCategory.Error).length,0);
- vm.runInNewContext(out.outputText,{module,exports:module.exports,require:id=>{if(id in deps)return deps[id];throw Error('Unexpected dependency '+id)},URL,Headers,Date,process:{env:{NEXTAUTH_SECRET:'fixture-secret-not-production-long-only',NEXTAUTH_URL:'https://cloud.example.org'}},console});
+ vm.runInNewContext(out.outputText,{module,exports:module.exports,require:id=>{if(id in deps)return deps[id];throw Error('Unexpected dependency '+id)},URL,Headers,Date,process:{env:{...environment,NEXTAUTH_SECRET:'fixture-secret-not-production-long-only',NEXTAUTH_URL:'https://cloud.example.org'}},console});
  return module.exports;
 }
 const protocol=load('lib/mobile-connection.ts');
@@ -42,7 +42,14 @@ test('probe rejects unknown role, DB failure and rate limit, distinguishes login
  assert.equal(providers,1);
  r=await route.GET(req('admin&readiness=all'));
  assert.equal(r.body.databaseReady,true);assert.equal(r.body.loginVerified,false);
- assert.deepEqual({...r.body.roles},{admin:true,collector:true,technician:true,agent:true,customer:false});
+ assert.deepEqual({...r.body.roles},{admin:true,collector:false,technician:true,agent:true,customer:false});
+ assert.equal((await route.GET(req('collector'))).body.loginConfigured,false);
+ let checked=0;
+ db.managementMembership={findFirst:async()=>{checked++;return null}};
+ const manager=load('app/api/public/mobile-connection/route.ts',{...common,'@/server/db/client':{prisma:db},'@/server/app-version':{getAppVersion:()=> '1.1.0'},'@/lib/mobile-connection':protocol},{NETWORK_MANAGER_ENABLED:'true'});
+ assert.equal((await manager.GET(req('collector'))).body.loginConfigured,true);
+ assert.equal((await manager.GET(req('admin&readiness=all'))).body.roles.collector,true);
+ assert.equal(checked,2);
  assert.equal((await route.GET(req('customer&readiness=all'))).body.roles,undefined);
  db.technician.findFirst=async()=>{throw Error('missing schema')};
  assert.equal((await route.GET(req('admin&readiness=all'))).status,503);
@@ -109,4 +116,10 @@ test('portal paths match all five roles without carrying credentials, HTTP, or t
    assert.equal(protocol.mobilePairingPayload(url,'agent'),null,url);
  }
  for(const role of ['other','constructor',null,42])assert.equal(protocol.mobilePairingPayload('https://example.org',role),null);
+});
+
+test('new manager portal uses the existing collector installation identity only',()=>{
+ const host='https://isp.example.org';
+ assert.equal(protocol.mobilePairingPayload(host+'/network-manager','collector'),protocol.mobilePairingPayload(host+'/collector/login','collector'));
+ for(const role of ['admin','agent','technician','customer'])assert.equal(protocol.mobilePairingPayload(host+'/network-manager',role),null);
 });

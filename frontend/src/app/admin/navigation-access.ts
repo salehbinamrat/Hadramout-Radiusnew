@@ -2,7 +2,7 @@
 // Backend handlers still decide each operation against the live role and scope.
 type Entry = { href?: string; requiredPermission?: string; hiddenFromNavigation?: boolean };
 const globalRoutes = [
-  '/admin/freeradius', '/admin/ippool', '/admin/management', '/admin/system',
+  '/admin/freeradius', '/admin/ippool', '/admin/management', '/admin/owners', '/admin/system',
   '/admin/network/gateways', '/admin/network/vpn-client', '/admin/network/vpn-server', '/admin/network/customers',
   '/admin/settings/cron', '/admin/settings/database', '/admin/settings/cloudflare-tunnel',
   '/admin/notifications', '/admin/push-notifications', '/admin/technicians', '/admin/collectors', '/admin/collector-settlements',

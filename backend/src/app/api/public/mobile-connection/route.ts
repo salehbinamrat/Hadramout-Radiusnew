@@ -22,6 +22,12 @@ export async function GET(request: NextRequest) {
   if (!isMobileRole(role)) return NextResponse.json({ success: false, code: 'INVALID_ROLE' }, { status: 400, headers });
   try {
     const all = role === 'admin' && request.nextUrl.searchParams.get('readiness') === 'all';
+    // The installation/update identifier survives the role transition. Availability
+    // describes the manager service, never the presence of a particular account.
+    const managerReady = process.env.NETWORK_MANAGER_ENABLED === 'true';
+    if (managerReady && (role === 'collector' || all)) {
+      await prisma.managementMembership.findFirst({ select: { id: true } });
+    }
     // Check schema availability without returning any accounts or counts.
     const roleCheck = role === 'customer' ? prisma.pppoeUser.findFirst({ select: { id: true } })
       : role === 'agent' ? prisma.agentLoginCredential.findFirst({ select: { agentId: true } })
@@ -40,7 +46,7 @@ export async function GET(request: NextRequest) {
       await prisma.whatsapp_providers.findFirst({ where: { isActive: true }, select: { id: true } }) !== null;
     return NextResponse.json({ success: true, product: MOBILE_PRODUCT, apiVersion: MOBILE_API_VERSION,
       ...installationPair(company?.id,role),serverVersion: getAppVersion(), role, companyName: company?.name || 'حضرموت راديوس', databaseReady: true,
-      ...(all ? {roles:{admin:true,collector:true,technician:true,agent:true,customer:loginConfigured}} : {}),
-      loginConfigured: all || loginConfigured, loginVerified: false }, { headers });
+      ...(all ? {roles:{admin:true,collector:managerReady,technician:true,agent:true,customer:loginConfigured}} : {}),
+      loginConfigured: role === 'collector' ? managerReady : all || loginConfigured, loginVerified: false }, { headers });
   } catch { return NextResponse.json({ success: false, code: 'SERVICE_UNAVAILABLE' }, { status: 503, headers }); }
 }

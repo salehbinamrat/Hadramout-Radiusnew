@@ -24,6 +24,8 @@ const DAY_MS = 86_400_000;
 export async function GET(request: NextRequest) {
   const authCheck = await requirePermission('dashboard.view');
   if (!authCheck.authorized) return authCheck.response;
+    const finance = await requirePermission('keuangan.view');
+    if (!finance.authorized) return finance.response;
 
   const operatorScope = await resolveSessionOperatorScope(authCheck.session);
   if (operatorScope.isDenied) {

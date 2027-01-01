@@ -47,10 +47,20 @@ for (const role of ['admin','agent','customer','collector','technician']) {
   const calls = new Set([...source.matchAll(/['"](\/api\/[^'"?\s]+)/g)].map(m=>m[1]));
   test(role+' | '+files.size+' wired files and '+calls.size+' path literals avoid disabled modules and other portals', () => {
     assert.ok(disabled.includes('/api/tracking/consent') && disabled.includes('/api/tickets'));
-    assert.ok(files.size > 15 && calls.size > 8);
+    if (role === 'collector') {
+      const main = read(resolve(mobile,'collector_app/lib/main.dart'));
+      assert.match(main,/home: const NetworkManager\(/);
+      assert.doesNotMatch(main,/AuthProvider|MainShell|PushService/);
+      assert.ok(calls.has('/api/network-manager') && calls.has('/api/admin/auth/pre-login'));
+      assert.ok(![...files.keys()].some(f=>f.includes('/features/customers/')||f.includes('/features/settlements/')));
+      assert.match(source,/cancelByUniqueName\(_pollTask\)/);
+      assert.match(source,/epoch == attempt/);
+      assert.match(source,/bearer = challenge = network = router = error = null/);
+    } else assert.ok(files.size > 15 && calls.size > 8);
     const conflicts = [];
     for (const path of calls) {
       const foreign = /^\/api\/(agent|admin|customer|collector|technician)\//.exec(path)?.[1];
+      if (role === 'collector' && path === '/api/admin/auth/pre-login') continue;
       if (foreign && foreign !== role) {
         // Both of these collector namespace routes belong to the office,
         // with ordinary admin API authorization, not a collector cookie.
@@ -68,8 +78,10 @@ for (const role of ['admin','agent','customer','collector','technician']) {
       if (disabled.some(d=>d.endsWith('/') ? path.startsWith(d) : path === d)) conflicts.push(path);
     }
     assert.deepEqual(conflicts, []);
+    if (role !== "collector") {
     assert.match(source,/Selector<AuthProvider, int\?>/);
     assert.match(source,/navigatorKey: PushService\.instance\.keyForSession\(session\)/);
+    }
     assert.match(source,/uploads\.bind\(\);/);
     assert.match(source,/final res = await request\(\);\s*if \(generation != uploads.generation\)/);
   });

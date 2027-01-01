@@ -18,6 +18,7 @@ export async function GET(_request: NextRequest) {
 
   try {
     const users = await prisma.adminUser.findMany({
+      where:{role:{not:'NETWORK_ADMIN'}},
       orderBy: { createdAt: 'desc' },
       select: {
         id: true,

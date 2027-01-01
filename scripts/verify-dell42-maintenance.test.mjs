@@ -64,10 +64,12 @@ test('even a one-byte change outside the approved RADIUS receipt is rejected',t=
 
 test('24.0.12 recovery validates every original checksum and only the pinned presence expansion',t=>{
   const {repo,invoke,lib}=fixture(t);
-  const head=git(root,'rev-parse','HEAD');
+  // This signed transition is only for the qualified 45-migration tree.
+  const head='c45221113e0d653cb1bd027f7307bec41bd06634';
   git(repo,'checkout','--detach',published);
   for(const name of ['check-migration-history.mjs','migrations-v24.json'])
-    copyFileSync(join(root,'deploy',name),join(lib,name));
+    writeFileSync(join(lib,name),git(root,'show',head+':deploy/'+name)+'\n');
+  assert.notEqual(invoke(['history',repo,'46'],rows.join('\n')).status,0);
   assert.equal(invoke(['transition',published,head]).status,0);
   assert.notEqual(invoke(['transition',published,published]).status,0);
   assert.notEqual(invoke(['history',repo,'44'],rows.slice(0,44).join('\n')).status,0);
@@ -82,7 +84,10 @@ test('24.0.12 recovery validates every original checksum and only the pinned pre
   }
   assert.notEqual(invoke(['history',repo,'42'],rows.slice(0,42).join('\n')).status,0);
   appendFileSync(join(lib,'migrations-v24.json'),' ');
-  assert.notEqual(invoke(['history',repo,'45'],rows.join('\n')).status,0);
+  assert.notEqual(invoke(['history',repo,'45'],rows.slice(0,45).join('\n')).status,0);
+  copyFileSync(join(root,'deploy/migrations-v24.json'),join(lib,'migrations-v24.json'));
+  assert.notEqual(invoke(['history',repo,'45'],rows.slice(0,45).join('\n')).status,0);
+  writeFileSync(join(lib,'migrations-v24.json'),git(root,'show',head+':deploy/migrations-v24.json')+'\n');
   git(repo,'sparse-checkout','add','frontend/vps-install/safe-update');
   git(repo,'checkout','--detach',head);
   appendFileSync(join(repo,'frontend/vps-install/safe-update/worker.sh'),'\n');

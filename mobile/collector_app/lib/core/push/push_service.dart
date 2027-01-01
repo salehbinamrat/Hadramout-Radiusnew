@@ -66,15 +66,8 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 /// no Firebase, even with the app closed.
 @pragma('vm:entry-point')
 void noticePollDispatcher() {
-  Workmanager().executeTask((task, inputData) async {
-    try {
-      await ApiClient.instance.init();
-      final plugin = FlutterLocalNotificationsPlugin();
-      await plugin.initialize(_initSettings);
-      await showNewNotices(plugin);
-    } catch (_) {}
-    return true;
-  });
+  // Upgraded installs can still have a persisted callback handle.
+  Workmanager().executeTask((_, _) async => true);
 }
 
 /// Stable across isolates and app restarts, so a notice shown by both the

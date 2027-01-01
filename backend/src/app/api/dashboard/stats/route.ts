@@ -1,3 +1,4 @@
+import { hasPermission } from '@/server/auth/permissions';
 import { presencePlan, activeAddresses, samplePlan, summarizeCoverage } from '@/server/services/presence';
 import { getErrorMessage } from '@/lib/error-utils';
 import { logError } from '@/server/logger';
@@ -45,6 +46,8 @@ export async function GET(request: NextRequest) {
     }
 
     const operatorScope = await resolveSessionOperatorScope(authCheck.session);
+    const canFinance = operatorScope.isGlobal ||
+      (!operatorScope.isDenied && await hasPermission(operatorScope.userId, 'keuangan.view'));
     if (operatorScope.isDenied) {
       return NextResponse.json(
         { success: false, error: 'ليس لديك صلاحية الوصول إلى إحصائيات لوحة التحكم.' },
@@ -240,7 +243,7 @@ export async function GET(request: NextRequest) {
     };
     let upcomingInvoices: UpcomingInvoice[] = [];
     let dueSummary: { invoices: number; customers: number; past: number } | null = null;
-    try {
+    if (canFinance) try {
       const end = new Date(+startOfToday + 7 * 86400000);
       const [raw, [counts]] = await Promise.all([
         prisma.invoice.findMany({
@@ -275,7 +278,7 @@ export async function GET(request: NextRequest) {
 
     // External receipts and voucher sales are separate measures.
     let financials: Awaited<ReturnType<typeof readDashboardFinancials>> | null = null;
-    try {
+    if (canFinance) try {
       financials = await readDashboardFinancials(prisma, operatorScope, cleanRouterFilter, scopedRouters, period, monthEnd);
     } catch (e) {
       unavailable.push('financials');
@@ -287,7 +290,7 @@ export async function GET(request: NextRequest) {
     let voucherRevenueToday = 0;
     let revenueHistoricalSnapshots = 0;
     let unestablishedCount = 0;
-    try {
+    if (canFinance) try {
       // V23 B10/C02/C03: Database-side grouped aggregation (avoids hydrating all sold vouchers into memory).
       const soldTodayWhere = { ...scopedVoucherWhere, ...voucherSaleWhere(startOfToday, endOfTodaySoFar) };
       const soldMonthWhere = { ...scopedVoucherWhere, ...voucherSaleWhere(startOfMonth, monthEnd) };
@@ -312,7 +315,7 @@ export async function GET(request: NextRequest) {
     let invoiceCountMonth = 0;
     let unpaidInvoicesCount = 0;
     let totalAllTimeInvoiceRevenue = 0;
-    try {
+    if (canFinance) try {
       // A wallet-funded invoice counts as paid but is not a second cash receipt.
       // Preserve the invoice counts independently of the external amounts.
       if (!pppoeScopeResult.allowed) throw Error('Dashboard customer scope denied');
@@ -355,7 +358,7 @@ export async function GET(request: NextRequest) {
     // ==================== 8. Agent Voucher Sales (this month, scoped & historical pricing) ====================
     const agentSalesData: { agentId: string; agentName: string; sold: number; revenue: number }[] = [];
     const agentSalesTotal = { count: 0, revenue: 0 };
-    try {
+    if (canFinance) try {
       // V23 C02/C03: Database-side grouped aggregation by agentId (snapshot amounts only).
       const agentBaseWhere = {
         ...(scopedVoucherWhere as any),
@@ -468,6 +471,7 @@ export async function GET(request: NextRequest) {
         isolatedCount,
         suspendedCount,
         newRegistrations,
+        ...(canFinance ? {
         upcomingInvoices,
         dueSummary,
         // Comprehensive Total Revenue (non-duplicated across services)
@@ -492,8 +496,9 @@ export async function GET(request: NextRequest) {
         unpaidInvoicesCount,
         totalAllTimeRevenue: totalAllTimeInvoiceRevenue,
         totalAllTimeRevenueFormatted: formatHadramoutCurrency(totalAllTimeInvoiceRevenue),
+        } : {}),
       },
-      financials,
+      ...(canFinance ? { financials, agentSales: agentSalesData, agentSalesTotal } : {}),
       coverage: coverage && { ...coverage, confirmedAccounts:coverage.canCount?onlineHotspotUsers+onlinePppoeUsers:null,
         confirmedSessions:coverage.canCount?activeSessionsPPPoE+activeSessionsHotspot:null, unconfirmed:radiusReceipts?.unconfirmed??0 },
       sessionFreshness,
@@ -518,8 +523,6 @@ export async function GET(request: NextRequest) {
         database: databaseStatus,
         api: apiStatus,
       },
-      agentSales: agentSalesData,
-      agentSalesTotal,
       radiusAuthLog,
       radiusAuthStats,
       periodLabel,

@@ -15,6 +15,8 @@ export async function GET(request: NextRequest) {
   try {
     const authCheck = await requirePermission('dashboard.view');
     if (!authCheck.authorized) return authCheck.response;
+    const finance = await requirePermission('keuangan.view');
+    if (!finance.authorized) return finance.response;
 
     const operatorScope = await resolveSessionOperatorScope(authCheck.session);
     if (operatorScope.isDenied) {

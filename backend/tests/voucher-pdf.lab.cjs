@@ -10,7 +10,7 @@ test('Image PDF, credentials, eligibility and permanent code reservation', async
   const url = new URL(process.env.DATABASE_URL);
   assert.equal(url.host, '127.0.0.1:3306');
   assert.equal(url.pathname, '/phase2_print');
-  const db = globalThis.prisma = new PrismaClient();
+  const db = globalThis.prisma = new PrismaClient(require('../prisma/lab-driver.ts').labDriver());
   const { generateVouchers } = require('../src/server/services/hotspot.service.ts');
   const { createBatchPdf } = require('../src/server/services/voucher-batch-pdf.ts');
   const { syncVoucherToRadius } = require('../src/server/services/radius/hotspot-sync.service.ts');

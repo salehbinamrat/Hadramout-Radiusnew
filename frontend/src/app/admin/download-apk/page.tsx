@@ -61,14 +61,14 @@ const ROLES = [
   },
   {
     key: 'collector',
-    label: 'تطبيق المحصل',
-    description: 'التحصيل وتسجيل المدفوعات ووعود السداد ومتابعة الإيداعات وطباعة الفواتير وإرسال إثبات السداد.',
+    label: 'تطبيق مسؤول الشبكة',
+    description: 'شبكات الجهة المصرّح بها وإحصاءاتها ومشتركوها وكروتها حسب التفويض.',
     icon: <HandCoins className="w-5 h-5" />,
     gradient: 'from-emerald-600 to-emerald-800',
     border: 'border-emerald-500/30',
     iconBg: 'bg-emerald-500/20 text-emerald-400',
     btn: 'from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600',
-    pathSuffix: '/collector',
+    pathSuffix: '/network-manager',
   },
   {
     key: 'technician',
@@ -570,7 +570,7 @@ function FirebasePanel() {
     if (!status) return null;
     if (kind === 'google-services') {
       return status.clientConfig
-        ? `Project ${status.clientConfig.projectId} · التطبيقات: ${status.clientConfig.apps.map((a) => (a === 'admin' ? 'الإدارة' : a === 'collector' ? 'المحصّل' : a === 'agent' ? 'الوكيل' : a === 'technician' ? 'الفني' : 'المشترك')).join(', ')}`
+        ? `Project ${status.clientConfig.projectId} · التطبيقات: ${status.clientConfig.apps.map((a) => (a === 'admin' ? 'الإدارة' : a === 'collector' ? 'مسؤول الشبكة' : a === 'agent' ? 'الوكيل' : a === 'technician' ? 'الفني' : 'المشترك')).join(', ')}`
         : null;
     }
     return status.serviceAccount

@@ -46,6 +46,121 @@ export function handleRouteError(error: unknown): NextResponse {
   return NextResponse.json({ error: msg }, { status: 500 });
 }
 
+// The same password and two-factor checks serve both portals. A network
+// membership must never yield a general-purpose NextAuth credential.
+export async function authenticateStaff(
+  credentials: Partial<Record<'username'|'password'|'tfaToken'|'tfaCode',string>> | undefined, network:boolean,
+) {
+  // -- Branch A: Two-Factor verification step --------------------------
+  if (credentials?.tfaToken && credentials?.tfaCode) {
+    const pending = await prisma.adminTwoFactorPending.findUnique({
+      where: { token: credentials.tfaToken },
+    });
+
+    if (!pending || pending.expiresAt < new Date()) {
+      throw new Error('2FA session expired. Please log in again.');
+    }
+
+    const user = await prisma.adminUser.findUnique({
+      where: { id: pending.userId },
+    });
+
+    if ((user?.role==='NETWORK_ADMIN')!==network || !user?.isActive || !user.twoFactorEnabled || !user.twoFactorSecret) {
+      throw new Error('Invalid 2FA session.');
+    }
+
+    // Verify TOTP code (with replay guard) or single-use recovery code
+    const verification = verifyTotpOrRecoveryCode({
+      storedSecret: user.twoFactorSecret,
+      storedBackupCodesJson: user.twoFactorBackupCodes,
+      lastCounter: user.twoFactorLastCounter,
+      inputCode: credentials.tfaCode,
+      allowRecoveryCode: true,
+    });
+    if (!verification.valid) {
+      throw new Error(
+        verification.reason === 'replayed'
+          ? 'This authenticator code was already used. Wait for the next code.'
+          : 'Invalid authenticator or recovery code. Please try again.',
+      );
+    }
+
+    if (!await consumeTwoFactor(prisma, user, credentials.tfaToken, verification, new Date())) {
+      throw new Error('انتهى التحقق أو تغيرت بيانات الحساب. أعد تسجيل الدخول.');
+    }
+    try {
+      await logActivity({
+        userId: user.id, username: user.username, userRole: user.role,
+        action: 'LOGIN', description: `User logged in (2FA): ${user.username} (${user.role})`,
+        module: 'auth', status: 'success',
+      });
+    } catch {}
+
+    return { id: user.id, username: user.username, email: user.email, name: user.name, role: user.role };
+  }
+
+  // -- Branch B: Initial credential check ------------------------------
+  if (!credentials?.username || !credentials?.password) {
+    throw new Error('Username and password are required');
+  }
+
+  const user = await prisma.adminUser.findUnique({
+    where: { username: credentials.username },
+  });
+
+  if (!user || (user.role==='NETWORK_ADMIN')!==network) {
+    throw new Error('Invalid username or password');
+  }
+
+  if (!user.isActive) {
+    throw new Error('Account is inactive');
+  }
+
+  // Verify password
+  const isValid = await bcrypt.compare(credentials.password, user.password);
+
+  if (!isValid) {
+    throw new Error('Invalid username or password');
+  }
+
+  // -- 2FA gate: if enabled, block direct signIn() bypass ---------------
+  // The 2FA pending token is created by /api/admin/auth/pre-login.
+  // If someone tries to call signIn() directly (bypassing pre-login),
+  // we block the login by returning null.
+  if (user.twoFactorEnabled) {
+    return null;
+  }
+
+  await prisma.adminUser.update({
+    where: { id: user.id },
+    data: { lastLogin: new Date() },
+  });
+
+  // Log login activity
+  try {
+    await logActivity({
+      userId: user.id,
+      username: user.username,
+      userRole: user.role,
+      action: 'LOGIN',
+      description: `User logged in: ${user.username} (${user.role})`,
+      module: 'auth',
+      status: 'success',
+    });
+  } catch (logError) {
+    pinoLogError('Activity log error:', logError);
+  }
+
+  // Return user data (without password)
+  return {
+    id: user.id,
+    username: user.username,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+  };
+}
+
 export const authOptions: NextAuthOptions = {
   providers: [
     CredentialsProvider({
@@ -57,114 +172,7 @@ export const authOptions: NextAuthOptions = {
         tfaCode: { label: '2FA Code', type: 'text' },
       },
       async authorize(credentials) {
-        // -- Branch A: Two-Factor verification step --------------------------
-        if (credentials?.tfaToken && credentials?.tfaCode) {
-          const pending = await prisma.adminTwoFactorPending.findUnique({
-            where: { token: credentials.tfaToken },
-          });
-
-          if (!pending || pending.expiresAt < new Date()) {
-            throw new Error('2FA session expired. Please log in again.');
-          }
-
-          const user = await prisma.adminUser.findUnique({
-            where: { id: pending.userId },
-          });
-
-          if (!user?.isActive || !user.twoFactorEnabled || !user.twoFactorSecret) {
-            throw new Error('Invalid 2FA session.');
-          }
-
-          // Verify TOTP code (with replay guard) or single-use recovery code
-          const verification = verifyTotpOrRecoveryCode({
-            storedSecret: user.twoFactorSecret,
-            storedBackupCodesJson: user.twoFactorBackupCodes,
-            lastCounter: user.twoFactorLastCounter,
-            inputCode: credentials.tfaCode,
-            allowRecoveryCode: true,
-          });
-          if (!verification.valid) {
-            throw new Error(
-              verification.reason === 'replayed'
-                ? 'This authenticator code was already used. Wait for the next code.'
-                : 'Invalid authenticator or recovery code. Please try again.',
-            );
-          }
-
-          if (!await consumeTwoFactor(prisma, user, credentials.tfaToken, verification, new Date())) {
-            throw new Error('انتهى التحقق أو تغيرت بيانات الحساب. أعد تسجيل الدخول.');
-          }
-          try {
-            await logActivity({
-              userId: user.id, username: user.username, userRole: user.role,
-              action: 'LOGIN', description: `User logged in (2FA): ${user.username} (${user.role})`,
-              module: 'auth', status: 'success',
-            });
-          } catch {}
-
-          return { id: user.id, username: user.username, email: user.email, name: user.name, role: user.role };
-        }
-
-        // -- Branch B: Initial credential check ------------------------------
-        if (!credentials?.username || !credentials?.password) {
-          throw new Error('Username and password are required');
-        }
-
-        const user = await prisma.adminUser.findUnique({
-          where: { username: credentials.username },
-        });
-
-        if (!user) {
-          throw new Error('Invalid username or password');
-        }
-
-        if (!user.isActive) {
-          throw new Error('Account is inactive');
-        }
-
-        // Verify password
-        const isValid = await bcrypt.compare(credentials.password, user.password);
-
-        if (!isValid) {
-          throw new Error('Invalid username or password');
-        }
-
-        // -- 2FA gate: if enabled, block direct signIn() bypass ---------------
-        // The 2FA pending token is created by /api/admin/auth/pre-login.
-        // If someone tries to call signIn() directly (bypassing pre-login),
-        // we block the login by returning null.
-        if (user.twoFactorEnabled && user.twoFactorSecret) {
-          return null;
-        }
-
-        await prisma.adminUser.update({
-          where: { id: user.id },
-          data: { lastLogin: new Date() },
-        });
-
-        // Log login activity
-        try {
-          await logActivity({
-            userId: user.id,
-            username: user.username,
-            userRole: user.role,
-            action: 'LOGIN',
-            description: `User logged in: ${user.username} (${user.role})`,
-            module: 'auth',
-            status: 'success',
-          });
-        } catch (logError) {
-          pinoLogError('Activity log error:', logError);
-        }
-
-        // Return user data (without password)
-        return {
-          id: user.id,
-          username: user.username,
-          email: user.email,
-          name: user.name,
-          role: user.role,
-        };
+        return authenticateStaff(credentials, false);
       },
     }),
   ],

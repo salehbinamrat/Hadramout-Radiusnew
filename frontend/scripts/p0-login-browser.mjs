@@ -4,6 +4,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 // Expand the allowlisted RouterOS conditions for isolated browser rendering.
 // This is not a RouterOS device test.
+assert.equal(new Set(Object.values(rejectionMessages)).size,19)
+assert.equal(rejectionMessages.HR15,rejectionMessages.HR20)
+assert.notEqual(rejectionMessages.HR15,rejectionMessages.HR19)
 const source=createHotspotLoginHtml('same',true)
 assert.equal((await fs.readFile('deploy/mikrotik-hotspot-login/login.html','utf8')).trim(),source.trim())
 function render(value){
@@ -41,5 +44,5 @@ try{
  const valid=await page.evaluate(()=>resolveHotspotPassword('different','٠۰٠١٢۳','۰١x '))
  assert.deepEqual(valid,{username:'000123',password:'۰١x '})
  assert.deepEqual(await page.evaluate(()=>resolveHotspotPassword('same','٠۱','01')),{username:'01',password:'01'})
- console.log('PASS 20 allowlisted messages, escaped fallback, 3 input errors, focus, Arabic and Persian digits, unchanged password, themes and offline rendering')
+ console.log('PASS 19 messages via 20 allowlisted codes, escaped fallback, 3 input errors, focus, Arabic and Persian digits, unchanged password, themes and offline rendering')
 }finally{await browser.close()}

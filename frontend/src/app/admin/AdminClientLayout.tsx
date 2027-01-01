@@ -272,6 +272,12 @@ const menuGroups: MenuGroup[] = [
         requiredPermission: 'settings.view',
       },
       {
+        titleKey: 'ملاك الشبكات والمسؤولون',
+        icon: <Shield className="w-4 h-4" />,
+        href: '/admin/owners',
+        requiredPermission: 'users.view',
+      },
+      {
         titleKey: 'nav.management',
         icon: <Shield className="w-4 h-4" />,
         href: '/admin/management',

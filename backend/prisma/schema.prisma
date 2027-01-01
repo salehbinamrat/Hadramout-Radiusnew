@@ -1998,6 +1998,7 @@ model customerNotificationRead {
 }
 
 model adminUser {
+  delegations managementMembership[]
   id                String                  @id @default(cuid())
   username          String                  @unique
   email             String?                 @unique
@@ -2217,6 +2218,7 @@ enum AdminRole {
   MARKETING
   VIEWER
   COLLECTOR
+  NETWORK_ADMIN
 }
 
 enum SubscriptionType {
@@ -4202,6 +4204,9 @@ model routerProvision {
 }
 
 model radiusNetwork {
+  organizationId String?
+  organization managementOrganization? @relation(fields:[organizationId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  @@index([organizationId],map:"network_organization")
   id String @id
   ownerId String
   name String
@@ -4312,4 +4317,93 @@ model starlinkAttachment {
   document String @db.LongText
   @@unique([billId,fingerprint])
   @@map("starlink_attachments")
+}
+
+// No derivation from an administrative user, place name or legacy voucher grant.
+model managementOrganization {
+  id String @id
+  name String
+  active Boolean @default(true)
+  version Int @default(1)
+  createdAt DateTime @default(now())
+  networks radiusNetwork[]
+  members managementMembership[]
+  resources managementResource[]
+  @@map("management_organizations")
+}
+
+model managementMembership {
+  id String @id
+  organizationId String
+  userId String
+  version Int @default(1)
+  active Boolean @default(true)
+  web Boolean
+  app Boolean
+  startsAt DateTime
+  endsAt DateTime?
+  grants Json
+  updatedAt DateTime @updatedAt
+  user adminUser @relation(fields:[userId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  organization managementOrganization @relation(fields:[organizationId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  sessions managementSession[]
+  @@unique([organizationId,userId],map:"management_org_user")
+  @@index([userId,active],map:"management_user_active")
+  @@map("management_memberships")
+}
+
+model managementSession {
+  id String @id
+  digest String @unique @db.Char(64)
+  membershipId String
+  version Int
+  orgVersion Int
+  channel String @db.VarChar(8)
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+  membership managementMembership @relation(fields:[membershipId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  @@index([membershipId,revokedAt,expiresAt],map:"management_session_scope")
+  @@map("management_sessions")
+}
+
+model managementEvent {
+  id String @id
+  actorId String
+  organizationId String?
+  membershipId String?
+  version Int?
+  action String @db.VarChar(64)
+  resource String?
+  evidence Json
+  createdAt DateTime @default(now())
+  @@index([organizationId,createdAt],map:"management_event_org")
+  @@index([actorId,createdAt],map:"management_event_actor")
+  @@map("management_events")
+}
+
+// Index of origin only. No copy of money, balances or payment status.
+model managementOrigin {
+  kind String @db.VarChar(24)
+  recordId String
+  organizationId String?
+  networkId String?
+  routerId String?
+  capturedAt DateTime @default(now())
+  @@id([kind,recordId])
+  @@index([organizationId,kind,routerId,capturedAt],map:"management_finance_scope")
+  @@map("management_origins")
+}
+
+model managementResource {
+  kind String @db.VarChar(24)
+  resourceId String
+  organizationId String
+  routerId String?
+  proof String
+  createdAt DateTime @default(now())
+  organization managementOrganization @relation(fields:[organizationId],references:[id],onUpdate:Restrict,onDelete:Restrict)
+  @@id([kind,resourceId])
+  @@index([organizationId,kind,routerId],map:"management_resource_scope")
+  @@map("management_resources")
 }

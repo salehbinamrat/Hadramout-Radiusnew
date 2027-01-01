@@ -55,14 +55,14 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    if (!user) {
+    if (!user || user.role === 'NETWORK_ADMIN') {
       return NextResponse.json(
         { error: 'Invalid username or password' },
         { status: 401 },
       );
     }
 
-    if (!user.isActive) {
+    if (!user.isActive || String(user.role) === 'NETWORK_ADMIN') {
       return NextResponse.json(
         { error: 'Account is inactive' },
         { status: 401 },

@@ -290,6 +290,8 @@
 | [`/admin/download-apk`](../frontend/src/app/admin/download-apk/page.tsx) | تنزيل تطبيقات Android | 11 | 6 | 0 | 13 | 0 |
 | [`/admin/login`](../frontend/src/app/admin/login/page.tsx) | — | 2 | 3 | 2 | 2 | 0 |
 | [`/admin/logs/activity`](../frontend/src/app/admin/logs/activity/page.tsx) | سجل النشاط | 2 | 2 | 0 | 1 | 0 |
+| [`/admin/owners`](../frontend/src/app/admin/owners/page.tsx) | ملاك الشبكات والمسؤولون | 3 | 11 | 5 | 8 | 0 |
+| [`/network-manager`](../frontend/src/app/network-manager/page.tsx) | مسؤول الشبكة | 11 | 9 | 1 | 12 | 0 |
 | [`/admin/management`](../frontend/src/app/admin/management/page.tsx) | الإدارة والأدوار | 8 | 8 | 1 | 7 | 1 |
 | [`/admin/panduan`](../frontend/src/app/admin/panduan/page.tsx) | مركز الأدلة | 0 | 1 | 0 | 0 | 0 |
 | [`/admin/settings/cloudflare-tunnel`](../frontend/src/app/admin/settings/cloudflare-tunnel/page.tsx) | نفق Cloudflare | 11 | 3 | 0 | 2 | 0 |

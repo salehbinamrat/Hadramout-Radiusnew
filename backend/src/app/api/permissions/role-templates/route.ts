@@ -35,7 +35,7 @@ export async function GET() {
       TECHNICIAN: [],
       MARKETING: [],
       VIEWER: [],
-      COLLECTOR: [],
+      COLLECTOR: [], NETWORK_ADMIN: [],
     };
 
     rolePermissions.forEach((rp) => {

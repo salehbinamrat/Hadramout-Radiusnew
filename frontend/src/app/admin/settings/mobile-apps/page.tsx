@@ -12,7 +12,7 @@ const roles = [
   ['الإدارة', 'اسم المستخدم وكلمة المرور لحساب الإدارة المخول، والتحقق الثنائي عند تفعيله.'],
   ['المشترك', 'اسم مستخدم المشترك وكلمة مروره عند تعطيل OTP، أو رقم الهاتف/معرف المشترك ثم رمز التحقق. ربط كروت Hotspot مستقل وغير متاح حاليًا.'],
   ['الوكيل', 'سجّل رقم الهاتف من الموزعون ← قائمة الموزعين ← إضافة موزع أو تعديل الموزع. عيّن كلمة مرور وخيار التحقق. يدخل الموزع بالرقم الدولي وكلمة المرور، ثم رمز واتساب إذا اشترطته الإدارة.'],
-  ['المحصل', 'اسم المستخدم وكلمة المرور لحساب المحصل.'],
+  ['مسؤول الشبكة', 'حساب مستقل مع عضوية سارية وإذن التطبيق. يتطلب التحديث تسجيل الدخول من جديد.'],
   ['الفني', 'اسم المستخدم وكلمة المرور لحساب الفني.'],
 ] as const;
 const routes = [
@@ -60,7 +60,7 @@ export default function MobileAppsPage() {
         <label className="block">التطبيق
           <select className="mt-1 block min-h-11 w-full rounded-md border border-border bg-card px-3 text-foreground" value={role}
             onChange={e=>{setRole(e.target.value as PortalKey);setGenerated(false)}}>
-            {Object.entries(PORTALS).map(([id,item])=><option key={id} value={id}>{item.label}</option>)}
+            {Object.entries(PORTALS).map(([id,item])=><option key={id} value={id}>{id==='collector'?'مسؤول الشبكة':item.label}</option>)}
           </select>
         </label>
         <label htmlFor="mobile-origin">عنوان الخادم</label>

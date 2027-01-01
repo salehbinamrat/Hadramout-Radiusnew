@@ -215,7 +215,7 @@ export const ROLE_TEMPLATES: Record<AdminRole, string[]> = {
   // /api/collector/auth/login) and every collector route checks
   // `role === 'collector'` directly, not this permission table. Empty on
   // purpose; this entry exists only so Record<AdminRole, string[]> is total.
-  COLLECTOR: [],
+  COLLECTOR: [], NETWORK_ADMIN: [],
 };
 
 /** Install only missing definitions. Do not reactivate disabled permissions or

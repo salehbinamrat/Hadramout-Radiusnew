@@ -29,7 +29,7 @@ export async function PUT(
       where: { id },
     });
 
-    if (!existing) {
+    if (!existing || existing.role === 'NETWORK_ADMIN') {
       return NextResponse.json(
         { success: false, error: 'User not found' },
         { status: 404 }
@@ -172,7 +172,7 @@ export async function DELETE(
       where: { id },
     });
 
-    if (!existing) {
+    if (!existing || existing.role === 'NETWORK_ADMIN') {
       return NextResponse.json(
         { success: false, error: 'User not found' },
         { status: 404 }

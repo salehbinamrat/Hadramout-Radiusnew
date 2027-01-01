@@ -1,3 +1,4 @@
+import { hasPermission } from '@/server/auth/permissions';
 import { logError } from '@/server/logger';
 import { subscriberRouterEvidence, onlineRouterSelect } from '@/server/services/radius/access-policy';
 import { postedLedgerWhere } from '@/server/finance/posted-ledger';
@@ -34,6 +35,8 @@ export async function GET(request: NextRequest) {
     if (!authCheck.authorized) return authCheck.response;
 
     const operatorScope = await resolveSessionOperatorScope(authCheck.session);
+    const canFinance = operatorScope.isGlobal ||
+      (!operatorScope.isDenied && await hasPermission(operatorScope.userId, 'keuangan.view'));
     if (operatorScope.isDenied) {
       return NextResponse.json(
         { success: false, error: 'ليس لديك صلاحية عرض التحليلات.' },
@@ -71,12 +74,12 @@ export async function GET(request: NextRequest) {
       const bounds = adenMonthBounds(currentYear, currentMonth - 11 + index);
       return { ...bounds, key: getAdenMonthKey(bounds.startUtc) };
     });
-    const grouped = ['all','financial','revenue'].includes(type)
+    const grouped = canFinance && ['all','financial','revenue'].includes(type)
       ? await readRevenueSeries(prisma, operatorScope, cleanRouterId, months[0].startUtc, end, 'month')
       : new Map<string, ReturnType<typeof emptyRevenue>>();
     const currentRevenue = grouped.get(months[11].key) ?? emptyRevenue();
 
-    if (type === 'all' || type === 'revenue') {
+    if (canFinance && (type === 'all' || type === 'revenue')) {
       const monthlyRevenue = months.map(m => ({
         month: MONTH_NAMES[m.monthIndex] + ' ' + String(m.yearNum).slice(-2),
         revenue: grouped.get(m.key)?.income ?? 0,
@@ -282,7 +285,7 @@ export async function GET(request: NextRequest) {
     }
 
     // ==================== FINANCIAL OVERVIEW ====================
-    if (type === 'all' || type === 'financial') {
+    if (canFinance && (type === 'all' || type === 'financial')) {
       const incomeExpenseData = months.slice(-6).map((m, i) => ({
         month: MONTH_NAMES[m.monthIndex],
         income: grouped.get(m.key)?.income ?? 0,

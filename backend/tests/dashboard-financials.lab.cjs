@@ -13,6 +13,7 @@ assert.equal(url.hostname, '127.0.0.1');
 assert.equal(url.pathname, '/phase4_m23');
 assert.equal(url.search + url.hash, '');
 
+process.env.REDIS_URL = 'redis://127.0.0.1:1';
 const { prisma: db } = require('../src/server/db/client.ts');
 const { buildOperatorScope } = require('../src/server/auth/tenant-scope.ts');
 const sampler = require('../src/server/services/mikrotik/display-sampler.ts');
@@ -32,6 +33,7 @@ class Clock extends Date {
   constructor(...args) { super(...(args.length ? args : [+now])); }
 }
 const mocks = {
+  '@/server/auth/permissions': { hasPermission: async (_id, permission) => permission === 'keuangan.view' },
   '@/server/middleware/api-auth': { requirePermission: async () => ({ authorized: true, session: {} }) },
   '@/server/auth/resolve-operator-scope': { resolveSessionOperatorScope: async () => scope },
   '@/server/services/activity-log.service': { getRecentActivities: async () => [] },
@@ -42,7 +44,7 @@ const mocks = {
       return { sessions: [], freshness: { ready: 0, expected: 0, observations: [] } };
     },
   },
-  child_process: { exec: (_cmd, _opts, done) => done(null, { stdout: 'active' }) },
+  child_process: { execFile: (_cmd, _args, _opts, done) => done(null, { stdout: 'active' }) },
 };
 function endpoint(name) {
   const code = ts.transpileModule(readFileSync('src/app/api/dashboard/' + name + '/route.ts', 'utf8'), {
@@ -99,13 +101,21 @@ async function seed() {
     id: key + 'v' + i, code: key + 'v' + i, routerId, snapshotSellingPrice, firstLoginAt, status, createdAt,
     agentId: routerId === a ? key : null, profileId: key,
   })) });
-  // One PPPoE account and one voucher each use two devices on different NAS.
-  const sessions = [[a, 1], [a, 2], [key + 'v0', 1], [key + 'v0', 2], [a, 4], [a, 1, 'closed'], [a, 1, 'mt-sync-1']];
-  await db.radacct.createMany({ data: sessions.map(([username, ip, kind], i) => ({
+  // PPPoE is assigned to A only. Keep the negative row on B. A shared voucher has explicit A+B rights.
+  const sessions = [[a, 1], [a, 2], [a, 1, 'second-authorized-device'], [key + 'v0', 1], [key + 'v0', 2], [a, 4], [a, 1, 'closed'], [a, 1, 'mt-sync-1']];
+  // Dashboard uses a historical clock. Align the *disposable SQL connection*
+  // with it so the receipt trigger does not create future evidence.
+  await db.voucherRadiusGrant.create({ data: { voucherId:key+'v0', ownerId:a, routerId:b } });
+  await db.$transaction(async tx => {
+    await tx.$executeRaw`SET timestamp=${Math.floor(+last/1000)}`;
+    try {
+      await tx.radacct.createMany({ data: sessions.map(([username, ip, kind], i) => ({
     acctsessionid: kind || String(i), acctuniqueid: key + i, username, nasipaddress: '192.0.2.' + ip,
     acctstarttime: start, acctstoptime: kind === 'closed' ? middle : null,
     calledstationid: '', callingstationid: 'device' + i, acctterminatecause: '', framedipaddress: '192.0.2.20',
-  })) });
+      })) });
+    } finally { await tx.$executeRaw`SET timestamp=DEFAULT`; }
+  });
 }
 
 function reconciles(financials) {
@@ -119,13 +129,17 @@ function reconciles(financials) {
 test('M23 dashboard periods, receipts, site scopes and device counts', async t => {
   try {
     await seed();
-    await t.test('one login with two devices across two authorized NAS per service', async () => {
+    await t.test('two devices per account, only the shared voucher may roam to B', async () => {
       const data = await stats();
       assert.deepEqual(data.quality.unavailable, []);
       assert.equal(data.stats.onlinePppoeUsers, 1);
       assert.equal(data.stats.activeSessionsPPPoE, 2);
       assert.equal(data.stats.onlineHotspotUsers, 1);
       assert.equal(data.stats.activeSessionsHotspot, 2);
+      const second = (await stats({ month: '2024-02', routerId: b })).stats;
+      assert.equal(second.activeSessionsPPPoE, 0);
+      assert.equal(second.activeSessionsHotspot, 1);
+      assert.equal((await stats({ month: '2024-02', routerId: a })).stats.activeSessionsPPPoE, 2);
       const local = ['pppoe', 'hotspot'].flatMap(type => ['phone', 'pc'].map(sessionId => ({
         username: 'same', routerId: a, type, sessionId,
       })));
@@ -278,6 +292,7 @@ test('M23 dashboard periods, receipts, site scopes and device counts', async t =
     for (const model of [db.transaction, db.transactionCategory, db.hotspotVoucher, db.hotspotProfile, db.agent, db.payment, db.invoice, db.pppoeUser, db.pppoeArea, db.router]) {
       await model.deleteMany({ where: { id: { startsWith: key } } });
     }
+    require('../src/server/cache/redis.ts').getRedisClient()?.disconnect();
     await db.$disconnect();
   }
 });
