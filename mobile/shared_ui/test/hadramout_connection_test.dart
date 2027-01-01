@@ -27,6 +27,17 @@ class _InterruptedWrite implements HttpClientAdapter {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('network manager URL is limited to the collector installation role', () {
+    const url = 'https://cloud.example.org/network-manager';
+    expect(HadramoutEndpoint.parse(url, role: 'collector')?.origin,
+        'https://cloud.example.org');
+    for (final other in ['admin', 'customer', 'agent', 'technician']) {
+      expect(HadramoutEndpoint.parse(url, role: other), isNull);
+    }
+    expect(HadramoutEndpoint.parse('$url/other', role: 'collector'), isNull);
+    expect(HadramoutEndpoint.parse(url), isNull);
+  });
+
   group('runtime hybrid paths', () {
     const cloud = 'https://cloud.example.org';
     final local = HadramoutEndpoint.parse(jsonEncode({

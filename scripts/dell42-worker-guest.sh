@@ -129,8 +129,18 @@ setup)
   git -C "$root" remote set-url origin https://github.com/salehbinamrat/Hadramout-Radiusnew.git
   git -C "$root" update-ref refs/remotes/origin/main HEAD
   chmod 700 "$root"
-  target=$(git -C "$root" rev-parse HEAD)
-  [[ $target == "$(cat /opt/dell42-target)" ]]
+  # Exercise the exact candidate first as a negative control. No production
+  # permit exists for 46. Keep the positive signed upgrade bound to its own tree.
+  candidate=$(cat /opt/dell42-target)
+  (cd "$root" && node scripts/delegation-boundary-lab.mjs "$candidate")
+  mv /opt/dell42-target /opt/delegation-candidate
+  git clone --quiet --no-hardlinks "$root" /root/delegation-source
+  git -C /root/delegation-source remote set-url origin https://github.com/salehbinamrat/Hadramout-Radiusnew.git
+  chmod 700 /root/delegation-source
+  target=c45221113e0d653cb1bd027f7307bec41bd06634
+  printf '%s\n' "$target" >/opt/dell42-target
+  git -C "$root" checkout -B main "$target"
+  git -C "$root" update-ref refs/remotes/origin/main "$target"
   git clone --bare --no-hardlinks --quiet "$root" /opt/dell42-transport/mirror.git
   git --git-dir=/opt/dell42-transport/mirror.git symbolic-ref HEAD refs/heads/main
   git config --file /opt/dell42-transport/transport.gitconfig --add safe.directory /opt/dell42-transport/mirror.git
@@ -278,7 +288,7 @@ NGINX
   printf '{"synthetic":true,"sites":[]}\n' >/var/lib/hadramout-links/dell42.json
   sha256sum /etc/wireguard/dell42.conf /var/lib/hadramout-links/dell42.json /usr/local/lib/hadramout-links/hr_gateway.py /usr/local/sbin/hadramout-remote-site >/opt/dell42-cloud-before
   sha256sum /etc/freeradius/3.0/clients.conf /etc/freeradius/3.0/mods-available/{sql,rest} >/opt/dell42-radius-before
-  install -d -m 700 /root/dell42-bundle
+  install -d -m 700 /root/dell42-bundle /root/delegation-negative
   cd "$root"
   node --input-type=module - <<'JS'
 import {generateKeyPairSync,createHash,sign} from 'node:crypto';
@@ -293,6 +303,14 @@ const value={...UNIFIED45,repository:'salehbinamrat/Hadramout-Radiusnew',
  publisherSha256:createHash('sha256').update(pem).digest('hex'),expiresAt:Date.now()+86400000};
 const put=(p,x)=>writeFileSync(p,x,{mode:0o600});
 put('/etc/hadramout-update/publisher.pem',pem);
+// A valid ephemeral lab signature on the wrong migration chain must fail
+// at transition validation, not due to a corrupt signature or archive.
+const candidate=readFileSync('/opt/delegation-candidate','utf8').trim();
+const trial=execFileSync('git',['archive','--format=tar',candidate],{maxBuffer:256*1024*1024});
+const wrongChain={...value,target:candidate,tree:git('rev-parse',candidate+'^{tree}'),
+  archiveSha256:createHash('sha256').update(trial).digest('hex'),archiveSize:trial.length};
+put('/root/delegation-negative/maintenance.json',JSON.stringify(wrongChain));
+put('/root/delegation-negative/maintenance.sig',sign(null,Buffer.from(maintenanceMessage(wrongChain)),pair.privateKey));
 put('/root/dell42-bundle/maintenance.json',JSON.stringify(value));
 put('/root/dell42-bundle/maintenance.sig',sign(null,Buffer.from(maintenanceMessage(value)),pair.privateKey));
 put('/root/dell42-valid.json',JSON.stringify(value));
@@ -326,6 +344,15 @@ DIAGNOSTIC
   central_auth Access-Accept
   # Reject signatures before installing a service or touching the live app.
   sha256sum "$lib/worker.sh" > /opt/dell42-worker-before
+  if bash /root/delegation-source/scripts/install-dell42-maintenance.sh /root/delegation-negative >/opt/deny46.log 2>&1; then
+    echo '::error::Schema 46 accepted with schema 45 maintenance permit'
+    exit 1
+  fi
+  grep -qx DELL42_MAINTENANCE_HOLD /opt/deny46.log || { echo '::error::Did not reach the schema 46 transition denial'; exit 1; }
+  sha256sum -c /opt/dell42-worker-before
+  [[ ! -e $private/dell42-install.pending && ! -e $private/dell42-maintenance.json ]]
+  [[ $(sql 'SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL') == 43 ]]
+  central_auth Access-Accept
   cp /root/dell42-wrong.sig /root/dell42-bundle/maintenance.sig
   if bash "$root/scripts/install-dell42-maintenance.sh" /root/dell42-bundle >/opt/dell42-denied.log 2>&1; then exit 1; fi
   if ! grep -qx MAINTENANCE_SIGNATURE_HOLD /opt/dell42-denied.log; then
@@ -497,14 +524,32 @@ verify-success)
     echo '::error::Qualification withheld: SQL receipts and recovery do not replace a missing Accounting-Response during Backend outage'
     exit 1
   fi
+  # Only in the disposable guest, rehearse the additive DDL on the recovered
+  # database. Keep the signed control active to prove rollback compatibility.
+  candidate=$(cat /opt/delegation-candidate)
+  [[ $(git -C /root/delegation-source rev-parse HEAD) == "$candidate" ]]
+  sqlfile=/root/delegation-source/backend/prisma/migrations/20270101000200_network_delegation/migration.sql
+  echo "02375b1dc08c461f2dc5042724f0170d177ddd59e760060573b0049653010707  $sqlfile" | sha256sum -c -
+  mariadb -uroot dell42_lab <"$sqlfile"
+  [[ $(sql "SELECT COUNT(*) FROM management_memberships") == 0 ]]
+  [[ $(sql "SELECT COUNT(*) FROM admin_users WHERE role='NETWORK_ADMIN'") == 0 ]]
+  check_presence
+  central_ledger
+  central_auth Access-Accept
+  central_accounting Start 0 delegation46
+  central_accounting Interim-Update 150 delegation46
+  central_accounting Stop 180 delegation46
+  central_ledger
   node --input-type=module - <<'JS'
 import {readFileSync,writeFileSync} from 'node:fs';
 writeFileSync('/opt/dell42-result.json',JSON.stringify({baseline:'9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7',target:readFileSync('/opt/dell42-target','utf8').trim(),node:process.versions.node,
+ candidate:readFileSync('/opt/delegation-candidate','utf8').trim(),
+ candidateChecks:['valid-signature-wrong-migrations-denied','schema46-sql-after-signed-recovery','legacy-radius-after-schema46'],
  environment:'disposable-debian-systemd-container',data:'synthetic',fromMigrations:43,toMigrations:45,releaseApproved:false,
  passed:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage','legacy-request-barrier','committed-cleanup-recovery','radius-site-pinned','voucher-owner-preserved','legacy-billing-preserved','sql-failure-no-ack','rest-after-sql-recovery',
     'panel-boot-proof-preserved','unexpected-recovery-dropin-denied'],
  notVerified:['physical-kernel-reboot','production-radius-accounting-load','physical-cloud-path','production-signing-key','real-GitHub-release-transport']},null,2)+'\n');
-console.log('::notice::UNIFIED45_REPORT='+JSON.stringify(JSON.parse(readFileSync('/opt/dell42-result.json','utf8'))));
+console.log('::notice::DELEGATION46_WORKER_LAB='+JSON.stringify(JSON.parse(readFileSync('/opt/dell42-result.json','utf8'))));
 JS
   ;;
 *) exit 2;;

@@ -362,7 +362,7 @@ with socket.socket(socket.AF_UNIX) as s:
     part="static.$kind"
     static_health
     expected_count=43
-    if [[ $(cat /opt/source/VERSION) == 24.0.15 ]]; then expected_count=45; fi
+    if [[ $(cat /opt/source/VERSION) == 24.0.15 ]]; then expected_count=46; fi
     [[ $(mariadb -BN update_lab -e 'SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL') == $expected_count ]]
     part="snapshot.$kind"
     sha256sum -c /root/snapshot
