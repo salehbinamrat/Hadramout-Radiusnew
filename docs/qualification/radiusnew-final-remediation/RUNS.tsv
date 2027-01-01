@@ -25,3 +25,34 @@ voucher-issuance-browser	2027-01-01 21:12 UTC	c44ea7e29101651d2890a4cf0bdb332728
 radius-central-browser	2027-01-01 21:12 UTC	c44ea7e29101651d2890a4cf0bdb33272888f3f8	component exercise before commit, UI sources as of c44ea7e	evidence/radius-central-browser.txt
 outage-retest-1	2027-01-01 21:38 UTC	84e72c3d2b941f5f4f000c181f2abe7d9938cc72	standalone isolated fresh database	evidence/outage-retest-1.txt
 outage-retest-2	2027-01-01 21:40 UTC	84e72c3d2b941f5f4f000c181f2abe7d9938cc72	standalone isolated fresh database	evidence/outage-retest-2.txt
+66/owners-ui.log	2027-01-01 22:28 UTC	f41a8bb08432fccf5995115b31e3a759659be977	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/browser.txt
+66/upgrade.log	2027-01-01 21:57 UTC	8316ad482f1e90c1b81d2ffc50a5b3bd1fd12eb7	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/database.txt
+66/history6	2027-01-01 22:30 UTC	4882cd341c356efd34394d04e9417170156e4655	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/database.txt
+66/prisma2	2027-01-01 22:17 UTC	03f914e604aae0aee3b10774ca041e8b668ec28b	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/database.txt
+66/wasm6	2027-01-01 22:33 UTC	4882cd341c356efd34394d04e9417170156e4655	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/database.txt
+66/devices2.log	2027-01-01 22:15 UTC	03f914e604aae0aee3b10774ca041e8b668ec28b	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/devices.txt
+66/coa7.log	2027-01-01 22:16 UTC	03f914e604aae0aee3b10774ca041e8b668ec28b	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/disconnect.txt
+66/coa8.log	2027-01-01 22:34 UTC	4882cd341c356efd34394d04e9417170156e4655	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/disconnect.txt
+66/before	2027-01-01 21:44 UTC	414cbb6c7037a2a7a3c4582fff4de07b73cde853	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/guard.txt
+66/guard6	2027-01-01 22:30 UTC	4882cd341c356efd34394d04e9417170156e4655	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/guard.txt
+66/ids6	2027-01-01 22:30 UTC	4882cd341c356efd34394d04e9417170156e4655	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/mobile.txt
+66/dart	2027-01-01 22:23 UTC	f41a8bb08432fccf5995115b31e3a759659be977	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/mobile.txt
+66/owners7.log	2027-01-01 22:30 UTC	4882cd341c356efd34394d04e9417170156e4655	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/owners.txt
+66/print-stock.log	2027-01-01 22:13 UTC	4c911ac7bff2ea87d1bea0c45bbef93824372870	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/print.txt
+66/scope2.log	2027-01-01 22:12 UTC	42b90cb3c9fd899e936e67527ce65083b23184f9	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/print.txt
+66/voucher-pdf.log	2027-01-01 22:09 UTC	42b90cb3c9fd899e936e67527ce65083b23184f9	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/print.txt
+66/voucher-export.log	2027-01-01 22:09 UTC	42b90cb3c9fd899e936e67527ce65083b23184f9	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/print.txt
+66/voucher-issue.log	2027-01-01 22:09 UTC	42b90cb3c9fd899e936e67527ce65083b23184f9	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/print.txt
+66/agent-quote.log	2027-01-01 22:10 UTC	42b90cb3c9fd899e936e67527ce65083b23184f9	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/print.txt
+66/all6.log	2027-01-01 22:30 UTC	4882cd341c356efd34394d04e9417170156e4655	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/quality.txt
+66/type6	2027-01-01 22:24 UTC	f41a8bb08432fccf5995115b31e3a759659be977	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/quality.txt
+66/lint2	2027-01-01 22:24 UTC	f41a8bb08432fccf5995115b31e3a759659be977	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/quality.txt
+66/build3	2027-01-01 22:27 UTC	f41a8bb08432fccf5995115b31e3a759659be977	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/quality.txt
+66/presence2.log	2027-01-01 22:15 UTC	03f914e604aae0aee3b10774ca041e8b668ec28b	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/radius.txt
+66/mixed.log	2027-01-01 22:20 UTC	398571d382c23aa5f7130b6d8d4476834b9d9d22	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/radius.txt
+66/outage5.log	2027-01-01 22:25 UTC	f41a8bb08432fccf5995115b31e3a759659be977	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/radius.txt
+66/outage6.log	2027-01-01 22:28 UTC	f41a8bb08432fccf5995115b31e3a759659be977	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/radius.txt
+66/outage7.log	2027-01-01 22:36 UTC	4882cd341c356efd34394d04e9417170156e4655	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/radius.txt
+66/removal3.log	2027-01-01 22:23 UTC	42348f893c8a412f784fbe0f7ce2598cc47a8c9a	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/stock.txt
+66/voucher-access.log	2027-01-01 22:10 UTC	42b90cb3c9fd899e936e67527ce65083b23184f9	مختبر معزول، نتيجة التشغيل وحدوده في ملف الدليل	evidence/followup-66/stock.txt
+66/perf	2027-01-01 22:02 UTC	524b3a192416dd7654a8ac4d5ce50feb64117582	قياس استدعاء خدمة القائمة، 30 عينة لكل حجم	evidence/followup-66/service-samples.json

@@ -1,0 +1,38 @@
+الحالة	المسار	آخر إيداع للشيفرة	التغيير
+M	backend/prisma/seeds/permissions.ts	47f18de2b3b531732450ec912631faff5b1c8d80	Require a live explicit balance grant and distinguish missing usage from measured zero
+M	backend/src/app/api/hotspot/voucher/[id]/route.ts	47f18de2b3b531732450ec912631faff5b1c8d80	Require a live explicit balance grant and distinguish missing usage from measured zero
+M	backend/src/server/antennas/worker.ts	03f914e604aae0aee3b10774ca041e8b668ec28b	Reauthorize scoped read-only antenna checks at worker dispatch and expose verified diagnostics only
+M	backend/src/server/owners/authority.ts	f41a8bb08432fccf5995115b31e3a759659be977	Limit delegated Starlink diagnostics to the pinned link and reauthorize before recording a reading
+M	backend/src/server/owners/devices.ts	f41a8bb08432fccf5995115b31e3a759659be977	Limit delegated Starlink diagnostics to the pinned link and reauthorize before recording a reading
+M	backend/src/server/owners/directory.ts	1216fe5cfdc585f7f50743b289ffd4d9f76329d0	Require explicit two-party enrollment for delegated antenna inventory on a registered route
+A	backend/src/server/owners/dish-check.ts	f41a8bb08432fccf5995115b31e3a759659be977	Limit delegated Starlink diagnostics to the pinned link and reauthorize before recording a reading
+M	backend/src/server/owners/summary.ts	f41a8bb08432fccf5995115b31e3a759659be977	Limit delegated Starlink diagnostics to the pinned link and reauthorize before recording a reading
+M	backend/src/server/services/radius/coa.service.ts	42b90cb3c9fd899e936e67527ce65083b23184f9	Authenticate dynamic authorization packets and hold ambiguous HotSpot address reuse before dispatch
+M	backend/src/server/services/radius/radacct-retention.ts	8416155fe198431c54b9c2be05cf676a97cabb05	Reject ambiguous archived coverage and fence disconnect retries to the captured session and lease
+M	backend/src/server/services/radius/verified-disconnect.ts	42b90cb3c9fd899e936e67527ce65083b23184f9	Authenticate dynamic authorization packets and hold ambiguous HotSpot address reuse before dispatch
+M	backend/src/server/services/retirement-queue.ts	8416155fe198431c54b9c2be05cf676a97cabb05	Reject ambiguous archived coverage and fence disconnect retries to the captured session and lease
+M	backend/src/server/services/starlink-links.ts	f41a8bb08432fccf5995115b31e3a759659be977	Limit delegated Starlink diagnostics to the pinned link and reauthorize before recording a reading
+M	backend/src/server/services/voucher-access.ts	8416155fe198431c54b9c2be05cf676a97cabb05	Reject ambiguous archived coverage and fence disconnect retries to the captured session and lease
+M	backend/tests/central-failover.lab.cjs	42348f893c8a412f784fbe0f7ce2598cc47a8c9a	Capture complete loopback AAA replies in a private unlinked descriptor and require explicit timeouts
+A	backend/tests/coa-loopback.lab.cjs	42b90cb3c9fd899e936e67527ce65083b23184f9	Authenticate dynamic authorization packets and hold ambiguous HotSpot address reuse before dispatch
+M	backend/tests/coa-safety.test.mjs	42b90cb3c9fd899e936e67527ce65083b23184f9	Authenticate dynamic authorization packets and hold ambiguous HotSpot address reuse before dispatch
+M	backend/tests/p0-owners.lab.cjs	4882cd341c356efd34394d04e9417170156e4655	Verify local dish detach retains readings and isolate shared-bill fixtures
+M	backend/tests/p0-stabilization.test.mjs	dc616b3ed5526ba66762504ed1eb1a3f18f951a4	Assert exact binary coverage checks and all four bound parameters
+M	backend/tests/print-stock.lab.cjs	4c911ac7bff2ea87d1bea0c45bbef93824372870	Interrupt a loopback PDF stream after four bytes and verify single-output recovery
+A	backend/tests/retirement-recovery.lab.cjs	8416155fe198431c54b9c2be05cf676a97cabb05	Reject ambiguous archived coverage and fence disconnect retries to the captured session and lease
+M	backend/tests/voucher-access.lab.cjs	42b90cb3c9fd899e936e67527ce65083b23184f9	Authenticate dynamic authorization packets and hold ambiguous HotSpot address reuse before dispatch
+M	backend/tests/voucher-expiry.test.mjs	398571d382c23aa5f7130b6d8d4476834b9d9d22	Exercise ambiguous HotSpot leases in expiry scans and compare all five Android IDs with the approved source
+M	backend/tests/voucher-removal.lab.cjs	524b3a192416dd7654a8ac4d5ce50feb64117582	Measure database counters around stock reads and isolate the retired print fixture
+M	frontend/scripts/voucher-removal-browser.cjs	47f18de2b3b531732450ec912631faff5b1c8d80	Require a live explicit balance grant and distinguish missing usage from measured zero
+M	frontend/src/app/admin/hotspot/voucher/_components/RetirementQueue.tsx	8416155fe198431c54b9c2be05cf676a97cabb05	Reject ambiguous archived coverage and fence disconnect retries to the captured session and lease
+M	frontend/src/app/admin/hotspot/voucher/page.tsx	47f18de2b3b531732450ec912631faff5b1c8d80	Require a live explicit balance grant and distinguish missing usage from measured zero
+M	frontend/src/app/admin/management/permission-labels.ts	47f18de2b3b531732450ec912631faff5b1c8d80	Require a live explicit balance grant and distinguish missing usage from measured zero
+M	frontend/src/app/admin/owners/page.tsx	f41a8bb08432fccf5995115b31e3a759659be977	Limit delegated Starlink diagnostics to the pinned link and reauthorize before recording a reading
+M	frontend/src/app/network-manager/page.tsx	f41a8bb08432fccf5995115b31e3a759659be977	Limit delegated Starlink diagnostics to the pinned link and reauthorize before recording a reading
+M	frontend/src/lib/permissions.ts	47f18de2b3b531732450ec912631faff5b1c8d80	Require a live explicit balance grant and distinguish missing usage from measured zero
+M	mobile/admin_app/lib/features/resources/owner_access.dart	f41a8bb08432fccf5995115b31e3a759659be977	Limit delegated Starlink diagnostics to the pinned link and reauthorize before recording a reading
+M	mobile/collector_app/lib/features/network/manager.dart	f41a8bb08432fccf5995115b31e3a759659be977	Limit delegated Starlink diagnostics to the pinned link and reauthorize before recording a reading
+M	scripts/central-failover.lab.sh	42b90cb3c9fd899e936e67527ce65083b23184f9	Authenticate dynamic authorization packets and hold ambiguous HotSpot address reuse before dispatch
+A	scripts/check-mobile-lineage.mjs	398571d382c23aa5f7130b6d8d4476834b9d9d22	Exercise ambiguous HotSpot leases in expiry scans and compare all five Android IDs with the approved source
+M	scripts/delegation-boundary-lab.mjs	42b90cb3c9fd899e936e67527ce65083b23184f9	Authenticate dynamic authorization packets and hold ambiguous HotSpot address reuse before dispatch
+A	scripts/test-delegation-boundary-lab.mjs	42b90cb3c9fd899e936e67527ce65083b23184f9	Authenticate dynamic authorization packets and hold ambiguous HotSpot address reuse before dispatch

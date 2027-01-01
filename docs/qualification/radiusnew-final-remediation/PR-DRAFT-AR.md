@@ -1,5 +1,7 @@
 # مقترح مراجعة حماية الأرشيف وفصل صلاحيات السحب وتقييد الطباعة وتتبع الفصل
 
+> [نتيجة متابعة الحالات الـ66](FOLLOWUP-66-AR.md) · [فحص الحماية المحدّث](BOUNDARY-66-AR.md) · [قرار الجاهزية الحالي](RELEASE-READINESS-AR.md). مسودة محلية بلا رفع.
+
 المصدر المحلي fix/archive-protection-and-removal-scope والهدف المقترح main عند 013925a. لا طلب منشور بهذا التغيير. تؤجّل الإجازة إلى حين استيفاء [ضوابط القبول](RELEASE-READINESS-AR.md).
 
 ## ما يراجعه الفريق
@@ -29,4 +31,4 @@ V24_DISPOSABLE_DB=yes V24_CHECKPOINTS=yes LAB_SCENARIO=upgrade bash scripts/cent
 node scripts/delegation-boundary-lab.mjs "$(git rev-parse HEAD)"
 ```
 
-الفحص الأخير فشل على هذا المرشح. لا يعفي نجاح ما قبله من إعادته. خطوات التراجع وحدودها في [خطة الاستعادة](BACKUP-RESTORE-REPORT.md).
+أعيد تأهيل مدخلات الفحص المختبري محليًا. شغّل أيضًا `node scripts/test-delegation-boundary-lab.mjs` و`node scripts/check-mobile-lineage.mjs` واختبر سيناريو `coa` على حلقة محلية. راجع تغييرات السماح بدعوات الهوائيات وفحص القراءة وصلاحية الصحن وإعادة إثبات الهوية قبل الحفظ. لا تُصدر تصريح صيانة أو تحرك وسمًا.

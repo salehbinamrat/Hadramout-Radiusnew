@@ -1,0 +1,15 @@
+coa7.log  2027-01-01 22:16 UTC  03f914e604aae0aee3b10774ca041e8b668ec28b
+PASS D13 D14 D15 D28 D35 one selected session, wrong NAS and reused IP blocked, ACK left both accounting rows open and unchanged
+PASS D24 Received Disconnect-ACK real UDP loopback FreeRADIUS peer
+PASS D25 Received Disconnect-NAK real UDP loopback FreeRADIUS peer
+PASS D24 Received CoA-ACK real UDP loopback FreeRADIUS peer
+PASS D25 Received CoA-NAK real UDP loopback FreeRADIUS peer
+PASS D26 stopped peer, retry timeout distinct from NAK and ACK
+
+coa8.log  2027-01-01 22:34 UTC  4882cd341c356efd34394d04e9417170156e4655
+PASS D13 D14 D15 D28 D35 one selected session, wrong NAS and reused IP blocked, ACK left both accounting rows open and unchanged
+PASS D24 Received Disconnect-ACK real UDP loopback FreeRADIUS peer
+PASS D25 Received Disconnect-NAK real UDP loopback FreeRADIUS peer
+PASS D24 Received CoA-ACK real UDP loopback FreeRADIUS peer
+PASS D25 Received CoA-NAK real UDP loopback FreeRADIUS peer
+PASS D26 stopped peer, retry timeout distinct from NAK and ACK

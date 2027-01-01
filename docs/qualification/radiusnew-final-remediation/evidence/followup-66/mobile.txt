@@ -1,0 +1,14 @@
+ids6  2027-01-01 22:30 UTC  4882cd341c356efd34394d04e9417170156e4655
+PASS F06 admin_app id.my.salfa.admin_app
+PASS F06 agent_app id.my.salfa.agent_app
+PASS F06 collector_app id.my.salfa.collector_app
+PASS F06 customer_app id.my.salfa.customer_app
+PASS F06 technician_app id.my.salfa.technician_app
+
+dart  2027-01-01 22:23 UTC  f41a8bb08432fccf5995115b31e3a759659be977
+mobile/admin_app Dart files parsed 132
+mobile/agent_app Dart files parsed 55
+mobile/collector_app Dart files parsed 50
+mobile/customer_app Dart files parsed 81
+mobile/technician_app Dart files parsed 46
+Syntax errors 0

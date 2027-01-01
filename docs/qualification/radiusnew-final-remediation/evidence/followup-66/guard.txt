@@ -1,0 +1,20 @@
+before  2027-01-01 21:44 UTC  414cbb6c7037a2a7a3c4582fff4de07b73cde853
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
++ 'ad650805e60ff65513c76772daacf2a0e4318ac2'
+- '2308f0aa498b41543e317fb4ffb36417ba4a9994'
+
+guard6  2027-01-01 22:30 UTC  4882cd341c356efd34394d04e9417170156e4655
+PASS positive control, actual HEAD reviewed, production maintenance denied
+PASS reject stale HEAD
+PASS reject unreviewed input backend/src/server/services/retirement-queue.ts
+PASS reject unreviewed input backend/src/server/services/voucher-access.ts
+PASS reject unreviewed input backend/src/server/services/radius/extra.ts
+PASS reject unreviewed input backend/src/server/services/radius/coa.service.ts
+PASS reject unreviewed input backend/src/server/services/radius/verified-disconnect.ts
+PASS reject unreviewed input backend/src/app/api/radius/accounting/route.ts
+PASS reject unreviewed input backend/prisma/seeds/permissions.ts
+PASS reject unreviewed input backend/prisma/migrations/20270101000500_voucher_retirement/migration.sql
+PASS reject unreviewed input backend/freeradius-config/extra.conf
+PASS reject unreviewed input scripts/verify-dell42-maintenance.mjs
+PASS reject unreviewed input scripts/dell42-worker-guest.sh
+PASS reject unreviewed input deploy/migrations-v24.json

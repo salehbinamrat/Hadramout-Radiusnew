@@ -1,0 +1,52 @@
+all6.log  2027-01-01 22:30 UTC  4882cd341c356efd34394d04e9417170156e4655
+ℹ tests 1046
+ℹ pass 1046
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 48201.719624
+ℹ tests 115
+ℹ pass 115
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 478.273089
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 376.231817
+ℹ tests 36
+ℹ pass 36
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1907.970902
+      Tests  228 passed (228)
+All local groups passed. External integration checks are separate.
+
+type6  2027-01-01 22:24 UTC  f41a8bb08432fccf5995115b31e3a759659be977
+frontend typecheck: Done
+backend typecheck: Done
+
+lint2  2027-01-01 22:24 UTC  f41a8bb08432fccf5995115b31e3a759659be977
+frontend lint: Done
+backend lint:   106:10  warning  'username' is assigned a value but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+backend lint: ✖ 1 problem (0 errors, 1 warning)
+backend lint: Done
+
+build3  2027-01-01 22:27 UTC  f41a8bb08432fccf5995115b31e3a759659be977
+packages/shared-types build: Done
+frontend build: ✓ Compiled successfully in 75s
+backend build: ✓ Compiled successfully in 82s
+frontend build:   Finished TypeScript in 17.8s ...
+frontend build: Done
+frontend postbuild: Done
+backend build:   Finished TypeScript in 26.7s ...
+backend build: [postbuild] verified standalone Arabic XLSX export and import
+backend build: Done
