@@ -112,6 +112,13 @@ def business_rows(database):
         require(db.query(database, 'SELECT COUNT(*) FROM remote_sites WHERE lanPrefix IS NOT NULL') == ['0'],
                 'invented site prefix')
         rows = re.sub(rb'^(INSERT INTO `remote_sites` VALUES .*),NULL\);$', rb'\1);', rows, flags=re.M)
+    # Schema 47 adds two nullable location fields. A legacy invoice or
+    # receipt has no proof of either location. Compare every original byte.
+    if db.query(database, """SELECT 1 FROM information_schema.columns
+            WHERE table_schema=DATABASE() AND table_name='management_origins' AND column_name='areaId'"""):
+        require(db.query(database, """SELECT COUNT(*) FROM management_origins
+            WHERE areaId IS NOT NULL OR installerId IS NOT NULL""") == ['0'], 'invented financial location')
+        rows = re.sub(rb'^(INSERT INTO `management_origins` VALUES .*),NULL,NULL\);$', rb'\1);', rows, flags=re.M)
     if db.query(database, "SHOW COLUMNS FROM starlink_profiles LIKE 'accountId'"):
         require(db.query(database, 'SELECT COUNT(*) FROM starlink_browsers') == ['0'],
                 'unexpected browser profile creation')
@@ -182,6 +189,9 @@ def rehearse(tmp, local, sha, base, count):
     require(sample == ['4000','P5-001\tPAID\t3000\t3000\t3000','P5-002\tPENDING\t1200\t0\t0',
                        'P5-TEST-A\tWAITING\t125\t150','P5-TEST-B\tEXPIRED\t125\t150',
                        '1\t3600\tp5-lab\t4294967303\t8589934599'], 'invalid baseline balances')
+    if base == PRE_REMEDIATION:
+        require(db.query(seed, """SELECT kind,recordId FROM management_origins ORDER BY kind,recordId""") ==
+                ['invoice\tp5-i1','invoice\tp5-i2','receipt\tp5-payment'], 'missing historical origins')
     before,structure = business_rows(seed),db.structure(seed)
     backup = db.execute(['mariadb-dump',*db.CLIENT,'--single-transaction','--triggers',
                          '--skip-add-drop-table','--hex-blob',seed])
