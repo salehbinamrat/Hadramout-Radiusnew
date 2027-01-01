@@ -9,6 +9,7 @@ import sys
 import tempfile
 
 suites = {
+    'admin-assignment': 'phase_radsql',
     'invoice-retention': 'phase1_inv',
     'audit-finance': 'phase4_reconcile',
     'import-stock': 'phase_voucher_import',

@@ -42,6 +42,7 @@ M	backend/src/server/services/voucher-deletion.ts	إعادة تفويض دورة
 M	backend/src/server/services/voucher-print.service.ts	حماية الطباعة من اختلاط القالب والدفعة
 M	backend/src/server/services/voucher-scope.ts	توحيد الوجهات وحصر لقطة الدفعة وتاريخ الطباعة
 M	backend/src/server/services/voucher-transfer.ts	منع نقل مخزون تجاري خارج لقطة المنح المثبتة
+M	backend/tests/admin-assignment.lab.cjs	إثبات حجب التخصيص قبل ربط الراوتر ثم التحقق من الحجز والعمولة بعد إيصال محاسبة تجريبي
 M	backend/tests/agent-stock.lab.cjs	دفتر المبيعات والعمولات والمصروف وعكس القبض
 M	backend/tests/antenna-starlink.lab.cjs	عدم وراثة جهاز بديل لمؤقت أو أمر والتحقق بعد استئناف العامل
 M	backend/tests/central-failover.lab.cjs	محاسبة ودخول بعد نقل الراوتر ببيع واحد
