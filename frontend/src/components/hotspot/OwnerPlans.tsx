@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { readVoucherFile } from '@/lib/voucher-print-preview';
 
 type Site = { id: string; name: string; networkId: string; network: string; linked: boolean };
 type Plan = {
@@ -23,6 +24,7 @@ type Plan = {
   endsAt: string | null;
   capacity?: number;
   cards?: number;
+  mayPreview?: boolean;
   actions: string[];
   counts?: { status: string; count: number }[];
 };
@@ -96,8 +98,10 @@ const secondary = 'rounded-lg border px-3 py-2 text-sm disabled:opacity-50';
 const stages = ['البيانات الأساسية', 'شروط الخدمة', 'وجهات الاستخدام', 'الأسعار والتوزيع', 'القالب والمراجعة'];
 export function OwnerPlans({
   send,
+  preview,
   rights,
 }: {
+  preview?: (command: unknown) => Promise<Response>;
   send: (command: unknown) => Promise<unknown>;
   rights?: Record<string, string[]>;
 }) {
@@ -112,6 +116,40 @@ export function OwnerPlans({
     [draft, update] = useState(init());
   const [router, filter] = useState(''),
     [status, show] = useState('');
+  const [file, setFile] = useState<{ url: string; id: string }>();
+  useEffect(
+    () => () => {
+      if (file) URL.revokeObjectURL(file.url);
+    },
+    [file],
+  );
+  async function showPdf(p: Plan) {
+    if (!preview || busy) return;
+    say('');
+    lock(true);
+    setFile(undefined);
+    let tab: Window | null = null;
+    try {
+      try {
+        tab = window.open('', '_blank');
+        if (tab) tab.opener = null;
+      } catch {
+        tab = null;
+      }
+      const blob = await readVoucherFile(
+        await preview({ op: 'preview_pdf', profileId: p.profileId, revision: p.revision }),
+        'pdf',
+      );
+      const url = URL.createObjectURL(blob);
+      setFile({ url, id: p.profileId });
+      if (tab && !tab.closed) tab.location.replace(url);
+    } catch {
+      tab?.close();
+      say('تعذر تجهيز المعاينة. تحقق من القالب والتفويض ثم حدّث القائمة.');
+    } finally {
+      lock(false);
+    }
+  }
   const sites = data?.sites ?? [],
     targets = sites.filter(
       (s) =>
@@ -137,6 +175,7 @@ export function OwnerPlans({
         ];
   async function run(command?: unknown, index = page) {
     if (busy) return;
+    setFile(undefined);
     lock(true);
     say('');
     try {
@@ -485,6 +524,21 @@ export function OwnerPlans({
                       </p>
                     )}
                     <div className="flex flex-wrap gap-2">
+                      {p.mayPreview && preview && (
+                        <button className={secondary} onClick={() => showPdf(p)}>
+                          معاينة PDF
+                        </button>
+                      )}
+                      {file?.id === p.profileId && (
+                        <>
+                          <a className={secondary} href={file.url} download="plan-preview.pdf">
+                            تنزيل المعاينة
+                          </a>
+                          <a className={secondary} href={file.url} target="_blank" rel="noopener">
+                            فتح ملف PDF
+                          </a>
+                        </>
+                      )}
                       {p.actions.map((k) => (
                         <button
                           className={secondary}

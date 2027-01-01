@@ -4,7 +4,18 @@ import { sheetLayout } from '@/lib/voucher-sheet';
 import { renderCardPdf } from './voucher-batch-pdf';
 
 // Deliberately no persistence, code reservation, pricing or printer callbacks.
-export async function previewPdf(raw: unknown, length: number) {
+export async function previewPdf(
+  raw: unknown,
+  length: number,
+  plan?: {
+    price: number;
+    profile: string;
+    quota: string;
+    validity: string;
+    duration: string;
+    usageScope: string;
+  },
+) {
   if (!Number.isInteger(length) || length < 4 || length > 32) throw new RangeError('length');
   const d = parseCardDesign(raw);
   const grid = sheetLayout(d.size.width, d.size.height, d.a4 ?? {});
@@ -16,12 +27,12 @@ export async function previewPdf(raw: unknown, length: number) {
     backgroundImage: 'data:' + d.background.type + ';base64,' + d.background.base64,
   };
   const common = {
-    profile: 'باقة تجريبية',
-    validity: '7 أيام',
-    quota: '3 GB',
-    duration: '120 دقيقة',
+    profile: plan?.profile ?? 'باقة تجريبية',
+    validity: plan?.validity ?? '7 أيام',
+    quota: plan?.quota ?? '3 GB',
+    duration: plan?.duration ?? '120 دقيقة',
     network: 'شبكة الاختبار',
-    usageScope: 'خاص بشبكة الاختبار',
+    usageScope: plan?.usageScope ?? 'خاص بشبكة الاختبار',
     agentContact: 'الموزع التجريبي',
   };
   return renderCardPdf(
@@ -33,7 +44,7 @@ export async function previewPdf(raw: unknown, length: number) {
         code: String(i + 1).padStart(length, '0'),
         password: d.mode === 'different' ? String(9000 + i).padStart(length, '0') : null,
         voucherType: d.mode === 'username-only' ? 'username_only' : d.mode,
-        snapshotSellingPrice: 500,
+        snapshotSellingPrice: plan?.price ?? 500,
       },
     })),
     'a4',

@@ -188,6 +188,10 @@ export async function POST(req: NextRequest) {
         result = await batchHistory(ctx, body.data);
         break;
       case 'plans':
+        if((body.data as {op?:unknown}|undefined)?.op==='preview_pdf'){
+          file=await (await import('@/server/owners/plan-preview')).previewEdition({credential:credentials},body.data);
+          break;
+        }
         result=await (await import('@/server/owners/plans')).managePlans({credential:credentials},body.data);
         break;
       case 'options':

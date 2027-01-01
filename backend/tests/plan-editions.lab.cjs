@@ -78,6 +78,20 @@ async function run(){
     assert.equal((await issue(ctx,cred,{...req,part:1})).replayed,true);
     return req;
   };
+  const {previewEdition}=require('../src/server/owners/plan-preview.ts');
+  const requestPdf={op:'preview_pdf',profileId:solo.profileId,revision:2};
+  const inventory=()=>Promise.all([db.hotspotVoucher.count(),db.transaction.count(),db.radcheck.count(),db.radacct.count(),db.voucherIssueBatch.count()]);
+  const baseline=await inventory();
+  const proof=await previewEdition(part,requestPdf);
+  assert.equal(proof.headers.get('content-type'),'application/pdf');
+  assert.equal(proof.headers.get('cache-control'),'private, no-store');
+  const sample=Buffer.from(await proof.arrayBuffer());
+  assert.equal(sample.subarray(0,5).toString(),'%PDF-');
+  await assert.rejects(previewEdition(part,{...requestPdf,profileId:first.profileId,revision:3}));
+  await assert.rejects(previewEdition(root(b),requestPdf));
+  assert.deepEqual(await inventory(),baseline);
+  if(process.env.SHEET_PROOFS)require('node:fs').writeFileSync(require('node:path').join(process.env.SHEET_PROOFS,'edition-preview.pdf'),sample);
+  console.log('PASS F02 F04 F06 F07 private edition PDF, rejected wrong owner and partial grant, unchanged card, ledger, RADIUS, batch counts');
   const small=await create(first,3,one);
   const file=await pdf(ctx,cred,{batchCode:small.batchCode,reprint:false});
   assert.equal(file.subarray(0,5).toString(),'%PDF-');
@@ -145,7 +159,7 @@ async function run(){
   if(process.env.PLAN_SHOTS){
     const ui={credential:await staff('ui-scope',['r1','r2','r3'])};
     const live=await authority(db,ui.credential);
-    await require('../../frontend/scripts/tenant-plans-browser.cjs')(cmd=>managePlans(ui,cmd),Object.fromEntries(live.rights));
+    await require('../../frontend/scripts/tenant-plans-browser.cjs')(cmd=>managePlans(ui,cmd),Object.fromEntries(live.rights),cmd=>previewEdition(ui,cmd));
     const saved=(await managePlans(ui,{op:'list'})).plans.find(p=>p.title==='أسبوع تريم');
     assert.ok(saved&&saved.capacity===60&&saved.quota==='3000000000');
   }

@@ -9,6 +9,8 @@ async function serve(request?: Request) {
   try {
     if (request && !request.headers.get('content-type')?.startsWith('application/json')) throw Error();
     const input = request ? await request.json() : null;
+    if(input?.action==='plans'&&input.data?.op==='preview_pdf')
+      return await (await import('@/server/owners/plan-preview')).previewEdition({root:auth.userId,organizationId:input.organizationId},input.data);
     const result = input?.action === 'plans'
       ? await (await import('@/server/owners/plans')).managePlans({root:auth.userId,organizationId:input.organizationId},input.data)
       : request ? await administer(auth.userId, input) : await directory(auth.userId);

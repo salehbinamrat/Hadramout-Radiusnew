@@ -287,6 +287,7 @@ export async function managePlans(
               days: p.validityValue,
               speed: p.speed,
               template: v.design?.name,
+              mayPreview:!!grid&&can('templates.view',targets)&&can('templates.preview_pdf',targets),
               capacity: grid ? grid.rows * grid.cols : null,
               ...(can('plans.manage_commission', targets) ? { fee: p.resellerFee } : {}),
               ...(can('plans.view_cost', targets) ? { cost: p.costPrice } : {}),

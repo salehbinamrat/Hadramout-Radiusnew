@@ -608,7 +608,7 @@ export default function NetworkManager() {
                 key={[info.membership, info.version, info.orgVersion].join('/')}
               />
             )}
-            {info.plansEnabled&&info.rights['plans.view']&&<OwnerPlans key={[info.membership,info.version,info.orgVersion].join(':')} rights={info.rights} send={command=>json('plans',command)}/>}
+            {info.plansEnabled&&info.rights['plans.view']&&<OwnerPlans key={[info.membership,info.version,info.orgVersion].join(':')} rights={info.rights} send={command=>json('plans',command)} preview={command=>request('plans',command)}/>}
             {info.rights['vouchers.issue'] && (
               <Issuance key={[info.membership, info.version, info.orgVersion].join('/')} rights={info.rights} />
             )}
