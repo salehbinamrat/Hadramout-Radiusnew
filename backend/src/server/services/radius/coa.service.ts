@@ -108,7 +108,9 @@ async function executeRadclient(
     dir = await mkdtemp('/tmp/hadramout-coa-');
     const packetFile = dir + '/packet';
     const secretFile = dir + '/secret';
-    await writeFile(packetFile, attributes + '\n', { mode: 0o600, flag: 'wx' });
+    // radclient computes the Message-Authenticator with the per-NAS secret.
+    // Strict peers discard unsigned dynamic authorization requests.
+    await writeFile(packetFile, 'Message-Authenticator = 0x00\n' + attributes + '\n', { mode: 0o600, flag: 'wx' });
     await writeFile(secretFile, resolvedSecret + '\n', { mode: 0o600, flag: 'wx' });
     const args = ['-x', '-d', '/usr/share/freeradius', '-t', '3', '-r', '1',
       '-f', packetFile, '-S', secretFile, safeHost + ':' + safePort, type];

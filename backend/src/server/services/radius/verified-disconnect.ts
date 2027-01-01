@@ -161,7 +161,15 @@ export async function disconnectSessions(target: DisconnectTarget, send: typeof 
         select: { voucherId: true },
       })) continue;
     }
-    const identity = { ...live, acctsessionid: row.acctsessionid, nasipaddress: ip };
+    // HotSpot can match the Framed-IP-Address. Refuse an ambiguous destination
+    // even if the other open session belongs to a different username. Keep the
+    // exact session check below and repeat both checks after acquiring the lease.
+    const exact = { username: target.username, acctsessionid: row.acctsessionid };
+    const identity: Prisma.radacctWhereInput = {
+      acctstoptime: null, nasipaddress: ip,
+      ...(target.voucherId && isIP(row.framedipaddress)
+        ? { OR: [exact, { framedipaddress: row.framedipaddress }] } : exact),
+    };
     // One fresh read proves both uniqueness and ownership, including case-sensitive identifiers.
     const matches = await prisma.radacct.findMany({ where: identity, take: 2, select: sessionFields });
     const fresh = matches[0];

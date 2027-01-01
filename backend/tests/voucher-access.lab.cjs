@@ -38,10 +38,11 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
     await db.cronLock.update({where:{jobKey:'card_dc_'+row.radacctid},data:{expiresAt:new Date(0)}});
   };
   const stop=acctsessionid=>db.radacct.updateMany({where:{username:user,acctsessionid},data:{acctstoptime:new Date()}});
-  const session=(username,acctsessionid,nasipaddress=ip)=>db.radacct.create({data:{
+  let nextAddress=2;
+  const session=(username,acctsessionid,nasipaddress=ip,framedipaddress='192.0.2.'+nextAddress++)=>db.radacct.create({data:{
     username,acctsessionid,acctuniqueid:root+acctsessionid,nasipaddress,acctstarttime:firstLoginAt,
     acctinputoctets:123n,acctoutputoctets:456n,acctsessiontime:300,calledstationid:'',callingstationid:'',
-    acctterminatecause:'',framedipaddress:'192.0.2.2',
+    acctterminatecause:'',framedipaddress,
   }});
   try {
     await db.router.create({data:{id:root,name:root,shortname:root,nasname:ip,ipAddress:ip,secret:'test-only',authMode:'radius',isActive:true}});
@@ -57,7 +58,14 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
     const delayed=await db.radacct.update({where:{radacctid:liveRow.radacctid},
       data:{acctupdatetime:new Date(when-31*86400000)}});
     assert.ok(delayed.receivedAt >= liveRow.receivedAt);
-    await session(user,'s2');
+    const duplicate=await session(user,'s2',ip,liveRow.framedipaddress);
+    // Prove the original ambiguous two-session fixture is held. Then test
+    // partial ACK and retry with two individually addressable HotSpot peers.
+    const {disconnectSessions}=require('../src/server/services/radius/verified-disconnect.ts');
+    assert.equal(await disconnectSessions({username:user,voucherId:user,routerId:root,createdAt:new Date(0)},
+      send,async()=>true,[liveRow,duplicate]),0);
+    assert.equal(sent.length,0);
+    await db.radacct.update({where:{radacctid:duplicate.radacctid},data:{framedipaddress:'192.0.2.'+nextAddress++}});
     await assert.rejects(changeVoucherAccess({...scope,isGlobal:false,allowedRouterIds:['outside']},request('pause',0),send),{code:'FORBIDDEN'});
     await assert.rejects(changeVoucherAccess(scope,{...request('pause',0),reason:''},send),{code:'VALIDATION'});
     assert.equal(sent.length,0);

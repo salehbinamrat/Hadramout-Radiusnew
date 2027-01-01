@@ -30,8 +30,9 @@ const reviewed49 = '013925a9af84ba382a09c82d35008035d280a904';
 const protectedChanges = [
   ['backend/prisma/seeds/permissions.ts', '3775e6bd65d5b7160547b2b693230bd02357e5ff', '70ce34c88c215243f93ce10ecf02a9bedf5380e8'],
   ['backend/src/app/api/radius/accounting/route.ts', '9eaac453969eb4de70cbb85a6f7cb0d78fbbf7d9', 'cdc49f11663cd8758901d629d0ca9365aed5112c'],
+  ['backend/src/server/services/radius/coa.service.ts', 'f96550a57329c6035bd0ad6f9de6e61f024f81e2', 'cff2ce3d7abf68200ecbe1b9e284921c8d99d1c2'],
   ['backend/src/server/services/radius/radacct-retention.ts', '085b684d8fd812cf2c33d27d1f91e16565841c82', 'a52de93a3ac6daf3ba6df12c010c258a5956bd03'],
-  ['backend/src/server/services/radius/verified-disconnect.ts', '648da797251617bfe3c68969b7648fe83136db48', '8681bb55491e1f1ba81ccf110b3394b46f87e501'],
+  ['backend/src/server/services/radius/verified-disconnect.ts', '648da797251617bfe3c68969b7648fe83136db48', 'cd56c093c5af0b6581f7f8c0a74353141e6f996d'],
   ['backend/src/server/services/radius/voucher-balance.ts', '9b9be07d4ea7952f4bd68da7906f716eeb9e8ccc', '1c1b6de7ac5832870931aed6a5eea03111e31943'],
   ['backend/src/server/services/radius/voucher-import.ts', 'd528cd579998cfad76339fe8836c24f008e15750', 'a0f13a1b17c54c661efe38a73b456b2aad9ee747'],
   ['backend/src/server/services/retirement-queue.ts', null, '10a10a9a7edc0abe27fe45344506b29ab84f1cf6'],
@@ -43,7 +44,7 @@ export function checkReviewedInputs(target) {
   checkSchema49(reviewed49);
   const roots = [
     ['backend/prisma', '14fb88a8f4142e50c88ae6fea8913e304d38de47'],
-    ['backend/src/server/services/radius', '9ed50e1030216eec123c519e8a4fc138f5d35955'],
+    ['backend/src/server/services/radius', '703ae2ec40590e26e9db3cbedef0690f58dfbb07'],
     ['backend/src/app/api/radius', '2294bd868196a85ee792ef9d1337964649833cdd'],
     ['backend/src/server/services/voucher-access.ts', '206d0ef5d7b500d162abfbe5bbb048d11d222000'],
     ['backend/src/server/services/retirement-queue.ts', '10a10a9a7edc0abe27fe45344506b29ab84f1cf6'],

@@ -27,6 +27,8 @@ try {
     [queue, '100755', git(['rev-parse', 'HEAD:' + queue])],
     [access, '100644', git(['rev-parse', '013925a9af84ba382a09c82d35008035d280a904:' + access])],
     ['backend/src/server/services/radius/extra.ts'],
+    ['backend/src/server/services/radius/coa.service.ts', '100644', 'f96550a57329c6035bd0ad6f9de6e61f024f81e2'],
+    ['backend/src/server/services/radius/verified-disconnect.ts', '100644', '8681bb55491e1f1ba81ccf110b3394b46f87e501'],
     ['backend/src/app/api/radius/accounting/route.ts'],
     ['backend/prisma/seeds/permissions.ts'],
     ['backend/prisma/migrations/20270101000500_voucher_retirement/migration.sql'],

@@ -114,11 +114,46 @@ for x in "${migrations[@]}"; do
   fi
 done
 echo migrated
+if [[ ${LAB_SCENARIO:-} == coa ]]; then
+  # Disposable server only. Preserve the strict client configuration and
+  # substitute only dictionary locations for a non-system FreeRADIUS install.
+  cat > "$FR/sites-enabled/coa-lab" <<'SITE'
+listen {
+  type = coa
+  ipaddr = 127.0.0.1
+  port = 38353
+  virtual_server = coa_lab
+}
+server coa_lab {
+  recv-coa {
+    if (&Acct-Session-Id != "fixture-accepted" || &Framed-IP-Address != 192.0.2.17 || &NAS-IP-Address != 127.0.0.1) {
+      reject
+    }
+    ok
+  }
+  send-coa {
+    ok
+  }
+}
+SITE
+  export LAB_RADCLIENT=$(command -v radclient)
+  mkdir "$T/tools"
+  cat > "$T/tools/radclient" <<'TOOL'
+#!/bin/bash
+set -eu
+[[ $1 == -x && $2 == -d && $3 == /usr/share/freeradius ]] || exit 2
+shift 3
+exec "$LAB_RADCLIENT" -x -d "$FR" -D "$LAB_DICTIONARY" "$@"
+TOOL
+  chmod 700 "$T/tools/radclient"
+  export PATH="$T/tools:$PATH"
+fi
 freeradius -C -l stdout -d "$FR" -D "$LAB_DICTIONARY" > "$T/config.log" 2>&1
 echo configured
 runNode=(node --conditions=react-server --import tsx)
 cd backend
 case "${LAB_SCENARIO:-failover}" in
+  coa) "${runNode[@]}" tests/coa-loopback.lab.cjs; exit ;;
   devices) "${runNode[@]}" --test tests/antenna-starlink.lab.cjs; exit ;;
   direct) "${runNode[@]}" --test tests/direct-enrollment.lab.cjs; exit ;;
   gateways) "${runNode[@]}" --test tests/gateway-flow.lab.cjs; exit ;;
