@@ -427,7 +427,15 @@ async function main(){
  expected=undefined;
  packet(1,'auth',0,undefined,true);
  for(let replay=0;replay<2;replay++) packet(1,'Stop',180,lease);
+ const beforeReplay=await db.radacct.findFirstOrThrow({where:{username:user}});
+ assert.ok(beforeReplay.acctstoptime);
+ packet(1,'Start',0,lease);
  const retiredUsage=await db.radacct.findMany({where:{username:user}});
+ assert.equal(retiredUsage[0].radacctid,beforeReplay.radacctid);
+ assert.deepEqual(retiredUsage[0].acctstoptime,beforeReplay.acctstoptime);
+ assert.equal(retiredUsage[0].acctsessiontime,beforeReplay.acctsessiontime);
+ assert.equal(retiredUsage[0].acctoutputoctets,beforeReplay.acctoutputoctets);
+ console.log('PASS B22 late Start after Stop retained session identity, terminal timestamp, time and output counters');
  assert.equal(retiredUsage.length,1);
  assert.ok(retiredUsage[0].acctstoptime);
  assert.equal(retiredUsage[0].acctinputoctets,180n);
