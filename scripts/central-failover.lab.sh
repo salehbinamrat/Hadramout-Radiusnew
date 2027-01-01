@@ -87,7 +87,7 @@ for x in "${migrations[@]}"; do
   fi
   local_sql phase_radsql < "$x"
   step=$((step+1))
-  if [[ ${LAB_SCENARIO:-} == upgrade && ${V24_CHECKPOINTS:-} == yes && $step -ge 45 && $step -le 49 ]]; then
+  if [[ ${LAB_SCENARIO:-} == upgrade && ${V24_CHECKPOINTS:-} == yes && $step -ge 45 && $step -le 50 ]]; then
     # The socket belongs to this throw-away instance. Never restore a backup over
     # the source. The checked-in migration files and production ledger stay intact.
     mariadb-dump --no-defaults --socket="$DB/lab.sock" --user="$(id -un)" --single-transaction --triggers phase_radsql > "$T/step-$step.sql"
@@ -162,7 +162,7 @@ case "${LAB_SCENARIO:-failover}" in
     cmp "$T/restored" "$T/current"
     [[ $(local_sql -N phase_radsql -e "SELECT COUNT(*) FROM starlink_bills WHERE accountId='prior' AND origin='LEGACY' AND review=1") == 1 ]]
     [[ $(local_sql -N phase_radsql -e "SELECT COUNT(*) FROM starlink_accounts WHERE id='prior' AND balances IS NULL AND verifiedAt IS NULL") == 1 ]]
-    echo 'PASS billing rows remain unverified through the 43 to 49 upgrade'
+    echo 'PASS billing rows remain unverified through the 43 to 50 upgrade'
     echo 'PASS isolated restore and comparison of accounting, receipts, stock and grants'
     "${runNode[@]}" tests/p0-upgrade.lab.cjs verify
     exit ;;
