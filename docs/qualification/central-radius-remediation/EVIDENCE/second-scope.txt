@@ -1,0 +1,9 @@
+## release-scope | UTC 2027-01-01 | exit 0 | 17s
+PASS concurrent single and double device slots
+PASS 2001 cards, 2001 grants, interrupt, replay, permission checks, resume 1983 ms
+PASS 60 decisions, 20 complete PDF labels, 4th network, renamed network and router
+PASS R34 504 long Arabic PDF labels with digits, render ms 876
+PASS R34 504 QR codes decoded on 84 pages at 240 dpi
+PASS R34 504 rendered scope labels compared by position
+PASS API registration create-only, direct scope denial, legacy single snapshot and replay
+PASS scope, 43 devices, authorization, concurrency, revoked permission, ownership, explicit global

@@ -1,0 +1,63 @@
+## release-typecheck | UTC 2027-01-01 | exit 0 | 12s
+backend typecheck$ tsc --noEmit
+frontend typecheck$ tsc --noEmit
+frontend typecheck: Done
+backend typecheck: Done
+
+## release-lint | UTC 2027-01-01 | exit 0 | 15s
+backend lint$ eslint
+frontend lint$ eslint
+frontend lint: Done
+backend lint: backend/src/app/api/network/remote-sites/[id]/route.ts
+backend lint:   106:10  warning  'username' is assigned a value but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+backend lint: ✖ 1 problem (0 errors, 1 warning)
+backend lint: Done
+
+## release-test | UTC 2027-01-01 | exit 0 | 64s
+ℹ tests 1005
+ℹ pass 1005
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 57443.644661
+ℹ tests 115
+ℹ pass 115
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 310.848842
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 480.248741
+ℹ tests 36
+ℹ pass 36
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3223.17435
+Test Files  7 passed (7)
+Tests  228 passed (228)
+All local groups passed. External integration checks are separate.
+
+## release-backend-rebuild | UTC 2027-01-01 | exit 0 | 77s
+✓ Compiled successfully in 20.0s
+[postbuild] iconv-lite copied from standalone pnpm store
+[postbuild] verified standalone Arabic XLSX export and import
+
+## release-frontend-rebuild | UTC 2027-01-01 | exit 0 | 73s
+✓ Compiled successfully in 28.0s
+[postbuild] public/ copied to standalone/frontend/public/
+[postbuild] .next/static copied to standalone/frontend/.next/static/
+
+## Prisma schema | 2027-01-01
+BLOCKED native CLI bootstrap: HTTP 403 from the Prisma schema engine checksum service
+PASS Prisma 6.19.3 validate (WASM), DMMF 191 models 40 enums
+PASS node scripts/delegation-boundary-lab.mjs 54854c6f064a385ca87faab3f0d50b1f2f5e7760
+Verified schema 47 lab inputs. Production schema 45 permit refused for this candidate.

@@ -137,7 +137,7 @@ POST	/api/admin/tracking/live	backend/src/app/api/admin/tracking/live/route.ts	�
 GET	/api/admin/tracking/trail	backend/src/app/api/admin/tracking/trail/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 GET	/api/admin/owners	backend/src/app/api/admin/owners/route.ts	SUPER_ADMIN وميزة التفويض وحساب نشط	owners / ui
 POST	/api/admin/owners	backend/src/app/api/admin/owners/route.ts	SUPER_ADMIN وميزة التفويض وحساب نشط	owners / ui
-POST	/api/network-manager	backend/src/app/api/network-manager/route.ts	authority ثم scoped للعملية ثم إعادة التحقق قبل التسليم. الدخول بقناة وعضوية فعالة	owners / ui / R22
+POST	/api/network-manager	backend/src/app/api/network-manager/route.ts	authority ثم scoped للعملية ثم إعادة التحقق قبل التسليم. الدخول بقناة وعضوية فعالة، قائمة الدفعات وإعادة تحقق PDF وCSV. هوية الجهاز وإصدار المنحة للإزالة. فصل استلام التنبيه عن عرضه	owners / owners-ui / transfer / R20–R22 / R26 / R31
 GET	/api/admin/users	backend/src/app/api/admin/users/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 POST	/api/admin/users	backend/src/app/api/admin/users/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 DELETE	/api/admin/users/[id]	backend/src/app/api/admin/users/[id]/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
@@ -219,8 +219,8 @@ GET	/api/collector/notifications	backend/src/app/api/collector/notifications/rou
 POST	/api/collector/notifications	backend/src/app/api/collector/notifications/route.ts	مؤشرات ساكنة فقط verifyCollector	NOT_RUN لكل نقطة مستقلة
 POST	/api/collector/promise	backend/src/app/api/collector/promise/route.ts	مؤشرات ساكنة فقط verifyCollector	NOT_RUN لكل نقطة مستقلة
 GET	/api/collector/proofs	backend/src/app/api/collector/proofs/route.ts	مؤشرات ساكنة فقط verifyCollector	NOT_RUN لكل نقطة مستقلة
-DELETE	/api/collector/push-token	backend/src/app/api/collector/push-token/route.ts	مؤشرات ساكنة فقط verifyCollector	NOT_RUN لكل نقطة مستقلة
-POST	/api/collector/push-token	backend/src/app/api/collector/push-token/route.ts	مؤشرات ساكنة فقط verifyCollector	NOT_RUN لكل نقطة مستقلة
+DELETE	/api/collector/push-token	backend/src/app/api/collector/push-token/route.ts	verifyCollector مع حالة الحساب والصلاحية، رمز غير فارغ بحد 500 ومطابقة الهاتف الحالي	collector-retirement / T64 T68 ضمن طبقة الخادم
+POST	/api/collector/push-token	backend/src/app/api/collector/push-token/route.ts	verifyCollector مع حالة الحساب والصلاحية، رمز غير فارغ بحد 500 ومطابقة الهاتف الحالي	collector-retirement / T64 T68 ضمن طبقة الخادم
 POST	/api/collector/send-invoice	backend/src/app/api/collector/send-invoice/route.ts	مؤشرات ساكنة فقط verifyCollector	NOT_RUN لكل نقطة مستقلة
 GET	/api/collector/setoran	backend/src/app/api/collector/setoran/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 GET	/api/collector/setoran/collectors	backend/src/app/api/collector/setoran/collectors/route.ts	مؤشرات ساكنة فقط requireAnyPermission	NOT_RUN لكل نقطة مستقلة
@@ -299,8 +299,8 @@ GET	/api/evoucher/order/[token]	backend/src/app/api/evoucher/order/[token]/route
 GET	/api/evoucher/profiles	backend/src/app/api/evoucher/profiles/route.ts	مؤشرات ساكنة فقط يحتاج تتبع المعالج المستورد	NOT_RUN لكل نقطة مستقلة
 POST	/api/evoucher/purchase	backend/src/app/api/evoucher/purchase/route.ts	مؤشرات ساكنة فقط يحتاج تتبع المعالج المستورد	NOT_RUN لكل نقطة مستقلة
 GET	/api/freeradius/auth-log	backend/src/app/api/freeradius/auth-log/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
-GET	/api/freeradius/cleanup-stale	backend/src/app/api/freeradius/cleanup-stale/route.ts	settings.view + SUPER_ADMIN	remediation للخدمة فقط
-POST	/api/freeradius/cleanup-stale	backend/src/app/api/freeradius/cleanup-stale/route.ts	settings.edit عالمي وتأكيد الفاصل للمدير العام	remediation للخدمة فقط
+GET	/api/freeradius/cleanup-stale	backend/src/app/api/freeradius/cleanup-stale/route.ts	settings.view + SUPER_ADMIN	R11 Chromium مع خدمة راوتر محاكاة، R08–R16 على MariaDB
+POST	/api/freeradius/cleanup-stale	backend/src/app/api/freeradius/cleanup-stale/route.ts	settings.edit عالمي وتأكيد الفاصل للمدير العام	R11 Chromium مع خدمة راوتر محاكاة، R08–R16 على MariaDB
 GET	/api/freeradius/config/list	backend/src/app/api/freeradius/config/list/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	NOT_RUN لكل نقطة مستقلة
 POST	/api/freeradius/config/read	backend/src/app/api/freeradius/config/read/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	NOT_RUN لكل نقطة مستقلة
 POST	/api/freeradius/config/save	backend/src/app/api/freeradius/config/save/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission, verifyRealContainment	NOT_RUN لكل نقطة مستقلة

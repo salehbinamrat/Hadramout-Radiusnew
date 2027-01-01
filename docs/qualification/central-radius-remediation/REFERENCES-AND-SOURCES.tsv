@@ -69,3 +69,6 @@ No	Source	Revision / date	Status	Use	License / code reuse
 68	https://developer.android.com/develop/background-work/background-tasks/persistent/how-to/manage-work	2027-01-01 UTC	BLOCKED	تعذّر الوصول إلى النص، لم يعتمد كدليل	—، لا شفرة منقولة
 69	https://mas.owasp.org/MASVS/	2027-01-01 UTC	BLOCKED	تعذّر الوصول إلى النص، لم يعتمد كدليل	—، لا شفرة منقولة
 70	https://docs.github.com/en/actions	2027-01-01 UTC	BLOCKED	تعذّر الوصول إلى النص، لم يعتمد كدليل	—، لا شفرة منقولة
+71	https://pypi.org/project/zxing-cpp/2.3.0/	2.3.0 / 2027-01-01	تحقق من أداة المختبر المحلية	فك QR من PDF	Apache-2.0، لا تضمين في المنتج أو حزمة التسليم
+72	https://pypi.org/project/numpy/2.3.5/	2.3.5 / 2027-01-01	تحقق من أداة المختبر المحلية	مصفوفات عينات الطباعة	BSD-3-Clause، لا تضمين في المنتج أو حزمة التسليم
+73	https://pypi.org/project/PyMuPDF/1.26.6/	1.26.6 / 2027-01-01	تحقق من أداة المختبر المحلية	تحويل صفحات PDF المعزولة إلى عينات رمادية	AGPL-3.0 أو تجاري، لا تضمين في المنتج أو حزمة التسليم

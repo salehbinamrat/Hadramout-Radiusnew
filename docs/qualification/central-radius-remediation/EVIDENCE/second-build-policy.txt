@@ -1,0 +1,10 @@
+## release-build-policy | UTC 2027-01-01 | exit 0 | 0s
+PASS R23 metadata-only server test: kept 46 for equal, lower, preview or foreign signer, accepted higher synthetic metadata
+✔ R23 reject changed equal builds, downgrades, foreign package and conflicting signer metadata (160.815154ms)
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 277.106663

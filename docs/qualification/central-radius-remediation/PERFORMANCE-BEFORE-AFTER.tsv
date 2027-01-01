@@ -3,3 +3,32 @@ readDashboardFinancials	27928ee428f844dd0a8ce6469d4ebca961f0a613	before	10	100	1
 readDashboardFinancials	89bbc55963b36693b9caae9f660db174003766de	after1	10	100	1.515	2.024	3.785	0	EVIDENCE/benchmark.txt
 readDashboardFinancials	89bbc55963b36693b9caae9f660db174003766de	after2	10	100	1.499	2.130	2.674	0	EVIDENCE/benchmark.txt
 readDashboardFinancials	89bbc55963b36693b9caae9f660db174003766de	after3	10	100	1.392	2.071	3.970	0	EVIDENCE/benchmark.txt
+readDashboardFinancials	54854c6f064a385ca87faab3f0d50b1f2f5e7760	concurrent	10	100	2.214	11.034	22.987	0	EVIDENCE/second-transfer.txt
+two tenants, four readers	54854c6f064a385ca87faab3f0d50b1f2f5e7760	concurrency	—	100	44.74	54.74	197.27	0	EVIDENCE/second-owners.txt
+RADIUS auth	تحضير قبل bb9e89e	series 1 / NAS 10	—	10	104.21	197.4	197.4	0	EVIDENCE/second-load.txt
+RADIUS acct	تحضير قبل bb9e89e	series 1 / NAS 10	—	30	40.9	55.67	56.73	0	EVIDENCE/second-load.txt
+RADIUS auth	تحضير قبل bb9e89e	series 1 / NAS 50	—	50	79.46	115.7	130.04	0	EVIDENCE/second-load.txt
+RADIUS acct	تحضير قبل bb9e89e	series 1 / NAS 50	—	150	41.44	52.47	60.75	0	EVIDENCE/second-load.txt
+RADIUS auth	تحضير قبل bb9e89e	series 1 / NAS 100	—	100	71.56	91.37	100.91	0	EVIDENCE/second-load.txt
+RADIUS acct	تحضير قبل bb9e89e	series 1 / NAS 100	—	300	39.17	52.2	58.56	0	EVIDENCE/second-load.txt
+RADIUS auth	تحضير قبل bb9e89e	series 1 / NAS 500	—	500	66.16	92.19	128.14	0	EVIDENCE/second-load.txt
+RADIUS acct	تحضير قبل bb9e89e	series 1 / NAS 500	—	1500	39.16	52.25	69.34	0	EVIDENCE/second-load.txt
+RADIUS auth	bb9e89e43f83538b6e76e7f6990e9a98f3f3efdb	series 2 / NAS 10	—	10	136.09	217.74	217.74	0	EVIDENCE/second-load.txt
+RADIUS acct	bb9e89e43f83538b6e76e7f6990e9a98f3f3efdb	series 2 / NAS 10	—	30	45.9	71.91	73.43	0	EVIDENCE/second-load.txt
+RADIUS auth	bb9e89e43f83538b6e76e7f6990e9a98f3f3efdb	series 2 / NAS 50	—	50	88.63	125.96	131.27	0	EVIDENCE/second-load.txt
+RADIUS acct	bb9e89e43f83538b6e76e7f6990e9a98f3f3efdb	series 2 / NAS 50	—	150	43.09	57.13	83.58	0	EVIDENCE/second-load.txt
+RADIUS auth	bb9e89e43f83538b6e76e7f6990e9a98f3f3efdb	series 2 / NAS 100	—	100	74.19	99.01	108.08	0	EVIDENCE/second-load.txt
+RADIUS acct	bb9e89e43f83538b6e76e7f6990e9a98f3f3efdb	series 2 / NAS 100	—	300	41.3	55.64	61.43	0	EVIDENCE/second-load.txt
+RADIUS auth	bb9e89e43f83538b6e76e7f6990e9a98f3f3efdb	series 2 / NAS 500	—	500	65.18	86.29	114.27	0	EVIDENCE/second-load.txt
+RADIUS acct	bb9e89e43f83538b6e76e7f6990e9a98f3f3efdb	series 2 / NAS 500	—	1500	38.86	51.87	65.21	0	EVIDENCE/second-load.txt
+RADIUS auth	54854c6f064a385ca87faab3f0d50b1f2f5e7760	series 3 / NAS 10	—	10	103.9	199.34	199.34	0	EVIDENCE/second-load.txt
+RADIUS acct	54854c6f064a385ca87faab3f0d50b1f2f5e7760	series 3 / NAS 10	—	30	44.48	58.99	67.48	0	EVIDENCE/second-load.txt
+RADIUS auth	54854c6f064a385ca87faab3f0d50b1f2f5e7760	series 3 / NAS 50	—	50	73.77	132.43	153.79	0	EVIDENCE/second-load.txt
+RADIUS acct	54854c6f064a385ca87faab3f0d50b1f2f5e7760	series 3 / NAS 50	—	150	40.65	54.79	62.99	0	EVIDENCE/second-load.txt
+RADIUS auth	54854c6f064a385ca87faab3f0d50b1f2f5e7760	series 3 / NAS 100	—	100	69.53	89.35	101.16	0	EVIDENCE/second-load.txt
+RADIUS acct	54854c6f064a385ca87faab3f0d50b1f2f5e7760	series 3 / NAS 100	—	300	39.88	56.35	66.57	0	EVIDENCE/second-load.txt
+RADIUS auth	54854c6f064a385ca87faab3f0d50b1f2f5e7760	series 3 / NAS 500	—	500	63.63	79.62	112.13	0	EVIDENCE/second-load.txt
+RADIUS acct	54854c6f064a385ca87faab3f0d50b1f2f5e7760	series 3 / NAS 500	—	1500	37.59	51.28	61.25	0	EVIDENCE/second-load.txt
+readDashboardFinancials	54854c6f064a385ca87faab3f0d50b1f2f5e7760	quiet1	10	100	1.539	1.906	2.999	0	EVIDENCE/second-quiet.txt
+readDashboardFinancials	54854c6f064a385ca87faab3f0d50b1f2f5e7760	quiet2	10	100	1.467	2.062	2.859	0	EVIDENCE/second-quiet.txt
+readDashboardFinancials	54854c6f064a385ca87faab3f0d50b1f2f5e7760	quiet3	10	100	1.599	2.144	3.851	0	EVIDENCE/second-quiet.txt

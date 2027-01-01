@@ -1,0 +1,29 @@
+## cohort | UTC 2027-01-01 | exit 0 | 53s
+{"count":10,"sent":40,"elapsedMs":728,"perSecond":54.9,"auth":{"n":10,"answered":10,"p50":104.21,"p95":197.4,"p99":197.4,"retryRate":0},"acct":{"n":30,"answered":30,"p50":40.9,"p95":55.67,"p99":56.73,"retryRate":0},"radiusCpuTicks":4,"radiusRssKB":55720}
+PASS cohort 10 unique sales and closed same-id sessions
+{"count":50,"sent":200,"elapsedMs":2621,"perSecond":76.3,"auth":{"n":50,"answered":50,"p50":79.46,"p95":115.7,"p99":130.04,"retryRate":0},"acct":{"n":150,"answered":150,"p50":41.44,"p95":52.47,"p99":60.75,"retryRate":0},"radiusCpuTicks":15,"radiusRssKB":56688}
+PASS cohort 50 unique sales and closed same-id sessions
+{"count":100,"sent":400,"elapsedMs":4849,"perSecond":82.5,"auth":{"n":100,"answered":100,"p50":71.56,"p95":91.37,"p99":100.91,"retryRate":0},"acct":{"n":300,"answered":300,"p50":39.17,"p95":52.2,"p99":58.56,"retryRate":0},"radiusCpuTicks":28,"radiusRssKB":57360}
+PASS cohort 100 unique sales and closed same-id sessions
+{"count":500,"sent":2000,"elapsedMs":23745,"perSecond":84.2,"auth":{"n":500,"answered":500,"p50":66.16,"p95":92.19,"p99":128.14,"retryRate":0},"acct":{"n":1500,"answered":1500,"p50":39.16,"p95":52.25,"p99":69.34,"retryRate":0},"radiusCpuTicks":154,"radiusRssKB":57780}
+PASS cohort 500 unique sales and closed same-id sessions
+
+## confirm-cohort | UTC 2027-01-01 | exit 0 | 53s
+{"count":10,"sent":40,"elapsedMs":825,"perSecond":48.5,"auth":{"n":10,"answered":10,"p50":136.09,"p95":217.74,"p99":217.74,"retryRate":0},"acct":{"n":30,"answered":30,"p50":45.9,"p95":71.91,"p99":73.43,"retryRate":0},"radiusCpuTicks":4,"radiusRssKB":55740}
+PASS cohort 10 unique sales and closed same-id sessions
+{"count":50,"sent":200,"elapsedMs":2846,"perSecond":70.3,"auth":{"n":50,"answered":50,"p50":88.63,"p95":125.96,"p99":131.27,"retryRate":0},"acct":{"n":150,"answered":150,"p50":43.09,"p95":57.13,"p99":83.58,"retryRate":0},"radiusCpuTicks":14,"radiusRssKB":56776}
+PASS cohort 50 unique sales and closed same-id sessions
+{"count":100,"sent":400,"elapsedMs":5076,"perSecond":78.8,"auth":{"n":100,"answered":100,"p50":74.19,"p95":99.01,"p99":108.08,"retryRate":0},"acct":{"n":300,"answered":300,"p50":41.3,"p95":55.64,"p99":61.43,"retryRate":0},"radiusCpuTicks":28,"radiusRssKB":57380}
+PASS cohort 100 unique sales and closed same-id sessions
+{"count":500,"sent":2000,"elapsedMs":23426,"perSecond":85.4,"auth":{"n":500,"answered":500,"p50":65.18,"p95":86.29,"p99":114.27,"retryRate":0},"acct":{"n":1500,"answered":1500,"p50":38.86,"p95":51.87,"p99":65.21,"retryRate":0},"radiusCpuTicks":150,"radiusRssKB":57780}
+PASS cohort 500 unique sales and closed same-id sessions
+
+## release-cohort | UTC 2027-01-01 | exit 0 | 54s
+{"count":10,"sent":40,"elapsedMs":753,"perSecond":53.1,"auth":{"n":10,"answered":10,"p50":103.9,"p95":199.34,"p99":199.34,"retryRate":0},"acct":{"n":30,"answered":30,"p50":44.48,"p95":58.99,"p99":67.48,"retryRate":0},"radiusCpuTicks":3,"radiusRssKB":55704}
+PASS cohort 10 unique sales and closed same-id sessions
+{"count":50,"sent":200,"elapsedMs":2621,"perSecond":76.3,"auth":{"n":50,"answered":50,"p50":73.77,"p95":132.43,"p99":153.79,"retryRate":0},"acct":{"n":150,"answered":150,"p50":40.65,"p95":54.79,"p99":62.99,"retryRate":0},"radiusCpuTicks":15,"radiusRssKB":56616}
+PASS cohort 50 unique sales and closed same-id sessions
+{"count":100,"sent":400,"elapsedMs":4933,"perSecond":81.1,"auth":{"n":100,"answered":100,"p50":69.53,"p95":89.35,"p99":101.16,"retryRate":0},"acct":{"n":300,"answered":300,"p50":39.88,"p95":56.35,"p99":66.57,"retryRate":0},"radiusCpuTicks":29,"radiusRssKB":57260}
+PASS cohort 100 unique sales and closed same-id sessions
+{"count":500,"sent":2000,"elapsedMs":22726,"perSecond":88,"auth":{"n":500,"answered":500,"p50":63.63,"p95":79.62,"p99":112.13,"retryRate":0},"acct":{"n":1500,"answered":1500,"p50":37.59,"p95":51.28,"p99":61.25,"retryRate":0},"radiusCpuTicks":143,"radiusRssKB":57672}
+PASS cohort 500 unique sales and closed same-id sessions

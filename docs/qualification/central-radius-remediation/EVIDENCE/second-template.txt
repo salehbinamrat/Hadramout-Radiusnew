@@ -1,0 +1,3 @@
+## release-template | UTC 2027-01-01 | exit 0 | 10s
+PASS T53 generic HR05 becomes HR01 in username-only mode
+PASS 19 messages via 20 allowlisted codes, escaped fallback, 3 input errors, focus, Arabic and Persian digits, unchanged password, themes and offline rendering
