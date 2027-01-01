@@ -12,6 +12,7 @@ interface PaginationProps {
   pageSizeOptions?: number[];
   onLimitChange?: (limit: number) => void;
   alwaysVisible?: boolean;
+  shown?: number;
   touch?: boolean;
 }
 
@@ -25,12 +26,13 @@ export function Pagination({
   pageSizeOptions,
   onLimitChange,
   alwaysVisible = false,
+  shown,
   touch = false,
 }: PaginationProps) {
   if (totalPages <= 1 && !alwaysVisible) return null;
 
-  const from = total === 0 ? 0 : (page - 1) * limit + 1;
-  const to = Math.min(page * limit, total);
+  const from = !shown && shown !== undefined || total === 0 ? 0 : (page - 1) * limit + 1;
+  const to = from ? Math.min(from + (shown ?? limit) - 1, total) : 0;
 
   const pageNumbers: number[] = [];
   const maxButtons = touch ? 3 : 5;
@@ -48,8 +50,8 @@ export function Pagination({
   const numBtnBase = target + 'px-3 py-1.5 text-xs border rounded-lg transition';
 
   return (
-    <div className="flex flex-col sm:flex-row items-center justify-between gap-2 pt-2">
-      <div className="flex items-center gap-2 flex-wrap">
+    <div className="flex w-full min-w-0 flex-wrap flex-col sm:flex-row items-center justify-between gap-2 pt-2">
+      <div className="flex max-w-full items-center justify-center gap-2 flex-wrap">
         <p className="text-xs text-muted-foreground">
           {from}-{to} / {total.toLocaleString('en-US')}
         </p>
@@ -66,7 +68,7 @@ export function Pagination({
           </select>
         )}
       </div>
-      <div className={touch ? 'flex flex-wrap items-center justify-center gap-1' : 'flex items-center gap-1'}>
+      <div className={touch ? 'flex max-w-full flex-wrap items-center justify-center gap-1' : 'flex items-center gap-1'}>
         <button onClick={() => onPageChange(1)} disabled={disabled || page === 1} className={btnBase} title="الأولى">
           <ChevronsLeft className="w-3.5 h-3.5" />
         </button>

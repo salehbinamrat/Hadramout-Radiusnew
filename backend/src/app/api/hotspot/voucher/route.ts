@@ -8,10 +8,9 @@ import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scop
 import { canAccessRouter } from '@/server/auth/tenant-scope';
 import { issueVoucherRequest } from '@/server/services/voucher-issue-request';
 import { NextResponse } from 'next/server';
-import { ok, badRequest, notFound, serverError } from '@/lib/api-response';
+import { ok, badRequest, serverError } from '@/lib/api-response';
 import {
   listVouchers,
-  deleteVouchers,
   patchVouchers,
 } from '@/server/services/hotspot.service';
 
@@ -40,7 +39,8 @@ export async function GET(request: NextRequest) {
       search: searchParams.get('search'),
       createdOn: searchParams.get('createdOn') ?? undefined,
       page: Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10) || 1),
-      limit: Math.min(500, Math.max(1, Number.parseInt(searchParams.get('limit') || '100', 10) || 100)),
+      limit: Number(searchParams.get('limit')),
+      networkId: searchParams.get('networkId'),
       operatorScope,
     });
     return NextResponse.json(data, { headers: { 'Cache-Control': 'private, no-store' } });
@@ -59,35 +59,10 @@ export async function POST(request: Request) {
 }
 
 // DELETE - Delete voucher or batch
-export async function DELETE(request: Request) {
-  const authCheck = await requirePermission('vouchers.delete');
-  if (!authCheck.authorized) return authCheck.response;
-
-  try {
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id') ?? undefined;
-    const batchCode = searchParams.get('batchCode') ?? undefined;
-
-    if ((!id && !batchCode) || (id && batchCode) || searchParams.getAll('id').length > 1 || searchParams.getAll('batchCode').length > 1) {
-      return badRequest('حدّد معرّف كرت واحدًا أو رمز دفعة واحدًا');
-    }
-
-    const operatorScope = await resolveSessionOperatorScope(authCheck.session);
-    if (operatorScope.isDenied) {
-      return NextResponse.json({ success: false, error: 'ليس لديك صلاحية حذف الكروت.' }, { status: 403 });
-    }
-    const result = await deleteVouchers({ id, batchCode, operatorScope });
-    return ok({ message: `تم حذف ${result.count} كرت`, count: result.count });
-  } catch (error: unknown) {
-    const err = error as { code?: string; message?: string };
-    if (err.code === 'FORBIDDEN') return NextResponse.json({ success: false, error: err.message }, { status: 403 });
-    if (err.code === 'NOT_FOUND') return notFound(err.message);
-    if (err.code === 'VALIDATION') return badRequest(err.message!);
-    if (err.code === 'PROTECTED') return NextResponse.json({ error: err.message }, { status: 409 });
-    if (err.code === 'CONFLICT' || err.code === 'P2034') return NextResponse.json({ error: 'تعذر تأكيد نطاق الحذف. راجع القائمة.' }, { status: 409 });
-    logError('Delete voucher error:', error);
-    return serverError();
-  }
+export async function DELETE() {
+  const auth = await requirePermission('vouchers.delete');
+  if (!auth.authorized) return auth.response;
+  return NextResponse.json({error:'يلزم إجراء معاينة وتأكيد عبر خدمة إزالة الكروت.'}, {status:409});
 }
 
 // PATCH - Update agent, router, or profile for multiple vouchers

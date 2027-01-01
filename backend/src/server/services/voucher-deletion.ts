@@ -100,7 +100,7 @@ export async function unlinkedRows(tx: Transaction, rows: Voucher[]) {
 
 // The caller owns the serializable transaction. Keep accounting history and any
 // shared reply groups. No fire-and-forget work after reporting a successful delete.
-async function removeRows(tx: Transaction, where: Prisma.hotspotVoucherWhereInput, rows: Voucher[]) {
+export async function removeRows(tx: Transaction, where: Prisma.hotspotVoucherWhereInput, rows: Voucher[]) {
   for (let offset = 0; offset < rows.length; offset += CHUNK) {
     const part = rows.slice(offset, offset + CHUNK);
     const ids = part.map(v => v.id);

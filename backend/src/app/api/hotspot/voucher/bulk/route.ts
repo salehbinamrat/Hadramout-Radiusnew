@@ -41,7 +41,7 @@ HOTSPOT789,PASS789,different`;
 
       // Export scoped vouchers to CSV with formula-injection protection
       const vouchers = await prisma.hotspotVoucher.findMany({
-        where: scopeCheck.where as any,
+        where: { ...scopeCheck.where, retiredAt:null },
         include: {
           profile: true,
         },

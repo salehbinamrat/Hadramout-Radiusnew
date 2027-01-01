@@ -219,7 +219,7 @@ export async function summary(
   load('vouchers.count', (ids) =>
     prisma.hotspotVoucher.groupBy({
       by: ['status'],
-      where: { routerId: { in: ids }, usageBinding: { snapshot: { ownerId: ctx.member.organizationId } } },
+      where: { retiredAt: null, routerId: { in: ids }, usageBinding: { snapshot: { ownerId: ctx.member.organizationId } } },
       _count: true,
     }),
   );

@@ -16,7 +16,7 @@ export const sessionFields = {
   acctsessionid: true, framedipaddress: true, acctstarttime: true,
 } as const;
 type SessionRow = Prisma.radacctGetPayload<{ select: typeof sessionFields }>;
-type DisconnectTarget = { voucherId?: string; username: string; routerId: string | null; createdAt: Date };
+type DisconnectTarget = { retired?: boolean; voucherId?: string; username: string; routerId: string | null; createdAt: Date };
 
 // Coalesce simultaneous quota, pause and retry requests across backend workers.
 // Use the immutable local accounting row, never a user name or a client-supplied key.
@@ -174,6 +174,17 @@ export async function disconnectSessions(target: DisconnectTarget, send: typeof 
         // and the caller's authority after that wait, before sending.
         if (target.voucherId) {
           if (!await current()) throw Error('No longer authorized');
+          if (target.retired) {
+            // A queued retry must still refer to a HotSpot NAS in the original
+            // scope, including for system cards without a primary router.
+            const permitted = await prisma.$queryRaw<Array<{id:string}>>`
+              SELECT v.id FROM hotspot_vouchers v
+              JOIN voucher_nas_access av ON av.voucherId=v.id AND av.routerId=${router.id}
+              WHERE v.id=${target.voucherId} AND v.retired_at IS NOT NULL AND BINARY v.code=BINARY ${target.username}
+                AND NOT EXISTS (SELECT 1 FROM pppoe_users p WHERE p.username=v.code)
+              LIMIT 1`;
+            if (!permitted.length) throw Error('Target no longer verified');
+          }
           const latest = await prisma.radacct.findMany({ where:identity, take:2, select:sessionFields });
           if (latest.length !== 1 || !sameSession(row, latest[0])) throw Error('Session changed');
         }

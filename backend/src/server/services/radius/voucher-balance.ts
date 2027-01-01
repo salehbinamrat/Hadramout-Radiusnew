@@ -10,11 +10,11 @@ export async function readVoucherBalance(db: PrismaClient, operator: OperatorSco
   if (!scope.allowed || operator.isDenied) return null;
   return db.$transaction(async tx => {
     const card = await tx.hotspotVoucher.findFirst({
-      where: { id, ...scope.where },
+      where: { id, ...scope.where, retiredAt:null },
       select: {
         id: true, code: true, status: true, firstLoginAt: true, expiresAt: true, cancelledAt: true,
         pausedAt: true, pauseFreeze: true, pauseDeadline: true,
-        profile: { select: { usageQuota: true, usageDuration: true, usageDurationUnit: true } },
+        profile: { select: { name:true, validityUnit:true, validityValue:true, usageQuota: true, usageDuration: true, usageDurationUnit: true } },
       },
     });
     if (!card || card.id !== id) return null;
@@ -33,8 +33,10 @@ export async function readVoucherBalance(db: PrismaClient, operator: OperatorSco
     const frozen = !!card.pausedAt && card.pauseFreeze;
     const measured = hasArchive || inputCount > 0 || outputCount > 0;
     const timed = hasArchive || durationCount > 0;
-    const unused = !card.firstLoginAt && sessionCount === 0 && !hasArchive;
+    const latest = await tx.radacct.aggregate({where:{username:card.code},_max:{receivedAt:true}});
     return {
+      code:card.code, profile:card.profile.name, validityUnit:card.profile.validityUnit, validityValue:card.profile.validityValue,
+      firstLoginAt:card.firstLoginAt?.toISOString() ?? null, lastReceipt:latest._max.receivedAt?.toISOString() ?? null,
       checkedAt: new Date().toISOString(),
       status: card.cancelledAt ? 'CANCELLED' : card.pausedAt ? (frozen ? 'FROZEN' : 'STOPPED') : card.status,
       expiresAt: (card.expiresAt ?? (frozen && !card.firstLoginAt ? card.pauseDeadline : null))?.toISOString() ?? null,
@@ -47,10 +49,10 @@ export async function readVoucherBalance(db: PrismaClient, operator: OperatorSco
       downloadBytes: hasArchive || outputCount ? downloaded.toString() : null,
       usedBytes: measured ? used.toString() : null,
       limitBytes: limit?.toString() ?? null,
-      remainingBytes: limit !== null && (measured || unused) ? (used < limit ? limit - used : 0n).toString() : null,
+      remainingBytes: limit !== null && measured && inputCount === sessionCount && outputCount === sessionCount ? (used < limit ? limit - used : 0n).toString() : null,
       usedSeconds: timed ? seconds : null,
       limitSeconds: duration,
-      remainingSeconds: duration !== null && (timed || unused) ? Math.max(0, duration - seconds) : null,
+      remainingSeconds: duration !== null && timed && durationCount === sessionCount ? Math.max(0, duration - seconds) : null,
     };
   }, { isolationLevel: 'RepeatableRead' });
 }

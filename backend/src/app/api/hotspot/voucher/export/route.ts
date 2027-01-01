@@ -5,6 +5,7 @@ import { generateExcelBuffer, formatCurrencyExport, formatDateExport, generateVo
 import { requirePermission } from '@/server/middleware/api-auth';
 import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scope';
 import { resolveVoucherFilters, voucherStatuses, voucherRows, voucherSummary } from '@/server/services/voucher-list-filters';
+import {protectOutput} from '@/server/services/voucher-protection';
 import { currentPrintStock } from '@/server/services/voucher-print-stock';
 import { formatWIB } from '@/lib/timezone';
 
@@ -38,7 +39,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const operatorScope = await resolveSessionOperatorScope(auth.session);
-    const selection = resolveVoucherFilters({ operatorScope, routerId, profileId, agentId, batchCode, search, status, createdOn });
+    const selection = resolveVoucherFilters({ networkId: searchParams.get("networkId"), operatorScope, routerId, profileId, agentId, batchCode, search, status, createdOn });
     if (!selection) {
       return NextResponse.json({ error: 'ليس لديك صلاحية تصدير كروت هذه الشبكة' }, { status: 403 });
     }
@@ -147,6 +148,7 @@ export async function GET(req: NextRequest) {
       }
 
       const pdfBuffer = generateVoucherCardsPDF(vouchersForPrint, company?.name || 'Hadramout RADIUS');
+      await prisma.$transaction(tx=>protectOutput(tx,current));
 
       return new NextResponse(Buffer.from(pdfBuffer), {
         headers: {

@@ -75,7 +75,7 @@ export async function GET(request: NextRequest) {
     const base = { ...routerScope.where, agentId: { in: agents.map(a=>a.id) } };
     const [groups, monthly] = await Promise.all([
       prisma.hotspotVoucher.groupBy({
-        by:['agentId','status'], where: base, _count:{ _all:true,snapshotResellerFee:true }, _sum:{snapshotResellerFee:true},
+        by:['agentId','status'], where: {...base, OR:[{status:{not:'WAITING'}},{retiredAt:null}]}, _count:{ _all:true,snapshotResellerFee:true }, _sum:{snapshotResellerFee:true},
       }),
       prisma.hotspotVoucher.groupBy({
         by:['agentId'], where:{ ...base, status:{not:'WAITING'}, OR:[{soldAt:{gte:month.startUtc,lt:month.endExclusiveUtc}},{soldAt:null,firstLoginAt:{gte:month.startUtc,lt:month.endExclusiveUtc}}] },

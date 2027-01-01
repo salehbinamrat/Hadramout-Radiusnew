@@ -165,15 +165,15 @@ test('the confirmation expires after five minutes and query wildcards are litera
 });
 
 test('web and mobile preview on a URL that cannot trigger the legacy unconditional POST', () => {
-  const web = source('../../frontend/src/app/admin/hotspot/voucher/page.tsx');
+  const web = source('../../frontend/src/app/admin/hotspot/voucher/page.tsx') + source('../../frontend/src/components/hotspot/VoucherRemoval.tsx');
   const app = source('../../mobile/admin_app/lib/features/resources/hotspot_resources.dart');
   for (const text of [web, app]) {
-    assert.ok(text.includes("'/api/hotspot/voucher/delete-expired/scoped'"));
+    assert.ok(text.includes("'/api/hotspot/voucher/removal'"));
     assert.ok(!text.includes("'/api/hotspot/voucher/delete-expired'"));
     assert.match(text, /'preview'/);
-    assert.match(text, /'delete'/);
-    assert.match(text, /snapshot/);
-    assert.match(text, /protectedCount/);
+    assert.match(text, /'confirm'/);
+    assert.match(text, /token/);
+    assert.match(text, /retired/);
   }
   assert.ok(source('../../mobile/admin_app/lib/core/crud/crud_list_screen.dart').includes("'query': _query(1)"));
 });

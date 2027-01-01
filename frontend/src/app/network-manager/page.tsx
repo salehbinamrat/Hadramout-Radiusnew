@@ -1,4 +1,5 @@
 'use client';
+import { VoucherRemoval, type RemovalTarget, type RemovalResult } from '@/components/hotspot/VoucherRemoval';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 type Site = { id: string; name: string; networkId: string; network: string };
@@ -632,7 +633,7 @@ const commandText = {
   stop: 'إيقاف',
   resume: 'استئناف',
   retry: 'إعادة طلب الفصل',
-  delete: 'حذف نهائي',
+  delete: 'معاينة الإزالة', retire:'إزالة مع حفظ السجل',
   archive: 'أرشفة',
 };
 type Command = keyof typeof commandText;
@@ -645,6 +646,7 @@ type StockCard = {
   revision: number;
 };
 function Stock({ batchCode }: { batchCode: string }) {
+  const [target,setTarget] = useState<RemovalTarget>();
   const [page, setPage] = useState<{ cards: StockCard[]; more: boolean; page: number }>();
   const [busy, setBusy] = useState(false);
   const [message, say] = useState('');
@@ -693,12 +695,16 @@ function Stock({ batchCode }: { batchCode: string }) {
       <button className={button} onClick={() => load(1)}>
         كروت الدفعة
       </button>
+      {target && <VoucherRemoval target={target} close={()=>setTarget(undefined)}
+        request={(data,signal)=>json<RemovalResult>('removal',data,signal)}
+        refresh={()=>void load(page?.page ?? 1)} />}
       <p role="status">{message}</p>
       {page?.cards.map((card) => (
         <div key={card.id}>
           كرت {card.number} · {label(card.state)}{' '}
           {card.actions.map((op) => (
-            <button key={op} className={button} onClick={() => load(page.page, card, op)}>
+            <button key={op} className={button} onClick={() => op==='delete'||op==='retire'
+              ? setTarget({scope:'selected',filters:{batchCode},ids:[card.id]}) : load(page.page,card,op)}>
               {commandText[op]}
             </button>
           ))}

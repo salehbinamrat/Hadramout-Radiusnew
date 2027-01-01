@@ -412,6 +412,28 @@ async function main(){
  await disabledNode;
  console.log('PASS R25 two Node workers, same session 200 enabled and 403 disabled on both, RADIUS still active');
  console.log('PASS T77 active manager HTTP 200 then 403, live AAA accepted on second NAS, one sale 7340032 B');
+ await freshCard('retired-on-wire',200*MiB);
+ const lease=packet(1,'auth');
+ packet(1,'Start',0,lease);
+ packet(1,'Interim-Update',150,lease);
+ const removedCard=await db.hotspotVoucher.findFirstOrThrow({where:{code:user}});
+ const {voucherRemoval}=require('../src/server/services/voucher-removal.ts');
+ const inventory={admin:buildOperatorScope(actor)};
+ const target={scope:'selected',ids:[removedCard.id],filters:{}};
+ const preview=await voucherRemoval(db,inventory,{...target,action:'preview'});
+ assert.equal(preview.active,1);
+ const outcome=await voucherRemoval(db,inventory,{...target,action:'confirm',token:preview.token});
+ assert.equal(outcome.retired,1);
+ expected=undefined;
+ packet(1,'auth',0,undefined,true);
+ for(let replay=0;replay<2;replay++) packet(1,'Stop',180,lease);
+ const retiredUsage=await db.radacct.findMany({where:{username:user}});
+ assert.equal(retiredUsage.length,1);
+ assert.ok(retiredUsage[0].acctstoptime);
+ assert.equal(retiredUsage[0].acctinputoctets,180n);
+ assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
+ packet(1,'auth',0,undefined,true);
+ console.log('PASS removal 10 FreeRADIUS active retired, new login denied, two late Stops settled at 180 bytes and one sale');
  await require('../src/server/middleware/rate-limit.ts').disconnectRateLimitStore();
  if (process.env.LAB_SCENARIO==='outage') {
    await freshCard('probe-off',200*MiB);

@@ -12,14 +12,14 @@ export async function getVouchers(params: VoucherListQuery) {
 }
 
 export async function getVoucherStats(): Promise<{ total: number; waiting: number; used: number; expired: number }> {
-  const [_total, waiting, used, expired] = await Promise.all([
-    hotspotRepository.countByStatus('WAITING').then(() => 0), // placeholder — real count below
+  const [active, waiting, sold, expired] = await Promise.all([
+    hotspotRepository.countByStatus('ACTIVE'),
     hotspotRepository.countByStatus('WAITING'),
-    hotspotRepository.countByStatus('USED'),
+    hotspotRepository.countByStatus('SOLD'),
     hotspotRepository.countByStatus('EXPIRED'),
   ])
 
-  // total = sum of all statuses
+  const used = active + sold
   return { total: waiting + used + expired, waiting, used, expired }
 }
 

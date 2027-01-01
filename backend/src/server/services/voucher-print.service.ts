@@ -1,4 +1,5 @@
 import 'server-only';
+import {protectOutput} from './voucher-protection';
 import { logError } from '@/server/logger';
 import { designDigest } from '../../lib/print-sheet';
 import { readFile } from 'node:fs/promises';
@@ -192,6 +193,7 @@ export async function printVoucherHtml(
           validity: v.profile.validityValue + ' ' + (unitAr[v.profile.validityUnit] || v.profile.validityUnit),
         },
       })), paper);
+      await prisma.$transaction(tx=>protectOutput(tx,vouchers));
       return new NextResponse(new Uint8Array(pdf.bytes), { headers: {
         'Content-Type': 'application/pdf', 'Cache-Control': 'private, no-store',
         'Content-Disposition': 'attachment; filename="vouchers-' + jobSlice.jobId + '-part-' + jobSlice.part + '.pdf"',
@@ -340,6 +342,7 @@ export async function printVoucherHtml(
     }
 
     const recordAttempt = async () => {
+      await prisma.$transaction(tx=>protectOutput(tx,vouchers));
       if (!track) return {};
       const versions = new Map(resolved.map(({ template }) => [template!.id, template!.updatedAt]));
       const attemptId = await track([...versions].map(([id, date]) => ({ id, version: date.toISOString() })));

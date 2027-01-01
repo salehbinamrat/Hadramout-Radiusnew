@@ -188,6 +188,7 @@ test('hotspot preserves completed batches if a later batch and the final count f
       count: async () => { throw Error('private database error'); },
     },
     $transaction: async fn => {
+      if (fn.name === 'purgeAttempts') return fn();
       if (++batches === 2) throw Error('private database error');
       const replies = [[{}], cards, [{username:'v1', groupname:'hotspot-a-v1', id:1, value:'10', shared:0n}]];
       return fn({$queryRaw: async () => replies.shift(), $executeRaw: async () => 1});
@@ -200,13 +201,15 @@ test('hotspot preserves completed batches if a later batch and the final count f
       acquireCronLock: async () => 'fixture', startHeartbeat: () => null, releaseCronLock: async () => {},
     },
     '@/server/services/mikrotik/hotspot-voucher.service': { fetchAllVoucherStatusesFromMikrotik: async () => ({ results: [] }) },
+    '@/server/services/voucher-access': { retryRetiredVouchers: async () => {} },
+    '@/server/services/voucher-protection': {purgeAttempts: async () => cleanup.push('attempts protected and purged')},
     '@/server/services/radius/hotspot-sync.service': {
       syncVoucherStatusFromRadius: async () => ({ activated: 3, expired: 6, errors: [] }),
     },
   });
   const hotspot = await jobs.runHotspotSync();
   assert.equal(cleanup.length,2);
-  assert.match(cleanup[0],/DELETE FROM radius_attempts/);
+  assert.equal(cleanup[0],'attempts protected and purged');
   assert.match(cleanup[1],/DELETE FROM cron_lock WHERE job_key LIKE 'card!_dc!_%' ESCAPE '!'\s+AND expires_at <= UTC_TIMESTAMP\(3\) ORDER BY job_key LIMIT 5000/);
   assert.equal(hotspot.activated, 3);
   assert.equal(hotspot.expired, 6);

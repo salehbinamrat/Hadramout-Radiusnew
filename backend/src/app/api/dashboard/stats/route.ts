@@ -107,10 +107,10 @@ export async function GET(request: NextRequest) {
       const [voucherStatusGroups, unused] = await Promise.all([
         prisma.hotspotVoucher.groupBy({
           by: ['status'],
-          where: scopedVoucherWhere as any,
+          where: { ...(scopedVoucherWhere as any), retiredAt:null },
           _count: { _all: true },
         }),
-        prisma.hotspotVoucher.count({ where: { ...(scopedVoucherWhere as any), status: 'WAITING', firstLoginAt: null } }),
+        prisma.hotspotVoucher.count({ where: { ...(scopedVoucherWhere as any), retiredAt:null, status: 'WAITING', firstLoginAt: null } }),
       ]);
       for (const row of voucherStatusGroups) {
         const cnt = Number(row._count?._all ?? 0);
@@ -134,7 +134,7 @@ export async function GET(request: NextRequest) {
             ON rc.username = hv.code
            AND rc.attribute = 'Auth-Type'
            AND rc.value = 'Reject'
-          WHERE 1 = 1
+          WHERE hv.retired_at IS NULL
           ${routerSqlCondition}
         `);
         disabledVouchers = Number(rows?.[0]?.cnt ?? 0);

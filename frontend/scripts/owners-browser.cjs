@@ -96,6 +96,12 @@ module.exports = async function test({ handler, organizationId, verify, prepareR
       await page.locator('form:has(input[name=web]) input[aria-label][name="' + key + '"]').fill(value);
     }
     await page.locator('input[name="web"]').check();
+    const retireControl = page.getByLabel('إزالة كرت مع حفظ السجل');
+    assert.equal(await retireControl.isChecked(), false);
+    await retireControl.check();
+    await retireControl.evaluate(el=>el.scrollIntoView({block:'center'}));
+    if(dest) await page.screenshot({path:path.join(dest,'retirement-permission.png'),mask:[page.locator('input[name="password"]'),page.locator('input[name="phone"]')]});
+    await retireControl.uncheck();
     await page.getByLabel('المتصلون والجلسات').check();
     for (const name of ['نجم نت ·', 'انتظار 2 ·', 'انتظار 3 ·']) await page.getByRole('checkbox',{name}).check();
     for (const label of ['استلام تنبيهات الربط والمحاسبة','فتح تفاصيل التنبيه']){

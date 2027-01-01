@@ -17,7 +17,8 @@ import { prisma } from '@/server/db/client';
 import { hotspotRateReply } from '@/lib/hotspot-speed';
 import { logActivity } from '@/server/services/activity-log.service';
 import { assignIssuedStock, transferStock } from './voucher-transfer';
-import { deleteVoucherSelection, voucherInputError } from '@/server/services/voucher-deletion';
+import { voucherPageSize } from '@/lib/voucher-pagination';
+import { voucherInputError } from '@/server/services/voucher-deletion';
 import { createAgentNotificationAndPush } from '@/server/services/agent-notification.service';
 import { formatInTimeZone } from 'date-fns-tz';
 import { WIB_TIMEZONE } from '@/lib/timezone';
@@ -82,7 +83,8 @@ function generatePassword(length: number, codeType: string, code: string): strin
 // ─── List ─────────────────────────────────────────────────────────────────────
 
 export async function listVouchers(params: ListVouchersParams) {
-  const { page = 1, limit = 100 } = params;
+  const { page = 1 } = params;
+  const limit = voucherPageSize(params.limit);
   const selection = resolveVoucherFilters(params);
   if (!selection) {
     return {
@@ -109,11 +111,15 @@ export async function listVouchers(params: ListVouchersParams) {
     return {...summary,vouchers:rows.map(v=>({...v,extraRouterIds:grouped.get(v.id)??[]}))};
   }, { isolationLevel: 'RepeatableRead', timeout: 30_000 });
 
+  const networks = await prisma.radiusNetwork.findMany({
+    where:{members:{some:scopedRouterIds ? {routerId:{in:scopedRouterIds}} : {}}},
+    select:{id:true,name:true},orderBy:{name:'asc'},
+  });
   const batchesWhere = scopedRouterIds !== null
     ? { routerId: { in: scopedRouterIds } }
     : undefined;
   const batches = await prisma.hotspotVoucher.groupBy({
-    where: batchesWhere,
+    where: { ...batchesWhere, retiredAt: null },
     by: ['batchCode'],
     orderBy: { batchCode: 'desc' },
   });
@@ -139,7 +145,7 @@ export async function listVouchers(params: ListVouchersParams) {
   }));
 
   return {
-    batchPdf, vouchers: vouchersWithLocalTime,
+    networks, batchPdf, vouchers: vouchersWithLocalTime,
     batches: batches.map((b) => b.batchCode).filter(Boolean),
     codeTypes,
     total,
@@ -421,64 +427,6 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
   }
 
   return response;
-}
-
-// ─── Delete ───────────────────────────────────────────────────────────────────
-
-export async function deleteVouchers(params: { id?: string; batchCode?: string; operatorScope?: OperatorScope | null }) {
-  const { id, batchCode, operatorScope } = params;
-  if (!operatorScope) throw voucherInputError('لم يتحدد نطاق الكروت.', 'FORBIDDEN');
-  const scopeWhere = intersectRouterScope(operatorScope, null, 'routerId');
-  if (!scopeWhere.allowed) {
-    throw Object.assign(new Error('ليس لديك صلاحية حذف الكروت في هذا النطاق'), { code: 'FORBIDDEN' });
-  }
-
-  if (batchCode) {
-    const batchWhere = { batchCode, ...(scopeWhere.where as Record<string, unknown>) };
-    const vouchersToDelete = await deleteVoucherSelection(prisma, batchWhere);
-    if (vouchersToDelete.length === 0) {
-      throw Object.assign(new Error('الدفعة غير موجودة أو خارج نطاق صلاحيتك'), { code: 'NOT_FOUND' });
-    }
-
-    // Notify agents
-    const agentIds = [...new Set(vouchersToDelete.filter((v) => v.agentId).map((v) => v.agentId))];
-    for (const agentIdValue of agentIds) {
-      if (agentIdValue) {
-        const count = vouchersToDelete.filter((v) => v.agentId === agentIdValue).length;
-        const profileName = vouchersToDelete.find((v) => v.agentId === agentIdValue)?.profile.name ?? 'Unknown';
-        try {
-          await createAgentNotificationAndPush(agentIdValue, {
-            type: 'voucher_deleted',
-            title: 'تم حذف الكرت',
-            message: `قام المسؤول بحذف ${count} كرت من باقة ${profileName} ضمن الدفعة ${batchCode}.`,
-          });
-        } catch (err) {
-          pinoLogError('Failed to create agent notification:', err);
-        }
-      }
-    }
-
-    return { count: vouchersToDelete.length };
-  }
-
-  if (id) {
-    const [voucher] = await deleteVoucherSelection(prisma, { id, ...scopeWhere.where });
-    if (!voucher) throw Object.assign(new Error('الكرت غير موجود أو خارج نطاقك'), { code: 'NOT_FOUND' });
-    if (voucher.agentId) {
-      try {
-        await createAgentNotificationAndPush(voucher.agentId, {
-          type: 'voucher_deleted',
-          title: 'تم حذف الكرت',
-          message: 'حذف المسؤول كرتًا من باقة (' + voucher.profile.name + ').',
-        });
-      } catch (err) {
-        pinoLogError('Failed to notify agent about voucher deletion', err);
-      }
-    }
-    return { count: 1 };
-  }
-
-  throw Object.assign(new Error('Voucher ID or Batch Code required'), { code: 'VALIDATION' });
 }
 
 // ─── Patch (bulk update) ──────────────────────────────────────────────────────

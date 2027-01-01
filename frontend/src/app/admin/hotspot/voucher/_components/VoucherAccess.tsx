@@ -60,20 +60,25 @@ export function VoucherAccess({card, canManage, refresh}: {card: AccessCard; can
     }
   }
   if (!card.pausedAt && card.status === 'EXPIRED') return null
-  return <div className="flex flex-wrap items-center gap-2 text-xs">
-    {card.pausedAt && <div className="space-y-1">
-      <strong className="text-destructive">{fixedCutoff ? 'معلّق · تاريخ الانتهاء ثابت' : card.pauseFreeze ? 'معلّق · المدة مجمّدة' : 'موقوف · الصلاحية مستمرة'}</strong>
-      {card.pauseFreeze && !fixedCutoff && <p>المتبقي <bdi className="font-mono">{balance(card.frozenMs)}</bdi></p>}
-      <p>{working ? 'جارٍ التحقق من الفصل' : card.disconnectState === 'confirmed' ? 'أُغلقت سجلات الجلسات. راجع سبب النهاية في المحاسبة.' :
-        card.disconnectState === 'awaiting_stop' ? 'أكّد الراوتر طلب الفصل · بانتظار المحاسبة النهائية' :
-        card.disconnectState === 'pending' ? 'الفصل غير مؤكد. راجع الجلسة في الراوتر وسجل المحاسبة.' :
+  return <div className="flex items-center gap-2 text-xs">
+    {card.pausedAt && <details className="max-w-48 whitespace-normal">
+      <summary className="cursor-pointer whitespace-nowrap font-medium text-destructive">{card.pauseFreeze?'معلّق':'موقوف'}</summary>
+      <p>{fixedCutoff ? 'تاريخ الانتهاء ثابت' : card.pauseFreeze ? 'المدة مجمّدة' : 'الصلاحية مستمرة'}</p>
+      {card.pauseFreeze && !fixedCutoff && <p>المتبقي <bdi>{balance(card.frozenMs)}</bdi></p>}
+      <p>{working ? 'جارٍ التحقق من الفصل' : card.disconnectState === 'confirmed' ? 'أُغلقت سجلات الجلسات' :
+        card.disconnectState === 'awaiting_stop' ? 'بانتظار المحاسبة النهائية' :
         card.disconnectState === 'idle' ? 'لا جلسات مفتوحة' : 'الفصل غير مؤكد'}</p>
-    </div>}
-    {notice && card.pausedAt && ['pending','awaiting_stop'].includes(card.disconnectState ?? '') && <p role="status">{notice}</p>}
-    {canManage && !working && (card.pausedAt ? <>
-      {card.status !== 'EXPIRED' && <button type="button" className="underline py-2 text-primary" onClick={()=>begin('resume')}>إعادة التفعيل</button>}
-      <button type="button" className="underline py-2" onClick={()=>begin('retry')}>إعادة محاولة الفصل</button>
-    </> : <button type="button" className="underline py-2 text-primary" onClick={()=>begin('pause')}>إيقاف أو تعليق</button>)}
+    </details>}
+    {notice && card.pausedAt && ['pending','awaiting_stop'].includes(card.disconnectState ?? '') &&
+      <p role="status" className="max-w-48 whitespace-normal">{notice}</p>}
+    {canManage && !working && (card.pausedAt ?
+      <select value="" aria-label="إدارة الإيقاف" className="min-h-10 sm:min-h-8 max-w-24 rounded-lg border bg-card px-2"
+        onChange={e=>begin(e.target.value as Action)}>
+        <option value="" disabled>إدارة</option>
+        {card.status !== 'EXPIRED' && <option value="resume">إعادة التفعيل</option>}
+        <option value="retry">إعادة محاولة الفصل</option>
+      </select> :
+      <button type="button" className="min-h-10 sm:min-h-8 whitespace-nowrap rounded-lg border bg-card px-2 text-primary hover:bg-muted" onClick={()=>begin('pause')}>إيقاف أو تعليق</button>)}
     {choice && <Dialog open onOpenChange={open=>{if(!open && !busy)setChoice(undefined)}}>
       <DialogContent dir="rtl" className="max-w-md">
         <DialogHeader><DialogTitle>{labels[choice.action]} · <bdi>{card.code}</bdi></DialogTitle>

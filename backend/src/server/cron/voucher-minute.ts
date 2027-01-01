@@ -58,7 +58,7 @@ async function updateBatch(owner: string, after: string, ceiling: string) {
 
     const page = await tx.$queryRaw<Card[]>`
       SELECT id, code, expiresAt FROM hotspot_vouchers
-      WHERE status = 'ACTIVE' AND expiresAt IS NOT NULL
+      WHERE retired_at IS NULL AND status = 'ACTIVE' AND expiresAt IS NOT NULL
         AND id > ${after} AND id <= ${ceiling}
       ORDER BY id LIMIT ${BATCH} FOR UPDATE`;
     if (!page.length) return null;
@@ -109,10 +109,13 @@ export async function runHotspotSync() {
   const start = Date.now();
   const stats = { ...counters(), timeoutChunks: 0 };
   const result = await withVoucherSync(async owner => {
+    const { retryRetiredVouchers } = await import('@/server/services/voucher-access');
+    try { await retryRetiredVouchers(); } catch { logError('[Voucher] retirement queue unavailable'); }
     const { mikrotik, radius } = await syncStatus();
     const errors = [...radius.errors, ...mikrotik.results.flatMap(r => r.errors)];
     try {
-      await prisma.$executeRaw`DELETE FROM radius_attempts WHERE created_at < UTC_TIMESTAMP(3) - INTERVAL 24 HOUR ORDER BY created_at LIMIT 5000`;
+      const {purgeAttempts}=await import('@/server/services/voucher-protection');
+      await prisma.$transaction(purgeAttempts);
     } catch { errors.push('تعذّر تنظيف سجل محاولات المصادقة المنتهي'); }
     try {
       await prisma.$executeRaw`DELETE FROM cron_lock WHERE job_key LIKE 'card!_dc!_%' ESCAPE '!'
@@ -122,7 +125,7 @@ export async function runHotspotSync() {
     try {
       // A finite upper bound keeps inserts during a run for the next tick.
       const last = await prisma.hotspotVoucher.findFirst({
-        where: { status: 'ACTIVE', expiresAt: { not: null } }, select: { id: true }, orderBy: { id: 'desc' },
+        where: { retiredAt: null, status: 'ACTIVE', expiresAt: { not: null } }, select: { id: true }, orderBy: { id: 'desc' },
       });
       let cursor = '';
       while (last && cursor !== last.id) {
@@ -142,7 +145,7 @@ export async function runHotspotSync() {
     // A failed reporting query cannot undo prior activations or committed updates.
     let total: number | null = null;
     try {
-      total = await prisma.hotspotVoucher.count({ where: { status: 'ACTIVE' } });
+      total = await prisma.hotspotVoucher.count({ where: { retiredAt: null, status: 'ACTIVE' } });
     } catch {
       errors.push('تعذّر حصر الكروت النشطة بعد المزامنة');
     }

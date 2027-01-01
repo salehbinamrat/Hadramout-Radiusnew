@@ -235,41 +235,6 @@ export async function syncVoucherToRadius(
 }
 
 /**
- * Remove voucher from RADIUS
- * Also removes the unique radgroupreply entries
- */
-export async function removeVoucherFromRadius(code: string) {
-  try {
-    const voucher = await prisma.hotspotVoucher.findUnique({
-      where: { code },
-      include: { profile: true }
-    })
-
-    if (voucher) {
-      const profileName = voucher.profile.name.toLowerCase().replace(/[^a-z0-9]/g, '')
-      const uniqueGroupName = `hotspot-${profileName}-${code}`
-      
-      await prisma.radgroupreply.deleteMany({
-        where: { groupname: uniqueGroupName }
-      })
-    }
-
-    await prisma.radcheck.deleteMany({
-      where: { username: code }
-    })
-
-    await prisma.radusergroup.deleteMany({
-      where: { username: code }
-    })
-
-    return { success: true }
-  } catch (error) {
-    logError('Remove voucher from RADIUS error:', error)
-    throw error
-  }
-}
-
-/**
  * Sync voucher statuses from RADIUS radacct table.
  * For RADIUS-mode routers, active sessions are in radacct (acctstoptime IS NULL).
  * This updates voucher status to ACTIVE and sets firstLoginAt from acctstarttime.
@@ -311,7 +276,7 @@ export async function syncVoucherStatusFromRadius(): Promise<{
       } catch { errors.push('تعذر تثبيت أول استخدام لأحد الكروت'); }
     }
     const expired = await prisma.hotspotVoucher.updateMany({
-      where: { status: { in: ['WAITING','ACTIVE','SOLD'] }, expiresAt: { lte: now } },
+      where: { retiredAt: null, status: { in: ['WAITING','ACTIVE','SOLD'] }, expiresAt: { lte: now } },
       data: { status: 'EXPIRED' },
     });
     return { activated, expired: expired.count, total: candidates.length, errors };
@@ -328,7 +293,7 @@ export async function syncVoucherStatusFromRadius(): Promise<{
 export async function syncBatchToRadius(batchCode: string) {
   try {
     const vouchers = await prisma.hotspotVoucher.findMany({
-      where: { batchCode },
+      where: { retiredAt: null, batchCode },
       include: { profile: true }
     })
 
@@ -364,7 +329,7 @@ export async function syncExistingHotspotVoucherRates(profileId: string, previou
   let updated = 0
   while (true) {
     const vouchers = await prisma.hotspotVoucher.findMany({
-      where: { profileId, ...(cursor ? { id: { gt: cursor } } : {}) },
+      where: { retiredAt: null, profileId, ...(cursor ? { id: { gt: cursor } } : {}) },
       select: { id: true, code: true }, orderBy: { id: 'asc' }, take: 250,
     })
     if (!vouchers.length) break

@@ -7,6 +7,7 @@ import { escapeVoucherSearch, voucherCreationRange } from './voucher-deletion';
 export const voucherStatuses = ['ACTIVE', 'EXPIRED', 'WAITING', 'SOLD'];
 
 export interface ListVouchersParams {
+  networkId?: string | null;
   profileId?: string | null;
   batchCode?: string | null;
   status?: string | null;
@@ -44,7 +45,9 @@ export function resolveVoucherFilters(params: ListVouchersParams) {
     ? routerId ? [routerId] : [...(scope.allowedRouterIds || [])].sort()
     : null;
 
-  const conditions: Prisma.Sql[] = [Prisma.sql`1 = 1`];
+  const networkId = selected(params.networkId);
+  const conditions: Prisma.Sql[] = [Prisma.sql`v.retired_at IS NULL`];
+  if (networkId) conditions.push(Prisma.sql`EXISTS (SELECT 1 FROM radius_members rm WHERE rm.routerId=v.routerId AND rm.networkId=${networkId})`);
   if (scopedRouterIds) {
     if (!scopedRouterIds.length) return null;
     conditions.push(Prisma.sql`v.routerId IN (${Prisma.join(scopedRouterIds)})`);
@@ -63,7 +66,7 @@ export function resolveVoucherFilters(params: ListVouchersParams) {
   const rows = status ? Prisma.sql`${base} AND v.status = ${status}` : base;
   return {
     scopedRouterIds, status, isDisabledFilter, base, rows,
-    identity: [scope?.userId, scope?.isGlobal, params.status === 'PAUSED', scopedRouterIds, routerId, agentId, profileId, batchCode, status, isDisabledFilter, search, params.createdOn],
+    identity: [scope?.userId, scope?.isGlobal, params.status === 'PAUSED', scopedRouterIds, networkId, routerId, agentId, profileId, batchCode, status, isDisabledFilter, search, params.createdOn],
   };
 }
 
@@ -111,6 +114,12 @@ export async function voucherRows(
   const subset = ids?.length ? Prisma.sql`AND v.id IN (${Prisma.join(ids)})` : Prisma.empty;
   const rows = await tx.$queryRaw<Record<string, unknown>[]>`
     SELECT v.*,
+      (v.status='WAITING' AND v.pausedAt IS NULL AND v.cancelledAt IS NULL AND v.soldAt IS NULL AND v.settledAt IS NULL
+        AND v.firstLoginAt IS NULL AND v.lastUsedBy IS NULL AND v.orderId IS NULL
+        AND (v.expiresAt IS NULL OR v.expiresAt > UTC_TIMESTAMP(3))
+        AND NOT EXISTS (SELECT 1 FROM radcheck rc WHERE rc.username=v.code AND rc.attribute='Auth-Type' AND rc.value='Reject')
+        AND NOT EXISTS (SELECT 1 FROM radacct ra WHERE ra.username=v.code)
+        AND NOT EXISTS (SELECT 1 FROM radacct_usage_archive ar WHERE ar.username=v.code)) AS available,
       (SELECT s.label FROM voucher_usage_bindings b JOIN voucher_usage_scopes s
          ON b.batchCode=s.batchCode WHERE b.voucherId=v.id) AS scopeLabel,
       p.name as \`profile.name\`, v.snapshot_selling_price as \`profile.sellingPrice\`,

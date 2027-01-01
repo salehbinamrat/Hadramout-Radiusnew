@@ -607,6 +607,13 @@ CrudConfig vouchersConfig({
 
   Json profileOf(Json v) => mapOf(v, 'profile') ?? const {};
   List<Json> sel(Json s) => (s['items'] as List).cast<Json>();
+  List<Json> availableOnly(Json s) {
+    final rows=sel(s);
+    if(rows.isEmpty || rows.any((v)=>v['status']!='WAITING' || v['pausedAt']!=null || v['available']==false)){
+      throw ApiException('اختر الكروت المتاحة فقط لهذا الإجراء.');
+    }
+    return rows;
+  }
 
   String frozenTime(Json v) {
     final ms = v['frozenMs'];
@@ -639,6 +646,25 @@ CrudConfig vouchersConfig({
         ((v['pausedAt'] != null) == (action == 'resume' || action == 'retry')),
   );
 
+  Future<bool> removeStock(BuildContext ctx, String scope, Json filters, [List? ids]) async {
+    const path = '/api/hotspot/voucher/removal';
+    final target = {'scope':scope, 'filters':filters, if(ids!=null) 'ids':ids};
+    final plan = await _api.post(path, data:{...target,'action':'preview'});
+    if (!ctx.mounted) return false;
+    if (plan is! Map || plan['target'] is! int || plan['token'] is! String || plan['blocked'] != 0) {
+      throw ApiException('تعذرت المعاينة أو توجد كروت قيد المعالجة. حدّث القائمة.');
+    }
+    final ok = await confirmAction(ctx, title:'معاينة إزالة ${plan['target']} كرت',
+      message:"الشبكات ${plan['networks']} · الراوترات ${plan['routers']}\nالدفعة ${plan['batches']} · الباقة ${plan['profiles']}\nالمرشحات $filters\nحذف نهائي غير قابل للتراجع ${plan['hard']} · حفظ السجلات ${plan['retired']}\nقد تحتاج إلى فصل ${plan['active']} من الإجمالي. التأكيد صالح لخمس دقائق.",
+      confirmLabel:'تأكيد إزالة ${plan['target']} كرت',destructive:true);
+    if (!ok || !ctx.mounted) return false;
+    final result=await _api.postLong(path,data:{...target,'action':'confirm','token':plan['token']});
+    if(!ctx.mounted)return false;
+    if(result is! Map || result['remaining']!=0 || result['target']!=plan['target'])throw ApiException('تعذر تأكيد النتيجة. راجع المخزون.');
+    showToast(ctx,"حذف نهائي ${result['hard']} · حفظ السجل ${result['retired']} · الفصل قيد التحقق ${result['pending']}");
+    return true;
+  }
+
   Json filtersOf(Json action) {
     final query = mapOf(action, 'query');
     if (query == null) throw ApiException('تعذر تحديد نطاق الكروت. حدّث القائمة.');
@@ -652,7 +678,6 @@ CrudConfig vouchersConfig({
   return CrudConfig(
     title: 'كروت Hotspot',
     createPermission: 'vouchers.generate',
-    deletePermission: 'vouchers.delete',
     noun: 'الكرت',
     icon: Icons.confirmation_number_rounded,
     fetch: (q) => _api.get('/api/hotspot/voucher', query: {...q}),
@@ -825,9 +850,9 @@ CrudConfig vouchersConfig({
       }
     },
     canEdit: (_) => false,
-    delete: CrudRoutes.deleteById('/api/hotspot/voucher'),
-    deleteMessage: (v) => 'سيتم حذف الكرت ${v['code']} من النظام وRADIUS.',
     itemActions: [
+      CrudAction('إزالة الكرت', Icons.delete_outline_rounded,
+        (ctx,v)=>removeStock(ctx,'selected',{},[v['id']]),kind:ActionKind.danger,anyPermission:const ['global']),
       control('pause', 'تعليق وتجميد المدة', Icons.pause_circle_outline),
       control('stop', 'إيقاف دون تجميد', Icons.stop_circle_outlined),
       control('resume', 'إعادة التفعيل', Icons.play_circle_outline),
@@ -847,34 +872,24 @@ CrudConfig vouchersConfig({
       CrudAction(
         'حذف الدفعة كاملة',
         Icons.delete_sweep_rounded,
-        (ctx, v) async {
-          final ok = await confirmAction(
-            ctx,
-            title: 'حذف الدفعة ${v['batchCode']}?',
-            message: 'سيتوقف حذف الدفعة بالكامل إذا تضمنت كروتًا مستخدمة أو مرتبطة بطلبات أو مبيعات.',
-            confirmLabel: 'حذف الدفعة',
-            destructive: true,
-          );
-          if (!ok || !ctx.mounted) return false;
-          return runAction(ctx, () => _api.delete('/api/hotspot/voucher', query: {'batchCode': v['batchCode']}), success: 'تم حذف الدفعة.');
-        },
+        (ctx,v)=>removeStock(ctx,'batch',{'batchCode':v['batchCode']}),
         kind: ActionKind.danger,
-        anyPermission: const ['vouchers.delete'],
+        anyPermission: const ['global'],
         visible: (v) => v['batchCode'] != null,
       ),
     ],
     bulkActions: [
       CrudAction('طباعة', Icons.print_rounded, (ctx, s) async {
-        await showVoucherPrintSheet(ctx, sel(s));
+        await showVoucherPrintSheet(ctx, availableOnly(s));
         return false;
       }, anyPermission: const ['vouchers.print']),
-      CrudAction('إرسال عبر واتساب', Icons.chat_rounded, (ctx, s) => _sendWa(ctx, sel(s)), anyPermission: const ['whatsapp.send']),
+      CrudAction('إرسال عبر واتساب', Icons.chat_rounded, (ctx, s) => _sendWa(ctx, availableOnly(s)), anyPermission: const ['whatsapp.send']),
       CrudAction(
         'تعديل الباقة / الراوتر / الوكيل',
         Icons.edit_rounded,
         (ctx, s) => openForm(
           ctx,
-          title: 'تعديل ${sel(s).length} كرت',
+          title: 'تعديل ${availableOnly(s).length} كرت',
           fields: [
             const FieldSpec.note('اترك الحقول التي لا تريد تعديلها فارغة.'),
             FieldSpec('profileId', 'الباقة', type: FieldType.select, loadOptions: Lookups.hotspotProfiles),
@@ -887,7 +902,7 @@ CrudConfig vouchersConfig({
           onSubmit: (v) async {
             const path = '/api/hotspot/voucher';
             final body = {
-              'ids': [for (final x in sel(s)) x['id']],
+              'ids': [for (final x in availableOnly(s)) x['id']],
               for (final e in v.entries) if (!isBlank(e.value) && e.value != false) e.key: e.value,
             };
             final preview = await _api.patch(path, data: {...body, 'preview': true});
@@ -904,26 +919,9 @@ CrudConfig vouchersConfig({
         ),
         anyPermission: const ['hotspot.manage'],
       ),
-      CrudAction('حذف', Icons.delete_outline_rounded, (ctx, s) async {
-        final ok = await confirmAction(
-          ctx,
-          title: 'حذف ${sel(s).length} كرت؟',
-          message: 'سيتم حذف الكروت المحددة من النظام وفق سياسة RADIUS.',
-          confirmLabel: 'حذف',
-          destructive: true,
-        );
-        if (!ok || !ctx.mounted) return false;
-        return runAction(
-          ctx,
-          () => _api.postLong(
-            '/api/hotspot/voucher/delete-multiple',
-            data: {
-              'voucherIds': [for (final x in sel(s)) x['id']],
-            },
-          ),
-          success: 'تم حذف الكروت.',
-        );
-      }, kind: ActionKind.danger, anyPermission: const ['vouchers.delete']),
+      CrudAction('إزالة المحدد', Icons.delete_outline_rounded,
+        (ctx,s)=>removeStock(ctx,'selected',{},[for(final x in sel(s)) x['id']]),
+        kind:ActionKind.danger,anyPermission:const ['global']),
     ],
     toolbar: [
       CrudAction('باقات Hotspot', Icons.wifi_rounded, (ctx, _) async {
@@ -1042,39 +1040,14 @@ CrudConfig vouchersConfig({
         long: true,
       ),
       CommonActions.confirmPost('تحديث الحالة', Icons.update_rounded, (_) => '/api/hotspot/voucher/sync-status', long: true, anyPermission: const ['hotspot.manage', 'vouchers.generate']),
-      CrudAction('معاينة حذف المنتهية', Icons.auto_delete_rounded, (ctx, action) async {
-        const path = '/api/hotspot/voucher/delete-expired/scoped';
-        final filters = filtersOf(action);
-        if (filters['status'] != null && filters['status'] != 'EXPIRED') {
-          showToast(ctx, 'اختر حالة المنتهية أو الكل لمعاينة الحذف.');
+      CrudAction('معاينة إزالة المنتهية', Icons.auto_delete_rounded, (ctx,action) async {
+        final filters=filtersOf(action);
+        if(filters['status']!=null && filters['status']!='EXPIRED'){
+          showToast(ctx,'اختر المنتهية أو كل الحالات.');
           return false;
         }
-        filters['status'] = 'EXPIRED';
-        final preview = await _api.post(path, data: {'action': 'preview', 'filters': filters});
-        if (!ctx.mounted) return false;
-        if (preview is! Map || preview['count'] is! int || preview['snapshot'] is! String || preview['protectedCount'] is! int) {
-          throw ApiException('تعذرت معاينة الكروت المنتهية. حدّث القائمة.');
-        }
-        final count = preview['count'] as int;
-        final retained = preview['protectedCount'] as int;
-        if (count == 0) {
-          showToast(ctx, 'لا توجد كروت منتهية مؤهلة للحذف. عدد الكروت المحفوظة لسجلاتها $retained.');
-          return false;
-        }
-        final ok = await confirmAction(
-          ctx,
-          title: 'حذف $count كرت منتهٍ؟',
-          message: 'يشمل الحذف كل الشبكات المصرح بها وجميع الصفحات المطابقة ${filters['search'] == null ? 'دون بحث' : 'للبحث ${filters['search']}'}${filters['createdOn'] == null ? '' : ' بتاريخ إنشاء ${filters['createdOn']} بتوقيت عدن'}. سيُحتفظ بـ $retained كرت مرتبط بالاستخدام أو السجلات المالية.',
-          confirmLabel: 'حذف نهائي',
-          destructive: true,
-        );
-        if (!ok || !ctx.mounted) return false;
-        return runAction(
-          ctx,
-          () => _api.postLong(path, data: {'action': 'delete', 'filters': filters, 'snapshot': preview['snapshot']}),
-          success: 'تم حذف $count كرت منتهٍ.',
-        );
-      }, kind: ActionKind.danger, anyPermission: const ['vouchers.delete']),
+        return removeStock(ctx,'expired',{...filters,'status':'EXPIRED'});
+      },kind:ActionKind.danger,anyPermission:const ['global']),
     ],
   );
 }

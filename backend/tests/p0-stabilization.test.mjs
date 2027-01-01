@@ -140,7 +140,8 @@ test('admin and agent print rendering use independent profile templates and loca
     'qrcode': { toDataURL: async value => { calls.push(value); return 'data:image/png;base64,AA=='; } },
     '@/lib/utils/templateRenderer': load('backend/src/lib/utils/templateRenderer.ts'),
     '@/server/auth/tenant-scope': load('backend/src/server/auth/tenant-scope.ts'),
-    '@/server/db/client': { prisma: { hotspotVoucher: { findMany: async args => { scope = args.where.agentId; return [mk('v1', 'template-a', 'username_only'), mk('v2', 'template-b', 'different')]; } }, voucherTemplate: { findMany: async ({where}) => Array.from(where.id.in, id => mk('v',id,'same').profile.voucherTemplate), findFirst: async () => null }, company: { findFirst: async () => ({ name: 'Test ISP' }) } } },
+    './voucher-protection':{protectOutput:async (_tx,rows)=>assert.equal(rows.length,2)},
+    '@/server/db/client': { prisma: { $transaction:fn=>fn({}),hotspotVoucher: { findMany: async args => { scope = args.where.agentId; return [mk('v1', 'template-a', 'username_only'), mk('v2', 'template-b', 'different')]; } }, voucherTemplate: { findMany: async ({where}) => Array.from(where.id.in, id => mk('v',id,'same').profile.voucherTemplate), findFirst: async () => null }, company: { findFirst: async () => ({ name: 'Test ISP' }) } } },
   });
   const result = await service.printVoucherHtml({ codes: ['v1', 'v2'], paper: 'a4' }, 'agent-1');
   assert.equal(result.status, 200);
@@ -598,9 +599,12 @@ test('only a scoped voucher viewer can read a balance, never cached or inferred 
 });
 
 test('central stock deletion routes never enqueue or invoke RouterOS account cleanup', () => {
-  for (const subpath of ['[id]', 'delete-multiple']) {
+  for (const subpath of ['[id]', 'delete-multiple', 'bulk-delete', 'delete-expired', 'removal']) {
     const source = fs.readFileSync(path.join(root, 'backend/src/app/api/hotspot/voucher', subpath, 'route.ts'), 'utf8');
-    assert.match(source, /await deleteVoucherSelection\(/);
+    if(subpath==='removal')assert.match(source,/await voucherRemoval\(/);
+    else if(subpath==='[id]')assert.match(source,/status:409/);
+    else assert.match(source,/export \{ POST \} from '..\/removal\/route'/);
+    assert.doesNotMatch(source,/deleteVoucherSelection\(|deleteMany\(/);
     assert.doesNotMatch(source, /services\/mikrotik|remove\w*Voucher\w*From\w*Mikrotik/);
   }
 });

@@ -293,7 +293,7 @@ async function mayPrint(db: DB, ctx: Authority, batchCode: string, reprint: bool
       profileId: first.profileId,
       routerId: saved.primaryRouter,
       agentId: null,
-      usageBinding: { batchCode },
+      retiredAt: null, usageBinding: { batchCode },
     },
   });
   if (matching !== batch.total || batch.total > 2000) deny();

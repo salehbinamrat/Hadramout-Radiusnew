@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { prisma } from '@/server/db/client';
 import { changeVoucherAccess } from '@/server/services/voucher-access';
-import { deleteVoucherSelection } from '@/server/services/voucher-deletion';
 import { sendDisconnectRequest } from '@/server/services/radius/coa.service';
 import { audit, authority, batchTargets, checkBatch, deny, id, scoped, type Authority, type Credential, type DB } from './authority';
 
@@ -13,6 +12,7 @@ const rights = {
   resume: 'vouchers.resume',
   retry: 'vouchers.disconnect',
   delete: 'vouchers.delete',
+  retire: 'vouchers.retire',
   archive: 'vouchers.archive',
 } as const;
 const reasons = {
@@ -21,7 +21,7 @@ const reasons = {
   resume: 'استئناف مفوّض',
   retry: 'إعادة التحقق من فصل الكرت',
 };
-async function stockScope(db: DB, ctx: Authority, batchCode: string) {
+export async function stockScope(db: DB, ctx: Authority, batchCode: string) {
   checkBatch(ctx, batchCode);
   const saved = await db.voucherUsageScope.findFirst({ where: { batchCode, ownerId: ctx.member.organizationId } });
   if (!saved?.primaryRouter || !['routers', 'networks', 'owner'].includes(saved.kind)) deny();
@@ -32,7 +32,7 @@ async function stockScope(db: DB, ctx: Authority, batchCode: string) {
   return {
     scope,
     targets,
-    where: { batchCode, agentId: null, routerId: saved.primaryRouter, usageBinding: { batchCode } },
+    where: { retiredAt: null, batchCode, agentId: null, routerId: saved.primaryRouter, usageBinding: { batchCode } },
   };
 }
 
@@ -100,6 +100,8 @@ export async function inventoryPage(ctx: Authority, data: unknown) {
             actions.push('delete');
         }
       }
+      if (!actions.includes('delete') && info.issued === info.total && permits('retire') &&
+          (v.status !== 'ACTIVE' || (permits('retry') && permits('stop')))) actions.push('retire');
       return {
         id: v.id,
         number: (page - 1) * 20 + i + 1,
@@ -126,6 +128,7 @@ export async function transition(ctx: Authority, credentials: Credential, data: 
     })
     .strict()
     .parse(data);
+  if (action === 'delete') deny(); // Any removal requires a bound preview.
   const { scope } = await stockScope(prisma, ctx, batchCode);
   const check = async (db: DB, write: boolean) => {
     const live = await authority(db, credentials, write);
@@ -142,12 +145,6 @@ export async function transition(ctx: Authority, credentials: Credential, data: 
     if (!current || (write && current.pauseRevision !== revision)) deny();
     const info = await db.voucherIssueBatch.findUniqueOrThrow({ where: { batchCode } });
     if (info.issued !== info.total) deny();
-    if (action === 'delete') {
-      if (info.printCount || current.status !== 'WAITING') deny();
-      const attempts = await db.$queryRaw<{ n: bigint }[]>`SELECT COUNT(*) AS n FROM radius_attempts
-        WHERE voucher_id=${card} AND outcome IN ('PENDING','ACCEPT')`;
-      if (Number(attempts[0].n)) deny();
-    }
     if (action === 'archive') {
       if (current.status !== 'EXPIRED' || !write) deny();
       // An owner inventory marker never changes quota, status, or AAA data.
@@ -170,15 +167,6 @@ export async function transition(ctx: Authority, credentials: Credential, data: 
   if (action === 'archive') {
     await prisma.$transaction(tx => check(tx, true), { isolationLevel: 'Serializable' });
     return { archived: true };
-  }
-  if (action === 'delete') {
-    await deleteVoucherSelection(
-      prisma,
-      { id: card, batchCode, agentId: null, pauseRevision: revision },
-      1,
-      (tx) => check(tx, true),
-    );
-    return { deleted: true };
   }
   return changeVoucherAccess(
     scope,

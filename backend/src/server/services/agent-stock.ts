@@ -34,7 +34,7 @@ export async function agentStock(
     FROM hotspot_vouchers v
     JOIN agents a ON a.id = v.agentId AND a.routerId = v.routerId AND a.isActive = 1
     JOIN nas n ON n.id = v.routerId AND n.isActive = 1 AND n.authMode = 'radius'
-    WHERE v.agentId IN (${Prisma.join(ids)}) AND ${routerPredicate(scope, Prisma.sql`v.routerId`)}
+    WHERE v.retired_at IS NULL AND v.agentId IN (${Prisma.join(ids)}) AND ${routerPredicate(scope, Prisma.sql`v.routerId`)}
       AND v.status='WAITING' AND v.soldAt IS NULL AND v.firstLoginAt IS NULL
       AND v.lastUsedBy IS NULL AND v.orderId IS NULL
       AND (v.cancelledAt IS NOT NULL OR v.pausedAt IS NOT NULL OR (

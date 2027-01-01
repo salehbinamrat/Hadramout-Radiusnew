@@ -70,6 +70,8 @@ export async function GET(request: NextRequest) {
       });
     }
     const scope = agentInventory(agentId, agent.routerId);
+    // Preserve the sales history of retired cards while excluding them from stock.
+    const salesScope = {...scope,retiredAt:undefined};
     const voucherWhere: Prisma.hotspotVoucherWhereInput = { ...scope,
       ...(access.profileIds && {AND:{profileId:{in:access.profileIds}}}) };
     if (status === 'PAUSED') {
@@ -114,7 +116,7 @@ export async function GET(request: NextRequest) {
       const end = dashboardPeriodEnd(month, now);
       // Use the same Aden cut-off and SOLD-without-login rule as the admin dashboard.
       // Neither the voucher list filters nor its page limit apply to these totals.
-      const todayWhere = { ...scope, ...voucherSaleWhere(startOfAdenDayUtc(now), end) };
+      const todayWhere = { ...salesScope, ...voucherSaleWhere(startOfAdenDayUtc(now), end) };
       const [stock, statusGroups, sales] = await Promise.all([
         agent.routerId ? agentStock(prisma, {allowed:true, where:{routerId:agent.routerId}}, new Map([[agentId, access]]), now) : null,
         prisma.hotspotVoucher.groupBy({
@@ -125,10 +127,10 @@ export async function GET(request: NextRequest) {
         prisma.$transaction(async tx => {
           const today = await aggregateVoucherRevenueFromDbWithGaps(tx, todayWhere);
           const currentMonth = await aggregateVoucherRevenueFromDbWithGaps(tx, {
-            ...scope, ...voucherSaleWhere(month.startUtc, end),
+            ...salesScope, ...voucherSaleWhere(month.startUtc, end),
           });
           const allTime = await aggregateVoucherRevenueFromDbWithGaps(tx, {
-            ...scope, ...voucherSaleWhere(new Date(0), end),
+            ...salesScope, ...voucherSaleWhere(new Date(0), end),
           });
           const incompleteToday = today.summary.unestablishedCount > 0
             ? await tx.hotspotVoucher.findMany({

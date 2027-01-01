@@ -28,7 +28,7 @@ export async function auditStock(db: PrismaClient, scope: OperatorScope, req: Re
       )
         throw new StockConflict('اختر راوتر RADIUS نشطًا.');
       const rows = await tx.hotspotVoucher.findMany({
-        where: { routerId, id: { gt: after }, status: { in: ['WAITING', 'ACTIVE', 'SOLD'] } },
+        where: { retiredAt: null, routerId, id: { gt: after }, status: { in: ['WAITING', 'ACTIVE', 'SOLD'] } },
         select: {
           id: true,
           code: true,

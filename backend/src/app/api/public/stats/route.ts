@@ -14,7 +14,7 @@ export async function GET(_request: NextRequest) {
     });
 
     const totalVouchers = await prisma.hotspotVoucher.count({
-      where: { status: 'ACTIVE' }
+      where: { retiredAt:null, status: 'ACTIVE' }
     });
 
     // Round to nearest 10 for privacy

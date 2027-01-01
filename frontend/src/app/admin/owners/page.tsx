@@ -56,6 +56,7 @@ const labels: Record<string, string> = {
   'vouchers.pause': 'إيقاف الكرت',
   'vouchers.resume': 'استئناف الكرت',
   'vouchers.disconnect': 'طلب فصل جلسات الكرت',
+  'vouchers.retire': 'إزالة كرت مع حفظ السجل',
   'vouchers.delete': 'حذف كرت غير مستخدم وغير مطبوع',
   'vouchers.archive': 'أرشفة كرت منتهي',
   'vouchers.batch_history': 'سجل دفعات الكروت',

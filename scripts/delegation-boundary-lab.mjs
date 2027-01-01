@@ -22,14 +22,14 @@ export function checkDelegationBoundary(target) {
   // Match all reviewed protected trees, including modes. Only the pinned
   // schema, deploy and service inputs can differ from the verified schema-45 control.
   for (const [dir, oid] of [
-    ['backend/prisma', '48a29fa0cabe356f36f4e5dae2a225376b277b07'],
-    ['backend/src/server/services/radius', '595ca907bd855914b777d98c4a48d1e395448c7d'],
+    ['backend/prisma', '76e4df60f0fe4c1a45015c704a95df46a43f93f3'],
+    ['backend/src/server/services/radius', '2308f0aa498b41543e317fb4ffb36417ba4a9994'],
     ['backend/src/server/services/network', '722fb216156e7357b946d4e43992661f8f6dfd6e'],
-    ['backend/src/server/services/voucher-access.ts', '1428cb1b363a8188d423ad4e9f2940fb86299b13'],
-    ['deploy', 'e5eb4b8a45c5f2296e92fde3c463a8fcfe3a6be9'],
+    ['backend/src/server/services/voucher-access.ts', 'd2a9c7e199161450bdb507eb8cc3ad2fe789b92d'],
+    ['deploy', 'fd27cf750e9906b5cd508e38391da573f192de43'],
   ]) assert.equal(git(['rev-parse', target + ':' + dir]), oid);
   assert.equal(git(['diff', '--no-renames', '--name-status', control, target, '--',
-    'backend/prisma/migrations']), 'A\tbackend/prisma/migrations/20270101000200_network_delegation/migration.sql\nA\tbackend/prisma/migrations/20270101000300_radius_remediation/migration.sql\nA\tbackend/prisma/migrations/20270101000400_router_custody/migration.sql');
+    'backend/prisma/migrations']), 'A\tbackend/prisma/migrations/20270101000200_network_delegation/migration.sql\nA\tbackend/prisma/migrations/20270101000300_radius_remediation/migration.sql\nA\tbackend/prisma/migrations/20270101000400_router_custody/migration.sql\nA\tbackend/prisma/migrations/20270101000500_voucher_retirement/migration.sql');
   git(['diff', '--quiet', '--no-renames', control, target, '--',
     'VERSION', 'backend/freeradius-config', 'backend/src/app/api/radius', 'backend/src/app/api/network',
      'backend/src/server/services/mikrotik',
@@ -42,5 +42,5 @@ export function checkDelegationBoundary(target) {
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   checkDelegationBoundary(process.argv[2]);
-  console.log('Verified schema 48 lab inputs. Production schema 45 permit refused for this candidate.');
+  console.log('Verified schema 49 lab inputs. Production schema 45 permit refused for this candidate.');
 }

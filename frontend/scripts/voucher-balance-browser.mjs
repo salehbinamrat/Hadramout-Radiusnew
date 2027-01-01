@@ -61,7 +61,7 @@ try {
     await respond(data);
     await dialog.getByText('5.00 GiB').waitFor();
     await dialog.getByText('01:30:00').waitFor();
-    assert.equal(await dialog.getByRole('progressbar').getAttribute('aria-valuenow'), '37.5');
+    assert.equal(await dialog.getByRole('progressbar',{name:'نسبة الاستهلاك المسجّل'}).getAttribute('aria-valuenow'), '37.5');
     assert.equal(await dialog.locator('time').innerText(), await p.evaluate(date => new Date(date).toLocaleString('ar-YE',
       { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Aden' }), data.checkedAt));
     await p.evaluate(() => document.fonts.ready);
@@ -75,7 +75,7 @@ try {
       uploadBytes: '9007199254740993', downloadBytes: '0', remainingBytes: '0' });
     await dialog.locator('summary').click();
     assert.equal(await dialog.getByText('9007199254740993', { exact: true }).count(), 2);
-    assert.equal(await dialog.getByRole('progressbar').getAttribute('aria-valuenow'), '100');
+    assert.equal(await dialog.getByRole('progressbar',{name:'نسبة الاستهلاك المسجّل'}).getAttribute('aria-valuenow'), '100');
     if (css) {
       for (const zoom of [1, 1.5]) {
         await p.evaluate(z => { document.documentElement.style.zoom = String(z); }, zoom);
@@ -88,14 +88,14 @@ try {
       uploadBytes: null, downloadBytes: null, usedBytes: null, remainingBytes: data.limitBytes,
       usedSeconds: null, remainingSeconds: 7200 });
     await dialog.getByText(/لم تُسجّل جلسات/).waitFor();
-    assert.equal(await dialog.getByRole('progressbar').count(), 0);
+    assert.equal(await dialog.getByRole('progressbar',{name:'نسبة الاستهلاك المسجّل'}).count(), 0);
     await refresh.click();
     await p.evaluate(() => window.respond(null, 403));
     await dialog.getByText(/صلاحياتك الحالية/).waitFor();
     assert.equal(await dialog.locator('time').count(), 0);
     await p.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached' });
-    await p.waitForFunction(() => document.activeElement.textContent.trim() === 'رصيد الكرت');
+    await p.waitForFunction(() => document.activeElement.getAttribute('aria-label') === 'رصيد الكرت');
     const requests = await p.evaluate(() => window.requests);
     assert.equal(requests.length, 5);
     assert.ok(requests.every(([url, cache]) => url === '/api/hotspot/voucher/card-id' && cache === 'no-store'));

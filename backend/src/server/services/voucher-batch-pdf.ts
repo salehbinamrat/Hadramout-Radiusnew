@@ -11,6 +11,7 @@ import type { OperatorScope } from '@/server/auth/tenant-scope';
 import { formatQuotaBytes } from '@/lib/radius-quota';
 import { designImageFromDataUrl, parseCardDesign } from '@/lib/voucher-design-file';
 import { resolveVoucherPrintPassword } from '@/lib/voucher-print-policy';
+import {protectOutput} from './voucher-protection';
 import { readPrintStock } from './voucher-print-stock';
 import { voucherInputError } from './voucher-deletion';
 
@@ -108,6 +109,7 @@ export async function createBatchPdf(scope: OperatorScope, body: Record<string, 
   const designId = createHash('sha256').update(JSON.stringify([template.name, visualConfig])).update(backgroundImage).digest('hex');
   await prisma.$transaction(async tx => {
     if(revalidate)await revalidate(tx);
+    await protectOutput(tx,last.rows);
     if (!scope.isGlobal && 'routerId' in template) {
       const matching = await tx.voucherTemplate.findFirst({
         where: { id: template.id, isActive: true, routerId: template.routerId, updatedAt: template.updatedAt },

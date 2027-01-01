@@ -68,6 +68,11 @@ test('Image PDF, credentials, eligibility and permanent code reservation', async
     await db.radcheck.create({data:{username:codes[0],attribute:'Auth-Type',op:':=',value:'Reject'}});
     await assert.rejects(syncVoucherToRadius(stock[0].id));
     await assert.rejects(createBatchPdf(scope,request),{code:'CONFLICT'});
+    const protection={voucher:{profileId:id},kind:'OUTPUT'};
+    assert.equal(await db.voucherProtection.count({where:protection}),7);
+    await assert.rejects(db.hotspotVoucher.deleteMany({where:{profileId:id}}),{code:'P2003'});
+    // Remove only this disposable lab's fixture and test the permanent reservation in isolation.
+    await db.voucherProtection.deleteMany({where:protection});
     await db.hotspotVoucher.deleteMany({where:{profileId:id}});
     await db.radcheck.deleteMany({where:{username:{in:codes}}});
     await db.radusergroup.deleteMany({where:{username:{in:codes}}});
@@ -78,6 +83,7 @@ test('Image PDF, credentials, eligibility and permanent code reservation', async
     assert.equal(result.success,0);
     await assert.rejects(db.$transaction(tx=>reserveFreeCodes(tx,new Map(),1,'hotspot-',()=>codes[0])),{code:'VALIDATION'});
   } finally {
+    await db.voucherProtection.deleteMany({where:{voucher:{profileId:id},kind:'OUTPUT'}});
     await db.radcheck.deleteMany({where:{username:{in:codes}}});
     await db.radusergroup.deleteMany({where:{username:{in:codes}}});
     await db.radgroupreply.deleteMany({where:{groupname:{in:codes.map(code=>'hotspot-'+id+'-'+code)}}});
