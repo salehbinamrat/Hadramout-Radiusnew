@@ -25,7 +25,7 @@ try{
    assert.equal(await message.innerText({timeout:1200}),text)
    if(tag==='HR11'||tag==='HR02'){
      if(tag==='HR11')await page.locator('#theme').click()
-     await page.screenshot({path:'docs/qualification/p0-central/'+tag+'.png',fullPage:true})
+     await page.screenshot({path:(process.env.LOGIN_SCREEN_DIR??'docs/qualification/p0-central')+'/'+tag+'.png',fullPage:true})
    }
    await page.locator('#user').fill('٠۰٠١٢۳')
    assert.equal(await message.count(),0)

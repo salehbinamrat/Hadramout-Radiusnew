@@ -240,8 +240,93 @@ async function main() {
     );
   }
   assert.equal((await db.voucherIssueBatch.findUnique({ where: { batchCode: body.batchCode } })).printCount, 2);
+  const staff = async (username, grants) => {
+    const entry = await admin({ ...data, person: { ...person, username }, policy: { ...policy, grants } });
+    return db.$transaction((tx) => newSession(tx, entry.userId, entry.id, 'app'));
+  };
+  const printing = [
+    'vouchers.batch_history',
+    'vouchers.print',
+    'vouchers.codes',
+    'vouchers.qr',
+    'vouchers.reprint',
+  ];
+  const printer = await staff(
+    'printonly',
+    printing.map((op) => rule(op, ['r1', 'r2', 'r3'])),
+  );
+  const narrow = await staff(
+    'limitedprinter',
+    printing.map((op) => rule(op, ['r1'])),
+  );
+  const issuer = await staff('issueonly', [rule('vouchers.issue', ['r1'])]);
+  const history = async (user) => {
+    const res = await call('batches', { page: 1 }, user);
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  assert.equal((await call('options', {}, printer)).status, 403);
+  assert.equal((await call('issue', body, printer)).status, 403);
+  const listed = await history(printer);
+  assert.equal(listed.batches.length, 1);
+  assert.equal(listed.batches[0].batchCode, body.batchCode);
+  assert.equal(listed.batches[0].printable, true);
+  assert.equal((await outputReceipt(printer, true)).status, 200);
+  const printedAfterDelegation = (
+    await db.voucherIssueBatch.findUniqueOrThrow({ where: { batchCode: body.batchCode } })
+  ).printCount;
+  assert.equal(printedAfterDelegation, 3);
+  assert.equal((await history(narrow)).batches.length, 0);
+  assert.equal((await outputReceipt(narrow, true)).status, 403);
+  assert.equal((await call('batches', { page: 1 }, issuer)).status, 403);
+  assert.equal((await outputReceipt(issuer, true)).status, 403);
+  assert.equal((await call('options', {}, issuer)).status, 200);
+  assert.ok(!JSON.stringify(listed).includes((await db.hotspotVoucher.findFirstOrThrow()).code));
+  console.log('PASS R20 R21 independent history, print-only PDF, snapshot subset denied, issuer cannot print');
   console.log('PASS T39 delegated PDF and reprint from authenticated HTTP');
   const card = await db.hotspotVoucher.findFirstOrThrow();
+  const operator = await staff(
+    'stockop',
+    [
+      'vouchers.batch_history',
+      'vouchers.view',
+      'vouchers.freeze',
+      'vouchers.resume',
+      'vouchers.disconnect',
+      'vouchers.delete',
+    ].map((op) => rule(op, ['r1', 'r2', 'r3'])),
+  );
+  const view = { batchCode: body.batchCode, page: 1 };
+  assert.equal((await call('stock', view, printer)).status, 403);
+  const inventory = await (await call('stock', view, operator)).json();
+  assert.equal(inventory.cards.length, 1);
+  assert.ok(!JSON.stringify(inventory).includes(card.code));
+  const command = { card: card.id, revision: 0, action: 'pause', confirm: true, batchCode: body.batchCode };
+  assert.equal((await call('transition', command, printer)).status, 403);
+  assert.equal((await call('transition', { ...command, action: 'stop' }, operator)).status, 403);
+  assert.equal((await call('transition', { ...command, action: 'delete' }, operator)).status, 403);
+  assert.equal((await call('transition', command, operator)).status, 200);
+  assert.ok((await db.hotspotVoucher.findUniqueOrThrow({ where: { id: card.id } })).pausedAt);
+  assert.notEqual((await call('transition', command, operator)).status, 200);
+  assert.equal((await call('transition', { ...command, action: 'resume', revision: 1 }, operator)).status, 200);
+  assert.equal((await db.hotspotVoucher.findUniqueOrThrow({ where: { id: card.id } })).pausedAt, null);
+  const disposable = { ...body, batchCode: 'BATCH-' + randomUUID().replaceAll('-', '').slice(0, 24) };
+  assert.equal((await issue(ctx, app, disposable)).issued, 1);
+  const unused = await db.hotspotVoucher.findFirstOrThrow({ where: { batchCode: disposable.batchCode } });
+  assert.equal(
+    (
+      await call(
+        'transition',
+        { ...command, card: unused.id, batchCode: disposable.batchCode, action: 'delete' },
+        operator,
+      )
+    ).status,
+    200,
+  );
+  assert.equal(await db.hotspotVoucher.count({ where: { id: unused.id } }), 0);
+  console.log(
+    'PASS delegated masked inventory, freeze/resume, stale revision, printed protection and unused deletion',
+  );
   for (let i = 1; i <= 4; i++)
     assert.equal((await loginPolicy(db, card.code, '192.0.2.' + i)).kind, i === 4 ? 'deny' : 'voucher');
   await assert.rejects(review(db, ctx, { kind: 'system', ids: [] }, 'plan', 1));
@@ -303,7 +388,10 @@ async function main() {
   };
   assert.equal((await outputReceipt(renewed.token, true)).status, 403);
   assert.equal((await outputReceipt(token, true)).status, 403);
-  assert.equal((await db.voucherIssueBatch.findUnique({ where: { batchCode: body.batchCode } })).printCount, 2);
+  assert.equal(
+    (await db.voucherIssueBatch.findUnique({ where: { batchCode: body.batchCode } })).printCount,
+    printedAfterDelegation,
+  );
   console.log('PASS T15 prior and renewed finance-only sessions cannot reprint after revocation');
   const totals = (await summary(await authority(db, renewed), { month: '2026-01' })).values['finance.receipts'];
   assert.equal(totals.amount, '1500');
@@ -423,9 +511,7 @@ async function main() {
     assert.deepEqual(after.values, row.values);
     assert.deepEqual(after.info, row.info);
   }
-  console.log(
-    'PASS T05 T12 four distinct accounts unchanged by foreign subscriber, receipt and router status',
-  );
+  console.log('PASS T05 T12 four distinct accounts unchanged by foreign subscriber, receipt and router status');
   // New service after a move, distinct from the late settlement case above.
   const month = new Date('2026-01-31T21:00:00Z');
   await db.pppoeUser.update({

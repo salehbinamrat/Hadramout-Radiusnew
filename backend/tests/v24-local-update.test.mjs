@@ -39,7 +39,7 @@ test('Migration preflight matches each completed checksum, count, timestamp orde
   const lock=JSON.parse(readFileSync(new URL('../../deploy/migrations-v24.json',import.meta.url),'utf8'));
   const rows=Object.entries(lock).map(([name,digest],i)=>[name,digest,'1','20260101000000.'+String(i).padStart(6,'0')].join('\t'));
   const text=rows.join('\n')+'\n';
-  assert.equal(verifyMigrationFiles(),46);
+  assert.equal(verifyMigrationFiles(),47);
   assert.equal(checkMigrationHistory(rows.slice(0,6).join('\n'),'23.0.0'),6);
   const published=rows.slice(0,9).join('\n');
   for(const mode of ['24.0.0','24.0.1','24.0.2','24.0.3']) {
@@ -111,6 +111,11 @@ test('Migration preflight matches each completed checksum, count, timestamp orde
   for(const partial of [rows.slice(0,44),[...rows.slice(0,43),rows[44]]]){
     for(const mode of ['beforeUnified','complete'])assert.throws(()=>checkMigrationHistory(partial.join('\n'),mode));
   }
+  const previous=rows.slice(0,46).join('\n');
+  assert.equal(checkMigrationHistory(previous,'beforeRemediation'),46);
+  assert.throws(()=>checkMigrationHistory(previous,'complete'));
+  assert.throws(()=>checkMigrationHistory(previous,'beforeDelegation'));
+  assert.throws(()=>checkMigrationHistory(text,'beforeRemediation'));
   const prior=rows.slice(0,45).join('\n');
   assert.equal(checkMigrationHistory(prior,'beforeDelegation'),45);
   assert.throws(()=>checkMigrationHistory(prior,'complete'));
@@ -127,7 +132,7 @@ test('Migration preflight matches each completed checksum, count, timestamp orde
   assert.equal(checkMigrationHistory(beforeReceipt,'beforeReceipt'),39);
   assert.throws(()=>checkMigrationHistory(beforeReceipt,'complete'));
   assert.throws(()=>checkMigrationHistory(text,'beforeReceipt'));
-  assert.equal(checkMigrationHistory(text,'complete'),46);
+  assert.equal(checkMigrationHistory(text,'complete'),47);
   assert.throws(()=>checkMigrationHistory(text.replace(rows[19].split('\t')[1],'0'.repeat(64)),'complete'));
   assert.throws(()=>checkMigrationHistory(text.replace(rows[18].split('\t')[1],'0'.repeat(64)),'complete'));
   assert.throws(()=>checkMigrationHistory(text.replace(rows[17].split('\t')[1],'0'.repeat(64)),'complete'));
@@ -140,7 +145,7 @@ test('Migration preflight matches each completed checksum, count, timestamp orde
   try {
     const dir=join(folder,'backend/prisma/migrations');
     cpSync(new URL('../prisma/migrations/',import.meta.url),dir,{recursive:true});
-    assert.equal(verifyMigrationFiles(folder),46);
+    assert.equal(verifyMigrationFiles(folder),47);
     writeFileSync(join(dir,'0_init/migration.sql'),'-- local fixture');
     assert.throws(()=>verifyMigrationFiles(folder));
   } finally {rmSync(folder,{recursive:true,force:true});}

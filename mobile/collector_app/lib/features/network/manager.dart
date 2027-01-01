@@ -266,7 +266,8 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
       if (values['routers'] != null) 'شبكاتي': Icons.router_outlined,
       if (subs != null || values['subscribers.count'] != null)
         'المشتركون': Icons.people_outline,
-      if (rights.containsKey('vouchers.issue') ||
+      if (rights.containsKey('vouchers.batch_history') ||
+          rights.containsKey('vouchers.issue') ||
           values['vouchers.count'] != null)
         'الكروت': Icons.confirmation_number_outlined,
       'المزيد': Icons.more_horiz,
@@ -475,6 +476,16 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
                 if (tab == 'الكروت') ...[
                   for (final c in values['vouchers.count'] ?? [])
                     line(_label(c['status']), "${c['_count']}"),
+                  if (rights.containsKey('vouchers.batch_history'))
+                    BatchHistoryPanel(
+                      showStock: rights.containsKey('vouchers.view'),
+                      key: ValueKey((
+                        info['membership'],
+                        info['version'],
+                        info['orgVersion'],
+                      )),
+                      token: bearer!,
+                    ),
                   if (rights.containsKey('vouchers.issue'))
                     IssuePanel(
                       key: ValueKey(info['membership']),

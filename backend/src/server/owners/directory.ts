@@ -1,3 +1,4 @@
+import { externalReceipt } from '@/server/finance/payment-receipts';
 import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
@@ -42,6 +43,13 @@ const change = {
   userId: id.optional(),
 };
 const command = z.discriminatedUnion('action', [
+  z
+    .object({
+      action: z.literal('unassigned'),
+      kind: z.enum(['receipt', 'invoice']),
+      page: z.number().int().min(1).max(100000),
+    })
+    .strict(),
   z
     .object({
       action: z.literal('bind'),
@@ -165,6 +173,37 @@ export async function directory(actor: string) {
 export async function administer(actor: string, input: unknown) {
   enabled();
   const x = command.parse(input);
+  if (x.action === 'unassigned') {
+    // Read on demand, outside the serializable grant mutation path. Older
+    // records may not have an origin row at all. Do not consult today's NAS.
+    await requireRoot(prisma, actor);
+    type Entry = { id: string; amount: number; total: string; records: bigint };
+    const offset = (x.page - 1) * 30;
+    const result =
+      x.kind === 'receipt'
+        ? await prisma.$queryRaw<Entry[]>`
+      SELECT p.id,p.amount,CAST(SUM(p.amount) OVER() AS CHAR) total,COUNT(*) OVER() records
+      FROM payments p JOIN invoices i ON i.id=p.invoiceId
+      LEFT JOIN management_origins o ON o.kind='receipt' AND o.recordId=p.id
+      WHERE (o.organizationId IS NULL OR o.routerId IS NULL OR o.networkId IS NULL) AND ${externalReceipt}
+      ORDER BY p.paidAt DESC,p.id LIMIT 30 OFFSET ${offset}`
+        : await prisma.$queryRaw<Entry[]>`
+      SELECT i.id,i.amount,CAST(SUM(i.amount) OVER() AS CHAR) total,COUNT(*) OVER() records
+      FROM invoices i LEFT JOIN management_origins o ON o.kind='invoice' AND o.recordId=i.id
+      WHERE o.organizationId IS NULL OR o.routerId IS NULL OR o.networkId IS NULL
+      ORDER BY i.id LIMIT 30 OFFSET ${offset}`;
+    await requireRoot(prisma, actor);
+    const records = Number(result[0]?.records ?? 0);
+    if (!records && offset) deny();
+    return {
+      page: x.page,
+      kind: x.kind,
+      total: result[0]?.total ?? '0',
+      records,
+      more: records > offset + result.length,
+      rows: result.map(({ id, amount }) => ({ id, amount })),
+    };
+  }
   const password = x.action === 'save' ? x.person?.password : x.action === 'reset' ? x.password : null;
   const hash = password ? await bcrypt.hash(password, 12) : null;
   return prisma.$transaction(
@@ -246,7 +285,12 @@ export async function administer(actor: string, input: unknown) {
           where: { id: old.id, organizationId: null },
           data: { organizationId: org },
         });
-        await audit(db, actor, 'NETWORK_ADOPT', org, null, old.id, { legacyOwner: old.ownerId, reason: x.reason });
+        const proof = await audit(db, actor, 'NETWORK_ADOPT', org, null, old.id, {
+          legacyOwner: old.ownerId,
+          reason: x.reason,
+        });
+        await db.$executeRaw`INSERT INTO radius_adoptions(networkId,legacyOwner,organizationId,eventId,adoptedAt)
+          VALUES (${old.id},${old.ownerId},${org},${proof.id},${proof.createdAt})`;
         return { id: old.id };
       }
       if (x.action === 'network' || x.action === 'assign') {

@@ -2,7 +2,7 @@ import 'server-only';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { Prisma } from '@prisma/client';
-import { receiptWindow, receiptWindowMinutes } from '../session-freshness';
+import { recentReceipt, receiptWindowMinutes } from '../session-freshness';
 import { prisma } from '@/server/db/client';
 import { logger } from '@/server/logger';
 import { getErrorMessage } from '@/lib/error-utils';
@@ -294,11 +294,11 @@ export async function checkAccountingHealthByNasIps(nasIps: string[], nowMs: num
   const result = new Map<string, {activeSessions:number; unconfirmed:number; lagMinutes:number; lagDetected:boolean; lastReceipt:number}>();
   if (!nasIps.length) return result;
   const now = new Date(nowMs);
-  const {gt} = receiptWindow(now);
+
   try {
     const grouped = await prisma.$queryRaw<{ip:string; latest:Date; opened:bigint; recent:bigint}[]>`
       SELECT evidence.ip, evidence.latest, COUNT(a.radacctid) AS opened,
-        COUNT(CASE WHEN a.receivedAt>${gt} THEN 1 END) AS recent
+        COUNT(CASE WHEN ${recentReceipt(now)} THEN 1 END) AS recent
       FROM (
         SELECT n.nasname AS ip, MAX(o.read_at) AS latest,
           COALESCE(MAX(cut.read_at),'1970-01-01') AS cutoff
@@ -319,7 +319,7 @@ export async function checkAccountingHealthByNasIps(nasIps: string[], nowMs: num
       const lastReceipt = row.latest.getTime();
       const lagMinutes = Math.floor((nowMs - lastReceipt) / 60_000);
       result.set(row.ip, {activeSessions, unconfirmed, lagMinutes, lastReceipt,
-        lagDetected: unconfirmed > 0 && !activeSessions && lagMinutes >= ACCOUNTING_LAG_THRESHOLD_MIN});
+        lagDetected: unconfirmed > 0 && !activeSessions});
     }
   } catch (err) {
     logger.warn({ err: getErrorMessage(err) }, 'vpn-watchdog accounting health check skipped');

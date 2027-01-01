@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback, useLayoutEffect, useRef } from 'react';
+import { ReviewQueue } from './ReviewQueue';
 import { useTranslation } from '@/hooks/useTranslation';
 import { usePermissions } from '@/hooks/usePermissions';
 import {
@@ -165,6 +166,7 @@ export default function FreeRADIUSStatusPage() {
                 </div>
             </div>
 
+            {canView && <ReviewQueue key={String(canEdit)} edit={canEdit} />}
             {/* Status Card */}
             <div className="ao-card overflow-hidden">
                 <div className="p-4 sm:p-6">

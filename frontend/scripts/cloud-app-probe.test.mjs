@@ -8,7 +8,7 @@ const { code } = transformSync(
   { loader: 'tsx', format: 'cjs' },
 )
 const origin = 'https://panel.example.org'
-const module = { exports: {} }
+const probeModule = { exports: {} }
 let reply, sent
 const request = async (url, options) => {
   sent = { url, ...options }
@@ -17,10 +17,10 @@ const request = async (url, options) => {
 new Function('window', 'fetch', 'module', 'require', code)(
   { location: { origin } },
   request,
-  module,
+  probeModule,
   () => ({}),
 )
-const { probeApp } = module.exports
+const { probeApp } = probeModule.exports
 
 test('public HTTPS app probes never send a panel session and reject redirects, challenges, caches and wrong roles', async () => {
   await probeApp('https://other.example.org', 'admin')

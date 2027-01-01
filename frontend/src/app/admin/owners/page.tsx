@@ -48,6 +48,13 @@ const labels: Record<string, string> = {
   'vouchers.issue': 'إصدار الكروت',
   'vouchers.multi': 'إصدار مشترك',
   'vouchers.owner': 'جميع الوجهات المصرّح بها',
+  'vouchers.view': 'قائمة الكروت المقنّعة',
+  'vouchers.freeze': 'تجميد الكرت',
+  'vouchers.pause': 'إيقاف الكرت',
+  'vouchers.resume': 'استئناف الكرت',
+  'vouchers.disconnect': 'طلب فصل جلسات الكرت',
+  'vouchers.delete': 'حذف كرت غير مستخدم وغير مطبوع',
+  'vouchers.batch_history': 'سجل دفعات الكروت',
   'vouchers.print': 'طباعة PDF',
   'vouchers.reprint': 'إعادة الطباعة',
   'vouchers.codes': 'الأرقام الكاملة في الملف',
@@ -87,6 +94,60 @@ async function api<T>(body?: unknown): Promise<T> {
   });
   if (!res.ok) throw Error();
   return res.json();
+}
+type Unassigned = {
+  kind: 'receipt' | 'invoice';
+  page: number;
+  total: string;
+  records: number;
+  more: boolean;
+  rows: { id: string; amount: number }[];
+};
+function UnassignedLedger() {
+  const [data, set] = useState<Unassigned>();
+  const [busy, wait] = useState(false);
+  const [failed, fail] = useState(false);
+  async function read(kind: Unassigned['kind'], page = 1) {
+    wait(true);
+    fail(false);
+    set(undefined);
+    try {
+      set(await api<Unassigned>({ action: 'unassigned', kind, page }));
+    } catch {
+      fail(true);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <fieldset disabled={busy} className={panel}>
+      <legend>مراجعة الحركات غير المسندة في النظام</legend>
+      <p>الفواتير بقيمتها الاسمية، والمقبوضات الخارجية بسجل السداد. لا تُجمع القائمتان كإيراد واحد.</p>
+      <button className="underline" onClick={() => read('receipt')}>
+        المقبوضات
+      </button>
+      {' · '}
+      <button className="underline" onClick={() => read('invoice')}>
+        الفواتير
+      </button>
+      {busy && <p>جارٍ التحقق…</p>}
+      {failed && <p role="alert">تعذّر التحقق من السجل.</p>}
+      {data && (
+        <>
+          <p>
+            {data.kind === 'receipt' ? 'مقبوضات' : 'فواتير'} غير مسندة · {data.records} · {data.total} ريال يمني
+          </p>
+          {data.rows.map((r) => (
+            <p key={r.id}>
+              <bdi>{r.id}</bdi> · {r.amount} ريال
+            </p>
+          ))}
+          {data.page > 1 && <button onClick={() => read(data.kind, data.page - 1)}>السابق</button>}
+          {data.more && <button onClick={() => read(data.kind, data.page + 1)}>التالي</button>}
+        </>
+      )}
+    </fieldset>
+  );
 }
 function Workspace() {
   const [data, set] = useState<Directory>();
@@ -203,6 +264,7 @@ function Workspace() {
               {data.review.reduce((n, r) => n + r._count, 0)}
             </p>
           </section>
+          <UnassignedLedger />
           {selected?.active && <Editor key={org + epoch} data={data} org={org} save={save} />}
           <details className={panel}>
             <summary>أحدث عمليات الإدارة</summary>

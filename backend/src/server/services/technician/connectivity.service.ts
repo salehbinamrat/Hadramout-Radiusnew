@@ -86,7 +86,7 @@ export async function getConnectivitySnapshot(scope: Prisma.pppoeUserWhereInput,
   // batches, including the 5001st identity even if earlier rows are duplicates.
   let cursor = 0n
   const addresses = [...routerByNas.keys()]
-  const receivedAt = receiptWindow(new Date(nowMs))
+  const receivedAt = receiptWindow(new Date(nowMs), Math.max(0,...Array.from(central.values(),r=>r.windows.pppoe)))
   const last = addresses.length ? await prisma.radacct.findFirst({
     where: { acctstoptime: null, receivedAt, nasipaddress: { in: addresses } }, orderBy: { radacctid: 'desc' }, select: { radacctid: true },
   }) : null
@@ -106,7 +106,7 @@ export async function getConnectivitySnapshot(scope: Prisma.pppoeUserWhereInput,
     cursor = rows[rows.length - 1].radacctid
     for (const s of rows) {
       const nas = s.nasipaddress ? routerByNas.get(s.nasipaddress) : undefined
-      if (!nas || !s.receivedAt || +s.receivedAt <= (central.get(nas.id)?.cutoff??0) || owners.get(s.username) !== nas.id) continue
+      if (!nas || !s.receivedAt || +s.receivedAt <= Math.max(central.get(nas.id)?.cutoff??0, +receiptWindow(new Date(nowMs),central.get(nas.id)?.windows.pppoe).gt) || owners.get(s.username) !== nas.id) continue
       const previous = sessions.get(s.username)
       if (previous?.startTime && (!s.acctstarttime || +s.acctstarttime < Date.parse(previous.startTime))) continue
       const mt = live.get(s.username)

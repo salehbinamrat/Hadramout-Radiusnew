@@ -60,7 +60,7 @@ async function classify(
     select: { username: true, routerId: true, connectionType: true },
   });
   const cards = await tx.hotspotVoucher.findMany({
-    where: { code: { in: keys } }, select: { code: true, routerId: true, createdAt: true, grants:{where:{routerId:router.id},select:{ownerId:true}} },
+    where: { code: { in: keys } }, select: { code: true, routerId: true, createdAt: true, usageBinding:{select:{snapshot:{select:{kind:true,primaryRouter:true}}}}, grants:{where:{routerId:router.id},select:{ownerId:true}} },
   });
   const customers = new Map(users.map(u => [normalize(u.username), u]));
   const vouchers = new Map(cards.map(v => [normalize(v.code), v]));
@@ -73,7 +73,11 @@ async function classify(
     const voucher = vouchers.get(key);
     if (!customer && !voucher) { orphaned++; return false; }
     if (voucher) {
-      if (!includeCards || router.connection?.service==='ppp' || customer || voucher.code !== row.username || (voucher.routerId !== router.id && !voucher.grants?.some(g=>g.ownerId===voucher.routerId)) ||
+      // A null issuing NAS never proves a system grant. Only an explicit
+      // system snapshot and a unique, authenticated serving NAS qualify.
+      const scope = voucher.usageBinding?.snapshot;
+      const global = voucher.routerId === null && scope?.kind === 'system' && scope.primaryRouter === null;
+      if (!includeCards || router.connection?.service==='ppp' || customer || voucher.code !== row.username || (voucher.routerId !== router.id && !global && (!voucher.routerId || !voucher.grants?.some(g=>g.ownerId===voucher.routerId))) ||
           !row.acctstarttime || row.acctstarttime < voucher.createdAt || row.framedprotocol?.toUpperCase() === 'PPP') return false;
     } else if (router.connection?.service==='hotspot' || !customer || customer.username !== row.username || customer.connectionType !== 'PPPOE' ||
         customer.routerId !== router.id || (row.framedprotocol && row.framedprotocol.toUpperCase() !== 'PPP')) return false;
@@ -108,12 +112,16 @@ async function reconcilePage(
 
     // A changed route may reuse the same NAS IP. Never infer termination
     // of a previous identity from a complete read of the replacement.
-    const [{cutoff}] = await tx.$queryRaw<{cutoff:Date|null}[]>`
-      SELECT MAX(read_at) AS cutoff FROM session_observations
+    const [{cutoff,down}] = await tx.$queryRaw<{cutoff:Date|null;down:Date|null}[]>`
+      SELECT MAX(IF(kind='epoch',read_at,NULL)) AS cutoff, MAX(IF(kind='link-down',read_at,NULL)) AS down FROM session_observations
       WHERE router_id=${router.id} AND kind IN ('epoch','link-down')`;
-    if (cutoff && page.some(row => !row.receivedAt || row.receivedAt <= cutoff)) {
+    if ((down && down >= observed) || (cutoff && page.some(row => !row.receivedAt || row.receivedAt <= cutoff))) {
       throw Error('NAS identity changed during reconciliation');
     }
+    const [{maxSec}] = await tx.$queryRaw<{maxSec:number|bigint|null}[]>`
+      SELECT MAX(windowSeconds) AS maxSec FROM radius_windows WHERE routerId=${router.id}`;
+    if (maxSec && page.some(row => !row.receivedAt || +observed- +row.receivedAt<=Number(maxSec)*1000))
+      throw Error('NAS calibration changed during reconciliation');
     const { eligible: absent } = await classify(tx, router, page, observed, includeCards);
     let closed = 0;
     for (let i = 0; i < absent.length; i += WRITE_SIZE) {
@@ -144,7 +152,11 @@ async function reconcilePage(
           action:'SESSION_RECONCILED',module:'session',
           description:'ثبُت الغياب بقراءتين مستقلتين. آخر استهلاك محفوظ بانتظار أي تسوية نهائية.',
           metadata:JSON.stringify({routerId:router.id,revision:router.connection?.revision,
-            observed,cause,reads:2,accountingGap:true,ids:confirmed.map(String)}),
+            observed,cause,reads:2,accountingGap:true,down,epoch:cutoff,
+            lastEvidence:group.filter(r=>confirmed.includes(r.radacctid)).map(r=>({
+              id:String(r.radacctid),receipt:r.receivedAt,seconds:r.acctsessiontime?.toString(),
+              input:r.acctinputoctets?.toString(),output:r.acctoutputoctets?.toString(),
+            })),ids:confirmed.map(String)}),
         }});
       }
       closed += update.count;
@@ -168,11 +180,19 @@ async function observeRouter(
     return sample;
   }
   try {
-    const [{observed,cutoff}] = await db.$queryRaw<{ observed: Date; cutoff:Date|null }[]>`
-      SELECT UTC_TIMESTAMP(3) AS observed, MAX(read_at) AS cutoff FROM session_observations
+    const [{observed,cutoff,down,windowSec}] = await db.$queryRaw<{ observed: Date; cutoff:Date|null; down:Date|null; windowSec:number|bigint|null }[]>`
+      SELECT UTC_TIMESTAMP(3) AS observed, (SELECT MAX(windowSeconds) FROM radius_windows WHERE routerId=${router.id}) AS windowSec, MAX(IF(kind='epoch',read_at,NULL)) AS cutoff,
+        MAX(IF(kind='link-down',read_at,NULL)) AS down FROM session_observations
       WHERE router_id=${router.id} AND kind IN ('epoch','link-down')`;
+    if (down && down >= observed) throw Error('Newer link loss');
+    // After a known link loss an empty management response alone cannot
+    // establish continuity with the previously authenticated NAS.
+    const restored = !down || (await db.$queryRaw<{confirmed:bigint}[]>`
+      SELECT COUNT(*) AS confirmed FROM session_observations
+      WHERE router_id=${router.id} AND kind IN ('acct-insert','acct-update','acct-stop')
+        AND read_at>${down} AND read_at<=${observed}`).some(row=>Number(row.confirmed)>0);
     const includeCards = staleMinutes !== undefined;
-    const grace = Math.max(15, staleMinutes ?? pppoeGraceMinutes()) * 60_000;
+    const grace = Math.max(15, staleMinutes ?? pppoeGraceMinutes(), Number(windowSec??0)/60) * 60_000;
     const aliases = router.connection ? [router.nasname] : [...new Set([router.nasname, router.ipAddress].filter((ip): ip is string => !!ip))];
     const ips = aliases.filter(ip => targets.get(ip)?.id === router.id);
     if (ips.length !== aliases.length || !ips.length) {
@@ -199,14 +219,17 @@ async function observeRouter(
       const { eligible, orphaned } = await classify(db, router, page, observed, includeCards);
       inspected += page.length;
       unknown += orphaned;
-      candidates.push(...eligible.filter(row=>!cutoff || (row.receivedAt && row.receivedAt > cutoff)));
+      candidates.push(...eligible.filter(row=>
+        (!cutoff || (row.receivedAt && row.receivedAt > cutoff)) &&
+        (!down || (row.receivedAt && (row.receivedAt > down || restored)))));
       if (page.length < PAGE_SIZE) break;
     }
 
     async function poll() {
       if (deadlineMs - Date.now() < READ_MARGIN * (staleMinutes ? 2 : 1)) throw new Error('No time for a complete poll');
       const rows = await readActive(router.id,router.connection?.service);
-      if (!Array.isArray(rows) || !rows.every(s => typeof s?.username === 'string' && s.username.trim())) {
+      if (!Array.isArray(rows) || !rows.every(s => typeof s?.username === 'string' && s.username.trim() &&
+          (!('routerId' in s) || s.routerId===router.id))) {
         throw new Error('Invalid router observation');
       }
       return rows;
@@ -226,6 +249,9 @@ async function observeRouter(
       return last > 0 && +observed - last > Math.max(grace, interval * 3_000);
     });
     if (missing.length) {
+      // Separate connections and read rounds. Never retain a transaction
+      // during the transport calls or the settling period.
+      await new Promise(resolve => setTimeout(resolve, 1000));
       const confirmed = await poll();
       for (const row of confirmed) names.add(normalize(row.username));
     }

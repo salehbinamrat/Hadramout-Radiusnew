@@ -457,6 +457,7 @@ model vpnClient {
 }
 
 model router {
+  intervals radiusServiceInterval[]
   membership radiusMember?
   connection routerConnection?
   grants voucherRadiusGrant[]
@@ -4204,6 +4205,7 @@ model routerProvision {
 }
 
 model radiusNetwork {
+  adoption radiusAdoption?
   organizationId String?
   organization managementOrganization? @relation(fields:[organizationId],references:[id],onDelete:Restrict,onUpdate:Restrict)
   @@index([organizationId],map:"network_organization")
@@ -4321,6 +4323,7 @@ model starlinkAttachment {
 
 // No derivation from an administrative user, place name or legacy voucher grant.
 model managementOrganization {
+  adoptions radiusAdoption[]
   id String @id
   name String
   active Boolean @default(true)
@@ -4368,6 +4371,7 @@ model managementSession {
 }
 
 model managementEvent {
+  adoption radiusAdoption?
   id String @id
   actorId String
   organizationId String?
@@ -4384,6 +4388,8 @@ model managementEvent {
 
 // Index of origin only. No copy of money, balances or payment status.
 model managementOrigin {
+  areaId String?
+  @@index([kind,routerId,recordId],map:"origin_site")
   kind String @db.VarChar(24)
   recordId String
   organizationId String?
@@ -4406,4 +4412,35 @@ model managementResource {
   @@id([kind,resourceId])
   @@index([organizationId,kind,routerId],map:"management_resource_scope")
   @@map("management_resources")
+}
+
+model radiusAdoption {
+  networkId String @id
+  legacyOwner String
+  organizationId String
+  eventId String @unique(map: "eventId")
+  adoptedAt DateTime
+  network radiusNetwork @relation(fields:[networkId],references:[id],onDelete:Restrict,onUpdate:Restrict,map:"adoption_network")
+  organization managementOrganization @relation(fields:[organizationId],references:[id],onDelete:Restrict,onUpdate:Restrict,map:"adoption_organization")
+  event managementEvent @relation(fields:[eventId],references:[id],onDelete:Restrict,onUpdate:Restrict,map:"adoption_event")
+  @@index([organizationId],map:"adoption_organization")
+  @@map("radius_adoptions")
+}
+
+enum radiusIntervalService {
+  hotspot
+  pppoe
+}
+
+model radiusServiceInterval {
+  routerId String
+  router router @relation(fields:[routerId],references:[id],onDelete:Cascade,onUpdate:Restrict,map:"interval_nas")
+  service radiusIntervalService
+  seconds Int @db.UnsignedInt
+  missed Int @default(3) @db.UnsignedSmallInt
+  margin Int @default(0) @db.UnsignedSmallInt
+  verifiedAt DateTime
+  actorId String
+  @@id([routerId,service])
+  @@map("radius_service_intervals")
 }

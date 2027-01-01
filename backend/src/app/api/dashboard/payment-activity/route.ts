@@ -4,7 +4,8 @@ import { prisma } from '@/server/db/client';
 import { requirePermission } from '@/server/middleware/api-auth';
 import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scope';
 import { dashboardPeriodEnd, parseAdenMonthRange } from '@/server/finance/aden-period';
-import { receiptWhere } from '@/server/finance/dashboard-financials';
+import { originPredicate } from '@/server/finance/revenue-series';
+import { externalReceipt } from '@/server/finance/payment-receipts';
 import { buildPppoeScopeWhere } from '@/server/auth/tenant-scope';
 
 export const dynamic = 'force-dynamic';
@@ -59,9 +60,19 @@ export async function GET(request: NextRequest) {
     // A monthly dashboard lists the receipts counted in financials.collected,
     // even if the invoice amount or paidAt differs in a legacy record.
     // Without a month preserve the existing recent paid-invoice feed.
+    const scope = originPredicate(pppoeScope);
+    const rows = month ? await prisma.$queryRaw<Array<{id:string}>>`
+      SELECT p.id FROM payments p JOIN invoices i ON i.id=p.invoiceId
+      LEFT JOIN management_origins o ON o.kind='receipt' AND o.recordId=p.id
+      WHERE ${scope} AND ${externalReceipt} AND p.paidAt>=${period.startUtc} AND p.paidAt<${dashboardPeriodEnd(period,now)}
+      ORDER BY p.paidAt DESC,p.id DESC LIMIT ${limit}` :
+      await prisma.$queryRaw<Array<{id:string}>>`
+      SELECT i.id FROM invoices i LEFT JOIN management_origins o ON o.kind='invoice' AND o.recordId=i.id
+      WHERE ${scope} AND i.status='PAID' AND i.paidAt IS NOT NULL ORDER BY i.paidAt DESC,i.id DESC LIMIT ${limit}`;
+    const id = {in:rows.map(r=>r.id)};
     const invoices = month
       ? (await prisma.payment.findMany({
-          where: receiptWhere(period.startUtc, dashboardPeriodEnd(period, now), pppoeScope.where),
+          where: {id},
           select: { ...channel, amount: true, paidAt: true, invoice: { select: invoiceFields } },
           orderBy: [{ paidAt: 'desc' }, { id: 'desc' }],
           take: limit,
@@ -69,7 +80,7 @@ export async function GET(request: NextRequest) {
       : await prisma.invoice.findMany({
           where: {
             status: 'PAID', paidAt: { not: null },
-            ...(Object.keys(pppoeScope.where).length ? { user: pppoeScope.where } : {}),
+            id,
           },
           select: {
             ...invoiceFields, amount: true, paidAt: true,
@@ -138,8 +149,8 @@ export async function GET(request: NextRequest) {
       return {
         id: inv.id,
         invoiceNumber: inv.invoiceNumber,
-        customerName: inv.user?.name || inv.customerName || '-',
-        customerUsername: inv.user?.username || null,
+        customerName: inv.customerName || (operatorScope.isGlobal ? inv.user?.name : null) || '-',
+        customerUsername: operatorScope.isGlobal ? inv.user?.username || null : null,
         amount: inv.amount,
         paidAt: inv.paidAt,
         methodLabel,

@@ -16,10 +16,12 @@ import {
   type Channel,
   type Credential,
 } from '@/server/owners/authority';
+import { inventoryPage, transition } from '@/server/owners/vouchers';
 import { summary, receipts } from '@/server/owners/summary';
 import {
   split,
   options,
+  batchHistory,
   previewRequest,
   issueRequest,
   issue,
@@ -95,6 +97,9 @@ export async function POST(req: NextRequest) {
           'issue',
           'previewSplit',
           'issueSplit',
+          'stock',
+          'transition',
+          'batches',
           'pdf',
           'export',
         ]),
@@ -152,6 +157,15 @@ export async function POST(req: NextRequest) {
           ...(await summary(ctx, filter.parse(body.data ?? {}))),
           memberships: await choices(m.userId, channel),
         };
+        break;
+      case 'stock':
+        result = await inventoryPage(ctx,body.data);
+        break;
+      case 'transition':
+        result = await transition(ctx,credentials,body.data);
+        break;
+      case 'batches':
+        result = await batchHistory(ctx, body.data);
         break;
       case 'options':
         result = await options(ctx);

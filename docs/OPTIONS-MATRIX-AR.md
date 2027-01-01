@@ -441,7 +441,7 @@
 | `/admin/freeradius/logs` | `GET /api/freeradius/logs` | — |
 | `/admin/freeradius/radcheck` | `GET/DELETE/POST /api/freeradius/radcheck` | — |
 | `/admin/freeradius/radtest` | `POST /api/freeradius/radtest` | — |
-| `/admin/freeradius/status` | `GET /api/freeradius/status`<br>`POST /api/freeradius/:arg`<br>`POST /api/freeradius/cleanup-stale` | — |
+| `/admin/freeradius/status` | `GET /api/freeradius/status`<br>`POST /api/freeradius/:arg`<br>`GET /api/freeradius/cleanup-stale`<br>`POST /api/freeradius/cleanup-stale` | — |
 | `/admin/ippool` | — | 103، 106، 109، 120، 134، 162، 187، 205، 226 |
 | `/admin/network/customers` | `GET/PUT/POST/DELETE /api/network/customers/assign`<br>`GET /api/pppoe/users` | — |
 | `/admin/network/health` | `GET /api/admin/system/health-center`<br>`GET /api/network/routers/:arg/diagnostics` | — |

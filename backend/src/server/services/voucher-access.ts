@@ -150,7 +150,8 @@ async function disconnect(v: hotspotVoucher, actor: Actor, send: Send) {
   });
 }
 
-export async function changeVoucherAccess(scope: OperatorScope, input: unknown, send: Send = sendDisconnectRequest) {
+export async function changeVoucherAccess(scope: OperatorScope, input: unknown, send: Send = sendDisconnectRequest,
+  authorize?: (tx: Tx, voucher: hotspotVoucher) => Promise<void>) {
   const { id, action, revision, reason, requestId, reject, cancelAmount } = (input ?? {}) as Record<string, unknown>;
   if (typeof id !== 'string' || !id.trim() || id.length > 191 ||
       (action !== 'pause' && action !== 'stop' && action !== 'resume' && action !== 'retry') ||
@@ -164,6 +165,7 @@ export async function changeVoucherAccess(scope: OperatorScope, input: unknown, 
     const found = await tx.hotspotVoucher.findFirst({ where: { id, ...access.where }, select: { id: true } });
     if (!found) throw voucherInputError('الكرت غير متاح ضمن نطاقك.', 'FORBIDDEN');
     const v = await tx.hotspotVoucher.findUniqueOrThrow({ where: { id }, include: { profile: true } });
+    if (authorize) await authorize(tx,v);
     if (reject !== undefined && (typeof reject !== 'boolean' || requestId === undefined)) throw conflict();
     if (cancelAmount !== undefined && (requestId===undefined || reject || action!=='stop')) throw conflict();
     if (requestId !== undefined) {

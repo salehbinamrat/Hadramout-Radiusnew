@@ -60,8 +60,13 @@ test('Phase 1 (CWE-89 / OWASP ASVS V5.3.4): zero $queryRawUnsafe or $executeRawU
   assert.match(stale, /return reconcileStaleSessions\(prisma,/);
   const reconcile = fs.readFileSync(path.join(backendSrc, 'server/services/radius/pppoe-session-sync.ts'), 'utf8');
   assert.doesNotMatch(reconcile, /\$executeRaw/);
-  assert.match(reconcile, /db\.\$queryRaw<[^>]+>`\s*SELECT UTC_TIMESTAMP\(3\) AS observed, MAX\(read_at\) AS cutoff FROM session_observations\s+WHERE router_id=\$\{router\.id\} AND kind IN \('epoch','link-down'\)`/);
-  assert.match(reconcile, /tx\.\$queryRaw<[^>]+>`\s*SELECT MAX\(read_at\) AS cutoff FROM session_observations\s+WHERE router_id=\$\{router\.id\} AND kind IN \('epoch','link-down'\)`/);
+  // Epoch changes invalidate the NAS. A link loss only invalidates reads
+  // started earlier. Both boundaries are pinned before and inside the write.
+  assert.equal((reconcile.match(/MAX\(IF\(kind='epoch',read_at,NULL\)\) AS cutoff/g) || []).length, 2);
+  assert.equal((reconcile.match(/MAX\(IF\(kind='link-down',read_at,NULL\)\) AS down/g) || []).length, 2);
+  assert.equal((reconcile.match(/WHERE router_id=\$\{router\.id\} AND kind IN \('epoch','link-down'\)/g) || []).length,2);
+  assert.match(reconcile,/down && down >= observed/);
+  assert.match(reconcile,/row\.receivedAt <= cutoff/);
   assert.match(reconcile, /tx\.radacct\.updateMany\([\s\S]*?acctstoptime: null,\s*OR: group,/);
   assert.match(reconcile, /receivedAt: true/);
 });

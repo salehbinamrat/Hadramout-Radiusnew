@@ -17,6 +17,13 @@ export const operations = [
   'vouchers.multi',
   'vouchers.owner',
   'vouchers.independent',
+  'vouchers.view',
+  'vouchers.freeze',
+  'vouchers.pause',
+  'vouchers.resume',
+  'vouchers.disconnect',
+  'vouchers.delete',
+  'vouchers.batch_history',
   'vouchers.print',
   'vouchers.reprint',
   'vouchers.codes',
@@ -37,6 +44,7 @@ export const templates: Record<string, Operation[]> = {
     'vouchers.issue',
     'vouchers.multi',
     'vouchers.owner',
+    'vouchers.batch_history',
     'vouchers.print',
     'vouchers.codes',
     'vouchers.qr',
@@ -50,6 +58,7 @@ export const templates: Record<string, Operation[]> = {
     'vouchers.count',
     'vouchers.issue',
     'vouchers.multi',
+    'vouchers.batch_history',
     'vouchers.print',
     'vouchers.codes',
     'vouchers.qr',
@@ -100,7 +109,7 @@ export async function audit(
   resource: string | null = null,
   evidence: Prisma.InputJsonObject = {},
 ) {
-  await db.managementEvent.create({
+  return db.managementEvent.create({
     data: {
       id: randomUUID(),
       actorId,

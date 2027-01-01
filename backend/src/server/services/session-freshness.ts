@@ -2,17 +2,30 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 
 // Display evidence only. Never use this window to close, admit, bill or
 // disconnect a session. Three missed five-minute accounting updates.
-export const receiptWindowMinutes = 15;
+export const fallbackSeconds = 300 * 3;
+export const receiptWindowMinutes = fallbackSeconds / 60;
 
-export function receiptWindow(now = new Date()) {
-  return { gt: new Date(+now - receiptWindowMinutes * 60_000), lte: now };
+export function windowSeconds(now:Date) {
+  // The service is determined from central identities. A NAS need not
+  // supply Framed-Protocol on each interim packet.
+  return Prisma.sql`COALESCE((SELECT MIN(w.windowSeconds)
+    FROM radius_windows w JOIN nas n ON n.id=w.routerId
+    LEFT JOIN router_connections c ON c.routerId=n.id
+    WHERE w.verifiedAt<=${now} AND (n.nasname=a.nasipaddress OR
+      (c.routerId IS NULL AND n.ipAddress=a.nasipaddress))
+    AND w.service=IF(EXISTS(SELECT 1 FROM hotspot_vouchers card WHERE card.code=a.username),'hotspot','pppoe')
+    ),${fallbackSeconds})`;
+}
+
+export function receiptWindow(now = new Date(), seconds=fallbackSeconds) {
+  return { gt: new Date(+now - seconds * 1000), lte: now };
 }
 
 // The DB stamps initial reception and proven cumulative progress in UTC. A NAS clock or a
 // legacy row with no server receipt cannot establish current connectivity.
 export function recentReceipt(now: Date) {
-  const { gt, lte } = receiptWindow(now);
-  return Prisma.sql`(a.receivedAt > ${gt} AND a.receivedAt <= ${lte}
+
+  return Prisma.sql`(a.receivedAt > TIMESTAMPADD(SECOND,-${windowSeconds(now)},${now}) AND a.receivedAt <= ${now}
     AND NOT EXISTS (SELECT 1 FROM nas origin JOIN session_observations cut ON cut.router_id=origin.id
       LEFT JOIN router_connections path ON path.routerId=origin.id
       WHERE (origin.nasname=a.nasipaddress OR path.routerId IS NULL AND origin.ipAddress=a.nasipaddress) AND cut.kind IN ('epoch','link-down') AND cut.read_at>=a.receivedAt))`;

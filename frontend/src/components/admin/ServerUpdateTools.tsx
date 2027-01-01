@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import {useRef, useState} from 'react';
 import {apiAdmin} from '@/lib/api';
 import type {UpdatePanelStatus} from '@/lib/server-update-panel-status';
@@ -89,8 +90,8 @@ export function ServerUpdateTools(props:Props) {
       </div>
     </>}
     {message&&<p role="status">{message}</p>}{error&&<p role="alert">{error}</p>}
-    <div className="flex flex-wrap gap-4 underline"><a href="/admin/network/routers">مراجعة الراوترات</a>
-      <a href="/admin/freeradius/backup">نسخ إعدادات FreeRADIUS</a>
+    <div className="flex flex-wrap gap-4 underline"><Link href="/admin/network/routers" prefetch={false}>مراجعة الراوترات</Link>
+      <Link href="/admin/freeradius/backup" prefetch={false}>نسخ إعدادات FreeRADIUS</Link>
       <a href="https://github.com/salehbinamrat/Hadramout-Radiusnew/blob/main/docs/FIRST-PANEL-UPDATE-AR.md" target="_blank" rel="noopener noreferrer">تجهيز أول تحديث</a></div>
   </section>;
 }

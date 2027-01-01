@@ -21,6 +21,8 @@ async function main(){
  const sa=buildOperatorScope(await db.adminUser.create({data:{id:'s',username:'s',name:'S',role:'SUPER_ADMIN',password:randomUUID()}}))
  const nas=(id,i)=>({id,name:id,shortname:id,ipAddress:ipa(i+1),nasname:ipa(i+1),secret:randomUUID(),authMode:'radius'})
  await db.router.createMany({data:ids.map(nas)})
+ const link=routerId=>db.sessionObservation.create({data:{routerId,kind:'acct-stop',readAt:new Date()}})
+ await Promise.all(ids.map(link))
  for(const [name,members] of [['تريم',['r1','r2']],['المكلا',['r3']],['أخرى',['r4']]]){
    await db.radiusNetwork.create({data:{id:name,name,createdBy:'s',ownerId:name==='أخرى'?'foreign':'op',
       members:{create:members.map(routerId=>({routerId,assignedBy:'s'}))}}})
@@ -107,6 +109,7 @@ async function main(){
  async function extend(n){
    const id='r'+n
    await db.router.create({data:nas(id,n-1)})
+   await link(id)
    await db.radiusNetwork.create({data:{id:'net'+n,name:'شبكة '+n,createdBy:'s',ownerId:'op',
      members:{create:{routerId:id,assignedBy:'s'}}}})
    const selectedIds=[...ids,'r5',...(n===6?['r6']:[])]
@@ -155,6 +158,7 @@ async function main(){
  await db.adminUser.update({where:{id:'op'},data:{collectorRouterIds:['r1']}})
  const added=Array.from({length:38},(_,i)=>nas('a'+i,i+6))
  await db.router.createMany({data:added})
+ await Promise.all(added.map(r=>link(r.id)))
  await db.radiusMember.createMany({data:added.map(r=>({routerId:r.id,networkId:'تريم',assignedBy:'s'}))})
  assert.equal((await loginPolicy(db,owner.card.code,ipa(5))).kind,'deny')
  assert.equal((await loginPolicy(db,sys.card.code,ipa(5))).kind,'voucher')

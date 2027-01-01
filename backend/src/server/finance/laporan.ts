@@ -32,15 +32,17 @@ function midnight(day: string) {
 
 // Keep the same router ∩ branch rules as canAccessPppoeRecord. Re-resolve
 // permissions on EVERY page, including exports pinned to an earlier snapshot.
-function scopeSql(scope: OperatorScope, router: string, installer: string) {
+function scopeSql(scope: OperatorScope, router: string, installer: string, historical = false) {
   const restrictions: Prisma.Sql[] = [];
+  const site = historical ? Prisma.sql`o.routerId` : Prisma.sql`u.routerId`;
+  const area = historical ? Prisma.sql`o.areaId` : Prisma.sql`u.areaId`;
   if (scope.isDenied) throw new ReportError(403, 'لا تملك صلاحية عرض التقرير.');
   if (!scope.isGlobal) {
-    if (scope.allowedRouterIds?.length) restrictions.push(Prisma.sql`u.routerId IN (${Prisma.join(scope.allowedRouterIds)})`);
-    if (scope.allowedAreaId) restrictions.push(Prisma.sql`u.areaId = ${scope.allowedAreaId}`);
+    if (scope.allowedRouterIds?.length) restrictions.push(Prisma.sql`${site} IN (${Prisma.join(scope.allowedRouterIds)})`);
+    if (scope.allowedAreaId) restrictions.push(Prisma.sql`${area} = ${scope.allowedAreaId}`);
     if (!restrictions.length) throw new ReportError(403, 'لا يوجد نطاق مسموح للتقرير.');
   }
-  if (router && router !== 'all') restrictions.push(Prisma.sql`u.routerId = ${router}`);
+  if (router && router !== 'all') restrictions.push(Prisma.sql`${site} = ${router}`);
   const filter = parseInstallerFilter(installer);
   if (filter.kind === 'one') restrictions.push(Prisma.sql`u.installer_id = ${filter.id}`);
   if (filter.kind === 'none') restrictions.push(Prisma.sql`u.installer_id IS NULL`);
@@ -84,7 +86,7 @@ const groupedMetrics = Prisma.sql`
   SUM(r.overdueAmount) AS overdueAmount, SUM(r.cancelledAmount) AS cancelledAmount,
   SUM(r.totalAmount) AS totalAmount`;
 
-function queryFor(type: string, from: Date, until: Date, status: string, scope: Prisma.Sql, legacy: boolean) {
+function queryFor(type: string, from: Date, until: Date, status: string, scope: Prisma.Sql, legacy: boolean, liveScope: Prisma.Sql) {
   const installer = Prisma.sql`LEFT JOIN installers t ON t.id = u.installer_id`;
   const customer = Prisma.sql`LEFT JOIN pppoe_users u ON u.id = i.userId`;
   const names = Prisma.sql`i.invoiceNumber, i.customerName, i.customerUsername, i.customerPhone, t.name AS installerName`;
@@ -119,7 +121,8 @@ function queryFor(type: string, from: Date, until: Date, status: string, scope: 
       rows: Prisma.sql`SELECT p.id, ${names}, p.amount, ${settlementMethod} AS method, p.status, p.paidAt, p.notes,
           CASE WHEN ${externalReceipt} THEN 'external' WHEN ${completedPayment} THEN 'internal'
             ELSE 'unsettled' END AS settlementKind
-        FROM payments p JOIN invoices i ON i.id = p.invoiceId ${customer} ${installer}
+        FROM payments p JOIN invoices i ON i.id = p.invoiceId
+          LEFT JOIN management_origins o ON o.kind='receipt' AND o.recordId=p.id ${customer} ${installer}
         WHERE ${scope} AND p.paidAt >= ${from} AND p.paidAt < ${until} ${filter}`,
       metrics: Prisma.sql`SUM(r.amount) AS totalAmount,
         SUM(IF(r.settlementKind = 'external', r.amount, 0)) AS collectedAmount,
@@ -133,13 +136,13 @@ function queryFor(type: string, from: Date, until: Date, status: string, scope: 
     throw new ReportError(400, 'حالة الفاتورة غير صالحة.');
   }
   const filter = status === 'all' ? Prisma.empty : Prisma.sql`AND i.status = ${status.toUpperCase()}`;
-  const billed = Prisma.sql`FROM invoices i ${customer}
+  const billed = Prisma.sql`FROM invoices i LEFT JOIN management_origins o ON o.kind='invoice' AND o.recordId=i.id ${customer}
     WHERE ${scope} AND i.createdAt >= ${from} AND i.createdAt < ${until} ${filter}`;
   if (type === 'invoice') {
     return {
       rows: Prisma.sql`SELECT i.id, ${names}, ${issuance}, i.amount, i.taxRate, i.addonAmount, i.status,
         i.invoiceType, i.dueDate, i.paidAt, i.createdAt, i.notes
-        FROM invoices i ${customer} ${installer}
+        FROM invoices i LEFT JOIN management_origins o ON o.kind='invoice' AND o.recordId=i.id ${customer} ${installer}
         WHERE ${scope} AND i.createdAt >= ${from} AND i.createdAt < ${until} ${filter}`,
       metrics: invoiceMetrics,
       version: Prisma.sql`r.id, ${namesVersion}, r.profileId,r.profileName,r.profilePrice,r.amount,r.taxRate,r.addonAmount,
@@ -169,7 +172,7 @@ function queryFor(type: string, from: Date, until: Date, status: string, scope: 
       FROM (
         SELECT u.installer_id AS installerId, i.id, i.status, i.amount, 0 AS customerCount ${billed}
         UNION ALL
-        SELECT u.installer_id, NULL, NULL, 0, 1 FROM pppoe_users u WHERE ${scope}
+        SELECT u.installer_id, NULL, NULL, 0, 1 FROM pppoe_users u WHERE ${liveScope}
       ) r LEFT JOIN installers t ON t.id = r.installerId
       GROUP BY r.installerId, t.name, t.isActive`,
     metrics: groupedMetrics,
@@ -349,8 +352,8 @@ export async function readLaporan(
   const status = legacy && type === 'payment' ? 'completed' : (params.get('status') || 'all').toLowerCase();
   const installer = params.get('installerId') || 'all';
   const router = params.get('routerId') || 'all';
-  const scope = scopeSql(operator, router, installer);
-  const query = queryFor(type, from, until, status, scope, legacy);
+  const scope = scopeSql(operator, router, installer, type !== 'customer');
+  const query = queryFor(type, from, until, status, scope, legacy, scopeSql(operator,router,installer));
   const expected = params.get('snapshot');
 
   // Each HTTP request reads one repeatable view. Across requests, validate

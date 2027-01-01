@@ -51,6 +51,7 @@ const MAX_EXPIRED = 2000;
 const CHUNK = 200;
 export const attributes = {
   id: true, code: true, routerId: true, agentId: true, updatedAt: true, profileId: true,
+  soldAt:true, settledAt:true, cancelledAt:true, agentPrintedAt:true,
   pausedAt: true, status: true, firstLoginAt: true, orderId: true, lastUsedBy: true, batchCode: true, profile: { select: { name: true } },
 } as const;
 type Voucher = Prisma.hotspotVoucherGetPayload<{ select: typeof attributes }>;
@@ -67,6 +68,7 @@ const voucherReferences = (v: Voucher) => [v.id, v.code, 'VOUCHER-' + v.code, 'C
 // current status was changed. Keep these vouchers available to historical reports.
 export async function unlinkedRows(tx: Transaction, rows: Voucher[]) {
   const candidates = rows.filter(v =>
+    !v.soldAt && !v.settledAt && !v.cancelledAt && !v.agentPrintedAt &&
     !v.pausedAt && (v.status === 'WAITING' || v.status === 'EXPIRED') && !v.firstLoginAt && !v.orderId && !v.lastUsedBy,
   );
   const eligible: Voucher[] = [];
@@ -130,9 +132,11 @@ async function removeRows(tx: Transaction, where: Prisma.hotspotVoucherWhereInpu
 }
 
 const transactionOptions = { isolationLevel: 'Serializable' as const, timeout: 30000 };
-export async function deleteVoucherSelection(db: PrismaClient, where: Prisma.hotspotVoucherWhereInput, expectedCount?: number) {
+export async function deleteVoucherSelection(db: PrismaClient, where: Prisma.hotspotVoucherWhereInput, expectedCount?: number,
+  authorize?: (tx: Prisma.TransactionClient) => Promise<void>) {
   if (!where.id && !where.batchCode) throw voucherInputError('يلزم تحديد الكروت أو الدفعة.');
   return db.$transaction(async tx => {
+    if (authorize) await authorize(tx);
     const rows = await tx.hotspotVoucher.findMany({ where, select: attributes, orderBy: { id: 'asc' }, take: 25001 });
     if (rows.length > 25000) throw voucherInputError('اختر نطاق حذف أصغر، 25,000 كرت كحد أقصى.');
     if (expectedCount !== undefined && rows.length !== expectedCount) throw stale();

@@ -446,6 +446,12 @@ export default function NetworkManager() {
                 ))}
               </section>
             )}
+            {info.rights['vouchers.batch_history'] && (
+              <BatchHistory
+                showStock={!!info.rights['vouchers.view']}
+                key={[info.membership, info.version, info.orgVersion].join('/')}
+              />
+            )}
             {info.rights['vouchers.issue'] && (
               <Issuance key={[info.membership, info.version, info.orgVersion].join('/')} rights={info.rights} />
             )}
@@ -457,7 +463,157 @@ export default function NetworkManager() {
 }
 type Intent = { kind: 'routers' | 'networks' | 'owner'; ids: string[] };
 type Batch = { label: string; total: number; batchCode: string };
+type HistoryRow = Batch & { createdAt: string; issued: number; reprint: boolean; printable: boolean };
+function BatchHistory({ showStock }: { showStock: boolean }) {
+  const [data, set] = useState<{ page: number; more: boolean; batches: HistoryRow[] }>();
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState(false);
+  const current = useRef<AbortController | null>(null);
+  useEffect(() => () => current.current?.abort(), []);
+  async function run(page: number, row?: HistoryRow) {
+    current.current?.abort();
+    const ctl = new AbortController();
+    current.current = ctl;
+    wait(true);
+    fail(false);
+    try {
+      if (row)
+        await download(
+          'pdf',
+          { batchCode: row.batchCode, reprint: row.reprint },
+          row.batchCode + '.pdf',
+          ctl.signal,
+        );
+      const next = await json<NonNullable<typeof data>>('batches', { page }, ctl.signal);
+      if (!ctl.signal.aborted) set(next);
+    } catch {
+      if (!ctl.signal.aborted) {
+        set(undefined);
+        fail(true);
+      }
+    } finally {
+      if (!ctl.signal.aborted) wait(false);
+    }
+  }
+  return (
+    <fieldset className={panel} disabled={busy}>
+      <legend className="font-bold">سجل الدفعات المصرح بها</legend>
+      <button className={button} onClick={() => run(1)}>
+        {busy ? 'جارٍ التحميل…' : 'تحديث السجل'}
+      </button>
+      {error && <p role="alert">تعذر جلب الدفعات أو تسليم الملف. راجع الاتصال والصلاحيات.</p>}
+      {data?.batches.length === 0 && <p>لا توجد دفعات في هذه الصفحة</p>}
+      {data?.batches.map((row) => (
+        <div className="border-t py-2" key={row.batchCode}>
+          <p>
+            {row.label} · {row.issued} من {row.total} · {date(row.createdAt)}
+          </p>
+          {showStock && <Stock key={row.batchCode} batchCode={row.batchCode} />}
+          <bdi>{row.batchCode}</bdi>{' '}
+          {row.printable && (
+            <button className={button} onClick={() => run(data.page, row)}>
+              {row.reprint ? 'إعادة الطباعة' : 'طباعة PDF'}
+            </button>
+          )}
+        </div>
+      ))}
+      {data && data.page > 1 && (
+        <button className={button} onClick={() => run(data.page - 1)}>
+          السابق
+        </button>
+      )}
+      {data?.more && (
+        <button className={button} onClick={() => run(data.page + 1)}>
+          التالي
+        </button>
+      )}
+    </fieldset>
+  );
+}
+const commandText = {
+  pause: 'تجميد',
+  stop: 'إيقاف',
+  resume: 'استئناف',
+  retry: 'إعادة طلب الفصل',
+  delete: 'حذف نهائي',
+};
+type Command = keyof typeof commandText;
+type StockCard = {
+  id: string;
+  number: number;
+  state: string;
+  disconnect?: string;
+  actions: Command[];
+  revision: number;
+};
+function Stock({ batchCode }: { batchCode: string }) {
+  const [page, setPage] = useState<{ cards: StockCard[]; more: boolean; page: number }>();
+  const [busy, setBusy] = useState(false);
+  const [message, say] = useState('');
+  const ref = useRef<AbortController | null>(null);
+  useEffect(() => () => ref.current?.abort(), []);
+  async function load(index: number, card?: StockCard, action?: Command) {
+    if (
+      busy ||
+      (card &&
+        action &&
+        !window.confirm(commandText[action] + ' الكرت رقم ' + card.number + ' من الدفعة ' + batchCode + '؟'))
+    )
+      return;
+    ref.current?.abort();
+    const ctl = new AbortController();
+    ref.current = ctl;
+    setBusy(true);
+    say('');
+    try {
+      if (card && action) {
+        const result = await json<{ disconnectState?: string }>(
+          'transition',
+          { batchCode, action, card: card.id, revision: card.revision, confirm: true },
+          ctl.signal,
+        );
+        if (ctl.signal.aborted) return;
+        say(
+          ['pending', 'awaiting_stop'].includes(result.disconnectState ?? '')
+            ? 'حُفظ التغيير، وبانتظار إثبات انتهاء الجلسة'
+            : 'حُفظ الإجراء',
+        );
+      }
+      const rows = await json<NonNullable<typeof page>>('stock', { batchCode, page: index }, ctl.signal);
+      if (!ctl.signal.aborted) setPage(rows);
+    } catch {
+      if (!ctl.signal.aborted) {
+        setPage(undefined);
+        say('تعذّر تأكيد النتيجة. حدّث السجل وتحقق من الصلاحيات.');
+      }
+    } finally {
+      if (!ctl.signal.aborted) setBusy(false);
+    }
+  }
+  return (
+    <fieldset disabled={busy} className="my-2 space-y-2">
+      <button className={button} onClick={() => load(1)}>
+        كروت الدفعة
+      </button>
+      <p role="status">{message}</p>
+      {page?.cards.map((card) => (
+        <div key={card.id}>
+          كرت {card.number} · {label(card.state)}{' '}
+          {card.actions.map((op) => (
+            <button key={op} className={button} onClick={() => load(page.page, card, op)}>
+              {commandText[op]}
+            </button>
+          ))}
+        </div>
+      ))}
+      {page && !page.cards.length && <p>لا توجد كروت متاحة</p>}
+      {page && page.page > 1 && <button onClick={() => load(page.page - 1)}>السابق</button>}
+      {page?.more && <button onClick={() => load(page.page + 1)}>التالي</button>}
+    </fieldset>
+  );
+}
 type Draft = {
+  pending?: string[];
   payload: object;
   lines: Pick<Batch, 'label' | 'total'>[];
   batchCode: string;
@@ -505,13 +661,14 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
         const input = separate
           ? { kind, profileId: plan, lines }
           : { intent: { ids, kind }, profileId: plan, total };
-        const q = await json<{ lines?: Batch[]; label: string; digest: string }>(
+        const q = await json<{ lines?: Batch[]; pending?: string[]; label: string; digest: string }>(
           separate ? 'previewSplit' : 'preview',
           input,
           ctl.signal,
         );
         preview({
           payload: { ...input, digest: q.digest, batchCode, ...(separate ? {} : { part: 1 }) },
+          pending: q.pending,
           split: separate,
           total,
           batchCode,
@@ -547,6 +704,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
         </button>
       ) : draft ? (
         <>
+          {!!draft.pending?.length && <p>استُبعدت وجهات بانتظار الربط · {draft.pending.join('، ')}</p>}
           <p>الإجمالي {draft.total} كرتًا</p>
           {done ? (
             <>
