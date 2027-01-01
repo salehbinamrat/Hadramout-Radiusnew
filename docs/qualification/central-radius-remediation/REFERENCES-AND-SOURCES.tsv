@@ -72,3 +72,5 @@ No	Source	Revision / date	Status	Use	License / code reuse
 71	https://pypi.org/project/zxing-cpp/2.3.0/	2.3.0 / 2027-01-01	تحقق من أداة المختبر المحلية	فك QR من PDF	Apache-2.0، لا تضمين في المنتج أو حزمة التسليم
 72	https://pypi.org/project/numpy/2.3.5/	2.3.5 / 2027-01-01	تحقق من أداة المختبر المحلية	مصفوفات عينات الطباعة	BSD-3-Clause، لا تضمين في المنتج أو حزمة التسليم
 73	https://pypi.org/project/PyMuPDF/1.26.6/	1.26.6 / 2027-01-01	تحقق من أداة المختبر المحلية	تحويل صفحات PDF المعزولة إلى عينات رمادية	AGPL-3.0 أو تجاري، لا تضمين في المنتج أو حزمة التسليم
+LOCAL-48	EVIDENCE/third-upgrade46.txt	8fb834c942fb0cab586745a7de1bd6ab65f4037e	تشغيل معزول	ترحيل 48 وإعادته واختبار العرض والقيود	شفرة المشروع فقط
+LOCAL-MIX	EVIDENCE/third-mixed.txt	8fb834c942fb0cab586745a7de1bd6ab65f4037e	تشغيل معزول	تداخل القراءات والراديوس والعامل	شفرة المشروع فقط

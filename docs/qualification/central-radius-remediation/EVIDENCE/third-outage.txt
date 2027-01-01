@@ -1,0 +1,55 @@
+## custody-outage | UTC 2027-01-01 | exit 0 | 112s
+Reject tags [ 'HR05' ]
+Reject tags [ 'HR12' ]
+Reject tags [ 'HR12' ]
+Reject tags [ 'HR05' ]
+Reject tags [ 'HR20' ]
+Reject tags [ 'HR10' ]
+Reject tags [ 'HR09' ]
+Reject tags [ 'HR05' ]
+Reject tags [ 'HR02' ]
+Reject tags [ 'HR02' ]
+PASS single voucher, authorized roaming and denied overlap, denied unassigned NAS, one sale, 2 closed sessions, same session ID, 240+480=720 B
+Reject tags [ 'HR05' ]
+Reject tags [ 'HR15' ]
+Reject tags [ 'HR16' ]
+Reject tags [ 'HR17' ]
+PASS T53 legacy scope HR15, simulated policy store failure HR16, paused between stages HR17, no activation or sale
+PASS 1000 -> 700 -> 500 MiB, 524288000 B, 500 seconds, one sale and activation
+PASS RADIUS Gigawords 4299161600 B
+PASS R32 simultaneous Start/Interim/Stop on two listeners, one session, one sale, 18874368 B
+PASS A15 both listeners down then restored, delayed Interim kept session closed and quota 82 MiB
+PASS R12 R13 simulated 2h and two empty reads, real re-entry 95 MiB, reused ID distinct Class, duplicate late Stop, 91 MiB and one sale
+PASS native, no Class, unauthorized NAS ignored
+Reject tags [ 'HR20' ]
+Reject tags [ 'HR20' ]
+PASS V01 routers 1 preview + PDF + three RADIUS decisions, one sale
+Reject tags [ 'HR20' ]
+Reject tags [ 'HR20' ]
+PASS V01 networks 1 preview + PDF + three RADIUS decisions, one sale
+Reject tags [ 'HR20' ]
+PASS V01 networks 2 preview + PDF + three RADIUS decisions, one sale
+Reject tags [ 'HR20' ]
+PASS V01 owner 0 preview + PDF + three RADIUS decisions, one sale
+PASS V01 system 0 preview + PDF + three RADIUS decisions, one sale
+Reject tags [ 'HR05' ]
+Reject tags [ 'HR13' ]
+Reject tags [ 'HR13' ]
+Reject tags [ 'HR05' ]
+Reject tags [ 'HR14' ]
+Reject tags [ 'HR14' ]
+Reject tags [ 'HR05' ]
+Reject tags [ 'HR04' ]
+Reject tags [ 'HR04' ]
+PASS paused, cancelled and calendar expiry, wrong password protected
+Reject tags [ 'HR10' ]
+Reject tags [ 'HR11' ]
+Reject tags [ 'HR03' ]
+Reject tags [ 'HR03' ]
+PASS stale slot, same-device limit, duration expiry across retries
+Reject tags [ 'HR19' ]
+PASS restricted NAS in same network
+PASS R25 two Node workers, same session 200 enabled and 403 disabled on both, RADIUS still active
+PASS T77 active manager HTTP 200 then 403, live AAA accepted on second NAS, one sale 7340032 B
+PASS R33 SQL unavailable no Accounting-Response, retransmit after restart, one closed row 2097152 B
+PASS R19 T23 AAA after transfer, 3 MiB two sessions one sale, historical 100 YER before and after, new organization 0

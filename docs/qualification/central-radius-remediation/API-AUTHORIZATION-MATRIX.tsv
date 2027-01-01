@@ -61,7 +61,7 @@ GET	/api/admin/laporan	backend/src/app/api/admin/laporan/route.ts	مؤشرات �
 GET	/api/admin/mobile-certificate/[action]	backend/src/app/api/admin/mobile-certificate/[action]/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission, verifyTotpOrRecoveryCode	NOT_RUN لكل نقطة مستقلة
 POST	/api/admin/mobile-certificate/[action]	backend/src/app/api/admin/mobile-certificate/[action]/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission, verifyTotpOrRecoveryCode	NOT_RUN لكل نقطة مستقلة
 POST	/api/admin/mobile-connection	backend/src/app/api/admin/mobile-connection/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
-GET	/api/admin/payment-proofs	backend/src/app/api/admin/payment-proofs/route.ts	مؤشرات ساكنة فقط checkAuth	NOT_RUN لكل نقطة مستقلة
+GET	/api/admin/payment-proofs	backend/src/app/api/admin/payment-proofs/route.ts	مؤشرات ساكنة فقط checkAuth	owners / T11 رفض جلسة NETWORK_ADMIN مسار عام
 PUT	/api/admin/payment-proofs/[id]/verify	backend/src/app/api/admin/payment-proofs/[id]/verify/route.ts	مؤشرات ساكنة فقط checkAuth	NOT_RUN لكل نقطة مستقلة
 DELETE	/api/admin/payroll/payslips/[id]	backend/src/app/api/admin/payroll/payslips/[id]/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 POST	/api/admin/payroll/payslips/[id]	backend/src/app/api/admin/payroll/payslips/[id]/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
@@ -102,7 +102,7 @@ DELETE	/api/admin/registrations/[id]	backend/src/app/api/admin/registrations/[id
 POST	/api/admin/registrations/[id]/approve	backend/src/app/api/admin/registrations/[id]/approve/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 POST	/api/admin/registrations/[id]/mark-installed	backend/src/app/api/admin/registrations/[id]/mark-installed/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 POST	/api/admin/registrations/[id]/reject	backend/src/app/api/admin/registrations/[id]/reject/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
-GET	/api/admin/search	backend/src/app/api/admin/search/route.ts	مؤشرات ساكنة فقط checkAuth	NOT_RUN لكل نقطة مستقلة
+GET	/api/admin/search	backend/src/app/api/admin/search/route.ts	مؤشرات ساكنة فقط checkAuth	owners / T11 رفض جلسة NETWORK_ADMIN مسار عام
 GET	/api/admin/settings/isolation	backend/src/app/api/admin/settings/isolation/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	NOT_RUN لكل نقطة مستقلة
 PUT	/api/admin/settings/isolation	backend/src/app/api/admin/settings/isolation/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	NOT_RUN لكل نقطة مستقلة
 GET	/api/admin/settings/isolation/mikrotik-script	backend/src/app/api/admin/settings/isolation/mikrotik-script/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	NOT_RUN لكل نقطة مستقلة
@@ -136,8 +136,8 @@ GET	/api/admin/tracking/live	backend/src/app/api/admin/tracking/live/route.ts	م
 POST	/api/admin/tracking/live	backend/src/app/api/admin/tracking/live/route.ts	مؤشرات ساكنة فقط يحتاج تتبع المعالج المستورد	NOT_RUN لكل نقطة مستقلة
 GET	/api/admin/tracking/trail	backend/src/app/api/admin/tracking/trail/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 GET	/api/admin/owners	backend/src/app/api/admin/owners/route.ts	SUPER_ADMIN وميزة التفويض وحساب نشط	owners / ui
-POST	/api/admin/owners	backend/src/app/api/admin/owners/route.ts	SUPER_ADMIN وميزة التفويض وحساب نشط	owners / ui
-POST	/api/network-manager	backend/src/app/api/network-manager/route.ts	authority ثم scoped للعملية ثم إعادة التحقق قبل التسليم. الدخول بقناة وعضوية فعالة، قائمة الدفعات وإعادة تحقق PDF وCSV. هوية الجهاز وإصدار المنحة للإزالة. فصل استلام التنبيه عن عرضه	owners / owners-ui / transfer / R20–R22 / R26 / R31
+POST	/api/admin/owners	backend/src/app/api/admin/owners/route.ts	SUPER_ADMIN وميزة التفويض وحساب نشط، معاملة تسلسلية عند النقل والتحقق من المعاينة وإثبات هوية الربط وفك الارتباط المحلي	owners / owners-ui / transfer / scope / T14 T23 T60
+POST	/api/network-manager	backend/src/app/api/network-manager/route.ts	authority ثم scoped للعملية ثم إعادة التحقق قبل التسليم. الدخول بقناة وعضوية فعالة، قائمة الدفعات وإعادة تحقق PDF وCSV. هوية الجهاز وإصدار المنحة للإزالة. فصل استلام التنبيه عن عرضه، مراجعة العضوية عند التسليم ومنحة مستقلة لتاريخ الشبكة	owners / owners-ui / transfer / R20–R22 / R26 / R31 / T06 T11 T16 T59 R17 R19
 GET	/api/admin/users	backend/src/app/api/admin/users/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 POST	/api/admin/users	backend/src/app/api/admin/users/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 DELETE	/api/admin/users/[id]	backend/src/app/api/admin/users/[id]/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
@@ -191,7 +191,7 @@ GET	/api/backup	backend/src/app/api/backup/route.ts	مؤشرات ساكنة فق
 POST	/api/backup	backend/src/app/api/backup/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	NOT_RUN لكل نقطة مستقلة
 POST	/api/backup/create	backend/src/app/api/backup/create/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	NOT_RUN لكل نقطة مستقلة
 DELETE	/api/backup/delete/[id]	backend/src/app/api/backup/delete/[id]/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	NOT_RUN لكل نقطة مستقلة
-GET	/api/backup/download/[id]	backend/src/app/api/backup/download/[id]/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	NOT_RUN لكل نقطة مستقلة
+GET	/api/backup/download/[id]	backend/src/app/api/backup/download/[id]/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	owners / T11 رفض جلسة NETWORK_ADMIN مسار عام
 GET	/api/backup/health	backend/src/app/api/backup/health/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	NOT_RUN لكل نقطة مستقلة
 GET	/api/backup/history	backend/src/app/api/backup/history/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	NOT_RUN لكل نقطة مستقلة
 POST	/api/backup/restore	backend/src/app/api/backup/restore/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission, verifyCopy	NOT_RUN لكل نقطة مستقلة
@@ -287,7 +287,7 @@ GET	/api/customer/usage	backend/src/app/api/customer/usage/route.ts	مؤشرات
 GET	/api/customer/voucher-status	backend/src/app/api/customer/voucher-status/route.ts	مؤشرات ساكنة فقط يحتاج تتبع المعالج المستورد	NOT_RUN لكل نقطة مستقلة
 GET	/api/customer/wifi	backend/src/app/api/customer/wifi/route.ts	مؤشرات ساكنة فقط verifyCustomerToken	NOT_RUN لكل نقطة مستقلة
 POST	/api/customer/wifi	backend/src/app/api/customer/wifi/route.ts	مؤشرات ساكنة فقط verifyCustomerToken	NOT_RUN لكل نقطة مستقلة
-GET	/api/customers/with-location	backend/src/app/api/customers/with-location/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
+GET	/api/customers/with-location	backend/src/app/api/customers/with-location/route.ts	مؤشرات ساكنة فقط requirePermission	owners / T11 رفض جلسة NETWORK_ADMIN مسار عام
 GET	/api/dashboard/analytics	backend/src/app/api/dashboard/analytics/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 GET	/api/dashboard/new-customers	backend/src/app/api/dashboard/new-customers/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 GET	/api/dashboard/payment-activity	backend/src/app/api/dashboard/payment-activity/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
@@ -344,7 +344,7 @@ POST	/api/hotspot/voucher/cleanup-mikrotik	backend/src/app/api/hotspot/voucher/c
 POST	/api/hotspot/voucher/delete-expired	backend/src/app/api/hotspot/voucher/delete-expired/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 POST	/api/hotspot/voucher/delete-expired/scoped	backend/src/app/api/hotspot/voucher/delete-expired/scoped/route.ts	مؤشرات ساكنة فقط يحتاج تتبع المعالج المستورد	NOT_RUN لكل نقطة مستقلة
 POST	/api/hotspot/voucher/delete-multiple	backend/src/app/api/hotspot/voucher/delete-multiple/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
-GET	/api/hotspot/voucher/export	backend/src/app/api/hotspot/voucher/export/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
+GET	/api/hotspot/voucher/export	backend/src/app/api/hotspot/voucher/export/route.ts	مؤشرات ساكنة فقط requirePermission	owners / T11 رفض جلسة NETWORK_ADMIN مسار عام
 GET	/api/hotspot/voucher/import	backend/src/app/api/hotspot/voucher/import/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 POST	/api/hotspot/voucher/import	backend/src/app/api/hotspot/voucher/import/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 POST	/api/hotspot/voucher/issue/part	backend/src/app/api/hotspot/voucher/issue/part/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
@@ -367,7 +367,7 @@ GET	/api/invoices/[id]/pdf	backend/src/app/api/invoices/[id]/pdf/route.ts	مؤش
 GET	/api/invoices/by-token/[token]	backend/src/app/api/invoices/by-token/[token]/route.ts	مؤشرات ساكنة فقط يحتاج تتبع المعالج المستورد	NOT_RUN لكل نقطة مستقلة
 GET	/api/invoices/check	backend/src/app/api/invoices/check/route.ts	مؤشرات ساكنة فقط يحتاج تتبع المعالج المستورد	NOT_RUN لكل نقطة مستقلة
 GET	/api/invoices/counts	backend/src/app/api/invoices/counts/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
-GET	/api/invoices/export	backend/src/app/api/invoices/export/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
+GET	/api/invoices/export	backend/src/app/api/invoices/export/route.ts	مؤشرات ساكنة فقط requirePermission	owners / T11 رفض جلسة NETWORK_ADMIN مسار عام
 POST	/api/invoices/generate	backend/src/app/api/invoices/generate/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 POST	/api/invoices/reverse-cash-topup	backend/src/app/api/invoices/reverse-cash-topup/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 POST	/api/invoices/send-reminder	backend/src/app/api/invoices/send-reminder/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
@@ -399,7 +399,7 @@ DELETE	/api/network/cables/[id]	backend/src/app/api/network/cables/[id]/route.ts
 GET	/api/network/cables/[id]	backend/src/app/api/network/cables/[id]/route.ts	مؤشرات ساكنة فقط يحتاج تتبع المعالج المستورد	NOT_RUN لكل نقطة مستقلة
 PUT	/api/network/cables/[id]	backend/src/app/api/network/cables/[id]/route.ts	مؤشرات ساكنة فقط يحتاج تتبع المعالج المستورد	NOT_RUN لكل نقطة مستقلة
 DELETE	/api/network/connections	backend/src/app/api/network/connections/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	NOT_RUN لكل نقطة مستقلة
-GET	/api/network/connections	backend/src/app/api/network/connections/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	NOT_RUN لكل نقطة مستقلة
+GET	/api/network/connections	backend/src/app/api/network/connections/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	owners / T11 رفض جلسة NETWORK_ADMIN مسار عام
 GET	/api/network/cores	backend/src/app/api/network/cores/route.ts	مؤشرات ساكنة فقط يحتاج تتبع المعالج المستورد	NOT_RUN لكل نقطة مستقلة
 POST	/api/network/cores	backend/src/app/api/network/cores/route.ts	مؤشرات ساكنة فقط يحتاج تتبع المعالج المستورد	NOT_RUN لكل نقطة مستقلة
 DELETE	/api/network/customers/assign	backend/src/app/api/network/customers/assign/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	NOT_RUN لكل نقطة مستقلة
@@ -407,7 +407,7 @@ GET	/api/network/customers/assign	backend/src/app/api/network/customers/assign/r
 POST	/api/network/customers/assign	backend/src/app/api/network/customers/assign/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	NOT_RUN لكل نقطة مستقلة
 PUT	/api/network/customers/assign	backend/src/app/api/network/customers/assign/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	NOT_RUN لكل نقطة مستقلة
 GET	/api/network/impact	backend/src/app/api/network/impact/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	NOT_RUN لكل نقطة مستقلة
-GET	/api/network/nodes	backend/src/app/api/network/nodes/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	NOT_RUN لكل نقطة مستقلة
+GET	/api/network/nodes	backend/src/app/api/network/nodes/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	owners / T11 رفض جلسة NETWORK_ADMIN مسار عام
 POST	/api/network/nodes	backend/src/app/api/network/nodes/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	NOT_RUN لكل نقطة مستقلة
 DELETE	/api/network/nodes/[id]	backend/src/app/api/network/nodes/[id]/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	NOT_RUN لكل نقطة مستقلة
 GET	/api/network/nodes/[id]	backend/src/app/api/network/nodes/[id]/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	NOT_RUN لكل نقطة مستقلة
@@ -593,7 +593,7 @@ POST	/api/radius/post-auth	backend/src/app/api/radius/post-auth/route.ts	مؤش�
 POST	/api/registrations	backend/src/app/api/registrations/route.ts	مؤشرات ساكنة فقط يحتاج تتبع المعالج المستورد	NOT_RUN لكل نقطة مستقلة
 GET	/api/sessions	backend/src/app/api/sessions/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 POST	/api/sessions/disconnect	backend/src/app/api/sessions/disconnect/route.ts	مؤشرات ساكنة فقط requireAnyPermission	NOT_RUN لكل نقطة مستقلة
-GET	/api/sessions/export	backend/src/app/api/sessions/export/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
+GET	/api/sessions/export	backend/src/app/api/sessions/export/route.ts	مؤشرات ساكنة فقط requirePermission	owners / T11 رفض جلسة NETWORK_ADMIN مسار عام
 GET	/api/sessions/realtime	backend/src/app/api/sessions/realtime/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 POST	/api/sessions/sync	backend/src/app/api/sessions/sync/route.ts	مؤشرات ساكنة فقط requireAnyPermission	NOT_RUN لكل نقطة مستقلة
 GET	/api/settings/company	backend/src/app/api/settings/company/route.ts	مؤشرات ساكنة فقط يحتاج تتبع المعالج المستورد	NOT_RUN لكل نقطة مستقلة
@@ -613,7 +613,7 @@ POST	/api/settings/isolation/templates	backend/src/app/api/settings/isolation/te
 DELETE	/api/settings/isolation/templates/[id]	backend/src/app/api/settings/isolation/templates/[id]/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 GET	/api/settings/isolation/templates/[id]	backend/src/app/api/settings/isolation/templates/[id]/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 PUT	/api/settings/isolation/templates/[id]	backend/src/app/api/settings/isolation/templates/[id]/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
-GET	/api/settings/map	backend/src/app/api/settings/map/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
+GET	/api/settings/map	backend/src/app/api/settings/map/route.ts	مؤشرات ساكنة فقط requirePermission	owners / T11 رفض جلسة NETWORK_ADMIN مسار عام
 PUT	/api/settings/map	backend/src/app/api/settings/map/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 DELETE	/api/settings/promo-banners	backend/src/app/api/settings/promo-banners/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 GET	/api/settings/promo-banners	backend/src/app/api/settings/promo-banners/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
@@ -724,7 +724,7 @@ PUT	/api/network/inventory	backend/src/app/api/network/inventory/route.ts	مؤش
 PATCH	/api/network/inventory	backend/src/app/api/network/inventory/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 GET	/api/pppoe/users/[id]/billing	backend/src/app/api/pppoe/users/[id]/billing/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
 GET	/api/pppoe/users/[id]/password	backend/src/app/api/pppoe/users/[id]/password/route.ts	مؤشرات ساكنة فقط requirePermission	NOT_RUN لكل نقطة مستقلة
-GET	/api/uploads/[...path]	backend/src/app/api/uploads/[...path]/route.ts	مؤشرات ساكنة فقط يحتاج تتبع المعالج المستورد	NOT_RUN لكل نقطة مستقلة
+GET	/api/uploads/[...path]	backend/src/app/api/uploads/[...path]/route.ts	مؤشرات ساكنة فقط يحتاج تتبع المعالج المستورد	owners / T11 رفض جلسة NETWORK_ADMIN مسار عام
 GET	/api/antennas/quick-services	backend/src/app/api/antennas/quick-services/route.ts	مؤشرات ساكنة فقط يحتاج تتبع المعالج المستورد	NOT_RUN لكل نقطة مستقلة
 POST	/api/antennas/quick-services	backend/src/app/api/antennas/quick-services/route.ts	مؤشرات ساكنة فقط يحتاج تتبع المعالج المستورد	NOT_RUN لكل نقطة مستقلة
 POST	/api/backup/drill	backend/src/app/api/backup/drill/route.ts	مؤشرات ساكنة فقط requireGlobalOperation, requirePermission	NOT_RUN لكل نقطة مستقلة

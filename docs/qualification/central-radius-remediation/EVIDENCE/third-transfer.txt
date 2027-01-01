@@ -1,0 +1,27 @@
+## custody-transfer | UTC 2027-01-01 | exit 0 | 26s
+R05 R06 targets with pending router 2 2
+R07 late link did not extend an issued scope and invalidated pending preview
+R01 R02 R03 new/adopted, sold/adopted, new/native, sold/native [ 'voucher', 'voucher', 'voucher', 'deny' ]
+R04 ambiguous ownership denied by preview and login
+R17 admin / manager { r1: 1000, r2: 500, r3: 0 } { r2: 500, r3: 0, r1: 1000 }
+PASS R17 payment rows and XLSX sum, PDF metadata 1000
+PASS R17 payment rows and XLSX sum, PDF metadata 500
+PASS R17 payment rows and XLSX sum, PDF metadata 1500
+PASS R17 T18 same two receipts, dashboard totals, payment report, scoped HTTP and CSV per site 1000/500/0 and total 1500
+PASS T16 CSV permission revoked after generation, no file or successful receipt audit returned
+R11 two unconfirmed holds, accounting preserved, no credentials in queue
+PASS A11 worker connection interrupted before commit, both holds preserved, 0 partial audits
+R08 R10 R12 R14 reads / closed / admission 2 2 [ 'OK', 'SIMULTANEOUS_LIMIT' ]
+admin receipts 10 warmups, 100 queries p50/p95/p99 ms [ '1.462', '2.094', '3.806' ]
+R15 R16 idle time progress, four measured interval boundaries passed
+R09 changed identity kept earlier evidence for review
+R28 legacy invoice and cash without organization visible to root only
+PASS R30 worker loss mid-transaction, 500 committed, 1 resumed, 0 repeated, unique audit and unchanged counters
+PASS R21 issue-only HTTP preview and issuance, one voucher, no code, no stock or PDF
+PASS R38 dynamic sites 3 to 4, fixed presence 1, previous voucher denied on fourth router
+PASS R37 all waiting, no linked networks, both services null in HTTP payload
+PASS R18 prior receipts 1500 retained by A, B saw 0 then 70, foreign filter rejected
+PASS T14 two concurrent requests, exactly one transfer, two audits, old credentials revoked and static rule removed
+PASS T23 transferred NAS, explicit history only 70 for B without live access, A saw 0 then 30, old filter denied
+PASS T11 V03 foreign batch and site, empty history, stock/PDF/CSV/filter refused with no payload
+PASS restored all synthetic rows, trigger count, NAS grants and receipt origins in separate schema

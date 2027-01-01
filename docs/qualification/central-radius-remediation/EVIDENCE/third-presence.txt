@@ -1,0 +1,58 @@
+## custody-presence | UTC 2027-01-01 | exit 0 | 17s
+{"selected":"r1","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":1,"ready":1,"waiting":0,"state":"complete"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":1,"ready":1,"waiting":2,"state":"complete"}
+{"selected":"r2","accounts":0,"sessions":0,"reads":0,"failed":0,"linked":0,"ready":0,"waiting":1,"state":"waiting"}
+{"selected":"r3","accounts":0,"sessions":0,"reads":0,"failed":0,"linked":0,"ready":0,"waiting":1,"state":"waiting"}
+PASS accounting alert evidence excludes pending networks and separates stale records
+PASS view permission alone cannot export or print
+PASS no financial fields or finance endpoints with dashboard.view alone
+PASS API scope, restricted dashboard and sessions
+PASS A08 same local name separated across routers and services, two devices on one account
+PASS local service coverage, failed sibling, multi-router partial, late reply
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"r2","accounts":0,"sessions":0,"reads":0,"failed":0,"linked":1,"ready":1,"waiting":0,"state":"complete"}
+{"selected":"all","accounts":74,"sessions":81,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"r2","accounts":1,"sessions":1,"reads":0,"failed":0,"linked":1,"ready":1,"waiting":0,"state":"complete"}
+PASS roaming visible, inventory and code masked, search denied
+{"selected":"all","accounts":75,"sessions":82,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":1,"ready":1,"waiting":1,"state":"complete"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":1,"waiting":1,"state":"partial"}
+{"selected":"r2","accounts":0,"sessions":0,"reads":0,"failed":0,"linked":1,"ready":0,"waiting":0,"state":"unavailable"}
+{"selected":"all","accounts":74,"sessions":81,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"r2","accounts":0,"sessions":0,"reads":0,"failed":0,"linked":1,"ready":0,"waiting":0,"state":"disconnected"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":1,"waiting":1,"state":"partial"}
+{"selected":"all","accounts":74,"sessions":81,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"r2","accounts":0,"sessions":0,"reads":0,"failed":0,"linked":1,"ready":0,"waiting":0,"state":"disconnected"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":1,"waiting":1,"state":"partial"}
+{"selected":"all","accounts":74,"sessions":81,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"r2","accounts":0,"sessions":0,"reads":0,"failed":0,"linked":1,"ready":0,"waiting":0,"state":"disconnected"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":1,"waiting":1,"state":"partial"}
+{"selected":"all","accounts":74,"sessions":81,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"r2","accounts":0,"sessions":0,"reads":0,"failed":0,"linked":1,"ready":0,"waiting":0,"state":"disconnected"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":1,"waiting":1,"state":"partial"}
+{"selected":"all","accounts":74,"sessions":81,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"r2","accounts":0,"sessions":0,"reads":0,"failed":0,"linked":1,"ready":0,"waiting":0,"state":"disconnected"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":1,"waiting":1,"state":"partial"}
+{"selected":"all","accounts":74,"sessions":81,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"r2","accounts":0,"sessions":0,"reads":0,"failed":0,"linked":1,"ready":0,"waiting":0,"state":"disconnected"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":1,"waiting":1,"state":"partial"}
+{"selected":"all","accounts":74,"sessions":81,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"r2","accounts":0,"sessions":0,"reads":0,"failed":0,"linked":1,"ready":0,"waiting":0,"state":"disconnected"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":1,"waiting":1,"state":"partial"}
+{"selected":"all","accounts":74,"sessions":81,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"r2","accounts":0,"sessions":0,"reads":0,"failed":0,"linked":1,"ready":0,"waiting":0,"state":"disconnected"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":1,"waiting":1,"state":"partial"}
+{"selected":"all","accounts":74,"sessions":81,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"r2","accounts":0,"sessions":0,"reads":0,"failed":0,"linked":1,"ready":0,"waiting":0,"state":"disconnected"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":1,"waiting":1,"state":"partial"}
+{"selected":"all","accounts":74,"sessions":81,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"r2","accounts":0,"sessions":0,"reads":0,"failed":0,"linked":1,"ready":0,"waiting":0,"state":"disconnected"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":1,"waiting":1,"state":"partial"}
+PASS A07 T49 ten isolated recoveries 74/81, ten link-down transitions 74/80 partial
+{"selected":"r1","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":1,"ready":1,"waiting":0,"state":"complete"}
+{"selected":"r1","accounts":0,"sessions":0,"reads":0,"failed":0,"linked":1,"ready":0,"waiting":0,"state":"unavailable"}
+{"selected":"r1","accounts":0,"sessions":0,"reads":0,"failed":0,"linked":1,"ready":0,"waiting":0,"state":"unavailable"}
+PASS SQL reconciliation, two simulated reads, concurrent update protected, late delta 30
+PASS R12 same-second Start required exact admission, earlier attempt, wrong source and missing link held
+PASS A09 A13 T34 T35 SQL 0,100,150,150 then 180,180,100 -> 180 B / 180 s, +30, sibling unchanged
+PASS 64-bit directions > 4 GiB 9007199254740999

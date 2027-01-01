@@ -1,0 +1,65 @@
+## release-typecheck | UTC 2027-01-01 | exit 0 | 11s
+backend typecheck$ tsc --noEmit
+frontend typecheck$ tsc --noEmit
+frontend typecheck: Done
+backend typecheck: Done
+
+## release-lint | UTC 2027-01-01 | exit 0 | 16s
+backend lint$ eslint
+frontend lint$ eslint
+frontend lint: Done
+backend lint: backend/src/app/api/network/remote-sites/[id]/route.ts
+backend lint:   106:10  warning  'username' is assigned a value but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+backend lint: ✖ 1 problem (0 errors, 1 warning)
+backend lint: Done
+
+## release-test | UTC 2027-01-01 | exit 0 | 53s
+ℹ tests 1005
+ℹ pass 1005
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 46335.777309
+ℹ tests 115
+ℹ pass 115
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 273.810086
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 439.124652
+ℹ tests 36
+ℹ pass 36
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2560.261826
+Test Files  7 passed (7)
+Tests  228 passed (228)
+All local groups passed. External integration checks are separate.
+
+## confirmed-backend-rebuild | UTC 2027-01-01 | exit 0 | 72s
+✓ Compiled successfully in 17.5s
+[postbuild] iconv-lite copied from standalone pnpm store
+[postbuild] verified standalone Arabic XLSX export and import
+
+## confirmed-frontend-rebuild | UTC 2027-01-01 | exit 0 | 75s
+✓ Compiled successfully in 28.7s
+[postbuild] public/ copied to standalone/frontend/public/
+[postbuild] .next/static copied to standalone/frontend/.next/static/
+
+## Local verification of 8fb834c942fb0cab586745a7de1bd6ab65f4037e
+Verified schema 48 lab inputs. Production schema 45 permit refused for this candidate.
+ملفات الهجرات مطابقة 48
+PASS bash -n (4 lab scripts)
+PASS Prisma 6.19.3 WASM validate + DMMF 192 models 40 enums
+BLOCKED Prisma CLI native engine download HTTP 403
+BLOCKED Flutter/Android unavailable and no signed prior installation

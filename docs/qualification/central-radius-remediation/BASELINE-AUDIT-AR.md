@@ -1,5 +1,11 @@
 # تثبيت خط الأساس
 
+## متابعة يناير على نفس الفرع
+
+قورنت مراجع المستودع عن بعد للقراءة فقط. بقي `main` عند `27928ee428f844dd0a8ce6469d4ebca961f0a613` و`server-approved` عند `9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7`. آخر نقطة محلية موثقة قبل هذه الجولة `c2274052173e4cbebc94fd60708a13f3513499ee`. آخر شجرة تشمل الاختبارات `8fb834c942fb0cab586745a7de1bd6ab65f4037e`. أصبح آخر ترحيل في المستودع 48. حالة الترحيل المثبت في الإنتاج غير معروفة ولم يُتصل به.
+
+## سجل الجولة السابقة
+
 المستودع الوحيد [Hadramout-Radiusnew](https://github.com/salehbinamrat/Hadramout-Radiusnew). طابقت قراءة main عند البداية وعند إعادة التحقق `27928ee428f844dd0a8ce6469d4ebca961f0a613`، النسخة 24.0.15. أظهر Git وسم server-approved عند `9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7`، النسخة 24.0.12. لم يظهر فرع مماثل. لم يُفحص خادم إنتاج، ولذلك تظل بصمة التشغيل وآخر ترحيل مطبق عليه غير معلومين.
 
 راجعت آثار [29](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/29) عند 7b7e5b5، ثم [30](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/30) و[31](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/31) و[32](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/32) عند c452211 و[33](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/33) في الأساس. اعتمدت تاريخ Git المحلي وشجرة الشفرة. لم أعد اعتماد نتائج Actions السابقة. بقي تعريف العداد المركزي واستبعاد المنتظرين وإثبات الاستهلاك ومنع التوسع وعزل الدور أساسًا للتطوير.

@@ -32,3 +32,12 @@ RADIUS acct	54854c6f064a385ca87faab3f0d50b1f2f5e7760	series 3 / NAS 500	—	1500
 readDashboardFinancials	54854c6f064a385ca87faab3f0d50b1f2f5e7760	quiet1	10	100	1.539	1.906	2.999	0	EVIDENCE/second-quiet.txt
 readDashboardFinancials	54854c6f064a385ca87faab3f0d50b1f2f5e7760	quiet2	10	100	1.467	2.062	2.859	0	EVIDENCE/second-quiet.txt
 readDashboardFinancials	54854c6f064a385ca87faab3f0d50b1f2f5e7760	quiet3	10	100	1.599	2.144	3.851	0	EVIDENCE/second-quiet.txt
+readDashboardFinancials	8fb834c942fb0cab586745a7de1bd6ab65f4037e	transfer	10	100	1.462	2.094	3.806	0	EVIDENCE/third-transfer.txt
+readDashboardFinancials	8fb834c942fb0cab586745a7de1bd6ab65f4037e	remediation	10	100	1.504	4.329	4.784	0	EVIDENCE/third-remediation.txt
+auth	8fb834c942fb0cab586745a7de1bd6ab65f4037e	mixed-1	0	500	81.62	120.35	176.26	0	EVIDENCE/third-mixed.txt
+acct	8fb834c942fb0cab586745a7de1bd6ab65f4037e	mixed-1	0	1500	47.72	72.98	88.85	0	EVIDENCE/third-mixed.txt
+auth	8fb834c942fb0cab586745a7de1bd6ab65f4037e	mixed-2	0	500	76.25	100.6	113.77	0	EVIDENCE/third-mixed.txt
+acct	8fb834c942fb0cab586745a7de1bd6ab65f4037e	mixed-2	0	1500	45.7	67.68	87.96	0	EVIDENCE/third-mixed.txt
+auth	8fb834c942fb0cab586745a7de1bd6ab65f4037e	mixed-3	0	500	74.73	101.85	120.95	0	EVIDENCE/third-mixed.txt
+acct	8fb834c942fb0cab586745a7de1bd6ab65f4037e	mixed-3	0	1500	45.27	66.06	78.96	0	EVIDENCE/third-mixed.txt
+network-manager.read	8fb834c942fb0cab586745a7de1bd6ab65f4037e	mixed	0	1460	85	137	159	0	EVIDENCE/third-mixed.txt

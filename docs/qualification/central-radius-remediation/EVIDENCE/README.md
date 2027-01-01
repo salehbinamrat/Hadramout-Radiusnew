@@ -72,3 +72,29 @@ python3 docs/qualification/central-radius-remediation/EVIDENCE/transfer.py
 unset DATABASE_URL
 RADIUSPLUS_LAB_MARIADB=1 pnpm --config.verify-deps-before-run=false test
 ```
+
+## إعادة تجربة المتابعة الثالثة
+
+المقتطفات `third-*.txt` من آخر تشغيل ناجح لكل مجموعة. الأوقات مدد مجموعات مستقلة ولا تُجمع عند التداخل. البصمة الوظيفية `38c3eeeaf0700da8cdddc7107208746c18291de5`، واختبار طبقات الخريطة الإضافي في `8fb834c942fb0cab586745a7de1bd6ab65f4037e`. لا تضم الملفات أسرار الاختبار ولا تعني لقطات Chromium هاتفًا حقيقيًا. صور origin-admin وorigin-manager وtransfer-preview من هذه الجولة. صور الجولة السابقة شواهد مساندة.
+
+استعمل بيئة المختبر أعلاه مع قاعدة منفصلة لكل تشغيل ومنافذ loopback شاغرة. اختبر مسار النقل بعد اكتمال إنشاء المخطط، ثم أعد التجربة من قاعدة مأهولة. اشترط `LAB_QR_VERIFY=yes` مع zxing-cpp عند التحقق من طباعة النطاق في scope. شغّل اختبار الحمل منفردًا.
+
+```bash
+D=docs/qualification/central-radius-remediation/EVIDENCE
+for scenario in owners owners-ui scope presence devices outage remediation
+do
+  LAB_SCENARIO="$scenario" bash scripts/central-failover.lab.sh || exit 1
+done
+python3 "$D/transfer.py"
+python3 "$D/upgrade46.py"
+for suite in agent-stock antenna-access antenna-retention audit-finance collector-receipt-mariadb collector-retirement collector-selection dashboard-financials import-stock invoice-retention laporan payment-receipts pppoe-session-sync session-scope voucher-access voucher-export voucher-pdf
+do
+  python3 "$D/isolated.py" "$suite" || exit 1
+done
+LAB_SCENARIO=cohort LAB_MIXED=yes bash scripts/central-failover.lab.sh
+(cd backend && node --conditions=react-server --import tsx --test tests/manager-release.lab.cjs)
+node deploy/check-migration-history.mjs files
+node scripts/delegation-boundary-lab.mjs "$(git rev-parse HEAD)"
+```
+
+أُعيد التحقق ببناء الحزم بعد اختبارات القبول. شُغّل كل بناء في مجلد مخرجات مؤقت لضيق مساحة التخزين ثم أُزيل المجلد المؤقت. احتفظت تقارير الأحمال بمقاييس المئينات والمعدلات الفعلية. المصادقة في اختبارات التحمل تتم عبر FreeRADIUS، وقراءات مسؤول الشبكة تستخدم معالج الطلب داخل عملية المختبر.
