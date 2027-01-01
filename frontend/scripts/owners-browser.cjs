@@ -79,7 +79,7 @@ module.exports = async function test({ handler, organizationId, verify }) {
       phone: '000000000',
       password,
     })) {
-      await page.locator('input[aria-label][name="' + key + '"]').fill(value);
+      await page.locator('form:has(input[name=web]) input[aria-label][name="' + key + '"]').fill(value);
     }
     await page.locator('input[name="web"]').check();
     await page.getByLabel('المتصلون والجلسات').check();
