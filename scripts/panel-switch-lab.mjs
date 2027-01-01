@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {git, archiveInfo} from './publisher-repository.mjs';
 import {preserveJobs} from './preserve-print-jobs.mjs';
+import {checkDelegationBoundary} from './delegation-boundary-lab.mjs';
 import {UNIFIED45} from './dell42-maintenance-permit.mjs';
 import {routineUpgrade} from '../backend/src/server/update-readiness.ts';
 import {FULL_SHA,isUpgrade,safeReleaseTree,verifyApprovedHistory} from '../backend/src/server/server-update-policy.ts';
@@ -24,7 +25,7 @@ if (from===UNIFIED45.fromVersion && version===UNIFIED45.version) {
   // This is a file rollback test. The installed panel MUST refuse this boundary.
   assert.equal(routineUpgrade(git,base,commit),false);
   assert.equal(routineUpgrade(git,UNIFIED45.baseline,commit),false);
-  execFileSync(process.execPath,['scripts/verify-dell42-maintenance.mjs','transition',UNIFIED45.baseline,commit]);
+  checkDelegationBoundary(commit);
   console.log('Ordinary panel upgrade denied as required. Rehearsing file recovery only.');
 } else {
   assert.ok(routineUpgrade(git,base,commit),'Protected changes require separate qualification');

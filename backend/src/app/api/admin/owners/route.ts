@@ -1,0 +1,25 @@
+import { checkAuth } from '@/server/middleware/api-auth';
+import { administer, directory } from '@/server/owners/directory';
+import { NextResponse } from 'next/server';
+
+async function serve(request?: Request) {
+  const auth = await checkAuth();
+  if (!auth.authorized) return auth.response;
+  if (auth.session.user.role !== 'SUPER_ADMIN') return NextResponse.json({ error: 'غير مصرح' }, { status: 403 });
+  try {
+    if (request && !request.headers.get('content-type')?.startsWith('application/json')) throw Error();
+    const result = request ? await administer(auth.userId, await request.json()) : await directory(auth.userId);
+    return NextResponse.json(result, { headers: { 'Cache-Control': 'private, no-store' } });
+  } catch {
+    return NextResponse.json(
+      { error: 'تعذر تنفيذ الطلب. راجع النطاق والإصدار والتفويض وتفعيل الخدمة.' },
+      { status: 409 },
+    );
+  }
+}
+export function GET() {
+  return serve();
+}
+export function POST(req: Request) {
+  return serve(req);
+}

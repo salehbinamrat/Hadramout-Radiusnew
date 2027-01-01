@@ -24,7 +24,7 @@ const { tick } = require('../src/server/antennas/worker.ts')
 const { identify, status } = require('../src/server/antennas/telemetry.ts')
 const { grants } = require('../src/server/antennas/policy.ts')
 const { managementKey } = require('../src/server/antennas/management.ts')
-const db = new PrismaClient()
+const db = new PrismaClient(require('../prisma/lab-driver.ts').labDriver())
 
 test('scheduler starts an isolated collector without environment flags and stops it cleanly', async () => {
   assert.equal(await db.antennaNode.count(), 0)

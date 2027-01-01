@@ -236,7 +236,9 @@ export async function insertVoucherStock(
   return result;
 }
 
-export async function generateVouchers(data: GenerateVouchersInput, session: Session | null) {
+export async function generateVouchers(data: GenerateVouchersInput, session: Session | null, delegation?:import('../owners/authority').Credential,
+  independent?:{tx:Prisma.TransactionClient;digest:string}) {
+  if(independent&&!delegation)throw voucherInputError('جلسة الإصدار مطلوبة.');
   const {
     quantity,
     profileId,
@@ -305,12 +307,13 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
     throw voucherInputError('راجع نطاق استخدام الكروت والشبكات المختارة.');
   const fingerprint = createHash('sha256').update(JSON.stringify([
     session?.user?.id, batchCode, total, perPart, profileId, routerId || null, agentId || null,
-    codeLength, normalizedPrefix, codeType, voucherType, _lockMac, ...extra, ...(data.scopeIntent?[data.scopeDigest]:[]),
+    codeLength, normalizedPrefix, codeType, voucherType, _lockMac, ...extra, ...(data.scopeIntent?[data.scopeDigest]:[]), ...(independent?[independent.digest]:[]),
   ])).digest('hex');
   // Preserve unoccupied candidates even if a concurrent write forces a transaction retry.
   const choices = new Map<string, string>();
-  const issue = () => prisma.$transaction(async tx => {
-    const scope=data.scopeIntent ? await (await import('./voucher-scope')).verifyScope(tx,session?.user?.id??'',data):null;
+  const write = async (tx:Prisma.TransactionClient) => {
+    if(delegation&&!data.scopeIntent)throw voucherInputError('يلزم نطاق مثبت.');
+    const scope=data.scopeIntent ? await (await import('./voucher-scope')).verifyScope(tx,session?.user?.id??'',data,delegation):null;
     // Acquire one row lock before inspecting progress. A failed first part leaves no row.
     await tx.$executeRaw`
       INSERT INTO voucher_issue_batches (batch_code, fingerprint, profile_snapshot, total, parts, updated_at)
@@ -388,13 +391,15 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
       }, session!.user.id, data.assignmentSnapshot!);
     }
     return { count: result.count, issued, replayed: false, profileName: profile.name };
-  }, { isolationLevel: 'Serializable', timeout: 120_000 });
-  const result = await retryVoucherIssue(issue);
+  };
+  const result = independent ? await write(independent.tx) :
+    await retryVoucherIssue(() => prisma.$transaction(write,{isolationLevel:'Serializable',timeout:120_000}));
   const response = {
     count: result.count, syncCount: result.count, batchCode, part, totalQuantity: total,
     issued: result.issued, remaining: total - result.issued, replayed: result.replayed,
   };
-  if (result.replayed) return response;
+  // Independent groups record their per-part audit inside the enclosing transaction.
+  if (result.replayed || independent) return response;
 
   // Central RADIUS Policy (P0): Hadramout RADIUS + FreeRADIUS is the sole central authority for vouchers.
   // Never copy, push, or sync RADIUS vouchers to MikroTik /ip/hotspot/user or require MikroTik API.
@@ -464,7 +469,7 @@ export async function deleteVouchers(params: { id?: string; batchCode?: string; 
         await createAgentNotificationAndPush(voucher.agentId, {
           type: 'voucher_deleted',
           title: 'تم حذف الكرت',
-          message: 'حذف المسؤول الكرت ' + voucher.code + ' (' + voucher.profile.name + ').',
+          message: 'حذف المسؤول كرتًا من باقة (' + voucher.profile.name + ').',
         });
       } catch (err) {
         pinoLogError('Failed to notify agent about voucher deletion', err);

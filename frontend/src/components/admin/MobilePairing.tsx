@@ -91,7 +91,7 @@ export function MobilePairing({portal,url,local,revision}:Props){
       if(!signal.aborted){setPin('');setTrusted(false);setNotice('تعذر عرض البصمة. تحقق من الجلسة وصلاحية المشرف العام.')}
     }finally{if(!signal.aborted)setBusy(false)}
   }
-  const label=PORTALS[portal].label
+  const label=portal==='collector'?'مسؤول الشبكة':PORTALS[portal].label
   return <section aria-label={'ربط تطبيق '+label} className="my-3 min-w-0 space-y-3 rounded-xl border border-border bg-muted/40 p-3 text-sm text-foreground">
     <h3 className="font-bold">ربط تطبيق {label}</h3>
     {error?<><p role="alert">{error}</p><button type="button" className={actionStyle} onClick={()=>setAttempt(n=>n+1)}>طلب رمز جديد</button></>:!result?<p role="status">جارٍ تجهيز الرمز…</p>:<>

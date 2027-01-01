@@ -111,6 +111,27 @@ class ApiClient {
     }
   }
 
+  // A fresh bearer is kept only in the active manager view. Never exchange
+  // collector cookies for administrative access, including on a path change.
+  Future<void> removeCollectorRegistration(String token) async {
+    await _run(() => _dio.delete('/api/collector/push-token', data: {'token': token}));
+  }
+
+  Future<dynamic> manager(String action, Object? data, String? token) {
+    final preflight = action == 'preflight';
+    return _run(() => _dio.post(
+      preflight ? '/api/admin/auth/pre-login' : '/api/network-manager',
+      data: preflight ? data : {'action': action, 'data': data},
+      options: Options(
+        headers: {
+          'X-HR-Channel': 'app',
+          if (token != null) 'Authorization': 'Bearer $token',
+        },
+        responseType: action == 'pdf' ? ResponseType.bytes : ResponseType.json,
+      ),
+    ));
+  }
+
   // ── Collector auth flow ────────────────────────────────────────────
 
   /// POST /api/collector/auth/login — sets the httpOnly cookie and returns

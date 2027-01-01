@@ -342,6 +342,11 @@ export default function AdminDashboard() {
   const cacheScope=JSON.stringify([session?.user?.id,session?.user?.role,selectedRouterId]);
   const routerFilter = selectedRouterId === 'all' ? {} : { routerId: selectedRouterId };
 
+  const permissions = useAdminPermissions();
+  const global = useGlobalOperator();
+  const can = (p: string) => permissions.includes(p);
+
+  const canFinance = global || can('keuangan.view');
   // ─── React Query: Dashboard stats (30s visibility-aware polling) ──────────
   const dashboardQuery = useApiQuery<DashboardStatsResponse>('/api/dashboard/stats', {
     cacheScope, params: { month: dashboardMonth, ...routerFilter },
@@ -352,7 +357,7 @@ export default function AdminDashboard() {
 
   // ─── React Query: Analytics (5min visibility-aware polling) ───────────────
   const analyticsQuery = useApiQuery<AnalyticsResponse>('/api/dashboard/analytics', {
-    params: { type: 'all', month: dashboardMonth, ...routerFilter },
+    cacheScope, params: { type: 'all', month: dashboardMonth, ...routerFilter },
     refetchInterval: 300000,
     staleTime: 0,
     queryOptions: { refetchIntervalInBackground: false },
@@ -371,6 +376,7 @@ export default function AdminDashboard() {
 
   // ─── React Query: Recent payment activity (1min visibility-aware polling) ─
   const paymentActivityQuery = useApiQuery<PaymentActivityResponse>('/api/dashboard/payment-activity', {
+    cacheScope, enabled: canFinance,
     params: { limit: 15, month: dashboardMonth, ...routerFilter },
     refetchInterval: 60000,
     staleTime: 0,
@@ -451,10 +457,6 @@ export default function AdminDashboard() {
     setDashboardMonth(next);
   };
 
-  const permissions = useAdminPermissions();
-  const global = useGlobalOperator();
-  const can = (p: string) => permissions.includes(p);
-
   // FreeRADIUS status only for accounts allowed to read it (settings.view).
   const radiusQuery = useApiQuery<FreeradiusStatusResponse>('/api/freeradius/status', {
     refetchInterval: 60000,
@@ -467,7 +469,7 @@ export default function AdminDashboard() {
   const [trendPeriod, setTrendPeriod] = useState<TrendPeriod>(30);
   const dailyTrendQuery = useApiQuery<RevenueTrendResponse>('/api/dashboard/revenue-trend', {
     params: { days: trendPeriod === 'months' ? 30 : trendPeriod, month: dashboardMonth, ...routerFilter },
-    enabled: trendPeriod !== 'months',
+    cacheScope, enabled: canFinance && trendPeriod !== 'months',
     refetchInterval: 300000,
     queryOptions: { retry: false, refetchIntervalInBackground: false },
   });
@@ -519,8 +521,8 @@ export default function AdminDashboard() {
     dashboardQuery.refetch();
     analyticsQuery.refetch();
     newCustomersQuery.refetch();
-    paymentActivityQuery.refetch();
-    if (trendPeriod !== 'months') dailyTrendQuery.refetch();
+    if (canFinance) paymentActivityQuery.refetch();
+    if (canFinance && trendPeriod !== 'months') dailyTrendQuery.refetch();
     if (global && can('settings.view')) radiusQuery.refetch();
   };
   const isCurrentMonth = dashboardMonth >= formatWIB(nowWIB(), 'yyyy-MM');
@@ -539,7 +541,7 @@ export default function AdminDashboard() {
     { label: 'جلسات PPPoE', value: pppoeValue, href: '/admin/sessions/pppoe', tone: 'blue' as Tone, statusText: pppoeMissing ? 'غير مكتمل' : sessionLabel },
     { label: 'المشتركون المعزولون', value: missing('users') ? 'غير متاح' : fmtNum(stats?.isolatedCount, statsError), href: '/admin/isolated-users', tone: 'amber' as Tone, statusText: 'معزول' },
     { label: 'الموقوفون مؤقتًا', value: missing('users') ? 'غير متاح' : fmtNum(stats?.suspendedCount, statsError), href: '/admin/pppoe/stopped', tone: 'red' as Tone, statusText: 'موقوف' },
-    { label: 'الفواتير غير المسددة', value: missing('invoiceRevenue') ? 'غير متاح' : fmtNum(stats?.unpaidInvoicesCount, statsError), href: '/admin/invoices', tone: 'red' as Tone, statusText: 'مستحقة' },
+    ...(canFinance ? [{ label: 'الفواتير غير المسددة', value: missing('invoiceRevenue') ? 'غير متاح' : fmtNum(stats?.unpaidInvoicesCount, statsError), href: '/admin/invoices', tone: 'red' as Tone, statusText: 'مستحقة' }] : []),
   ];
 
   // Keep reference to fmtIDR so TypeScript unused-var checks stay clean
@@ -712,9 +714,9 @@ export default function AdminDashboard() {
       </section>
 
       {/* 2. STANDALONE COMPREHENSIVE TOTAL REVENUE CARD + COMPACT BROADBAND SUMMARY TABLE */}
-      <MonthlyPerformance key={dashboardMonth + '/' + selectedRouterId} period={period} network={network}
+      {canFinance && <MonthlyPerformance key={dashboardMonth + '/' + selectedRouterId} period={period} network={network}
         month={dashboardMonth} pending={dashboardQuery.isPending} onRetry={() => void refreshStats()}
-        data={failedStats || missing('financials') ? null : dashboardQuery.data?.financials} />
+        data={failedStats || missing('financials') ? null : dashboardQuery.data?.financials} />}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
         <SessionObservations key={selectedRouterId} network={network} reading={sessionReading} />
@@ -759,7 +761,7 @@ export default function AdminDashboard() {
 
       {/* Revenue trend + customer status */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <SectionCard
+      {canFinance && <SectionCard
           className="xl:col-span-2"
           title="الاتجاهات المالية"
           description={`${showExpenses ? 'دفتر الشركة' : 'الفواتير المسدّدة ومبيعات الكروت'} · ${network} · ${trendPeriod === 'months' ? '6 أشهر' : trendPeriod + ' يومًا'} حتى ${isCurrentMonth ? 'اليوم' : 'نهاية ' + period}`}
@@ -818,7 +820,7 @@ export default function AdminDashboard() {
               )}
             </>
           )}
-        </SectionCard>
+        </SectionCard>}
 
         <SectionCard title={t('dashboard.customerStatus')} description={"الحالة الحالية للاشتراكات · " + network} icon={<PieChartIcon />} tone="violet">
           {analyticsQuery.isError ? <PanelReadError query={analyticsQuery} name="حالة المشتركين" /> : <StatusDonut data={statusData} loading={analyticsLoading && statusData.length === 0} height={168} centerLabel="المشتركون" colors={statusColors} />}
@@ -865,7 +867,7 @@ export default function AdminDashboard() {
           </div>
         </SectionCard>
 
-        <SectionCard
+      {canFinance && <SectionCard
           title={t('dashboard.paymentActivity')}
           description={'آخر المقبوضات الخارجية · ' + period}
           icon={<Wallet />}
@@ -896,9 +898,9 @@ export default function AdminDashboard() {
               ))}
             </ul>
           )}
-        </SectionCard>
+        </SectionCard>}
 
-        <SectionCard
+      {canFinance && <SectionCard
           className="lg:col-span-2 xl:col-span-1"
           title="فواتير الأيام السبعة بدءًا من اليوم"
           description={due && !statsError ? `${due.invoices} فاتورة · ${due.customers} مشتركين مختلفين` : 'وفق تقويم عدن'}
@@ -937,7 +939,7 @@ export default function AdminDashboard() {
               })}
             </ul>
           )}
-        </SectionCard>
+        </SectionCard>}
       </div>
 
       {/* Quick actions */}
@@ -953,7 +955,7 @@ export default function AdminDashboard() {
 
       {/* Agent sales + new customers */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <SectionCard
+      {canFinance && <SectionCard
           title={t('dashboard.agentVoucherSales')}
           description={period + ' · ' + network}
           icon={<Store />}
@@ -983,7 +985,7 @@ export default function AdminDashboard() {
               </div>
             </>
           )}
-        </SectionCard>
+        </SectionCard>}
 
         <SectionCard
           className="xl:col-span-2"

@@ -345,6 +345,7 @@ function StaffDirectory({ operatorId, cacheScope, hasPermission }: {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-[1.375rem] sm:text-2xl font-bold text-foreground tracking-tight">{t('management.title')}</h1>
+            <a className="text-sm underline text-primary" href="/admin/owners">ملاك الشبكات والمسؤولون</a>
             <p className="text-xs sm:text-sm text-muted-foreground mt-1">{t('management.subtitle')}</p>
           </div>
           <button

@@ -10,6 +10,7 @@ import '../../core/widgets/dialogs.dart';
 import '../../core/widgets/entity_tile.dart';
 import '../activity_log/activity_log_screen.dart';
 import '../resources/hotspot_resources.dart';
+import '../resources/owner_access.dart';
 import '../resources/messaging_resources.dart';
 import '../resources/network_resources.dart';
 import '../resources/pppoe_resources.dart';
@@ -160,6 +161,7 @@ class _MoreMenuScreenState extends State<MoreMenuScreen> {
       Icons.admin_panel_settings_rounded,
       Tone.warning,
       [
+        _Entry(Icons.hub_outlined, 'ملاك الشبكات والمسؤولون', 'تعيين الصلاحيات لكل راوتر', Tone.primary, (_) => const OwnerAccess(), group: 'الفريق'),
         _Entry(Icons.groups_rounded, 'الموظفون والفريق', 'حسابات الإدارة والصلاحيات', Tone.primary, _crud(staffConfig), group: 'الفريق'),
         _Entry(Icons.badge_rounded, 'المحصّل', 'المحصّلون الميدانيون حسب المنطقة', Tone.warning, _crud(collectorsConfig), group: 'الفريق'),
         _Entry(Icons.engineering_rounded, 'الفنيون الميدانيون', 'حسابات تطبيق الفنيين', Tone.accent, _crud(techniciansConfig), group: 'الفريق'),
@@ -200,6 +202,7 @@ class _MoreMenuScreenState extends State<MoreMenuScreen> {
   ];
 
   static const _globalOnly = {
+    'ملاك الشبكات والمسؤولون',
     'VPN Server', 'VPN Client', 'Server', 'Cloudflare Tunnel', 'IP Pool RADIUS', 'FreeRADIUS',
     'النسخ الاحتياطي لقاعدة البيانات', 'النظام والتحديثات', 'المهام المجدولة', 'الموظفون والفريق',
     'الإشعارات', 'Build APK', 'تسويات المحصّلين', 'المحصّل', 'الفنيون الميدانيون',
@@ -482,6 +485,7 @@ const _permissions = <String, String>{
   'Telegram Backup': 'settings.view',
   'Bot Telegram': 'settings.view',
   'الإشعارات': 'notifications.view',
+  'ملاك الشبكات والمسؤولون': 'users.view',
   'الموظفون والفريق': 'users.view',
   'المحصّل': 'users.view',
   'الفنيون الميدانيون': 'users.view',
@@ -547,6 +551,7 @@ const _guidePaths = <String, String>{
   'Telegram Backup': '/admin/settings/telegram',
   'Bot Telegram': '/admin/settings/telegram-bot',
   'الإشعارات': '/admin/notifications',
+  'ملاك الشبكات والمسؤولون': '/admin/owners',
   'الموظفون والفريق': '/admin/management',
   'المحصّل': '/admin/collectors',
   'الفنيون الميدانيون': '/admin/technicians',

@@ -78,7 +78,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!user.isActive) {
+    if (!user.isActive || String(user.role) === 'NETWORK_ADMIN') {
       return NextResponse.json(
         { error: 'Account is inactive' },
         { status: 401 },

@@ -1,6 +1,6 @@
 export const APK_ROLES = ['admin', 'customer', 'collector', 'technician', 'agent'] as const;
 export const APK_ROLE_LABELS = {
-  admin: 'الإدارة', customer: 'المشترك', collector: 'المحصل', technician: 'الفني', agent: 'الموزع',
+  admin: 'الإدارة', customer: 'المشترك', collector: 'مسؤول الشبكة', technician: 'الفني', agent: 'الموزع',
 } as const;
 export function isApkBuildStatus(value: unknown): boolean {
   if (!value || typeof value !== 'object') return false;

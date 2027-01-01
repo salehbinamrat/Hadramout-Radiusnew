@@ -37,7 +37,7 @@ function drawQr(doc: PDFKit.PDFDocument, value: string, x: number, y: number, w:
   doc.fill('#000000');
 }
 
-export async function createBatchPdf(scope: OperatorScope, body: Record<string, unknown> | null) {
+export async function createBatchPdf(scope: OperatorScope, body: Record<string, unknown> | null, revalidate?: (db:import('@prisma/client').Prisma.TransactionClient)=>Promise<void>) {
   const { batchCode, totalQuantity, profileId, templateId } = body ?? {};
   if (typeof batchCode !== 'string' || !/^BATCH-[a-f0-9]{24}$/.test(batchCode) ||
       typeof profileId !== 'string' || !profileId.trim() || profileId === 'all' || profileId.length > 191 ||
@@ -99,6 +99,7 @@ export async function createBatchPdf(scope: OperatorScope, body: Record<string, 
   const backgroundImage = template.backgroundImage;
   const designId = createHash('sha256').update(JSON.stringify([template.name, visualConfig])).update(backgroundImage).digest('hex');
   await prisma.$transaction(async tx => {
+    if(revalidate)await revalidate(tx);
     if (!batch.printDesignId) await tx.voucherPrintDesign.upsert({
       where: { id: designId }, update: {},
       create: { id: designId, name: template.name, backgroundImage, visualConfig },

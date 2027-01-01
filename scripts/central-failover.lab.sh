@@ -96,11 +96,12 @@ case "${LAB_SCENARIO:-failover}" in
     cmp "$T/restored" "$T/current"
     [[ $(local_sql -N phase_radsql -e "SELECT COUNT(*) FROM starlink_bills WHERE accountId='prior' AND origin='LEGACY' AND review=1") == 1 ]]
     [[ $(local_sql -N phase_radsql -e "SELECT COUNT(*) FROM starlink_accounts WHERE id='prior' AND balances IS NULL AND verifiedAt IS NULL") == 1 ]]
-    echo 'PASS billing rows remain unverified through the 43 to 45 upgrade'
+    echo 'PASS billing rows remain unverified through the 43 to 46 upgrade'
     echo 'PASS isolated restore and comparison of accounting, receipts, stock and grants'
     "${runNode[@]}" tests/p0-upgrade.lab.cjs verify
     exit ;;
-  presence|scope) "${runNode[@]}" "tests/p0-${LAB_SCENARIO}.lab.cjs"; exit ;;
+  owners-ui) "${runNode[@]}" tests/p0-owners-ui.lab.cjs; exit ;;
+  presence|scope|owners) "${runNode[@]}" "tests/p0-${LAB_SCENARIO}.lab.cjs"; exit ;;
   failover|cohort|starlink-pressure) ;;
   *) exit 2 ;;
 esac

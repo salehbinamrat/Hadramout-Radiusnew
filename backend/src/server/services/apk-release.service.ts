@@ -14,7 +14,7 @@ import { readApkMeta, type ApkMeta } from '@/server/services/apk-meta';
 export const APK_RELEASES = {
   customer: { file: 'hadramout-customer.apk', label: 'تطبيق المشتركين' },
   admin: { file: 'hadramout-admin.apk', label: 'تطبيق الإدارة' },
-  collector: { file: 'hadramout-collector.apk', label: 'تطبيق المحصّلين' },
+  collector: { file: 'hadramout-collector.apk', label: 'تطبيق مسؤول الشبكة' },
   agent: { file: 'hadramout-agent.apk', label: 'تطبيق الوكلاء' },
   technician: { file: 'hadramout-technician.apk', label: 'تطبيق الفنيين' },
 } as const;

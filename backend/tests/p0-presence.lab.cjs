@@ -89,7 +89,15 @@ async function main(){
    const all=await (await get(path,'all')).json()
    assert.equal(all.coverage.registered,1)
    assert.equal(all.coverage.waiting,0)
+   if(path==='dashboard/stats'){
+     for(const key of ['finance','financials','agentSales','agentSalesTotal'])assert.ok(!(key in all))
+     assert.deepEqual(Object.keys(all.stats).filter(k=>/revenue|invoice|pricing|dueSummary/i.test(k)),[])
+   }
  }
+ for (const service of ['payment-activity','revenue-trend'])assert.equal((await get('dashboard/'+service,'r1')).status,403)
+ const metrics=await (await get('dashboard/analytics','r1&type=financial')).json()
+ assert.ok(!metrics.data?.financial && !metrics.data?.revenue)
+ console.log('PASS no financial fields or finance endpoints with dashboard.view alone')
  console.log('PASS API scope, restricted dashboard and sessions')
  const measureAll=async(accounts,sessions,linked,ready,state)=>{
    const {result}=await measure()
@@ -162,6 +170,7 @@ async function main(){
   assert.equal((await measure('r2')).coverage.state,'disconnected')
   await measureAll(74,80,2,1,'partial')
  }
+ console.log('PASS A07 T49 ten isolated recoveries 74/81, ten link-down transitions 74/80 partial')
  const ledger=await db.radacct.findUniqueOrThrow({where:{acctuniqueid:'roam'}})
  assert.equal(ledger.acctinputoctets,150n)
  assert.equal(ledger.acctsessiontime,160)
@@ -218,6 +227,29 @@ async function main(){
  assert.ok(settled.acctstoptime)
  assert.equal(settled.acctinputoctets-prior.acctinputoctets,30n)
  console.log('PASS SQL reconciliation, two simulated reads, concurrent update protected, late delta 30')
+ // Real cumulative trigger path, including an overlapping newer session.
+ const sequence='cumulative'
+ await db.radacct.create({data:{...row,radacctid:undefined,acctuniqueid:sequence,acctsessionid:sequence,
+   acctstarttime:new Date(),acctinputoctets:0n,acctoutputoctets:0n,acctsessiontime:0}})
+ for (const value of [100,150,150]){
+   await db.radacct.update({where:{acctuniqueid:sequence},data:{acctinputoctets:BigInt(value),acctsessiontime:value}})
+   const saved=await readCard(sequence)
+   assert.equal(saved.acctinputoctets,BigInt(value))
+   assert.equal(saved.acctsessiontime,value)
+ }
+ const incomplete=await readCard(sequence)
+ const sibling=await db.radacct.create({data:{...row,radacctid:undefined,acctuniqueid:'next-visit',acctsessionid:'next-visit',
+   acctstarttime:new Date(),acctinputoctets:12n,acctoutputoctets:4n,acctsessiontime:1}})
+ assert.equal(incomplete.acctstoptime,null)
+ for (const value of [180,180,100])await db.radacct.update({where:{acctuniqueid:sequence},data:{
+   acctinputoctets:BigInt(value),acctsessiontime:value,acctstoptime:new Date()}})
+ const final=await readCard(sequence)
+ assert.equal(final.acctinputoctets,180n)
+ assert.equal(final.acctsessiontime,180)
+ assert.equal(final.acctinputoctets-incomplete.acctinputoctets,30n)
+ assert.equal(final.acctsessiontime-incomplete.acctsessiontime,30)
+ assert.deepEqual(await readCard('next-visit'),sibling)
+ console.log('PASS A09 A13 T34 T35 SQL 0,100,150,150 then 180,180,100 -> 180 B / 180 s, +30, sibling unchanged')
  const large=2n**53n+7n
  await db.radacct.update({where:{acctuniqueid:'u1'},data:{acctinputoctets:large,acctoutputoctets:large+1n}})
  const bytes=await db.radacct.findUniqueOrThrow({where:{acctuniqueid:'u1'}})

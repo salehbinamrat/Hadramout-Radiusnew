@@ -1,0 +1,248 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { prisma } from '@/server/db/client';
+import { authenticateStaff } from '@/server/auth/config';
+import { rateLimit, RateLimitPresets } from '@/server/middleware/rate-limit';
+import {
+  active,
+  authority,
+  audit,
+  deny,
+  describe,
+  enabled,
+  id,
+  newSession,
+  scoped,
+  type Channel,
+  type Credential,
+} from '@/server/owners/authority';
+import { summary, receipts } from '@/server/owners/summary';
+import {
+  split,
+  options,
+  previewRequest,
+  issueRequest,
+  issue,
+  review,
+  printRequest,
+  pdf,
+} from '@/server/owners/issuance';
+
+const cookie = '__Host-hr-network';
+const headers = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' };
+const login = z
+  .object({
+    username: id.optional(),
+    password: z.string().min(1).max(256).optional(),
+    tfaToken: id.optional(),
+    tfaCode: z.string().min(1).max(100).optional(),
+    membership: id.optional(),
+  })
+  .strict();
+const filter = z
+  .object({
+    networkId: id.optional(),
+    routerId: id.optional(),
+    month: z.string().max(7).optional(),
+    page: z.number().int().min(1).max(1000).optional(),
+  })
+  .strict();
+function sessionResponse(token: string, channel: Channel, logout = false) {
+  const res = NextResponse.json({ ok: true, ...(!logout && channel === 'app' ? { token } : {}) }, { headers });
+  if (channel === 'web')
+    res.cookies.set(cookie, token, {
+      path: '/',
+      httpOnly: true,
+      secure: true,
+      sameSite: 'strict',
+      maxAge: logout ? 0 : 28800,
+    });
+  return res;
+}
+async function choices(userId: string, channel: Channel) {
+  const now = new Date();
+  const members = await prisma.managementMembership.findMany({
+    where: { userId, active: true, organization: { active: true } },
+    include: { organization: { select: { name: true } } },
+  });
+  return members.filter((m) => active(m, channel, now)).map((m) => ({ id: m.id, name: m.organization.name }));
+}
+
+// The portal uses the staff credential verifier, never issues an administrative
+// NextAuth session and never reads the collector cookie.
+export async function POST(req: NextRequest) {
+  let cred: Credential | undefined;
+  let action = 'REQUEST';
+  try {
+    enabled();
+    const channel = req.headers.get('x-hr-channel');
+    if (
+      (channel !== 'web' && channel !== 'app') ||
+      !req.headers.get('content-type')?.startsWith('application/json')
+    )
+      deny();
+    if (channel === 'app' && req.headers.has('origin')) deny();
+    if (channel === 'web' && req.headers.get('sec-fetch-site') === 'cross-site') deny();
+    const body = z
+      .object({
+        action: z.enum([
+          'login',
+          'logout',
+          'switch',
+          'read',
+          'options',
+          'preview',
+          'issue',
+          'previewSplit',
+          'issueSplit',
+          'pdf',
+          'export',
+        ]),
+        data: z.unknown().optional(),
+      })
+      .strict()
+      .parse(await req.json());
+    action = body.action;
+    if (action === 'login') {
+      if (await rateLimit(req, RateLimitPresets.auth))
+        return NextResponse.json({ error: 'حاول لاحقًا' }, { status: 429, headers });
+      const args = login.parse(body.data);
+      const user = await authenticateStaff(args, true);
+      if (!user) deny();
+      const memberships = await choices(user.id, channel);
+      if (!memberships.length) deny();
+      const membership = args.membership ?? memberships[0].id;
+      if (!memberships.some((m) => m.id === membership)) deny();
+      const token = await prisma.$transaction((db) => newSession(db, user.id, membership, channel), {
+        isolationLevel: 'Serializable',
+      });
+      return sessionResponse(token, channel);
+    }
+    const token =
+      channel === 'web'
+        ? req.cookies.get(cookie)?.value
+        : req.headers.get('authorization')?.match(/^Bearer ([0-9a-f]{64})$/)?.[1];
+    if (!token) deny();
+    cred = { channel, token };
+    const credentials = cred;
+    const ctx = await authority(prisma, credentials);
+    const m = ctx.member;
+    if (action === 'logout' || action === 'switch') {
+      const next = await prisma.$transaction(
+        async (db) => {
+          const current = await authority(db, credentials, true);
+          await db.managementSession.update({
+            where: { id: current.sessionId, revokedAt: null },
+            data: { revokedAt: new Date() },
+          });
+          await audit(db, m.userId, action === 'logout' ? 'LOGOUT' : 'SWITCH', m.organizationId, m, null, {
+            channel,
+          });
+          return action === 'logout' ? '' : newSession(db, m.userId, id.parse(body.data), channel);
+        },
+        { isolationLevel: 'Serializable' },
+      );
+      return sessionResponse(next, channel, action === 'logout');
+    }
+    let result: unknown;
+    let file: Response | undefined;
+    switch (action) {
+      case 'read':
+        result = {
+          ...(await summary(ctx, filter.parse(body.data ?? {}))),
+          memberships: await choices(m.userId, channel),
+        };
+        break;
+      case 'options':
+        result = await options(ctx);
+        break;
+      case 'preview': {
+        const input = previewRequest.parse(body.data);
+        result = await review(prisma, ctx, input.intent, input.profileId, input.total);
+        break;
+      }
+      case 'previewSplit':
+      case 'issueSplit':
+        result = await split(ctx, credentials, body.data, action === 'issueSplit');
+        break;
+      case 'issue':
+        result = await issue(ctx, credentials, issueRequest.parse(body.data));
+        break;
+      case 'pdf': {
+        const bytes = await pdf(ctx, credentials, printRequest.parse(body.data));
+        file = new Response(new Uint8Array(bytes), {
+          headers: {
+            ...headers,
+            'Content-Type': 'application/pdf',
+            'Content-Disposition': 'attachment; filename="cards.pdf"',
+          },
+        });
+        break;
+      }
+      case 'export': {
+        const f = filter.parse(body.data ?? {});
+        const allowed = scoped(ctx, 'reports.csv').allowedRouterIds!;
+        const ids = describe(ctx)
+          .routers.filter(
+            (r) =>
+              allowed.includes(r.id) &&
+              ctx.rights.get('finance.receipts')?.includes(r.id) &&
+              (!f.routerId || r.id === f.routerId) &&
+              (!f.networkId || r.networkId === f.networkId),
+          )
+          .map((r) => r.id);
+        const data = await receipts(ctx, ids, f.month);
+        const safe = (v: string) =>
+          '"' +
+          v
+            .replace(/[\r\n]/g, ' ')
+            .replace(/^\s*[+=@-]/, "'$&")
+            .replaceAll('"', '""') +
+          '"';
+        const csv = [
+          'الفترة,الشبكة,الراوتر,المقبوضات,العملة',
+          ...data.sites.map((r) =>
+            [data.period, safe(r.network), safe(r.name), r.amount, data.currency].join(','),
+          ),
+        ].join('\r\n');
+        await audit(prisma, m.userId, 'RECEIPTS_CSV', m.organizationId, m, null, { channel, month: data.period });
+        file = new Response('\ufeff' + csv, {
+          headers: {
+            ...headers,
+            'Content-Type': 'text/csv;charset=utf-8',
+            'Content-Disposition': 'attachment; filename="receipts.csv"',
+          },
+        });
+        break;
+      }
+      default:
+        deny();
+    }
+    const latest = await authority(prisma, credentials);
+    if (JSON.stringify(describe(latest)) !== JSON.stringify(describe(ctx))) deny();
+    return file ?? NextResponse.json(result, { headers });
+  } catch (e) {
+    if (cred) {
+      const ctx = await authority(prisma, cred).catch(() => null);
+      if (ctx)
+        await audit(prisma, ctx.member.userId, 'DENIED', ctx.member.organizationId, ctx.member, null, {
+          action,
+        }).catch(() => null);
+    }
+    const auth = action === 'login';
+    const invalid = e instanceof z.ZodError;
+    const refused =
+      e instanceof Error && (e.message === 'MANAGEMENT_DENIED' || ('code' in e && e.code === 'VALIDATION'));
+    const status = auth ? 401 : invalid ? 400 : refused ? 403 : 503;
+    return NextResponse.json(
+      {
+        error: auth
+          ? 'تعذّر تسجيل الدخول. راجع البيانات وتفويض القناة.'
+          : status === 503
+            ? 'الخدمة غير متاحة حاليًا. أعد المحاولة.'
+            : 'العملية غير متاحة. راجع العضوية والصلاحيات.',
+      },
+      { status, headers },
+    );
+  }
+}

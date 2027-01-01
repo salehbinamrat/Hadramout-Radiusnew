@@ -1,0 +1,92 @@
+التغيير	الملف	الغرض
+A	backend/prisma/migrations/20270101000200_network_delegation/migration.sql	توسعة الملكية والتفويض وإثبات ترتيب مخطط 46
+A	backend/src/app/api/admin/owners/route.ts	إدارة الجهة والمعاينة للمسؤول العام
+A	backend/src/app/api/network-manager/route.ts	واجهة المسؤول المقيّدة ومصادقة كل قناة
+A	backend/src/server/owners/authority.ts	اشتقاق حق العملية من عضوية صالحة وإصدار الجلسة
+A	backend/src/server/owners/directory.ts	إنشاء الجهات والعضويات والمعاينة والسحب
+A	backend/src/server/owners/issuance.ts	التحقق الذري من الإصدار والدفعات والطباعة
+A	backend/src/server/owners/summary.ts	تصفية المصادر لكل مؤشر قبل التجميع
+A	backend/tests/p0-owners-ui.lab.cjs	تهيئة ربط شاشة الإدارة بقاعدة الاختبار
+A	backend/tests/p0-owners.lab.cjs	اختبار العضويات والمقبوضات وإصدار البطاقات وسحب الحقوق
+A	docs/qualification/owners/README.md	توثيق التنفيذ والنتائج والقيود
+A	docs/qualification/owners/acceptance.tsv	توثيق التنفيذ والنتائج والقيود
+A	docs/qualification/owners/coverage.json	توثيق التنفيذ والنتائج والقيود
+A	docs/qualification/owners/field-guide-ar.md	توثيق التنفيذ والنتائج والقيود
+A	docs/qualification/owners/files.tsv	توثيق التنفيذ والنتائج والقيود
+A	docs/qualification/owners/messages.tsv	توثيق التنفيذ والنتائج والقيود
+A	docs/qualification/owners/performance.tsv	توثيق التنفيذ والنتائج والقيود
+A	docs/qualification/owners/permissions.tsv	توثيق التنفيذ والنتائج والقيود
+A	docs/qualification/owners/references.tsv	توثيق التنفيذ والنتائج والقيود
+A	docs/qualification/owners/rollback-ar.md	توثيق التنفيذ والنتائج والقيود
+A	docs/qualification/owners/tests.txt	توثيق التنفيذ والنتائج والقيود
+A	frontend/scripts/owners-browser.cjs	إنشاء مفوض والتحقق من العزل في المتصفح
+A	frontend/src/app/admin/owners/page.tsx	إدارة الجهة والمعاينة للمسؤول العام
+A	frontend/src/app/network-manager/page.tsx	واجهة المسؤول المقيّدة ومصادقة كل قناة
+A	mobile/admin_app/lib/features/resources/owner_access.dart	إتاحة محرر التفويض الثابت في الإدارة
+A	mobile/collector_app/lib/core/push/retire_collector.dart	فصل إشعارات المحصّل وترحيل هوية التثبيت
+A	mobile/collector_app/lib/features/network/issue.dart	إصدار مفوض مشترك ومستقل ومعاينة الكمية
+A	mobile/collector_app/lib/features/network/manager.dart	واجهة المسؤول والاستئناف والمرشحات والجلسة
+A	mobile/collector_app/test/network_manager_test.dart	اختبار توافق عقد الصلاحيات أو التحديث أو اتصال العميل
+M	backend/prisma/schema.prisma	ربط نماذج الإدارة وإضافة NETWORK_ADMIN
+M	backend/prisma/seeds/permissions.ts	فصل صلاحيات الدور والمال
+M	backend/src/app/api/admin/auth/verify-2fa/route.ts	منع دخول الدور من مسار قديم وإعادة استعمال التحقق
+M	backend/src/app/api/admin/auth/verify/route.ts	منع دخول الدور من مسار قديم وإعادة استعمال التحقق
+M	backend/src/app/api/admin/users/[id]/route.ts	حماية الحساب المقيّد من تعديل الإدارة البديل
+M	backend/src/app/api/admin/users/route.ts	حماية الحساب المقيّد من تعديل الإدارة البديل
+M	backend/src/app/api/collector/push-token/route.ts	فصل إشعارات المحصّل وترحيل هوية التثبيت
+M	backend/src/app/api/dashboard/analytics/route.ts	منع إعادة البيانات المالية دون إذنها
+M	backend/src/app/api/dashboard/payment-activity/route.ts	منع إعادة البيانات المالية دون إذنها
+M	backend/src/app/api/dashboard/revenue-trend/route.ts	منع إعادة البيانات المالية دون إذنها
+M	backend/src/app/api/dashboard/stats/route.ts	منع إعادة البيانات المالية دون إذنها
+M	backend/src/app/api/hotspot/voucher/scope/route.ts	تثبيت النطاق والملكية والتأكد من صلاحية الطلب
+M	backend/src/app/api/permissions/role-templates/route.ts	فصل صلاحيات الدور والمال
+M	backend/src/app/api/public/mobile-connection/route.ts	مراجعة نوع الاقتران والتوافق مع الهوية السابقة
+M	backend/src/lib/mobile-connection.ts	مراجعة نوع الاقتران والتوافق مع الهوية السابقة
+M	backend/src/server/auth/config.ts	منع دخول الدور من مسار قديم وإعادة استعمال التحقق
+M	backend/src/server/auth/permissions.ts	منع دخول الدور من مسار قديم وإعادة استعمال التحقق
+M	backend/src/server/auth/tenant-scope.ts	منع دخول الدور من مسار قديم وإعادة استعمال التحقق
+M	backend/src/server/services/apk-release.service.ts	تحديث وصف حزمة مسؤول الشبكة القائمة
+M	backend/src/server/services/hotspot.service.ts	استخدام معاملة الإصدار المشتركة والمنح دون تكرار
+M	backend/src/server/services/voucher-batch-pdf.ts	تثبيت النطاق والملكية والتأكد من صلاحية الطلب
+M	backend/src/server/services/voucher-scope.ts	تثبيت النطاق والملكية والتأكد من صلاحية الطلب
+M	backend/tests/antenna-access.lab.cjs	فحص تكامل SQL مع بيانات مختبرية وإسناد صريح
+M	backend/tests/dashboard-financials.lab.cjs	ضبط تواريخ المختبر وإثبات حدود الرؤية
+M	backend/tests/mobile-connection-security.test.mjs	اختبار توافق عقد الصلاحيات أو التحديث أو اتصال العميل
+M	backend/tests/p0-presence.lab.cjs	عزل المالية واختبار الفصل عشر مرات والتسوية المتأخرة
+M	backend/tests/phase8-production-hardening.test.ts	اختبار توافق عقد الصلاحيات أو التحديث أو اتصال العميل
+M	backend/tests/v24-local-update.test.mjs	اختبار توافق عقد الصلاحيات أو التحديث أو اتصال العميل
+M	backend/tests/voucher-pdf.lab.cjs	فحص تكامل SQL مع بيانات مختبرية وإسناد صريح
+M	deploy/check-migration-history.mjs	توسعة الملكية والتفويض وإثبات ترتيب مخطط 46
+M	deploy/migrations-v24.json	توسعة الملكية والتفويض وإثبات ترتيب مخطط 46
+M	deploy/mikrotik-hotspot-login/login.html	حماية المدخلات والقالب المصدّر
+M	docs/API-MATRIX-AR.md	توثيق التنفيذ والنتائج والقيود
+M	docs/OPTIONS-MATRIX-AR.md	توثيق التنفيذ والنتائج والقيود
+M	docs/RADIUSPLUS-PROGRESS-AR.md	توثيق التنفيذ والنتائج والقيود
+M	docs/VOUCHER-ACCESS-AR.md	توثيق التنفيذ والنتائج والقيود
+M	docs/audit/AUTHORIZATION-REVIEW-AR.md	توثيق التنفيذ والنتائج والقيود
+M	frontend/scripts/display-observation-browser.mjs	اختبار حالات العرض والنص الآمن في المتصفح
+M	frontend/scripts/p0-login-browser.mjs	اختبار حالات العرض والنص الآمن في المتصفح
+M	frontend/src/app/admin/AdminClientLayout.tsx	ربط التنقل وإدارة الملاك
+M	frontend/src/app/admin/download-apk/page.tsx	تحديث وصف حزمة مسؤول الشبكة القائمة
+M	frontend/src/app/admin/management/page.tsx	ربط التنقل وإدارة الملاك
+M	frontend/src/app/admin/navigation-access.ts	ربط التنقل وإدارة الملاك
+M	frontend/src/app/admin/page.tsx	عرض مؤشرات المال عند توفر التفويض فقط
+M	frontend/src/app/admin/settings/mobile-apps/page.tsx	تحديث عرض التطبيق والاقتران
+M	frontend/src/components/admin/MobilePairing.tsx	ربط التنقل وإدارة الملاك
+M	frontend/src/lib/apk-build-status.ts	تحديث وصف حزمة مسؤول الشبكة القائمة
+M	frontend/src/lib/hotspot-login-template.ts	حماية المدخلات والقالب المصدّر
+M	mobile/admin_app/lib/features/more/more_menu_screen.dart	إتاحة محرر التفويض الثابت في الإدارة
+M	mobile/collector_app/android/app/src/main/AndroidManifest.xml	تخصيص التطبيق القائم وحفظ هوية ترقية المحصّل
+M	mobile/collector_app/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml	تخصيص التطبيق القائم وحفظ هوية ترقية المحصّل
+M	mobile/collector_app/lib/core/api/api_client.dart	تخصيص التطبيق القائم وحفظ هوية ترقية المحصّل
+M	mobile/collector_app/lib/core/push/push_service.dart	فصل إشعارات المحصّل وترحيل هوية التثبيت
+M	mobile/collector_app/lib/features/splash/splash_screen.dart	تخصيص التطبيق القائم وحفظ هوية ترقية المحصّل
+M	mobile/collector_app/lib/main.dart	تخصيص التطبيق القائم وحفظ هوية ترقية المحصّل
+M	mobile/collector_app/pubspec.yaml	تخصيص التطبيق القائم وحفظ هوية ترقية المحصّل
+M	mobile/scripts/session-roles.test.mjs	اختبار توافق عقد الصلاحيات أو التحديث أو اتصال العميل
+M	mobile/shared_ui/lib/src/hadramout_connection.dart	مراجعة نوع الاقتران والتوافق مع الهوية السابقة
+M	scripts/central-failover.lab.sh	توجيه اختبار المختبر المعزول ودعم الترحيل الجديد
+M	scripts/prepare-dell42-maintenance.test.mjs	حفظ عينات التصاريح الأقدم وإثبات رفض انتقال 46
+M	scripts/radiusplus-ci-summary.test.mjs	اختبار توافق عقد الصلاحيات أو التحديث أو اتصال العميل
+M	scripts/radiusplus-switch-lab.sh	توجيه اختبار المختبر المعزول ودعم الترحيل الجديد
+M	scripts/verify-dell42-maintenance.test.mjs	حفظ عينات التصاريح الأقدم وإثبات رفض انتقال 46

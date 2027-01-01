@@ -1,0 +1,691 @@
+'use client';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+type Site = { id: string; name: string; networkId: string; network: string };
+type Count = { state: string; accounts: number | null; sessions: number | null; ready: number; linked: number };
+type Model = {
+  info: {
+    name: string;
+    organization: string;
+    membership: string;
+    version: number;
+    orgVersion: number;
+    routers: Site[];
+    rights: Record<string, string[]>;
+  };
+  memberships: { id: string; name: string }[];
+  measuredAt: string;
+  values: {
+    presence?: {
+      state: string;
+      registered: number;
+      ready: number;
+      waiting: number;
+      linked: number;
+      disabled: number;
+      failed: number;
+      disconnected: number;
+      hotspot: Count;
+      pppoe: Count;
+      unconfirmed: number;
+      issues: { name: string; reason: string; lastSuccess?: string }[];
+    };
+    routers?: { id: string; state: string; lastSuccess: string | null }[];
+    'finance.receipts'?: {
+      period: string;
+      amount: string;
+      sites: { id: string; network: string; name: string; amount: string }[];
+    };
+    'subscribers.count'?: { status: string; _count: number }[];
+    'subscribers.list'?: {
+      more: boolean;
+      rows: { name: string; phone?: string; status: string; routerId: string }[];
+    };
+    'vouchers.count'?: { status: string; _count: number }[];
+    'antennas.view'?: { name: string; state: string; lastSeen: string | null }[];
+    'starlink.view'?: { name: string }[];
+  };
+};
+const states: Record<string, string> = {
+  complete: 'الرصد مكتمل',
+  partial: 'الرصد جزئي',
+  waiting: 'بانتظار الربط',
+  unavailable: 'تعذّر التحقق',
+  disconnected: 'منقطعة',
+  ready: 'مرتبطة',
+  disabled: 'معطلة إداريًا',
+  active: 'نشط',
+  suspended: 'موقوف',
+};
+const button = 'rounded-xl bg-teal-700 px-4 py-2 font-semibold text-white disabled:opacity-50';
+const panel = 'rounded-2xl bg-card border p-5 space-y-3';
+const date = (time?: string | null) =>
+  time ? new Date(time).toLocaleString('ar', { timeZone: 'Asia/Aden' }) : 'غير متاح';
+const label = (s: string) => states[s] ?? s;
+async function request(action: string, data: unknown = {}, signal?: AbortSignal) {
+  const result = await fetch('/api/network-manager', {
+    method: 'POST',
+    headers: { 'X-HR-Channel': 'web', 'Content-Type': 'application/json' },
+    cache: 'no-store',
+    body: JSON.stringify({ action, data }),
+    signal,
+  });
+  if (!result.ok) throw new Error(String(result.status));
+  return result;
+}
+async function json<T>(action: string, data?: unknown, signal?: AbortSignal): Promise<T> {
+  return (await request(action, data, signal)).json();
+}
+async function download(action: string, data: unknown, name: string, signal?: AbortSignal) {
+  const bytes = await (await request(action, data, signal)).blob();
+  if (signal?.aborted) return;
+  const url = URL.createObjectURL(bytes);
+  const link = document.createElement('a');
+  link.download = name;
+  link.href = url;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+type Filter = { networkId?: string; routerId?: string; month?: string; page?: number };
+export default function NetworkManager() {
+  const [data, set] = useState<Model>();
+  const [state, mode] = useState<'busy' | 'login' | 'read' | 'error'>('busy');
+  const [message, say] = useState(''),
+    [filter, choose] = useState<Filter>({});
+  const [pending, challenge] = useState('');
+  const latest = useRef<AbortController | null>(null);
+  const refresh = useCallback(async (f: Filter, action = 'read', payload?: unknown) => {
+    latest.current?.abort();
+    const ctl = (latest.current = new AbortController());
+    const signal = ctl.signal;
+    if (action !== 'read') {
+      set(undefined);
+      mode('busy');
+    }
+    say('');
+    try {
+      if (action !== 'read') await json(action, payload, signal);
+      if (signal.aborted) return;
+      if (action === 'logout') {
+        mode('login');
+        return;
+      }
+      const next = await json<Model>('read', f, signal);
+      if (!signal.aborted) {
+        set(next);
+        mode('read');
+      }
+    } catch (e) {
+      if (signal.aborted) return;
+      set(undefined);
+      if (
+        action === 'login' ||
+        action === 'logout' ||
+        (e instanceof Error && ['401', '403'].includes(e.message))
+      ) {
+        mode('login');
+        say(
+          action === 'logout'
+            ? ''
+            : action === 'login'
+              ? 'تعذّر الدخول. راجع البيانات وصلاحية المتصفح.'
+              : 'يلزم تسجيل دخول صالح وتفويض سارٍ.',
+        );
+      } else {
+        mode('error');
+        say('تعذر الاتصال. أعد المحاولة.');
+      }
+    }
+  }, []);
+  useEffect(() => {
+    const reload = () => {
+      if (!document.hidden) void refresh(filter);
+    };
+    const clear = () => {
+      if (document.hidden) {
+        latest.current?.abort();
+        set(undefined);
+        mode('busy');
+      } else reload();
+    };
+    const offline = () => {
+      latest.current?.abort();
+      set(undefined);
+      mode('error');
+      say('تعذّر الاتصال');
+    };
+    const timer = setInterval(() => {
+      if (state === 'read') reload();
+    }, 30000);
+    window.addEventListener('offline', offline);
+    window.addEventListener('online', reload);
+    document.addEventListener('visibilitychange', clear);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('offline', offline);
+      window.removeEventListener('online', reload);
+      document.removeEventListener('visibilitychange', clear);
+    };
+  }, [filter, state, refresh]);
+  useEffect(() => {
+    void refresh({});
+    return () => latest.current?.abort();
+  }, [refresh]);
+  const change = (next: Filter) => {
+    choose(next);
+    set(undefined);
+    mode('busy');
+    void refresh(next);
+  };
+  async function login(form: HTMLFormElement) {
+    const f = new FormData(form),
+      username = f.get('username'),
+      password = f.get('password');
+    const token = pending;
+    challenge('');
+    mode('busy');
+    try {
+      if (!token) {
+        const r = await fetch('/api/admin/auth/pre-login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password }),
+        });
+        if (!r.ok) throw Error();
+        const auth = await r.json();
+        if (auth.requires2FA) {
+          challenge(auth.token);
+          mode('login');
+          return;
+        }
+      }
+      choose({});
+      await refresh({}, 'login', token ? { tfaToken: token, tfaCode: f.get('code') } : { username, password });
+    } catch {
+      mode('login');
+      say('تعذّر تسجيل الدخول. راجع البيانات وحاول مجددًا.');
+    }
+  }
+  const info = data?.info,
+    v = data?.values,
+    p = v?.presence,
+    cash = v?.['finance.receipts'],
+    customers = v?.['subscribers.list'];
+  const networks = new Map(info?.routers.map((r) => [r.networkId, r.network]));
+  const names = new Map(info?.routers.map((r) => [r.id, r.name]));
+  return (
+    <main
+      dir="rtl"
+      className="min-h-screen bg-background text-foreground [&_select]:bg-background [&_input]:bg-background [&_input]:border [&_select]:border [&_input]:p-2 [&_select]:p-2 [&_input]:rounded-xl [&_select]:rounded-xl [&_select]:max-w-full"
+    >
+      <div className="max-w-5xl mx-auto p-4 space-y-5">
+        <header className="rounded-3xl bg-slate-900 text-white p-6 flex items-center justify-between flex-wrap gap-3">
+          <div>
+            <p className="text-teal-200">حضرموت راديوس · مسؤول الشبكة</p>
+            <h1 className="text-2xl font-bold">{info?.organization ?? 'متابعة شبكاتي'}</h1>
+            {info?.name}
+          </div>
+          {info && (
+            <button
+              onClick={() => {
+                choose({});
+                void refresh({}, 'logout');
+              }}
+            >
+              تسجيل الخروج
+            </button>
+          )}
+        </header>
+        {state === 'busy' && <p role="status">جارٍ التحميل…</p>}
+        {message && <p role="alert">{message}</p>}
+        {state === 'error' && (
+          <button className={button} onClick={() => change({})}>
+            إعادة المحاولة
+          </button>
+        )}
+        {state === 'login' && (
+          <form
+            className={panel + ' max-w-md mx-auto grid'}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void login(e.currentTarget);
+            }}
+          >
+            <h2 className="text-lg font-bold">تسجيل دخول مسؤول الشبكة</h2>
+            {pending ? (
+              <input required name="code" placeholder="رمز التحقق" autoComplete="one-time-code" />
+            ) : (
+              <>
+                <input name="username" autoComplete="username" placeholder="اسم المستخدم" required />
+                <input
+                  required
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                  placeholder="كلمة المرور"
+                />
+              </>
+            )}
+            <button className={button}>تسجيل الدخول</button>
+          </form>
+        )}
+        {data && info && v && (
+          <>
+            <section className={panel}>
+              <div className="flex gap-2 flex-wrap">
+                {data.memberships.length > 1 && (
+                  <select
+                    aria-label="الجهة"
+                    value={info.membership}
+                    onChange={(e) => {
+                      choose({});
+                      void refresh({}, 'switch', e.target.value);
+                    }}
+                  >
+                    {data.memberships.map((m) => (
+                      <option value={m.id} key={m.id}>
+                        {m.name} · {m.id.slice(0, 5)}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <select
+                  aria-label="الشبكة"
+                  value={filter.networkId ?? ''}
+                  onChange={(e) => change({ networkId: e.target.value || undefined, month: filter.month })}
+                >
+                  <option value="">جميع شبكاتي</option>
+                  {[...networks].map(([key, name]) => (
+                    <option key={key} value={key}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="الراوتر"
+                  value={filter.routerId ?? ''}
+                  onChange={(e) => change({ ...filter, routerId: e.target.value || undefined, page: 1 })}
+                >
+                  <option value="">جميع الراوترات المخوّلة</option>
+                  {info.routers
+                    .filter((r) => !filter.networkId || r.networkId === filter.networkId)
+                    .map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.network} · {r.name}
+                      </option>
+                    ))}
+                </select>
+                <button className={button} onClick={() => change(filter)}>
+                  تحديث
+                </button>
+              </div>
+              <p className="text-sm">آخر قراءة بتوقيت عدن · {date(data.measuredAt)}</p>
+            </section>
+            {!Object.keys(info.rights).length && <p>لا يوجد نطاق مصرح به حاليًا.</p>}
+            {p && (
+              <section className={panel}>
+                <h2 className="font-bold">
+                  {p.state === 'waiting' && !filter.routerId && !filter.networkId
+                    ? 'لا توجد شبكات مرتبطة'
+                    : label(p.state)}{' '}
+                  · التغطية {p.ready} من {p.linked}
+                </h2>
+                <p>
+                  المسجلة {p.registered} · بانتظار الربط {p.waiting} · المتعذّرة {p.failed} · المنقطعة{' '}
+                  {p.disconnected} · المعطّلة {p.disabled}
+                </p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {(
+                    [
+                      ['Hotspot', p.hotspot],
+                      ['PPPoE', p.pppoe],
+                    ] as const
+                  ).map(([kind, c]) => (
+                    <div className="p-4 rounded-xl bg-teal-600/10" key={kind}>
+                      <b>
+                        {kind} · {label(c.state)}
+                      </b>
+                      <p className="text-2xl font-bold">{c.accounts ?? '—'} حسابًا</p>
+                      <p>
+                        {c.sessions ?? '—'} جلسة مؤكدة · {c.ready} من {c.linked}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+                <p>جلسات غير مؤكدة {p.unconfirmed}</p>
+                {p.issues.map((x, i) => (
+                  <p key={i}>
+                    {x.name} · {x.reason} · {date(x.lastSuccess)}
+                  </p>
+                ))}
+              </section>
+            )}
+            {v.routers && (
+              <section className={panel}>
+                <h2>راوتراتي</h2>
+                {v.routers.map((r) => (
+                  <p key={r.id}>
+                    {names.get(r.id)} · {label(r.state)} · {date(r.lastSuccess)}
+                  </p>
+                ))}
+              </section>
+            )}
+            {cash && (
+              <section className={panel}>
+                <h2 className="font-bold">المقبوضات الخارجية المسندة · {cash.amount} ر.ي</h2>
+                <input
+                  type="month"
+                  value={cash.period}
+                  onChange={(e) => change({ ...filter, month: e.target.value || undefined })}
+                />
+                {cash.sites.map((site) => (
+                  <p key={site.id}>
+                    {site.network} · {site.name} · {site.amount} ر.ي
+                  </p>
+                ))}
+                {cash.sites.every((r) => info.rights['reports.csv']?.includes(r.id)) && (
+                  <button
+                    className={button}
+                    onClick={() =>
+                      download('export', filter, 'receipts.csv', latest.current?.signal).catch(() =>
+                        say('تعذّر تجهيز الكشف'),
+                      )
+                    }
+                  >
+                    تنزيل كشف المقبوضات
+                  </button>
+                )}
+              </section>
+            )}
+            {(['subscribers.count', 'vouchers.count'] as const).map(
+              (k) =>
+                v[k] && (
+                  <section key={k} className={panel}>
+                    <h2 className="font-bold">
+                      {k === 'subscribers.count' ? 'المشتركون' : 'مخزون الكروت المثبت'}
+                    </h2>
+                    {v[k]?.map((r) => (
+                      <span className="me-4" key={r.status}>
+                        {label(r.status)} · {r._count}
+                      </span>
+                    ))}
+                  </section>
+                ),
+            )}
+            {customers && (
+              <section className={panel}>
+                <h2>قائمة المشتركين</h2>
+                {customers.rows.map((r, i) => (
+                  <p key={i}>
+                    {r.name} · {names.get(r.routerId)} · {label(r.status)} {r.phone}
+                  </p>
+                ))}
+                {(filter.page ?? 1) > 1 && (
+                  <button onClick={() => change({ ...filter, page: (filter.page ?? 1) - 1 })}>السابق</button>
+                )}
+                {customers.more && (
+                  <button onClick={() => change({ ...filter, page: (filter.page ?? 1) + 1 })}>التالي</button>
+                )}
+              </section>
+            )}
+            {v['antennas.view'] && (
+              <section className={panel}>
+                <h2>الانتينات المسندة</h2>
+                {v['antennas.view'].map((r, i) => (
+                  <p key={i}>
+                    {r.name} · {r.state} · {date(r.lastSeen)}
+                  </p>
+                ))}
+              </section>
+            )}
+            {v['starlink.view'] && (
+              <section className={panel}>
+                <h2>جرد ستارلينك المحلي</h2>
+                {v['starlink.view'].map((r, i) => (
+                  <p key={i}>{r.name}</p>
+                ))}
+              </section>
+            )}
+            {info.rights['vouchers.issue'] && (
+              <Issuance key={[info.membership, info.version, info.orgVersion].join('/')} rights={info.rights} />
+            )}
+          </>
+        )}
+      </div>
+    </main>
+  );
+}
+type Intent = { kind: 'routers' | 'networks' | 'owner'; ids: string[] };
+type Batch = { label: string; total: number; batchCode: string };
+type Draft = {
+  payload: object;
+  lines: Pick<Batch, 'label' | 'total'>[];
+  batchCode: string;
+  total: number;
+  split: boolean;
+};
+function Issuance({ rights }: { rights: Model['info']['rights'] }) {
+  const [options, set] = useState<{
+    sites: (Site & { linked: boolean })[];
+    profiles: { id: string; name: string }[];
+  }>();
+  const [ids, select] = useState<string[]>([]),
+    [kind, choose] = useState<Intent['kind']>('routers');
+  const [plan, profile] = useState(''),
+    [quantity, amount] = useState(1),
+    [query, search] = useState('');
+  const [split, independent] = useState(false),
+    [amounts, adjust] = useState<Record<string, number>>({});
+  const [batches, save] = useState<Batch[]>([]),
+    [printed, mark] = useState<string[]>([]);
+  const [draft, preview] = useState<Draft>(),
+    [error, say] = useState(''),
+    [done, issued] = useState(false),
+    [busy, lock] = useState(false);
+  const controller = useRef<AbortController | null>(null);
+  useEffect(() => () => controller.current?.abort(), []);
+  const targets =
+    kind === 'networks'
+      ? [...new Map(options?.sites.map((s) => [s.networkId, { id: s.networkId, name: s.network }])).values()]
+      : (options?.sites ?? []).map((s) => ({
+          id: s.id,
+          name: s.network + ' · ' + s.name + (!s.linked ? ' · بانتظار الربط' : ''),
+        }));
+  const separate = split && kind !== 'owner';
+  const lines = ids.map((id) => ({ id, total: amounts[id] ?? quantity }));
+  const total = separate ? lines.reduce((sum, line) => sum + line.total, 0) : quantity;
+  async function run(action: string, batch?: Batch) {
+    lock(true);
+    say('');
+    const ctl = (controller.current = new AbortController());
+    try {
+      if (action === 'options') set(await json('options', {}, ctl.signal));
+      if (action === 'preview') {
+        const batchCode = 'BATCH-' + crypto.randomUUID().replaceAll('-', '').slice(0, 24);
+        const input = separate
+          ? { kind, profileId: plan, lines }
+          : { intent: { ids, kind }, profileId: plan, total };
+        const q = await json<{ lines?: Batch[]; label: string; digest: string }>(
+          separate ? 'previewSplit' : 'preview',
+          input,
+          ctl.signal,
+        );
+        preview({
+          payload: { ...input, digest: q.digest, batchCode, ...(separate ? {} : { part: 1 }) },
+          split: separate,
+          total,
+          batchCode,
+          lines: q.lines ?? [{ label: q.label, total }],
+        });
+      }
+      if (action === 'issue' && draft) {
+        const result = await json<{ batches?: Batch[] }>(
+          draft.split ? 'issueSplit' : 'issue',
+          draft.payload,
+          ctl.signal,
+        );
+        save(result.batches ?? [{ ...draft.lines[0], batchCode: draft.batchCode }]);
+        issued(true);
+      }
+      if (action === 'pdf' && batch) {
+        const { batchCode } = batch;
+        await download('pdf', { batchCode, reprint: printed.includes(batchCode) }, batchCode + '.pdf', ctl.signal);
+        mark((previous) => [...previous, batchCode]);
+      }
+    } catch {
+      say('تعذّر إتمام العملية. راجع صلاحية الوجهات وربطها ثم أعد المحاولة.');
+    } finally {
+      lock(false);
+    }
+  }
+  return (
+    <fieldset className={panel} disabled={busy}>
+      <legend className="font-bold">إصدار كروت مركزية</legend>
+      {!options ? (
+        <button className={button} onClick={() => run('options')}>
+          تحميل الباقات والوجهات
+        </button>
+      ) : draft ? (
+        <>
+          <p>الإجمالي {draft.total} كرتًا</p>
+          {done ? (
+            <>
+              {batches.map((batch) => (
+                <div key={batch.batchCode}>
+                  {batch.label} · {batch.total} · <bdi>{batch.batchCode}</bdi>
+                  {rights['vouchers.print'] &&
+                    rights['vouchers.qr'] &&
+                    rights['vouchers.codes'] &&
+                    (!printed.includes(batch.batchCode) || rights['vouchers.reprint']) && (
+                      <button className={button} onClick={() => run('pdf', batch)}>
+                        {printed.includes(batch.batchCode) ? 'إعادة الطباعة' : 'تنزيل PDF'}
+                      </button>
+                    )}
+                </div>
+              ))}
+            </>
+          ) : (
+            <>
+              {draft.lines.map((line, i) => (
+                <p key={i}>
+                  {line.label} · {line.total}
+                </p>
+              ))}
+              <button className={button} onClick={() => run('issue')}>
+                تأكيد الإصدار
+              </button>
+            </>
+          )}
+          <button
+            className="mx-3"
+            onClick={() => {
+              preview(undefined);
+              issued(false);
+              save([]);
+              mark([]);
+            }}
+          >
+            {done ? 'دفعة جديدة' : 'تعديل'}
+          </button>
+        </>
+      ) : (
+        <>
+          <select aria-label="الباقة" value={plan} onChange={(e) => profile(e.target.value)}>
+            <option value="">اختر باقة</option>
+            {options.profiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <label>
+            {' '}
+            الكمية{' '}
+            <input
+              type="number"
+              min={1}
+              max={2000}
+              value={quantity}
+              onChange={(e) => amount(Number(e.target.value))}
+            />
+          </label>
+          <h3>أين يعمل الكرت؟</h3>
+          {kind !== 'owner' && rights['vouchers.independent'] && (
+            <select
+              aria-label="نوع الإصدار"
+              value={split ? 'split' : 'shared'}
+              onChange={(e) => independent(e.target.value === 'split')}
+            >
+              <option value="shared">كرت مشترك</option>
+              <option value="split">دفعات مستقلة لكل وجهة</option>
+            </select>
+          )}
+          <select
+            value={kind}
+            onChange={(e) => {
+              select([]);
+              adjust({});
+              choose(e.target.value as Intent['kind']);
+            }}
+          >
+            <option value="routers">راوتر واحد أو راوترات محددة</option>
+            <option value="networks">شبكة واحدة أو شبكات محددة</option>
+            {rights['vouchers.owner'] && <option value="owner">جميع الشبكات المصرّح لي بها</option>}
+          </select>
+          {kind !== 'owner' && (
+            <>
+              <input placeholder="بحث في الوجهات" onChange={(e) => search(e.target.value)} />
+              <div>
+                {targets
+                  .filter((r) => r.name.includes(query))
+                  .map((r) => (
+                    <label key={r.id} className="me-4">
+                      <input
+                        type="checkbox"
+                        checked={ids.includes(r.id)}
+                        onChange={() =>
+                          select(ids.includes(r.id) ? ids.filter((id) => id !== r.id) : [...ids, r.id])
+                        }
+                      />{' '}
+                      {r.name}
+                    </label>
+                  ))}
+              </div>
+            </>
+          )}
+          {separate && (
+            <div>
+              {lines.map((line) => (
+                <label className="block" key={line.id}>
+                  {targets.find((r) => r.id === line.id)?.name}
+                  <input
+                    type="number"
+                    min={1}
+                    max={2000}
+                    value={line.total}
+                    onChange={(e) => adjust({ ...amounts, [line.id]: Number(e.target.value) })}
+                  />
+                </label>
+              ))}
+              الإجمالي {total} / 2000
+            </div>
+          )}
+          <button
+            className={button}
+            disabled={
+              !plan ||
+              total < 1 ||
+              total > 2000 ||
+              (separate && (ids.length < 2 || ids.length > 64 || lines.some((l) => l.total < 1))) ||
+              (!ids.length && kind !== 'owner')
+            }
+            onClick={() => run('preview')}
+          >
+            معاينة النطاق
+          </button>
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </fieldset>
+  );
+}

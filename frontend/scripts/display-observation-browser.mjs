@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile, readdir } from 'node:fs/promises';
 
-export async function dashboardBundle(root = '.') {
+export async function dashboardBundle(root = '.',finance=false) {
   const frontend = path.resolve(root, 'frontend');
   const bundle = await build({
     stdin: {
@@ -27,7 +27,7 @@ export async function dashboardBundle(root = '.') {
     plugins:[{name:'fixture-shell',setup(b){
       const stubs = {
         'next-auth/react': "export const useSession=()=>({data:{user:{role:'SUPER_ADMIN',name:'مدير المختبر'}}});",
-        './admin-context': "export const useGlobalOperator=()=>false; export const useAdminPermissions=()=>['sessions.view','customers.view'];",
+        './admin-context': `export const useGlobalOperator=()=>false; export const useAdminPermissions=()=>['sessions.view','customers.view'${finance?",'keuangan.view'":''}];`,
         'next/link': "export default function Link({href,children,className}){return <a href={href} className={className}>{children}</a>}",
       };
       b.onResolve({filter:/^(next-auth\/react|\.\/admin-context|next\/link)$/},({path})=>({path,namespace:'stub'}));
@@ -47,8 +47,8 @@ export function dashboardExtra(pathname) {
   return {success:true,customers:[],activities:[]};
 }
 
-async function check(root) {
-  const {style,script}=await dashboardBundle(root);
+async function check(root,finance=false) {
+  const {style,script}=await dashboardBundle(root,finance);
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined});
   try {
     for (const width of [393,1440]) {
@@ -122,12 +122,12 @@ async function check(root) {
       assert.match(await cards.innerText(),/76/);
       assert.doesNotMatch(await cards.innerText(),/9,876/);
       assert.equal(calls,5);
-      assert.deepEqual(scoped.sort(),['analytics','new-customers','payment-activity','revenue-trend','stats'].map(n=>'/api/dashboard/'+n));
+      assert.deepEqual(scoped.sort(),['analytics','new-customers',...(finance?['payment-activity','revenue-trend']:[]),'stats'].map(n=>'/api/dashboard/'+n));
       assert.deepEqual(errors,[]);
-      console.log(JSON.stringify({width,calls,scoped,states:['pending','ready','stale','partial','error','delayed'],rtl:true,errors}));
+      console.log(JSON.stringify({width,finance,calls,scoped,states:['pending','ready','stale','partial','error','delayed'],rtl:true,errors}));
       await page.close();
     }
   } finally { await browser.close(); }
 }
 
-if (path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) await check(process.argv[2]);
+if (path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {await check(process.argv[2]);await check(process.argv[2],true);}

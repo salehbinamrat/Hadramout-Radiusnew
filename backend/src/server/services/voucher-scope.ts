@@ -14,18 +14,27 @@ export async function catalogue(db:DB, actor:OperatorScope) {
     where:{isActive:true,authMode:'radius',...(!actor.isGlobal?{id:{in:actor.allowedRouterIds??[]}}:{})},
     orderBy:{id:'asc'},
     select:{id:true,name:true,nasname:true,ipAddress:true,authMode:true,isActive:true,
-      membership:{select:{network:{select:{id:true,name:true,ownerId:true}}}}},
+      membership:{select:{network:{select:{id:true,name:true,ownerId:true,organization:{select:{id:true,name:true,active:true}}}}}}},
   });
   const owners=[...new Set(rows.flatMap(r=>r.membership?[r.membership.network.ownerId]:[]))];
   const names=new Map((await db.adminUser.findMany({where:{id:{in:owners}},select:{id:true,name:true}})).map(o=>[o.id,o.name]));
   const sources=await subscriberRouterEvidence(db,rows);
-  const seen=new Set((await db.sessionObservation.findMany({where:{routerId:{in:rows.map(r=>r.id)},
-    kind:{in:['acct-insert','acct-update','acct-stop']}},select:{routerId:true}})).map(r=>r.routerId));
+  const observations=await db.sessionObservation.findMany({where:{routerId:{in:rows.map(r=>r.id)},
+    readAt:{lte:new Date()},kind:{in:['epoch','acct-insert','acct-update','acct-stop']}},
+    select:{routerId:true,kind:true,readAt:true}});
+  const epochs=new Map(observations.filter(r=>r.kind==='epoch').map(r=>[r.routerId,+r.readAt]));
+  const seen=new Set(observations.filter(r=>r.kind!=='epoch'&&+r.readAt>(epochs.get(r.routerId)??0)).map(r=>r.routerId));
   return rows.flatMap(r=>{
     const network=r.membership?.network;
-    if(!sources.get(r.id)?.addresses.includes(r.nasname)||network&&!names.has(network.ownerId)) return [];
+    const organization=network?.organization;
+    if(organization){
+      if(!organization.active)return [];
+      names.set(organization.id,organization.name);
+    }
+    const owner=organization?.id??network?.ownerId;
+    if(!sources.get(r.id)?.addresses.includes(r.nasname)||network&&(!owner||!names.has(owner))) return [];
     return [{id:r.id, name:r.name,networkId:network?.id??null,network:network?.name??null,
-      ownerId:network?.ownerId??null,owner:network?names.get(network.ownerId)!:null,linked:seen.has(r.id)}];
+      ownerId:owner??null,owner:owner?names.get(owner)!:null,linked:seen.has(r.id)}];
   });
 }
 export async function previewScope(db:DB,actor:OperatorScope,input:Intent) {
@@ -64,7 +73,18 @@ export async function previewScope(db:DB,actor:OperatorScope,input:Intent) {
     pending:selected.filter(r=>!r.linked).map(r=>r.name),extra:selected.filter(r=>r!==primary).map(r=>r.id),networks};
 }
 export type RequestedScope={scopeIntent?:Intent;scopeDigest?:string;routerId?:string;extraRouterIds?:string[];allRadius?:boolean;agentId?:string};
-export async function verifyScope(db:DB,userId:string,body:RequestedScope) {
+export async function verifyScope(db:DB,userId:string,body:RequestedScope&{profileId?:string;totalQuantity?:number;batchCode?:string;part?:number},delegation?:import('../owners/authority').Credential) {
+  if(delegation){
+    const {authority,deny,audit}=await import('../owners/authority');
+    const ctx=await authority(db,delegation,true);
+    if(ctx.member.userId!==userId||!body.scopeIntent||!body.totalQuantity||!body.profileId||body.allRadius||body.agentId)return deny();
+    const {review}=await import('../owners/issuance');
+    const q=await review(db,ctx,body.scopeIntent,body.profileId,body.totalQuantity);
+    const {extra,pending:_pending,networks:_networks,...record}=q;
+    if(q.digest!==body.scopeDigest||q.primaryRouter!==body.routerId||JSON.stringify(extra)!==JSON.stringify(body.extraRouterIds))return deny();
+    await audit(db,userId,'ISSUE_PART',ctx.member.organizationId,ctx.member,body.batchCode,{part:body.part??1});
+    return record;
+  }
   const user=await db.adminUser.findUnique({where:{id:userId},select:{id:true,username:true,isActive:true,role:true,areaId:true,collectorRouterIds:true}});
   if(!user?.isActive||!body.scopeIntent)invalidScope();
   if(user.role!=='SUPER_ADMIN'){

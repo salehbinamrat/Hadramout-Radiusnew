@@ -31,7 +31,9 @@ export async function DELETE(req: NextRequest) {
   if (!collector) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
 
   try {
-    const token = new URL(req.url).searchParams.get('token');
+    const body = await req.json().catch(() => null);
+    const token = typeof body?.token === 'string' ? body.token : new URL(req.url).searchParams.get('token');
+    if (!token || token.length > 4096) return NextResponse.json({ success: false }, { status: 400 });
     const removed = await removeCollectorPushToken(collector.id, token);
     return NextResponse.json({ success: true, removed });
   } catch (error: unknown) {

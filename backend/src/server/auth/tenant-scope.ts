@@ -100,7 +100,7 @@ export function buildOperatorScope(user: {
   const role = String(user.role || 'VIEWER').toUpperCase();
 
   // Fail closed on missing/anonymous user or disabled account
-  if (!userId || userId === 'anonymous' || user.isActive === false) {
+  if (role === 'NETWORK_ADMIN' || !userId || userId === 'anonymous' || user.isActive === false) {
     return createDeniedScope(userId || 'anonymous', role, username);
   }
 
