@@ -78,6 +78,20 @@ async function main(){
   const page=await list({limit:500,batchCode:'a'});
   assert.equal(page.vouchers.length,500);
   assert.equal(page.vouchers.filter(x=>x.status==='WAITING').length,453);
+  for(const limit of [50,100,200,500,1000]){
+    const data=await list({page:1,limit});
+    assert.equal(data.vouchers.length,limit);
+  }
+  const seen=new Set();
+  for(let page=1;page<=10;page++){
+    const data=await list({page});
+    for(const row of data.vouchers){
+      assert.ok(!seen.has(row.id));
+      seen.add(row.id);
+    }
+  }
+  assert.equal(seen.size,9950);
+  console.log('PASS A01-A11 five page sizes and 9950 identical creation timestamps, no missing or repeated identifiers');
   const times=[];
   for(let n=0;n<12;n++){
     const t=performance.now();
@@ -326,5 +340,32 @@ async function main(){
   await db.radacctArchive.update({where:{radacctid:mirror.radacctid},data:{acctoutputoctets:null}});
   await assert.rejects(balance,/coverage requires review/);
   console.log('PASS B04-B09 one session counted once across three stores, incomplete or inconsistent evidence held for review');
+  const tie='equal-1005';
+  await db.hotspotVoucher.createMany({data:Array.from({length:1005},(_,i)=>({...card(20000+i),batchCode:tie}))});
+  const tied=await Promise.all([list({page:1,batchCode:tie}),list({page:2,batchCode:tie})]);
+  assert.deepEqual(tied.map(p=>p.vouchers.length),[1000,5]);
+  assert.equal(new Set(tied.flatMap(p=>p.vouchers.map(v=>v.id))).size,1005);
+  console.log('PASS A11 1005 equal timestamps, two disjoint pages');
+  if(process.env.VOUCHER_SCALE==='yes'){
+    // Additional opt-in cost samples use the same MariaDB instance. Leave all
+    // accounting fixtures intact. Record server-side reads, not browser time.
+    let done=0;
+    for(const count of [1000,10000,50000,100000]){
+      while(done<count){
+        const n=Math.min(500,count-done);
+        await db.hotspotVoucher.createMany({data:Array.from({length:n},(_,i)=>({...card(100000+done+i),batchCode:'volume'}))});
+        done+=n;
+      }
+      const cpu=process.cpuUsage(),times=[];
+      for(let i=0;i<13;i++){
+        const t=performance.now();
+        const got=await list({page:1,limit:1000,batchCode:'volume'});
+        if(i>0)times.push(+(performance.now()-t).toFixed(2));
+        assert.equal(got.total,count);
+        assert.equal(got.vouchers.length,1000);
+      }
+      console.log('SCALE',JSON.stringify({count,times,cpu:process.cpuUsage(cpu),rss:process.memoryUsage().rss}));
+    }
+  }
 }
 main().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>db.$disconnect());
