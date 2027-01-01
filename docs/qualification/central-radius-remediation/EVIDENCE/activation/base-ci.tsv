@@ -1,0 +1,21 @@
+Base only SHA	Workflow	Job	Result	Evidence
+926e9966440b72f5f8d4aa927e93486966f56c68	RadiusPlus 5A Debian boot and restore	Debian 12 offline boot	success	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53166022965/job/164637147753
+926e9966440b72f5f8d4aa927e93486966f56c68	RadiusPlus 5A Debian boot and restore	Debian 13 signed dashboard	success	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53166022965/job/164637148018
+926e9966440b72f5f8d4aa927e93486966f56c68	RadiusPlus 5A Debian boot and restore	Debian 13 offline boot	success	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53166022965/job/164637148027
+926e9966440b72f5f8d4aa927e93486966f56c68	RadiusPlus 5A Debian boot and restore	Debian 12 signed dashboard	success	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53166022965/job/164637148190
+926e9966440b72f5f8d4aa927e93486966f56c68	RadiusPlus 5A Debian boot and restore	qualify-phase5a	skipped	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53166022965/job/164642330516
+926e9966440b72f5f8d4aa927e93486966f56c68	Build Native APKs	config	success	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53166022975/job/164637147630
+926e9966440b72f5f8d4aa927e93486966f56c68	Build Native APKs	shared_ui	success	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53166022975/job/164637202637
+926e9966440b72f5f8d4aa927e93486966f56c68	Build Native APKs	build (mobile/agent_app, hadramout-agent)	success	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53166022975/job/164637624461
+926e9966440b72f5f8d4aa927e93486966f56c68	Build Native APKs	build (mobile/technician_app, hadramout-technician)	success	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53166022975/job/164637624520
+926e9966440b72f5f8d4aa927e93486966f56c68	Build Native APKs	build (mobile/collector_app, hadramout-collector)	success	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53166022975/job/164637624556
+926e9966440b72f5f8d4aa927e93486966f56c68	Build Native APKs	build (mobile/admin_app, hadramout-admin)	success	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53166022975/job/164637624579
+926e9966440b72f5f8d4aa927e93486966f56c68	Build Native APKs	build (mobile/customer_app, hadramout-customer)	success	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53166022975/job/164637624668
+926e9966440b72f5f8d4aa927e93486966f56c68	Build Native APKs	qualify-build-apk	skipped	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53166022975/job/164640439895
+926e9966440b72f5f8d4aa927e93486966f56c68	Build Native APKs	publish	skipped	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53166022975/job/164640440708
+42148cc14a0edfa03c3d7e027405ce9922f4736d	Flutter Apps CI	Flutter (technician_app)	success	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53163760677/job/164630016504
+42148cc14a0edfa03c3d7e027405ce9922f4736d	Flutter Apps CI	Flutter (admin_app)	success	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53163760677/job/164630016775
+42148cc14a0edfa03c3d7e027405ce9922f4736d	Flutter Apps CI	Flutter (agent_app)	success	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53163760677/job/164630016786
+42148cc14a0edfa03c3d7e027405ce9922f4736d	Flutter Apps CI	Flutter (collector_app)	success	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53163760677/job/164630016837
+42148cc14a0edfa03c3d7e027405ce9922f4736d	Flutter Apps CI	Flutter (customer_app)	success	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53163760677/job/164630016882
+42148cc14a0edfa03c3d7e027405ce9922f4736d	Flutter Apps CI	qualify-flutter-ci	success	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53163760677/job/164630902112

@@ -93,6 +93,24 @@ async function download(action: string, data: unknown, name: string, signal?: Ab
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
+// An interrupted logout can leave a valid HttpOnly cookie. This flag only
+// blocks automatic reads. It is never an authentication credential.
+const reauthKey = 'hr-network-manager-relogin';
+function mustAuthenticate() {
+  try {
+    return localStorage.getItem(reauthKey) !== null;
+  } catch {
+    return true;
+  }
+}
+function requireLogin(blocked: boolean) {
+  try {
+    if (blocked) localStorage.setItem(reauthKey, '1');
+    else localStorage.removeItem(reauthKey);
+  } catch {
+    // Storage unavailable: require explicit login on every page load.
+  }
+}
 type Filter = { alert?: string; networkId?: string; routerId?: string; month?: string; page?: number };
 export default function NetworkManager() {
   const [data, set] = useState<Model>();
@@ -101,7 +119,24 @@ export default function NetworkManager() {
     [filter, choose] = useState<Filter>({});
   const [pending, challenge] = useState('');
   const latest = useRef<AbortController | null>(null);
+  const blocked = useRef(true);
+  const lock = useCallback(() => {
+    blocked.current = true;
+    latest.current?.abort();
+    set(undefined);
+    choose({});
+    challenge('');
+    mode('login');
+    say('');
+  }, []);
   const refresh = useCallback(async (f: Filter, action = 'read', payload?: unknown) => {
+    if (action === 'logout') {
+      blocked.current = true;
+      requireLogin(true);
+    } else if (action !== 'login' && blocked.current) {
+      lock();
+      return;
+    }
     latest.current?.abort();
     const ctl = (latest.current = new AbortController());
     const signal = ctl.signal;
@@ -117,6 +152,10 @@ export default function NetworkManager() {
         mode('login');
         return;
       }
+      if (action === 'login') {
+        blocked.current = false;
+        requireLogin(false);
+      }
       const next = await json<Model>('read', f, signal);
       if (!signal.aborted) {
         set(next);
@@ -130,10 +169,10 @@ export default function NetworkManager() {
         action === 'logout' ||
         (e instanceof Error && ['401', '403'].includes(e.message))
       ) {
-        mode('login');
+        lock();
         say(
           action === 'logout'
-            ? ''
+            ? 'تم الخروج محليًا. تعذّر تأكيد إبطال الجلسة على الخادم.'
             : action === 'login'
               ? 'تعذّر الدخول. راجع البيانات وصلاحية المتصفح.'
               : 'يلزم تسجيل دخول صالح وتفويض سارٍ.',
@@ -143,19 +182,25 @@ export default function NetworkManager() {
         say('تعذر الاتصال. أعد المحاولة.');
       }
     }
-  }, []);
+  }, [lock]);
   useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === reauthKey || event.key === null) lock();
+    };
     const reload = () => {
-      if (!document.hidden) void refresh(filter);
+      if (!document.hidden && !blocked.current) void refresh(filter);
+      else if (blocked.current) lock();
     };
     const clear = () => {
       if (document.hidden) {
+        if (blocked.current) return lock();
         latest.current?.abort();
         set(undefined);
         mode('busy');
       } else reload();
     };
     const offline = () => {
+      if (blocked.current) return lock();
       latest.current?.abort();
       set(undefined);
       mode('error');
@@ -164,20 +209,24 @@ export default function NetworkManager() {
     const timer = setInterval(() => {
       if (state === 'read') reload();
     }, 30000);
+    window.addEventListener('storage', onStorage);
     window.addEventListener('offline', offline);
     window.addEventListener('online', reload);
     document.addEventListener('visibilitychange', clear);
     return () => {
       clearInterval(timer);
+      window.removeEventListener('storage', onStorage);
       window.removeEventListener('offline', offline);
       window.removeEventListener('online', reload);
       document.removeEventListener('visibilitychange', clear);
     };
-  }, [filter, state, refresh]);
+  }, [filter, state, refresh, lock]);
   useEffect(() => {
-    void refresh({});
+    blocked.current = mustAuthenticate();
+    if (blocked.current) lock();
+    else if (!document.hidden) void refresh({});
     return () => latest.current?.abort();
-  }, [refresh]);
+  }, [refresh, lock]);
   const change = (next: Filter) => {
     choose(next);
     set(undefined);
@@ -189,6 +238,10 @@ export default function NetworkManager() {
       username = f.get('username'),
       password = f.get('password');
     const token = pending;
+    latest.current?.abort();
+    const ctl = (latest.current = new AbortController());
+    blocked.current = true;
+    requireLogin(true);
     challenge('');
     mode('busy');
     try {
@@ -196,10 +249,12 @@ export default function NetworkManager() {
         const r = await fetch('/api/admin/auth/pre-login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: ctl.signal,
           body: JSON.stringify({ username, password }),
         });
         if (!r.ok) throw Error();
         const auth = await r.json();
+        if (ctl.signal.aborted || document.hidden) return;
         if (auth.requires2FA) {
           challenge(auth.token);
           mode('login');
@@ -209,6 +264,7 @@ export default function NetworkManager() {
       choose({});
       await refresh({}, 'login', token ? { tfaToken: token, tfaCode: f.get('code') } : { username, password });
     } catch {
+      if (ctl.signal.aborted) return;
       mode('login');
       say('تعذّر تسجيل الدخول. راجع البيانات وحاول مجددًا.');
     }
@@ -243,7 +299,7 @@ export default function NetworkManager() {
             <h1 className="text-2xl font-bold">{info?.organization ?? 'متابعة شبكاتي'}</h1>
             {info?.name}
           </div>
-          {info && (
+          {(info || state === 'error') && (
             <button
               onClick={() => {
                 choose({});

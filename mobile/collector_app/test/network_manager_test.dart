@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -53,7 +54,57 @@ class _Portal implements HttpClientAdapter {
   }
 }
 
+class _DelayedLogout implements HttpClientAdapter {
+  final started = Completer<void>();
+  final reply = Completer<ResponseBody>();
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    if (options.data['action'] == 'logout') {
+      started.complete();
+      return reply.future;
+    }
+    expect(options.path, '/api/admin/auth/pre-login');
+    expect(options.headers['Authorization'], isNull);
+    return ResponseBody.fromString(
+      '{"requires2FA":false}',
+      200,
+      headers: {
+        Headers.contentTypeHeader: ['application/json'],
+      },
+    );
+  }
+}
+
 void main() {
+  test('T71 late logout 401 cannot reset a new login', () async {
+    final portal = _DelayedLogout();
+    final api = ApiClient.instance;
+    api.initForTest(portal);
+    var resets = 0;
+    api.onUnauthorized = () {
+      resets++;
+    };
+    addTearDown(() {
+      api.onUnauthorized = null;
+    });
+    final logout = api.manager('logout', null, 'old');
+    await portal.started.future;
+    final result = await api.manager('preflight', {'username': 'next'}, null);
+    expect(result['requires2FA'], isFalse);
+    final rejected = expectLater(logout, throwsA(isA<ApiException>()));
+    portal.reply.complete(ResponseBody.fromString('{}', 401));
+    await rejected;
+    expect(resets, 0);
+  });
+
   for (final independent in [false, true]) {
     testWidgets('manager issue options are permission bound ($independent)', (
       tester,

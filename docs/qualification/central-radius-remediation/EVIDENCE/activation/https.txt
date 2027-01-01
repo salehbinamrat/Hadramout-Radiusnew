@@ -1,0 +1,14 @@
+# Real web client at 390px + HTTPS bridge to Next route handlers. App protocol via Node, no Android device.
+2027-01-01 17:25:46 UTC
+migrated
+configured
+PASS T62 T66 T74 TLS CA and name checked, five server channels configured, pairing grants no login
+PASS A12 T01 T80 app channel, two independent owners, counts 74/80, pending 2, foreign scope 403, finance export 403
+PASS A12 mobile-width Chromium and app API 74/80 scoped, strict TLS cookie
+PASS R35 wrong NAS and stale IP refused; selected one of two; simulated ACK kept both rows and reservations open
+PASS A06 A07 T47 T69 ten SQL link cuts, only one refreshed session counted, 80 records preserved, no added bytes, expired links refused
+PASS T15 T69 revalidation after membership revocation, alert and app denied, web cleared on next read, elapsed_ms 84
+PASS T71 browser account switch, no previous site or alert
+PASS T71 offline logout and reload cannot restore a previous browser identity in either tab
+PASS T70 T71 aborted preflight cannot log in after going offline, explicit re-login works
+PASS T15 T69 fresh login after re-grant, prior token still invalid, explicit app logout denies reuse

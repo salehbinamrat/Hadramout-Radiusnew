@@ -109,14 +109,16 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     visible = state == AppLifecycleState.resumed;
-    if (bearer == null) return;
+    if (!ready) return;
     if (!visible) {
+      // A preflight or login can still be in flight before we have a bearer.
       epoch++;
+      password.clear();
       setState(() {
         snapshot = null;
         busy = false;
       });
-    } else {
+    } else if (bearer != null) {
       refresh();
     }
   }
@@ -140,11 +142,12 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
   Future<void> leave() async {
     final token = bearer;
     reset();
+    final attempt = epoch;
     if (token != null) {
       try {
         await api.manager('logout', null, token);
       } catch (_) {
-        if (mounted && bearer == null)
+        if (mounted && epoch == attempt && bearer == null)
           setState(() {
             error = 'تم الخروج محليًا. تعذر تأكيد الإبطال على الخادم.';
           });
@@ -159,9 +162,9 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
     Map? removal,
     String? alert,
   }) async {
-    if (busy) return;
+    if (busy || !visible) return;
     final attempt = ++epoch;
-    bool current() => mounted && epoch == attempt;
+    bool current() => mounted && visible && epoch == attempt;
     setState(() {
       busy = true;
       error = null;
@@ -200,7 +203,7 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
       }
       if (removal != null) {
         await api.manager('removeDevice', {...removal, 'confirm': true}, bearer);
-        if (!current() || !visible) return;
+        if (!current()) return;
       }
       final response = await api.manager('read', {
         if (alert != null) 'alert': alert,
@@ -208,7 +211,7 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
         if (router != null) 'routerId': router,
         'page': page,
       }, bearer);
-      if (current() && visible)
+      if (current())
         setState(() {
           snapshot = response as RecordMap;
         });
