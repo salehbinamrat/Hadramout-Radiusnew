@@ -171,6 +171,7 @@ M	frontend/scripts/cloud-app-probe.test.mjs	إصلاح فحص lint دون تغي
 M	frontend/scripts/owners-browser.cjs	اختبار صور سجل الجهتين وإبطال المعاينة
 M	frontend/scripts/p0-login-browser.mjs	اختبار رسائل القالب والسقوط إلى الرسالة الآمنة
 M	frontend/scripts/portal-links.test.mjs	مطابقة مسار القراءة الجديد وفحص الصلاحيات
+M	frontend/scripts/update-panel-browser.mjs	تهيئة حزمة Next.js لاختبار اللوحة في Chromium والتحقق من رابطَي الإدارة
 A	frontend/src/app/admin/freeradius/status/ReviewQueue.tsx	إظهار الأدلة المسموحة وعمرها وموعد مطابقة الجلسة
 M	frontend/src/app/admin/freeradius/status/page.tsx	طابور المطابقة وإثبات الفاصل ضمن صلاحية عالمية
 M	frontend/src/app/admin/hotspot/voucher/page.tsx	توحيد الوجهات وحصر لقطة الدفعة وتاريخ الطباعة
@@ -183,10 +184,12 @@ M	mobile/admin_app/lib/features/resources/owner_access.dart	حماية المن�
 M	mobile/collector_app/lib/features/network/issue.dart	احترام نطاق الطباعة دون اشتراط الإصدار
 M	mobile/collector_app/lib/features/network/manager.dart	عرض مجاميع السجل المفوّض ضمن تطبيق المحصل الحالي
 M	scripts/central-failover.lab.sh	تحديث تسلسل الترحيلات وتجربة الحمل المختلط
+M	scripts/dashboard-update/guest.sh	التحقق من سجل الترحيلات الكامل بعد تبديل نسخة اللوحة والتراجع
+M	scripts/dashboard-update/lab.sh	توضيح حدود تفويض اختبار اللوحة على المخطط الموسّع
 M	scripts/delegation-boundary-lab.mjs	تثبيت بصمات الشجرة والترحيل الإضافي مع استمرار رفض تصريح 45
 M	scripts/dell42-switch-lab.sh	فحص كل ملف ترحيل حتى 48 ببصمة ومسار مستقلين
 M	scripts/dell42-worker-guest.sh	تحديث ترتيب أو حصر ترحيلات المختبر حتى 48 مع حماية سجل المخطط السابق
-M	scripts/phase5a/populated-upgrade.py	تحديث ترتيب أو حصر ترحيلات المختبر حتى 48 مع حماية سجل المخطط السابق
+M	scripts/phase5a/populated-upgrade.py	اختبار الترقية إلى 48 مع حفظ سجلات أصل الفاتورة والقبض دون اختلاق موقع
 M	scripts/radiusplus-ci-summary.test.mjs	تحديث ترتيب أو حصر ترحيلات المختبر حتى 48 مع حماية سجل المخطط السابق
 M	scripts/radiusplus-switch-lab.sh	إدراج الترحيل 48 في التحقق من قائمة تغييرات المخطط والبصمات
 M	scripts/radiusplus-switch-plan.test.mjs	مطابقة إدراج كل ترحيل إضافي وبصمته في مختبري التحويل
