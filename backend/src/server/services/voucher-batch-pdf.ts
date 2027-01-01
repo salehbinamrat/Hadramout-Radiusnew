@@ -58,7 +58,8 @@ export async function createBatchPdf(scope: OperatorScope, body: Record<string, 
   if (snapshot.transferred) throw voucherInputError('نُقلت كروت من الدفعة. استخدم الطباعة حسب الباقة الحالية من قائمة المخزون.');
   const profile = await prisma.hotspotProfile.findUniqueOrThrow({ where: { id: profileId } });
   const routerId = first.rows[0].routerId;
-  const original = templateId === '@original';
+  const delegated = scope.role === 'NETWORK_ADMIN';
+  const original = templateId === '@original' || (delegated && batch.printCount > 0);
   const routerProfileBinding = !templateId && routerId
     ? await prisma.routerProfileTemplate.findUnique({
         where: { routerId_profileId: { routerId, profileId } },
@@ -78,7 +79,14 @@ export async function createBatchPdf(scope: OperatorScope, body: Record<string, 
     : selected
     ? await prisma.voucherTemplate.findUnique({ where: { id: selected } })
     : (await prisma.voucherTemplate.findFirst({ where: { isDefault: true, isActive: true, routerId: null }, orderBy: { id: 'asc' } }))
-      ?? (await prisma.voucherTemplate.findFirst({ where: { isDefault: true, isActive: true }, orderBy: { id: 'asc' } }));
+      ?? (scope.isGlobal ? await prisma.voucherTemplate.findFirst({
+        where: { isDefault: true, isActive: true }, orderBy: { id: 'asc' },
+      }) : null);
+  // A default from a different NAS must not supply another owner's artwork.
+  if (!scope.isGlobal && template && 'routerId' in template && template.routerId &&
+      (template.routerId !== routerId || !scope.allowedRouterIds?.includes(template.routerId))) {
+    throw voucherInputError('القالب خارج نطاق الطباعة المسموح.');
+  }
   if (!template || ('isActive' in template && !template.isActive) || !template.backgroundImage || !template.visualConfig) {
     throw voucherInputError('اختر قالب صورة نشطًا أو اربط الباقة بقالب من المصمم المرئي.');
   }
@@ -100,6 +108,13 @@ export async function createBatchPdf(scope: OperatorScope, body: Record<string, 
   const designId = createHash('sha256').update(JSON.stringify([template.name, visualConfig])).update(backgroundImage).digest('hex');
   await prisma.$transaction(async tx => {
     if(revalidate)await revalidate(tx);
+    if (!scope.isGlobal && 'routerId' in template) {
+      const matching = await tx.voucherTemplate.findFirst({
+        where: { id: template.id, isActive: true, routerId: template.routerId, updatedAt: template.updatedAt },
+        select: { id: true },
+      });
+      if (!matching) throw changed();
+    }
     if (!batch.printDesignId) await tx.voucherPrintDesign.upsert({
       where: { id: designId }, update: {},
       create: { id: designId, name: template.name, backgroundImage, visualConfig },

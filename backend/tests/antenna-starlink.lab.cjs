@@ -229,7 +229,31 @@ test('ping-only registration, down x3, one recovery, no key entry or credentials
   const n = await db.antennaNode.findUniqueOrThrow({ where: { id } })
   await assert.rejects(() => execute(db, access, 'edit', { id, revision: n.revision }))
   await execute(db, access, 'archive', { id, revision: n.revision })
+  const events = await db.antennaEvent.count({where:{nodeId:id}});
+  const ghost = await db.antennaNode.findUniqueOrThrow({where:{id}});
+  assert.equal(ghost.request,null);
+  assert.equal(ghost.vault,'');
+  await db.antennaNode.update({where:{id},data:{nextCheck:new Date(0)}});
+  const workerPath = require.resolve(base + 'worker');
+  delete require.cache[workerPath];
+  const { tick } = require(workerPath);
+  let contacted = 0;
+  const watch = { ...transport, ping: async () => { contacted++; return {ok:true,latency:null}; } };
+  assert.equal(await tick(db,1,watch),0);
+  assert.equal(contacted,0);
+  assert.equal(await db.antennaEvent.count({where:{nodeId:id}}),events);
+  console.log('PASS T57 fresh worker ignored archived node, no network reads, audit retained');
   const replacement = await enroll(db, access, p)
+  const fresh = await db.antennaNode.findUniqueOrThrow({where:{id:replacement.id}});
+  assert.equal(fresh.address,p.address);
+  assert.equal(fresh.latest,null);
+  assert.equal(fresh.lastSeen,null);
+  assert.equal(fresh.lease,null);
+  assert.equal(await db.antennaSample.count({where:{nodeId:fresh.id}}),0);
+  assert.equal(await db.antennaRebootSchedule.count({where:{nodeId:fresh.id}}),0);
+  await assert.rejects(() => execute(db,access,'probe',{id,revision:n.revision}));
+  console.log('PASS R27 address reused with a new identity, no sample, lease, old command or timer inherited');
+
   assert.notEqual(replacement.id, id)
   assert.equal((await db.antennaNode.findUniqueOrThrow({ where: { id } })).state, 'ARCHIVED')
 })

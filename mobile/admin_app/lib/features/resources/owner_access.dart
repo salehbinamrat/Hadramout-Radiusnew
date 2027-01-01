@@ -37,13 +37,18 @@ class _OwnerAccessState extends State<OwnerAccess> {
     'vouchers.resume': 'استئناف الكرت',
     'vouchers.disconnect': 'طلب فصل جلسات الكرت',
     'vouchers.delete': 'حذف كرت غير مستخدم وغير مطبوع',
+    'vouchers.archive': 'أرشفة كرت منتهي',
     'vouchers.batch_history': 'سجل دفعات الكروت',
     'vouchers.print': 'الطباعة',
     'vouchers.reprint': 'إعادة الطباعة',
     'vouchers.qr': 'رمز QR',
     'vouchers.codes': 'الأرقام المطبوعة',
+    'notifications.receive': 'استلام تنبيهات الربط والمحاسبة',
+    'notifications.view': 'فتح تفاصيل التنبيه',
     'antennas.view': 'جرد الانتينات',
+    'antennas.remove': 'إيقاف مراقبة الانتينا وأرشفتها',
     'starlink.view': 'جرد أطباق ستارلينك',
+    'starlink.remove': 'فك الربط المحلي لصحن مستقل',
   };
 
   @override
@@ -72,7 +77,8 @@ class _OwnerAccessState extends State<OwnerAccess> {
     grants.clear();
     advanced = false;
     for (final g in member?['grants'] ?? []) {
-      if (g['all'] == true ||
+      if (g['batches'] != null ||
+          g['all'] == true ||
           g['networks'].isNotEmpty ||
           !labels.containsKey(g['operation']))
         advanced = true;

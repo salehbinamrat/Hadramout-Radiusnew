@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 type Site = { id: string; name: string; networkId: string; network: string };
+type Removal = { kind: 'antenna' | 'terminal'; id: string; revision: number; updatedAt?: string };
 type Count = { state: string; accounts: number | null; sessions: number | null; ready: number; linked: number };
 type Model = {
   info: {
@@ -16,6 +17,8 @@ type Model = {
   memberships: { id: string; name: string }[];
   measuredAt: string;
   values: {
+    'notifications.receive'?: { key:string; canOpen:boolean; title:string; since:string;
+      detail?: {router:string; network:string; lastAccounting:string|null; latestAccept:string|null; windowSeconds:number} }[];
     presence?: {
       state: string;
       registered: number;
@@ -42,11 +45,13 @@ type Model = {
       rows: { name: string; phone?: string; status: string; routerId: string }[];
     };
     'vouchers.count'?: { status: string; _count: number }[];
-    'antennas.view'?: { name: string; state: string; lastSeen: string | null }[];
-    'starlink.view'?: { name: string }[];
+    'antennas.view'?: { removal?: Removal; name: string; state: string; lastSeen: string | null }[];
+    'starlink.view'?: { removal?: Removal; name: string }[];
   };
 };
 const states: Record<string, string> = {
+  ARCHIVED: 'مؤرشف',
+  EXPIRED: 'منتهي',
   complete: 'الرصد مكتمل',
   partial: 'الرصد جزئي',
   waiting: 'بانتظار الربط',
@@ -86,7 +91,7 @@ async function download(action: string, data: unknown, name: string, signal?: Ab
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
-type Filter = { networkId?: string; routerId?: string; month?: string; page?: number };
+type Filter = { alert?: string; networkId?: string; routerId?: string; month?: string; page?: number };
 export default function NetworkManager() {
   const [data, set] = useState<Model>();
   const [state, mode] = useState<'busy' | 'login' | 'read' | 'error'>('busy');
@@ -211,6 +216,15 @@ export default function NetworkManager() {
     p = v?.presence,
     cash = v?.['finance.receipts'],
     customers = v?.['subscribers.list'];
+  function removalButton(item: {name: string; removal?: Removal}) {
+    const request = item.removal;
+    if (!request) return null;
+    const text = request.kind === 'antenna' ? 'إيقاف المراقبة وأرشفة الانتينا' : 'فك الربط المحلي فقط';
+    return <button className={button} onClick={() => {
+      if (window.confirm(`${text} · ${item.name}؟ سيبقى السجل التاريخي محفوظًا.`))
+        void refresh(filter, 'removeDevice', { ...request, confirm: true });
+    }}>{text}</button>;
+  }
   const networks = new Map(info?.routers.map((r) => [r.networkId, r.network]));
   const names = new Map(info?.routers.map((r) => [r.id, r.name]));
   return (
@@ -428,12 +442,26 @@ export default function NetworkManager() {
                 )}
               </section>
             )}
+            {v['notifications.receive'] && (
+              <section className={panel} aria-live="polite">
+                <h2>تنبيهات الربط والمحاسبة</h2>
+                {!v['notifications.receive'].length && <p>لا توجد تنبيهات حالية ضمن النطاق.</p>}
+                {v['notifications.receive'].map(n => (
+                  <div key={n.key}>
+                    <p>{n.title} · {date(n.since)}</p>
+                    {n.detail ? <p>{n.detail.network} · {n.detail.router} · آخر محاسبة {date(n.detail.lastAccounting)}
+                      {n.detail.latestAccept && <> · آخر قبول {date(n.detail.latestAccept)} · مهلة الرصد {n.detail.windowSeconds} ثانية</>}</p>
+                      : n.canOpen && <button onClick={() => void refresh({...filter,alert:n.key})}>فتح التنبيه</button>}
+                  </div>
+                ))}
+              </section>
+            )}
             {v['antennas.view'] && (
               <section className={panel}>
                 <h2>الانتينات المسندة</h2>
                 {v['antennas.view'].map((r, i) => (
                   <p key={i}>
-                    {r.name} · {r.state} · {date(r.lastSeen)}
+                    {r.name} · {r.state} · {date(r.lastSeen)} {removalButton(r)}
                   </p>
                 ))}
               </section>
@@ -442,7 +470,7 @@ export default function NetworkManager() {
               <section className={panel}>
                 <h2>جرد ستارلينك المحلي</h2>
                 {v['starlink.view'].map((r, i) => (
-                  <p key={i}>{r.name}</p>
+                  <p key={i}>{r.name} {removalButton(r)}</p>
                 ))}
               </section>
             )}
@@ -536,6 +564,7 @@ const commandText = {
   resume: 'استئناف',
   retry: 'إعادة طلب الفصل',
   delete: 'حذف نهائي',
+  archive: 'أرشفة',
 };
 type Command = keyof typeof commandText;
 type StockCard = {

@@ -164,6 +164,36 @@ async function main(){
  assert.equal((await loginPolicy(db,sys.card.code,ipa(5))).kind,'voucher')
  const large=await run('owner',[],[1,2,3],sa,'op')
  assert.equal(await db.voucherRadiusGrant.count({where:{voucherId:large.card.id}}),42)
+ if(process.env.LAB_QR_VERIFY==='yes'){
+   const name='شبكة حضرموت للاتصالات وخدمات الإنترنت في تريم والمكلا فرع 2027';
+   await db.radiusNetwork.update({where:{id:'تريم'},data:{name}});
+   const selects={kind:'networks',ids:['تريم']};
+   const q=await previewScope(db,sa,selects);
+   const bulk='BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
+   const quantity=504;
+   await generateVouchers({profileId:'prof',batchCode:bulk,quantity,codeLength:10,voucherType:'same',
+     scopeIntent:selects,scopeDigest:q.digest,routerId:q.primaryRouter,extraRouterIds:q.extra},
+     {user:{id:sa.userId,username:'fixture',role:sa.role}});
+   const start=performance.now();
+   const pdf=await createBatchPdf(sa,{profileId:'prof',batchCode:bulk,templateId:'p',totalQuantity:quantity,reprint:false});
+   const renderMs=Math.round(performance.now()-start);
+   const expected=new Set((await db.hotspotVoucher.findMany({where:{batchCode:bulk},select:{code:true}})).map(v=>v.code));
+   assert.equal(expected.size,quantity);
+   const parsed=await getDocumentProxy(new Uint8Array(pdf));
+   try{
+     for(let n=1;n<=parsed.numPages;n++){
+       const content=await (await parsed.getPage(n)).getTextContent();
+       const words=content.items.map(i=>i.str?.trim()).filter(Boolean);
+       assert.equal(words.filter(t=>expected.has(t)).length,6);
+       assert.ok(words.filter(t=>!expected.has(t)).join(' ')===Array(6).fill(q.label).join(' '),'Arabic long label mismatch');
+     }
+   }finally{await parsed.loadingTask.destroy()}
+   console.log('PASS R34',quantity,'long Arabic PDF labels with digits, render ms',renderMs);
+   const input=Buffer.concat([Buffer.from(JSON.stringify([...expected].map(code=>code+':'+code))+'\n'),pdf]);
+   const result=require('node:child_process').spawnSync('python3',['tests/verify-lab-qr.py'],{input,encoding:'utf8',timeout:90000});
+   if(result.status!==0)throw Error('QR validation failed '+result.stderr.split('\n').slice(-2).join(' '));
+   console.log(result.stdout.trim());
+ }
  const authFile=require.resolve('../src/server/middleware/api-auth.ts')
  let current='op'
  const auth={requirePermission:async key=>key==='vouchers.generate'?

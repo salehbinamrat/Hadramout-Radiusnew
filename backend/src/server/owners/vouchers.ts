@@ -3,16 +3,17 @@ import { prisma } from '@/server/db/client';
 import { changeVoucherAccess } from '@/server/services/voucher-access';
 import { deleteVoucherSelection } from '@/server/services/voucher-deletion';
 import { sendDisconnectRequest } from '@/server/services/radius/coa.service';
-import { audit, authority, deny, id, scoped, type Authority, type Credential, type DB } from './authority';
+import { audit, authority, batchTargets, checkBatch, deny, id, scoped, type Authority, type Credential, type DB } from './authority';
 
 const batch = z.string().regex(/^BATCH-[a-f0-9]{24}$/);
-const command = z.enum(['pause', 'stop', 'resume', 'retry', 'delete']);
+const command = z.enum(['pause', 'stop', 'resume', 'retry', 'delete', 'archive']);
 const rights = {
   pause: 'vouchers.freeze',
   stop: 'vouchers.pause',
   resume: 'vouchers.resume',
   retry: 'vouchers.disconnect',
   delete: 'vouchers.delete',
+  archive: 'vouchers.archive',
 } as const;
 const reasons = {
   pause: 'تجميد مفوّض',
@@ -21,19 +22,10 @@ const reasons = {
   retry: 'إعادة التحقق من فصل الكرت',
 };
 async function stockScope(db: DB, ctx: Authority, batchCode: string) {
+  checkBatch(ctx, batchCode);
   const saved = await db.voucherUsageScope.findFirst({ where: { batchCode, ownerId: ctx.member.organizationId } });
   if (!saved?.primaryRouter || !['routers', 'networks', 'owner'].includes(saved.kind)) deny();
-  const sites = z
-    .array(z.object({ id, networkId: id }))
-    .min(1)
-    .max(256)
-    .parse(saved.snapshot);
-  const targets = sites.map((s) => s.id);
-  if (
-    !targets.includes(saved.primaryRouter) ||
-    sites.some((s) => !ctx.routers.some((r) => r.id === s.id && r.networkId === s.networkId))
-  )
-    deny();
+  const targets = batchTargets(saved.snapshot, saved.primaryRouter, ctx.routers);
   scoped(ctx, 'vouchers.batch_history', targets);
   const scope = scoped(ctx, 'vouchers.view', targets);
   return {
@@ -73,13 +65,23 @@ export async function inventoryPage(ctx: Authority, data: unknown) {
       select: { printCount: true, total: true, issued: true },
     }),
   ]);
+  const archived = new Map((await prisma.managementResource.findMany({
+    where: {
+      kind: 'voucher-archive', organizationId: ctx.member.organizationId, routerId: where.routerId,
+      resourceId: { in: rows.map(r => r.id) }, proof: batchCode,
+    },
+    select: { resourceId: true, createdAt: true },
+  })).map(r => [r.resourceId, r.createdAt]));
   const permits = (op: keyof typeof rights) => targets.every((t) => ctx.rights.get(rights[op])?.includes(t));
   return {
     page,
     more: rows.length > 20,
     cards: rows.slice(0, 20).map((v, i) => {
       const actions: (keyof typeof rights)[] = [];
-      if (!v.cancelledAt && v.status !== 'EXPIRED' && info.issued === info.total) {
+      const archivedAt = archived.get(v.id);
+      if (!v.cancelledAt && v.status === 'EXPIRED' && !archivedAt && info.issued === info.total && permits('archive'))
+        actions.push('archive');
+      if (!archivedAt && !v.cancelledAt && v.status !== 'EXPIRED' && info.issued === info.total) {
         if (v.pausedAt) {
           if (permits('resume')) actions.push('resume');
           if (permits('retry') && v.disconnectState === 'pending') actions.push('retry');
@@ -102,7 +104,8 @@ export async function inventoryPage(ctx: Authority, data: unknown) {
         number: (page - 1) * 20 + i + 1,
         revision: v.pauseRevision,
         actions,
-        state: v.cancelledAt ? 'CANCELLED' : v.pausedAt ? (v.pauseFreeze ? 'FROZEN' : 'STOPPED') : v.status,
+        archivedAt,
+        state: archivedAt ? 'ARCHIVED' : v.cancelledAt ? 'CANCELLED' : v.pausedAt ? (v.pauseFreeze ? 'FROZEN' : 'STOPPED') : v.status,
         disconnect: v.disconnectState,
       };
     }),
@@ -132,6 +135,9 @@ export async function transition(ctx: Authority, credentials: Credential, data: 
       where: { ...where, id: card, cancelledAt: null },
       select: { status: true, pauseRevision: true },
     });
+    if (await db.managementResource.findUnique({
+      where: { kind_resourceId: { kind: 'voucher-archive', resourceId: card } },
+    })) deny();
     if (!current || (write && current.pauseRevision !== revision)) deny();
     const info = await db.voucherIssueBatch.findUniqueOrThrow({ where: { batchCode } });
     if (info.issued !== info.total) deny();
@@ -140,6 +146,14 @@ export async function transition(ctx: Authority, credentials: Credential, data: 
       const attempts = await db.$queryRaw<{ n: bigint }[]>`SELECT COUNT(*) AS n FROM radius_attempts
         WHERE voucher_id=${card} AND outcome IN ('PENDING','ACCEPT')`;
       if (Number(attempts[0].n)) deny();
+    }
+    if (action === 'archive') {
+      if (current.status !== 'EXPIRED' || !write) deny();
+      // An owner inventory marker never changes quota, status, or AAA data.
+      await db.managementResource.create({ data: {
+        kind: 'voucher-archive', resourceId: card, organizationId: live.member.organizationId,
+        routerId: where.routerId, proof: batchCode,
+      } });
     }
     if (write)
       await audit(
@@ -152,6 +166,10 @@ export async function transition(ctx: Authority, credentials: Credential, data: 
         { revision, batchCode },
       );
   };
+  if (action === 'archive') {
+    await prisma.$transaction(tx => check(tx, true), { isolationLevel: 'Serializable' });
+    return { archived: true };
+  }
   if (action === 'delete') {
     await deleteVoucherSelection(
       prisma,

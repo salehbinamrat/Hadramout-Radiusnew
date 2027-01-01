@@ -16,6 +16,7 @@ import {
   type Channel,
   type Credential,
 } from '@/server/owners/authority';
+import { removeDevice } from '@/server/owners/devices';
 import { inventoryPage, transition } from '@/server/owners/vouchers';
 import { summary, receipts } from '@/server/owners/summary';
 import {
@@ -45,6 +46,7 @@ const filter = z
   .object({
     networkId: id.optional(),
     routerId: id.optional(),
+    alert: z.string().regex(/^[a-f0-9]{64}$/).optional(),
     month: z.string().max(7).optional(),
     page: z.number().int().min(1).max(1000).optional(),
   })
@@ -98,6 +100,7 @@ export async function POST(req: NextRequest) {
           'previewSplit',
           'issueSplit',
           'stock',
+          'removeDevice',
           'transition',
           'batches',
           'pdf',
@@ -157,6 +160,9 @@ export async function POST(req: NextRequest) {
           ...(await summary(ctx, filter.parse(body.data ?? {}))),
           memberships: await choices(m.userId, channel),
         };
+        break;
+      case 'removeDevice':
+        result = await removeDevice(credentials, body.data);
         break;
       case 'stock':
         result = await inventoryPage(ctx,body.data);
@@ -219,7 +225,13 @@ export async function POST(req: NextRequest) {
             [data.period, safe(r.network), safe(r.name), r.amount, data.currency].join(','),
           ),
         ].join('\r\n');
-        await audit(prisma, m.userId, 'RECEIPTS_CSV', m.organizationId, m, null, { channel, month: data.period });
+        await prisma.$transaction(async tx => {
+          const current = await authority(tx, credentials, true);
+          scoped(current, 'reports.csv', ids);
+          scoped(current, 'finance.receipts', ids);
+          if (JSON.stringify(describe(current)) !== JSON.stringify(describe(ctx))) deny();
+          await audit(tx, m.userId, 'RECEIPTS_CSV', m.organizationId, m, null, { channel, month: data.period });
+        }, { isolationLevel: 'Serializable' });
         file = new Response('\ufeff' + csv, {
           headers: {
             ...headers,

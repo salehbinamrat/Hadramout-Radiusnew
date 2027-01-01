@@ -156,6 +156,8 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
     bool login = false,
     String? switchTo,
     bool background = false,
+    Map? removal,
+    String? alert,
   }) async {
     if (busy) return;
     final attempt = ++epoch;
@@ -196,7 +198,12 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
         section = 0;
         page = 1;
       }
+      if (removal != null) {
+        await api.manager('removeDevice', {...removal, 'confirm': true}, bearer);
+        if (!current() || !visible) return;
+      }
       final response = await api.manager('read', {
+        if (alert != null) 'alert': alert,
         if (network != null) 'networkId': network,
         if (router != null) 'routerId': router,
         'page': page,
@@ -228,6 +235,33 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
           busy = false;
         });
     }
+  }
+
+  Widget removalButton(Map item) {
+    final action = item['removal'] as Map;
+    final title = action['kind'] == 'antenna'
+        ? 'إيقاف المراقبة وأرشفة الانتينا'
+        : 'فك الربط المحلي فقط';
+    return TextButton(
+      onPressed: busy ? null : () async {
+        final attempt = epoch;
+        final accepted = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(title),
+            content: Text("${item['name']}؟ سيبقى السجل التاريخي محفوظًا."),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تأكيد')),
+            ],
+          ),
+        );
+        if (mounted && visible && epoch == attempt && accepted == true) {
+          await refresh(removal: action);
+        }
+      },
+      child: Text(title),
+    );
   }
 
   Widget selector(
@@ -494,13 +528,34 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
                     ),
                 ],
                 if (tab == 'المزيد') ...[
-                  for (final a in values['antennas.view'] ?? [])
+                  if (values['notifications.receive'] != null)
+                    const Text('تنبيهات الربط والمحاسبة'),
+                  if (values['notifications.receive']?.isEmpty == true)
+                    const Text('لا توجد تنبيهات حالية ضمن النطاق.'),
+                  for (final n in values['notifications.receive'] ?? []) ...[
+                    line(n['title'], _time(n['since'])),
+                    if (n['detail'] != null)
+                      line(
+                        "${n['detail']['network']} · ${n['detail']['router']}",
+                        "آخر محاسبة ${_time(n['detail']['lastAccounting'])}",
+                      )
+                    else if (n['canOpen'] == true)
+                      TextButton(
+                        onPressed: busy ? null : () => refresh(alert: n['key']),
+                        child: const Text('فتح التنبيه'),
+                      ),
+                  ],
+                  for (final a in values['antennas.view'] ?? []) ...[
                     line(
                       "انتينا · ${a['name']}",
                       "${_label(a['state'])} · ${_time(a['lastSeen'])}",
                     ),
-                  for (final s in values['starlink.view'] ?? [])
+                    if (a['removal'] != null) removalButton(a as Map),
+                  ],
+                  for (final s in values['starlink.view'] ?? []) ...[
                     line('ستارلينك', s['name']),
+                    if (s['removal'] != null) removalButton(s as Map),
+                  ],
                   const AppVersionFooter(appName: 'مسؤول الشبكة'),
                   TextButton(
                     onPressed: leave,

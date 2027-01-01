@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePermissions } from '@/hooks/usePermissions';
 
 type Item = { id: string; name: string };
-type Rule = { operation: string; routers: string[]; networks: string[]; all: boolean };
+type Rule = { batches?: string[]; operation: string; routers: string[]; networks: string[]; all: boolean };
 type Policy = {
   app: boolean;
   web: boolean;
@@ -30,6 +30,7 @@ type Directory = {
   review: { kind: string; _count: number }[];
 };
 type Preview = {
+  batchLimit?: string[];
   rights: Record<string, string[]>;
   denied: string[];
   live: boolean;
@@ -54,13 +55,18 @@ const labels: Record<string, string> = {
   'vouchers.resume': 'استئناف الكرت',
   'vouchers.disconnect': 'طلب فصل جلسات الكرت',
   'vouchers.delete': 'حذف كرت غير مستخدم وغير مطبوع',
+  'vouchers.archive': 'أرشفة كرت منتهي',
   'vouchers.batch_history': 'سجل دفعات الكروت',
   'vouchers.print': 'طباعة PDF',
   'vouchers.reprint': 'إعادة الطباعة',
   'vouchers.codes': 'الأرقام الكاملة في الملف',
   'vouchers.qr': 'رمز QR في الملف',
+  'notifications.receive': 'استلام تنبيهات الربط والمحاسبة',
+  'notifications.view': 'فتح تفاصيل التنبيه',
   'antennas.view': 'جرد الانتينات',
+  'antennas.remove': 'إيقاف مراقبة الانتينا وأرشفتها',
   'starlink.view': 'جرد أطباق ستارلينك',
+  'starlink.remove': 'فك الربط المحلي لصحن مستقل',
   'reports.csv': 'تصدير المقبوضات',
 };
 const panel = 'rounded-2xl border bg-card p-5 space-y-4 shadow-sm';
@@ -319,7 +325,9 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
         active: fields.has('active'),
         startsAt: fromLocal(get('start')),
         endsAt: get('end') ? fromLocal(get('end')) : null,
-        grants: grantList,
+        grants: grantList.map(g => g.batches ? {
+          ...g, batches: g.batches.map(b => b.trim()).filter(Boolean),
+        } : g),
       };
       const command = {
         organizationId: org,
@@ -327,6 +335,7 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
         version: current?.version,
         policy,
         futureConfirmed: fields.has('future'),
+        ...(fields.has('clearBatchLimit') ? { clearBatchLimit: true } : {}),
       };
       if (!commit) {
         const result = await api<Preview>({ ...command, action: 'preview' });
@@ -575,10 +584,24 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
                       <input
                         type="checkbox"
                         checked={g.all}
-                        onChange={() => update({ ...blank(operation), all: !g.all })}
+                        onChange={() => update({ ...blank(operation), batches:g.batches, all: !g.all })}
                       />{' '}
                       جميع شبكات الجهة الحالية والمستقبلية
                     </label>
+                    {operation === 'vouchers.batch_history' && (
+                      <>
+                        <label>
+                          <input type="checkbox" checked={!!g.batches}
+                            onChange={() => update({ ...g, batches: g.batches ? undefined : [] })} />{' '}
+                          قصر السجل والمخزون والطباعة على دفعات محددة
+                        </label>
+                        {g.batches && <label>
+                          معرّفات الدفعات من سجل الإصدار، حتى 100 دفعة، كل معرّف في سطر
+                          <textarea className="w-full" dir="ltr" value={g.batches.join('\n')}
+                            onChange={e => update({ ...g, batches: e.target.value.split(/[\n،,]/) })} />
+                        </label>}
+                      </>
+                    )}
                     {!g.all &&
                       networks.map((n) => {
                         const list = routers.filter((r) => r.membership?.networkId === n.id);
@@ -632,6 +655,10 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
               النطاقات المحددة
             </label>
           )}
+          {current?.grants.some(g => g.batches) && !grantList.some(g => g.batches) &&
+            grantList.some(g => ['vouchers.batch_history','vouchers.print'].includes(g.operation)) && (
+            <label><input name="clearBatchLimit" type="checkbox" required /> أؤكد إزالة قيد الدفعات وتوسيع الوصول ضمن الراوترات المحددة</label>
+          )}
           {err && <p role="alert">{err}</p>}
           {preview && (
             <div className="rounded-xl border-s-4 border-teal-500 p-4">
@@ -645,6 +672,7 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
                     .join('، ')}
                 </p>
               ))}
+              {preview.batchLimit && <p>الدفعات المسموحة فقط · <bdi>{preview.batchLimit.join('، ')}</bdi></p>}
               {preview.previous.length > 0 && (
                 <details>
                   <summary>الصلاحيات السابقة</summary>

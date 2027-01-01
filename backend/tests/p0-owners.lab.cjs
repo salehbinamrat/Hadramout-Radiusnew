@@ -228,6 +228,13 @@ async function main() {
   assert.equal((await issue(ctx, app, body)).issued, 1);
   assert.equal((await issue(ctx, app, body)).replayed, true);
   const outputReceipt = async (token, reprint) => call('pdf', { batchCode: body.batchCode, reprint }, token);
+  await db.voucherTemplate.update({where:{id:'p'},data:{routerId:'r4'}});
+  const foreignPdf = await outputReceipt(token,false);
+  assert.equal(foreignPdf.status,403);
+  assert.equal(foreignPdf.headers.has('content-disposition'),false);
+  assert.equal((await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:body.batchCode}})).printCount,0);
+  await db.voucherTemplate.update({where:{id:'p'},data:{routerId:null}});
+  console.log('PASS T11 foreign template refused before first PDF or print claim');
   for (const reprint of [false, true]) {
     const reply = await outputReceipt(token, reprint);
     assert.equal(reply.status, 200);
@@ -326,6 +333,7 @@ async function main() {
       'vouchers.resume',
       'vouchers.disconnect',
       'vouchers.delete',
+      'vouchers.archive',
     ].map((op) => rule(op, ['r1', 'r2', 'r3'])),
   );
   const view = { batchCode: body.batchCode, page: 1 };
@@ -359,6 +367,23 @@ async function main() {
   console.log(
     'PASS delegated masked inventory, freeze/resume, stale revision, printed protection and unused deletion',
   );
+  const historyCard = { ...disposable, batchCode: 'BATCH-' + randomUUID().replaceAll('-', '').slice(0,24) };
+  assert.equal((await issue(ctx,app,historyCard)).issued,1);
+  const used = await db.hotspotVoucher.findFirstOrThrow({where:{batchCode:historyCard.batchCode}});
+  const archive = { ...command, card:used.id, batchCode:historyCard.batchCode, action:'archive' };
+  assert.equal((await call('transition',archive,operator)).status,403);
+  const usedAt = new Date();
+  await db.hotspotVoucher.update({where:{id:used.id},data:{firstLoginAt:usedAt,soldAt:usedAt,status:'EXPIRED'}});
+  const prior = await db.hotspotVoucher.findUniqueOrThrow({where:{id:used.id}});
+  assert.equal((await call('transition',{...archive,action:'delete'},operator)).status,403);
+  assert.equal((await call('transition',archive,printer)).status,403);
+  assert.equal((await call('transition',archive,operator)).status,200);
+  assert.equal((await call('transition',archive,operator)).status,403);
+  const archived = await (await call('stock',{page:1,batchCode:archive.batchCode},operator)).json();
+  assert.equal(archived.cards[0].state,'ARCHIVED');
+  assert.deepEqual(archived.cards[0].actions,[]);
+  assert.deepEqual(await db.hotspotVoucher.findUniqueOrThrow({where:{id:used.id}}), prior);
+  console.log('PASS T38 printed and used protected, unused deleted, expired stock archived once with original row intact');
   for (let i = 1; i <= 4; i++)
     assert.equal((await loginPolicy(db, card.code, '192.0.2.' + i)).kind, i === 4 ? 'deny' : 'voucher');
   await assert.rejects(review(db, ctx, { kind: 'system', ids: [] }, 'plan', 1));
@@ -394,6 +419,28 @@ async function main() {
       }
     }
     assert.equal(codes.size, total);
+    const limited = (list) => printing.map(op => ({
+      ...rule(op, ['r1', 'r2', 'r3']),
+      ...(op === 'vouchers.batch_history' ? { batches: list } : {}),
+    }));
+    await assert.rejects(staff('emptylist', limited([])));
+    await assert.rejects(staff('unknownlist', limited(['BATCH-'+'0'.repeat(24)])));
+    const restricted = await staff('batch-'+kind, limited([batches[0].batchCode]));
+    assert.deepEqual((await history(restricted)).batches.map(b => b.batchCode), [batches[0].batchCode]);
+    assert.equal((await outputReceipt(restricted, true)).status,403);
+    assert.equal((await call('issue',body,restricted)).status,403);
+    const print = (batch, who, reprint=false) => call('pdf',{batchCode:batch.batchCode,reprint},who);
+    assert.equal((await print(batches[1],restricted)).status,403);
+    for (const [index,b] of batches.entries()) {
+      const reply = await print(b, index===0 ? restricted : printer);
+      assert.equal(reply.status,200);
+      assert.equal(Buffer.from(await reply.arrayBuffer()).subarray(0,4).toString(),'%PDF');
+      const saved = await db.voucherUsageScope.findUniqueOrThrow({where:{batchCode:b.batchCode}});
+      assert.equal(saved.label,b.label);
+      assert.equal((await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:b.batchCode}})).printCount,1);
+    }
+    assert.equal((await print(batches[0],restricted,true)).status,200);
+    console.log('PASS R20',kind,'authorized single batch, history, PDF and reprint, denied other batches and issue');
     console.log('PASS T29 independent', kind, 'atomic mixed denial, replay, distinct cards', total);
   }
   await admin({ action: 'assign', organizationId: a, networkId: tarim, routerIds: ['r5'], confirm: true });
@@ -412,7 +459,9 @@ async function main() {
   await assert.rejects(admin(changed));
   await assert.rejects(authority(db, app));
   await assert.rejects(issue(ctx, app, body));
-  assert.equal(await db.hotspotVoucher.count(), 10);
+  // The additional archive fixture survives revocation and must remain protected.
+  assert.equal(await db.hotspotVoucher.count({where:{id:{not:used.id}}}), 10);
+  assert.equal(await db.hotspotVoucher.count({where:{id:used.id,status:'EXPIRED'}}), 1);
   await assert.rejects(db.$transaction((tx) => newSession(tx, member.userId, member.id, 'web')));
   const renewed = {
     token: await db.$transaction((tx) => newSession(tx, member.userId, member.id, 'app')),
@@ -478,6 +527,17 @@ async function main() {
       }
     }
   }
+  await replace([rule('routers', fixed)]);
+  const failsClosed = await start('app');
+  const loadDirectory = db.radiusNetwork.findMany;
+  try {
+    db.radiusNetwork.findMany = async () => { throw Error('simulated unavailable permissions store'); };
+    const failed = await call('read', {}, failsClosed);
+    assert.equal(failed.status,503);
+    assert.deepEqual(Object.keys(await failed.json()),['error']);
+  } finally { db.radiusNetwork.findMany = loadDirectory; }
+  assert.equal((await read(failsClosed)).info.routers.length,3);
+  console.log('PASS T09 permission load failed closed, HTTP 503, no inventory or fallback grants');
   await replace([rule('routers', fixed)], {
     endsAt: '2021-01-01T00:00:00.000Z',
   });
@@ -568,6 +628,162 @@ async function main() {
   assert.equal(await report('2026-01'), '2500');
   assert.equal(await report('2025-12'), '500');
   console.log('PASS T18 T21 new service after transfer, receipt deltas 1000 and 500, month and year in Aden');
+  // Equal internal addresses belong to distinct, explicitly bound paths.
+  for (const [org,r] of [[a,'r1'],[b,'r4']]) {
+    const id = 'node-'+r;
+    await db.antennaNode.create({data:{id,routerId:r,areaId:'area-'+r,name:id,
+      address:'192.168.236.2',fingerprint:randomUUID(),config:{},vault:'',request:'probe'}});
+    await admin({action:'bind',organizationId:org,kind:'antenna',routerId:r,resourceId:id,confirm:true});
+    await db.starlinkTerminal.create({data:{id:'dish-'+r,name:'dish-'+r,site:'test',routerId:r,wanPort:'WAN1',endpointKey:'isolated-'+r}});
+    await admin({action:'bind',organizationId:org,kind:'terminal',routerId:r,resourceId:'dish-'+r,confirm:true});
+  }
+  const rights = ['antennas.view','starlink.view'];
+  const actions = [...rights,'antennas.remove','starlink.remove'];
+  const watcher = await staff('watchonly',rights.map(k=>rule(k,['r1'])));
+  const dev = await staff('dev',actions.map(k=>rule(k,['r1'])));
+  const neighbor = await admin({...data,organizationId:b,person:{...person,username:'neighbor'},
+    policy:{...policy,grants:[...actions,'finance.receipts'].map(k=>rule(k,['r4']))}});
+  const nt = await db.$transaction(tx=>newSession(tx,neighbor.userId,neighbor.id,'app'));
+  const beforeB = (await read(nt)).values;
+  const beforeA = (await read(dev)).values;
+  const departing = await staff('departing',rights.map(k=>rule(k,['r1'])));
+  const outgoing = (await authority(db,{token:departing,channel:'app'})).member;
+  const bindingKey = {kind_resourceId:{kind:'terminal',resourceId:'dish-r1'}};
+  const terminalOrigin = await db.managementResource.findUniqueOrThrow({where:bindingKey});
+  const pendingProbe = await db.antennaNode.findUniqueOrThrow({where:{id:'node-r1'}});
+  assert.equal(pendingProbe.request,'probe');
+  const fetchNodes=db.antennaNode.findMany;
+  // Permission is revoked after the queued probe's inventory was loaded, while
+  // the old HTTP handler is still awaiting the result from the device store.
+  try{
+    db.antennaNode.findMany=async args=>{
+      const rows=await fetchNodes(args);
+      await admin({...data,userId:outgoing.userId,version:outgoing.version,
+        policy:{...policy,grants:[rule('presence',['r1'])]}});
+      return rows;
+    };
+    const refused=await call('read',{},departing);
+    assert.equal(refused.status,403);
+    assert.deepEqual(Object.keys(await refused.json()),['error']);
+  }finally{db.antennaNode.findMany=fetchNodes}
+  const assigned=await staff('incoming',rights.map(k=>rule(k,['r1'])));
+  assert.deepEqual((await read(assigned)).values['starlink.view'],[{name:'dish-r1'}]);
+  assert.deepEqual(await db.managementResource.findUniqueOrThrow({where:bindingKey}),terminalOrigin);
+  assert.equal((await call('read',{},departing)).status,403);
+  console.log('PASS R26 T58 pending local probe, revocation before response, new delegate reads dish, same ownership proof');
+  const stolen={action:'bind',organizationId:a,kind:'terminal',routerId:'r1',resourceId:'dish-r4',confirm:true};
+  await assert.rejects(admin(stolen));
+  const switchOwner={action:'assign',organizationId:a,networkId:tarim,routerIds:['r4'],confirm:true};
+  await assert.rejects(admin(switchOwner));
+  assert.equal((await call('assign',switchOwner,dev)).status,400);
+  assert.deepEqual((await read(nt)).values,beforeB);
+  console.log('PASS T14 unauthorized reassignment and duplicate ownership denied, foreign directory unchanged');
+  const observer = (await read(watcher)).values;
+  assert.equal(JSON.stringify(observer).includes('removal'),false);
+  assert.equal(JSON.stringify(observer).includes('fingerprint'),false);
+  for(const op of rights) {
+    assert.equal(beforeA[op].length,1);
+    assert.equal(beforeB[op].length,1);
+    assert.ok(beforeA[op][0].name.endsWith('r1') && beforeB[op][0].name.endsWith('r4'));
+    const entry=beforeA[op][0].removal;
+    const remove=(key,ref)=>call('removeDevice',{...ref,confirm:true},key);
+    assert.equal((await remove(watcher,entry)).status,403);
+    assert.equal((await remove(dev,beforeB[op][0].removal)).status,403);
+    assert.equal((await remove(dev,{...entry,revision:entry.revision+1})).status,403);
+    assert.equal((await remove(dev,entry)).status,200);
+    assert.equal((await remove(dev,entry)).status,403);
+    assert.deepEqual((await read(dev)).values[op],[]);
+  }
+  assert.deepEqual((await read(nt)).values,beforeB);
+  const oldNode = await db.antennaNode.findUniqueOrThrow({where:{id:'node-r1'}});
+  assert.equal(oldNode.state,'ARCHIVED');
+  assert.equal(oldNode.request,null);
+  const dish = await db.starlinkTerminal.findUniqueOrThrow({where:{id:'dish-r1'}});
+  assert.equal(dish.endpointKey,null); assert.equal(dish.routerId,null); assert.equal(dish.linkVersion,2);
+  assert.equal(await db.managementEvent.count({where:{action:{in:['ANTENNA_ARCHIVE','TERMINAL_DETACH']}}}),2);
+  console.log('PASS T04 T60 T61 similar names and identical IP, restricted local detach, audit retained, no change to neighboring devices');
+  const joined = await staff('bothsites',[rule('routers',[],[],true),rule('finance.receipts',[],[],true)]);
+  const checkSites = async (n,m) => {
+    for (const [networkId,count,amount] of [[tarim,n,'2000'],[mukalla,m,'500'],[undefined,n+m,'2500']]) {
+      const result = await read(joined,{networkId});
+      assert.equal(result.values.routers.length,count);
+      assert.equal(result.values['finance.receipts'].amount,amount);
+    }
+  };
+  await checkSites(3,1);
+  const extra=['r7','r8','r9'];
+  await db.router.createMany({data:extra.map((id,index)=>({id,name:id,shortname:id,ipAddress:'192.0.2.'+(index+7),
+    nasname:'192.0.2.'+(index+7),authMode:'radius',secret:randomUUID()}))});
+  await admin({action:'assign',organizationId:a,networkId:mukalla,routerIds:extra,confirm:true});
+  await checkSites(3,4);
+  console.log('PASS T03 Tarim / Mukalla counts 3:1 then 3:4, financial origin 2000/500, aggregate 2500');
+  // An accepted login alone is not evidence of working accounting.
+  const receive='notifications.receive';
+  const alertRules=[rule(receive,['r7','r8']),rule('notifications.view',['r7'])];
+  const alerts=await staff('alerts',alertRules);
+  const recipient=(await authority(db,{token:alerts,channel:'app'})).member;
+  const other=await admin({...data,organizationId:b,userId:recipient.userId,policy:{
+    ...policy,grants:[rule(receive,['r4']),rule('notifications.view',['r4'])]}});
+  const inbox=async key=>(await read(key)).values[receive];
+  const observed=Date.now();
+  const attemptRow=(id,seconds)=>({id:randomUUID().replaceAll('-',''),routerId:id,sourceIp:'192.0.2.'+id.slice(1),
+    outcome:'ACCEPT',createdAt:new Date(observed-seconds*1000),voucherId:card.id});
+  await db.radiusAttempt.createMany({data:[attemptRow('r7',40),attemptRow('r8',30)]});
+  assert.deepEqual(await inbox(alerts),[]);
+  await db.radiusAttempt.createMany({data:[attemptRow('r7',1000),attemptRow('r7',1100),attemptRow('r8',1200)]});
+  const notices=await inbox(alerts);
+  assert.equal(notices.length,2);
+  assert.deepEqual(await inbox(alerts),notices);
+  assert.ok(notices.every(n=>!n.detail && n.title.includes('محاسبة')));
+  const alert=notices.find(n=>n.canOpen).key;
+  const details=(await read(alerts,{alert})).values[receive].find(n=>n.detail).detail;
+  assert.equal(details.router,'r7');
+  assert.equal(details.lastAccounting,null);
+  assert.equal((await call('read',{alert:notices.find(n=>!n.canOpen).key},alerts)).status,403);
+  assert.equal((await call('read',{alert},watcher)).status,403);
+  await db.sessionObservation.create({data:{routerId:'r8',kind:'acct-stop',readAt:new Date()}});
+  assert.equal((await inbox(alerts)).length,1);
+  console.log('PASS R31 accept without accounting after grace, one alert per source, no inferred usage, recovery cleared, details separately authorized');
+  // Swap membership when the SQL result is ready, before delivery.
+  const raw=db.$queryRaw;
+  let movedToken;
+  try {
+    db.$queryRaw=async (...args)=>{
+      const rows=await raw.apply(db,args);
+      if(args[0].join?.('').includes('AS first, MAX(t.created_at)')){
+        const switched=await call('switch',other.id,alerts);
+        assert.equal(switched.status,200);
+        movedToken=(await switched.json()).token;
+      }
+      return rows;
+    };
+    const stale=await call('read',{alert},alerts);
+    assert.equal(stale.status,403);
+    assert.deepEqual(Object.keys(await stale.json()),['error']);
+  }finally{db.$queryRaw=raw}
+  assert.ok(movedToken);
+  assert.equal((await call('read',{alert},movedToken)).status,403);
+  assert.equal((await call('read',{alert},alerts)).status,403);
+  const another=await db.$transaction(tx=>newSession(tx,recipient.userId,recipient.id,'app'));
+  const pending=(await inbox(another))[0].key;
+  await admin({...data,userId:recipient.userId,version:recipient.version,policy:{...policy,grants:[rule(receive,['r7'])]}});
+  assert.equal((await call('read',{alert:pending},another)).status,403);
+  console.log('PASS T10 T69 membership changed mid-delivery, previous and foreign alert links denied, details revoked');
+  const timings=[];
+  const begin=performance.now();
+  await Promise.all(Array.from({length:4},async (_,index)=>{
+    for(let j=0;j<25;j++){
+      const first=(index+j)%2===0;
+      const ts=performance.now();
+      const {values}=await read(first?accountant:nt);
+      assert.equal(values['finance.receipts'].amount,first?'2500':beforeB['finance.receipts'].amount);
+      assert.equal(values['finance.receipts'].sites.length,first?7:1);
+      timings.push(performance.now()-ts);
+    }
+  }));
+  timings.sort((a,b)=>a-b);
+  console.log('MEASURE 2 tenants 4 readers 100 reads duration ms',Math.round(performance.now()-begin),
+    'p50/p95/p99 ms',...[49,94,98].map(i=>timings[i].toFixed(2)));
   process.env.NETWORK_MANAGER_ENABLED = 'false';
   await assert.rejects(authority(db, { token: second, channel: 'web' }));
   assert.equal((await loginPolicy(db, card.code, '192.0.2.1')).kind, 'voucher');

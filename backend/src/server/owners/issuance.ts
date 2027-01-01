@@ -3,6 +3,8 @@ import { prisma } from '@/server/db/client';
 import { catalogue, previewScope, type Intent } from '@/server/services/voucher-scope';
 import {
   authority,
+  batchTargets,
+  checkBatch,
   scoped,
   deny,
   fingerprint,
@@ -216,6 +218,7 @@ export async function batchHistory(ctx: Authority, data: unknown) {
     .strict()
     .parse(data);
   const allowed = JSON.stringify(scoped(ctx, 'vouchers.batch_history').allowedRouterIds);
+  const limit = JSON.stringify(ctx.batchLimit ?? []);
   const rows = await prisma.$queryRaw<
     Array<{
       batchCode: string;
@@ -231,12 +234,14 @@ export async function batchHistory(ctx: Authority, data: unknown) {
       CAST(JSON_EXTRACT(s.snapshot,'$[*].id') AS CHAR) AS targets
     FROM voucher_usage_scopes s JOIN voucher_issue_batches b ON b.batch_code=s.batchCode
     WHERE s.ownerId=${ctx.member.organizationId} AND s.kind IN ('owner','networks','routers')
+      AND (JSON_LENGTH(${limit})=0 OR JSON_CONTAINS(${limit},JSON_QUOTE(s.batchCode)))
       AND JSON_TYPE(s.snapshot)='ARRAY' AND JSON_LENGTH(s.snapshot)>0
       AND JSON_LENGTH(JSON_EXTRACT(s.snapshot,'$[*].id'))=JSON_LENGTH(s.snapshot)
       AND JSON_CONTAINS(${allowed},JSON_EXTRACT(s.snapshot,'$[*].id'))
       AND JSON_CONTAINS(s.snapshot,JSON_OBJECT('id',s.primaryRouter))
     ORDER BY b.created_at DESC, b.batch_code DESC LIMIT 21 OFFSET ${(page - 1) * 20}`;
   const batches = rows.slice(0, 20).map(({ targets, ...batch }) => {
+    checkBatch(ctx, batch.batchCode);
     const ids = z.array(id).min(1).parse(JSON.parse(targets));
     scoped(ctx, 'vouchers.batch_history', ids);
     const reprint = batch.printCount > 0;
@@ -253,14 +258,11 @@ export async function batchHistory(ctx: Authority, data: unknown) {
 }
 
 async function mayPrint(db: DB, ctx: Authority, batchCode: string, reprint: boolean) {
+  checkBatch(ctx, batchCode);
   const saved = await db.voucherUsageScope.findFirst({ where: { batchCode, ownerId: ctx.member.organizationId } });
-  if (!saved || !saved.primaryRouter || !Array.isArray(saved.snapshot)) deny();
-  const targets = z
-    .array(z.object({ id }))
-    .min(1)
-    .parse(saved.snapshot)
-    .map((x) => x.id);
-  if (!targets.includes(saved.primaryRouter)) deny();
+  if (!saved?.primaryRouter || !['owner','routers','networks'].includes(saved.kind)) deny();
+  const targets = batchTargets(saved.snapshot, saved.primaryRouter, ctx.routers);
+  if (ctx.batchLimit) scoped(ctx, 'vouchers.batch_history', targets);
   const scope = scoped(ctx, 'vouchers.print', targets);
   scoped(ctx, 'vouchers.codes', targets);
   scoped(ctx, 'vouchers.qr', targets);

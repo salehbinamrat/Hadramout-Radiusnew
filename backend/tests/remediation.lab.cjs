@@ -106,7 +106,7 @@ async function main() {
     active: true,
     startsAt: '2020-01-01T00:00:00.000Z',
     endsAt: null,
-    grants: ['finance.receipts', 'vouchers.issue', 'vouchers.multi', 'vouchers.owner'].map((operation) => ({
+    grants: ['finance.receipts', 'reports.csv', 'vouchers.issue', 'vouchers.multi', 'vouchers.owner'].map((operation) => ({
       operation,
       routers,
       networks: [],
@@ -177,6 +177,46 @@ async function main() {
   );
   console.log('R17 admin / manager', bySite, manager);
   const system = await generate({ kind: 'system', ids: [], confirmSystem: true });
+  const { readLaporan } = require('../src/server/finance/laporan.ts');
+  const { POST } = require('../src/app/api/network-manager/route.ts');
+  const { NextRequest } = require('next/server');
+  const request = (action, token, routerId) => POST(new NextRequest('https://lab.invalid/api/network-manager',{
+    method:'POST',headers:{'content-type':'application/json','X-HR-Channel':'app',authorization:'Bearer '+token},
+    body:JSON.stringify({action,data:{month:'2026-01',routerId}}),
+  }));
+  for(const [routerId,want] of [['r1',1000],['r2',500],['r3',0],[undefined,1500]]) {
+    const query = new URLSearchParams({dateFrom:'2026-01-01',dateTo:'2026-01-31',type:'payment',routerId:routerId??'all'});
+    const ledger = await readLaporan(db,sa,query);
+    assert.equal(ledger.summary.collectedAmount,want);
+    const response = await request('read',app.token,routerId);
+    assert.equal(response.status,200);
+    assert.equal((await response.json()).values['finance.receipts'].amount,String(want));
+    const csv = await request('export',app.token,routerId);
+    assert.equal(csv.status,200);
+    const lines=(await csv.text()).split('\r\n').slice(1);
+    assert.equal(lines.length,routerId?1:3);
+    assert.equal(lines.reduce((n,line)=>n+Number(line.split(',').at(-2)),0),want);
+  }
+  console.log('PASS R17 T18 same two receipts, dashboard totals, payment report, scoped HTTP and CSV per site 1000/500/0 and total 1500');
+  const revoked = await db.$transaction(tx=>newSession(tx,member.userId,member.id,'app'));
+  const {fingerprint} = require('../src/server/owners/authority.ts');
+  const original = db.$transaction;
+  let inside = false;
+  try {
+    db.$transaction = async function(...args){
+      if(!inside) {
+        inside = true;
+        await db.managementSession.update({where:{digest:fingerprint(revoked)},data:{revokedAt:new Date()}});
+      }
+      return original.apply(db,args);
+    };
+    const unavailable = await request('export',revoked);
+    assert.equal(unavailable.status,403);
+    assert.equal(unavailable.headers.has('content-disposition'),false);
+    assert.ok(inside);
+  } finally { db.$transaction = original; }
+  assert.equal(await db.managementEvent.count({where:{action:'RECEIPTS_CSV'}}),4);
+  console.log('PASS T16 CSV permission revoked after generation, no file or successful receipt audit returned');
   const local = await generate({ kind: 'routers', ids: ['r2'] });
   const age = new Date(Date.now() - 7200000);
   const make = async (card, n, key) => {
@@ -240,10 +280,52 @@ async function main() {
   assert.ok(queue.rows.every((r) => r.held && r.reviewable && r.input === '150'));
   assert.equal(JSON.stringify(queue).includes(local.code), false);
   console.log('R11 two unconfirmed holds, accounting preserved, no credentials in queue');
+  // The worker connection is dropped after SQL writes but before commit.
+  // Target only its own server connection on the disposable database.
+  let dropped = false;
+  const wrap = intercept => new Proxy(db, {
+    get(target,key) {
+      if(key!=='$transaction') return target[key];
+      return (work,options) => target.$transaction(async tx => {
+        const count=await work(tx);
+        await intercept(tx,count);
+        return count;
+      },options);
+    }
+  });
+  const lost = wrap(async (tx,count) => {
+    assert.equal(count,2);
+    const [{id}] = await tx.$queryRaw`SELECT CONNECTION_ID() AS id`;
+    assert.match(String(id),/^\d+$/);
+    await db.$executeRawUnsafe('KILL CONNECTION '+String(id));
+    dropped = true;
+    await tx.$queryRaw`SELECT 1`;
+  });
+  const failed = await reconcileStaleSessions(lost, async()=>[], async()=>[], 15, {routerIds:['r2']});
+  assert.ok(dropped && failed.failed);
+  assert.equal(await db.radacct.count({where:{acctuniqueid:{in:['local','global']},acctstoptime:null}}),2);
+  assert.equal(await db.activityLog.count({where:{action:'SESSION_RECONCILED'}}),0);
+  assert.equal(await reserve(),'STALE_SESSION');
+  console.log('PASS A11 worker connection interrupted before commit, both holds preserved, 0 partial audits');
   let reads = 0;
+  let during;
+  const interleaved = wrap(async (tx,count) => {
+    assert.equal(count,2);
+    // The first voucher row is locked by the SERIALIZABLE page. Start two
+    // independent transactions before allowing it to commit.
+    during = Promise.all([reserve(),reserve()]);
+    let waiting=false;
+    for(let retry=0;retry<30&&!waiting;retry++) {
+      const [{n}]=await tx.$queryRaw`SELECT COUNT(*) AS n FROM information_schema.PROCESSLIST
+        WHERE ID<>CONNECTION_ID() AND INFO LIKE '%FROM hotspot_vouchers v%' AND INFO LIKE '%FOR UPDATE%'`;
+      waiting=Number(n)>=2;
+      if(!waiting) await new Promise(resolve=>setTimeout(resolve,20));
+    }
+    assert.ok(waiting,'expected both admission requests in flight');
+  });
   const verify = () =>
     reconcileStaleSessions(
-      db,
+      interleaved,
       async () => [],
       async () => {
         reads++;
@@ -253,7 +335,8 @@ async function main() {
       { routerIds: ['r2'] },
     );
   const report = await verify();
-  const after = await Promise.all([reserve(), reserve()]);
+  assert.equal(report.closed,2);
+  const after = await during;
   console.log('R08 R10 R12 R14 reads / closed / admission', reads, report.closed, after);
   const series = [];
   for (let i = 0; i < 110; i++) {
@@ -334,6 +417,7 @@ async function main() {
   console.log('R28 legacy invoice and cash without organization visible to root only');
   assert.deepEqual(after.sort(), ['OK', 'SIMULTANEOUS_LIMIT']);
   await testWorkerLoss(age);
+  await require('../src/server/middleware/rate-limit.ts').disconnectRateLimitStore();
 }
 
 // Use a separate process and a real MariaDB connection. Lose the worker

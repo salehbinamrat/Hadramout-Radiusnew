@@ -6,7 +6,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { randomUUID } = require('node:crypto');
 const assert = require('node:assert/strict');
-module.exports = async function test({ handler, organizationId, verify }) {
+module.exports = async function test({ handler, organizationId, verify, prepareReview, simulate }) {
   const dest = process.env.OWNERS_SCREEN_DIR;
   const frontend = path.resolve(__dirname, '..');
   const css = fs.readFileSync(process.env.OWNERS_CSS, 'utf8');
@@ -30,10 +30,14 @@ module.exports = async function test({ handler, organizationId, verify }) {
           '</style><body><div id="root"></div></body></html>',
       });
     });
-    const render = async (pathName) => {
+    const render = async (pathName, review=false) => {
       const output = await build({
         stdin: {
-          contents: `
+          contents: review ? `
+    import React from 'react';
+    import {createRoot} from 'react-dom/client';
+    import {ReviewQueue} from './src/app/admin/freeradius/status/ReviewQueue';
+    createRoot(document.getElementById('root')).render(<ReviewQueue edit={true}/>);` : `
     import React from 'react';
     import {createRoot} from 'react-dom/client';
     import Page from './src/app/${pathName}/page';
@@ -53,6 +57,16 @@ module.exports = async function test({ handler, organizationId, verify }) {
           {
             name: 'super-session',
             setup(b) {
+              if (review) {
+                b.onResolve({filter:/^@\/lib\/api$/},()=>({path:'http',namespace:'fixture'}));
+                b.onLoad({filter:/^http$/,namespace:'fixture'},()=>({
+                  contents:`export async function apiAdmin(url,init){
+                    const response=await fetch(url,init);
+                    if (!response.ok) throw Error('request');
+                    return response.json();
+                  }`,
+                }));
+              }
               b.onResolve({ filter: /^@\/hooks\/usePermissions$/ }, () => ({
                 path: 'super',
                 namespace: 'fixture',
@@ -84,6 +98,11 @@ module.exports = async function test({ handler, organizationId, verify }) {
     await page.locator('input[name="web"]').check();
     await page.getByLabel('المتصلون والجلسات').check();
     for (const name of ['نجم نت ·', 'انتظار 2 ·', 'انتظار 3 ·']) await page.getByLabel(name).check();
+    for (const label of ['استلام تنبيهات الربط والمحاسبة','فتح تفاصيل التنبيه']){
+      await page.getByLabel(label).check();
+      // Select every router displayed for this operation, including the pending sources.
+      for (const name of ['نجم نت ·', 'انتظار 2 ·', 'انتظار 3 ·']) await page.getByLabel(name).last().check();
+    }
     await button('معاينة ما سيراه المسؤول').click();
     await button('تأكيد حفظ التفويض').waitFor();
     await snap('grant', [page.locator('input[name="password"]'), page.locator('input[name="phone"]')]);
@@ -136,8 +155,44 @@ module.exports = async function test({ handler, organizationId, verify }) {
     assert.doesNotMatch(await page.locator('body').innerText(), /74 حساب/);
     await page.getByLabel('الراوتر', { exact: true }).selectOption('r1');
     await page.getByText('74 حسابًا').waitFor();
+    await simulate('auth');
+    await page.getByLabel('الراوتر', { exact: true }).selectOption('r2');
+    const coverage = name=>page.getByRole('heading',{name,exact:true}).waitFor();
+    await coverage('تعذّر التحقق · التغطية 0 من 1');
+    assert.doesNotMatch(await page.locator('body').innerText(), /0 حسابًا/);
+    await button('فتح التنبيه').click();
+    await page.getByText(/تريم · انتظار 2 · آخر محاسبة/).waitFor();
+    await snap('accounting-gap');
+    await page.getByLabel('الراوتر', { exact: true }).selectOption('');
+    await coverage('الرصد جزئي · التغطية 1 من 2');
+    await page.getByText('74 حسابًا').waitFor();
+    await simulate('acct-stop');
+    await network.selectOption({label:'تريم'});
+    await coverage('الرصد مكتمل · التغطية 1 من 1');
+    assert.equal(await page.getByText('0 حسابًا',{exact:true}).count(),2);
+    assert.equal(await button('فتح التنبيه').count(),0);
+    await simulate('link-down');
+    await button('تحديث').click();
+    await coverage('منقطعة · التغطية 0 من 1');
+    await page.getByText(/انقطاع ربط موثّق/).waitFor();
+    await simulate('acct-stop');
+    await network.selectOption('');
+    await coverage('الرصد مكتمل · التغطية 2 من 2');
+    await page.getByText('74 حسابًا').waitFor();
+    console.log('PASS A05 T46 R31 Chromium pending, unavailable, scoped alert, partial, empty, disconnected, recovered 74/80');
     await button('تسجيل الخروج').click();
     await button('تسجيل الدخول').waitFor();
+    const hidden = await prepareReview();
+    await render('admin/freeradius/status',true);
+    await button('إعادة فحص الجلسات').click();
+    await page.getByText(/حجز الكرت قائم/).waitFor();
+    assert.equal((await page.locator('body').innerText()).includes(hidden),false);
+    assert.equal(await page.locator('article').count(),1);
+    await snap('review-queue');
+    page.once('dialog', dialog=>dialog.accept());
+    await button('مطابقة سجلات هذا الراوتر').click();
+    await page.getByText(/لا توجد جلسات غير مؤكدة/).waitFor();
+    await page.getByText(/أُغلق 1 سجل/).waitFor();
     assert.deepEqual(errors, []);
     console.log('PASS Chromium admin save, real web login/DB, no finance, 74/80, pending, 74/80 and logout');
   } finally {

@@ -586,21 +586,7 @@ export async function execute(db: Db, a: Access, action: string, data: unknown) 
         change = { maintenanceFrom: null, maintenanceTo: null }
       } else if (action === 'archive') {
         allow(a, 'delete')
-        ensure(n.request !== 'backup', 'انتظر انتهاء النسخ قبل الأرشفة', 409)
-        await tx.antennaEvent.deleteMany({ where: { nodeId: n.id, kind: 'PATH' } })
-        await tx.antennaRebootSchedule.updateMany({where:{nodeId},data:{enabled:false,nextRebootAt:null}})
-        change = { state: 'ARCHIVED', vault: '', request: null, requestedBy: null }
-        if (n.routerId === independentNetwork) {
-          // Keep the historical record and audit, never reuse a former device's trust or timer.
-          await audit(tx, n.id, actor, 'RELEASE_ADDRESS', { address: n.address })
-          change.address = '~' + digest(n.id).slice(0, 14)
-          change.fingerprint = '~' + digest(n.id).slice(0, 49)
-          change.mac = null
-        }
-        await tx.antennaEvent.updateMany({
-          where: { nodeId: n.id, kind: 'ALERT', activeKey: { not: null } },
-          data: { activeKey: null, resolved: now, notified: now },
-        })
+        change = await prepareArchive(tx, n, actor, now)
       } else if (['probe', 'align', 'backup'].includes(action)) {
         allow(a, 'monitor')
         ensure(n.state !== 'BLOCKED', 'صحّح الاعتماد أو الهوية قبل إعادة الفحص', 409)
@@ -629,4 +615,31 @@ export async function execute(db: Db, a: Access, action: string, data: unknown) 
     await audit(tx, n.id, actor, action.toUpperCase(), { revision })
     return { id: n.id }
   })
+}
+
+
+// Both administrative channels retain the same identity, timer and alert history.
+// Call inside the same transaction as the revision and active-lease check.
+export async function prepareArchive(
+  tx: Tx, n: Pick<import('@prisma/client').antennaNode, 'id' | 'address' | 'routerId' | 'request'>,
+  actor: string, now: Date,
+) {
+  const nodeId = n.id
+  let change: Prisma.antennaNodeUpdateManyMutationInput
+  ensure(n.request !== 'backup', 'انتظر انتهاء النسخ قبل الأرشفة', 409)
+  await tx.antennaEvent.deleteMany({ where: { nodeId: n.id, kind: 'PATH' } })
+  await tx.antennaRebootSchedule.updateMany({where:{nodeId},data:{enabled:false,nextRebootAt:null}})
+  change = { state: 'ARCHIVED', vault: '', request: null, requestedBy: null }
+  if (n.routerId === independentNetwork) {
+    // Keep the historical record and audit, never reuse a former device's trust or timer.
+    await audit(tx, n.id, actor, 'RELEASE_ADDRESS', { address: n.address })
+    change.address = '~' + digest(n.id).slice(0, 14)
+    change.fingerprint = '~' + digest(n.id).slice(0, 49)
+    change.mac = null
+  }
+  await tx.antennaEvent.updateMany({
+    where: { nodeId: n.id, kind: 'ALERT', activeKey: { not: null } },
+    data: { activeKey: null, resolved: now, notified: now },
+  })
+  return change
 }

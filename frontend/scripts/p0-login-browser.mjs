@@ -9,8 +9,8 @@ assert.equal(rejectionMessages.HR15,rejectionMessages.HR20)
 assert.notEqual(rejectionMessages.HR15,rejectionMessages.HR19)
 const source=createHotspotLoginHtml('same',true)
 assert.equal((await fs.readFile('deploy/mikrotik-hotspot-login/login.html','utf8')).trim(),source.trim())
-function render(value){
- return source.replace(/\$\(if chap-id\)[\s\S]*?\$\(endif\)/g,'')
+function render(value,template=source){
+ return template.replace(/\$\(if chap-id\)[\s\S]*?\$\(endif\)/g,'')
   .replace(/\$\(if error == '(HR\d+)'\)(HR\d+)\$\(endif\)/g,(_,tag,copy)=>value===tag?copy:'')
   .replace(/\$\(if error\)([\s\S]*?)\$\(endif\)/g,(_,body)=>value?body:'')
   .replaceAll('$(link-login-only)','https://example.invalid/login')
@@ -31,6 +31,11 @@ try{
    assert.equal(await message.count(),0)
    await page.close()
  }
+ const single=await context.newPage()
+ await single.setContent(render('HR05',createHotspotLoginHtml('username-only',false)))
+ assert.equal(await single.getByRole('alert').innerText({timeout:1200}),rejectionMessages.HR01)
+ await single.close()
+ console.log('PASS T53 generic HR05 becomes HR01 in username-only mode')
  const page=await context.newPage()
  await page.setContent(render('<script>raw</script>'))
  const alert=page.locator('#alert')

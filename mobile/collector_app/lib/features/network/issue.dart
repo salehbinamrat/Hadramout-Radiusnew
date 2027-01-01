@@ -417,6 +417,7 @@ class _StockState extends State<_StockPanel> {
     'stop': 'إيقاف',
     'resume': 'استئناف',
     'delete': 'حذف نهائي',
+    'archive': 'أرشفة',
     'retry': 'إعادة طلب الفصل',
   };
   Future<void> load(int index, [Map? card, String? action]) async {
@@ -489,7 +490,7 @@ class _StockState extends State<_StockPanel> {
       if (cards?.isEmpty ?? false) const Text('لا توجد كروت متاحة'),
       for (final card in cards ?? const [])
         ListTile(
-          title: Text("كرت ${card['number']} · ${card['state']}"),
+          title: Text("كرت ${card['number']} · ${card['state'] == 'ARCHIVED' ? 'مؤرشف' : card['state']}"),
           subtitle: Wrap(
             children: [
               for (final op in card['actions'])

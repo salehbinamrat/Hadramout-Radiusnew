@@ -52,7 +52,7 @@ export type PppoeRouterObservation = {
 const normalize = (name: string) => name.trim().toLowerCase();
 
 async function classify(
-  tx: Pick<PrismaClient, 'pppoeUser' | 'hotspotVoucher'>, router: Nas, page: Session[], observed: Date, includeCards: boolean,
+  tx: Pick<PrismaClient, 'pppoeUser' | 'hotspotVoucher' | 'radiusAttempt'>, router: Nas, page: Session[], observed: Date, includeCards: boolean,
 ) {
   const keys = [...new Set(page.map(row => row.username))];
   const users = await tx.pppoeUser.findMany({
@@ -60,10 +60,36 @@ async function classify(
     select: { username: true, routerId: true, connectionType: true },
   });
   const cards = await tx.hotspotVoucher.findMany({
-    where: { code: { in: keys } }, select: { code: true, routerId: true, createdAt: true, usageBinding:{select:{snapshot:{select:{kind:true,primaryRouter:true}}}}, grants:{where:{routerId:router.id},select:{ownerId:true}} },
+    where: { code: { in: keys } }, select: { id: true, code: true, routerId: true, createdAt: true, usageBinding:{select:{snapshot:{select:{kind:true,primaryRouter:true}}}}, grants:{where:{routerId:router.id},select:{ownerId:true}} },
   });
   const customers = new Map(users.map(u => [normalize(u.username), u]));
   const vouchers = new Map(cards.map(v => [normalize(v.code), v]));
+  // SQL accounting may truncate the Start to a whole second. A voucher
+  // created earlier in that same second must still have a *positive* link
+  // to this admission. Never round down ownership for an unlinked session.
+  const rounded = page.flatMap(row => {
+    const voucher = vouchers.get(normalize(row.username));
+    const start = row.acctstarttime;
+    if (!voucher || !start || start >= voucher.createdAt || +start % 1000 !== 0 ||
+        +voucher.createdAt - +start >= 1000 || !row.receivedAt || row.receivedAt < voucher.createdAt) return [];
+    return [{ row, voucher }];
+  });
+  const proven = new Set<bigint>();
+  if (rounded.length) {
+    const attempts = await tx.radiusAttempt.findMany({
+      where: {
+        outcome: 'ACCEPT', routerId: router.id, accountedAt: { not: null },
+        voucherId: { in: rounded.map(({ voucher }) => voucher.id) },
+        sessionKey: { in: rounded.map(({ row }) => row.acctuniqueid) },
+      },
+      select: { sessionKey: true, voucherId: true, sourceIp: true, routerId: true, createdAt: true },
+    });
+    for (const { row, voucher } of rounded) {
+      if (attempts.some(a => a.routerId === router.id && a.voucherId === voucher.id &&
+          a.sessionKey === row.acctuniqueid && a.sourceIp === row.nasipaddress &&
+          a.createdAt >= voucher.createdAt && a.createdAt <= row.receivedAt!)) proven.add(row.radacctid);
+    }
+  }
   let orphaned = 0;
   const eligible = page.filter(row => {
     const key = normalize(row.username);
@@ -78,7 +104,7 @@ async function classify(
       const scope = voucher.usageBinding?.snapshot;
       const global = voucher.routerId === null && scope?.kind === 'system' && scope.primaryRouter === null;
       if (!includeCards || router.connection?.service==='ppp' || customer || voucher.code !== row.username || (voucher.routerId !== router.id && !global && (!voucher.routerId || !voucher.grants?.some(g=>g.ownerId===voucher.routerId))) ||
-          !row.acctstarttime || row.acctstarttime < voucher.createdAt || row.framedprotocol?.toUpperCase() === 'PPP') return false;
+          !row.acctstarttime || (row.acctstarttime < voucher.createdAt && !proven.has(row.radacctid)) || row.framedprotocol?.toUpperCase() === 'PPP') return false;
     } else if (router.connection?.service==='hotspot' || !customer || customer.username !== row.username || customer.connectionType !== 'PPPOE' ||
         customer.routerId !== router.id || (row.framedprotocol && row.framedprotocol.toUpperCase() !== 'PPP')) return false;
     if (

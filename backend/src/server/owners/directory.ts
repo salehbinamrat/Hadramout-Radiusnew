@@ -13,6 +13,8 @@ import {
   inventory,
   operations,
   resolveGrants,
+  batchTargets,
+  grants,
   templates,
   type DB,
 } from './authority';
@@ -39,6 +41,7 @@ const change = {
   ...organization,
   policy: access,
   futureConfirmed: z.boolean(),
+  clearBatchLimit: z.literal(true).optional(),
   version: revision.optional(),
   userId: id.optional(),
 };
@@ -146,9 +149,10 @@ export async function directory(actor: string) {
     prisma.managementEvent.findMany({ orderBy: { createdAt: 'desc' }, take: 100 }),
     prisma.managementOrigin.groupBy({ by: ['kind'], where: { organizationId: null }, _count: true }),
     prisma.hotspotProfile.findMany({ where: { isActive: true }, select: { id: true, name: true } }),
-    prisma.antennaNode.findMany({ select: { id: true, name: true } }),
+    prisma.antennaNode.findMany({ where: { state: { not: 'ARCHIVED' } }, select: { id: true, name: true } }),
     prisma.starlinkTerminal.findMany({ select: { id: true, name: true, routerId: true } }),
     prisma.managementResource.findMany({
+      where: { kind: { in: ['profile', 'antenna', 'terminal'] } },
       select: { kind: true, resourceId: true, organizationId: true, routerId: true },
     }),
   ]);
@@ -264,7 +268,7 @@ export async function administer(actor: string, input: unknown) {
           proof = row.createdAt.toISOString();
         } else if (x.kind === 'antenna') {
           const row = await db.antennaNode.findUniqueOrThrow({ where: { id: resourceId } });
-          if (row.routerId !== routerId && row.routerId !== 'airOS-local') deny();
+          if (row.state === 'ARCHIVED' || (row.routerId !== routerId && row.routerId !== 'airOS-local')) deny();
           proof = row.fingerprint + '@' + row.createdAt.toISOString();
         } else {
           const row = await db.starlinkTerminal.findUniqueOrThrow({ where: { id: resourceId } });
@@ -314,13 +318,28 @@ export async function administer(actor: string, input: unknown) {
       const p = x.policy;
       if (!x.futureConfirmed && p.grants.some((g) => g.all || g.networks.length)) deny();
       const networks = await inventory(db, org);
-      const { rights } = resolveGrants(p.grants, networks, true);
+      const { rights, routers, batchLimit } = resolveGrants(p.grants, networks, true);
       const existing = x.userId
         ? await db.managementMembership.findUnique({
             where: { organizationId_userId: { organizationId: org, userId: x.userId } },
           })
         : null;
       if (existing?.version !== x.version) deny();
+      const priorLimit = existing && grants.parse(existing.grants).find(g => g.batches)?.batches;
+      if (priorLimit && !batchLimit && !x.clearBatchLimit &&
+          p.grants.some(g => ['vouchers.batch_history','vouchers.print'].includes(g.operation))) deny();
+      if (batchLimit) {
+        const saved = await db.voucherUsageScope.findMany({
+          where: { ownerId: org, batchCode: { in: batchLimit }, kind: { in: ['routers','networks','owner'] } },
+          select: { batchCode:true, snapshot:true, primaryRouter:true },
+        });
+        if (saved.length !== batchLimit.length) deny();
+        for (const b of saved) {
+          const targets = batchTargets(b.snapshot, b.primaryRouter, routers);
+          if (!batchLimit.includes(b.batchCode) ||
+              !targets.every(r => rights.get('vouchers.batch_history')?.includes(r))) deny();
+        }
+      }
       if (x.userId) {
         const u = await db.adminUser.findUniqueOrThrow({
           where: { id: x.userId, isActive: true, role: 'NETWORK_ADMIN', areaId: null },
@@ -336,6 +355,7 @@ export async function administer(actor: string, input: unknown) {
         return {
           organization: organization.name,
           live,
+          batchLimit,
           previous: existing?.grants ?? [],
           rights: live ? Object.fromEntries(rights) : {},
           denied: operations.filter((k) => !live || !rights.has(k)),

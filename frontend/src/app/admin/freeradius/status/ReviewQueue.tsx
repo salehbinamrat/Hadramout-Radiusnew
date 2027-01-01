@@ -22,6 +22,8 @@ type Review = {
     input: string | null;
     output: string | null;
     opened: string | null;
+    ageSeconds: number | null;
+    reviewAfter: string | null;
     windowSeconds: number;
   }[];
 };
@@ -87,6 +89,9 @@ export function ReviewQueue({ edit }: { edit: boolean }) {
               </p>
               <p>
                 البداية {date(r.opened)} · آخر إيصال {date(r.last)} · آخر محاولة دورية {date(r.lastAttempt)}
+              </p>
+              <p>
+                عمر آخر إيصال بالثواني {r.ageSeconds ?? 'غير متاح'} · أقرب وقت للفحص {date(r.reviewAfter)}
               </p>
               <p>
                 الاستهلاك المثبت · رفع {r.input ?? '—'} بايت · تنزيل {r.output ?? '—'} بايت · {r.seconds ?? '—'}{' '}
