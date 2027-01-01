@@ -5,8 +5,9 @@ import { randomUUID } from 'node:crypto';
 import { applyCollectorReceipt, parseCollection, submissionId } from '../src/server/finance/collector-receipt';
 
 async function run() {
+  assert.equal(process.env.V24_DISPOSABLE_DB, 'yes');
   assert.equal(process.env.DATABASE_URL, process.env.TEST_DATABASE_URL);
-  assert.match(process.env.DATABASE_URL ?? '', /^mysql:\/\/fixture:fixture@127\.0\.0\.1:3306\/(?:phase1_receipts|phase1_qa|hadramout_schema_lab)$/);
+  assert.match(process.env.DATABASE_URL ?? '', /^mysql:\/\/fixture:(?:fixture|[a-f0-9]{48})@127\.0\.0\.1:3306\/(?:phase1_receipts|phase1_qa|hadramout_schema_lab)$/);
   const { prisma: db } = await import('../src/server/db/client');
   const { settleInvoice, classifyInvoice } = await import('../src/server/finance/settle-invoice');
   const { decideManualReceipt, submitManualReceipt, attachManualProof } = await import('../src/server/finance/manual-receipt');

@@ -78,6 +78,37 @@ async function test(){
  assert.equal((await read(next)).values['finance.receipts'].amount,'70');
  assert.equal((await read(old)).values['finance.receipts'].amount,'1500');
  console.log('PASS R18 prior receipts 1500 retained by A, B saw 0 then 70, foreign filter rejected');
+ // Simulate reassignment of a complete NAS on the disposable copy only.
+ // Do not transfer live voucher grants or enable a cross-owner mutation endpoint.
+ const previous=await db.radiusMember.findUniqueOrThrow({where:{routerId:'r6'}});
+ const target=await db.radiusMember.findUniqueOrThrow({where:{routerId:'r5'}});
+ const origin=()=>db.managementOrigin.findUniqueOrThrow({where:{kind_recordId:{kind:'receipt',recordId:'new'}}});
+ const captured=await origin();
+ assert.equal(captured.organizationId,b);
+ assert.equal(captured.networkId,previous.networkId);
+ const onlyA=await staff(a,'ownera',[rule('finance.receipts'),rule('reports.csv')]);
+ await call(onlyA,'read',{routerId:'r6',month:'2026-01'},403);
+ await db.radiusMember.update({where:{routerId:'r6'},data:{networkId:target.networkId,assignedBy:'root'}});
+ assert.deepEqual(await origin(),captured);
+ const totalsA=async()=> (await call(onlyA,'read',{routerId:'r6',month:'2026-01'})).values['finance.receipts'].amount;
+ assert.equal(await totalsA(),'0');
+ await call(next,'read',{routerId:'r6'},403);
+ await db.invoice.create({data:{id:'after-router',invoiceNumber:'after-router',userId:'u',amount:30,dueDate:at}});
+ await db.payment.create({data:{id:'after-router',invoiceId:'after-router',method:'cash',amount:30,status:'paid',paidAt:at}});
+ assert.equal(await totalsA(),'30');
+ assert.deepEqual(await origin(),captured);
+ assert.equal((await read(next)).values['finance.receipts'].amount,'0');
+ console.log('PASS T23 R19 simulated NAS transfer, 70 remains assigned to old owner, new owner 0 then 30, previous delegated filter denied');
+ const outsider=await staff(b,'differentowner',[rule('vouchers.view'),rule('vouchers.batch_history'),
+   rule('vouchers.print'),rule('vouchers.codes'),rule('vouchers.qr')]);
+ assert.equal((await call(outsider,'batches',{page:1})).batches.length,0);
+ for(const [action,data] of [['pdf',{batchCode,reprint:false}],['stock',{batchCode,page:1}],
+    ['export',{month:'2026-01',routerId:'r2'}],['read',{routerId:'r2'}]]){
+   const failure=await call(outsider,action,data,403);
+   assert.deepEqual(Object.keys(failure),['error']);
+   assert.ok(!JSON.stringify(failure).includes(issued.code));
+ }
+ console.log('PASS T11 V03 foreign batch and site, empty history, stock/PDF/CSV/filter refused with no payload');
 }
 test().catch(e=>{console.error(e.name,e.code,e.stack.split('\n').filter(l=>l.includes('transfer.cjs')).join(' '));process.exitCode=1})
 .finally(async()=>{await db.$disconnect();await load('../src/server/middleware/rate-limit.ts').disconnectRateLimitStore()});

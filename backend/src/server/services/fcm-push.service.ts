@@ -119,6 +119,7 @@ async function sendToTokenRows(
   tokenRows: Array<{ id: string; token: string }>,
   payload: FcmPushPayload,
   audience: TokenAudience = 'customer',
+  collectorId?: string,
 ): Promise<{ sent: number; failed: number }> {
   const app = getFcmApp();
   if (!app || tokenRows.length === 0) return { sent: 0, failed: 0 };
@@ -132,8 +133,18 @@ async function sendToTokenRows(
 
   // FCM's multicast send caps at 500 tokens per call.
   for (let i = 0; i < tokenRows.length; i += 500) {
-    const chunk = tokenRows.slice(i, i + 500);
+    let chunk = tokenRows.slice(i, i + 500);
     try {
+      if (audience === 'collector') {
+        if (!collectorId) throw Error('Missing collector identity');
+        const active = await prisma.collectorPushToken.findMany({
+          where: { id: { in: chunk.map(t => t.id) }, collectorId, collector: { role: 'COLLECTOR', isActive: true } },
+          select: { id: true, token: true },
+        });
+        const allowed = new Map(active.map(row => [row.id, row.token]));
+        chunk = chunk.filter(row => allowed.get(row.id) === row.token);
+        if (!chunk.length) continue;
+      }
       const result = await messaging.sendEachForMulticast({
         tokens: chunk.map((t) => t.token),
         notification: { title: payload.title, body: payload.body },
@@ -159,7 +170,7 @@ async function sendToTokenRows(
 
   if (staleIds.length > 0) {
     const where = { where: { id: { in: staleIds } } };
-    const del = audience === 'admin' ? prisma.adminPushToken.deleteMany(where) : audience === 'collector' ? prisma.collectorPushToken.deleteMany(where) : audience === 'agent' ? prisma.agentPushToken.deleteMany(where) : audience === 'technician' ? prisma.technicianPushToken.deleteMany(where) : prisma.customerPushToken.deleteMany(where);
+    const del = audience === 'admin' ? prisma.adminPushToken.deleteMany(where) : audience === 'collector' ? prisma.collectorPushToken.deleteMany({ where: { ...where.where, collectorId } }) : audience === 'agent' ? prisma.agentPushToken.deleteMany(where) : audience === 'technician' ? prisma.technicianPushToken.deleteMany(where) : prisma.customerPushToken.deleteMany(where);
     await del.catch(() => {});
   }
 
@@ -225,27 +236,37 @@ export async function sendFcmToAdmins(payload: FcmPushPayload): Promise<{ sent: 
 
 export async function registerCollectorPushToken(collectorId: string, token: string, platform = 'android') {
   const cleanToken = token.trim();
-  if (!cleanToken) throw new Error('Invalid FCM token');
-
-  return prisma.collectorPushToken.upsert({
-    where: { token: cleanToken },
-    update: { collectorId, platform, lastUsedAt: new Date() },
-    create: { collectorId, token: cleanToken, platform },
-  });
+  if (!cleanToken || cleanToken.length > 500) throw new Error('Invalid FCM token');
+  return prisma.$transaction(async tx => {
+    const account = await tx.adminUser.findFirst({
+      where: { id: collectorId, role: 'COLLECTOR', isActive: true }, select: { id: true },
+    });
+    if (!account || account.id !== collectorId) throw new Error('Invalid collector');
+    const current = await tx.collectorPushToken.findUnique({ where: { token: cleanToken } });
+    // The MariaDB collation can fold case. FCM addresses are opaque.
+    if (current && current.token !== cleanToken) throw new Error('Ambiguous FCM token');
+    return tx.collectorPushToken.upsert({
+      where: { token: cleanToken },
+      update: { collectorId, platform, lastUsedAt: new Date() },
+      create: { collectorId, token: cleanToken, platform },
+    });
+  }, { isolationLevel: 'Serializable' });
 }
 
-export async function removeCollectorPushToken(collectorId: string, token?: string | null) {
-  const where: { collectorId: string; token?: string } = { collectorId };
-  if (token?.trim()) where.token = token.trim();
-  const result = await prisma.collectorPushToken.deleteMany({ where });
-  return result.count;
+export async function removeCollectorPushToken(collectorId: string, token: string) {
+  const clean = token.trim();
+  if (!clean || clean.length > 500) return 0;
+  // Logout or migration retires exactly one installation, never every phone.
+  return prisma.$executeRaw`DELETE FROM collector_push_tokens
+    WHERE collectorId=${collectorId} AND token=${clean}
+      AND BINARY collectorId=BINARY ${collectorId} AND BINARY token=BINARY ${clean}`;
 }
 
 /** Pushes to every phone the collector is signed in on. */
 export async function sendFcmToCollector(collectorId: string, payload: FcmPushPayload): Promise<{ sent: number; failed: number }> {
   if (!getFcmApp()) return { sent: 0, failed: 0 };
   const rows = await prisma.collectorPushToken.findMany({ where: { collectorId }, select: { id: true, token: true } });
-  return sendToTokenRows(rows, { url: '/collector/dashboard', ...payload }, 'collector');
+  return sendToTokenRows(rows, { url: '/collector/dashboard', ...payload }, 'collector', collectorId);
 }
 
 
