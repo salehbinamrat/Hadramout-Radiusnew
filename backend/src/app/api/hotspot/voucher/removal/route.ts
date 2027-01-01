@@ -17,6 +17,11 @@ export async function POST(request: Request) {
     status: 429, headers: { 'Retry-After': String(lease.retryAfterSeconds ?? 5) },
   });
   try {
+    if(requestBody?.action==='queue' || requestBody?.action==='retryDisconnect') {
+      const {retirementDashboard}=await import('@/server/services/retirement-queue');
+      const queue=await retirementDashboard(operatorScope,requestBody.action==='queue'?undefined:requestBody.task??null);
+      return NextResponse.json(queue,{headers:{'Cache-Control':'private, no-store'}});
+    }
     const result = await voucherRemoval(prisma, {admin:operatorScope}, requestBody);
     return NextResponse.json({ success: true, ...result }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {

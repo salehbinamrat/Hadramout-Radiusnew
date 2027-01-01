@@ -194,8 +194,17 @@ export async function disconnectSessions(target: DisconnectTarget, send: typeof 
         if (evidence) evidence.transport = reply.success ? 'ack' : reply.rejected ? 'rejected' : 'unavailable';
         return reply;
       };
-      const ack = target.voucherId ? await sendForVoucher(target.voucherId, router.id, row, dispatch)
-        : (await dispatch()).success;
+      const attempt = () => target.voucherId ? sendForVoucher(target.voucherId, router.id, row, dispatch)
+        : dispatch().then(reply=>reply.success);
+      let ack:boolean;
+      if (target.retired) {
+        const {acquireCronLock,releaseCronLock}=await import('../cron-lock.service');
+        const {createHash}=await import('node:crypto');
+        const key='retired:'+createHash('sha256').update(router.id).digest('hex').slice(0,48);
+        const owner=await acquireCronLock(key,120_000);
+        if(!owner) continue;
+        try { ack=await attempt(); } finally { await releaseCronLock(key,owner); }
+      } else ack=await attempt();
       if (!ack) {
         if (evidence && evidence.transport === 'submitted') evidence.transport = 'unavailable';
         continue;

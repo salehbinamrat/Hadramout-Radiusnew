@@ -98,8 +98,12 @@ async function applyRemoval(tx: DB, actorId: string, plan: Awaited<ReturnType<ty
       const missing = codes.filter(c=>!checks.has(c.toLowerCase()));
       if (missing.length) await tx.radcheck.createMany({data:missing.map(username=>({username,attribute:'Auth-Type',op:':=',value:'Reject'}))});
     }
-    if (active.length) await tx.hotspotVoucher.updateMany({where:{id:{in:active.map(v=>v.id)}},
-      data:{disconnectState:'pending',retirementRetryAt:now}});
+    if (active.length) {
+      const targets=active.map(v=>v.id);
+      await tx.hotspotVoucher.updateMany({where:{id:{in:targets}},data:{disconnectState:'pending',retirementRetryAt:now}});
+      const {enqueueRetirements}=await import('./retirement-queue');
+      await enqueueRetirements(tx,targets,now);
+    }
   }
   if (await tx.hotspotVoucher.count({where:{id:{in:ids},retiredAt:null}})) throw stale();
 }

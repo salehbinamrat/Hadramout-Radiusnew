@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Pagination } from "@/components/Pagination"
+import {RetirementQueue} from './_components/RetirementQueue'
 import {VoucherRemoval, type RemovalTarget, type RemovalResult} from '@/components/hotspot/VoucherRemoval'
 import { Plus, Loader2, Trash2, Ticket, Printer, Check, Download, Upload, MessageCircle, Wifi, Pencil, Search, X, Layers } from "lucide-react"
 import { BatchPrintJobModal } from "./_components/BatchPrintJobModal"
@@ -844,6 +845,7 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
         </div>
       </div>
 
+      {removable && <RetirementQueue key={cacheScope}/>}
       {/* Header */}
       <div className="ao-card p-4 flex flex-col gap-3">
         <div>

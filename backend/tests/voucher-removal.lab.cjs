@@ -216,7 +216,36 @@ async function main(){
   assert.equal(await db.hotspotVoucher.count({where:{retirementRetryAt:{not:null}}}),10);
   await assert.rejects(db.$transaction(tx=>protectOutput(tx,[printed])));
   await db.router.update({where:{id:'r'},data:{isActive:false}});
-  await retryRetiredVouchers();
+  await Promise.all([retryRetiredVouchers(),retryRetiredVouchers()]);
+  const {observeRetirement,retirementDashboard,advanceRetirement}=require('../src/server/services/retirement-queue.ts');
+  const task=id=>db.externalTask.findFirstOrThrow({where:{entityType:'retired_voucher',entityId:id}});
+  assert.equal(await db.externalTask.count({where:{entityType:'retired_voucher',retryCount:1}}),10);
+  assert.equal((await task('v37')).status,'DC_RETRY');
+  await assert.rejects(retirementDashboard({...admin,role:'ADMIN'}),{code:'FORBIDDEN'});
+  const due=async id=>{
+    const at=new Date(Date.now()-1000);
+    await db.hotspotVoucher.update({where:{id},data:{retirementRetryAt:at}});
+    return at;
+  };
+  const at=await due('v39');
+  assert.equal(await db.$transaction(tx=>advanceRetirement(tx,'v39','claim',at)),true);
+  assert.equal(await db.$transaction(tx=>advanceRetirement(tx,'v39','claim',at)),false);
+  assert.equal((await task('v39')).status,'DC_CLAIMED');
+  for(let i=0;i<3;i++) {
+    await due('v39');
+    await retryRetiredVouchers();
+  }
+  const review=await task('v39');
+  assert.equal(review.retryCount,5);
+  assert.equal(review.status,'DC_REVIEW');
+  assert.equal(review.nextRetryAt,null);
+  await observeRetirement('v39');
+  assert.equal((await task('v39')).status,'DC_REVIEW');
+  assert.equal((await retirementDashboard(admin)).tasks.length,10);
+  await retirementDashboard(admin,review.id);
+  await assert.rejects(retirementDashboard(admin,review.id),{code:'CONFLICT'});
+  assert.equal((await task('v39')).status,'DC_PENDING');
+  console.log('PASS D30-D34 two workers, abandoned claim, bounded retry to review, audited requeue');
   assert.equal(await db.radacct.count({where:{acctstoptime:null}}),10);
   assert.equal(await db.hotspotVoucher.count({where:{retirementRetryAt:{not:null}}}),10);
   console.log('PASS disconnected NAS simulated, pending queue, no invented accounting; protected output and attempts');
@@ -225,15 +254,28 @@ async function main(){
   const retry=(i,send)=>changeVoucherAccess(admin,{id:card(i).id,revision:1,action:'retry',reason:'test'},send);
   const ack=await retry(37,async request=>{sent.push(request.acctSessionId); return {success:true}});
   assert.equal(ack.disconnectState,'awaiting_stop');
+  assert.equal((await task('v37')).status,'DC_WAIT_STOP');
   assert.equal(await db.radacct.count({where:{acctstoptime:null}}),10);
   const nak=await retry(38,async request=>{sent.push(request.acctSessionId);return {success:false,rejected:true}});
   assert.equal(nak.disconnectState,'pending');
   assert.deepEqual(sent,['s37','s38']);
   assert.equal(await db.radacct.count({where:{acctstoptime:null}}),10);
   console.log('PASS 08/09 simulated reconnected NAS, targeted ACK awaits Stop, NAK remains pending');
-  for(let i=0;i<2;i++)await db.radacct.update({where:{acctuniqueid:'u37'},data:{acctinputoctets:180n,acctstoptime:new Date()}});
+  await observeRetirement('v37');
+  assert.notEqual((await task('v37')).status,'DC_CONFIRMED');
+  for(let i=0;i<2;i++)await db.radacct.update({where:{acctuniqueid:'u37'},data:{acctinputoctets:180n,acctterminatecause:'Admin-Reset',acctstoptime:new Date()}});
   assert.equal((await db.radacct.aggregate({_sum:{acctinputoctets:true}}))._sum.acctinputoctets,47n*150n+30n);
   assert.equal(await readVoucherBalance(db,admin,'v37'),null);
+  await db.radacct.update({where:{acctuniqueid:'u38'},data:{acctstoptime:new Date(),acctterminatecause:'Stale-Session-Cleanup'}});
+  await observeRetirement('v38');
+  assert.notEqual((await task('v38')).status,'DC_CONFIRMED');
+  for(let i=0;i<4;i++) { await due('v38'); await retryRetiredVouchers(); }
+  assert.equal((await task('v38')).status,'DC_REVIEW');
+  assert.equal((await task('v38')).nextRetryAt,null);
+  await observeRetirement('v37');
+  await observeRetirement('v37');
+  assert.equal((await task('v37')).status,'DC_CONFIRMED');
+  assert.equal((await task('v37')).nextRetryAt,null);
   console.log('PASS 10 SQL late stop 150 -> 180 twice, delta 30, no synthetic Stop');
   const batchCode='inventory-split';
   await db.hotspotVoucher.createMany({data:[
