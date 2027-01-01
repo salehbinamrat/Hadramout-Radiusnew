@@ -73,7 +73,9 @@ GRANT ALL ON phase_radsql.* TO 'fixture'@'127.0.0.1';
 CREATE USER IF NOT EXISTS 'lab_aaa'@'127.0.0.1' IDENTIFIED BY '$(cat "$T/dbkey")';
 GRANT SELECT, INSERT, UPDATE, DELETE ON phase_radsql.* TO 'lab_aaa'@'127.0.0.1';
 SQL
-for x in backend/prisma/migrations/*/migration.sql; do
+migrations=(backend/prisma/migrations/*/migration.sql)
+step=0
+for x in "${migrations[@]}"; do
   if [[ ${LAB_SCENARIO:-} == upgrade && $x == */20261231000100_starlink_billing/migration.sql ]]; then
     local_sql phase_radsql < scripts/billing44-fixture.sql
     (cd backend && node --conditions=react-server --import tsx tests/p0-upgrade.lab.cjs seed)
@@ -84,6 +86,32 @@ for x in backend/prisma/migrations/*/migration.sql; do
     local_sql -N phase_restore -e "$audit" > "$T/restored"
   fi
   local_sql phase_radsql < "$x"
+  step=$((step+1))
+  if [[ ${LAB_SCENARIO:-} == upgrade && ${V24_CHECKPOINTS:-} == yes && $step -ge 45 && $step -le 49 ]]; then
+    # The socket belongs to this throw-away instance. Never restore a backup over
+    # the source. The checked-in migration files and production ledger stay intact.
+    mariadb-dump --no-defaults --socket="$DB/lab.sock" --user="$(id -un)" --single-transaction --triggers phase_radsql > "$T/step-$step.sql"
+    schema="phase_checkpoint_$step"
+    local_sql -e "CREATE DATABASE $schema CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+    local_sql "$schema" < "$T/step-$step.sql"
+    if [[ $step == 48 ]]; then
+      # Interrupt after the first committed DDL. Re-running it in place must
+      # fail. Recovery starts with the intact checkpoint, in another schema.
+      [[ ${migrations[48]} == */20270101000500_voucher_retirement/migration.sql ]]
+      sed -n '1,/;$/p' "${migrations[48]}" | local_sql "$schema"
+      if local_sql "$schema" < "${migrations[48]}" 2>"$T/partial.err"; then exit 1; fi
+      grep -q 'ERROR 1060' "$T/partial.err"
+      schema=phase_recover_48
+      local_sql -e "CREATE DATABASE $schema CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+      local_sql "$schema" < "$T/step-$step.sql"
+      echo 'PASS interrupted DDL 49, duplicate column detected, fresh restore of 48'
+    fi
+    for ((i=step;i<${#migrations[@]};i++)); do local_sql "$schema" < "${migrations[i]}"; done
+    local_sql -N "$schema" -e "$audit" > "$T/at-$step"
+    cmp "$T/restored" "$T/at-$step"
+    [[ $(local_sql -N "$schema" -e "SELECT COUNT(*) FROM hotspot_vouchers WHERE retired_at IS NOT NULL") == 0 ]]
+    echo "PASS restored checkpoint $step to ${#migrations[@]} without auto-retiring fixtures or changing usage, grants or inventory"
+  fi
 done
 echo migrated
 freeradius -C -l stdout -d "$FR" -D "$LAB_DICTIONARY" > "$T/config.log" 2>&1
