@@ -18,7 +18,7 @@ import {
 } from '@/server/owners/authority';
 import { removeDevice } from '@/server/owners/devices';
 import { voucherRemoval } from '@/server/services/voucher-removal';
-import { inventoryPage, transition } from '@/server/owners/vouchers';
+import { delegatedBalance, inventoryPage, transition } from '@/server/owners/vouchers';
 import { summary, receipts } from '@/server/owners/summary';
 import {
   split,
@@ -102,7 +102,7 @@ export async function POST(req: NextRequest) {
           'previewSplit',
           'issueSplit',
           'removal',
-          'stock',
+          'stock', 'balance',
           'removeDevice',
           'transition',
           'batches',
@@ -170,6 +170,9 @@ export async function POST(req: NextRequest) {
         break;
       case 'removal':
         result = await voucherRemoval(prisma, {manager:credentials}, body.data);
+        break;
+      case 'balance':
+        result = await delegatedBalance(ctx,body.data);
         break;
       case 'stock':
         result = await inventoryPage(ctx,body.data);

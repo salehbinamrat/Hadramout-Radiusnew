@@ -452,6 +452,42 @@ async function main() {
   assert.equal(gone.cards.length,0);
   assert.equal((await loginPolicy(db,joint.code,'192.0.2.1')).kind,'deny');
   console.log('PASS removal 15–17 both networks required, no implicit grants or cross-session preview, withdrawal enforced');
+  const scopeFixtures=[];
+  {
+    const two={...disposable,total:2,digest:(await review(db,ctx,intent,'plan',2)).digest,
+      batchCode:'BATCH-'+randomUUID().replaceAll('-','').slice(0,24)};
+    assert.equal((await issue(ctx,app,two)).issued,2);
+    const pair=await db.hotspotVoucher.findMany({where:{batchCode:two.batchCode}});
+    scopeFixtures.push(...pair.map(x=>x.id));
+    const request={scope:'selected',filters:{batchCode:two.batchCode},action:'preview',ids:pair.map(x=>x.id)};
+    for(const who of [operator,live]) assert.equal((await call('removal',request,who)).status,403);
+    const adminFor=async (name,op)=>staff(name,['vouchers.view','vouchers.batch_history',op].map(x=>rule(x,['r1','r2','r3'])));
+    const many=await adminFor('bulkstaff','vouchers.delete.bulk');
+    assert.equal((await call('removal',request,many)).status,200);
+    const single={...request,mode:'RETIRE_ONLY',ids:[pair[0].id]};
+    assert.equal((await call('removal',single,operator)).status,403);
+    assert.equal((await call('removal',single,many)).status,403);
+    const quote=await (await call('removal',single,live)).json();
+    assert.equal(quote.hard,0);assert.equal(quote.retired,1);
+    const write={...single,token:quote.token,action:'confirm'};
+    assert.notEqual((await call('removal',{...write,mode:'AUTO'},live)).status,200);
+    assert.equal((await call('removal',write,live)).status,200);
+    const recovered=await (await call('removal',{...write,action:'result'},live)).json();
+    assert.equal(recovered.recovered,true);assert.equal(recovered.retired,1);
+    assert.ok((await db.hotspotVoucher.findUniqueOrThrow({where:{id:pair[0].id}})).retiredAt);
+    const old=await adminFor('expiredstaff','vouchers.retire.expired');
+    await db.hotspotVoucher.update({where:{id:pair[1].id},data:{status:'EXPIRED'}});
+    const expired={action:'preview',scope:'expired',mode:'RETIRE_ONLY',filters:request.filters};
+    assert.equal((await call('removal',expired,live)).status,403);
+    assert.equal((await call('removal',expired,old)).status,200);
+    const batchUser=await adminFor('batchstaff','vouchers.retire.batch');
+    assert.equal((await call('removal',{...expired,scope:'batch'},batchUser)).status,200);
+    assert.equal((await call('balance',{card:pair[1].id,batchCode:two.batchCode},live)).status,403);
+    const reader=await adminFor('balanceop','vouchers.balance.view');
+    const read=await call('balance',{card:pair[1].id,batchCode:two.batchCode},reader);
+    assert.equal(read.status,200);assert.ok(!JSON.stringify(await read.json()).includes(pair[1].code));
+    console.log('PASS C04-C09 C27 A46 single/bulk/batch/expired, retained unused card, masked balance and lost-response receipt');
+  }
   const historyCard = { ...disposable, batchCode: 'BATCH-' + randomUUID().replaceAll('-', '').slice(0,24) };
   assert.equal((await issue(ctx,app,historyCard)).issued,1);
   const used = await db.hotspotVoucher.findFirstOrThrow({where:{batchCode:historyCard.batchCode}});
@@ -588,9 +624,10 @@ async function main() {
   await assert.rejects(admin(changed));
   await assert.rejects(authority(db, app));
   await assert.rejects(issue(ctx, app, body));
+  assert.equal(await db.hotspotVoucher.count({where:{id:{in:scopeFixtures}}}),2);
   // The additional archive fixture survives revocation and must remain protected.
   assert.equal(await db.hotspotVoucher.count({where:{id:joint.id,retiredAt:{not:null},status:'SOLD'}}),1);
-  assert.equal(await db.hotspotVoucher.count({where:{id:{notIn:[used.id,joint.id,...assignedIds]}}}),10);
+  assert.equal(await db.hotspotVoucher.count({where:{id:{notIn:[used.id,joint.id,...assignedIds,...scopeFixtures]}}}),10);
   assert.equal(await db.hotspotVoucher.count({where:{id:{in:assignedIds},agentId:'agent-r1'}}),1);
   assert.equal(await db.hotspotVoucher.count({where:{id:used.id,status:'EXPIRED'}}), 1);
   await assert.rejects(db.$transaction((tx) => newSession(tx, member.userId, member.id, 'web')));

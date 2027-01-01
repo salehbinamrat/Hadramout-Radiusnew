@@ -451,7 +451,7 @@ class _StockState extends State<_StockPanel> {
     });
     try {
       if (card != null && removing) {
-        final target={'scope':'selected','filters':{'batchCode':widget.batch},'ids':[card['id']]};
+        final target={'scope':'selected','mode':action=='retire'?'RETIRE_ONLY':'AUTO','filters':{'batchCode':widget.batch},'ids':[card['id']]};
         final plan=await ApiClient.instance.manager('removal',{...target,'action':'preview'},session);
         if(!mounted || session!=widget.session)return;
         if(plan['token'] is! String || plan['target']!=1)throw StateError('تعذرت المعاينة');

@@ -648,7 +648,15 @@ CrudConfig vouchersConfig({
 
   Future<bool> removeStock(BuildContext ctx, String scope, Json filters, [List? ids]) async {
     const path = '/api/hotspot/voucher/removal';
-    final target = {'scope':scope, 'filters':filters, if(ids!=null) 'ids':ids};
+    final keep = await showDialog<bool>(context:ctx,builder:(dialog)=>SimpleDialog(
+      title:const Text('طريقة الإزالة'),
+      children:[
+        SimpleDialogOption(onPressed:()=>Navigator.pop(dialog,true),child:const Text('إزالة مع حفظ جميع السجلات')),
+        SimpleDialogOption(onPressed:()=>Navigator.pop(dialog,false),child:const Text('حذف المؤهل نهائيًا وحفظ بقية السجلات')),
+      ],
+    ));
+    if (!ctx.mounted || keep==null) return false;
+    final target = {'scope':scope, 'mode':keep?'RETIRE_ONLY':'AUTO', 'filters':filters, if(ids!=null) 'ids':ids};
     final plan = await _api.post(path, data:{...target,'action':'preview'});
     if (!ctx.mounted) return false;
     if (plan is! Map || plan['target'] is! int || plan['token'] is! String || plan['blocked'] != 0) {
@@ -669,7 +677,8 @@ CrudConfig vouchersConfig({
     final query = mapOf(action, 'query');
     if (query == null) throw ApiException('تعذر تحديد نطاق الكروت. حدّث القائمة.');
     return {
-      if (query['search'] != null) 'search': query['search'],
+      for(final key in ['search','networkId','routerId','batchCode','agentId','profileId'])
+        if(query[key]!=null && query[key]!='all' && query[key]!='') key:query[key],
       if (query['createdOn'] != null) 'createdOn': query['createdOn'],
       if (query['status'] != null) 'status': query['status'],
     };

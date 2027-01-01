@@ -1,5 +1,8 @@
+import { Prisma } from '@prisma/client';
+import { protectionPlan } from '@/server/services/voucher-protection';
 import { z } from 'zod';
 import { prisma } from '@/server/db/client';
+import { readVoucherBalance } from '@/server/services/radius/voucher-balance';
 import { changeVoucherAccess } from '@/server/services/voucher-access';
 import { sendDisconnectRequest } from '@/server/services/radius/coa.service';
 import { audit, authority, batchTargets, checkBatch, deny, id, scoped, type Authority, type Credential, type DB } from './authority';
@@ -36,12 +39,28 @@ export async function stockScope(db: DB, ctx: Authority, batchCode: string) {
   };
 }
 
+export async function delegatedBalance(ctx: Authority, data: unknown) {
+  const {batchCode,card}=z.object({batchCode:batch,card:id}).strict().parse(data);
+  const {targets,where}=await stockScope(prisma,ctx,batchCode);
+  const scope=scoped(ctx,'vouchers.balance.view',targets);
+  if (!await prisma.hotspotVoucher.count({where:{...where,id:card}}) ||
+      await prisma.voucherRadiusGrant.count({where:{voucherId:card,routerId:{notIn:targets}}})) deny();
+  const balance=await readVoucherBalance(prisma,scope,card);
+  if (!balance) deny();
+  return {...balance,code:undefined};
+}
+
 export async function inventoryPage(ctx: Authority, data: unknown) {
   const { batchCode, page } = z
     .object({ batchCode: batch, page: z.number().int().min(1).max(1250) })
     .strict()
     .parse(data);
   const { targets, where } = await stockScope(prisma, ctx, batchCode);
+  const allows = (op:Parameters<typeof scoped>[1])=>targets.every(t=>ctx.rights.get(op)?.includes(t));
+  const history=allows('vouchers.removal.history') ? await prisma.managementEvent.findMany({
+    where:{organizationId:ctx.member.organizationId,action:'VOUCHER_REMOVED', resource:batchCode},
+    orderBy:{createdAt:'desc'},take:10,select:{createdAt:true,evidence:true},
+  }) : undefined;
   const [rows, info] = await Promise.all([
     prisma.hotspotVoucher.findMany({
       where,
@@ -66,6 +85,12 @@ export async function inventoryPage(ctx: Authority, data: unknown) {
       select: { printCount: true, total: true, issued: true },
     }),
   ]);
+  const ids = rows.map(r=>r.id);
+  const plan = ids.length ? await protectionPlan(prisma,Prisma.sql`FROM hotspot_vouchers v
+    WHERE v.retired_at IS NULL AND v.id IN (${Prisma.join(ids)})`,ids,true,false,true) : null;
+  const extra = ids.length ? await prisma.voucherRadiusGrant.findMany({where:{voucherId:{in:ids},
+    routerId:{notIn:targets}},select:{voucherId:true}}) : [];
+  const unavailable = new Set([...extra.map(v=>v.voucherId),...plan?.transferred ?? [],...plan?.blocked.map(v=>v.id) ?? []]);
   const archived = new Map((await prisma.managementResource.findMany({
     where: {
       kind: 'voucher-archive', organizationId: ctx.member.organizationId, routerId: where.routerId,
@@ -76,7 +101,10 @@ export async function inventoryPage(ctx: Authority, data: unknown) {
   const permits = (op: keyof typeof rights) => targets.every((t) => ctx.rights.get(rights[op])?.includes(t));
   return {
     page,
-    more: rows.length > 20,
+    more: rows.length > 20, history,
+    removeBatch:info.issued===info.total && allows('vouchers.retire.batch'),
+    deleteBatch:info.issued===info.total && allows('vouchers.delete.batch'),
+    removeExpired:info.issued===info.total && allows('vouchers.retire.expired'),
     cards: rows.slice(0, 20).map((v, i) => {
       const actions: (keyof typeof rights)[] = [];
       const archivedAt = archived.get(v.id);
@@ -89,21 +117,19 @@ export async function inventoryPage(ctx: Authority, data: unknown) {
         } else {
           if (permits('retry') && permits('pause')) actions.push('pause');
           if (permits('retry') && permits('stop')) actions.push('stop');
-          if (
-            permits('delete') &&
-            v.status === 'WAITING' &&
-            !v.soldAt &&
-            !v.firstLoginAt &&
-            !v.settledAt &&
-            !info.printCount
-          )
-            actions.push('delete');
         }
       }
-      if (!actions.includes('delete') && info.issued === info.total && permits('retire') &&
-          (v.status !== 'ACTIVE' || (permits('retry') && permits('stop')))) actions.push('retire');
+      if (plan && !unavailable.has(v.id)) {
+        const active = plan.active.some(a=>a.id===v.id);
+        if (permits('delete') && plan.hard.some(a=>a.id===v.id)) actions.push('delete');
+        if (permits('retire') && (!active || (permits('retry') && permits('stop')))) actions.push('retire');
+      }
       return {
         id: v.id,
+        balance:allows('vouchers.balance.view') && !unavailable.has(v.id),
+        bulkRetire:allows('vouchers.retire.bulk') && !unavailable.has(v.id) &&
+          (!plan?.active.some(a=>a.id===v.id) || (permits('retry') && permits('stop'))),
+        bulkDelete:allows('vouchers.delete.bulk') && !unavailable.has(v.id) && plan?.hard.some(a=>a.id===v.id),
         number: (page - 1) * 20 + i + 1,
         revision: v.pauseRevision,
         actions,

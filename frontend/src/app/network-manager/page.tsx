@@ -643,11 +643,14 @@ type StockCard = {
   state: string;
   disconnect?: string;
   actions: Command[];
+  balance?:boolean; bulkRetire?:boolean; bulkDelete?:boolean;
   revision: number;
 };
 function Stock({ batchCode }: { batchCode: string }) {
   const [target,setTarget] = useState<RemovalTarget>();
-  const [page, setPage] = useState<{ cards: StockCard[]; more: boolean; page: number }>();
+  const [selected,select] = useState<string[]>([]);
+  const [page, setPage] = useState<{ removeBatch:boolean;deleteBatch:boolean;removeExpired:boolean;
+    history?:{createdAt:string;evidence:{hard:number;retired:number}}[];cards: StockCard[]; more: boolean; page: number }>();
   const [busy, setBusy] = useState(false);
   const [message, say] = useState('');
   const ref = useRef<AbortController | null>(null);
@@ -665,6 +668,7 @@ function Stock({ batchCode }: { batchCode: string }) {
     ref.current = ctl;
     setBusy(true);
     say('');
+    select([]);
     try {
       if (card && action) {
         const result = await json<{ disconnectState?: string }>(
@@ -699,12 +703,29 @@ function Stock({ batchCode }: { batchCode: string }) {
         request={(data,signal)=>json<RemovalResult>('removal',data,signal)}
         refresh={()=>void load(page?.page ?? 1)} />}
       <p role="status">{message}</p>
+      {page?.history?.map((entry,i)=><p key={i}>إزالة {date(entry.createdAt)} · حذف {entry.evidence.hard} · حفظ {entry.evidence.retired}</p>)}
+      {page?.removeExpired && <button className={button} onClick={()=>setTarget({scope:'expired',mode:'RETIRE_ONLY',filters:{batchCode}})}>سحب المنتهية في الدفعة</button>}
+      {page?.removeBatch && <button className={button} onClick={()=>setTarget({scope:'batch',mode:'RETIRE_ONLY',filters:{batchCode}})}>سحب الدفعة مع الحفظ</button>}
+      {page?.deleteBatch && <button className={button} onClick={()=>setTarget({scope:'batch',mode:'AUTO',filters:{batchCode}})}>معاينة حذف الدفعة</button>}
+      {selected.length>1 && page?.cards.filter(c=>selected.includes(c.id)).every(c=>c.bulkRetire) &&
+        <button className={button} onClick={()=>setTarget({scope:'selected',mode:'RETIRE_ONLY',filters:{batchCode},ids:selected})}>سحب المحدد مع الحفظ</button>}
+      {selected.length>1 && page?.cards.filter(c=>selected.includes(c.id)).every(c=>c.bulkDelete) &&
+        <button className={button} onClick={()=>setTarget({scope:'selected',mode:'AUTO',filters:{batchCode},ids:selected})}>حذف المحدد</button>}
       {page?.cards.map((card) => (
         <div key={card.id}>
+          {(card.bulkDelete||card.bulkRetire) && <input type="checkbox" aria-label={'تحديد '+card.number} checked={selected.includes(card.id)}
+            onChange={e=>select(e.target.checked?[...selected,card.id]:selected.filter(x=>x!==card.id))}/>}
+          {card.balance && <button className={button} onClick={async()=>{
+            ref.current?.abort();const ctl=new AbortController();ref.current=ctl;say('');
+            try {
+              const b=await json<{remainingBytes:string|null;limitBytes:string|null;remainingSeconds:number|null;limitSeconds:number|null}>('balance',{card:card.id,batchCode},ctl.signal);
+              if(!ctl.signal.aborted)say('الكرت '+card.number+' · البايتات المتبقية '+(b.remainingBytes ?? (b.limitBytes===null?'غير محدود':'غير متاح'))+' · الثواني المتبقية '+(b.remainingSeconds ?? (b.limitSeconds===null?'غير محدود':'غير متاح')));
+            } catch { if(!ctl.signal.aborted)say('تعذر التحقق من الرصيد') }
+          }}>الرصيد</button>}
           كرت {card.number} · {label(card.state)}{' '}
           {card.actions.map((op) => (
             <button key={op} className={button} onClick={() => op==='delete'||op==='retire'
-              ? setTarget({scope:'selected',filters:{batchCode},ids:[card.id]}) : load(page.page,card,op)}>
+              ? setTarget({scope:'selected',mode:op==='retire'?'RETIRE_ONLY':'AUTO',filters:{batchCode},ids:[card.id]}) : load(page.page,card,op)}>
               {commandText[op]}
             </button>
           ))}
