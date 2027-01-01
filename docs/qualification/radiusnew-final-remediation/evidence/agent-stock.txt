@@ -1,0 +1,8 @@
+agent-stock   2027-01-01 21:01 UTC
+6bf4b7d020ecb981152009f2ae742de59029f952 commission and stock changes bd57e22 (pre-commit working tree)
+# Subtest: Agent inventory, historical commissions and sales reporting
+# PASS T20 YER sale 1000, 3 shares = 100, expense 50, 10000 cash reversed once, internal wallet and discount excluded, net 850
+# tests 8
+# pass 8
+# fail 0
+# skipped 0

@@ -1,0 +1,25 @@
+bench   2027-01-01 21:22 UTC
+ac4e82cfb0c49ecdece7093f4f60512b12f77519
+PASS A01-A11 five page sizes and 9950 identical creation timestamps, no missing or repeated identifiers
+PASS 01/02 500/453 and 9950/1000/950, alternating pages ms 137,324,163,358,158,201,216,322,156,157
+PASS live route middleware 401 anonymous, 403 disabled, 409 legacy DELETE and unknown confirmation
+PASS browser RTL light/dark table/cards navigation 360
+PASS browser RTL light/dark table/cards navigation 390
+PASS browser RTL light/dark table/cards navigation 412
+PASS browser RTL light/dark table/cards navigation 768
+PASS browser RTL light/dark table/cards navigation 1280
+PASS browser RTL light/dark table/cards navigation 1920
+PASS browser explicit single confirmation committed, refreshed and no longer in stock
+PASS browser 01, 18–25 15 cells, zero prefetch, one lazy lookup, no write, expired preview
+PASS 04/27 37/0/37/0 preserved {"ledger":{"_sum":{"amount":22},"_count":3},"sessions":{"_sum":{"acctinputoctets":"7050","acctsessiontime":7050},"_count":47},"sales":{"_sum":{"snapshotSellingPrice":470},"_count":47},"commissions":{"_sum":{"amount":2}},"archived":{"_sum":{"archivedTotalBytes":"123"}}}
+PASS grant change without changing union invalidates preview, PPPoE collision retained auth
+PASS 05/06/07/12/13/14/15/26 ledger, commission, archive, rollback, concurrency, drift, expiry, role
+PASS 03/11 1000 mixed preview/commit ms 221 477
+PASS D30-D34 two workers, abandoned claim, bounded retry to review, audited requeue
+PASS disconnected NAS simulated, pending queue, no invented accounting; protected output and attempts
+PASS 08/09 simulated reconnected NAS, targeted ACK awaits Stop, NAK remains pending
+PASS 10 SQL late stop 150 -> 180 twice, delta 30, no synthetic Stop
+PASS 11 whole batch 5/1/4/0 including sold, printed, expired, paused and unused. Aden date and distributor filter excluded the other agent
+PASS B02 historical detail alone protects unmarked stock and survives retirement
+PASS B04-B09 one session counted once across three stores, incomplete or inconsistent evidence held for review
+PASS A11 1005 equal timestamps, two disjoint pages

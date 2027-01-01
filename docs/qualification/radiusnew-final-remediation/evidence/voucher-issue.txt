@@ -1,0 +1,9 @@
+voucher-issue   2027-01-01 21:01 UTC
+6bf4b7d020ecb981152009f2ae742de59029f952 adapter fix bd57e22 (pre-commit working tree)
+# PASS: controlled intra-part, prior-part and archive collisions; rollback after RADIUS; concurrent retry; 4,000 distinct 6-digit cards; radcheck 4,000 / radusergroup 4,000 / radgroupreply 12,000; both price snapshots 200 after change to 999.
+# PASS: admin request validation, inactive operator, numbered mobile retry, legacy conflict and no excess stock.
+# Subtest: M07 | resumable 2 × 2,000 numeric vouchers with collisions and lost acknowledgements
+# tests 1
+# pass 1
+# fail 0
+# skipped 0

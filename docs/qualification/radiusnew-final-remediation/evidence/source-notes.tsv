@@ -1,0 +1,12 @@
+مصدر	بصمة نص Git	التاريخ UTC	المقطع أو المقارنة
+https://github.com/OWASP/CheatSheetSeries/blob/HEAD/cheatsheets/Authorization_Cheat_Sheet.md	24b839683e2c6d99e68819019c8bd9eba0b8c123	2027-01-01	المنع الافتراضي وإعادة التحقق لكل طلب. قورن بسحب العضوية بين المعاينة والتثبيت.
+https://github.com/OWASP/CheatSheetSeries/blob/HEAD/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.md	feb9da9fe04af9a51eb176fd40bd0e9353f91a66	2027-01-01	هوية المالك القادمة من العميل مرشح فقط. تحقق الخادم من كل وجهات الدفعة ورفض جهة أخرى.
+https://github.com/OWASP/CheatSheetSeries/blob/HEAD/cheatsheets/Logging_Cheat_Sheet.md	478c2a62fc2022830e82902f489376244787e675	2027-01-01	استبعاد كلمات المرور والرموز ومعرّفات الجلسات. قورن بحدث A48 وبصمة المعاينة.
+https://github.com/OWASP/CheatSheetSeries/blob/HEAD/cheatsheets/Session_Management_Cheat_Sheet.md	807708f8ad28bb9948c312923fcdd505b4af384e	2027-01-01	تجديد هوية الجلسة بعد تغيير الحقوق. رُفض الرمز السابق بعد إعادة التفويض في مختبر التفعيل.
+https://github.com/OWASP/CheatSheetSeries/blob/HEAD/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md	32aa2810f8155288c04d6c5214a652a8759ab1f8	2027-01-01	تحديد الوجهات الموثوقة وخطر إعادة التوجيه. لم يفتح تسجيل الطبق عنوان اتصال حرًا يرسله المفوض.
+https://github.com/microsoft/playwright/blob/HEAD/docs/src/emulation.md	2a23afa1b154a9e33aab4994a501affe1e0ed27c	2027-01-01	محاكاة إعدادات العرض داخل المتصفح. فصلت لقطات Chromium عن الأجهزة الفعلية.
+https://github.com/taskforcesh/bullmq/blob/HEAD/docs/gitbook/guide/retrying-failing-jobs.md	4fc75347a0781467b15ba4daf0782bfd3e6a4c64	2027-01-01	سقف المحاولات والانتظار الأسي. مقارنة بالجدول المحلي ذي المحاولات الخمس من دون إدخال خدمة إضافية.
+https://github.com/openwisp/openwisp-radius/blob/HEAD/README.rst	df7abd031283a77f2747d1cf27ba66973b7017b9	2027-01-01	فصل واجهة الإدارة وواجهة REST عن قاعدة FreeRADIUS. استمر القرار المركزي رغم تعطيل التفويض.
+https://github.com/openwisp/openwisp-monitoring/blob/HEAD/README.rst	5cdae19303b3f3ea232abe2f8e87f974760a1dee	2027-01-01	فصل جمع المؤشرات والتنبيهات عن خدمات الدخول. لا يثبت الوصول الإداري حداثة المحاسبة.
+https://github.com/sparky8512/starlink-grpc-tools/blob/HEAD/README.md	b002230492457eeac6c7fe10c216970d76809b4e	2027-01-01	مصدر مجتمعي. بعض البيانات تتطلب إذنًا مستقلًا على الطبق. لا استنتاج لإتاحة موقع أو قراءة أو اشتراك تجاري.
+https://github.com/bingattban/WiFiRoam/blob/HEAD/README.md	b1bff09171b73722ae6798d90fafe3a4732138b9	2027-01-01	وصف تجوال مركزي مع بقاء مرور العميل محليًا. قورن بفصل الشبكة المستخدمة عن أصل البيع. لم تعتمد قواعد التسوية الخارجية.

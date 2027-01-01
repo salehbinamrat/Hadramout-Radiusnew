@@ -1,0 +1,16 @@
+devices   2027-01-01 21:05 UTC
+f67df69bd11de87632ab0cacf5bc4608f0cad7ab queue changes later committed f67df69
+✔ isolated A B C A C B, operator and install boundaries, mismatch, duplicate account approval and selective clearing (770.816361ms)
+PASS T57 fresh worker ignored archived node, no network reads, audit retained
+PASS R27 address reused with a new identity, no sample, lease, old command or timer inherited
+✔ ping-only registration, down x3, one recovery, no key entry or credentials sent on untrusted identity (173.900304ms)
+✔ simultaneous manual requests, loss after dispatch, confirmed count, missed and revoked timers (493.117295ms)
+✔ durable scoped batches: two dishes, one revoked credential, isolated retry and invoice-only delegation (752.352554ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2974.614629

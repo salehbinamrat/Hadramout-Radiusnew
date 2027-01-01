@@ -1,0 +1,27 @@
+مختبر	نهاية التدوين	بصمة الشفرة المطابقة أو المرجعية	حدود المطابقة	الدليل المنقح
+bench	2027-01-01 21:22 UTC	ac4e82cfb0c49ecdece7093f4f60512b12f77519		evidence/bench.txt
+removal	2027-01-01 21:35 UTC	84e72c3d2b941f5f4f000c181f2abe7d9938cc72	A24 A34 A48 including 37 ledgers	evidence/removal.txt
+owners	2027-01-01 21:28 UTC	9885774dc1a162f385b7884286a456f19ec032d8	delegated authorization through confirmation	evidence/owners.txt
+owners-early	2027-01-01 21:15 UTC (بدء)	a3e380711703686575800991aa0b6820c4d4e812	original log start, copied at 21:28 UTC	evidence/owners-early.txt
+presence	2027-01-01 21:16 UTC	62f1dfe8ba7d6d3b068753b803359deedde7db19		evidence/presence.txt
+scope	2027-01-01 21:16 UTC	62f1dfe8ba7d6d3b068753b803359deedde7db19		evidence/scope.txt
+remediation	2027-01-01 21:06 UTC	f67df69bd11de87632ab0cacf5bc4608f0cad7ab	queue changes later committed f67df69	evidence/remediation.txt
+upgrade	2027-01-01 21:16 UTC	62f1dfe8ba7d6d3b068753b803359deedde7db19	migration checkpoints 62f1dfe	evidence/upgrade.txt
+failover	2027-01-01 21:25 UTC	a38ee0e4fe17ddaa82922cd0698a6be2a58754e2	B22 replay and failover	evidence/failover.txt
+outage	2027-01-01 21:22 UTC	ac4e82cfb0c49ecdece7093f4f60512b12f77519		evidence/outage.txt
+manager-activation	2027-01-01 21:20 UTC	f67df69bd11de87632ab0cacf5bc4608f0cad7ab		evidence/manager-activation.txt
+owners-ui	2027-01-01 21:19 UTC	f67df69bd11de87632ab0cacf5bc4608f0cad7ab		evidence/owners-ui.txt
+devices	2027-01-01 21:05 UTC	f67df69bd11de87632ab0cacf5bc4608f0cad7ab	queue changes later committed f67df69	evidence/devices.txt
+print-stock	2027-01-01 21:01 UTC	6bf4b7d020ecb981152009f2ae742de59029f952	print changes through 6bf4b7d (pre-commit working tree)	evidence/print-stock.txt
+voucher-pdf	2027-01-01 20:58 UTC	cd5aa9127043a6452de14e66750fa6dce3071470	print changes through 6bf4b7d (pre-commit working tree)	evidence/voucher-pdf.txt
+voucher-access	2027-01-01 21:01 UTC	6bf4b7d020ecb981152009f2ae742de59029f952	commission fix bd57e22 (pre-commit working tree)	evidence/voucher-access.txt
+voucher-export	2027-01-01 20:58 UTC	cd5aa9127043a6452de14e66750fa6dce3071470	print changes through 6bf4b7d (pre-commit working tree)	evidence/voucher-export.txt
+agent-quote	2027-01-01 21:00 UTC	6bf4b7d020ecb981152009f2ae742de59029f952	commission, adapter fixes on tree bd57e22 (pre-commit working tree)	evidence/agent-quote.txt
+agent-stock	2027-01-01 21:01 UTC	6bf4b7d020ecb981152009f2ae742de59029f952	commission and stock changes bd57e22 (pre-commit working tree)	evidence/agent-stock.txt
+voucher-issue	2027-01-01 21:01 UTC	6bf4b7d020ecb981152009f2ae742de59029f952	adapter fix bd57e22 (pre-commit working tree)	evidence/voucher-issue.txt
+profile-impact	2027-01-01 20:59 UTC	cd5aa9127043a6452de14e66750fa6dce3071470	print changes through 6bf4b7d (pre-commit working tree)	evidence/profile-impact.txt
+voucher-balance-browser	2027-01-01 21:11 UTC	c44ea7e29101651d2890a4cf0bdb33272888f3f8	component exercise before commit, UI sources as of c44ea7e	evidence/voucher-balance-browser.txt
+voucher-issuance-browser	2027-01-01 21:12 UTC	c44ea7e29101651d2890a4cf0bdb33272888f3f8	component exercise before commit, UI sources as of c44ea7e	evidence/voucher-issuance-browser.txt
+radius-central-browser	2027-01-01 21:12 UTC	c44ea7e29101651d2890a4cf0bdb33272888f3f8	component exercise before commit, UI sources as of c44ea7e	evidence/radius-central-browser.txt
+outage-retest-1	2027-01-01 21:38 UTC	84e72c3d2b941f5f4f000c181f2abe7d9938cc72	standalone isolated fresh database	evidence/outage-retest-1.txt
+outage-retest-2	2027-01-01 21:40 UTC	84e72c3d2b941f5f4f000c181f2abe7d9938cc72	standalone isolated fresh database	evidence/outage-retest-2.txt

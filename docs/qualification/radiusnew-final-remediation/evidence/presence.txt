@@ -1,0 +1,14 @@
+presence   2027-01-01 21:16 UTC
+62f1dfe8ba7d6d3b068753b803359deedde7db19
+PASS accounting alert evidence excludes pending networks and separates stale records
+PASS view permission alone cannot export or print
+PASS no financial fields or finance endpoints with dashboard.view alone
+PASS API scope, restricted dashboard and sessions
+PASS A08 same local name separated across routers and services, two devices on one account
+PASS local service coverage, failed sibling, multi-router partial, late reply
+PASS roaming visible, inventory and code masked, search denied
+PASS A07 T49 ten isolated recoveries 74/81, ten link-down transitions 74/80 partial
+PASS SQL reconciliation, two simulated reads, concurrent update protected, late delta 30
+PASS R12 same-second Start required exact admission, earlier attempt, wrong source and missing link held
+PASS A09 A13 T34 T35 SQL 0,100,150,150 then 180,180,100 -> 180 B / 180 s, +30, sibling unchanged
+PASS 64-bit directions > 4 GiB 9007199254740999

@@ -1,0 +1,13 @@
+print-stock   2027-01-01 21:01 UTC
+6bf4b7d020ecb981152009f2ae742de59029f952 print changes through 6bf4b7d (pre-commit working tree)
+# PASS E23-E27 exact ordered 1000, two PDF chunks, existing job replay, foreign network excluded, moved router denied, ms 1404
+# PASS: stock handoff revalidates versions and scope. Thermal selection is per card.
+# PASS M14: thermal admin/agent text and HTML use live owner and voucher ID. Cross-agent access and stale IDs denied. CSV reports the issue price.
+# PASS M14: 501 = 500 + 1. Card 501 activated after preparation blocked HTML, direct output, CSV, unified CSV, preview and retry. Part 1 remained confirmed once.
+# PASS M14: original issue price 200 after tariff changed to 400. Part 2 serial 0501. Restored status, reused code, mismatched ID and disabled stock rejected.
+# PASS M14: explicit reprint v2 recorded separately. Stale confirmations rejected. No extra vouchers or duplicate completed parts.
+# Subtest: tests/print-stock.lab.cjs
+# tests 1
+# pass 1
+# fail 0
+# skipped 0

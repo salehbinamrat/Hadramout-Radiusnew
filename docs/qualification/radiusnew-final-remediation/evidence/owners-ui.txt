@@ -1,0 +1,8 @@
+owners-ui   2027-01-01 21:19 UTC
+f67df69bd11de87632ab0cacf5bc4608f0cad7ab
+PASS R36 held refresh from Najm returned after Tarim, pending state and selection retained
+PASS A05 T46 R31 Chromium pending, unavailable, scoped alert, partial, empty, disconnected, recovered 74/80
+PASS R17 same subscriber moved, admin + manager Chromium, exported CSV, Tarim 1000, Mukalla 500, total 1500
+PASS T14 Chromium preview invalidated on edit, confirmed move, history unchanged
+PASS Chromium admin save, real web login/DB, no finance, 74/80, pending, 74/80 and logout
+PASS R11 Chromium stale queue masked card, four service reads in two rounds, 1 audited close, 80 fresh kept

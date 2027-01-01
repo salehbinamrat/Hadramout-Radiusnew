@@ -1,0 +1,21 @@
+2027-01-01 UTC   Disposable laboratory, synthetic fixtures only.
+Base 013925a9af84ba382a09c82d35008035d280a904
+Runtime sources c44ea7e29101651d2890a4cf0bdb33272888f3f8
+Code + tests 84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+
+B02   Before patch: expected 0 hard, observed 1. Reproduced in B02-before.txt.
+      After patch: preserved with reconciled usage. See removal.txt.
+Allocation   Early denial of a first cash sale with an allocated reseller fee (409).
+      Corrected in bd57e22. See agent-stock.txt and agent-quote.txt.
+Runner   Early interrupted lab shell failed near a case delimiter during editing.
+      Rerun on finalized script and bash syntax validation succeeded.
+Outage   21:19 UTC pre-outage Start assertion failed after second NAS admission.
+      central-failover.lab.cjs packet line 101, main line 184. Cause unresolved.
+      Isolated repeat 21:22 UTC passed. See outage.txt.
+E08   First case waited for a network response that was aborted and timed out.
+      Repeat held a parsed response, checked the aborted signal and retained the new balance.
+      See removal.txt, also E04 E05 E09 E10.
+CLI   Prisma engine digest request returned HTTP 403. No integrity bypass.
+Gate   delegation-boundary-lab failed. See checks.txt. No permit or pin changes.
+outage-retest-1 2027-01-01 21:38 UTC exit 0 on 84e72c3d2b941f5f4f000c181f2abe7d9938cc72 R33 and B22 passed.
+outage-retest-2 2027-01-01 21:40 UTC exit 0 on 84e72c3d2b941f5f4f000c181f2abe7d9938cc72 R33 and B22 passed.

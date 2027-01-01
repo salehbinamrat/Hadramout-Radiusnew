@@ -1,0 +1,31 @@
+رقم	اختبار سابق	سابق	إعادة التقييم	القيد	دليل
+01	تحديد صفحة 453 منتظرًا و37 منتهيًا و10 نشطة ثم المتاح فقط	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/removal.txt
+02	9950 كرتًا وطلب 1000 في الصفحتين الأولى والعاشرة	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/removal.txt
+03	معاينة وتأكيد 1000 معرّف مختلط	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/removal.txt
+04	طلب expired مع شبكة وراوتر ودفعة وباقة وبحث	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/removal.txt
+05	إزالة كرت متاح والتحقق من البصمة	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/removal.txt
+06	منتظر مع قيد دخل أو عمولة	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/removal.txt
+07	منتظر مع أرشيف فقط	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/removal.txt
+08	سحب كرت نشط وطلب فصل محدد	PARTIAL	BLOCKED	ACK وNAK محاكاة، يحتاج RouterOS	evidence/removal.txt
+09	عطل الراوتر ثم أعد تفعيله وأعد المحاولة	PARTIAL	BLOCKED	ACK وNAK محاكاة، يحتاج RouterOS	evidence/removal.txt
+10	Start ثم Interim 150 ثم إزالة وStop 180 مرتين	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/failover.txt
+11	دفعة منتظر ومباع ومطبوع وموقوف ومنتهي معًا	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/removal.txt
+12	حقن فشل عند إنشاء سجل الإزالة بعد الحذف داخل المعاملة	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/removal.txt
+13	تأكيدان متزامنان بالرمز نفسه	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/removal.txt
+14	تغيير الحالة أو إثبات الإخراج أو نقل منحة بين كرتين	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/removal.txt
+15	سحب جلسة المسؤول بعد المعاينة وتعطيل المدير واختبار هوية أخرى	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/owners.txt
+16	تجربة مفوض وغير مفوض وغياب إذن الفصل عند النشاط	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/owners.txt
+17	دفعة مشتركة بين تريم والمكلا	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/owners.txt
+18	فحص الخليتين 10 و11	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/removal.txt
+19	عدّ الرؤوس والخلايا في العرض الكامل	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/removal.txt
+20	فتح رصيد أول صف ومطابقة الهوية المقنّعة	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/removal.txt
+21	تحميل 1000 كرت ومراقبة الطلبات	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/removal.txt
+22	فتح الرصيد مع مراقبة التحديد والكتابات	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/removal.txt
+23	جدول وبطاقات بعروض 360 و390 و412 و768 و1280 و1920	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/removal.txt
+24	قياس امتداد المستند وحدود أزرار التنقل والقائمة	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/removal.txt
+25	العربية RTL ونهاري وليلي في العرضين	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/removal.txt
+26	1001 معرّف ودفعة أكبر من 2000	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/removal.txt
+27	مقارنة القيود والعمولات وأسعار البيع والاستهلاك في بيانات الاختبار	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/removal.txt
+28	ترقية قواعد مأهولة واختبار فشل جزئي واستعادة	PASS	LAB_VERIFIED	راجع التأكيدات الفعلية في ملف المختبر	evidence/upgrade.txt
+29	إعادة تشغيل اختبارات الإصلاح السابق الـ39	BLOCKED	BLOCKED	نجح عقد المستودع 39، مجموعة الملحق الخارجي لم تتوفر	evidence/checks.txt
+30	Next.js وMariaDB وFreeRADIUS وFlutter وMikroTik	PARTIAL	IN_PROGRESS	نجح البناء والخدمات المعزولة. بقيت الأجهزة وFlutter	evidence/checks.txt

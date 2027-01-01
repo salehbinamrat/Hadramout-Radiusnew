@@ -1,0 +1,7 @@
+voucher-pdf   2027-01-01 20:58 UTC
+cd5aa9127043a6452de14e66750fa6dce3071470 print changes through 6bf4b7d (pre-commit working tree)
+# Subtest: Image PDF, credentials, eligibility and permanent code reservation
+# tests 1
+# pass 1
+# fail 0
+# skipped 0
