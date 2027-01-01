@@ -157,12 +157,38 @@ test('hybrid registry and remote-site lifecycle use real isolated MariaDB record
   assert.equal(ready.recoverySupported,true);
   assert.equal(ready.dellRecovery,0);
   assert.equal((await history()).status,'success');
+  // Replace only the privileged subprocess. Route parsing, binding, validation,
+  // preview tickets, authorization and database writes follow production code.
+  let vacancy=false, pppUp=false;
+  const dualOps=[],dualGrants=[];
+  const childProcess=require('node:child_process');
+  const execFile=childProcess.execFile;
+  t.mock.method(childProcess,'execFile',(path,args,options,done)=>{
+    if(path!=='/usr/bin/sudo')return execFile(path,args,options,done);
+    assert.deepEqual(args,['-n','--','/usr/local/sbin/hadramout-managed-link']);
+    return {stdin:{on(){},end(raw){
+      const {op,gateway,site}=JSON.parse(raw);
+      assert.equal(gateway.pin,d.pin);
+      assert.doesNotMatch(raw,/synth-password|secret|username/);
+      dualOps.push(op);
+      if(op==='apply')dualGrants.push(site.radius);
+      if(op==='vacancy')assert.deepEqual(Object.keys(site).sort(),['ip','slot']);
+      else assert.equal(site.nas,site.ip);
+      queueMicrotask(()=>done(null,JSON.stringify({ok:true,checked:vacancy,committed:true,
+        ppp:pppUp,routes:pppUp,dellAge:4,firewall:true,token:'not-for-client'})));
+    }}};
+  });
+  require('node:module').syncBuiltinESMExports();
   const input={gatewayId:id,name:'المكلا',slot:3,kind:'v7',tunnelIp:'10.80.10.3',hubPublicIp:pair.host,hubTunnelIp:d.hub,
     dellTunnelIp:d.dell,wgInterface:pair.iface,wgPort:d.port,apiPort:8729,apiUsername:'lab',apiPassword:'synth-password',routerOsVersion:'v7'};
   await check(sites.POST(req({...input,tunnelIp:'10.80.12.3'})),409);
   await check(sites.POST(req({...input,wgPublicKey:owner})),409);
   await check(sites.POST(req({...input,wgPublicKey:'A'.repeat(43)+'='})),400);
   await check(sites.POST(req({...input,routerOsVersion:'RouterOS v6.49.17 (long-term)'})),400);
+  await check(sites.POST(req(input)),409);
+  assert.equal(dualOps.at(-1),'vacancy');
+  assert.equal(await prisma.remoteSite.count(),0);
+  vacancy=true;
   const {site}=await check(sites.POST(req({...input,routerOsVersion:'RouterOS v7.18.2 (stable)'})),201);
   assert.equal(site.routerOsVersion,'7.18.2');
   const info=await check(api.GET());
@@ -489,6 +515,65 @@ test('hybrid registry and remote-site lifecycle use real isolated MariaDB record
   await check(selected.DELETE(req({authorized:true,...captured},'DELETE'),ctx),409);
   await check(selected.DELETE(req({authorized:true,...await target()},'DELETE'),ctx));
   assert.equal(await prisma.appFlag.count({where:{key:{startsWith:'links.retired.'+site.id+'.'}}}),0);
+  {
+    const v6={...input,kind:'v6_l2tp',routerOsVersion:'6.49.20',board:'RB Lab',featuresChecked:true,
+      name:'مختبر النقل',slot:9,tunnelIp:'10.80.10.9'};
+    await check(sites.POST(req({...v6,board:undefined})),409);
+    const saved=(await check(sites.POST(req(v6)),201)).site;
+    assert.equal(saved.status,'saved');
+    assert.equal(saved.radiusEnabled,false);
+    assert.equal(saved.wgPublicKey,null);
+    const pppCtx={params:Promise.resolve({id:saved.id})};
+    const siteOp=async(action,status=200,extra={})=>{
+      const {revision,routerRevision}=await target(saved.id);
+      return check(api.POST(req({id,siteId:saved.id,revision,routerRevision,action,authorized:true,...extra})),status);
+    };
+    const inventory=(await check(api.GET())).gateways[0];
+    assert.match(inventory.sites.find(s=>s.id===saved.id).bootstrap,/allow=mschap2 .*disabled=yes/);
+    // Existing saved record from the previous standalone wizard, with no host mutations.
+    await prisma.remoteSite.update({where:{id:saved.id},data:{onboardingMode:'management_only',notes:null,status:'configured'}});
+    const proof={board:'RB Lab',featuresChecked:true};
+    assert.equal((await check(api.GET())).gateways[0].candidates[0].siteId,saved.id);
+    blockEdit=true;
+    await siteOp('review_ppp',403,proof);
+    blockEdit=false;
+    await siteOp('adopt_ppp',409,proof);
+    await siteOp('review_ppp',200,proof);
+    await siteOp('adopt_ppp',409,{...proof,board:'Changed'});
+    await siteOp('adopt_ppp',200,proof);
+    await siteOp('adopt_ppp',409,proof);
+    await siteOp('apply',409);
+    await siteOp('preview');
+    await siteOp('apply');
+    await siteOp('apply',409);
+    const changeRadius=async(action,status=200)=>check(selected.PATCH(req({action,authorized:true,
+      ...await target(saved.id)},'PATCH'),pppCtx),status);
+    await changeRadius('enable_radius',409);
+    const inspectPpp=async()=>check(verification.POST(req(await target(saved.id)),pppCtx));
+    assert.equal((await inspectPpp()).checks.transportReady,false);
+    pppUp=true;
+    const inspected=await inspectPpp();
+    assert.equal(inspected.checks.transportReady,true);
+    assert.equal(inspected.checks.gateway.age,null);
+    assert.equal(inspected.checks.gateway.ppp,true);
+    assert.equal(inspected.checks.radiusEnabled,false);
+    await changeRadius('enable_radius');
+    assert.equal((await prisma.router.findUniqueOrThrow({where:{id:saved.routerId}})).authMode,'radius');
+    const withoutAccounting=await inspectPpp();
+    assert.equal(withoutAccounting.checks.radiusValidated,false);
+    assert.equal(withoutAccounting.checks.actuallyConnected,false);
+    await siteOp('suspend',409);
+    await changeRadius('disable_radius');
+    assert.equal((await prisma.router.findUniqueOrThrow({where:{id:saved.routerId}})).authMode,'local');
+    assert.deepEqual(dualGrants,[false,true,false]);
+    await siteOp('suspend');
+    const drop=async(status)=>check(selected.DELETE(req({authorized:true,...await target(saved.id)},'DELETE'),pppCtx),status);
+    await drop(409);
+    await siteOp('rollback');
+    await drop(200);
+    assert.deepEqual(dualOps.filter(op=>!['vacancy','preview'].includes(op)),[
+      'apply','inspect','inspect','inspect','apply','inspect','apply','suspend','rollback']);
+  }
   const adopted=(await check(sites.POST(req({...input,name:'قائم',slot:4,tunnelIp:'10.80.10.4',
     existingPeer:true,wgPublicKey:pub()})),201)).site;
   const existingCtx={params:Promise.resolve({id:adopted.id})};

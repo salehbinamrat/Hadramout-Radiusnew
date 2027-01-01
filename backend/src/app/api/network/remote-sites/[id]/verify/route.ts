@@ -58,7 +58,8 @@ export async function POST(
     if(managed && ((!site.dellApplied&&!readOnly)||['recovering','isolating','isolated','stopping'].includes(site.status)))
       return NextResponse.json({error:'طبّق إعدادات الإدارة أولاً.'},{status:409});
     let fault:ReturnType<typeof gatewayFault>|null=null;
-    const remote=managed ? await inspectSite(site).catch(error=>{
+    const managedPpp=managed && site.kind==='v6_l2tp';
+    const remote=managed ? await (managedPpp?(await import('@/server/managed-links')).inspectPpp(site):inspectSite(site)).catch(error=>{
       fault=gatewayFault(error);
       return null;
     }) : null;
@@ -85,11 +86,11 @@ export async function POST(
     const siteChecks = probe.sites as Record<string, { inAllowedIps?: boolean; returnRouteReady?: boolean }> | undefined;
     const wgInterfaceUp = !directPpp && probe.ok && live?.interfaceUp === true;
     // Keep the older leg for expiry. The diagnostic response carries both independent ages.
-    const age = managed ? remote && remote.dellAge!==null && remote.age!==null
+    const age = managedPpp ? remote?.dellAge : managed ? remote && remote.dellAge!==null && remote.age!==null
       ? Math.max(remote.dellAge,remote.age) : null : directPpp ? null : live?.siteHandshakeAgeSec;
     const handshakeAgeSec = probe.ok && (!pinned || live?.peerMatched===true) && typeof age === 'number' && Number.isSafeInteger(age) && age >= 0 && age <= 2147483647 ? age : null;
     const handshakeFresh = handshakeAgeSec !== null && handshakeAgeSec <= 180;
-    const pppPeerUp = directPpp && probe.ok && live?.pppPeerUp === true && site.tunnelIp === site.nasSourceIp;
+    const pppPeerUp = managedPpp ? !!remote && 'ppp' in remote && remote.ppp===true : directPpp && probe.ok && live?.pppPeerUp === true && site.tunnelIp === site.nasSourceIp;
     const returnRouteReady = probe.ok && targets.every(ip =>
       siteChecks?.[ip]?.returnRouteReady === true && (directPpp ? pppPeerUp : siteChecks[ip].inAllowedIps === true));
     const transportReady = (!pinned||live?.peerMatched===true) && returnRouteReady && (directPpp ? pppPeerUp : wgInterfaceUp && handshakeFresh);
