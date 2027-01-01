@@ -110,7 +110,7 @@ recovery_database() {
   if $MAINTENANCE &&
       [ "$(as_app git -C "$APP" rev-parse HEAD)" = "$LOCAL" ]; then
     case "$LOCAL" in
-      "$PRESENCE_BASE") before=43; after=44 ;;
+      "$PRESENCE_BASE") before=43; after=45 ;;
       "$DEVICES_BASE") before=42; after=43 ;;
       *) return 1 ;;
     esac
@@ -293,12 +293,12 @@ read -r tree bytes from_version to_version policy restore_source <<<"$approved"
 case "$policy" in
   unchanged) verify_history "$APP" ;;
   airmax-24-to-25) [ "$restore_source" = "-" ] ;;
-  dell42-maintenance|presence44-maintenance)
+  dell42-maintenance|unified45-maintenance)
     $MAINTENANCE || exit 1
     [ "$restore_source" = "-" ]
-    if [[ $policy == presence44-maintenance ]]; then
+    if [[ $policy == unified45-maintenance ]]; then
       [[ $LOCAL == "$PRESENCE_BASE" ]]
-      before=43; after=44
+      before=43; after=45
     else
       [[ $LOCAL == "$DEVICES_BASE" ]]
       before=42; after=43
@@ -402,8 +402,9 @@ sync -f "$PRIVATE"
 stop_services "${SERVICES[@]}"
 mkdir -m 700 "$BACKUP"
 if [ "$expand" = 1 ]; then
-  if [[ $policy == presence44-maintenance ]] && $MAINTENANCE; then
-    as_app cat "$STAGE/backend/prisma/migrations/20270101000100_central_presence/migration.sql" >"$BACKUP/presence44.sql"
+  if [[ $policy == unified45-maintenance ]] && $MAINTENANCE; then
+    as_app cat "$STAGE/backend/prisma/migrations/20261231000100_starlink_billing/migration.sql" >"$BACKUP/billing44.sql"
+    as_app cat "$STAGE/backend/prisma/migrations/20270101000100_central_presence/migration.sql" >"$BACKUP/presence45.sql"
   elif $MAINTENANCE; then
     as_app cat "$STAGE/backend/prisma/migrations/20261230000100_antenna_starlink/migration.sql" >"$BACKUP/dell42.sql"
   else

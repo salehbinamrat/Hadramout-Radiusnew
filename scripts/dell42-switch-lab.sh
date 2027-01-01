@@ -9,7 +9,8 @@ repo_git() { git -c "safe.directory=$GITHUB_WORKSPACE" --no-replace-objects "$@"
 [[ $(repo_git rev-parse HEAD) == "${GITHUB_SHA:?}" ]]
 [[ $(repo_git rev-parse "$base^{tree}") == 96bfc831261cef0e13e5794b924b4687d581bba0 ]]
 repo_git merge-base --is-ancestor "$base" HEAD
-[[ $(repo_git diff --name-status "$base" HEAD -- backend/prisma/migrations) == $'A\tbackend/prisma/migrations/20270101000100_central_presence/migration.sql' ]]
+[[ $(repo_git diff --name-status "$base" HEAD -- backend/prisma/migrations) == $'A\tbackend/prisma/migrations/20261231000100_starlink_billing/migration.sql\nA\tbackend/prisma/migrations/20270101000100_central_presence/migration.sql' ]]
+echo 'fda165a34658eb2a76cc9e777fdf30a1d054a21104850d969ab6d8d86b750730  backend/prisma/migrations/20261231000100_starlink_billing/migration.sql' | sha256sum -c -
 echo '2cc427eb61a9fde4366f1cb8d1b5b63377e27748422e97c88f289fc5e5f5d166  backend/prisma/migrations/20270101000100_central_presence/migration.sql' | sha256sum -c -
 
 node scripts/verify-dell42-maintenance.mjs transition "$base" "$GITHUB_SHA"
@@ -43,8 +44,9 @@ history() {
   sql "SELECT migration_name,checksum,IF(finished_at IS NULL,0,1),DATE_FORMAT(started_at,'%Y%m%d%H%i%s.%f') FROM _prisma_migrations WHERE rolled_back_at IS NULL ORDER BY started_at" |
     node "$ROOT/deploy/check-migration-history.mjs" "$1"
 }
-history beforePresence
+history beforeUnified
 mariadb -uroot --default-character-set=utf8mb4 hadramout_dell42_lab < scripts/phase5a/database-fixtures.sql
+mariadb -uroot hadramout_dell42_lab < scripts/billing44-fixture.sql
 mariadb -uroot hadramout_dell42_lab < scripts/presence44-fixture.sql
 sql "INSERT INTO radreply (username,attribute,op,value) VALUES ('dell42_lab','Reply-Message','=','before')"
 for part in backend frontend; do
@@ -80,7 +82,8 @@ verify_running() {
 verify_running "$base" before 4000
 chmod 711 "$DIR"
 mkdir -m 700 "$DIR/dell-backup"
-install -m 600 backend/prisma/migrations/20270101000100_central_presence/migration.sql "$DIR/dell-backup/presence44.sql"
+install -m 600 backend/prisma/migrations/20261231000100_starlink_billing/migration.sql "$DIR/dell-backup/billing44.sql"
+install -m 600 backend/prisma/migrations/20270101000100_central_presence/migration.sql "$DIR/dell-backup/presence45.sql"
 bash "$tool/db-backup-verify.sh" hadramout_dell42_lab "$DIR/dell-backup" "$DIR/dell-restore"
 (cd "$DIR/dell-backup" && sha256sum -c database.sha256)
 pm2 stop "${apps[@]}"
@@ -104,6 +107,8 @@ PY
 mariadb -uroot -BN hadramout_dell42_lab <"$DIR/rows.sql" >"$DIR/rows.before"
 pnpm --filter @salfanet/backend exec prisma migrate deploy
 history complete
+[[ $(sql "SELECT COUNT(*) FROM starlink_bills WHERE accountId='prior' AND review=1 AND origin='LEGACY'") == 1 ]]
+[[ $(sql "SELECT COUNT(*) FROM starlink_accounts WHERE id='prior' AND balances IS NULL AND verifiedAt IS NULL") == 1 ]]
 [[ $(sql "SELECT COUNT(*) FROM voucher_nas_access WHERE voucherId='prior' AND routerId='owner44'") == 1 ]]
 [[ $(sql "SELECT COUNT(*) FROM hotspot_vouchers WHERE id='prior' AND routerId='owner44' AND status='WAITING'") == 1 ]]
 pnpm --filter @salfanet/backend exec prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code
@@ -125,24 +130,28 @@ pm2 stop hadramout-fixture-backend
 if verify_proxy_health "$GITHUB_SHA" "$origin"; then exit 1; fi
 switch_build restore "$base" before,after 4050
 history complete
+[[ $(sql "SELECT COUNT(*) FROM starlink_bills WHERE accountId='prior' AND review=1 AND origin='LEGACY'") == 1 ]]
+[[ $(sql "SELECT COUNT(*) FROM starlink_accounts WHERE id='prior' AND balances IS NULL AND verifiedAt IS NULL") == 1 ]]
 [[ $(sql "SELECT COUNT(*) FROM voucher_nas_access WHERE voucherId='prior' AND routerId='owner44'") == 1 ]]
 [[ $(sql "SELECT COUNT(*) FROM hotspot_vouchers WHERE id='prior' AND routerId='owner44' AND status='WAITING'") == 1 ]]
 switch_build apply "$GITHUB_SHA" before,after 4050
 history complete
+[[ $(sql "SELECT COUNT(*) FROM starlink_bills WHERE accountId='prior' AND review=1 AND origin='LEGACY'") == 1 ]]
+[[ $(sql "SELECT COUNT(*) FROM starlink_accounts WHERE id='prior' AND balances IS NULL AND verifiedAt IS NULL") == 1 ]]
 [[ $(sql "SELECT COUNT(*) FROM voucher_nas_access WHERE voucherId='prior' AND routerId='owner44'") == 1 ]]
 [[ $(sql "SELECT COUNT(*) FROM hotspot_vouchers WHERE id='prior' AND routerId='owner44' AND status='WAITING'") == 1 ]]
 mkdir -p "$ROOT/artifacts/dell42"
 BASE="$base" TARGET="$GITHUB_SHA" node --input-type=module - <<'JS'
 import {writeFileSync,readFileSync} from 'node:fs';
 writeFileSync('artifacts/dell42/result.json', JSON.stringify({
-  baseline:process.env.BASE,target:process.env.TARGET,fromMigrations:43,toMigrations:44,
+  baseline:process.env.BASE,target:process.env.TARGET,fromMigrations:43,toMigrations:45,
   environment:'disposable-debian-container',node:process.versions.node,data:'synthetic',
   passed:['baseline-build','candidate-build','prisma-migrate-deploy','schema-parity',
-    'original-columns-preserved','voucher-owner-preserved','backup-restored','switch','failed-health',
+    'original-columns-preserved','voucher-owner-preserved','legacy-billing-preserved','backup-restored','switch','failed-health',
     'rollback-retains-post-upgrade-writes','reapply','freeradius-pap-available'],
   notVerified:['signed-dashboard-worker','reboot-during-upgrade','physical-router',
     'cloud-path-on-Dell','production-accounting-load'],releaseApproved:false
 },null,2)+'\n');
-console.log('::notice::PRESENCE44_REPORT='+JSON.stringify(JSON.parse(readFileSync('artifacts/dell42/result.json','utf8'))));
+console.log('::notice::UNIFIED45_REPORT='+JSON.stringify(JSON.parse(readFileSync('artifacts/dell42/result.json','utf8'))));
 JS
-echo 'PASS: exact Dell 24.0.12 baseline, Prisma44, build switch, failed health, rollback and reapply. Not signed dashboard or reboot qualification.'
+echo 'PASS: exact Dell 24.0.12 baseline, Prisma45, build switch, failed health, rollback and reapply. Not signed dashboard or reboot qualification.'

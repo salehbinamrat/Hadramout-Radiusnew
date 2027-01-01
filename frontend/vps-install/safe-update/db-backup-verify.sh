@@ -51,14 +51,29 @@ trigger_sql="SELECT TRIGGER_NAME,EVENT_MANIPULATION,EVENT_OBJECT_TABLE,ACTION_TI
 cmp -s "$out/triggers.source" "$out/triggers.restored" || exit 1
 # Only the separately authorized Dell transition may supply this exact SQL.
 # It is replayed against the network-disabled restore, never the live socket.
-if [ -e "$out/presence44.sql" ]; then
-  [[ ! -e $out/dell42.sql && ! -e $out/airmax.sql && ! -L $out/presence44.sql &&
-     -f $out/presence44.sql && $(stat -c '%u:%a:%h' "$out/presence44.sql") == 0:600:1 ]]
-  (cd "$out"; printf '%s  presence44.sql\n' 2cc427eb61a9fde4366f1cb8d1b5b63377e27748422e97c88f289fc5e5f5d166 | sha256sum -c - >/dev/null)
-  legacy=$("${restore[@]}" "$db" -e 'SELECT COUNT(*) FROM hotspot_vouchers')
-  "${restore[@]}" "$db" <"$out/presence44.sql"
+if [[ -e $out/billing44.sql || -L $out/billing44.sql || -e $out/presence45.sql || -L $out/presence45.sql ]]; then
+  [[ ! -e $out/dell42.sql && ! -L $out/dell42.sql && ! -e $out/airmax.sql && ! -L $out/airmax.sql ]]
+  # Validate BOTH scripts before running the first on the offline restore.
+  for file in billing44.sql presence45.sql; do
+    [[ ! -L $out/$file && -f $out/$file && $(stat -c '%u:%a:%h' "$out/$file") == 0:600:1 ]]
+  done
+  (cd "$out"; sha256sum --check - >/dev/null <<'SQL_DIGESTS'
+fda165a34658eb2a76cc9e777fdf30a1d054a21104850d969ab6d8d86b750730  billing44.sql
+2cc427eb61a9fde4366f1cb8d1b5b63377e27748422e97c88f289fc5e5f5d166  presence45.sql
+SQL_DIGESTS
+  )
+  legacy=$("${restore[@]}" "$db" -e 'SELECT COUNT(*) FROM starlink_profiles p JOIN starlink_accounts a ON a.id=p.accountId AND a.tenant=p.tenant WHERE p.invoices IS NOT NULL')
+  "${restore[@]}" "$db" <"$out/billing44.sql"
   expanded=$("${restore[@]}" --execute="SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$db' AND table_type='BASE TABLE'")
-  [[ $expanded == "$((count+4))" ]]
+  [[ $expanded == "$((count+5))" ]]
+  [[ $("${restore[@]}" "$db" -e "SELECT COUNT(*) FROM starlink_bills WHERE origin='LEGACY' AND review=1") == "$legacy" ]]
+  [[ $("${restore[@]}" "$db" -e 'SELECT COUNT(*) FROM starlink_accounts WHERE balances IS NOT NULL OR verifiedAt IS NOT NULL') == 0 ]]
+  "${restore[@]}" --execute="$trigger_sql" >"$out/triggers.expanded"
+  cmp -s "$out/triggers.source" "$out/triggers.expanded"
+  legacy=$("${restore[@]}" "$db" -e 'SELECT COUNT(*) FROM hotspot_vouchers')
+  "${restore[@]}" "$db" <"$out/presence45.sql"
+  expanded=$("${restore[@]}" --execute="SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$db' AND table_type='BASE TABLE'")
+  [[ $expanded == "$((count+9))" ]]
   [[ $("${restore[@]}" "$db" -e 'SELECT COUNT(*) FROM hotspot_vouchers') == "$legacy" ]]
   [[ $("${restore[@]}" "$db" -e 'SELECT COUNT(*) FROM voucher_usage_bindings') == 0 ]]
   "${restore[@]}" "$db" -e 'SELECT 1 FROM voucher_nas_access LIMIT 0'

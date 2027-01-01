@@ -1,8 +1,8 @@
 // Validate GitHub's read-only qualification records before exporting evidence.
-import {PRESENCE44,DELL42_BASE} from './dell42-maintenance-permit.mjs';
+import {UNIFIED45,DELL42_BASE} from './dell42-maintenance-permit.mjs';
 export function qualificationReports(run,jobs,annotations,target,presence=false) {
-  const marker=presence?'PRESENCE44_REPORT=':'DELL42_REPORT=';
-  const route=presence?PRESENCE44:{baseline:DELL42_BASE,fromMigrations:42,toMigrations:43};
+  const marker=presence?'UNIFIED45_REPORT=':'DELL42_REPORT=';
+  const route=presence?UNIFIED45:{baseline:DELL42_BASE,fromMigrations:42,toMigrations:43};
   if(!Number.isSafeInteger(run?.id)||run.id<1||!/^[a-f0-9]{40}$/.test(target)||run?.head_sha!==target||run?.head_branch!=='main'||
      run?.event!=='workflow_dispatch'||run?.path!=='.github/workflows/canonical-main-qualification.yml'||
      run?.repository?.full_name!=='salehbinamrat/Hadramout-Radiusnew'||run?.conclusion!=='success'||
@@ -31,7 +31,7 @@ export function qualificationReports(run,jobs,annotations,target,presence=false)
        value.environment!==environment||value.data!=='synthetic'||value.node!=='22.24.0'||
        value.fromMigrations!==route.fromMigrations||value.toMigrations!==route.toMigrations||value.releaseApproved!==false||
        !Array.isArray(value.passed)||!Array.isArray(value.notVerified))throw Error('qualification identity');
-    if(presence&&(!value.passed.includes('voucher-owner-preserved')||
+    if(presence&&(!value.passed.includes('voucher-owner-preserved')||!value.passed.includes('legacy-billing-preserved')||
       (kind==='worker'&&!value.passed.includes('radius-site-pinned'))))throw Error('presence qualification');
     outputs[kind+'-'+os+'.json']={...value,qualification:{runId:run.id,jobId:job.id,os,kind}};
   }

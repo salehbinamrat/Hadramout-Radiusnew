@@ -1,15 +1,5 @@
-/**
- * Phase 32 — Starlink Account Profile Parser & Billing Status Helper
- *
- * Mirrors the simple "Starlink Cash" workflow:
- * - Add a profile with only Name (+ optional Phone; if empty, auto-captured from Starlink account).
- * - Sync by logging into starlink.com directly (Web popup/bookmarklet/paste or Mobile WebView)
- *   without ever storing Starlink passwords or credit card numbers.
- * - Extracts account number (ACC-...), holder name, balance due + multi-currency symbol
- *   (US$, $, ₱, SAR, EUR, YER), due date, and phone number.
- */
-
-export type StarlinkBillingStatus = 'UNKNOWN' | 'PAID' | 'OVERDUE';
+// Legacy, unverified text hints only. Browser sessions are never imported.
+export type StarlinkBillingStatus = 'UNKNOWN' | 'PAID' | 'NO_DUE' | 'CREDIT' | 'OVERDUE';
 export type StarlinkPortalSessionState = 'SIGNED_OUT' | 'SIGNED_IN' | 'EXPIRED';
 
 export interface ParsedStarlinkSnapshot {
@@ -163,17 +153,17 @@ export function computeBillingStatus(params: {
   const now = params.now ?? new Date();
   const text = params.rawText ?? '';
 
-  if (/\b(?:past\s+due|overdue|suspended|payment\s+failed)\b/i.test(text)) {
+  if (/\b(?:past\s+due|overdue)\b/i.test(text)) {
     return 'OVERDUE';
   }
 
   if (params.balanceDue !== null && Number.isFinite(params.balanceDue)) {
     if (params.balanceDue <= 0) {
-      return 'PAID';
+      return params.balanceDue === 0 ? 'NO_DUE' : 'CREDIT';
     }
     if (params.dueDate) {
       const due = params.dueDate instanceof Date ? params.dueDate : new Date(params.dueDate);
-      if (Number.isFinite(due.getTime()) && due.getTime() < now.getTime()) {
+      if (Number.isFinite(due.getTime()) && Math.floor((+due+10800000)/86400000) < Math.floor((+now+10800000)/86400000)) {
         return 'OVERDUE';
       }
     }
@@ -209,7 +199,7 @@ export function profileNeedsUpdate(lastSyncedAt: Date | string | null, now: Date
   if (!lastSyncedAt) return true;
   const ts = lastSyncedAt instanceof Date ? lastSyncedAt.getTime() : Date.parse(lastSyncedAt);
   if (!Number.isFinite(ts)) return true;
-  return now.getTime() - ts >= staleHours * 3600 * 1000;
+  return ts > now.getTime() || now.getTime() - ts >= staleHours * 3600 * 1000;
 }
 
 export function formatStarlinkAmount(

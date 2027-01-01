@@ -65,14 +65,36 @@ const transport = {
 }
 mock(base + 'transport', transport)
 const syncPath = '@/server/services/network/starlink-sync'
-let enterpriseCalls = 0
+let enterpriseCalls = 0,
+  expireOnce = true,
+  forceFailure = false
 mock(syncPath, {
   ...require(syncPath),
   fetchStarlinkEnterpriseBilling: async (number) => {
+    if (number.startsWith('ACC-LAB')) {
+      if ((number === 'ACC-LABB' && expireOnce) || forceFailure) {
+        expireOnce = false
+        throw new (require(syncPath).BillingError)('AUTH')
+      }
+      const due = new Date(Date.now() + 3 * 86400000).toISOString()
+      return {
+        balances: [{ currency: 'USD', dueAmount: 100, due }],
+        balanceDue: 100,
+        currency: 'USD',
+        dueDate: new Date(due),
+        invoices: [{ reference: 'INV-TEST', currency: 'USD', due, amount: 100, status: 'OPEN' }],
+      }
+    }
     assert.equal(number, 'ACC-123456')
     enterpriseCalls++
     await new Promise((resolve) => setTimeout(resolve, 80))
-    return { balanceDue: 24, currency: 'USD', dueDate: null, invoices: [] }
+    return {
+      balances: [{ currency: 'USD', dueAmount: 24, due: null }],
+      balanceDue: 24,
+      currency: 'USD',
+      dueDate: null,
+      invoices: [],
+    }
   },
 })
 const { directory } = require('@/app/api/network/starlink/profiles/directory')
@@ -106,7 +128,7 @@ test('isolated A B C A C B, operator and install boundaries, mismatch, duplicate
   assert.equal(directory.success, true)
   assert.deepEqual(directory.grants.slice().sort(), ['create', 'delete', 'edit', 'open', 'view'])
   for (const pending of list) {
-    const row = directory.profiles.find(item => item.id === pending.id)
+    const row = directory.profiles.find((item) => item.id === pending.id)
     assert.equal(row.billingStatus, 'UNKNOWN')
     assert.equal(row.accountNumber, null)
     assert.equal(row.lastSyncedAt, null)
@@ -148,7 +170,7 @@ test('isolated A B C A C B, operator and install boundaries, mismatch, duplicate
   assert.equal((await call('GET', a.id)).profile.balanceDue, null)
   await call('PATCH', a.id, { ...invoice, number: 'ACC-123456' })
   assert.equal((await call('GET', a.id)).profile.balanceDue, 55)
-  assert.deepEqual((await call('GET')).billingTotals, { minorUnits: { USD: 5500 }, review: 0 })
+  assert.deepEqual((await call('GET')).billingTotals, { minorUnits: {}, review: 1 })
   await call(
     'PATCH',
     a.id,
@@ -175,7 +197,7 @@ test('isolated A B C A C B, operator and install boundaries, mismatch, duplicate
   await sync(targets[1], 409)
   await pending
   assert.equal(enterpriseCalls, 1)
-  assert.deepEqual((await call('GET')).billingTotals, { minorUnits: { USD: 2400 }, review: 0 })
+  assert.deepEqual((await call('GET')).billingTotals, { minorUnits: {}, review: 1 })
   for (const d of targets) assert.equal((await call('GET', d.id)).profile.balanceDue, 24)
   assert.equal((await call('GET', list[1].id)).profile.balanceDue, null)
   await call('PATCH', list[1].id, { action: 'save_session', sessionCookie: 'not-a-secret' }, 400)
@@ -267,3 +289,138 @@ test('simultaneous manual requests, loss after dispatch, confirmed count, missed
   assert.equal((await db.antennaNode.findUnique({ where: { id } })).state, 'BLOCKED')
 })
 after(() => db.$disconnect())
+test('durable scoped batches: two dishes, one revoked credential, isolated retry and invoice-only delegation', async () => {
+  const targets = []
+  const accounts = []
+  for (const code of ['ACC-LABA', 'ACC-LABB', 'ACC-LABC']) {
+    const row = (await call('POST', undefined, { name: code, phone: '000' }, 201)).profile
+    await call('PATCH', row.id, { action: 'link', version: row.version, number: code, confirmed: true })
+    const device = await db.starlinkProfile.update({
+      where: { id: row.id },
+      data: { syncMode: 'ENTERPRISE_API', enterpriseClientId: 'fixture', encryptedSessionToken: 'fixture' },
+    })
+    targets.push({ id: row.id, version: device.updatedAt.toISOString() })
+    accounts.push(device.accountId)
+  }
+  const clone = await db.starlinkProfile.create({
+    data: {
+      name: 'other dish',
+      accountId: accounts[0],
+      tenant: (await db.starlinkAccount.findUnique({ where: { id: accounts[0] } })).tenant,
+      phone: '000',
+      syncMode: 'ENTERPRISE_API',
+      enterpriseClientId: 'fixture',
+      encryptedSessionToken: 'fixture',
+    },
+  })
+  targets.push({ id: clone.id, version: clone.updatedAt.toISOString() })
+  const { jobs } = await call('POST', undefined, { action: 'queue', targets })
+  assert.equal(jobs.length, 3)
+  await call('POST', undefined, { action: 'queue', targets }, 409)
+  const run = (j, status = 200) =>
+    call('PATCH', j.profileId, { action: 'sync_enterprise', version: j.version, task: j.id }, status)
+  session.id = 'another'
+  await run(jobs[0], 409)
+  assert.deepEqual((await call('GET')).jobs, [])
+  session.id = 'lab-super'
+  const first = jobs.find((j) => j.profileId === targets[1].id)
+  assert.equal((await run(first, 409)).code, 'AUTH')
+  await db.$disconnect()
+  const resumed = await call('GET')
+  assert.equal(resumed.jobs.length, 2)
+  for (const task of resumed.jobs) await run(task)
+  await run(first, 409)
+  const second = (await call('GET')).profiles.find((p) => p.id === targets[1].id)
+  assert.equal(second.failure, 'AUTH')
+  assert.equal(second.verifiedAt, null)
+  assert.ok(second.lastAttemptAt)
+  const retry = (
+    await call('POST', undefined, { action: 'queue', targets: [{ id: second.id, version: second.version }] })
+  ).jobs
+  await run(retry[0])
+  const result = await call('GET')
+  assert.equal(result.jobs.length, 0)
+  assert.equal(result.confirmed.minorUnits.USD, 30000)
+  assert.equal(result.confirmed.drafts.length, 3)
+  assert.equal(result.history.filter((h) => h.reference === 'INV-TEST').length, 3)
+  const bill = result.history.find((b) => b.reference === 'INV-TEST')
+  const key = { billId: bill.id, version: bill.updatedAt }
+  const entry = {
+    action: 'entry',
+    ...key,
+    kind: 'CUSTOMER_NOTE',
+    receipt: 'IN-01',
+    amount: 30,
+    currency: 'USD',
+  }
+  await call('POST', undefined, entry)
+  await call('POST', undefined, entry, 409)
+  await call('POST', undefined, { ...entry, kind: 'PROVIDER_NOTE' })
+  assert.equal((await call('GET')).confirmed.minorUnits.USD, 30000)
+  const pdf = Buffer.from('%PDF-1.7\n% synthetic test envelope\n%%EOF').toString('base64')
+  await call('POST', undefined, { action: 'attach', ...key, pdf, redacted: true })
+  await call('POST', undefined, { action: 'attach', ...key, pdf, redacted: true }, 409)
+  const attachment = await db.starlinkAttachment.findFirst({ where: { billId: bill.id } })
+  assert.ok(attachment.document.startsWith('enc:v1:'))
+  assert.ok(!JSON.stringify(await call('GET')).includes(pdf))
+  assert.equal(
+    (await call('POST', undefined, { action: 'download', ...key, attachment: attachment.id })).pdf,
+    pdf,
+  )
+  await db.adminUser.createMany({
+    data: ['lab-super', 'worker'].map((id) => ({
+      id,
+      role: id === 'worker' ? 'VIEWER' : 'SUPER_ADMIN',
+      name: id,
+      username: id,
+      password: randomUUID(),
+    })),
+    skipDuplicates: true,
+  })
+  const assign = async () =>
+    (await call('POST', undefined, { action: 'assign', ...key, employee: 'worker', hours: 1 })).assignment
+  const assignment = await assign()
+  const view = { action: 'assigned', assignment }
+  await call('POST', undefined, view, 409)
+  session.role = 'VIEWER'
+  session.id = 'worker'
+  const info = await call('POST', undefined, view)
+  assert.deepEqual(Object.keys(info).sort(), ['expiresAt', 'invoice', 'success'])
+  assert.equal(info.invoice.reference, 'INV-TEST')
+  await call('POST', undefined, entry, 409)
+  await call('POST', undefined, { action: 'download', ...key, attachment: attachment.id }, 409)
+  session.role = 'SUPER_ADMIN'
+  session.id = 'lab-super'
+  await call('POST', undefined, { action: 'withdraw', assignment })
+  const expired = await assign()
+  await db.starlinkAssignment.update({ where: { id: expired }, data: { expiresAt: new Date(0) } })
+  session.role = 'VIEWER'
+  session.id = 'worker'
+  await call('POST', undefined, view, 409)
+  await call('POST', undefined, { ...view, assignment: expired }, 409)
+  session.role = 'SUPER_ADMIN'
+  session.id = 'lab-super'
+  const profile = (await call('GET', targets[0].id)).profile
+  const record = { reference: 'ARCHIVE', amount: 49, currency: 'USD', due: null }
+  const imported = {
+    action: 'import',
+    number: 'ACC-LABA',
+    version: profile.version,
+    confirmed: true,
+    records: [record],
+  }
+  await call('PATCH', profile.id, { ...imported, records: [record, record] }, 409)
+  await call('PATCH', profile.id, imported)
+  await call('PATCH', profile.id, imported)
+  assert.equal((await call('GET')).history.filter((b) => b.reference === 'ARCHIVE').length, 1)
+  const rejected = { action: 'sync_enterprise', version: profile.version }
+  forceFailure = true
+  await call('PATCH', profile.id, rejected, 409)
+  forceFailure = false
+  const stale = (await call('GET', profile.id)).profile
+  assert.equal(stale.verifiedAt, profile.verifiedAt)
+  assert.equal(stale.balanceDue, 100)
+  assert.equal((await call('GET')).confirmed.minorUnits.USD, 20000)
+  await call('PATCH', profile.id, { action: 'revoke', version: stale.version })
+  assert.equal((await call('GET', clone.id)).profile.enterprise, false)
+})

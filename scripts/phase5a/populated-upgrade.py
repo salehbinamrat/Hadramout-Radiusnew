@@ -19,8 +19,8 @@ PRE_ROUTERS = '1355fbb9225bd9e80f819eb46d9179b3ce993da4'
 DELL_42 = '903835eb662146e8b6b328b6c2bd9bce95645dda'
 PRE_DEVICES = '80e5751ba0d5102b7713db58dee02b8185b2e54b'
 PRE_PRESENCE = '9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7'
-HISTORY = {43:'beforePresence',36: '24.0.9', 40: 'beforeRouters', 42: 'beforeDevices'}
-PENDING = ['20261227000100_radius_evidence', '20261227000200_map_defaults', '20261227000300_preserve_radacct_closure', '20261227000400_radacct_receipt', '20261229000100_router_connections', '20261229000200_site_prefix', '20261230000100_antenna_starlink', '20270101000100_central_presence']
+HISTORY = {43:'beforeUnified',36: '24.0.9', 40: 'beforeRouters', 42: 'beforeDevices'}
+PENDING = ['20261227000100_radius_evidence', '20261227000200_map_defaults', '20261227000300_preserve_radacct_closure', '20261227000400_radacct_receipt', '20261229000100_router_connections', '20261229000200_site_prefix', '20261230000100_antenna_starlink', '20261231000100_starlink_billing','20270101000100_central_presence']
 MARK = 'hr_lab_interrupted'
 SPEC = importlib.util.spec_from_file_location('restore', Path(__file__).with_name('database-restore.py'))
 db = importlib.util.module_from_spec(SPEC)
@@ -192,7 +192,7 @@ def rehearse(tmp, local, sha, base, count):
             history(target,HISTORY[count])
     recover(failed)
     apply(failed,fail_dir,local,pending,pending[0])
-    created = {BASE: 'radius_attempts', PRE_ROUTERS: 'router_connections', PRE_DEVICES: 'starlink_browsers', PRE_PRESENCE:'radius_networks'}[base]
+    created = {BASE: 'radius_attempts', PRE_ROUTERS: 'router_connections', PRE_DEVICES: 'starlink_browsers', PRE_PRESENCE:'starlink_bills'}[base]
     require(db.query(failed,f"SHOW TABLES LIKE '{created}'")==[created] and
             business_rows(failed)==before,'partial DDL or business rows not as expected')
     recover(restored)
@@ -217,7 +217,7 @@ def rehearse(tmp, local, sha, base, count):
                 'incorrect defaults')
     require(db.structure(restored)==db.structure(seed),'recovered structure differs')
     print(json.dumps({
-        'base': base, 'equivalentSchema': DELL_42 if base == PRE_DEVICES else None, 'sha': sha, 'mode': 'sql-only' if local else 'prisma', 'migrations': [count, 44],
+        'base': base, 'equivalentSchema': DELL_42 if base == PRE_DEVICES else None, 'sha': sha, 'mode': 'sql-only' if local else 'prisma', 'migrations': [count, 45],
         'preserved': True, 'partialFailureVerified': True, 'prismaRetryBlocked': None if local else True,
         'restored': True, 'fixtureRows': sum(line.startswith(b'INSERT INTO ') for line in before),
     }))

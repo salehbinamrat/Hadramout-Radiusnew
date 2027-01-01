@@ -5,7 +5,7 @@ import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {spawnSync,execFileSync} from 'node:child_process';
 import {createHash,generateKeyPairSync,sign} from 'node:crypto';
-import {maintenanceMessage,verifyMaintenancePermit,PRESENCE44,DELL42_BASE} from './dell42-maintenance-permit.mjs';
+import {maintenanceMessage,verifyMaintenancePermit,UNIFIED45,DELL42_BASE} from './dell42-maintenance-permit.mjs';
 const root=resolve(import.meta.dirname,'..');
 const git=(cwd,...args)=>execFileSync('git',['-c','core.hooksPath=/dev/null',...args],{cwd,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 // Synthetic qualification reports validate the gate, not the release itself.
@@ -25,17 +25,17 @@ test('offline package binds exact main and refuses missing or mismatched evidenc
   const pair=generateKeyPairSync('ed25519');
   const pem=pair.publicKey.export({type:'spki',format:'pem'});
   const pin=createHash('sha256').update(pem).digest('hex');
-  const prepare=name=>spawnSync(process.execPath,[join(repo,'scripts/prepare-dell42-maintenance.mjs'),pin,evidence,join(folder,name),...(presence?['--presence44']:[])],{cwd:repo,encoding:'utf8'});
+  const prepare=name=>spawnSync(process.execPath,[join(repo,'scripts/prepare-dell42-maintenance.mjs'),pin,evidence,join(folder,name),...(presence?['--unified45']:[])],{cwd:repo,encoding:'utf8'});
   assert.notEqual(prepare('missing').status,0);
   assert.equal(existsSync(join(folder,'missing')),false);
   const base={baseline:DELL42_BASE,target,node:'22.24.0',data:'synthetic',fromMigrations:42,toMigrations:43,releaseApproved:false};
   const checks={runtime:['baseline-build','candidate-build','prisma-migrate-deploy','schema-parity','original-columns-preserved','backup-restored','switch','failed-health','rollback-retains-post-upgrade-writes','reapply','freeradius-pap-available'],
     worker:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage','legacy-request-barrier','committed-cleanup-recovery','radius-site-reloaded','sql-failure-no-ack','rest-after-sql-recovery']};
   if(presence) {
-    Object.assign(base,{baseline:PRESENCE44.baseline,fromMigrations:43,toMigrations:44});
+    Object.assign(base,{baseline:UNIFIED45.baseline,fromMigrations:43,toMigrations:45});
     checks.worker=checks.worker.filter(x=>x!=='radius-site-reloaded');
     checks.worker.push('radius-site-pinned','panel-boot-proof-preserved','unexpected-recovery-dropin-denied');
-    for(const list of Object.values(checks))list.push('voucher-owner-preserved');
+    for(const list of Object.values(checks))list.push('voucher-owner-preserved','legacy-billing-preserved');
   }
   let jobId=1;
   for(const os of ['bookworm','trixie'])for(const [kind,passed] of Object.entries(checks))writeFileSync(join(evidence,kind+'-'+os+'.json'),JSON.stringify({...base,passed,qualification:{runId:123,jobId:jobId++,os,kind}}),{mode:0o600});

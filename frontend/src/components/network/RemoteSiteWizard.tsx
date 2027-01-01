@@ -124,7 +124,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,onPrivateRoute,
     slot: '3', lanPrefix:'', nasKey:'',
     kind: initialKind,
     routerOsVersion: initialKind==='relay'?'any-relay':initialKind==='v6_l2tp'?'v6-l2tp':'v7',
-    exactVersion: '',
+    exactVersion: '',board:'',featuresChecked:false,
     hubPublicIp: initialHost,
     hubTunnelIp: '',
     dellTunnelIp: '',
@@ -224,7 +224,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,onPrivateRoute,
   const changeTransport=(ver:string,keepVersion=false)=>{
     const kind=ver==='v6-l2tp'?'v6_l2tp':ver==='any-relay'?'relay':'v7';
     setForm(prev=>({...prev,kind,routerOsVersion:ver,exactVersion:keepVersion?prev.exactVersion:'',
-      ...(kind!==prev.kind && {wgPublicKey:'',existingPeer:false,nasSourceIp:'',apiUsername:'',apiPassword:''})}));
+      ...(kind!==prev.kind && {board:'',featuresChecked:false,nasKey:'',wgPublicKey:'',existingPeer:false,nasSourceIp:'',apiUsername:'',apiPassword:''})}));
     setNotice(null);
   };
   const handleSlotChange = (rawSlot: string) => {
@@ -254,7 +254,8 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,onPrivateRoute,
         body: JSON.stringify({
           gatewayId:gateway?.id,
           name: form.name,
-          nasKey:!gateway&&form.registerRouter?form.nasKey||undefined:undefined,
+          ...(gateway&&form.kind==='v6_l2tp'&&{board:form.board,featuresChecked:form.featuresChecked}),
+          nasKey:(!gateway||form.kind==='v6_l2tp')&&form.registerRouter?form.nasKey||undefined:undefined,
           slot: Number(form.slot), lanPrefix:form.lanPrefix.trim()||undefined,
           kind: form.kind,
           routerOsVersion: form.exactVersion.trim() || form.routerOsVersion,
@@ -278,7 +279,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,onPrivateRoute,
       });
       setNotice({ tone: 'good', text: res.message || 'تم حفظ الموقع البعيد بنجاح.' });
       setManualAddress(false);
-      setForm((prev) => ({ ...prev, name: '',tunnelIp:'',existingPeer:false,lanPrefix:'',nasKey:'', wgPublicKey: '', apiPassword: '', notes: '', exactVersion: '', nasSourceIp: '', apiUsername: '' }));
+      setForm((prev) => ({ ...prev, name: '',tunnelIp:'',existingPeer:false,lanPrefix:'',nasKey:'', wgPublicKey: '', apiPassword: '', notes: '', exactVersion: '',board:'',featuresChecked:false,nasSourceIp: '', apiUsername: '' }));
       onSaved?.(res.site.id);
       setSelectedId(res.site.id);
       setDellPreview(null);
@@ -504,7 +505,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,onPrivateRoute,
             >
               <option value="v7.15+">WireGuard (7.15+)</option>
               <option value="v7">v7 · WireGuard</option>
-              {!gateway&&<option value="v6-l2tp">v6 · L2TP/IPsec</option>}
+              <option value="v6-l2tp">v6 · L2TP/IPsec</option>
               <option value="any-relay">وسيط Linux</option>
             </select>
             <small>
@@ -515,15 +516,25 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,onPrivateRoute,
             </small>
           </label>
           <label>
-            رقم إصدار RouterOS (اختياري)
-            <input dir="ltr" autoComplete="off" placeholder="6.49.17 / 7.18.2" maxLength={80}
-              value={form.exactVersion} onChange={(e) => setForm({ ...form, exactVersion: e.target.value })} />
+            رقم إصدار RouterOS {gateway&&form.kind==='v6_l2tp'?'الكامل':'(اختياري)'}
+            <input dir="ltr" autoComplete="off" required={Boolean(gateway&&form.kind==='v6_l2tp')} placeholder="6.49.17 / 7.18.2"  maxLength={80}
+              value={form.exactVersion} onChange={(e) => setForm({ ...form, exactVersion: e.target.value,featuresChecked:false })} />
             <small>رقم الإصدار وحده لا يثبت التوافق. اختبر RADIUS والمحاسبة والفصل كلًا على حدة.</small>
           </label>
+          {gateway&&form.kind==='v6_l2tp'&&<>
+            <label>طراز الجهاز كما يظهر في board-name
+              <input required maxLength={64} dir="ltr" value={form.board} onChange={e=>setForm({...form,board:e.target.value,featuresChecked:false})}/>
+              <small dir="ltr">/system resource get board-name</small>
+            </label>
+            <label className="hr-confirm"><input required type="checkbox" checked={form.featuresChecked}
+              onChange={e=>setForm({...form,featuresChecked:e.target.checked})}/>
+              تحققت من دعم L2TP وIPsec وMSCHAPv2 على هذا الجهاز. سنفحص عنوان PPP الثابت على الطرفين قبل حجزه للإدارة فقط.
+            </label>
+          </>}
           {versionConflict&&<div role="alert" className="hr-warning">
             لا يدعم RouterOS v6 واجهة WireGuard مباشرةً. اختر وسيلة متوافقة.
             <div className="hr-actions">
-              {!gateway&&<button type="button" onClick={()=>changeTransport('v6-l2tp',true)}>استخدام L2TP/IPsec</button>}
+              <button type="button" onClick={()=>changeTransport('v6-l2tp',true)}>استخدام L2TP/IPsec</button>
               <button type="button" onClick={()=>changeTransport('any-relay',true)}>استخدام وسيط Linux</button>
             </div>
           </div>}
@@ -611,7 +622,7 @@ export function RemoteSiteWizard({initialHost='',gateway,onSaved,onPrivateRoute,
             <label>منفذ UDP للبوابة<input dir="ltr" type="number" min={1024} max={65535} required value={form.wgPort}
               onChange={e=>setForm({...form,wgPort:e.target.value})}/></label>
           </details>}
-          {!gateway&&form.registerRouter&&<label>سر NAS للضبط اليدوي
+          {(!gateway||form.kind==='v6_l2tp')&&form.registerRouter&&<label>سر NAS للضبط اليدوي
             <input type="password" dir="ltr" required autoComplete="new-password" minLength={16} maxLength={96}
               value={form.nasKey} onChange={e=>setForm({...form,nasKey:e.target.value})}/>
             <small>احفظ 16 إلى 96 محرفًا إنجليزيًا أو رقمًا أو _!@%+=.- في مدير كلمات المرور. أدخل السر نفسه محليًا بعد التحقق من النفق.</small>

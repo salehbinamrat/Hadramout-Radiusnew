@@ -2886,9 +2886,11 @@ model referralReward {
   @@map("referral_rewards")
 }
 
-// =============================================================================
+// ======================================================================}
+
 // === FIBER NETWORK TOPOLOGY ENUMS ===
-// =============================================================================
+// ======================================================================}
+
 
 enum cable_segments_status {
   ACTIVE
@@ -3070,9 +3072,11 @@ enum splice_points_status {
   DAMAGED
 }
 
-// =============================================================================
+// ======================================================================}
+
 // === FIBER NETWORK TOPOLOGY MODELS ===
-// =============================================================================
+// ======================================================================}
+
 
 model network_otbs {
   id                  String       @id
@@ -4030,6 +4034,11 @@ model starlinkAccount {
   tenant String @db.Char(64)
   number String? @db.VarChar(64)
   @@unique([tenant,number])
+  balances Json?
+  verifiedAt DateTime?
+  attemptedAt DateTime?
+  failure String? @db.VarChar(24)
+  bills starlinkBill[]
   devices starlinkProfile[]
   sessions starlinkBrowser[]
   @@map("starlink_accounts")
@@ -4235,4 +4244,72 @@ model voucherUsageBinding {
   voucher hotspotVoucher @relation(fields:[voucherId],references:[id],onDelete:Cascade,onUpdate:Cascade)
   @@index([batchCode],map:"usage_scope_bindings")
   @@map("voucher_usage_bindings")
+}
+
+model starlinkBill {
+  id String @id @default(cuid())
+  accountId String
+  account starlinkAccount @relation(fields:[accountId],references:[id],onDelete:Restrict)
+  reference String @db.VarChar(110)
+  current Json
+  origin String @db.VarChar(24)
+  review Boolean @default(false)
+  updatedAt DateTime @default(now()) @updatedAt
+  events starlinkBillEvent[]
+  assignments starlinkAssignment[]
+  attachments starlinkAttachment[]
+  @@unique([accountId,reference])
+  @@map("starlink_bills")
+}
+
+model starlinkBillEvent {
+  id String @id @default(cuid())
+  billId String
+  bill starlinkBill @relation(fields:[billId],references:[id],onDelete:Restrict)
+  kind String @db.VarChar(24)
+  actor String
+  data Json
+  createdAt DateTime @default(now())
+  @@index([billId,createdAt])
+  @@map("starlink_bill_events")
+}
+
+model starlinkTask {
+  id String @id @default(uuid())
+  tenant String @db.Char(64)
+  operatorId String
+  batch String @db.Char(36)
+  accountId String
+  profileId String
+  version DateTime
+  state String @db.VarChar(24)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+  @@unique([batch,accountId])
+  @@index([tenant,operatorId,state])
+  @@map("starlink_tasks")
+}
+
+
+model starlinkAssignment {
+  id String @id @default(uuid())
+  billId String
+  bill starlinkBill @relation(fields:[billId],references:[id],onDelete:Restrict)
+  revision DateTime
+  employee String
+  grantedBy String
+  expiresAt DateTime
+  revokedAt DateTime?
+  @@index([employee,expiresAt])
+  @@map("starlink_assignments")
+}
+
+model starlinkAttachment {
+  id String @id @default(uuid())
+  billId String
+  bill starlinkBill @relation(fields:[billId],references:[id],onDelete:Restrict)
+  fingerprint String @db.Char(64)
+  document String @db.LongText
+  @@unique([billId,fingerprint])
+  @@map("starlink_attachments")
 }

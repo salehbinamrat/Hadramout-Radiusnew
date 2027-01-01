@@ -16,7 +16,7 @@ async function api(path) {
 }
 try {
   const [runId,out]=process.argv.slice(2);
-  const presence=process.argv[4]==='--presence44';
+  const presence=process.argv[4]==='--unified45';
   if(process.argv.length!==(presence?5:4)||!/^\d{1,16}$/.test(runId||'')||!out?.startsWith('/'))throw Error('arguments');
   const root=resolve(import.meta.dirname,'..'),output=resolve(out),parent=realpathSync(dirname(output));
   const st=lstatSync(parent);

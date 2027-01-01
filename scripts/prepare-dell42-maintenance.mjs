@@ -5,13 +5,13 @@ import {createHash} from 'node:crypto';
 import {mkdirSync,writeFileSync,readFileSync,lstatSync,realpathSync} from 'node:fs';
 import {resolve,dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {maintenanceMessage,PRESENCE44,DELL42_BASE,DELL42_MIGRATION} from './dell42-maintenance-permit.mjs';
+import {maintenanceMessage,UNIFIED45,DELL42_BASE,DELL42_MIGRATION} from './dell42-maintenance-permit.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const git=args=>execFileSync('git',['--no-replace-objects','-c','core.hooksPath=/dev/null',...args],{cwd:root,encoding:'utf8',maxBuffer:256*1024*1024,stdio:['ignore','pipe','pipe']}).trimEnd();
 try {
   const [pin,evidenceDir,out]=process.argv.slice(2);
-  const presence=process.argv[5]==='--presence44';
-  const route=presence?PRESENCE44:{format:'hadramout-dell42-maintenance/v1',baseline:DELL42_BASE,
+  const presence=process.argv[5]==='--unified45';
+  const route=presence?UNIFIED45:{format:'hadramout-dell42-maintenance/v1',baseline:DELL42_BASE,
     fromMigrations:42,toMigrations:43,migrationSha256:DELL42_MIGRATION};
   if(process.argv.length!==(presence?6:5)||!/^[a-f0-9]{64}$/.test(pin||'')||!out?.startsWith('/'))throw Error();
   const output=resolve(out),parent=realpathSync(dirname(output));
@@ -30,7 +30,7 @@ try {
     worker:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery',
       'wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage','legacy-request-barrier','committed-cleanup-recovery',...(presence?['radius-site-pinned','panel-boot-proof-preserved','unexpected-recovery-dropin-denied']:['radius-site-reloaded']),'sql-failure-no-ack','rest-after-sql-recovery'],
   };
-  if(presence)for(const checks of Object.values(required))checks.push('voucher-owner-preserved');
+  if(presence)for(const checks of Object.values(required))checks.push('voucher-owner-preserved','legacy-billing-preserved');
   const evidence=[],jobIds=new Set();
   let qualificationRun;
   for(const os of ['bookworm','trixie'])for(const [kind,checks] of Object.entries(required)) {

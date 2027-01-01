@@ -112,6 +112,7 @@ tcp dell 10.91.1.3
 if tcp site1 10.91.1.4 2>/dev/null || tcp site3 10.91.1.3 2>/dev/null; then exit 1; fi
 request 1 inspect "$third" 4
 echo 'PASS shared gateway isolation with bidirectional test routes'
+source /lab/managed.sh
 
 # Test packet direction, source address and policy changes with synthetic UDP
 # echoes before handing the same ports to the FreeRADIUS test.

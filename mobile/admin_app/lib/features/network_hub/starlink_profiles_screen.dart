@@ -1,13 +1,15 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+
 import '../../core/api/api_client.dart';
 import 'starlink_portal_webview_screen.dart';
 
 typedef _Row = Map<String, dynamic>;
 const _path = StarlinkPortal.path;
 const _status = {
-  'PAID': 'مدفوع',
+  'PAID': 'فاتورة مدفوعة',
+  'NO_DUE': 'لا مستحق حاليًا',
+  'CREDIT': 'رصيد دائن',
   'TODAY': 'مستحق اليوم',
   'OVERDUE': 'متأخر',
   'SOON': 'قريب الاستحقاق',
@@ -34,6 +36,11 @@ class _Profiles extends State<StarlinkProfilesScreen> {
   final selected = <String>{};
   List<_Row> rows = [];
   List grants = [];
+  List<_Row> jobs = [], history = [], drafts = [], assignments = [];
+  bool dishAccess = false;
+  Map<String, int> forecast = {};
+  String section = 'الرئيسية';
+  String syncFilter = 'الكل', sessionFilter = 'الكل', dishFilter = 'الكل';
   Map<String, int> sums = {};
   int review = 0;
   bool busy = false;
@@ -67,7 +74,13 @@ class _Profiles extends State<StarlinkProfilesScreen> {
       setState(() {
         rows = (response['profiles'] as List).cast<_Row>();
         grants = response['grants'] as List;
-        final totals = response['billingTotals'] as Map?;
+        jobs = (response['jobs'] as List? ?? []).cast<_Row>();
+        assignments = (response['assignments'] as List? ?? []).cast<_Row>();
+        dishAccess = response['dishAccess'] == true;
+        history = (response['history'] as List? ?? []).cast<_Row>();
+        final totals = response['confirmed'] as Map?;
+        drafts = (totals?['drafts'] as List? ?? []).cast<_Row>();
+        forecast = (totals?['forecast'] as Map?)?.cast<String, int>() ?? {};
         sums = (totals?['minorUnits'] as Map?)?.cast<String, int>() ?? {};
         review = totals?['review'] as int? ?? 0;
       });
@@ -77,6 +90,12 @@ class _Profiles extends State<StarlinkProfilesScreen> {
           rows = [];
           grants = [];
           sums = {};
+          forecast = {};
+          drafts = [];
+          jobs = [];
+          history = [];
+          assignments = [];
+          dishAccess = false;
           review = 0;
           notice = 'تعذر تحميل الحسابات. تحقق من الصلاحيات والاتصال.';
         });
@@ -264,53 +283,72 @@ class _Profiles extends State<StarlinkProfilesScreen> {
     }
   }
 
-  Future<void> sync(List<_Row> list) async {
+  Future<void> runJobs(List<_Row> tasks) async {
     int errors = 0, done = 0;
-    final groups = <String>{};
-    for (final row in list) {
+    for (final task in tasks) {
       if (!mounted) return;
-      setState(() => progress = done / list.length);
-      if (row['enterprise'] == true &&
-          row['group'] != null &&
-          row['manual'] != true) {
-        if (groups.add(row['group'] as String)) {
-          try {
-            await change(row, 'sync_enterprise');
-          } catch (_) {
-            errors++;
-          }
-        }
-      } else if (row['group'] == null) {
-        if (can('open')) await visit(row);
-        errors++;
-      } else {
-        final data = await fields('تأكيد فاتورة ${row['name']}', {
-          'number': 'رقم ACC المطابق',
-          'amount': 'المستحق',
-          'currency': 'رمز العملة',
-          'due': 'YYYY-MM-DD',
-          'reference': 'مرجع الفاتورة (وحّده للأجهزة المشتركة فيها)',
-        });
-        if (data == null) break;
-        final amount = double.tryParse(data['amount']!);
-        if (amount == null || !amount.isFinite || amount < 0) {
-          notice = 'راجع المبلغ';
+      setState(() => progress = done / tasks.length);
+      try {
+        await change({
+          'id': task['profileId'], 'version': task['version'],
+        }, 'sync_enterprise', {'task': task['id']});
+      } on ApiException catch (e) {
+        if (e.statusCode != 409) {
+          notice = 'تعذر الاتصال أو الإذن. راجع الدفعة ثم استأنف المتبقي.';
           return;
         }
-        await change(row, 'billing', {
-          'number': data['number'],
-          'confirmed': true,
-          'invoice': {
-            'amount': amount,
-            'currency': data['currency']!.toUpperCase(),
-            'due': data['due'] == '' ? null : data['due'],
-            'reference': data['reference'],
-          },
-        });
+        errors++;
       }
       done++;
     }
-    notice = 'تمت مراجعة $done من ${list.length} · بحاجة لمتابعة $errors';
+    notice = 'نجح ${done - errors} · تعثر $errors. راجع أسباب التعثر في الحسابات.';
+  }
+
+  Future<void> sync(List<_Row> list) async {
+    final targets = <String, _Row>{};
+    for (final row in list) {
+      if (row['enterprise'] == true && row['group'] != null) {
+        targets[row['group'] as String] = {
+          'id': row['id'], 'version': row['version'],
+        };
+      }
+    }
+    if (targets.isEmpty || targets.length > 100) {
+      notice = 'اختر من حساب مؤسسي مفوّض واحد إلى 100 حساب. لا توجد قراءة سكنية آلية.';
+      return;
+    }
+    final all = list.map((r) => r['group'] ?? r['id']).toSet().length;
+    if (!await ask('قراءة ${targets.length} حساب مؤسسي؟ سيُستثنى ${all - targets.length} دون تفويض آلي.')) return;
+    final result = await api.post(_path, data: {
+      'action': 'queue', 'targets': targets.values.toList(),
+    });
+    await runJobs((result['jobs'] as List).cast<_Row>());
+  }
+
+  Future<void> manual(_Row row) async {
+    final data = await fields('تأكيد فاتورة ${row['name']}', {
+      'number': 'رقم ACC المطابق',
+      'amount': 'المستحق',
+      'currency': 'رمز العملة',
+      'due': 'YYYY-MM-DD',
+      'reference': 'مرجع الفاتورة (وحّده للأجهزة المشتركة فيها)',
+    });
+    if (data == null) return;
+    final amount = double.tryParse(data['amount']!);
+    if (amount == null || !amount.isFinite || amount < 0) {
+      notice = 'راجع المبلغ';
+      return;
+    }
+    await change(row, 'billing', {
+      'number': data['number'],
+      'confirmed': true,
+      'invoice': {
+        'amount': amount,
+        'currency': data['currency']!.toUpperCase(),
+        'due': data['due'] == '' ? null : data['due'],
+        'reference': data['reference'],
+      },
+    });
   }
 
   Future<void> action(_Row row, String key) async {
@@ -336,16 +374,36 @@ class _Profiles extends State<StarlinkProfilesScreen> {
             if (invoices.isEmpty) 'لا توجد فواتير مؤكدة',
           ].whereType<String>().join('\n'),
         );
-      case 'whatsapp':
-        if (await ask('فتح تذكير واتساب لهذا الرقم؟'))
-          await launchUrl(
-            Uri.parse(row['whatsapp']),
-            mode: LaunchMode.externalApplication,
-          );
+      case 'dish':
+        final directory = await api.get('/api/network/starlink', query: {'page': '1'});
+        if (!mounted) return;
+        final dishes = (directory['terminals'] as List).cast<_Row>().where((d) => d['linked'] == true);
+        if (dishes.isEmpty) {
+          notice = 'لا يوجد صحن مرتبط بمسار في الصفحة الأولى.';
+          return;
+        }
+        final selectedDish = await showDialog<_Row>(
+          context: context,
+          builder: (c) => SimpleDialog(
+            title: const Text('اختر الصحن من الجرد'),
+            children: [
+              for (final d in dishes)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(c, d),
+                  child: Text("${d['name']} · ${d['site']}"),
+                ),
+            ],
+          ),
+        );
+        if (selectedDish != null && await ask('إسناد الصحن للملف؟ الإسناد لا يثبت هوية UT.')) {
+          await change(row, 'dish', {'terminalId': selectedDish['id'], 'updatedAt': selectedDish['updatedAt']});
+        }
       case 'manual':
-        await sync([
-          {...row, 'manual': true},
-        ]);
+        await manual(row);
+      case 'revoke':
+        if (await ask('إزالة التفويض المحلي لكل أجهزة الحساب؟')) {
+          await change(row, 'revoke');
+        }
       case 'archive':
       case 'restore':
         await change(row, key);
@@ -372,6 +430,8 @@ class _Profiles extends State<StarlinkProfilesScreen> {
   @override
   Widget build(BuildContext context) {
     final active = rows.where((r) => r['archived'] != true).toList();
+    bool eligible(_Row row) => row['enterprise'] == true && row['group'] != null;
+    final failed = active.where((r) => r['syncFailed'] == true && r['enterprise'] == true).toList();
     final stale = active.where((r) => r['needsUpdate'] == true).toList();
     final choices = {
       'ALL': 'الكل',
@@ -399,7 +459,12 @@ class _Profiles extends State<StarlinkProfilesScreen> {
       if (r['subscription'] != null)
         services.add("$group|${r['subscription']}");
     }
-    final shown = rows.where((r) => match(r, filter)).toList();
+    final shown = rows.where((r) =>
+      match(r, filter) &&
+      (syncFilter == 'الكل' || (syncFilter == 'متعثر' ? r['syncFailed'] == true : r['enterprise'] == true)) &&
+      (sessionFilter == 'الكل' || _sessions[r['sessionState']] == sessionFilter) &&
+      (dishFilter == 'الكل' || (dishFilter == 'مرتبط بالجرد') == (r['terminalId'] != null))
+    ).toList();
     return Scaffold(
       appBar: AppBar(
         title: const Text('حسابات ستارلينك'),
@@ -438,9 +503,76 @@ class _Profiles extends State<StarlinkProfilesScreen> {
                 '${active.length} جهاز · ${accounts.length} حساب · ${services.length} اشتراك',
               ),
             ),
+            const Text('القراءة السكنية غير متاحة. ربط الحساب يدويًا لا يثبت الرصيد. القراءة المؤسسية قيد الاختبار.'),
+            Wrap(spacing: 6, children: [
+              for (final key in ['الرئيسية', 'الحسابات', 'الأجهزة', 'الفواتير', 'التنبيهات', 'الصلاحيات'])
+                ChoiceChip(label: Text(key), selected: section == key,
+                  onSelected: (_) => setState(() => section = key)),
+            ]),
+            if (section == 'الحسابات')
+              for (final group in accounts)
+                ExpansionTile(
+                  title: Text(active.firstWhere((r) => r['group'] == group)['accountNumber'] ?? 'حساب'),
+                  children: [
+                    for (final r in active.where((r) => r['group'] == group))
+                      ListTile(title: Text(r['name']), subtitle: Text(r['serviceLine'] ?? 'دون خط مسجل')),
+                  ],
+                ),
+            if (section == 'الفواتير') ...[
+              const Text('أحدث 100 مستند تاريخي. لا تُضاف إلى الرصيد.'),
+              for (final b in history)
+                ListTile(
+                  title: Text(b['review'] == true ? 'يحتاج مراجعة' : b['reference']),
+                  subtitle: Text([b['origin'], b['current']?['status'], b['current']?['amount'], b['current']?['currency']].where((v) => v != null).join(' · ')),
+                ),
+            ],
+            if (section == 'التنبيهات') ...[
+              const Text('مسودات داخلية. الجدولة والإرسال الخارجي معطّلان.'),
+              for (final d in drafts)
+                Text("${d['reference']} · ${d['amount']} ${d['currency']}"),
+              for (final r in failed) Text("${r['name']} · ${r['failure']}"),
+            ],
+            if (section == 'الصلاحيات') ...[
+              Text('صلاحيات النظام فقط · ${grants.join(' · ')}'),
+              for (final a in assignments)
+                TextButton(
+                  onPressed: busy ? null : () => run(() async {
+                    if (a['incoming'] != true && !await ask('إلغاء التكليف فورًا؟')) return;
+                    final data = await api.post(_path, data: {
+                      'action': a['incoming'] == true ? 'assigned' : 'withdraw',
+                      'assignment': a['id'],
+                    });
+                    final invoice = data['invoice'];
+                    if (invoice is Map) {
+                      await ask([invoice['reference'], invoice['amount'], invoice['currency'], invoice['due']].join(' · '));
+                    }
+                  }),
+                  child: Text("${a['incoming'] == true ? 'عرض الفاتورة' : 'إلغاء التكليف'} · ${a['expiresAt']}"),
+                ),
+            ],
+            if (section == 'الرئيسية')
+              for (final item in forecast.entries)
+                Text('توقع 30 يومًا · ${(item.value / 100).toStringAsFixed(2)} ${item.key}'),
+            Wrap(spacing: 12, children: [
+              DropdownButton<String>(
+                value: syncFilter,
+                items: [for (final f in ['الكل', 'متعثر', 'مؤسسي']) DropdownMenuItem(value: f, child: Text('المزامنة · $f'))],
+                onChanged: (v) => setState(() => syncFilter = v!),
+              ),
+              DropdownButton<String>(
+                value: sessionFilter,
+                items: [for (final f in ['الكل', 'انتهت الجلسة', 'يحتاج تحققًا']) DropdownMenuItem(value: f, child: Text('الجلسة · $f'))],
+                onChanged: (v) => setState(() => sessionFilter = v!),
+              ),
+              DropdownButton<String>(
+                value: dishFilter,
+                items: [for (final f in ['الكل', 'مرتبط بالجرد', 'دون صحن']) DropdownMenuItem(value: f, child: Text('الجرد · $f'))],
+                onChanged: (v) => setState(() => dishFilter = v!),
+              ),
+            ]),
             for (final amount in sums.entries)
               Text(
-                'المستحق ${(amount.value / 100).toStringAsFixed(2)} ${amount.key}',
+                'المستحق المؤسسي ${(amount.value / 100).toStringAsFixed(2)} ${amount.key}',
               ),
             if (review > 0)
               Text(
@@ -448,21 +580,33 @@ class _Profiles extends State<StarlinkProfilesScreen> {
               ),
             if (busy) LinearProgressIndicator(value: progress),
             if (notice.isNotEmpty) Text(notice),
-            if (can('edit') && active.isNotEmpty)
+            if (can('edit') && jobs.isNotEmpty) ...[
+              FilledButton(onPressed: busy ? null : () => run(() => runJobs(jobs)),
+                child: Text('استئناف الدفعة (${jobs.length})')),
+              TextButton(onPressed: busy ? null : () => run(() async {
+                if (await ask('إلغاء المهام المتبقية؟')) {
+                  await api.post(_path, data: {'action': 'cancel', 'batch': jobs.first['batch']});
+                }
+              }), child: const Text('إلغاء الدفعة')),
+            ],
+            if (can('edit') && jobs.isEmpty && active.isNotEmpty)
               Wrap(
                 children: [
+                  if (failed.isNotEmpty)
+                    TextButton(onPressed: busy ? null : () => run(() => sync(failed)),
+                      child: const Text('إعادة محاولة المتعثر فقط')),
                   if (stale.isNotEmpty)
                     TextButton(
-                      onPressed: busy ? null : () => run(() => sync(stale)),
+                      onPressed: busy || !stale.any(eligible) ? null : () => run(() => sync(stale)),
                       child: Text('${stale.length} بحاجة لتحديث'),
                     ),
                   TextButton(
-                    onPressed: busy ? null : () => run(() => sync(active)),
-                    child: const Text('تحديث الكل'),
+                    onPressed: busy || !active.any(eligible) ? null : () => run(() => sync(active)),
+                    child: Text(query.isEmpty ? 'تحديث الكل' : 'تحديث نتائج البحث'),
                   ),
                   if (selected.isNotEmpty)
                     TextButton(
-                      onPressed: busy
+                      onPressed: busy || !active.any((r) => selected.contains(r['id']) && eligible(r))
                           ? null
                           : () => run(
                               () => sync(
@@ -528,14 +672,16 @@ class _Profiles extends State<StarlinkProfilesScreen> {
                               if (can('edit')) 'restore': 'استعادة',
                             } else ...{
                               if (can('edit')) 'edit': 'تعديل',
+                              if (dishAccess && can('edit') && row['group'] != null && row['terminalId'] == null)
+                                'dish': 'اختيار صحن من الجرد',
                               if (can('edit')) 'archive': 'أرشفة',
                               if (can('open'))
                                 'clear': 'تسجيل الخروج ومسح الجلسة المحلية',
                               if (can('open')) 'login': 'إعادة تسجيل الدخول',
-                              if (can('edit') &&
-                                  row['enterprise'] == true &&
-                                  row['group'] != null)
-                                'manual': 'تحديث يدوي',
+                              if (can('edit') && row['group'] != null)
+                                'manual': 'تسجيل مستند يدوي',
+                              if (can('edit') && row['enterprise'] == true)
+                                'revoke': 'إزالة التفويض المحلي',
                               if (can('edit') && row['enterprise'] != true)
                                 'unlink': 'إعادة الربط',
                             },
@@ -571,6 +717,11 @@ class _Profiles extends State<StarlinkProfilesScreen> {
                             row['source'] == 'MANUAL'
                                 ? 'تأكيد يدوي'
                                 : 'Starlink',
+                          if (row['lastAttemptAt'] != null) "آخر محاولة ${row['lastAttemptAt']}",
+                          if (row['verifiedAt'] != null) "آخر تحقق ${row['verifiedAt']}",
+                          if (row['failure'] != null) row['failure'],
+                          for (final b in (row['balances'] as List? ?? []))
+                            "${b['dueAmount']} ${b['currency']} · ${b['due'] ?? 'دون تاريخ مؤكد'}",
                           row['lastSyncedAt'],
                         ].whereType<String>().join('\n'),
                       ),
@@ -578,20 +729,12 @@ class _Profiles extends State<StarlinkProfilesScreen> {
                     if (row['archived'] != true)
                       Wrap(
                         children: [
-                          if (can('edit'))
-                            TextButton(
-                              onPressed: busy
-                                  ? null
-                                  : () => run(() => sync([row])),
-                              child: const Text('تحديث البيانات'),
-                            ),
-                          if (row['whatsapp'] != null)
-                            TextButton(
-                              onPressed: busy
-                                  ? null
-                                  : () => run(() => action(row, 'whatsapp')),
-                              child: const Text('واتساب'),
-                            ),
+                          if (can('edit') && jobs.isEmpty && row['enterprise'] == true)
+                            TextButton(onPressed: busy ? null : () => run(() => sync([row])),
+                              child: const Text('قراءة الفاتورة')),
+                          if (can('edit') && row['enterprise'] != true && row['group'] != null)
+                            TextButton(onPressed: busy ? null : () => run(() => manual(row)),
+                              child: const Text('تسجيل مستند يدوي')),
                         ],
                       ),
                   ],

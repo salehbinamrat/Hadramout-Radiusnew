@@ -4,7 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {join,dirname} from 'node:path';
-import {verifyMaintenancePermit,PRESENCE44,DELL42_BASE,DELL42_MIGRATION} from './dell42-maintenance-permit.mjs';
+import {verifyMaintenancePermit,UNIFIED45,DELL42_BASE,DELL42_MIGRATION} from './dell42-maintenance-permit.mjs';
 import {readPermitState} from './dell42-permit-state.mjs';
 const lib=dirname(fileURLToPath(import.meta.url));
 const sha=x=>/^[a-f0-9]{40}$/.test(x||'');
@@ -14,24 +14,27 @@ function protectedFile(path,max,privateFile=true) {
   if(!s.isFile()||s.uid!==0||(s.mode&(privateFile?0o077:0o022))||s.size<1||s.size>max)throw Error();
   return readFileSync(path);
 }
-const knownBase=base=>base===DELL42_BASE||base===PRESENCE44.baseline;
-const presenceManifest='b629f7fc61cdd2b4b3926fb489483fa405fb1d66d5c157811466493dce6aaf62';
+const knownBase=base=>base===DELL42_BASE||base===UNIFIED45.baseline;
+const presenceManifest='47045c74faeebca95b5d07302dee1eec649376d6e5eab33592d63756ff8254d3';
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
+const billingName='20261231000100_starlink_billing';
 const presenceName='20270101000100_central_presence';
 function presenceTransition(base,target) {
   git(['merge-base','--is-ancestor',base,target]);
   if(git(['rev-parse',base+'^{tree}'])!=='96bfc831261cef0e13e5794b924b4687d581bba0'||
-     git(['show',base+':VERSION'])!==PRESENCE44.fromVersion||git(['show',target+':VERSION'])!==PRESENCE44.version||
-     git(['rev-parse',target+':backend/prisma'])!=='fc99e091ccc4626b392249fdff2a61be282bfd42'||
-     git(['rev-parse',target+':backend/src/server/services/network'])!=='172e3b5b33c84995dc9d5a4871f2b7601b2f24e8')throw Error();
-  const path='backend/prisma/migrations/'+presenceName+'/migration.sql';
-  if(git(['diff','--no-renames','--name-status',base,target,'--','backend/prisma/migrations'])!=='A	'+path)throw Error();
+     git(['show',base+':VERSION'])!==UNIFIED45.fromVersion||git(['show',target+':VERSION'])!==UNIFIED45.version||
+     git(['rev-parse',target+':backend/prisma'])!=='31b5163f3f8cdce954bbbdff92365ed5f1b7a91d'||
+     git(['rev-parse',target+':backend/src/server/services/network'])!=='5b7238d3210802880efca84117b9e2b103c0eeec')throw Error();
+  const additions=[billingName,presenceName].map(name=>'backend/prisma/migrations/'+name+'/migration.sql');
+  const diff=git(['diff','--no-renames','--name-status',base,target,'--','backend/prisma/migrations']);
+  if(diff!==additions.map(path=>'A\t'+path).join('\n'))throw Error();
   for(const [file,hash,mode='100644'] of [
-    [path,PRESENCE44.migrationSha256],
-    ['frontend/vps-install/safe-update/worker.sh','98faf76707c6694a30471ffddb456c92815e681229f306f8c373c095ab6c3138','100755'],
-    ['frontend/vps-install/safe-update/db-backup-verify.sh','374c50ded10904cc819a3627d631cf86ee1da841376623b12eb4e6c16ab28a07','100755'],
+    [additions[0],UNIFIED45.billingMigrationSha256],
+    [additions[1],UNIFIED45.migrationSha256],
+    ['frontend/vps-install/safe-update/worker.sh','eb4e3807a03fe8bb010952ae87bfab37b8ceb537317b0c1d514c72aa686ce62f','100755'],
+    ['frontend/vps-install/safe-update/db-backup-verify.sh','cb7276c2ef0ae7c746d0c9496899da38481627408859097181a8477eb5c771eb','100755'],
     ['deploy/migrations-v24.json',presenceManifest],
-    ['deploy/check-migration-history.mjs','38e63275ee92eb5194b8cbea98aa7443ec0ccfc164baa403acd781d276ed7373'],
+    ['deploy/check-migration-history.mjs','4e669c58be209a3f9edd72f11f64435a7d45b3874a024f9cdf3daba3b2b78046'],
   ]) {
     if(!git(['ls-tree',target,'--',file]).startsWith(mode+' blob ')||
       digest(execFileSync('git',['--no-replace-objects','cat-file','blob',target+':'+file]))!==hash)throw Error();
@@ -43,8 +46,10 @@ function presenceTransition(base,target) {
     'backend/src/app/api/radius':'70b57d809f4d839b106ef453a60cfb41e78f85a3',
     'backend/src/server/services/radius':'f128794a118cd274b9c00b88bf19c066b34487a2',
     'backend/src/server/services/mikrotik':'9d066c0d40812d7baab006cd19ebd4d56f0f8535',
-    'deploy':'a9862f3c92a9c63578f940b2a2eeb46db7872eb4',
-    'frontend/vps-install':'a74772dd15af1c257b641b40879d1ab6ef625cc9',
+    'deploy':'c576ebeae7d6147d68d819cc95b7bdd93ee5168e',
+    'frontend/vps-install':'bbbdb7ba5aa814cb47ad24dc46395d79e9f565f0',
+    'backend/src/app/api/network':'6d630b33bb4586fa3c70c65286c68c794738973b',
+    'backend/src/server/managed-links.ts':'6f2650b0a17dd0ce6ee552a1454d6bc2576b60ef',
   };
   for (const [dir,oid] of Object.entries(protectedTrees)) {
     if(git(['rev-parse',target+':'+dir])!==oid)throw Error();
@@ -79,11 +84,11 @@ try {
       installedCommit:value.baseline,target:args[0],archiveSha256:args[1],tree:value.tree,
       archiveSize:value.archiveSize,publisherSha256:createHash('sha256').update(pem).digest('hex'),
     },mode==='permit'?Date.now():value.expiresAt-1))throw Error();
-    console.log([value.tree,value.archiveSize,value.fromVersion,value.version,value.baseline===PRESENCE44.baseline?'presence44-maintenance':'dell42-maintenance','-'].join(' '));
+    console.log([value.tree,value.archiveSize,value.fromVersion,value.version,value.baseline===UNIFIED45.baseline?'unified45-maintenance':'dell42-maintenance','-'].join(' '));
   } else if(mode==='transition') {
     const [base,target]=args;
     if(args.length!==2||!knownBase(base)||!sha(target))throw Error();
-    if(base===PRESENCE44.baseline) {
+    if(base===UNIFIED45.baseline) {
       presenceTransition(base,target);
       process.exit(0);
     }
@@ -117,21 +122,23 @@ try {
     if(args.length!==2)throw Error();
     const base=git(['-C',source,'rev-parse','HEAD']);
     if(!knownBase(base))throw Error();
-    const presence=base===PRESENCE44.baseline;
+    const presence=base===UNIFIED45.baseline;
     const before=presence?43:42;
-    if(![String(before),String(before+1)].includes(count))throw Error();
+    const after=presence?UNIFIED45.toMigrations:43;
+    if(![String(before),String(after)].includes(count))throw Error();
     git(['-C',source,'-c','core.fileMode=false','diff','--quiet','HEAD','--']);
     const manifest=JSON.parse(readFileSync(join(lib,'migrations-v24.json'),'utf8'));
     const names=Object.keys(manifest);
     if(presence&&(digest(readFileSync(join(lib,'migrations-v24.json')))!==presenceManifest||
-       manifest[presenceName]!==PRESENCE44.migrationSha256))throw Error();
-    if(names.length!==before+1||manifest['20261230000100_antenna_starlink']!==DELL42_MIGRATION)throw Error();
+       names[43]!==billingName||names[44]!==presenceName||manifest[billingName]!==UNIFIED45.billingMigrationSha256||
+       manifest[presenceName]!==UNIFIED45.migrationSha256))throw Error();
+    if(names.length!==after||manifest['20261230000100_antenna_starlink']!==DELL42_MIGRATION)throw Error();
     for(const name of names.slice(0,before)) {
       if(!/^[a-z0-9_]+$/.test(name))throw Error();
       if(createHash('sha256').update(readFileSync(join(source,'backend/prisma/migrations',name,'migration.sql'))).digest('hex')!==manifest[name])throw Error();
     }
     const {checkMigrationHistory}=await import('./check-migration-history.mjs');
-    checkMigrationHistory(readFileSync(0,'utf8'),Number(count)===before?(presence?'beforePresence':'beforeDevices'):'complete');
+    checkMigrationHistory(readFileSync(0,'utf8'),Number(count)===before?(presence?'beforeUnified':'beforeDevices'):'complete');
   } else throw Error();
 } catch {
   console.error('DELL42_MAINTENANCE_HOLD');

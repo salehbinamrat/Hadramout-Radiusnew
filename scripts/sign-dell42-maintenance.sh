@@ -3,8 +3,8 @@
 set -euo pipefail
 umask 077
 mode=()
-if [[ $# == 4 && $4 == --presence44 ]]; then
-  mode=(--presence44)
+if [[ $# == 4 && $4 == --unified45 ]]; then
+  mode=(--unified45)
 else
   [[ $# == 3 ]]
 fi

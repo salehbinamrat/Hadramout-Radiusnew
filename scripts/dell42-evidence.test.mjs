@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {qualificationReports} from './dell42-evidence.mjs';
-import {PRESENCE44} from './dell42-maintenance-permit.mjs';
+import {UNIFIED45} from './dell42-maintenance-permit.mjs';
 const target='a'.repeat(40);
 function fixture() {
   const run={id:123,head_sha:target,head_branch:'main',event:'workflow_dispatch',path:'.github/workflows/canonical-main-qualification.yml',repository:{full_name:'salehbinamrat/Hadramout-Radiusnew'},conclusion:'success',status:'completed'};
@@ -42,8 +42,8 @@ test('presence receipts cannot be substituted by a legacy or PR report',()=>{
   assert.throws(()=>qualificationReports(run,jobs,annotations,target,true));
   for(const [notice] of Object.values(annotations)){
     const report=JSON.parse(notice.message.slice('DELL42_REPORT='.length));
-    notice.message='PRESENCE44_REPORT='+JSON.stringify({...report,baseline:PRESENCE44.baseline,
-      fromMigrations:43,toMigrations:44,passed:['voucher-owner-preserved','radius-site-pinned']});
+    notice.message='UNIFIED45_REPORT='+JSON.stringify({...report,baseline:UNIFIED45.baseline,
+      fromMigrations:43,toMigrations:45,passed:['voucher-owner-preserved','legacy-billing-preserved','radius-site-pinned']});
   }
   assert.equal(Object.keys(qualificationReports(run,jobs,annotations,target,true)).length,4);
   assert.throws(()=>qualificationReports(run,jobs,annotations,target));

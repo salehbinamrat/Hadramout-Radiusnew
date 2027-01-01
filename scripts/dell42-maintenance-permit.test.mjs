@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,generateKeyPairSync,sign} from 'node:crypto';
-import {maintenanceMessage,verifyMaintenancePermit,PRESENCE44,DELL42_BASE,DELL42_MIGRATION} from './dell42-maintenance-permit.mjs';
+import {maintenanceMessage,verifyMaintenancePermit,UNIFIED45,DELL42_BASE,DELL42_MIGRATION} from './dell42-maintenance-permit.mjs';
 // Ephemeral fixture keys only; never read the publisher's real key.
 const pair=generateKeyPairSync('ed25519');
 const pem=pair.publicKey.export({type:'spki',format:'pem'});
@@ -35,7 +35,7 @@ test('signature, target, installed baseline and trusted publisher are mandatory'
 test('expired, overlong, malformed and unrelated migration permits fail closed',()=>{
   assert.equal(check(value,signature,pem,expected,value.expiresAt),false);
   for(const patch of [{expiresAt:now+8*86400000},{expiresAt:NaN},{archiveSize:0},
-    {archiveSize:256*1024*1024+1},{fromMigrations:40},{toMigrations:44},{fromVersion:'24.0.8'},
+    {archiveSize:256*1024*1024+1},{fromMigrations:40},{toMigrations:45},{fromVersion:'24.0.8'},
     {version:'24.0.9'},{version:'24.0.10'},
     {migrationSha256:'0'.repeat(64)},{repository:'foreign/project'},
     {baseline:'f'.repeat(40)},{extra:true}]) assert.equal(check({...value,...patch}),false);
@@ -54,19 +54,19 @@ test('the canonical message binds every field and tolerates only object-key reor
   assert.equal(check({...value,expiresAt:value.expiresAt+1}),false);
 });
 
-test('presence 44 is a separate signature domain for the exact 24.0.12 installation',()=>{
-  const permit={...value,...PRESENCE44};
+test('unified 45 is a separate signature domain for the exact 24.0.12 installation',()=>{
+  const permit={...value,...UNIFIED45};
   const signed=sign(null,Buffer.from(maintenanceMessage(permit)),pair.privateKey);
-  const installed={...expected,installedCommit:PRESENCE44.baseline};
+  const installed={...expected,installedCommit:UNIFIED45.baseline};
   assert.equal(check(permit,signed,pem,installed),true);
   assert.equal(check(permit,signed),false);
   assert.equal(check(permit,signature,pem,installed),false);
   assert.equal(check(value,signed),false);
-  for(const key of Object.keys(PRESENCE44)) {
+  for(const key of Object.keys(UNIFIED45)) {
     const forged={...permit,[key]:value[key]};
     assert.throws(()=>maintenanceMessage(forged));
     assert.equal(check(forged,signed,pem,installed),false);
   }
-  assert.throws(()=>maintenanceMessage({...permit,version:'24.0.15'}));
+  assert.throws(()=>maintenanceMessage({...permit,version:'24.0.16'}));
   assert.equal(check(permit,signed,pem,installed,permit.expiresAt),false);
 });

@@ -70,7 +70,8 @@ test('24.0.12 recovery validates every original checksum and only the pinned pre
     copyFileSync(join(root,'deploy',name),join(lib,name));
   assert.equal(invoke(['transition',published,head]).status,0);
   assert.notEqual(invoke(['transition',published,published]).status,0);
-  for(const count of [43,44]) {
+  assert.notEqual(invoke(['history',repo,'44'],rows.slice(0,44).join('\n')).status,0);
+  for(const count of [43,45]) {
     const input=rows.slice(0,count).join('\n')+'\n';
     const verify=s=>invoke(['history',repo,String(count)],s).status;
     assert.equal(verify(input),0);
@@ -81,7 +82,7 @@ test('24.0.12 recovery validates every original checksum and only the pinned pre
   }
   assert.notEqual(invoke(['history',repo,'42'],rows.slice(0,42).join('\n')).status,0);
   appendFileSync(join(lib,'migrations-v24.json'),' ');
-  assert.notEqual(invoke(['history',repo,'44'],rows.join('\n')).status,0);
+  assert.notEqual(invoke(['history',repo,'45'],rows.join('\n')).status,0);
   git(repo,'sparse-checkout','add','frontend/vps-install/safe-update');
   git(repo,'checkout','--detach',head);
   appendFileSync(join(repo,'frontend/vps-install/safe-update/worker.sh'),'\n');

@@ -14,6 +14,8 @@ user=labapp
 proof_dir="/etc/systemd/system/hadramout-update-verify@$user.service.d"
 proof="$proof_dir/radiusplus.conf"
 check_presence() {
+  [[ $(sql "SELECT COUNT(*) FROM starlink_bills WHERE accountId='prior' AND review=1 AND origin='LEGACY'") == 1 ]]
+  [[ $(sql "SELECT COUNT(*) FROM starlink_accounts WHERE id='prior' AND balances IS NULL AND verifiedAt IS NULL") == 1 ]]
   [[ $(sql "SELECT COUNT(*) FROM voucher_nas_access WHERE voucherId='prior' AND routerId='owner44'") == 1 ]]
   [[ $(sql "SELECT COUNT(*) FROM hotspot_vouchers WHERE id='prior' AND routerId='owner44' AND status='WAITING'") == 1 ]]
 }
@@ -173,6 +175,7 @@ ENV
   done
   chown -R "$user:$user" "$app"
   mariadb -uroot dell42_lab <"$root/scripts/phase5a/database-fixtures.sql"
+  mariadb -uroot dell42_lab <"$root/scripts/billing44-fixture.sql"
   mariadb -uroot dell42_lab <"$root/scripts/presence44-fixture.sql"
   sql "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL" | grep -qx 43
   # The same standalone site files and mode observed on Dell. This container
@@ -281,11 +284,11 @@ NGINX
 import {generateKeyPairSync,createHash,sign} from 'node:crypto';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
-import {maintenanceMessage,PRESENCE44} from './scripts/dell42-maintenance-permit.mjs';
+import {maintenanceMessage,UNIFIED45} from './scripts/dell42-maintenance-permit.mjs';
 const pair=generateKeyPairSync('ed25519'),pem=pair.publicKey.export({type:'spki',format:'pem'});
 const git=(...args)=>execFileSync('git',args).toString().trim();
 const archive=execFileSync('git',['archive','--format=tar','HEAD'],{maxBuffer:256*1024*1024});
-const value={...PRESENCE44,repository:'salehbinamrat/Hadramout-Radiusnew',
+const value={...UNIFIED45,repository:'salehbinamrat/Hadramout-Radiusnew',
  target:git('rev-parse','HEAD'),tree:git('rev-parse','HEAD^{tree}'),archiveSha256:createHash('sha256').update(archive).digest('hex'),archiveSize:archive.length,
  publisherSha256:createHash('sha256').update(pem).digest('hex'),expiresAt:Date.now()+86400000};
 const put=(p,x)=>writeFileSync(p,x,{mode:0o600});
@@ -416,7 +419,7 @@ verify-recovery)
   done
   $found
   [[ $(as_app git -C "$app" rev-parse HEAD) == "$base" ]]
-  [[ $(sql "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL") == 44 ]]
+  [[ $(sql "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL") == 45 ]]
   check_presence
   [[ $(sql "SELECT balance FROM pppoe_users WHERE id='p5-user'") == 4050 ]]
   [[ $(sql "SELECT value FROM radreply WHERE username='dell42-post-switch'") == retained ]]
@@ -497,11 +500,11 @@ verify-success)
   node --input-type=module - <<'JS'
 import {readFileSync,writeFileSync} from 'node:fs';
 writeFileSync('/opt/dell42-result.json',JSON.stringify({baseline:'9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7',target:readFileSync('/opt/dell42-target','utf8').trim(),node:process.versions.node,
- environment:'disposable-debian-systemd-container',data:'synthetic',fromMigrations:43,toMigrations:44,releaseApproved:false,
- passed:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage','legacy-request-barrier','committed-cleanup-recovery','radius-site-pinned','voucher-owner-preserved','sql-failure-no-ack','rest-after-sql-recovery',
+ environment:'disposable-debian-systemd-container',data:'synthetic',fromMigrations:43,toMigrations:45,releaseApproved:false,
+ passed:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage','legacy-request-barrier','committed-cleanup-recovery','radius-site-pinned','voucher-owner-preserved','legacy-billing-preserved','sql-failure-no-ack','rest-after-sql-recovery',
     'panel-boot-proof-preserved','unexpected-recovery-dropin-denied'],
  notVerified:['physical-kernel-reboot','production-radius-accounting-load','physical-cloud-path','production-signing-key','real-GitHub-release-transport']},null,2)+'\n');
-console.log('::notice::PRESENCE44_REPORT='+JSON.stringify(JSON.parse(readFileSync('/opt/dell42-result.json','utf8'))));
+console.log('::notice::UNIFIED45_REPORT='+JSON.stringify(JSON.parse(readFileSync('/opt/dell42-result.json','utf8'))));
 JS
   ;;
 *) exit 2;;

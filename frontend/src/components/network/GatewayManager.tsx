@@ -12,7 +12,8 @@ type Registration={origin:string;pending:Pending|null};
 type Site={area?:string|null;routerRevision:string|null;isolation?:{dell:boolean;gateway:boolean;nas:boolean}|null;cleanup?:'hotspot'|'ppp'|null;slot:number;enrollment?:Registration|null;id:string;name:string;status:string;ip:string;nas:string;api:number;key:string|null;bootstrap:string;
   existing:boolean;kind:string;applied:boolean;radius:boolean;route:boolean;authenticated:boolean;accounting:boolean;
   age:number|null;updatedAt:string;lastVerifiedAt:string|null};
-type Gateway={unpairPending?:boolean;id:string;name:string;host:string;hub:string;dell:string;port:number;pool:string;iface:string;public:string;sites:Site[]};
+type Candidate={siteId:string;revision:string;routerRevision:string;slot:number;name:string;ip:string;version:string};
+type Gateway={candidates?:Candidate[];unpairPending?:boolean;id:string;name:string;host:string;hub:string;dell:string;port:number;pool:string;iface:string;public:string;sites:Site[]};
 type Inventory={registrationConfigured?:boolean;gateways:Gateway[];standalone:boolean;events:{status:string;action:string;createdAt:string;description:string}[]};
 type Result={measurement?:Measurement;setup?:HostSetup;syncPending?:boolean;isolation?:Site["isolation"];generation?:string;script?:string;expiresAt?:number;id?:string;message?:string;info?:Report;site?:{updatedAt:string};checks?:GatewayCheck};
 const api='/api/network/gateways';
@@ -93,6 +94,27 @@ function SiteEnrollment({site,registration,gateway,busy,run,refresh,now}:{
       </form>
     </>}
   </div>;
+}
+
+function AdoptSite({site,gateway,run,busy}:{site:Candidate;gateway:string;busy:boolean;
+  run:(action:string,fields:Record<string,string|boolean>,confirmText?:string)=>Promise<Result|undefined>}){
+  const [board,setBoard]=useState('');
+  const [reviewed,setReviewed]=useState(false);
+  return <details><summary>موقع محفوظ · {site.name} · <bdi>{site.ip}</bdi></summary>
+    <form onSubmit={async e=>{
+      e.preventDefault();
+      const result=await run(reviewed?'adopt_ppp':'review_ppp',{siteId:site.siteId,revision:site.revision,
+        routerRevision:site.routerRevision,board,featuresChecked:true},reviewed?
+        'اعتماد سجل '+site.name+' في '+gateway+' للإدارة فقط بنفس العنوان دون تشغيل النفق؟':'');
+      setReviewed(!reviewed&&!!result);
+    }}>
+      <p>الموقع رقم {site.slot} · RouterOS {site.version} · PPP/NAS <bdi>{site.ip}/32</bdi></p>
+      <label>طراز الجهاز من board-name<input required maxLength={64} dir="ltr" value={board}
+        onChange={e=>{setBoard(e.target.value);setReviewed(false);}}/></label>
+      <label className="hr-confirm"><input type="checkbox" required/> طابقت الجهاز ودعم IPsec وMSCHAPv2 وصلاحية اعتماد السجل.</label>
+      <button disabled={busy}>{reviewed?'اعتماد السجل فقط':'معاينة الهوية والعنوان على الطرفين'}</button>
+    </form>
+  </details>;
 }
 
 export function GatewayManager(){
@@ -238,7 +260,9 @@ export function GatewayManager(){
             <CloudPerformance key={JSON.stringify([g.id,g.unpairPending,s?.id,s?.updatedAt,s?.routerRevision,
               data.gateways.map(item=>[item.id,item.name,item.unpairPending])])} selected={s?.name} sites={g.sites} busy={busy||!!g.unpairPending} now={now}
               measure={async window=>(await run('measure',{window}))?.measurement}/>
-            {adding&&!g.unpairPending&&<p className="hr-info">ستضيف الموقع إلى <strong>{g.name}</strong>. طابق اسم البوابة ونطاقها وافحص الوكيل قبل الحفظ.
+            {!g.unpairPending&&g.candidates?.map(site=><AdoptSite key={g.id+site.revision+site.routerRevision+site.siteId}
+            site={site} gateway={g.name} run={run} busy={busy}/>)}
+          {adding&&!g.unpairPending&&<p className="hr-info">ستضيف الموقع إلى <strong>{g.name}</strong>. طابق اسم البوابة ونطاقها وافحص الوكيل قبل الحفظ.
               {data.registrationConfigured?' تم ضبط عنوان تسجيل السكربت. يتحقق الراوتر من شهادة HTTPS عند التنفيذ.':' لم يُضبط التسجيل التلقائي. يتوفر الربط اليدوي بالمفتاح العام.'}</p>}
             {g.unpairPending&&<p className="hr-warning" role="status">سحب اعتماد الوكيل قيد التحقق. أعد المحاولة لاسترجاع النتيجة دون إعادة منح الصلاحية. تأكد من تحديث الوكيل والمساعد إلى 1.1.0 أو أحدث.</p>}
             <details key={g.id} open={g.unpairPending||undefined}><summary>هوية البوابة وإدارتها</summary>
@@ -251,6 +275,8 @@ export function GatewayManager(){
           </>}
         </section>}
         {g&&<>
+          {!g.unpairPending&&g.candidates?.map(site=><AdoptSite key={g.id+site.revision+site.routerRevision+site.siteId}
+            site={site} gateway={g.name} run={run} busy={busy}/>)}
           {adding&&!g.unpairPending&&<RemoteSiteWizard key={g.id} gateway={g} onSaved={id=>{setSelected(id);setAdding(false);setMessage('حُجز العنوان. تابع تسجيل الموقع أدناه.');void load();}}/>}
           <section className="hr-step">
             <h3><span>٢</span> المواقع البعيدة</h3>
@@ -293,9 +319,13 @@ export function GatewayManager(){
               s.kind==='v7'&&s.status==='pending_bootstrap'&&!s.existing&&<p className="hr-warning">{!data.registrationConfigured
                 ?'التسجيل التلقائي يحتاج تجهيز نطاق HTTPS مخصص مرة واحدة. يمكنك مطابقة المفتاح العام يدويًا عبر قناة موثوقة.'
                 :'يتطلب التسجيل التلقائي منفذ API-SSL ‏8729 وشهادة موثوقة. يتوفر التسجيل اليدوي لهذا الموقع.'}</p>}
+            {s.kind==='v6_l2tp'&&<p className="hr-info">عنوان PPP ثابت عبر L2TP محمي بـ IPsec وMSCHAPv2.
+              اترك الواجهة ومسار Dell معطّلين. بعد نجاح التطبيق على الطرفين وموافقة المسؤول أدخل بيانات PPP وIPsec في WinBox وفعّل الواجهة ومسارها فقط.
+              لا تغيّر مسار الإنترنت. افحص الإدارة قبل تفعيل RADIUS.</p>}
+            {s.kind==='v7'&&!s.existing&&<p>يبدأ النفق معطّلًا. فعّله على الراوتر بعد اعتماد المسؤول ونجاح التطبيق على الطرفين.</p>}
             {!s.applied&&!s.existing&&(!s.key||s.status==='revoked')&&!s.enrollment?.pending&&<details open={!s.enrollment}>
-              <summary>{s.enrollment?'بديل يدوي · سكربت دون تسجيل تلقائي':s.kind==='v7'?'سكربت التهيئة الأولية للمايكروتيك':'إعداد وسيط Linux المعتمد'}</summary>
-              <p>{s.kind==='v7'?'بعد التحقق من دعم WireGuard وعدم تعارض العنوان، أرسل النص للفني ليشغّله مرة واحدة على الراوتر. لا يفعّل خدمة API أو يغيّر حسابات المشتركين.':'هذا مقطع للوسيط فقط. يلزم مسار عودة آمن ومختبر.'} اطلب من الفني المفتاح العام فقط.</p>
+              <summary>{s.kind==='v6_l2tp'?'سكربت RouterOS 6 المعطّل':s.enrollment?'بديل يدوي · سكربت دون تسجيل تلقائي':s.kind==='v7'?'سكربت التهيئة الأولية للمايكروتيك':'إعداد وسيط Linux المعتمد'}</summary>
+              {s.kind!=='v6_l2tp'&&<p>{s.kind==='v7'?'بعد التحقق من دعم WireGuard وعدم تعارض العنوان، أرسل النص للفني ليشغّله مرة واحدة على الراوتر. لا يفعّل خدمة API أو يغيّر حسابات المشتركين.':'هذا مقطع للوسيط فقط. يلزم مسار عودة آمن ومختبر.'} اطلب من الفني المفتاح العام فقط.</p>}
               <pre dir="ltr">{s.bootstrap}</pre>
               <div className="hr-actions"><button disabled={!s.bootstrap} onClick={async()=>{
                 try{await navigator.clipboard.writeText(s.bootstrap);setMessage('نُسخ نص التهيئة.');}
@@ -303,11 +333,11 @@ export function GatewayManager(){
               }}>نسخ نص التهيئة</button></div>
             </details>}
             {!s.radius&&(!s.cleanup||s.applied)&&!s.enrollment?.pending&&s.status!=='radius_pending'&&<details open={!s.key&&!s.enrollment}>
-              <summary>المفتاح العام وبيانات الإدارة</summary>
+              <summary>{s.kind==='v6_l2tp'?'بيانات الإدارة':'المفتاح العام وبيانات الإدارة'}</summary>
               <form onSubmit={e=>submit(e,'edit','حفظ هوية الموقع وبيانات الإدارة؟')}>
                 <div className="hr-grid">
                   <label>اسم الموقع<input name="name" defaultValue={s.name} required maxLength={36}/></label>
-                  {!s.applied&&!s.existing&&<label>المفتاح العام من الفني<input name="key" required dir="ltr" autoComplete="off" defaultValue={s.status==='revoked'?'':s.key||''} maxLength={44}/></label>}
+                  {s.kind!=='v6_l2tp'&&!s.applied&&!s.existing&&<label>المفتاح العام من الفني<input name="key" required dir="ltr" autoComplete="off" defaultValue={s.status==='revoked'?'':s.key||''} maxLength={44}/></label>}
                   <label>حساب API الخاص بالراوتر<input name="username" dir="ltr" autoComplete="off"/></label>
                   <label>كلمة مرور جديدة للحساب<input name="password" dir="ltr" type="password" autoComplete="new-password"/></label>
                 </div>
@@ -316,8 +346,8 @@ export function GatewayManager(){
                 <div className="hr-actions"><button disabled={busy}>حفظ بيانات الموقع</button></div>
               </form>
             </details>}
-            {s.key&&s.status!=='revoked'&&<>
-              {!s.existing&&<p>آخر فحص {s.lastVerifiedAt?new Date(s.lastVerifiedAt).toLocaleString('ar'):'لم يُجرَ'} · عمر أقدم مصافحة حينها {age(s.age)}</p>}
+            {(s.key||s.kind==='v6_l2tp')&&s.status!=='revoked'&&<>
+              {!s.existing&&<p>آخر فحص {s.lastVerifiedAt?new Date(s.lastVerifiedAt).toLocaleString('ar'):'لم يُجرَ'} · {s.kind==='v6_l2tp'?'عمر مصافحة Dell':'عمر أقدم مصافحة حينها'} {age(s.age)}</p>}
               {!s.existing&&s.lastVerifiedAt&&inspection?.who!==s.id&&<div className="hr-status-grid">
                 {[['مسار العودة',s.route],['مصادقة API',s.authenticated],['وصول المحاسبة',s.accounting]].map(([text,val])=>
                   <div key={String(text)} className="hr-status-box"><small>{String(text)}</small>
@@ -328,7 +358,7 @@ export function GatewayManager(){
                 ?<GatewayEvidence checks={inspection.checks} slot={s.slot} now={now}/>
                 :<p className="hr-warning">تغيّر سجل الموقع أو الراوتر. أعد الفحص.</p>)}
               {!s.existing&&!s.applied&&!s.cleanup&&<p className="hr-info">
-                قبل التطبيق افتح «المفتاح العام وبيانات الإدارة» لحفظ حساب الراوتر المحدود. لا يفعّل السكربت خدمة API أو RADIUS.
+                قبل التطبيق افتح بيانات الإدارة لحفظ حساب الراوتر المحدود. لا يفعّل السكربت خدمة API أو RADIUS.
               </p>}
               {matchingPreview&&!s.existing&&preview&&<p role="status" className={now>=preview.until?'hr-warning':'hr-info'}>
                 {now>=preview.until?'انتهت المعاينة. أعد معاينة الطرفين قبل التطبيق.':
@@ -341,7 +371,7 @@ export function GatewayManager(){
                 {s.existing?<button disabled={busy} onClick={()=>run('verify',{},'فحص المسار القائم، ومحاولة المصادقة ببيانات الإدارة المحفوظة عبر API-SSL عند استيفاء الشروط؟ لن تتغير الإعدادات.')}>فحص الاتصال للقراءة فقط</button>:
                   s.applied&&<button disabled={busy} onClick={()=>run('verify')}>التحقق من الاتصال</button>}
               </div>
-              {matchingPreview&&preview&&now<preview.until&&<p>المفتاح العام <bdi>{s.key}</bdi> · {s.existing?'قراءة فقط':'مسار حصري وقواعد عزل على الطرفين. لا تغيير في NAT أو المسار الافتراضي.'}</p>}
+              {matchingPreview&&preview&&now<preview.until&&<p>{s.key?<bdi>{s.key}</bdi>:'PPP'} · {s.existing?'قراءة فقط':'مسار حصري وقواعد عزل على الطرفين. لا تغيير في NAT أو المسار الافتراضي.'}</p>}
               {!s.existing&&s.applied&&!s.cleanup&&<div className="hr-actions"><button disabled={busy||(!s.radius&&!fresh(s,now)&&s.status!=='radius_pending')}
                 onClick={()=>run(s.status==='radius_pending'?'retry_radius':s.radius?'disable_radius':'enable_radius',{},(s.status==='radius_pending'?'إعادة مزامنة '+(s.radius?'تفعيل':'إيقاف'):s.radius?'إيقاف':'تفعيل')+
                   ' RADIUS للموقع '+s.name+' ('+s.nas+') عبر '+g.name+' فقط؟')}>{s.status==='radius_pending'?'إعادة مزامنة RADIUS':s.radius?'إيقاف RADIUS':'تفعيل RADIUS'}</button></div>}
@@ -356,10 +386,10 @@ export function GatewayManager(){
             </>}
             {!s.radius&&!s.cleanup&&s.status!=='radius_pending'&&<details>
               <summary>الإيقاف والنقل والاسترداد</summary>
-              {!s.existing&&(s.applied||s.status==='recovering'||s.status==='isolated')?<div className="hr-actions">
+              {!s.existing&&(s.applied||s.status==='recovering'||s.status==='isolated'||(s.kind==='v6_l2tp'&&s.status==='suspended'))?<div className="hr-actions">
                 <button disabled={busy} onClick={()=>run('suspend',{},'إيقاف ربط الإدارة لهذا الموقع فقط؟')}>إيقاف الموقع</button>
                 <button disabled={busy} onClick={()=>run('rollback',{},'إزالة إضافات الربط والعودة إلى ما قبل التسجيل؟')}>التراجع عن الربط</button>
-                <button disabled={busy} onClick={()=>run('revoke',{},'سحب النظير ومساراته من الطرفين ومنع إعادة استخدام المفتاح في هذا السجل؟ للإيقاف المؤقت اختر إيقاف الموقع.')}>سحب الربط</button>
+                {s.kind!=='v6_l2tp'&&<button disabled={busy} onClick={()=>run('revoke',{},'سحب النظير ومساراته من الطرفين ومنع إعادة استخدام المفتاح في هذا السجل؟ للإيقاف المؤقت اختر إيقاف الموقع.')}>سحب الربط</button>}
               </div>:<>
                 {s.kind==='v7'&&!s.existing&&s.status!=='revoked'&&data.gateways.length>1&&<form onSubmit={e=>submit(e,'transfer','إعادة تخصيص العنوان وتسجيل الراوتر على بوابة أخرى؟ يحتاج الراوتر تهيئة من جديد.')}>
                   <label>نقل إلى<select name="destination">{data.gateways.filter(o=>o.id!==g.id).map(o=><option value={o.id} key={o.id}>{o.name}</option>)}</select></label>
@@ -371,8 +401,9 @@ export function GatewayManager(){
           </section>}
           {details&&report&&report.who===s?.id&&<section className="hr-step" aria-live="polite">
             <h3>تشخيص النقل · {new Date(report.at).toLocaleTimeString('ar')}</h3>
+            {s.kind==='v6_l2tp'?<p>اجتاز عنوان PPP فحص التعارض. يلزم التحقق من النفق ومسار العودة بعد التطبيق.</p>:<>
             <p>المسارات {yes(details.routes)} · قواعد العزل {s?.existing?'خارج الإدارة':yes(details.firewall)} · مصافحة Dell {age(details.dellAge)} {details.pending?'· يلزم استرداد العملية':''}</p>
-            <p>المصافحة {age(details.age)} · استلام {details.rx??'—'} بايت · إرسال {details.tx??'—'} بايت</p>
+            <p>المصافحة {age(details.age)} · استلام {details.rx??'—'} بايت · إرسال {details.tx??'—'} بايت</p></>}
           </section>}
         </>}
         <details className="hr-step"><summary>آخر عمليات البوابات</summary>{data.events.map((event,index)=>
