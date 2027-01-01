@@ -1,0 +1,522 @@
+'use client';
+import { useState } from 'react';
+
+type Site = { id: string; name: string; networkId: string; network: string; linked: boolean };
+type Plan = {
+  profileId: string;
+  revision: number;
+  title: string;
+  description: string;
+  category: string;
+  edition: number;
+  state: string;
+  status: string;
+  quota: string | null;
+  minutes: number | null;
+  days: number;
+  price: number;
+  fee?: number;
+  targets: string[];
+  template?: string;
+  speed: string;
+  startsAt: string | null;
+  endsAt: string | null;
+  capacity?: number;
+  cards?: number;
+  actions: string[];
+  counts?: { status: string; count: number }[];
+};
+const defaults = {
+  maxMbps: 10,
+  maxBytes: '10000000000',
+  maxDays: 30,
+  minPrice: 1,
+  maxPrice: 10000,
+  maxFee: 500,
+  direct: false,
+  allowUnlimited: false,
+};
+type Results = {
+  sites: Site[];
+  plans: Plan[];
+  more: boolean;
+  policy?: { revision: number; rules: typeof defaults };
+  templates: { id: string; name: string; routerId: string; updatedAt: string }[];
+};
+const statuses: Record<string, string> = {
+  PUBLISHED: 'منشورة',
+  SCHEDULED: 'مجدولة',
+  DRAFT: 'مسودة',
+  PENDING_APPROVAL: 'بانتظار الاعتماد',
+  UNPUBLISHED: 'متوقفة',
+  ARCHIVED: 'مؤرشفة',
+  REJECTED: 'مرفوضة',
+};
+const verbs: Record<string, string> = {
+  edit: 'إصدار جديد',
+  clone: 'نسخ باقة',
+  publish: 'نشر',
+  unpublish: 'إيقاف البيع',
+  request_approval: 'إرسال للمراجعة',
+  reject: 'رفض',
+  archive: 'أرشفة',
+  delete: 'حذف المسودة',
+};
+const bounds = {
+  maxMbps: 'أقصى سرعة Mbps',
+  maxBytes: 'الحصة بالبايت',
+  maxDays: 'أقصى صلاحية بالأيام',
+  minPrice: 'أقل سعر',
+  maxPrice: 'أعلى سعر',
+  maxFee: 'أعلى عمولة',
+};
+const units = { MB: 1000000, MiB: 1048576, GB: 1000000000, GiB: 1073741824, B: 1 };
+const digits = (s: string) => s.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632));
+const aden = (v?: string | null) => (v ? new Date(Date.parse(v) + 10800000).toISOString().slice(0, 16) : '');
+const init = (p?: Plan) => ({
+  title: p?.title ?? '',
+  description: p?.description ?? '',
+  category: p?.category ?? '',
+  price: String(p?.price ?? 500),
+  fee: String(p?.fee ?? 0),
+  days: String(p?.days ?? 7),
+  minutes: p?.minutes?.toString() ?? '',
+  quota: p ? (p.quota ?? '') : '3000',
+  unit: p ? 'B' : 'MB',
+  up: p?.speed.split('/')[0].replace('M', '') ?? '1',
+  down: p?.speed.split('/')[1].replace('M', '') ?? '4',
+  kind: 'routers',
+  ids: p?.targets ?? ([] as string[]),
+  startsAt: aden(p?.startsAt),
+  endsAt: aden(p?.endsAt),
+  templateId: '',
+});
+const primary = 'rounded-lg bg-teal-700 px-4 py-2 text-white disabled:opacity-50';
+const secondary = 'rounded-lg border px-3 py-2 text-sm disabled:opacity-50';
+const stages = ['البيانات الأساسية', 'شروط الخدمة', 'وجهات الاستخدام', 'الأسعار والتوزيع', 'القالب والمراجعة'];
+export function OwnerPlans({
+  send,
+  rights,
+}: {
+  send: (command: unknown) => Promise<unknown>;
+  rights?: Record<string, string[]>;
+}) {
+  const [data, set] = useState<Results>(),
+    [busy, lock] = useState(false),
+    [error, say] = useState(''),
+    [query, search] = useState(''),
+    [page, go] = useState(1);
+  const [step, move] = useState(-1),
+    [base, select] = useState<Plan>(),
+    [op, action] = useState('create'),
+    [draft, update] = useState(init());
+  const [router, filter] = useState(''),
+    [status, show] = useState('');
+  const sites = data?.sites ?? [],
+    targets = sites.filter(
+      (s) =>
+        s.linked &&
+        (draft.kind === 'owner' || draft.ids.includes(draft.kind === 'routers' ? s.id : s.networkId)),
+    );
+  const can = (key: string) =>
+    !rights || (!!rights[key]?.length && targets.every((s) => rights[key].includes(s.id)));
+  const choices =
+    draft.kind === 'routers'
+      ? sites
+      : [
+          ...new Map(
+            sites.map((s) => [
+              s.networkId,
+              {
+                id: s.networkId,
+                name: s.network,
+                linked: sites.filter((t) => t.networkId === s.networkId).every((t) => t.linked),
+              },
+            ]),
+          ).values(),
+        ];
+  async function run(command?: unknown, index = page) {
+    if (busy) return;
+    lock(true);
+    say('');
+    try {
+      if (command) {
+        await send(command);
+        move(-1);
+        update(init());
+        select(undefined);
+      }
+      const result = (await send({ op: 'list', page: index, search: query })) as Results;
+      set(result);
+      go(index);
+    } catch {
+      say('تعذّر التحقق. راجع التفويض والوجهات وإصدار الباقة، ثم حدّث القائمة قبل المحاولة.');
+      set(undefined);
+      move(-1);
+      select(undefined);
+      update(init());
+    } finally {
+      lock(false);
+    }
+  }
+  function start(key: string, p?: Plan) {
+    update(init(p));
+    move(0);
+    select(p);
+    action(key);
+    say('');
+  }
+  function save() {
+    const d = draft,
+      t = data?.templates.find((t) => t.id === d.templateId);
+    if (
+      !d.title.trim() ||
+      ![d.up, d.down, d.days, d.price, d.fee, d.minutes || '1', d.quota || '1'].every((x) =>
+        /^\d{1,19}$/.test(x),
+      ) ||
+      ![d.up, d.down, d.days, d.minutes || 1, d.quota || 1].every((x) => Number(x) > 0) ||
+      Number(d.fee) > Number(d.price)
+    )
+      return say('تحقق من الاسم والقيم الموجبة والعمولة. لا يمثل الصفر حصة غير محدودة.');
+    const time = (v: string) => (v ? new Date(v + '+03:00').toISOString() : null);
+    const { unit, ...fields } = d;
+    void run(
+      {
+        op,
+        ...(base ? { profileId: base.profileId, revision: base.revision } : {}),
+        input: {
+          ...fields,
+          templateId: t?.id,
+          templateVersion: t?.updatedAt,
+          quota: d.quota ? String(BigInt(d.quota) * BigInt(units[unit as keyof typeof units])) : null,
+          minutes: d.minutes ? Number(d.minutes) : null,
+          days: +d.days,
+          up: +d.up,
+          down: +d.down,
+          price: +d.price,
+          fee: +d.fee,
+          startsAt: time(d.startsAt),
+          endsAt: time(d.endsAt),
+        },
+      },
+      1,
+    );
+  }
+  const field = (key: Exclude<keyof typeof draft, 'ids'>, label: string, type = 'text') => (
+    <label className="grid min-w-0 gap-1">
+      {label}
+      <input
+        className="min-w-0 rounded-lg border bg-transparent p-2"
+        type={type}
+        value={draft[key]}
+        onChange={(e) =>
+          update({
+            ...draft,
+            [key]: ['title', 'description', 'category'].includes(key) ? e.target.value : digits(e.target.value),
+          })
+        }
+      />
+    </label>
+  );
+  const rules = data?.policy?.rules ?? defaults;
+  const rows = data?.plans.filter(
+    (p) => (!router || p.targets.includes(router)) && (!status || p.status === status),
+  );
+  return (
+    <section dir="rtl" id="owner-plans" className="my-4 space-y-4 rounded-2xl border p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="grow text-xl font-bold">{rights ? 'باقاتي' : 'إدارة الباقات'}</h2>
+        <button type="button" disabled={busy} className={secondary} onClick={() => run(undefined, 1)}>
+          {busy ? 'جارٍ التحقق…' : data ? 'تحديث' : 'عرض الباقات'}
+        </button>
+        {data && can('plans.create') && step < 0 && (
+          <button className={primary} disabled={busy} onClick={() => start('create')}>
+            إنشاء باقة
+          </button>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="text-red-600">
+          {error}
+        </p>
+      )}
+      {data && (
+        <fieldset className="min-w-0 space-y-4" disabled={busy}>
+          {!rights && step < 0 && (
+            <details key={data.policy?.revision}>
+              <summary>حدود النشر المباشر لهذه الجهة</summary>
+              <form
+                className="grid gap-3 py-3 sm:grid-cols-2 lg:grid-cols-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const f = new FormData(e.currentTarget);
+                  void run({
+                    op: 'policy',
+                    revision: data.policy?.revision ?? 0,
+                    rules: {
+                      ...Object.fromEntries(
+                        Object.keys(bounds).map((k) => [
+                          k,
+                          k === 'maxBytes' ? String(f.get(k)) : Number(f.get(k)),
+                        ]),
+                      ),
+                      direct: f.has('direct'),
+                      allowUnlimited: f.has('allowUnlimited'),
+                    },
+                  });
+                }}
+              >
+                {Object.entries(bounds).map(([k, l]) => (
+                  <label key={k}>
+                    {l}
+                    <input
+                      className="block w-full rounded border bg-transparent p-2"
+                      required
+                      pattern="[0-9]+"
+                      name={k}
+                      defaultValue={rules[k as keyof typeof bounds]}
+                    />
+                  </label>
+                ))}
+                <label>
+                  <input type="checkbox" name="direct" defaultChecked={rules.direct} /> السماح بالنشر ضمن الحدود
+                </label>
+                <label>
+                  <input type="checkbox" name="allowUnlimited" defaultChecked={rules.allowUnlimited} /> السماح
+                  بالبيانات غير المحدودة
+                </label>
+                <button className={primary}>حفظ السياسة</button>
+              </form>
+            </details>
+          )}
+          {step >= 0 ? (
+            <div className="space-y-4">
+              <h3 className="font-bold text-teal-700 dark:text-teal-300">
+                {step + 1} / 5 · {stages[step]}
+              </h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {step === 0 && (
+                  <>
+                    {field('title', 'اسم الباقة')}
+                    {field('category', 'التصنيف')}
+                    {field('description', 'الوصف')}
+                  </>
+                )}
+                {step === 1 && (
+                  <>
+                    {field('quota', 'الحصة · اتركها فارغة لبيانات غير محدودة')}
+                    <label>
+                      الوحدة{' '}
+                      <select value={draft.unit} onChange={(e) => update({ ...draft, unit: e.target.value })}>
+                        {Object.keys(units).map((k) => (
+                          <option key={k}>{k}</option>
+                        ))}
+                      </select>
+                    </label>
+                    {field('up', 'الرفع Mbps')}
+                    {field('down', 'التنزيل Mbps')}
+                    {field('days', 'أيام الصلاحية بعد التفعيل')}
+                    {field('minutes', 'وقت الاستخدام بالدقائق · فارغ لغير المحدود')}
+                    <p>جلسة واحدة متزامنة</p>
+                  </>
+                )}
+                {step === 2 && (
+                  <>
+                    <label>
+                      النطاق{' '}
+                      <select
+                        value={draft.kind}
+                        onChange={(e) => update({ ...draft, kind: e.target.value, ids: [] })}
+                      >
+                        <option value="routers">راوترات</option>
+                        {can('plans.assign_networks') && <option value="networks">شبكات</option>}
+                        {can('plans.assign_all_owned') && (
+                          <option value="owner">كل وجهات المالك المرتبطة</option>
+                        )}
+                      </select>
+                    </label>
+                    {draft.kind !== 'owner' &&
+                      choices.map((s) => (
+                        <label key={s.id}>
+                          <input
+                            type="checkbox"
+                            disabled={!s.linked}
+                            checked={draft.ids.includes(s.id)}
+                            onChange={(e) =>
+                              update({
+                                ...draft,
+                                ids: e.target.checked
+                                  ? [...draft.ids, s.id]
+                                  : draft.ids.filter((i) => i !== s.id),
+                              })
+                            }
+                          />{' '}
+                          {s.name}
+                          {!s.linked && ' · بانتظار الربط'}
+                        </label>
+                      ))}
+                    <p>النطاق الفعلي · {targets.map((s) => s.name).join('، ') || 'لم تختر وجهة'}</p>
+                  </>
+                )}
+                {step === 3 && (
+                  <>
+                    {field('price', 'سعر البيع بالريال')}
+                    {can('plans.manage_commission') && field('fee', 'العمولة بالريال')}
+                    {can('plans.manage_schedules') && (
+                      <>
+                        {field('startsAt', 'بداية العرض بتوقيت عدن', 'datetime-local')}
+                        {field('endsAt', 'نهاية العرض بتوقيت عدن', 'datetime-local')}
+                      </>
+                    )}
+                    <p>إصدار داخلي فقط. المتجر والموزع غير متاحين لهذه الباقة.</p>
+                  </>
+                )}
+                {step === 4 && (
+                  <>
+                    {can('plans.manage_templates') && can('templates.assign') && (
+                      <label>
+                        قالب الإصدار{' '}
+                        <select
+                          value={draft.templateId}
+                          onChange={(e) => update({ ...draft, templateId: e.target.value })}
+                        >
+                          <option value="">بدون قالب مثبت</option>
+                          {data.templates
+                            .filter((t) => targets.some((s) => s.id === t.routerId))
+                            .map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.name}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                    )}
+                    <p>
+                      {draft.title} · {draft.price} ر.ي ·{' '}
+                      {draft.quota ? draft.quota + ' ' + draft.unit : 'بيانات غير محدودة'} · {draft.days} أيام ·{' '}
+                      {targets.map((s) => s.name).join('، ')}
+                    </p>
+                    {base && <p>ستُحفظ مسودة مستقلة. تحتفظ الكروت السابقة بشروطها وقالبها الأصلي.</p>}
+                  </>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  className={secondary}
+                  onClick={() => {
+                    move(-1);
+                    update(init());
+                  }}
+                >
+                  إلغاء
+                </button>
+                {step > 0 && (
+                  <button className={secondary} onClick={() => move(step - 1)}>
+                    السابق
+                  </button>
+                )}
+                <button
+                  className={primary}
+                  disabled={step === 2 && !targets.length}
+                  onClick={() => (step === 4 ? save() : move(step + 1))}
+                >
+                  {step === 4 ? 'حفظ مسودة' : 'التالي'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  className="min-w-0 rounded border bg-transparent p-2"
+                  placeholder="ابحث باسم الباقة"
+                  value={query}
+                  onChange={(e) => search(e.target.value)}
+                />
+                <button className={secondary} onClick={() => run(undefined, 1)}>
+                  بحث
+                </button>
+                <select
+                  aria-label="تصفية الوجهات في الصفحة"
+                  value={router}
+                  onChange={(e) => filter(e.target.value)}
+                >
+                  <option value="">كل وجهات الصفحة</option>
+                  {sites.map((s) => (
+                    <option value={s.id} key={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+                <select aria-label="حالة النشر" value={status} onChange={(e) => show(e.target.value)}>
+                  <option value="">كل الحالات</option>
+                  {Object.entries(statuses).map(([k, l]) => (
+                    <option key={k} value={k}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid gap-3 lg:grid-cols-2">
+                {rows?.map((p) => (
+                  <article key={p.profileId} className="min-w-0 space-y-2 break-words rounded-xl border p-4">
+                    <h3 className="text-lg font-bold">
+                      {p.title} · إصدار {p.edition} · {statuses[p.status]}
+                    </h3>
+                    <p>
+                      {p.price} ر.ي ·{' '}
+                      {p.quota ? BigInt(p.quota).toLocaleString('en-US') + ' بايت' : 'بيانات غير محدودة'} ·{' '}
+                      {p.days} أيام
+                    </p>
+                    <p>
+                      رفع / تنزيل <bdi dir="ltr">{p.speed}</bdi> ·{' '}
+                      {p.minutes ? p.minutes + ' دقيقة' : 'وقت غير محدود'}
+                    </p>
+                    <p>
+                      {sites
+                        .filter((s) => p.targets.includes(s.id))
+                        .map((s) => s.network + ' / ' + s.name)
+                        .join('، ')}
+                    </p>
+                    <p>{p.template ? p.template + ' · ' + p.capacity + ' كرتًا في الصفحة' : 'دون قالب مثبت'}</p>
+                    {p.cards != null && (
+                      <p>
+                        الكروت المسجلة {p.cards} · {p.counts?.map((c) => c.status + ' ' + c.count).join(' · ')}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      {p.actions.map((k) => (
+                        <button
+                          className={secondary}
+                          key={k}
+                          onClick={() => {
+                            if (k === 'edit' || k === 'clone') return start(k, p);
+                            const reason = window
+                              .prompt(verbs[k] + ' · ' + p.title + ' · أدخل السبب للتأكيد')
+                              ?.trim();
+                            if (reason)
+                              void run({ op: k, reason, profileId: p.profileId, revision: p.revision });
+                          }}
+                        >
+                          {verbs[k]}
+                        </button>
+                      ))}
+                    </div>
+                  </article>
+                ))}
+              </div>
+              {!rows?.length && <p>لا توجد باقات مطابقة ضمن الصفحة.</p>}
+              <button disabled={page === 1} className={secondary} onClick={() => run(undefined, page - 1)}>
+                السابق
+              </button>{' '}
+              {page}{' '}
+              <button className={secondary} disabled={!data.more} onClick={() => run(undefined, page + 1)}>
+                التالي
+              </button>
+            </>
+          )}
+        </fieldset>
+      )}
+    </section>
+  );
+}

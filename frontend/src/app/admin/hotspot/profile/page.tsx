@@ -1,5 +1,6 @@
 "use client"
 
+import { usePermissions } from '@/hooks/usePermissions';
 import Link from 'next/link';
 import HotspotDisplayMode, { type HotspotView } from '@/components/hotspot/HotspotDisplayMode';
 import { useEffect, useState } from "react"
@@ -61,6 +62,7 @@ interface HotspotProfile {
 }
 
 export default function HotspotProfilePage() {
+  const {isSuperAdmin}=usePermissions()
   const { t } = useTranslation()
   const [view,setView] = useState<HotspotView>('table')
   const queryClient = useQueryClient()
@@ -424,6 +426,7 @@ export default function HotspotProfilePage() {
               <span aria-hidden className="ao-gradient-primary hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-sm sm:inline-flex"><Ticket className="h-5 w-5" /></span>
               إدارة الباقات ({profiles.length})
             </h1>
+            {isSuperAdmin&&<Link className="text-sm font-bold text-primary underline" href="/admin/owners#owner-plans">إدارة الباقات الخاصة · اختر المالك أولًا</Link>}
             <p className="text-xs sm:text-sm text-muted-foreground mt-1">الباقات، حدود الرصيد، وقوالب الكروت</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

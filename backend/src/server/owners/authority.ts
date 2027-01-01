@@ -360,6 +360,7 @@ export function describe(ctx: Authority) {
     membership: ctx.member.id,
     version: ctx.member.version,
     orgVersion: ctx.member.organization.version,
+    plansEnabled: process.env.TENANT_PLANS_ENABLED==='true',
     expires: ctx.member.endsAt,
     ...(ctx.history?.length ? {history:ctx.history} : {}),
     rights: Object.fromEntries(ctx.rights),

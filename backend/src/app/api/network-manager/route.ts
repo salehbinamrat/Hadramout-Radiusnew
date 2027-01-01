@@ -195,7 +195,8 @@ export async function POST(req: NextRequest) {
         break;
       case 'preview': {
         const input = previewRequest.parse(body.data);
-        result = await review(prisma, ctx, input.intent, input.profileId, input.total);
+        const staged = await review(prisma, ctx, input.intent, input.profileId, input.total);
+        result = {...staged,label:staged.summary};
         break;
       }
       case 'previewSplit':
@@ -211,7 +212,7 @@ export async function POST(req: NextRequest) {
           headers: {
             ...headers,
             'Content-Type': 'application/pdf',
-            'Content-Disposition': 'attachment; filename="cards.pdf"',
+            'Content-Disposition': 'inline; filename="cards.pdf"',
           },
         });
         break;

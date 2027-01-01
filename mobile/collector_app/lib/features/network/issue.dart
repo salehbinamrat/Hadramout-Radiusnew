@@ -24,6 +24,16 @@ class _IssueState extends State<IssuePanel> {
   List batches = [];
   bool get independent => split && kind != 'owner';
 
+  bool matches(dynamic p) {
+    if (p['targets']==null) return true;
+    for(final s in options?['sites']??[]){
+      if(s['linked']!=true)continue;
+      if((kind=='owner'||ids.contains(s[kind=='routers'?'id':'networkId']))&&
+        !p['targets'].contains(s['id']))return false;
+    }
+    return true;
+  }
+
   Future<void> run(String action, [String? batchCode]) async {
     if (busy) return;
     setState(() {
@@ -41,6 +51,7 @@ class _IssueState extends State<IssuePanel> {
             total < 1 ||
             total > 2000 ||
             profile == null ||
+            !options!['profiles'].any((p)=>p['id']==profile && matches(p)) ||
             (kind != 'owner' && ids.isEmpty)) {
           error = 'اختر الباقة والوجهات وحدد كمية من 1 إلى 2000.';
           return;
@@ -106,6 +117,9 @@ class _IssueState extends State<IssuePanel> {
           'reprint': printed.contains(batchCode),
         });
         if (!mounted) return;
+        if(bytes is! List<int> || String.fromCharCodes(bytes.take(5))!='%PDF-') {
+          throw const FormatException('PDF');
+        }
         printed.add(batchCode);
         await Printing.layoutPdf(
           onLayout: (_) async =>
@@ -147,11 +161,12 @@ class _IssueState extends State<IssuePanel> {
             )
           else if (preview == null) ...[
             DropdownButtonFormField<String>(
-              initialValue: profile,
+              key:ValueKey((profile,kind,ids.join(','))),
+              initialValue:options!['profiles'].any((p)=>p['id']==profile&&matches(p))?profile:null,
               isExpanded: true,
               hint: const Text('اختر الباقة'),
               items: [
-                for (final p in options!['profiles'])
+                for (final p in options!['profiles']) if(matches(p))
                   DropdownMenuItem<String>(
                     value: p['id'],
                     child: Text(p['name']),

@@ -1,4 +1,5 @@
 'use client';
+import {OwnerPlans} from '@/components/hotspot/OwnerPlans';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePermissions } from '@/hooks/usePermissions';
 
@@ -19,6 +20,7 @@ type Directory = {
   routers: (Item & { membership: null | { networkId: string }; isActive: boolean; authMode: string })[];
   people: (Item & { username: string; lastLogin?: string })[];
   members: Member[];
+  plansEnabled?:boolean;
   operations: string[];
   templates: Record<string, string[]>;
   sessions: { id: string; membershipId: string; channel: string; expiresAt: string }[];
@@ -39,6 +41,40 @@ type Preview = {
   future: string[];
 };
 const labels: Record<string, string> = {
+  'plans.view': 'باقات · عرض الباقات',
+  'plans.create': 'باقات · إنشاء باقة',
+  'plans.edit': 'باقات · إصدار جديد',
+  'plans.clone': 'باقات · نسخ باقة',
+  'plans.publish': 'باقات · النشر',
+  'plans.unpublish': 'باقات · إيقاف البيع',
+  'plans.archive': 'باقات · أرشفة',
+  'plans.delete': 'باقات · حذف مسودة',
+  'plans.assign_routers': 'باقات · تعيين الراوترات',
+  'plans.assign_networks': 'باقات · تعيين الشبكات',
+  'plans.assign_all_owned': 'باقات · كل شبكات المالك',
+  'plans.manage_pricing': 'باقات · التسعير',
+  'plans.view_cost': 'باقات · عرض التكلفة',
+  'plans.view_profit': 'باقات · عرض الربح',
+  'plans.manage_commission': 'باقات · العمولات',
+  'plans.manage_agents': 'باقات · الموزعون',
+  'plans.manage_channels': 'باقات · قنوات التوزيع',
+  'plans.manage_limits': 'باقات · شروط الخدمة',
+  'plans.manage_templates': 'باقات · قوالب الباقة',
+  'plans.manage_schedules': 'باقات · جدولة العرض',
+  'plans.view_statistics': 'باقات · إحصاءات الباقة',
+  'plans.export': 'باقات · تصدير الباقة',
+  'plans.view_history': 'باقات · تاريخ الإصدارات',
+  'plans.request_approval': 'باقات · طلب الموافقة',
+  'templates.view': 'باقات · عرض القوالب',
+  'templates.create': 'باقات · إنشاء قالب',
+  'templates.edit': 'باقات · تحرير قالب',
+  'templates.clone': 'باقات · نسخ قالب',
+  'templates.delete': 'باقات · حذف قالب',
+  'templates.assign': 'باقات · تعيين القالب',
+  'templates.preview_pdf': 'باقات · معاينة PDF',
+  'templates.import': 'باقات · استيراد القالب',
+  'templates.export': 'باقات · تصدير القالب',
+  'templates.manage_layout': 'باقات · توزيع الورقة',
   presence: 'المتصلون والجلسات',
   routers: 'حالة الراوترات',
   'finance.history': 'مقبوضات ومبيعات الكروت بحسب شبكة الأصل، بما فيها الراوترات المنقولة',
@@ -322,6 +358,7 @@ function Workspace() {
             </p>
           </section>
           <UnassignedLedger />
+          {selected?.active&&data.plansEnabled&&<OwnerPlans key={org+':plans:'+epoch} send={command=>api({action:'plans',organizationId:org,data:command})}/>}
           {selected && <HistoricalLedger key={org+':history:'+epoch} org={org} />}
           {selected && data.terminals.filter(t=>t.digest && t.routerId && data.resources.some(
             b=>b.organizationId===org && b.kind==='terminal' && b.resourceId===t.id
@@ -645,6 +682,7 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
             ترك القائمة فارغة.
           </p>
           <input placeholder="بحث عن شبكة أو راوتر" value={query} onChange={(e) => search(e.target.value)} />
+          <h3 className="font-semibold">صلاحيات إدارة الباقات والقوالب والطباعة وبقية الخدمات</h3>
           {data.operations.map((operation) => {
             const g = grantList.find((t) => t.operation === operation);
             return (

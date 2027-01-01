@@ -9,6 +9,7 @@ import '../../core/update/app_updater.dart';
 import '../auth/server_settings_screen.dart';
 import '../splash/splash_screen.dart';
 import 'issue.dart';
+import 'plans.dart';
 
 typedef RecordMap = Map<String, dynamic>;
 
@@ -545,9 +546,14 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
                       )),
                       token: bearer!,
                     ),
+                  if (info['plansEnabled']==true && rights.containsKey('plans.view'))
+                    PlansPanel(
+                      key:ValueKey((info['membership'],info['version'],info['orgVersion'])),
+                      token:bearer!,rights:rights,
+                    ),
                   if (rights.containsKey('vouchers.issue'))
                     IssuePanel(
-                      key: ValueKey(info['membership']),
+                      key: ValueKey((info['membership'],info['version'],info['orgVersion'])),
                       token: bearer!,
                       rights: rights,
                     ),

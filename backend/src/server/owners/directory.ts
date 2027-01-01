@@ -182,6 +182,7 @@ export async function directory(actor: string) {
     events,
     review,
     templates,
+    plansEnabled: process.env.TENANT_PLANS_ENABLED==='true',
     operations,
   };
 }

@@ -86,7 +86,18 @@ export async function review(db: DB, ctx: Authority, input: Intent, profileId: s
       total,
     ]),
   );
-  return { ...q, digest };
+  const design=edition?.designId?await db.voucherPrintDesign.findUnique({where:{id:edition.designId},
+    select:{name:true,visualConfig:true}}):null;
+  const config=design?.visualConfig as {size:{width:number;height:number};a4?:Record<string,number>}|undefined;
+  const grid=config&&(await import('@/lib/voucher-sheet')).sheetLayout(config.size.width,config.size.height,config.a4??{});
+  if(design&&!grid?.valid)deny();
+  const allowed=targets.every(r=>['vouchers.print','vouchers.codes','vouchers.qr'].every(k=>
+    ctx.rights.get(k as import('./authority').Operation)?.includes(r)));
+  const print=allowed&&design&&grid?.capacity?{template:design.name,capacity:grid.capacity,
+    pages:Math.ceil(total/grid.capacity),last:1+(total-1)%grid.capacity}:null;
+  return { ...q, digest,print, summary:edition?q.label+' · '+edition.title+' · v'+edition.edition+
+    ' · '+profile.sellingPrice+' × '+total+' = '+profile.sellingPrice*total+' ر.ي'+
+    (print?' · '+print.template+' · '+print.capacity+' كرتًا في الصفحة · '+print.pages+' صفحة · الأخيرة '+print.last:''):q.label };
 }
 
 export async function issue(ctx: Authority, credentials: Credential, request: z.infer<typeof issueRequest>) {
@@ -163,7 +174,7 @@ async function planSplit(db: DB, ctx: Authority, request: z.infer<typeof splitIn
       total: line.total,
       routerId: q.primaryRouter,
       extra: q.extra,
-      label: q.label,
+      label: q.summary,print:q.print,
       digest: q.digest,
     });
   }
@@ -174,7 +185,7 @@ async function planSplit(db: DB, ctx: Authority, request: z.infer<typeof splitIn
 export async function split(ctx: Authority, credential: Credential, input: unknown, commit: boolean) {
   if (!commit) {
     const { plans, total, digest } = await planSplit(prisma, ctx, splitInput.parse(input));
-    return { total, digest, lines: plans.map(({ total, label }) => ({ total, label })) };
+    return { total, digest, lines: plans.map(({ total, label,print }) => ({ total, label,print })) };
   }
   const request = confirmedSplit.parse(input);
   const { generateVouchers } = await import('@/server/services/hotspot.service');
