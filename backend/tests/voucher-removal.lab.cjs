@@ -88,9 +88,43 @@ async function main(){
   });
   const before=await stock();
   const expired={scope:'expired',filters:{networkId:'n',profileId:'p',routerId:'r',batchCode:'a',search:'sim'}};
-  if(process.env.VOUCHER_TEST_SHOTS) await require('../../frontend/scripts/voucher-removal-browser.cjs')({
-    list,execute,balance:id=>readVoucherBalance(db,admin,id),
-  });
+  // Supply a session at the NextAuth boundary only. Keep live middleware, route
+  // guards, scopes, balance queries, preview and transaction on the real DB.
+  let identity=null;
+  for(const [file,exports] of [['next-auth',{getServerSession:async()=>identity}],
+    ['../src/server/auth/config.ts',{authOptions:{}}]]) {
+    const name=require.resolve(file);
+    require.cache[name]={id:name,filename:name,loaded:true,exports};
+  }
+  const api=require('../src/app/api/hotspot/voucher/route.ts');
+  const detail=require('../src/app/api/hotspot/voucher/[id]/route.ts');
+  const remove=require('../src/app/api/hotspot/voucher/removal/route.ts');
+  const route=data=>remove.POST(new Request('http://localhost/api/hotspot/voucher/removal',{
+    method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)}));
+  const query={...selected(9504),action:'preview'};
+  assert.equal((await route(query)).status,401);
+  identity={user:{id:'root',role:'SUPER_ADMIN'}};
+  assert.equal((await api.DELETE()).status,409);
+  const plan=await route(query);
+  assert.equal(plan.status,200);
+  const submit={...query,action:'confirm',token:(await plan.json()).token};
+  await db.adminUser.update({where:{id:'root'},data:{isActive:false}});
+  assert.equal((await route(submit)).status,403);
+  await db.adminUser.update({where:{id:'root'},data:{isActive:true}});
+  assert.equal((await route({...submit,token:'0'.repeat(64)})).status,409);
+  console.log('PASS live route middleware 401 anonymous, 403 disabled, 409 legacy DELETE and unknown confirmation');
+  if(process.env.VOUCHER_TEST_SHOTS) {
+    async function read(response){
+      const result=await response;
+      assert.equal(result.status,200);
+      return result.json();
+    }
+    await require('../../frontend/scripts/voucher-removal-browser.cjs')({
+      list:q=>read(api.GET(new Request('http://localhost/api/hotspot/voucher?'+new URLSearchParams(q)))),
+      execute:data=>read(route(data)),
+      balance:async id=>(await read(detail.GET(new Request('http://localhost'),{params:Promise.resolve({id})}))).balance,
+    });
+  }
   const p=await preview(expired);
   assert.equal(p.hard,0); assert.equal(p.retired,37);
   assert.equal((await confirm(expired,p)).remaining,0);

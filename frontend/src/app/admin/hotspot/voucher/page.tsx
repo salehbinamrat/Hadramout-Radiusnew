@@ -292,7 +292,7 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
 
   // Reset selection for every list scope, preventing actions on hidden cards.
   useEffect(() => { setSelectedVouchers([]); setRemoval(undefined) }, [filterNetwork,filterProfile,filterBatch,filterStatus,filterRouter,filterAgent,filterCreatedOn,searchQuery,debouncedSearch,currentPage,pageSize])
-  useEffect(()=>{if (!updating && currentPage>totalPages) setCurrentPage(Math.max(1,totalPages))},[updating,currentPage,totalPages])
+  useEffect(()=>{if (!removal && !updating && currentPage>totalPages) setCurrentPage(Math.max(1,totalPages))},[removal,updating,currentPage,totalPages])
   // Reset to page 1 when filters change (React Query auto-refetches on param change)
   useEffect(() => { setCurrentPage(1); }, [filterNetwork, filterProfile, filterBatch, filterStatus, filterRouter, filterAgent, filterCreatedOn])
 
@@ -1156,7 +1156,7 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
                 {canPrint && onlyAvailable && <button onClick={handlePrintSelected} className="px-2 py-1 text-[11px] ao-gradient-primary text-white rounded flex items-center gap-0.5"><Printer className="h-2.5 w-2.5" />طباعة المحدد من الصفحة ({selectedVouchers.length})</button>}
               </>
             )}
-            {filterBatch && filterBatch !== 'all' && <button onClick={handlePrintBatch} disabled={filtersPending} className="px-2 py-1 text-[11px] bg-muted-foreground text-background rounded flex items-center gap-0.5"><Printer className="h-2.5 w-2.5" />طباعة المتاح من الدفعة عبر كل الصفحات</button>}
+            {canPrint && filterBatch && filterBatch !== 'all' && <button onClick={handlePrintBatch} disabled={filtersPending} className="px-2 py-1 text-[11px] bg-muted-foreground text-background rounded flex items-center gap-0.5"><Printer className="h-2.5 w-2.5" />طباعة المتاح من الدفعة عبر كل الصفحات</button>}
             {removable && stats.expired > 0 && (!voucherFilters.status || voucherFilters.status === 'EXPIRED') && (
               <button onClick={()=>previewRemoval('expired')} disabled={updating}
                 className="px-2 py-1 text-[11px] bg-destructive text-destructive-foreground rounded flex items-center gap-0.5 disabled:opacity-50">
