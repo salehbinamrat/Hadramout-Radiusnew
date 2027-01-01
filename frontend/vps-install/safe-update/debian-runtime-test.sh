@@ -25,6 +25,7 @@ trap cleanup EXIT
 trap 'echo "Runtime fixture failed at line $LINENO" >&2; if [ -S "$PM2_HOME/rpc.sock" ]; then pm2 list || true;pm2 logs --nostream --lines 15 || true;fi' ERR
 target=$(git -C "$ROOT" rev-parse HEAD)
 [[ "$target" =~ ^[a-f0-9]{40}$ ]]
+trap 'echo "::error::Debian isolated runtime failed at ${BASH_SOURCE[0]##*/}:$LINENO"' ERR
 mode="${1:-legacy}"
 case "$mode" in
   legacy|independent-switch) source "$tool/schema-compat-fixture.sh" ;;
@@ -56,7 +57,13 @@ if [ "$schema_mode" = starlink-additive ]; then
   mariadb -uroot hadramout_runtime -e "INSERT INTO radcheck (username,attribute,op,value) VALUES ('ci_schema_card','Cleartext-Password',':=','schema-fixture-only')"
   [ "$(mariadb -uroot -N -B hadramout_runtime -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='hadramout_runtime' AND table_name='starlink_terminals'")" = 0 ]
 fi
-pnpm --filter @salfanet/backend exec prisma db push --skip-generate
+if [[ $schema_mode == independent-fresh ]]; then
+  # Prisma db push does not install the accounting triggers or the access view.
+  pnpm --filter @salfanet/backend exec prisma migrate deploy
+  mariadb -uroot hadramout_runtime -e 'SELECT voucherId FROM voucher_nas_access LIMIT 0'
+else
+  pnpm --filter @salfanet/backend exec prisma db push --skip-generate
+fi
 if [ "$schema_mode" = starlink-additive ]; then
   [ "$(mariadb -uroot -N -B hadramout_runtime -e "SELECT COUNT(*) FROM radcheck WHERE username='ci_schema_card' AND value='schema-fixture-only'")" = 1 ]
   [ "$(mariadb -uroot -N -B hadramout_runtime -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='hadramout_runtime' AND table_name='starlink_terminals'")" = 1 ]

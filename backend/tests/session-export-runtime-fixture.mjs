@@ -12,17 +12,26 @@ assert.equal(process.env.DATABASE_URL,'mysql://fixture:fixture@127.0.0.1:3306/ha
 const prisma=new PrismaClient(),admin='ci-session-export-admin',profile='ci-session-export-profile',router='ci-session-export-router',code='ci-session-export-card',unknown='ci-session-export-unregistered';
 try{
  await prisma.adminUser.create({data:{id:admin,username:admin,name:admin,password:'fixture-no-login',role:'SUPER_ADMIN',isActive:true}});
- await prisma.router.create({data:{id:router,name:router,nasname:'192.0.2.11',ipAddress:'192.0.2.12',shortname:router,secret:randomBytes(24).toString('hex'),isActive:false}});
+ await prisma.router.create({data:{id:router,name:router,nasname:'192.0.2.11',ipAddress:'192.0.2.12',shortname:router,secret:randomBytes(24).toString('hex'),isActive:true}});
  await prisma.hotspotProfile.create({data:{id:profile,name:profile,costPrice:1,sellingPrice:2,speed:'',validityValue:1,validityUnit:'DAYS'}});
  await prisma.hotspotVoucher.create({data:{id:code,code,profileId:profile,routerId:router,status:'WAITING',voucherType:'same',codeType:'numeric'}});
- // This schema-only lab uses db push. It has no migration triggers to
- // stamp new rows, so model both valid receipts and unconfirmed rows here.
+ // The migrated fixture uses server-controlled receipt times. Seed old
+ // and future observations via the database session clock, never by disabling triggers.
  const row=(username,id,ip,start,upload,receivedAt=new Date())=>({username,receivedAt,acctuniqueid:id,acctsessionid:id,nasipaddress:ip,acctstarttime:new Date(start),acctsessiontime:60,acctinputoctets:upload,acctoutputoctets:BigInt(1),calledstationid:'',callingstationid:'CI-MAC',acctterminatecause:'',framedipaddress:'192.0.2.20'});
- await prisma.radacct.createMany({data:[row(code,'ci-export-1','192.0.2.11','2026-12-11T23:59:59Z',BigInt('9007199254740993')),row(code,'ci-export-2','192.0.2.12','2026-12-12T00:00:00Z',BigInt('4294967297')),row(unknown,'ci-export-3','192.0.2.11','2026-12-11T23:59:59Z',BigInt(0)),row(code,'ci-export-4','192.0.2.99','2026-12-11T23:59:59Z',null),
+ const rows=[row(code,'ci-export-1','192.0.2.11','2026-12-11T23:59:59Z',BigInt('9007199254740993')),row(code,'ci-export-2','192.0.2.12','2026-12-12T00:00:00Z',BigInt('4294967297')),row(unknown,'ci-export-3','192.0.2.11','2026-12-11T23:59:59Z',BigInt(0)),row(code,'ci-export-4','192.0.2.99','2026-12-11T23:59:59Z',null),
    row(code,'ci-export-5','192.0.2.11','2026-12-12T01:00:00Z',3n,null),
    row(code,'ci-export-6','192.0.2.11','2026-12-12T02:00:00Z',4n,new Date(Date.now()-16*60000)),
    row(code,'ci-export-7','192.0.2.11','2026-12-12T03:00:00Z',5n,new Date(Date.now()+3600000)),
- ]});
+ ];
+ await prisma.$transaction(async tx=>{
+   try {
+     for(const data of rows){
+       const seconds=Math.floor((data.receivedAt?.getTime()??Date.now()-86400000)/1000);
+       await tx.$executeRawUnsafe('SET timestamp='+seconds);
+       await tx.radacct.create({data});
+     }
+   } finally {await tx.$executeRawUnsafe('SET timestamp=DEFAULT')}
+ });
  const jwt=await encode({secret:process.env.NEXTAUTH_SECRET,maxAge:300,token:{id:admin,username:admin,name:admin,sub:admin,role:'SUPER_ADMIN'}});
  const get=(q,auth=true)=>fetch(origin+'/api/sessions/export?'+q,{headers:auth?{cookie:'next-auth.session-token='+jwt}:{},signal:AbortSignal.timeout(30000),redirect:'error'});
  const scope='mode=history&type=hotspot&routerId='+router+'&startDate=2026-12-11&endDate=2026-12-11';
@@ -42,7 +51,11 @@ try{
  const recorded=(await ledger.json()).pdfData.rows;
  assert.deepEqual(recorded.map(r=>r[9]).sort(),['ci-export-1','ci-export-2','ci-export-5','ci-export-6','ci-export-7']);
  assert.ok(recorded.every(r=>r[4]==='No stop recorded'));
- const missing=await get('mode=active&type=hotspot&search=192.0.2.20&format=pdf');assert.equal(missing.status,200);
+ await prisma.router.update({where:{id:router},data:{isActive:false}});
+ const disabled=await get('mode=active&type=hotspot&routerId='+router+'&format=pdf');
+ assert.equal(disabled.status,200);
+ assert.equal((await disabled.json()).pdfData.rows.length,0);
+ const missing=await get('mode=history&type=hotspot&search=192.0.2.20&format=pdf');assert.equal(missing.status,200);
  const missingData=(await missing.json()).pdfData;assert.ok(missingData.rows.some(r=>r[6]==='N/A'&&r[8]==='N/A'));
  const none=await get('mode=active&type=pppoe&routerId='+router+'&format=pdf');assert.equal(none.status,200);assert.equal((await none.json()).pdfData.rows.length,0);
  assert.equal((await get('type=invalid')).status,400);

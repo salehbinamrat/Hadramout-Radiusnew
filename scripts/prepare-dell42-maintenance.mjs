@@ -5,12 +5,15 @@ import {createHash} from 'node:crypto';
 import {mkdirSync,writeFileSync,readFileSync,lstatSync,realpathSync} from 'node:fs';
 import {resolve,dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {maintenanceMessage,DELL42_BASE,DELL42_MIGRATION} from './dell42-maintenance-permit.mjs';
+import {maintenanceMessage,PRESENCE44,DELL42_BASE,DELL42_MIGRATION} from './dell42-maintenance-permit.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const git=args=>execFileSync('git',['--no-replace-objects','-c','core.hooksPath=/dev/null',...args],{cwd:root,encoding:'utf8',maxBuffer:256*1024*1024,stdio:['ignore','pipe','pipe']}).trimEnd();
 try {
   const [pin,evidenceDir,out]=process.argv.slice(2);
-  if(process.argv.length!==5||!/^[a-f0-9]{64}$/.test(pin||'')||!out?.startsWith('/'))throw Error();
+  const presence=process.argv[5]==='--presence44';
+  const route=presence?PRESENCE44:{format:'hadramout-dell42-maintenance/v1',baseline:DELL42_BASE,
+    fromMigrations:42,toMigrations:43,migrationSha256:DELL42_MIGRATION};
+  if(process.argv.length!==(presence?6:5)||!/^[a-f0-9]{64}$/.test(pin||'')||!out?.startsWith('/'))throw Error();
   const output=resolve(out),parent=realpathSync(dirname(output));
   const parentStat=lstatSync(parent);
   if(parentStat.uid!==process.getuid()||(parentStat.mode&0o022))throw Error();
@@ -20,13 +23,14 @@ try {
      git(['status','--porcelain','--untracked-files=all','--ignored=matching']))throw Error();
   const target=git(['rev-parse','HEAD']);
   if(target!==git(['rev-parse','refs/remotes/origin/main']))throw Error();
-  execFileSync(process.execPath,[join(root,'scripts/verify-dell42-maintenance.mjs'),'transition',DELL42_BASE,target],{cwd:root,stdio:'pipe'});
+  execFileSync(process.execPath,[join(root,'scripts/verify-dell42-maintenance.mjs'),'transition',route.baseline,target],{cwd:root,stdio:'pipe'});
   const required={
     runtime:['baseline-build','candidate-build','prisma-migrate-deploy','schema-parity','original-columns-preserved',
       'backup-restored','switch','failed-health','rollback-retains-post-upgrade-writes','reapply','freeradius-pap-available'],
     worker:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery',
-      'wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage','legacy-request-barrier','committed-cleanup-recovery','radius-site-reloaded','sql-failure-no-ack','rest-after-sql-recovery'],
+      'wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage','legacy-request-barrier','committed-cleanup-recovery',...(presence?['radius-site-pinned','panel-boot-proof-preserved','unexpected-recovery-dropin-denied']:['radius-site-reloaded']),'sql-failure-no-ack','rest-after-sql-recovery'],
   };
+  if(presence)for(const checks of Object.values(required))checks.push('voucher-owner-preserved');
   const evidence=[],jobIds=new Set();
   let qualificationRun;
   for(const os of ['bookworm','trixie'])for(const [kind,checks] of Object.entries(required)) {
@@ -34,8 +38,8 @@ try {
     const st=lstatSync(path);
     if(!st.isFile()||st.size>65536)throw Error();
     const bytes=readFileSync(path),v=JSON.parse(bytes);
-    if(v.baseline!==DELL42_BASE||v.target!==target||v.node!=='22.24.0'||v.data!=='synthetic'||
-       v.fromMigrations!==42||v.toMigrations!==43||v.releaseApproved!==false||
+    if(v.baseline!==route.baseline||v.target!==target||v.node!=='22.24.0'||v.data!=='synthetic'||
+       v.fromMigrations!==route.fromMigrations||v.toMigrations!==route.toMigrations||v.releaseApproved!==false||
        !Array.isArray(v.passed)||!checks.every(x=>v.passed.includes(x)))throw Error();
     const q=v.qualification;
     if(!q||q.os!==os||q.kind!==kind||!Number.isSafeInteger(q.runId)||q.runId<1||
@@ -45,10 +49,10 @@ try {
     evidence.push({qualification:q,file:kind+'-'+os+'.json',sha256:createHash('sha256').update(bytes).digest('hex')});
   }
   const archive=execFileSync('git',['--no-replace-objects','archive','--format=tar',target],{cwd:root,maxBuffer:256*1024*1024});
-  const value={format:'hadramout-dell42-maintenance/v1',repository:'salehbinamrat/Hadramout-Radiusnew',baseline:DELL42_BASE,
+  const value={...route,repository:'salehbinamrat/Hadramout-Radiusnew',
     target,tree:git(['rev-parse','HEAD^{tree}']),archiveSha256:createHash('sha256').update(archive).digest('hex'),archiveSize:archive.length,
-    fromVersion:git(['show',DELL42_BASE+':VERSION']),version:git(['show','HEAD:VERSION']),migrationSha256:DELL42_MIGRATION,
-    fromMigrations:42,toMigrations:43,publisherSha256:pin,expiresAt:Date.now()+7*86400000};
+    fromVersion:git(['show',route.baseline+':VERSION']),version:git(['show','HEAD:VERSION']),
+    publisherSha256:pin,expiresAt:Date.now()+7*86400000};
   const message=maintenanceMessage(value);
   mkdirSync(output,{mode:0o700});
   const options={mode:0o600,flag:'wx'};

@@ -13,7 +13,8 @@ spec = importlib.util.spec_from_file_location('site_patch', Path(__file__).with_
 site = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(site)
 old = subprocess.check_output(['git', 'show', '903835eb662146e8b6b328b6c2bd9bce95645dda:backend/freeradius-config/sites-enabled/default'])
-new = Path('backend/freeradius-config/sites-enabled/default').read_bytes()
+new = subprocess.check_output(['git', 'show', '9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7:backend/freeradius-config/sites-enabled/default'])
+candidate = Path('backend/freeradius-config/sites-enabled/default').read_bytes()
 
 
 @contextlib.contextmanager
@@ -60,7 +61,27 @@ class SiteTests(unittest.TestCase):
         self.assertEqual(after.split(b'    post-auth {', 1)[1], new.split(b'    post-auth {', 1)[1])
         self.assertEqual(site.digest(old), site.OLD)
         self.assertEqual(site.digest(new), site.NEW)
-        self.assertEqual(new, Path('backend/freeradius-config/sites-available/default').read_bytes())
+        self.assertEqual(new, subprocess.check_output(['git','show','9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7:backend/freeradius-config/sites-available/default']))
+
+    def test_presence_transition_requires_qualified_baseline_and_unchanged_accounting(self):
+        self.assertEqual(candidate, Path('backend/freeradius-config/sites-available/default').read_bytes())
+        self.assertEqual(site.digest(candidate), site.PRESENCE)
+        accounting = lambda data: data.split(b'    accounting {', 1)[1].split(b'    post-auth {', 1)[0]
+        self.assertEqual(accounting(new), accounting(candidate))
+        with patch.multiple(site, OLD=site.NEW, NEW=site.PRESENCE):
+            run = lambda data: site.transact(self.path, 'a' * 40, data, os.getuid(), os.getgid())
+            with self.assertRaises(ValueError):
+                run(candidate)
+            for path in self.files:
+                path.write_bytes(new)
+            with self.assertRaises(ValueError):
+                run(candidate + b' ')
+            run(candidate)
+            run(candidate)
+            self.reload.assert_called_once()
+            self.assertEqual([p.read_bytes() for p in self.files], [candidate, candidate])
+            self.assertEqual((self.path / 'radius-default.before').read_bytes(), new)
+
 
     def test_after_cut_between_files_resumes_once(self):
         replace = os.replace

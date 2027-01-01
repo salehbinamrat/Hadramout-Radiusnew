@@ -8,11 +8,11 @@ import path from 'node:path';
 
 const frontend = path.resolve(process.argv[2] || '.', 'frontend');
 const fixtures={
-  '@/app/admin/admin-context':"export const useAdminPermissions=()=>location.search==='?denied'?[]:location.search==='?view'?['vouchers.view']:['vouchers.view','vouchers.generate','hotspot.view','hotspot.manage'];",
+  '@/app/admin/admin-context':"export const useAdminPermissions=()=>location.search==='?denied'?[]:location.search==='?view'?['vouchers.view']:['vouchers.view','vouchers.generate','vouchers.print','hotspot.view','hotspot.manage'];",
   '@/lib/api/hooks':`
     export function useApiQuery(p) {
       const data=p==='/api/hotspot/profiles' ? {profiles:[{id:'m07',name:'باقة تجريبية',sellingPrice:200}]} :
-        p==='/api/network/routers'?{routers:[{id:'nas',name:'الشبكة',isActive:true,authMode:'radius'}]} : p==='/api/voucher-templates'?[] : p==='/api/hotspot/voucher' && location.search==='?access' ?
+        p==='/api/hotspot/voucher/scope'?{routers:[{id:'nas',name:'الشبكة',linked:true}],system:false}:p==='/api/network/routers'?{routers:[{id:'nas',name:'الشبكة',isActive:true,authMode:'radius'}]} : p==='/api/voucher-templates'?[] : p==='/api/hotspot/voucher' && location.search==='?access' ?
           {total:1,totalPages:1,vouchers:[{id:'card1',code:'LAB',profile:{name:'باقة'},createdAt:'2026-01-01T00:00:00',
             status:'ACTIVE',pauseRevision:0,...JSON.parse(sessionStorage.getItem('access')||'{}')}]} : {};
       return {isLoading:false, data, refetch:async()=>{}};
@@ -22,6 +22,11 @@ const fixtures={
   '@/lib/api':`
     export const buildUrl=p=>p;
     export const apiAdmin=async(p,o)=>{
+      if(p==='/api/hotspot/voucher/scope'){
+        const request=JSON.parse(o.body);
+        if(request.kind!=='routers'||JSON.stringify(request.ids)!=='["nas"]') throw Error('Unexpected scope');
+        return {digest:'a'.repeat(64),primaryRouter:'nas',extra:[],networks:[],pending:[],snapshot:[{name:'الشبكة'}],label:'خاص براوتر الشبكة فقط'};
+      }
       if(p==='/api/hotspot/voucher/import'){
         const b=o.body;
         const text=b.get('text')??await b.get('file').text();
@@ -130,19 +135,25 @@ try{
     await dialog.getByText(/خدمة الإصدار الحالية لا تفرض الربط/).waitFor();
     await dialog.getByRole('combobox').first().click();
     await page.getByRole('option',{name:/باقة تجريبية/}).click();
-    await dialog.getByText('اختر الراوتر الرئيسي').click();
-    await page.getByRole('option',{name:'الشبكة',exact:true}).click();
+    await dialog.getByRole('checkbox',{name:'الشبكة',exact:true}).check();
     await dialog.locator('input[max="25000"]').fill('4000');
-    await dialog.locator('button[type=submit]').click();
+    const confirmation=page.waitForEvent('dialog');
+    const submit=dialog.locator('button[type=submit]').click();
+    const preview=await confirmation;
+    assert.match(preview.message(),/خاص براوتر الشبكة فقط/);
+    await preview.accept();
+    await submit;
     await page.getByText('انقطع الاتصال أثناء تأكيد الجزء الثاني').waitFor();
     assert.equal(pdf.length,0);
     await page.reload();
     await page.getByRole('button',{name:'استئناف الدفعة'}).click();
     await page.getByText('تم إنشاء الكروت بنجاح!').waitFor();
     const calls=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('requests')));
+    assert.ok(calls.every(c=>c.routerId==='nas'&&c.scopeIntent.kind==='routers'&&c.scopeDigest==='a'.repeat(64)));
     await page.getByText('فتح PDF',{exact:true}).waitFor();
     assert.deepEqual(pdf,[{batchCode:calls[0].batchCode,profileId:'m07',totalQuantity:4000,templateId:null}]);
     await page.getByText('تجهيز PDF لنفس الكروت').click();
+    assert.ok(calls.every(c=>c.routerId==='nas'&&c.scopeIntent.kind==='routers'&&c.scopeDigest==='a'.repeat(64)));
     await page.getByText('فتح PDF',{exact:true}).waitFor();
     assert.equal(pdf.length,2);
     assert.deepEqual({...pdf[0],reprint:true},pdf[1]);

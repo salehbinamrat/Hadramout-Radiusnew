@@ -15,6 +15,7 @@ import time
 
 OLD = '47738f04473ae00767a685a98ca8c9ddff62ff9b4c1227acca06fa01bac6666a'
 NEW = 'a197d47dbc6f0c23f3519dd3c963693203ccfec56cdb57dd3231026e77ad2283'
+PRESENCE = '0dbde31127c2514541be51d625c678358a15686b9e20ad80eb7273c866a96adb'
 SITES = ('sites-available', 'sites-enabled')
 BASE = Path('/etc/freeradius/3.0')
 PRIVATE = Path('/var/lib/hadramout-update/private')
@@ -191,7 +192,15 @@ def transact(backup, target, candidate, uid, gid, check_only=False):
 
 
 def main():
-    require(os.geteuid() == 0 and len(sys.argv) == 3 and sys.argv[1] in ('check', 'apply'), 'arguments')
+    global OLD, NEW
+    require(os.geteuid() == 0 and len(sys.argv) == 3 and sys.argv[1] in
+            ('check', 'apply', 'presence-check', 'presence-apply'), 'arguments')
+    operation = sys.argv[1]
+    # The installed site must already contain the qualified accounting rules.
+    # Never allow a direct jump from the 42-migration site's digest.
+    if operation.startswith('presence-'):
+        OLD, NEW = NEW, PRESENCE
+        operation = operation.removeprefix('presence-')
     target = sys.argv[2]
     require(len(target) == 40 and all(c in '0123456789abcdef' for c in target), 'target')
     os.umask(0o077)
@@ -200,14 +209,14 @@ def main():
     site = Path(__file__).resolve().parents[1] / 'backend/freeradius-config/sites-enabled/default'
     with directory(backup, 0) as fd:
         require(stat.S_IMODE(os.fstat(fd).st_mode) == 0o700, 'private')
-    if sys.argv[1] == 'apply':
+    if operation == 'apply':
         require((PRIVATE / 'dell42-install.pending').read_text() == target + '\n', 'pending')
     lock = os.open('/run/hadramout-nas.lock', os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
     with os.fdopen(lock, 'wb') as stream:
         require(stat.S_ISREG(os.fstat(stream.fileno()).st_mode) and os.fstat(lock).st_uid == 0, 'lock')
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         require(not Path('/run/hadramout-nas.pending').exists(), 'nas-pending')
-        transact(backup, target, site.read_bytes(), account.pw_uid, account.pw_gid, sys.argv[1] == 'check')
+        transact(backup, target, site.read_bytes(), account.pw_uid, account.pw_gid, operation == 'check')
 
 
 if __name__ == '__main__':

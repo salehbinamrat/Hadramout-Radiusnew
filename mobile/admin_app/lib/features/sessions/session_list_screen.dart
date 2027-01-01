@@ -54,7 +54,12 @@ class _SessionListScreenState extends State<SessionListScreen> {
     'partial' => 'الرصد جزئي',
     _ => 'الرصد مكتمل',
   };
-  bool get _partial => _coverage != null ? _coverage?['state'] != 'complete' : numOf(_freshness, 'ready') < numOf(_freshness, 'expected') || numOf(_freshness, 'stale') > 0;
+  bool get _partial {
+    final coverage = _coverage;
+    if (coverage != null) return coverage['state'] != 'complete';
+    return numOf(_freshness, 'ready') < numOf(_freshness, 'expected') ||
+        numOf(_freshness, 'stale') > 0;
+  }
 
   @override
   void initState() {

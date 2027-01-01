@@ -51,7 +51,22 @@ trigger_sql="SELECT TRIGGER_NAME,EVENT_MANIPULATION,EVENT_OBJECT_TABLE,ACTION_TI
 cmp -s "$out/triggers.source" "$out/triggers.restored" || exit 1
 # Only the separately authorized Dell transition may supply this exact SQL.
 # It is replayed against the network-disabled restore, never the live socket.
-if [ -e "$out/dell42.sql" ]; then
+if [ -e "$out/presence44.sql" ]; then
+  [[ ! -e $out/dell42.sql && ! -e $out/airmax.sql && ! -L $out/presence44.sql &&
+     -f $out/presence44.sql && $(stat -c '%u:%a:%h' "$out/presence44.sql") == 0:600:1 ]]
+  (cd "$out"; printf '%s  presence44.sql\n' 2cc427eb61a9fde4366f1cb8d1b5b63377e27748422e97c88f289fc5e5f5d166 | sha256sum -c - >/dev/null)
+  legacy=$("${restore[@]}" "$db" -e 'SELECT COUNT(*) FROM hotspot_vouchers')
+  "${restore[@]}" "$db" <"$out/presence44.sql"
+  expanded=$("${restore[@]}" --execute="SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$db' AND table_type='BASE TABLE'")
+  [[ $expanded == "$((count+4))" ]]
+  [[ $("${restore[@]}" "$db" -e 'SELECT COUNT(*) FROM hotspot_vouchers') == "$legacy" ]]
+  [[ $("${restore[@]}" "$db" -e 'SELECT COUNT(*) FROM voucher_usage_bindings') == 0 ]]
+  "${restore[@]}" "$db" -e 'SELECT 1 FROM voucher_nas_access LIMIT 0'
+  "${restore[@]}" --execute="$trigger_sql" >"$out/triggers.expanded"
+  [[ $(wc -l <"$out/triggers.expanded") == $((5+$(wc -l <"$out/triggers.source"))) ]]
+  grep -vE '^hadramout_(nas_epoch|path_epoch|accounting_insert|accounting_update|receipt_progress)[[:space:]]' "$out/triggers.expanded" | cmp -s "$out/triggers.source" -
+  printf '%s\n' "$expanded" >"$out/database-expanded-tables"
+elif [ -e "$out/dell42.sql" ]; then
   [ ! -e "$out/airmax.sql" ]
   [ -f "$out/dell42.sql" ] && [ ! -L "$out/dell42.sql" ] && [ "$(stat -c %u "$out/dell42.sql")" = 0 ]
   (cd "$out"; printf '%s  dell42.sql\n' f7b554280b8331331c4c74e5668be05b08e448841ca7172646e93943c627bfd2 | sha256sum -c - >/dev/null)

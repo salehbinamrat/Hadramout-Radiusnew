@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {git, archiveInfo} from './publisher-repository.mjs';
 import {preserveJobs} from './preserve-print-jobs.mjs';
+import {PRESENCE44} from './dell42-maintenance-permit.mjs';
 import {routineUpgrade} from '../backend/src/server/update-readiness.ts';
 import {FULL_SHA,isUpgrade,safeReleaseTree,verifyApprovedHistory} from '../backend/src/server/server-update-policy.ts';
 
@@ -19,7 +20,15 @@ if (from===version) {
   process.exit(0);
 }
 assert.ok(isUpgrade(from,version));
-assert.ok(routineUpgrade(git,base,commit),'Protected changes require separate qualification');
+if (from===PRESENCE44.fromVersion && version===PRESENCE44.version) {
+  // This is a file rollback test. The installed panel MUST refuse this boundary.
+  assert.equal(routineUpgrade(git,base,commit),false);
+  assert.equal(routineUpgrade(git,PRESENCE44.baseline,commit),false);
+  execFileSync(process.execPath,['scripts/verify-dell42-maintenance.mjs','transition',PRESENCE44.baseline,commit]);
+  console.log('Ordinary panel upgrade denied as required. Rehearsing file recovery only.');
+} else {
+  assert.ok(routineUpgrade(git,base,commit),'Protected changes require separate qualification');
+}
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'radiusplus-switch-'));
 try {
   const app=path.join(tmp,'app'), stage=path.join(tmp,'stage'), previous=path.join(tmp,'previous');
