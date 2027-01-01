@@ -28,7 +28,12 @@ flock -n 9
 rp_idle
 [[ ! -e $private/expansion.pending ]]
 installed=$(runuser -u "$user" -- git --no-replace-objects -c core.hooksPath=/dev/null -C /var/www/salfanet-radius rev-parse HEAD)
-[[ $installed == 903835eb662146e8b6b328b6c2bd9bce95645dda ]]
+billing=false
+case "$installed" in
+  9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7) billing=true ;;
+  903835eb662146e8b6b328b6c2bd9bce95645dda) ;;
+  *) exit 1 ;;
+esac
 # The permit binds both the source archive and the already trusted publisher key.
 # Private signing material is never opened by the installer.
 read -r target digest < <(node --input-type=module - "$root" "$bundle" "$installed" <<'JS'
@@ -90,6 +95,9 @@ rp_guard_directory /usr/local/sbin
 [[ -f /usr/local/sbin/hadramout-remote-site && ! -L /usr/local/sbin/hadramout-remote-site && $(stat -c '%u:%g:%a' /usr/local/sbin/hadramout-remote-site) == 0:0:755 ]]
 cmp -s "$root/frontend/vps-install/hadramout-remote-site.py" /usr/local/sbin/hadramout-remote-site
 cloud_digest=$(sha256sum "$cloud_lib/hr_gateway.py" | cut -d' ' -f1)
+if $billing; then
+  cmp -s "$root/frontend/vps-install/hr_gateway.py" "$cloud_lib/hr_gateway.py"
+fi
 case "$cloud_digest" in
   9c0fb6379df6a881792370205a4ff4ce8da01dd6ba5adc79c2770212bc7689e8|88d00fc3a6825729694c06a6af7c062b5f24187186fdcd7b2f3bc68c81762adf) ;;
   *) echo MAINTENANCE_CLOUD_HELPER_HOLD >&2; exit 1;;
@@ -123,7 +131,7 @@ check_recovery_dropins() {
       [[ -z $paths ]] || return 1
     elif [[ -z $paths ]]; then
       # Older bootstrap installations have no proof drop-in.
-      [[ ! -e $proof && ! -L $proof ]] || return 1
+      [[ $billing == false && ! -e $proof && ! -L $proof ]] || return 1
     else
       [[ $paths == "$proof" ]] || return 1
       rp_guard_directory "${proof%/*}"
@@ -145,7 +153,12 @@ else
   [[ ! -e $previous && ! -L $previous ]]
   mkdir -m 700 "$backup"
 fi
-python3 -I "$root/scripts/dell42-radius-site.py" check "$target"
+check_site() {
+  local operation=$1
+  if $billing; then operation=verify-current; fi
+  python3 -I "$root/scripts/dell42-radius-site.py" "$operation" "$target"
+}
+check_site check
 if [[ ! -e $backup/supervisor-before.sha256 ]]; then
   [[ ! -e $backup/exchange.json ]]
   archive_tmp=$(mktemp "$backup/.supervisor.XXXXXXXX")
@@ -214,7 +227,7 @@ savePermitState('/var/lib/hadramout-update/private/dell42-maintenance.json',perm
   archiveSha256:digest,archiveSize:permit.archiveSize,publisherSha256:createHash('sha256').update(pem).digest('hex')});
 STATE
 node "$lib/verify-dell42-maintenance.mjs" permit "$target" "$digest" >/dev/null
-python3 -I "$root/scripts/dell42-radius-site.py" apply "$target"
+check_site apply
 install -d -o root -g root -m 755 "$override"
 tmp=$(mktemp "$override/.dell42.XXXXXXXX")
 printf '[Service]\nExecStart=\nExecStart=/bin/bash /usr/local/lib/hadramout-update/worker.sh --dell42-maintenance\n' >"$tmp"

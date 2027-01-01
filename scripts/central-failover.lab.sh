@@ -54,7 +54,7 @@ fi
 mariadbd --no-defaults --basedir="$P/usr" --datadir="$DB" --socket="$DB/lab.sock" --pid-file="$DB/lab.pid" --bind-address=127.0.0.1 --port=33953 --innodb-buffer-pool-size=96M --log-error="$DB/error" &
 dbpid=$!
 cleanup(){
-for pid in ${frpid:-} ${apipid:-} "$dbpid"; do kill "$pid" 2>/dev/null || :; done
+for pid in ${pressurepid:-} ${frpid:-} ${apipid:-} "$dbpid"; do kill "$pid" 2>/dev/null || :; done
 wait || :
 }
 trap cleanup EXIT
@@ -80,7 +80,7 @@ case "${LAB_SCENARIO:-failover}" in
   devices) "${runNode[@]}" --test tests/antenna-starlink.lab.cjs; exit ;;
   direct) "${runNode[@]}" --test tests/direct-enrollment.lab.cjs; exit ;;
   gateways) "${runNode[@]}" --test tests/gateway-flow.lab.cjs; exit ;;
-  failover|cohort) ;;
+  failover|cohort|starlink-pressure) ;;
   *) exit 2 ;;
 esac
 "${runNode[@]}" tests/central-handlers.lab.cjs > "$T/api.log" 2>&1 &
@@ -93,4 +93,16 @@ cp -a "$T/fr" "$T/backup"
 sed -i "s|$T/fr|$T/backup|g;s|^pidfile = .*|pidfile = $T/backup.pid|" "$T/backup/radiusd.conf"
 sed -i 's/38152/38252/g;s/38153/38253/g' "$T/backup/sites-enabled/default"
 export LAB_BACKUP="$T/backup"
-"${runNode[@]}" tests/central-failover.lab.cjs
+if [[ ${LAB_SCENARIO:-} == starlink-pressure ]]; then
+  "${runNode[@]}" tests/starlink-pressure.lab.cjs >"$T/pressure.log" 2>&1 &
+  pressurepid=$!
+  for i in {1..60}; do grep -q '^pressure_ready' "$T/pressure.log" && break; sleep .25; done
+  grep -q '^pressure_ready' "$T/pressure.log"
+fi
+time "${runNode[@]}" tests/central-failover.lab.cjs
+if [[ -n ${pressurepid:-} ]]; then
+  kill -USR2 "$pressurepid"
+  wait "$pressurepid"
+  unset pressurepid
+  grep '^{"cycles":' "$T/pressure.log"
+fi

@@ -9,10 +9,14 @@ app=/var/www/salfanet-radius
 lib=/usr/local/lib/hadramout-update
 state=/var/lib/hadramout-update
 private=$state/private
-base=903835eb662146e8b6b328b6c2bd9bce95645dda
+base=9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7
 user=labapp
 proof_dir="/etc/systemd/system/hadramout-update-verify@$user.service.d"
 proof="$proof_dir/radiusplus.conf"
+check_billing() {
+  [[ $(sql "SELECT COUNT(*) FROM starlink_bills WHERE accountId='prior' AND review=1 AND origin='LEGACY'") == 1 ]]
+  [[ $(sql "SELECT COUNT(*) FROM starlink_accounts WHERE id='prior' AND balances IS NULL AND verifiedAt IS NULL") == 1 ]]
+}
 check_boot_proof() {
   cmp -s "$proof" /opt/dell42-proof.original &&
     [[ $(systemctl show "hadramout-update-verify@$user.service" -p Result --value) == success ]] &&
@@ -169,7 +173,8 @@ ENV
   done
   chown -R "$user:$user" "$app"
   mariadb -uroot dell42_lab <"$root/scripts/phase5a/database-fixtures.sql"
-  sql "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL" | grep -qx 42
+  mariadb -uroot dell42_lab <"$root/scripts/billing44-fixture.sql"
+  sql "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL" | grep -qx 43
   # The same standalone site files and mode observed on Dell. This container
   # has no published ports. Only loopback is a registered test NAS.
   mariadb -uroot -e "CREATE USER 'lab_radius'@'127.0.0.1' IDENTIFIED BY 'fixture-radius-db'; GRANT SELECT,INSERT,UPDATE,DELETE ON dell42_lab.* TO 'lab_radius'@'127.0.0.1';"
@@ -258,8 +263,7 @@ NGINX
   systemctl enable pm2-labapp
   bash "$root/scripts/install-mobile-local-tls.sh" "$user"
   bash "$root/frontend/vps-install/install-nas-sync.sh" "$user"
-  # Match the installed Dell bridge, including its historical code, before
-  # the explicit signed initializer upgrades the read-only health extension.
+  # Match the installed Dell bridge and require byte preservation.
   install -d -m 700 /root/dell42-base-tools
   for f in install-remote-site-helper.sh hadramout-remote-site.py hr_gateway.py; do
     git -C "$root" show "$base:frontend/vps-install/$f" >"/root/dell42-base-tools/$f"
@@ -269,21 +273,20 @@ NGINX
   install -d -m 700 /etc/wireguard /var/lib/hadramout-links
   printf '# synthetic cloud preservation fixture; no tunnel enabled\n' >/etc/wireguard/dell42.conf
   printf '{"synthetic":true,"sites":[]}\n' >/var/lib/hadramout-links/dell42.json
-  sha256sum /etc/wireguard/dell42.conf /var/lib/hadramout-links/dell42.json >/opt/dell42-cloud-before
-  sha256sum /etc/freeradius/3.0/clients.conf /etc/freeradius/3.0/mods-available/{sql,rest} >/opt/dell42-radius-before
+  sha256sum /etc/wireguard/dell42.conf /var/lib/hadramout-links/dell42.json /usr/local/lib/hadramout-links/hr_gateway.py /usr/local/sbin/hadramout-remote-site >/opt/dell42-cloud-before
+  sha256sum /etc/freeradius/3.0/clients.conf /etc/freeradius/3.0/mods-available/{sql,rest} /etc/freeradius/3.0/sites-{enabled,available}/default >/opt/dell42-radius-before
   install -d -m 700 /root/dell42-bundle
   cd "$root"
   node --input-type=module - <<'JS'
 import {generateKeyPairSync,createHash,sign} from 'node:crypto';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
-import {maintenanceMessage,DELL42_BASE,DELL42_MIGRATION} from './scripts/dell42-maintenance-permit.mjs';
+import {maintenanceMessage,BILLING44} from './scripts/dell42-maintenance-permit.mjs';
 const pair=generateKeyPairSync('ed25519'),pem=pair.publicKey.export({type:'spki',format:'pem'});
 const git=(...args)=>execFileSync('git',args).toString().trim();
 const archive=execFileSync('git',['archive','--format=tar','HEAD'],{maxBuffer:256*1024*1024});
-const value={format:'hadramout-dell42-maintenance/v1',repository:'salehbinamrat/Hadramout-Radiusnew',baseline:DELL42_BASE,
+const value={...BILLING44,repository:'salehbinamrat/Hadramout-Radiusnew',
  target:git('rev-parse','HEAD'),tree:git('rev-parse','HEAD^{tree}'),archiveSha256:createHash('sha256').update(archive).digest('hex'),archiveSize:archive.length,
- fromVersion:'24.0.9',version:readFileSync('VERSION','utf8').trim(),migrationSha256:DELL42_MIGRATION,fromMigrations:42,toMigrations:43,
  publisherSha256:createHash('sha256').update(pem).digest('hex'),expiresAt:Date.now()+86400000};
 const put=(p,x)=>writeFileSync(p,x,{mode:0o600});
 put('/etc/hadramout-update/publisher.pem',pem);
@@ -361,6 +364,8 @@ DIAGNOSTIC
   sha256sum -c /opt/dell42-worker-before
   rm "$private/dell42-install.pending"
   install -m 755 /opt/dell42-old-request /usr/local/sbin/hadramout-update-request
+  radius_before=$(systemctl show freeradius -p MainPID --value)
+  [[ $radius_before -gt 0 ]]
   if ! bash "$root/scripts/install-dell42-maintenance.sh" /root/dell42-bundle >/opt/dell42-install.log 2>&1; then
     sed -n -E '/^MAINTENANCE_[A-Z_]+=?(line\.[0-9]+|[A-Za-z-]+)?$/s/^/::error::Fixture /p; /^HOLD /s/^/::error::Fixture prerequisite /p' /opt/dell42-install.log
     exit 1
@@ -368,7 +373,9 @@ DIAGNOSTIC
   cp "$private/dell42-maintenance.json" /opt/dell42-signed-state
   cmp "$proof" /opt/dell42-proof.original
   check_site
-  cmp "$private/dell42-install-$target/radius-default.before" "$app/backend/freeradius-config/sites-enabled/default"
+  [[ ! -e $private/dell42-install-$target/radius-default.before ]]
+  [[ $(systemctl show freeradius -p MainPID --value) == "$radius_before" ]]
+  sha256sum -c /opt/dell42-radius-before /opt/dell42-cloud-before
   ;;
 interrupt)
   # Stop only the synthetic proxy after preflight, to hold the real worker at
@@ -409,7 +416,8 @@ verify-recovery)
   done
   $found
   [[ $(as_app git -C "$app" rev-parse HEAD) == "$base" ]]
-  [[ $(sql "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL") == 43 ]]
+  [[ $(sql "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL") == 44 ]]
+  check_billing
   [[ $(sql "SELECT balance FROM pppoe_users WHERE id='p5-user'") == 4050 ]]
   [[ $(sql "SELECT value FROM radreply WHERE username='dell42-post-switch'") == retained ]]
   [[ $(sql "SELECT acctinputoctets FROM radacct WHERE acctuniqueid='p5-unique'") == 4294967303 ]]
@@ -441,6 +449,7 @@ verify-success)
   [[ ! -e $private/dell42-maintenance.json && ! -e $private/swap.journal ]]
   [[ ! -e /etc/systemd/system/hadramout-update.service.d/dell42.conf ]]
   check_boot_proof
+  check_billing
   [[ $(as_app git -C "$app" rev-parse HEAD) == "$(cat /opt/dell42-target)" ]]
   [[ $(sql "SELECT balance FROM pppoe_users WHERE id='p5-user'") == 4050 ]]
   [[ $(sql "SELECT value FROM radreply WHERE username='dell42-post-switch'") == retained ]]
@@ -487,12 +496,12 @@ verify-success)
   fi
   node --input-type=module - <<'JS'
 import {readFileSync,writeFileSync} from 'node:fs';
-writeFileSync('/opt/dell42-result.json',JSON.stringify({baseline:'903835eb662146e8b6b328b6c2bd9bce95645dda',target:readFileSync('/opt/dell42-target','utf8').trim(),node:process.versions.node,
- environment:'disposable-debian-systemd-container',data:'synthetic',fromMigrations:42,toMigrations:43,releaseApproved:false,
- passed:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage','legacy-request-barrier','committed-cleanup-recovery','radius-site-reloaded','sql-failure-no-ack','rest-after-sql-recovery',
+writeFileSync('/opt/dell42-result.json',JSON.stringify({baseline:'9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7',target:readFileSync('/opt/dell42-target','utf8').trim(),node:process.versions.node,
+ environment:'disposable-debian-systemd-container',data:'synthetic',fromMigrations:43,toMigrations:44,releaseApproved:false,
+ passed:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage','legacy-request-barrier','committed-cleanup-recovery','radius-site-unchanged','legacy-billing-preserved','sql-failure-no-ack','rest-after-sql-recovery',
     'panel-boot-proof-preserved','unexpected-recovery-dropin-denied'],
  notVerified:['physical-kernel-reboot','production-radius-accounting-load','physical-cloud-path','production-signing-key','real-GitHub-release-transport']},null,2)+'\n');
-console.log('::notice::DELL42_REPORT='+JSON.stringify(JSON.parse(readFileSync('/opt/dell42-result.json','utf8'))));
+console.log('::notice::BILLING44_REPORT='+JSON.stringify(JSON.parse(readFileSync('/opt/dell42-result.json','utf8'))));
 JS
   ;;
 *) exit 2;;

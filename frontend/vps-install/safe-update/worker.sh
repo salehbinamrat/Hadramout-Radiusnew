@@ -12,6 +12,8 @@ PARENT=/var/www
 [ "$(id -u)" = 0 ] || exit 1
 # An interrupted root installer must be resumed before any ordinary update.
 if [ -e "$PRIVATE/dell42-install.pending" ] && [ "${1:-}" != --recover ]; then exit 1; fi
+readonly BILLING_BASE=9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7
+readonly DEVICES_BASE=903835eb662146e8b6b328b6c2bd9bce95645dda
 MAINTENANCE=false
 BASE_EXPANDED=false
 permit_mode=permit
@@ -104,10 +106,16 @@ dell42_history() {
 }
 recovery_database() {
   read_database || return 1
-  if $MAINTENANCE && [ "$LOCAL" = 903835eb662146e8b6b328b6c2bd9bce95645dda ] &&
+  local before after
+  if $MAINTENANCE &&
       [ "$(as_app git -C "$APP" rev-parse HEAD)" = "$LOCAL" ]; then
-    if dell42_history 42; then schema_matches "$APP"; return $?; fi
-    dell42_history 43 || return 1
+    case "$LOCAL" in
+      "$BILLING_BASE") before=43; after=44 ;;
+      "$DEVICES_BASE") before=42; after=43 ;;
+      *) return 1 ;;
+    esac
+    if dell42_history "$before"; then schema_matches "$APP"; return $?; fi
+    dell42_history "$after" || return 1
     [ "$(as_app git -C "$stage" rev-parse HEAD)" = "$TARGET" ] || return 1
     as_app bash "$LIB/check-install-tree.sh" "$stage" || return 1
     verify_history "$stage" && schema_matches "$stage"
@@ -230,7 +238,7 @@ for cmd in git node pnpm pm2 mariadb mariadb-dump mariadb-install-db mariadbd ma
 as_app bash "$LIB/check-install-tree.sh" "$APP"
 LOCAL=$(as_app git -C "$APP" rev-parse HEAD)
 [[ "$LOCAL" =~ ^[a-f0-9]{40}$ ]] && [ "$LOCAL" != "$TARGET" ] || false
-if $MAINTENANCE; then [ "$LOCAL" = 903835eb662146e8b6b328b6c2bd9bce95645dda ]; fi
+if $MAINTENANCE; then [[ "$LOCAL" == "$DEVICES_BASE" || "$LOCAL" == "$BILLING_BASE" ]]; fi
 as_app bash "$LIB/check-origin.sh" "$APP"
 # Unsupported layouts fail closed. Preserve existing .env, ecosystem, and known persistent paths.
 read_database
@@ -285,9 +293,17 @@ read -r tree bytes from_version to_version policy restore_source <<<"$approved"
 case "$policy" in
   unchanged) verify_history "$APP" ;;
   airmax-24-to-25) [ "$restore_source" = "-" ] ;;
-  dell42-maintenance)
-    $MAINTENANCE && [ "$restore_source" = "-" ]
-    if ! dell42_history 42; then dell42_history 43; BASE_EXPANDED=true; fi
+  dell42-maintenance|billing44-maintenance)
+    $MAINTENANCE || exit 1
+    [ "$restore_source" = "-" ]
+    if [[ $policy == billing44-maintenance ]]; then
+      [[ $LOCAL == "$BILLING_BASE" ]]
+      before=43; after=44
+    else
+      [[ $LOCAL == "$DEVICES_BASE" ]]
+      before=42; after=43
+    fi
+    if ! dell42_history "$before"; then dell42_history "$after"; BASE_EXPANDED=true; fi
     ;;
   *) false ;;
 esac
@@ -347,11 +363,11 @@ step migration
 expand=0
 if $MAINTENANCE; then
   if $BASE_EXPANDED; then
-    dell42_history 43
+    dell42_history "$after"
     verify_history "$STAGE"
     schema_matches "$STAGE"
   else
-    dell42_history 42
+    dell42_history "$before"
     schema_matches "$APP"
     expand=1
   fi
@@ -386,7 +402,9 @@ sync -f "$PRIVATE"
 stop_services "${SERVICES[@]}"
 mkdir -m 700 "$BACKUP"
 if [ "$expand" = 1 ]; then
-  if $MAINTENANCE; then
+  if [[ $policy == billing44-maintenance ]] && $MAINTENANCE; then
+    as_app cat "$STAGE/backend/prisma/migrations/20261231000100_starlink_billing/migration.sql" >"$BACKUP/billing44.sql"
+  elif $MAINTENANCE; then
     as_app cat "$STAGE/backend/prisma/migrations/20261230000100_antenna_starlink/migration.sql" >"$BACKUP/dell42.sql"
   else
     as_app cat "$STAGE/backend/prisma/migrations/20261220013000_airmax_monitoring/migration.sql" >"$BACKUP/airmax.sql"
@@ -433,7 +451,7 @@ if [ "$expand" = 1 ]; then
   step migration
   transition
   as_app bash "$LIB/check-install-tree.sh" "$STAGE"
-  if $MAINTENANCE; then dell42_history 42; else verify_history "$STAGE" login; fi
+  if $MAINTENANCE; then dell42_history "$before"; else verify_history "$STAGE" login; fi
   schema_matches "$APP"
   # Only after a verified restore rehearsal. Keep MariaDB and RADIUS online.
   printf '%s\n' "$TARGET" >"$PRIVATE/expansion.pending"

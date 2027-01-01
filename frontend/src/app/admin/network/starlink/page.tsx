@@ -87,18 +87,24 @@ class StarlinkSection extends Component<{ name: string; children: ReactNode }> {
 export default function StarlinkPage(){
   const permissions = useAdminPermissions();
   const profiles = permissions.includes('starlink.view');
+  const [selectedDish, selectDish] = useState<Terminal>();
+  const accounts = useRef<HTMLDivElement>(null);
+  const pickAccount = profiles && permissions.includes('starlink.edit') ? (t:Terminal) => {
+    selectDish(t);
+    accounts.current?.scrollIntoView({block:'start'});
+  } : undefined;
   const network = permissions.includes('network.view');
   return <main dir="rtl" className="space-y-4">
     <h1 className="flex items-center gap-2 text-xl font-bold"><SatelliteDish className="h-6 w-6 text-primary"/>إدارة أجهزة ستارلينك</h1>
     {!network && !profiles && <p role="alert">ليست لديك صلاحية عرض حسابات ستارلينك أو سجل الصحون.</p>}
-    {profiles && <StarlinkSection name="حسابات ستارلينك"><StarlinkProfilesPanel /></StarlinkSection>}
+    {profiles && <StarlinkSection name="حسابات ستارلينك"><div ref={accounts} className="scroll-mt-24"><StarlinkProfilesPanel selectedDish={selectedDish} dismissAction={()=>selectDish(undefined)} /></div></StarlinkSection>}
     {network && <StarlinkSection name="سجل الصحون">
-      <StarlinkInventory editor={permissions.includes('network.edit')} />
+      <StarlinkInventory pickAccount={pickAccount} editor={permissions.includes('network.edit')} />
     </StarlinkSection>}
   </main>;
 }
 
-function StarlinkInventory({editor}: {editor:boolean}) {
+function StarlinkInventory({editor,pickAccount}: {editor:boolean;pickAccount?:(t:Terminal)=>void}) {
   const cache=useQueryClient();
   const [search,setSearch]=useState('');
   const [filter,setFilter]=useState({page:1,q:''});
@@ -369,6 +375,7 @@ function StarlinkInventory({editor}: {editor:boolean}) {
           <>{clock > 0 && t.history?.length ? <p className="text-xs text-foreground">آخر تشخيص موثّق · {ageLabel(t.history[0].checkedAt,clock)}</p> : null}
             <AlertHistory rows={t.history}/></>}
         {canEdit&&<div className="flex flex-wrap gap-2">
+          {pickAccount && linked(t) && <button className={button} disabled={blocked} onClick={()=>pickAccount(t)}>اختيار الحساب لهذا الصحن</button>}
           <button className={button} disabled={blocked} onClick={()=>open(t)}><Pencil className="inline h-4 w-4"/> تعديل</button>
           <button className={button} disabled={blocked||!enabled} onClick={()=>void probe(t)}>{checking[t.id]==='reachability'?'جارٍ الفحص…':'فحص الوصول'}</button>
           <button className={button} disabled={blocked||!enabled||!t.identityConfigured||!toolsReady} onClick={()=>void probe(t,'diagnostics')}>{checking[t.id]==='diagnostics'?'جارٍ التشخيص…':'قراءة التشخيص'}</button>

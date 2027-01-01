@@ -53,14 +53,16 @@ test('airOS format fixtures never promote an AP client signal or an old observat
   assert.equal(evidence({ ...m, mode: 'AP', count: 0 }, 160, 70).linked, false)
   assert.equal(stations('[{"mac":"aa:bb:cc:dd:ee:01","signal":-49}]')[0].signal, -49)
 })
-test('enterprise sync fails closed on another account, missing amount or mixed currencies', () => {
+test('enterprise sync rejects other accounts, missing amounts and invoices in an undeclared currency', () => {
   const a = 'ACC-123456'
-  const b = { accountNumber: a, currencyBalances: [{ currencyCode: 'USD', dueAmount: 19.95 }] }
-  const i = { accountNumber: a, results: [{ dueAmount: 19.95, currencyCode: 'USD', dueDate: '2026-10-22' }] }
-  assert.equal(verifiedBilling(a, b, i).balanceDue, 19.95)
-  assert.throws(() => verifiedBilling(a, b, { ...i, accountNumber: 'ACC-345678' }))
-  assert.throws(() => verifiedBilling(a, { ...b, currencyBalances: [{ currencyCode: 'USD' }] }, i))
-  assert.throws(() => verifiedBilling(a, b, { ...i, results: [{ ...i.results[0], currencyCode: 'EUR' }] }))
+  const account = {accountNumber:a}
+  const b = {balances:[{currency:'USD',dueAmount:19.95}]}
+  const bill = {invoiceId:'INV-1',status:'OPEN',currency:'USD',dueAmount:19.95,dueDate:null}
+  const i = {totalCount:1,results:[bill]}
+  assert.equal(verifiedBilling(a, account, b, [i]).balanceDue, 19.95)
+  assert.throws(() => verifiedBilling(a, account, b,[{ ...i, accountNumber: 'ACC-345678' }]))
+  assert.throws(() => verifiedBilling(a, account, {balances:[{currency:'USD'}]},[i]))
+  assert.throws(() => verifiedBilling(a, account, b,[{ ...i, results: [{ ...bill, currency: 'EUR' }] }]))
 })
 test('native bridges assign non-default persistent profiles before first navigation, no cookie export', () => {
   const read = (name) => readFileSync(new URL('../../mobile/admin_app/' + name, import.meta.url), 'utf8')

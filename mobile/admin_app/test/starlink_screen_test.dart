@@ -64,7 +64,8 @@ class _Fixture implements HttpClientAdapter {
             'profile': 'profile-key',
           } else ...{
             'grants': ['view'],
-            'billingTotals': {
+            'billingTotals': {'minorUnits': {'USD': 99999}, 'review': 0},
+            'confirmed': {
               'minorUnits': {'USD': 1750},
               'review': 1,
             },
@@ -135,7 +136,10 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     await tester.pumpWidget(const MaterialApp(home: StarlinkProfilesScreen()));
     await tester.pumpAndSettle();
-    expect(find.text('المستحق 17.50 USD'), findsOneWidget);
+    expect(find.text('المستحق المؤسسي 17.50 USD'), findsOneWidget);
+    expect(find.textContaining('999.99'), findsNothing);
+    expect(find.textContaining('القراءة السكنية غير متاحة'), findsOneWidget);
+    expect(find.text('تحديث الكل'), findsNothing);
     expect(find.textContaining('لم تُحسب مستحقات 1'), findsOneWidget);
     expect(find.textContaining('35.00 USD'), findsNothing);
   });
