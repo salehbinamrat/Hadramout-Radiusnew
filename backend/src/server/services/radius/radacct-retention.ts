@@ -63,6 +63,7 @@ type ArchiveRow = {
 };
 type SummaryRow = {
   kind: 'summary';
+  high_water?: bigint | null;
   session_count: bigint;
   identities: bigint;
   invalid_rows: bigint;
@@ -78,6 +79,9 @@ type SummaryRow = {
 function archivedCounters(row?: ArchiveRow): ArchivedUserUsage {
   if (!row) {
     return { archivedInputBytes: 0n, archivedOutputBytes: 0n, archivedTotalBytes: 0n, archivedSessionTime: 0 };
+  }
+  if (row.session_count != null && !readExactDuration(row.session_count, 'archive_count')) {
+    throw new ArchiveReviewRequired('Archive coverage requires review');
   }
   const archivedInputBytes = readExactCounter(row.archived_input_bytes, 'archived_input_bytes');
   const archivedOutputBytes = readExactCounter(row.archived_output_bytes, 'archived_output_bytes');
@@ -108,7 +112,7 @@ export async function readVoucherUsageWithin(db: Pick<Prisma.TransactionClient, 
            CAST(COALESCE(SUM(acctsessiontime),0) AS CHAR) AS duration_seconds,
            NULL AS archived_input_bytes, NULL AS archived_output_bytes,
            NULL AS archived_total_bytes, NULL AS archived_session_time,
-           NULL AS latest_event, NULL AS high_water
+           NULL AS latest_event, MIN(radacctid) AS high_water
       FROM radacct WHERE username = ${username}
     UNION ALL
     SELECT 'archive', CAST(archived_sessions_count AS SIGNED),NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,
@@ -119,12 +123,14 @@ export async function readVoucherUsageWithin(db: Pick<Prisma.TransactionClient, 
     UNION ALL
     SELECT 'detail', COUNT(*),NULL,
            COUNT(CASE WHEN a.acctuniqueid='' OR a.acctuniqueid REGEXP '^[[:space:]]|[[:space:]]$'
-              OR a.acctsessionid='' OR a.nasipaddress='' OR a.acctstoptime IS NULL
+              OR a.acctsessionid='' OR a.nasipaddress='' OR a.acctstarttime IS NULL OR a.acctstoptime IS NULL
+              OR BINARY a.username<>BINARY ${username}
               OR a.acctinputoctets IS NULL OR a.acctoutputoctets IS NULL OR a.acctsessiontime IS NULL
               OR a.acctinputoctets<0 OR a.acctoutputoctets<0 OR a.acctstoptime<a.acctstarttime
               OR (l.radacctid IS NOT NULL AND NOT (
-                 l.username=a.username AND l.acctsessionid=a.acctsessionid AND l.nasipaddress=a.nasipaddress
-                 AND l.acctstarttime <=> a.acctstarttime AND l.acctstoptime IS NOT NULL
+                 BINARY l.username=BINARY a.username AND BINARY l.acctuniqueid=BINARY a.acctuniqueid
+                 AND BINARY l.acctsessionid=BINARY a.acctsessionid AND l.nasipaddress=a.nasipaddress
+                 AND l.acctstarttime <=> a.acctstarttime AND l.acctstoptime <=> a.acctstoptime
                  AND l.acctinputoctets <=> a.acctinputoctets AND l.acctoutputoctets <=> a.acctoutputoctets
                  AND l.acctsessiontime <=> a.acctsessiontime)) THEN 1 END),
            NULL,NULL,NULL,NULL,
@@ -164,6 +170,12 @@ export async function readVoucherUsageWithin(db: Pick<Prisma.TransactionClient, 
   const totalSessionTimeSeconds = readExactDuration(summary.duration_seconds, 'duration_seconds');
   // Detail mirrors can coexist with current sessions. A summary has no
   // session IDs: substitute detail only when its full coverage reconciles.
+  // An aggregate alone cannot prove disjoint coverage if its range crosses
+  // the first live row. Never sum that ambiguous overlap into the balance.
+  if (archive && !detail && summary.high_water != null &&
+      archive.high_water > 0n && archive.high_water >= summary.high_water) {
+    throw new ArchiveReviewRequired('Archive coverage requires review');
+  }
   let archivedUsage = archivedCounters(archive);
   if (detail) {
     if (Number(detail.invalid_rows) || (archive && (

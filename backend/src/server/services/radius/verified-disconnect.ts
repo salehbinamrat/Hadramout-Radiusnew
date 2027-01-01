@@ -184,6 +184,9 @@ export async function disconnectSessions(target: DisconnectTarget, send: typeof 
                 AND NOT EXISTS (SELECT 1 FROM pppoe_users p WHERE p.username=v.code)
               LIMIT 1`;
             if (!permitted.length) throw Error('Target no longer verified');
+            const {retirementTargetMatches}=await import('../retirement-queue');
+            if(!await retirementTargetMatches(target.voucherId,row.radacctid,router.id))
+              throw Error('Retirement target changed');
           }
           const latest = await prisma.radacct.findMany({ where:identity, take:2, select:sessionFields });
           if (latest.length !== 1 || !sameSession(row, latest[0])) throw Error('Session changed');

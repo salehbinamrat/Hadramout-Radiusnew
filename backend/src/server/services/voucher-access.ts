@@ -137,7 +137,7 @@ async function disconnect(v: hotspotVoucher, actor: Actor, send: Send) {
       where: { radacctid: { in: [...receipts] }, acctstoptime: { not: null } }, select: stopFields,
     }) : [];
     const confirmed = closed.filter(end => selected.some(row => measuredSessionEnd(row, end, pausedAt))).length;
-    const disconnectState = remaining
+    let disconnectState = remaining
       ? outstanding ? 'pending' : 'awaiting_stop'
       : !selected.length ? (v.retiredAt ? 'pending' : 'idle') : confirmed === selected.length ? 'confirmed' : 'pending';
     const changed = await tx.hotspotVoucher.updateMany({
@@ -149,6 +149,8 @@ async function disconnect(v: hotspotVoucher, actor: Actor, send: Send) {
     if(v.retiredAt) {
       const {advanceRetirement}=await import('./retirement-queue');
       await advanceRetirement(tx,v.id,'finish');
+      const final=await tx.hotspotVoucher.findUniqueOrThrow({where:{id:v.id},select:{disconnectState:true}});
+      disconnectState=final.disconnectState ?? 'pending';
     }
     await audit(tx, actor, v.id, 'VOUCHER_DISCONNECT', 'نتيجة فصل جلسات الكرت', { acknowledged, confirmed, remaining, disconnectState, revision: v.pauseRevision });
     return { paused: true, revision: v.pauseRevision, disconnectState, acknowledged, confirmed, remaining, outstanding };
@@ -268,13 +270,19 @@ export async function retryRetiredVouchers(send:Send=sendDisconnectRequest) {
     if(!v.retirementRetryAt) continue;
     const actor={userId:'system',username:'RADIUS',role:'SYSTEM',isGlobal:true,
       isDenied:false,allowedRouterIds:null,allowedAreaId:null};
-    const claimed=await prisma.$transaction(tx=>advanceRetirement(tx,v.id,'claim',v.retirementRetryAt!));
+    const claimed=await prisma.$transaction(async tx=>{
+      if(!await advanceRetirement(tx,v.id,'claim',v.retirementRetryAt!)) return null;
+      const lease=await tx.hotspotVoucher.findUniqueOrThrow({where:{id:v.id},select:{retirementRetryAt:true}});
+      return lease.retirementRetryAt;
+    });
     if(!claimed) continue;
     try {
       await changeVoucherAccess(actor,{id:v.id,revision:v.pauseRevision,action:'retry',
-        reason:'فصل جلسة كرت مسحوب'},send);
+        reason:'فصل جلسة كرت مسحوب'},send,async (_tx,current)=>{
+          if(!current.retirementRetryAt || +current.retirementRetryAt!==+claimed || +claimed<=Date.now()) throw conflict();
+        });
     } catch {
-      await prisma.$transaction(tx=>advanceRetirement(tx,v.id,'failed'));
+      await prisma.$transaction(tx=>advanceRetirement(tx,v.id,'failed',claimed));
       await audit(prisma,actor,v.id,'VOUCHER_DISCONNECT_PENDING','تعذر التحقق من الفصل',{state:'unverified'});
     }
   }

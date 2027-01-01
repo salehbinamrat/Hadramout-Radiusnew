@@ -329,7 +329,7 @@ async function main(){
   await db.radacct.update({where:{acctuniqueid:'u38'},data:{acctstoptime:new Date(),acctterminatecause:'Stale-Session-Cleanup'}});
   await observeRetirement('v38');
   assert.notEqual((await task('v38')).status,'DC_CONFIRMED');
-  for(let i=0;i<4;i++) { await due('v38'); await retryRetiredVouchers(); }
+  for(let i=0;i<4;i++) { await due('v38'); await retryRetiredVouchers(async()=>({success:false})); }
   assert.equal((await task('v38')).status,'DC_REVIEW');
   assert.equal((await task('v38')).nextRetryAt,null);
   await observeRetirement('v37');
@@ -337,6 +337,16 @@ async function main(){
   assert.equal((await task('v37')).status,'DC_CONFIRMED');
   assert.equal((await task('v37')).nextRetryAt,null);
   console.log('PASS 10 SQL late stop 150 -> 180 twice, delta 30, no synthetic Stop');
+  // The NAS session changed after withdrawal, before any network call.
+  await db.radacct.update({where:{acctuniqueid:'u40'},data:{acctsessionid:'replacement'}});
+  await due('v40');
+  const dispatches=[];
+  await retryRetiredVouchers(async r=>{dispatches.push(r.acctSessionId);return {success:true}});
+  assert.ok(!dispatches.includes('replacement'));
+  assert.equal((await task('v40')).lastError,'TARGET_CHANGED');
+  assert.equal((await task('v40')).status,'DC_REVIEW');
+  assert.equal((await task('v40')).nextRetryAt,null);
+  console.log('PASS retirement changed session id held for review without dispatch');
   const batchCode='inventory-split';
   await db.hotspotVoucher.createMany({data:[
     {...card(11000),batchCode,status:'SOLD',soldAt:start},
@@ -353,10 +363,17 @@ async function main(){
     ...card(12000+i),batchCode:'date',agentId,createdAt:new Date('2028-02-28T21:00:00Z'),
   }))});
   const date={scope:'filtered',filters:{createdOn:'2028-02-29',agentId:'distribution',routerId:'r',networkId:'n',profileId:'p',batchCode:'date',search:'sim12'}};
+  for(const [filter,value] of Object.entries({...date.filters,status:'WAITING'})) {
+    const denied={scope:'filtered',filters:{...date.filters,[filter]:filter==='createdOn'?'2028-02-28':
+      filter==='status'?'EXPIRED':'no-match'}};
+    await assert.rejects(preview(denied));
+    assert.ok(value);
+  }
   const dated=await confirm(date,await preview(date));
   assert.equal(dated.retired,1);
   assert.equal(dated.target,1);
   assert.equal(await db.hotspotVoucher.count({where:{batchCode:'date',agentId:'external',retiredAt:null}}),1);
+  console.log('PASS A49 each filter independently restricts the intersection, only one eligible in Aden window');
   console.log('PASS 11 whole batch 5/1/4/0 including sold, printed, expired, paused and unused. Aden date and distributor filter excluded the other agent');
   const historic=selected(9520);
   const detailRow={...session(9520),radacctid:99999n,acctstoptime:new Date(),acctupdatetime:start};
@@ -427,12 +444,29 @@ async function main(){
   assert.deepEqual([unlimited.usedBytes,unlimited.limitBytes,unlimited.remainingBytes,unlimited.limitSeconds,
     unlimited.remainingSeconds],['150',null,null,null,null]);
   console.log('PASS B12 B13 B14 confirmed zero, absent, incomplete and unlimited counters are distinct');
+  await db.radacctUsageArchive.create({data:{username:card(9560).code,archivedSessionsCount:1,
+    archivedInputBytes:50n,archivedTotalBytes:50n,lastArchivedRadacctId:999999n}});
+  await assert.rejects(readVoucherBalance(db,admin,'v9560'),/coverage requires review/);
+  console.log('PASS summary-only high water overlaps live rows, review required');
+  const {currentPrintStock,readPrintStock}=require('../src/server/services/voucher-print-stock.ts');
+  const printable=card(9563);
+  const output={codes:[printable.code],voucherIds:[printable.id],profileId:'p',batchCode:'b',networkId:'n'};
+  assert.equal((await currentPrintStock(admin,'r',output.codes)).length,1);
+  await readPrintStock(output,admin,'r');
+  const keep={...selected(9563),mode:'RETIRE_ONLY'};
+  await confirm(keep,await preview(keep));
+  await assert.rejects(currentPrintStock(admin,'r',output.codes),{code:'CONFLICT'});
+  await assert.rejects(readPrintStock(output,admin,'r'),{code:'CONFLICT'});
+  console.log('PASS E29 retired unused voucher denied at both print preparation and final revalidation');
   const tie='equal-1005';
   await db.hotspotVoucher.createMany({data:Array.from({length:1005},(_,i)=>({...card(20000+i),batchCode:tie}))});
   const tied=await Promise.all([list({page:1,batchCode:tie}),list({page:2,batchCode:tie})]);
   assert.deepEqual(tied.map(p=>p.vouchers.length),[1000,5]);
   assert.equal(new Set(tied.flatMap(p=>p.vouchers.map(v=>v.id))).size,1005);
   console.log('PASS A11 1005 equal timestamps, two disjoint pages');
+  if(process.env.V24_RECOVERY==='yes') {
+    await require('./retirement-recovery.lab.cjs')({card,session,preview,confirm,admin});
+  }
   if(process.env.VOUCHER_SCALE==='yes'){
     // Additional opt-in cost samples use the same MariaDB instance. Leave all
     // accounting fixtures intact. Record server-side reads, not browser time.

@@ -55,6 +55,19 @@ export async function enqueueRetirements(tx:Tx,ids:string[],now:Date) {
   })});
 }
 
+// Check the persisted target again after acquiring both transport leases.
+// A replaced router, reused row id or changed session must never inherit a retry.
+export async function retirementTargetMatches(id:string, rowId:bigint, routerId:string) {
+  const task=await prisma.externalTask.findUnique({where:key(id),select:{status:true,payload:true}});
+  if(!task || !['DC_PENDING','DC_CLAIMED','DC_WAIT_STOP','DC_RETRY'].includes(task.status)) return false;
+  const payload=task.payload as unknown as Detail;
+  const target=payload.targets.find(t=>t.id===String(rowId) && t.router===routerId);
+  if(!target || payload.overflow) return false;
+  const rows=await evidence(prisma,[id],[target]);
+  return rows.some(r=>r.id===target.id && Number(r.live) && r.router===target.router &&
+    r.fingerprint===target.fingerprint);
+}
+
 type Action = 'observe'|'claim'|'finish'|'manual'|'failed';
 export async function advanceRetirement(tx:Tx,id:string,action:Action,expected?:Date) {
   await tx.$queryRaw`SELECT id FROM hotspot_vouchers WHERE id=${id} FOR UPDATE`;
@@ -78,9 +91,11 @@ export async function advanceRetirement(tx:Tx,id:string,action:Action,expected?:
   if(action==='failed' && prior?.status!=='DC_CLAIMED') return false;
   if(action==='manual' && (!prior || prior.status!=='DC_REVIEW' || confirmed)) throw conflict();
   let attempts=action==='manual' || fresh.length ? 0 : prior?.retryCount ?? 0;
-  const claim=action==='claim' && attempts<limit && !confirmed && !overflow;
+  const mismatch=open.some(row=>data.targets.some(target=>target.id===row.id &&
+    (target.fingerprint!==row.fingerprint || (row.router && target.router!==row.router))));
+  const claim=action==='claim' && attempts<limit && !confirmed && !overflow && !mismatch;
   if(claim) attempts++;
-  const review=!confirmed && (overflow || (!claim && attempts>=limit));
+  const review=!confirmed && (mismatch || overflow || (!claim && attempts>=limit));
   const waiting=v.disconnectState==='awaiting_stop' && !fresh.length;
   const status=confirmed?'DC_CONFIRMED':review?'DC_REVIEW':claim?'DC_CLAIMED':waiting?'DC_WAIT_STOP':attempts?'DC_RETRY':'DC_PENDING';
   const delay=claim?lease:action==='manual'||action==='observe'?0:
@@ -92,7 +107,7 @@ export async function advanceRetirement(tx:Tx,id:string,action:Action,expected?:
       ...(claim&&!data.first?{first:now.toISOString()}:{}),...(receipt?{receipt:new Date(receipt).toISOString()}:{})},
     ...(claim?{lastAttemptAt:now}:{}),completedAt:confirmed?now:null,failedAt:review?now:null,
     result:confirmed?'ACCOUNTING_STOP':waiting?'ACK':null,
-    lastError:confirmed||claim?null:overflow?'SESSION_LIMIT':action==='failed'?'DISPATCH_ERROR':
+    lastError:confirmed||claim?null:mismatch?'TARGET_CHANGED':overflow?'SESSION_LIMIT':action==='failed'?'DISPATCH_ERROR':
       !open.length?'NO_VERIFIED_STOP':waiting?'WAIT_STOP':'UNCONFIRMED'};
   await tx.externalTask.upsert({where:key(id),create:{...kind,entityId:id,...state},update:state});
   await tx.hotspotVoucher.update({where:{id},data:{retirementRetryAt:nextRetryAt,
@@ -126,7 +141,17 @@ export async function retirementDashboard(actor:OperatorScope,retry?:unknown) {
     const counts=await tx.externalTask.groupBy({by:['status'],where:kind,_count:true,_min:{createdAt:true}});
     const tasks=await tx.externalTask.findMany({where:{...kind,status:{not:'DC_CONFIRMED'}},
       orderBy:[{createdAt:'asc'},{id:'asc'}],take:100});
-    return {counts:counts.map(c=>({state:c.status,count:c._count,oldest:c._min.createdAt})),
+    const now=Date.now();
+    const oldestOpenAgeSeconds=counts.reduce((age,c)=>c.status==='DC_CONFIRMED' || !c._min.createdAt
+      ? age : Math.max(age,Math.floor((now-c._min.createdAt.getTime())/1000)),0);
+    const alerts = new Map<string,number>();
+    for(const task of tasks) {
+      if(task.retryCount<2 || !task.lastError) continue;
+      const routers=new Set((task.payload as unknown as Detail).targets.map(t=>t.router));
+      for(const id of routers) if(id) alerts.set(id,1+(alerts.get(id)??0));
+    }
+    return {oldestOpenAgeSeconds,recurringRouters:[...alerts].sort((a,b)=>b[1]-a[1]).map(([router,count])=>({router,count})),
+      counts:counts.map(c=>({state:c.status,count:c._count,oldest:c._min.createdAt})),
       tasks:tasks.map(t=>({id:t.id,state:t.status,attempts:t.retryCount,last:t.lastAttemptAt,next:t.nextRetryAt,
         reason:t.lastError,routers:[...new Set((t.payload as unknown as Detail).targets.map(s=>s.router).filter(Boolean))]}))};
   },{isolationLevel:'Serializable'});
