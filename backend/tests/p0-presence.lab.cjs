@@ -1,4 +1,6 @@
 
+// Deliberately unavailable Redis. Never inherit an external cache in the DB lab.
+process.env.REDIS_URL='redis://127.0.0.1:1'
 const root=process.cwd(),req=p=>require(root+'/src/'+p+'.ts')
 const {prisma:db}=req('server/db/client')
 const {readLiveSessionCounts}=req('server/services/live-sessions')
@@ -226,4 +228,7 @@ async function main(){
  for(const status of ['ACTIVE','EXPIRED'])assert.equal(evaluateVoucherAuthorization({...test,status}).reason,'DATA_QUOTA_EXCEEDED')
  console.log('quota',evaluateVoucherAuthorization(test).reason,evaluateVoucherAuthorization({...test,status:'EXPIRED'}).reason)
 }
-main().catch(e=>{console.error(e.message.slice(-160),e.stack.split("\n").filter(x=>x.includes("p0-presence")).join(" "));process.exitCode=1}).finally(()=>db.$disconnect())
+main().catch(e=>{console.error(e.message.slice(-160),e.stack.split("\n").filter(x=>x.includes("p0-presence")).join(" "));process.exitCode=1}).finally(async()=>{
+ req('server/cache/redis').getRedisClient()?.disconnect()
+ await db.$disconnect()
+})
