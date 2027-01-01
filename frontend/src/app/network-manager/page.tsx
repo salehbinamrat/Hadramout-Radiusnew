@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 type Site = { id: string; name: string; networkId: string; network: string };
 type Removal = { kind: 'antenna' | 'terminal'; id: string; revision: number; updatedAt?: string };
-type Device = {name:string; edit?:Removal; removal?:Removal; reading?:null|{
+type Device = {name:string; diagnostic?:null|{at:string;state:'verified'|'unsupported'|'reachOnly'|'unconfirmed'};
+  checking?:boolean; check?:{kind:'checkAntenna';id:string;revision:number}; edit?:Removal; removal?:Removal; reading?:null|{
   at:string; software?:string|null; hardware?:string|null; metrics?:Record<string,number>
 }};
 const quantities:Record<string,string>={signal:'الإشارة dBm',snmpSignal:'الإشارة dBm',noise:'الضوضاء dBm',
@@ -289,6 +290,14 @@ export default function NetworkManager() {
       {r===null && <span> · لا توجد قراءة موثقة لهذا الربط</span>}
       {r && <span className="block text-sm">آخر قياس {date(r.at)} {r.hardware} {r.software}
         {Object.entries(r.metrics??{}).map(([k,n])=><span className="mx-2 inline-block" key={k}>{quantities[k]} <bdi>{n}</bdi></span>)}</span>}
+      {item.diagnostic && <span> · {date(item.diagnostic.at)} · {{
+        verified:'قراءة إدارة موثقة', unsupported:'جهاز غير مدعوم',
+        reachOnly:'استجاب المسار ولم تتأكد قراءة الجهاز', unconfirmed:'تعذر تأكيد القراءة',
+      }[item.diagnostic.state]}</span>}
+      {item.checking && <span> · في انتظار نتيجة العامل</span>}
+      {item.check && <button className={button} onClick={()=>{
+        if(window.confirm('طلب فحص الهوائي للقراءة فقط؟')) void refresh(filter,'editDevice',{...item.check,confirm:true});
+      }}>طلب فحص الاتصال</button>}
       {item.edit && <button className={button} onClick={()=>{
         const name=window.prompt('اسم الجهاز في الجرد المحلي',item.name)?.trim();
         if(name && name!==item.name) void refresh(filter,'editDevice',{...item.edit,name,confirm:true});

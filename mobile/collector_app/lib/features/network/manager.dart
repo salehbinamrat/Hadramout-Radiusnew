@@ -160,7 +160,7 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
     String? switchTo,
     bool background = false,
     Map? removal,
-    Map? enrollment,
+    Map? deviceRequest,
     String? alert,
   }) async {
     if (busy || !visible) return;
@@ -202,8 +202,8 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
         section = 0;
         page = 1;
       }
-      if (enrollment != null) {
-        await api.manager('editDevice', {...enrollment, 'confirm': true}, bearer);
+      if (deviceRequest != null) {
+        await api.manager('editDevice', {...deviceRequest, 'confirm': true}, bearer);
         if (!current()) return;
       }
       if (removal != null) {
@@ -578,7 +578,7 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
                           ),
                         );
                         if (mounted && visible && attempt == epoch && accept == true) {
-                          await refresh(enrollment: offer['request'] as Map);
+                          await refresh(deviceRequest: offer['request'] as Map);
                         }
                       },
                       child: Text("إضافة هوائي معتمد · ${offer['name']}"),
@@ -589,6 +589,18 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
                       "${_label(a['state'])} · ${_time(a['lastSeen'])}",
                     ),
                     if (a.containsKey('reading')) line('آخر قياس موثق',a['reading']==null?'غير متاح':_time(a['reading']['at'])),
+                    if (a['checking'] == true) const Text('في انتظار نتيجة العامل'),
+                    if (a['diagnostic'] != null)
+                      line('نتيجة الفحص', const {
+                        'verified': 'قراءة إدارة موثقة',
+                        'unsupported': 'جهاز غير مدعوم',
+                        'reachOnly': 'استجاب المسار فقط',
+                      }[a['diagnostic']['state']] ?? 'تعذر تأكيد القراءة'),
+                    if (a['check'] != null)
+                      TextButton(
+                        onPressed: busy ? null : () => refresh(deviceRequest: a['check'] as Map),
+                        child: const Text('طلب فحص الاتصال للقراءة فقط'),
+                      ),
                     if (a['removal'] != null) removalButton(a as Map),
                   ],
                   for (final s in values['starlink.view'] ?? []) ...[

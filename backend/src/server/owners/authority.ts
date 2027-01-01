@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import type { Prisma, managementMembership } from '@prisma/client';
+import type { Prisma, managementMembership, antennaNode } from '@prisma/client';
 import type { OperatorScope } from '@/server/auth/tenant-scope';
 
 export type DB = Prisma.TransactionClient;
@@ -41,6 +41,7 @@ export const operations = [
   'vouchers.qr',
   'antennas.view',
   'antennas.create',
+  'antennas.testConnection',
   'antennas.monitor',
   'antennas.update',
   'antennas.remove',
@@ -246,7 +247,11 @@ export async function authority(db: DB, credential: Credential, lock = false) {
       JOIN admin_users u ON u.id=m.userId WHERE s.digest=${digest} FOR UPDATE`;
     if (!row) deny();
   }
-  const s = await db.managementSession.findUnique({ where: { digest }, include: { membership: { include } } });
+  return liveAuthority(db, { digest }, channel);
+}
+
+async function liveAuthority(db: DB, where: Prisma.managementSessionWhereUniqueInput, channel: Channel) {
+  const s = await db.managementSession.findUnique({ where, include: { membership: { include } } });
   const now = new Date();
   if (!s || s.channel !== channel || s.revokedAt || s.expiresAt <= now) deny();
   const m = s.membership;
@@ -264,6 +269,29 @@ export async function authority(db: DB, credential: Credential, lock = false) {
   return { member: m, sessionId: s.id, channel, ...resolveGrants(m.grants, networks) };
 }
 export type Authority = Awaited<ReturnType<typeof authority>>;
+
+// Worker only. A queued read carries a non-secret audit reference. Never
+// persist a bearer credential or accept an event/session ID for API login.
+export async function probeActor(db: DB, node: Pick<antennaNode,
+  'id'|'routerId'|'revision'|'createdAt'|'fingerprint'|'requestedBy'|'request'>) {
+  enabled();
+  if (node.request!=='owner-probe' || !node.requestedBy) deny();
+  const event=await db.managementEvent.findUnique({where:{id:node.requestedBy}});
+  if(!event || event.action!=='ANTENNA_CHECK' || event.resource!==node.id ||
+    Date.now()-event.createdAt.getTime()>=120_000) deny();
+  const detail=z.object({session:id,channel:z.enum(['app','web']),routerId:id,revision:z.number().int()})
+    .strict().safeParse(event.evidence);
+  if(!detail.success || detail.data.revision!==node.revision || detail.data.routerId!==node.routerId) deny();
+  const ctx=await liveAuthority(db,{id:detail.data.session},detail.data.channel);
+  if(ctx.member.id!==event.membershipId || ctx.member.userId!==event.actorId ||
+     ctx.member.organizationId!==event.organizationId || ctx.member.version!==event.version) deny();
+  const binding=await db.managementResource.findUnique({where:{kind_resourceId:{kind:'antenna',resourceId:node.id}}});
+  if(!binding || binding.organizationId!==event.organizationId || binding.routerId!==node.routerId ||
+     binding.proof!==node.fingerprint+'@'+node.createdAt.toISOString()) deny();
+  for(const op of ['antennas.view','antennas.monitor','antennas.testConnection'] as const)
+    scoped(ctx,op,[node.routerId]);
+  return ctx.member.userId;
+}
 // Restrictions follow all stock and print paths, including the final PDF transaction.
 export function checkBatch(ctx: Authority, batchCode: string) {
   if (ctx.batchLimit && !ctx.batchLimit.includes(batchCode)) deny();

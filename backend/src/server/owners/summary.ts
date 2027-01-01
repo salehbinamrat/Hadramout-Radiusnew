@@ -1,3 +1,4 @@
+import { enabled as monitoring } from '@/server/antennas/runtime';
 import { historicalTotals } from './history';
 import { notifications } from './notifications';
 import { Prisma } from '@prisma/client';
@@ -98,6 +99,16 @@ function antennaReading(value:Prisma.JsonValue,since:Date){
   return {at:new Date(at),metrics};
 }
 
+function probeResult(value:Prisma.JsonValue,since:Date) {
+  if(!value || typeof value!=='object' || Array.isArray(value)) return null;
+  const at=value.checkedAt;
+  if(typeof at!=='number' || !Number.isFinite(at) || at<+since || at>Date.now()) return null;
+  const verified=value.collectedAt===at && (value.ssh===true || (value.snmp===true && value.snmpFallback===true));
+  const state=verified?'verified':value.issue==='UNSUPPORTED'?'unsupported':
+    value.reach===true?'reachOnly':'unconfirmed';
+  return {at:new Date(at),state};
+}
+
 async function devices(ctx: Authority, ids: string[], kind: 'antenna' | 'terminal') {
   const bindings = await prisma.managementResource.findMany({
     where: { organizationId: ctx.member.organizationId, kind, routerId: { in: ids } },
@@ -115,7 +126,7 @@ async function devices(ctx: Authority, ids: string[], kind: 'antenna' | 'termina
         name: true,
         state: true,
         lastSeen: true,
-        latest: true,
+        latest: true, request:true, lease:true,
         revision: true,
         fingerprint: true,
         createdAt: true,
@@ -128,10 +139,17 @@ async function devices(ctx: Authority, ids: string[], kind: 'antenna' | 'termina
           proof.get(r.id)?.proof === r.fingerprint + '@' + r.createdAt.toISOString() &&
           (r.routerId === 'airOS-local' || r.routerId === proof.get(r.id)?.routerId),
       )
-      .map(({ id, name, state, lastSeen, revision, latest }) => ({
+      .map(({ id, name, state, lastSeen, revision, latest, request, lease, routerId }) => ({
         name, state, lastSeen,
         ...(ctx.rights.get('antennas.monitor')?.includes(proof.get(id)!.routerId!) ?
-          {reading:antennaReading(latest,proof.get(id)!.createdAt)}:{}),
+          {reading:antennaReading(latest,proof.get(id)!.createdAt),diagnostic:probeResult(latest,proof.get(id)!.createdAt)}:{}),
+        ...(monitoring() && routerId===proof.get(id)?.routerId && state!=='BLOCKED' &&
+          ctx.rights.get('antennas.monitor')?.includes(routerId) &&
+          ctx.rights.get('antennas.testConnection')?.includes(routerId) ?
+          {checking:!!(lease||request),...(!lease && !request &&
+            (!latest || typeof latest!=='object' || Array.isArray(latest) ||
+             typeof latest.checkedAt!=='number' || Date.now()-latest.checkedAt>=30_000)
+            ? {check:{kind:'checkAntenna',id,revision}}:{})}:{}),
         ...(ctx.rights.get('antennas.update')?.includes(proof.get(id)!.routerId!) ?
           {edit:{kind,id,revision}}:{}),
         ...(ctx.rights.get('antennas.remove')?.includes(proof.get(id)!.routerId!) ?

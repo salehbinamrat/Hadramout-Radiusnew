@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { enabled as monitoring } from '@/server/antennas/runtime';
 import { prisma } from '@/server/db/client';
 import { authority, audit, deny, id, scoped, type Credential } from './authority';
 
@@ -61,6 +62,7 @@ export async function removeDevice(credentials: Credential, data: unknown) {
 const label = z.string().trim().min(1).max(100).regex(/^[^\u0000-\u001f\u007f]+$/u);
 const update = z.discriminatedUnion('kind',[
   z.object({...reference,kind:z.literal('antenna'),name:label}).strict(),
+  z.object({...reference,kind:z.literal('checkAntenna')}).strict(),
   z.object({...reference,kind:z.literal('registerAntenna'),offeredAt:z.string().datetime()}).strict(),
   z.object({...reference,kind:z.literal('terminal'),name:label,updatedAt:z.string().datetime()}).strict(),
   z.object({kind:z.literal('registerTerminal'),routerId:id,name:label,site:label,
@@ -96,6 +98,27 @@ export async function editDevice(credentials:Credential,data:unknown){
       if(result.count!==1) deny();
       await audit(tx,userId,'ANTENNA_REGISTER',organizationId,ctx.member,change.id,{routerId,revision:node.revision});
       return {registered:true};
+    }
+    if(kind==='checkAntenna'){
+      if(!monitoring()) deny();
+      const node=await tx.antennaNode.findUnique({where:{id:change.id},select:{
+        id:true,routerId:true,revision:true,fingerprint:true,createdAt:true,latest:true}});
+      if(!node || node.id!==change.id || node.revision!==change.revision) deny();
+      const {routerId,revision}=node;
+      const binding=await tx.managementResource.findUnique({where:{kind_resourceId:{kind:'antenna',resourceId:node.id}}});
+      if(!binding || binding.routerId!==routerId || binding.organizationId!==organizationId ||
+        binding.proof!==node.fingerprint+'@'+node.createdAt.toISOString()) deny();
+      for(const op of ['antennas.view','antennas.monitor','antennas.testConnection'] as const)
+        scoped(ctx,op,[routerId]);
+      const checked=z.object({checkedAt:z.number()}).safeParse(node.latest);
+      if(checked.success && Date.now()-checked.data.checkedAt<30_000) deny();
+      const event=await audit(tx,userId,'ANTENNA_CHECK',organizationId,ctx.member,node.id,
+        {routerId,revision,session:ctx.sessionId,channel:ctx.channel});
+      const updated=await tx.antennaNode.updateMany({where:{
+        id:node.id,revision,routerId,state:{notIn:['ARCHIVED','BLOCKED']},lease:null,request:null,
+      },data:{request:'owner-probe',requestedBy:event.id,nextCheck:new Date()}});
+      if(updated.count!==1) deny();
+      return {queued:true};
     }
     const {name}=change;
     if(kind==='registerTerminal'){
