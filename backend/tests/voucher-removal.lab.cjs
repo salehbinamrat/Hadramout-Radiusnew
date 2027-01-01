@@ -63,6 +63,18 @@ async function main(){
   await db.transaction.create({data:{id:'fee',categoryId:'lab',type:'EXPENSE',amount:2,description:'commission',reference:'COMMISSION-'+card(502).code}});
   const list=(q)=>listVouchers({operatorScope:admin,limit:1000,...q});
   if(process.env.VOUCHER_BENCHMARK==='yes')await compare(admin,listVouchers);
+  const {Prisma}=require('@prisma/client');
+  const {resolveVoucherFilters,voucherRows}=require('../src/server/services/voucher-list-filters.ts');
+  for(const status of [null,'EXPIRED']){
+    const inspect={$queryRaw:async(parts,...args)=>{
+      const plan=await db.$queryRaw`EXPLAIN ${Prisma.sql(parts,...args)}`;
+      assert.ok(plan.length);
+      console.log('PLAN',status||'all',JSON.stringify(plan.map(({table,type,key,rows,Extra})=>
+        ({table,type,key,rows:String(rows),Extra}))));
+      return [];
+    }};
+    await voucherRows(inspect,resolveVoucherFilters({operatorScope:admin,status}),1000,0);
+  }
   const page=await list({limit:500,batchCode:'a'});
   assert.equal(page.vouchers.length,500);
   assert.equal(page.vouchers.filter(x=>x.status==='WAITING').length,453);
@@ -223,5 +235,26 @@ async function main(){
   assert.equal((await db.radacct.aggregate({_sum:{acctinputoctets:true}}))._sum.acctinputoctets,47n*150n+30n);
   assert.equal(await readVoucherBalance(db,admin,'v37'),null);
   console.log('PASS 10 SQL late stop 150 -> 180 twice, delta 30, no synthetic Stop');
+  const batchCode='inventory-split';
+  await db.hotspotVoucher.createMany({data:[
+    {...card(11000),batchCode,status:'SOLD',soldAt:start},
+    {...card(11001),batchCode,agentPrintedAt:start},
+    {...card(11002),batchCode,status:'EXPIRED',firstLoginAt:start},
+    {...card(11003),batchCode,pausedAt:start},
+    {...card(11004),batchCode},
+  ]});
+  const batch={scope:'batch',filters:{batchCode}};
+  const batchResult=await confirm(batch,await preview(batch));
+  assert.deepEqual([batchResult.target,batchResult.hard,batchResult.retired,batchResult.remaining],[5,1,4,0]);
+  await db.agent.createMany({data:['distribution','external'].map(id=>({id,name:id,phone:id}))});
+  await db.hotspotVoucher.createMany({data:['distribution','external'].map((agentId,i)=>({
+    ...card(12000+i),batchCode:'date',agentId,createdAt:new Date('2028-02-28T21:00:00Z'),
+  }))});
+  const date={scope:'filtered',filters:{createdOn:'2028-02-29',agentId:'distribution',routerId:'r',networkId:'n',profileId:'p',batchCode:'date',search:'sim12'}};
+  const dated=await confirm(date,await preview(date));
+  assert.equal(dated.retired,1);
+  assert.equal(dated.target,1);
+  assert.equal(await db.hotspotVoucher.count({where:{batchCode:'date',agentId:'external',retiredAt:null}}),1);
+  console.log('PASS 11 whole batch 5/1/4/0 including sold, printed, expired, paused and unused. Aden date and distributor filter excluded the other agent');
 }
 main().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>db.$disconnect());
