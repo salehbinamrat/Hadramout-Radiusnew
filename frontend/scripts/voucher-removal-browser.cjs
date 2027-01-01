@@ -222,6 +222,7 @@ module.exports=async function run({list,execute,balance}) {
     assert.equal(await table.locator('thead th').count(),14);
     assert.equal(await first.locator('td').count(),14);
     assert.equal(await table.getByText('الإجراءات',{exact:true}).count(),0);
+    assert.equal(await table.getByRole('button',{name:'رصيد الكرت'}).count(),0);
     await testEmpty(14);
     console.log('PASS E04 E05 read-only table 14 columns, empty spans 15 and 14');
     assert.deepEqual(errors,[]);

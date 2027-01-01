@@ -36,6 +36,7 @@ export const permissionNamesAr: Record<string, string> = {
   'antennas.bulk_actions': 'تنفيذ عمليات جماعية', 'antennas.audit': 'مراجعة سجل عمليات الأنتينات',
   'antennas.manage_credentials': 'إدارة بيانات دخول الأنتينات',
   'hotspot.view': 'عرض باقات الهوتسبوت', 'hotspot.manage': 'إدارة باقات الهوتسبوت',
+  'vouchers.balance.view': 'عرض رصيد الكرت والاستهلاك',
   'vouchers.view': 'عرض الكروت', 'vouchers.print': 'طباعة الكروت وإعادة طباعتها', 'vouchers.export': 'تصدير الكروت', 'vouchers.generate': 'إصدار الكروت', 'vouchers.delete': 'حذف الكروت',
   'reports.view': 'عرض التقارير', 'reports.export': 'تصدير التقارير',
   'reports.financial': 'عرض التقارير المالية', 'sessions.view': 'عرض الجلسات النشطة',

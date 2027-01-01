@@ -11,6 +11,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const headers = { 'Cache-Control': 'private, no-store' }
   const auth = await requirePermission('vouchers.view')
   if (!auth.authorized) return auth.response
+  const grant = await requirePermission('vouchers.balance.view')
+  if (!grant.authorized) return grant.response
+  if (auth.userId !== grant.userId) return NextResponse.json({ error: 'تغيّر الحساب' }, { status: 403, headers })
   try {
     const operatorScope = await resolveSessionOperatorScope(auth.session)
     if (operatorScope.isDenied || !intersectRouterScope(operatorScope).allowed)

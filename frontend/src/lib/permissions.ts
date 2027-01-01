@@ -24,6 +24,7 @@ export const PERMISSIONS = {
 
   // Hotspot
   HOTSPOT_VIEW: 'hotspot.view',
+  VOUCHERS_BALANCE_VIEW: 'vouchers.balance.view',
   VOUCHERS_VIEW: 'vouchers.view',
 
   // Sessions

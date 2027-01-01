@@ -560,11 +560,13 @@ test('MariaDB adapter maps only the admin email index to an email conflict', () 
 
 test('only a scoped voucher viewer can read a balance, never cached or inferred from a missing row', async () => {
   class ArchiveReviewRequired extends Error {}
-  let allowed = false, denied = false, lookups = 0;
+  let allowed = false, denied = false, lookups = 0, balanceRight = false;
   const operator = { isGlobal: false, allowedRouterIds: ['west'] };
   const adapters = {
     'next/server': { NextResponse: reply },
     '@/server/middleware/api-auth': { requirePermission: async permission => {
+      if (permission === 'vouchers.balance.view') return balanceRight
+        ? { authorized: true, session: {} } : { authorized: false, response: { status: 403 } };
       assert.equal(permission, 'vouchers.view');
       return allowed ? { authorized: true, session: {} } : { authorized: false, response: { status: 401 } };
     } },
@@ -586,6 +588,9 @@ test('only a scoped voucher viewer can read a balance, never cached or inferred 
   const get = id => route.GET({}, { params: Promise.resolve({ id }) });
   assert.equal((await get('card')).status, 401);
   allowed = true;
+  assert.equal((await get('card')).status, 403);
+  assert.equal(lookups, 0);
+  balanceRight = true;
   denied = true;
   assert.equal((await get('card')).status, 403);
   denied = false;

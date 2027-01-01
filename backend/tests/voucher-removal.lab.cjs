@@ -139,6 +139,23 @@ async function main(){
   await db.adminUser.update({where:{id:'root'},data:{isActive:true}});
   assert.equal((await route({...submit,token:'0'.repeat(64)})).status,409);
   console.log('PASS live route middleware 401 anonymous, 403 disabled, 409 legacy DELETE and unknown confirmation');
+  // Use the actual catalogue sync. A custom list permission must never grant balances.
+  await require('../src/server/services/permission-sync.service.ts').syncPermissions();
+  const viewer=await db.adminUser.create({data:{id:'reader',name:'Reader',username:'reader',
+    role:'VIEWER',password:randomUUID(),collectorRouterIds:['r']}});
+  const permission = key=>db.permission.findUniqueOrThrow({where:{key}});
+  const view=await permission('vouchers.view'), readBalance=await permission('vouchers.balance.view');
+  assert.equal(await db.rolePermission.count({where:{permissionId:readBalance.id,role:{not:'SUPER_ADMIN'}}}),0);
+  await db.userPermission.create({data:{userId:viewer.id,permissionId:view.id}});
+  identity={user:{id:viewer.id,role:'VIEWER'}};
+  const inspectBalance=()=>detail.GET(new Request('http://localhost'),{params:Promise.resolve({id:'v37'})});
+  assert.equal((await inspectBalance()).status,403);
+  const added=await db.userPermission.create({data:{userId:viewer.id,permissionId:readBalance.id}});
+  assert.equal((await inspectBalance()).status,200);
+  await db.userPermission.delete({where:{id:added.id}});
+  assert.equal((await inspectBalance()).status,403);
+  identity={user:{id:'root',role:'SUPER_ADMIN'}};
+  console.log('PASS C30 traditional voucher list reader 403, explicit balance grant 200, revoked 403, no role grants');
   if(process.env.VOUCHER_TEST_SHOTS) {
     async function read(response){
       const result=await response;
@@ -394,6 +411,22 @@ async function main(){
   assert.equal((await preview(race)).active,1);
   assert.equal(await db.hotspotVoucher.count({where:{id:'v9534',retiredAt:null}}),1);
   console.log('PASS A22 A29 A31 A32 A42 retained frozen, order, transfer and settlement, new session invalidates hard delete');
+  const unmeasured=await readVoucherBalance(db,admin,'v9560');
+  assert.deepEqual([unmeasured.usedBytes,unmeasured.remainingBytes,unmeasured.usedSeconds],[null,null,null]);
+  await db.radacct.create({data:{...session(9560),acctinputoctets:0n,acctoutputoctets:0n,acctsessiontime:0}});
+  const zero=await readVoucherBalance(db,admin,'v9560');
+  assert.deepEqual([zero.usedBytes,zero.remainingBytes,zero.usedSeconds],['0','1048576000',0]);
+  await db.radacct.create({data:{...session(9561),acctoutputoctets:null,acctsessiontime:null}});
+  const partial=await readVoucherBalance(db,admin,'v9561');
+  assert.deepEqual([partial.partialBytes,partial.remainingBytes,partial.partialTime,partial.usedSeconds],[true,null,true,null]);
+  await db.hotspotProfile.create({data:{id:'unlimited',name:'unlimited',sellingPrice:10,costPrice:4,speed:'2M/2M',
+    validityValue:1,validityUnit:'DAYS',sharedUsers:1,usageQuota:null,usageDuration:null}});
+  await db.hotspotVoucher.update({where:{id:'v9562'},data:{profileId:'unlimited'}});
+  await db.radacct.create({data:session(9562)});
+  const unlimited=await readVoucherBalance(db,admin,'v9562');
+  assert.deepEqual([unlimited.usedBytes,unlimited.limitBytes,unlimited.remainingBytes,unlimited.limitSeconds,
+    unlimited.remainingSeconds],['150',null,null,null,null]);
+  console.log('PASS B12 B13 B14 confirmed zero, absent, incomplete and unlimited counters are distinct');
   const tie='equal-1005';
   await db.hotspotVoucher.createMany({data:Array.from({length:1005},(_,i)=>({...card(20000+i),batchCode:tie}))});
   const tied=await Promise.all([list({page:1,batchCode:tie}),list({page:2,batchCode:tie})]);

@@ -88,13 +88,13 @@ export default function HotspotVoucherPage() {
     return <p role="status" dir="rtl" className="ao-card p-4">عرض الكروت يتطلب إذنًا من مسؤول الشبكة.</p>;
   }
   const canReadProfiles = permissions.includes('hotspot.view');
-  return <VoucherList canPrint={permissions.includes('vouchers.print')||session.user.role==='SUPER_ADMIN'} canExport={permissions.includes('vouchers.export')||session.user.role==='SUPER_ADMIN'} globalAdmin={session.user.role==='SUPER_ADMIN'} key={account} cacheScope={cacheScope} operatorId={operatorId}
+  return <VoucherList canReadBalance={session.user.role==='SUPER_ADMIN'||permissions.includes('vouchers.balance.view')} canPrint={permissions.includes('vouchers.print')||session.user.role==='SUPER_ADMIN'} canExport={permissions.includes('vouchers.export')||session.user.role==='SUPER_ADMIN'} globalAdmin={session.user.role==='SUPER_ADMIN'} key={account} cacheScope={cacheScope} operatorId={operatorId}
     canDelete={session.user.role==='SUPER_ADMIN' || permissions.includes('vouchers.delete')} canSend={permissions.includes('whatsapp.send')}
     canManage={permissions.includes('hotspot.manage')} canReadProfiles={canReadProfiles} canIssue={canReadProfiles && permissions.includes('vouchers.generate')} />;
 }
 
-function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, canManage, canIssue, canReadProfiles, canDelete, canSend }: {
-  canPrint:boolean;canExport:boolean;globalAdmin:boolean; cacheScope: string; operatorId: string; canDelete: boolean; canSend: boolean; canManage: boolean; canIssue: boolean; canReadProfiles: boolean }) {
+function VoucherList({ canReadBalance,canPrint,canExport,globalAdmin, cacheScope, operatorId, canManage, canIssue, canReadProfiles, canDelete, canSend }: {
+  canReadBalance:boolean;canPrint:boolean;canExport:boolean;globalAdmin:boolean; cacheScope: string; operatorId: string; canDelete: boolean; canSend: boolean; canManage: boolean; canIssue: boolean; canReadProfiles: boolean }) {
   const { t } = useTranslation()
   const [view,setView] = useState<HotspotView>('table')
   const [layoutMode, setLayoutMode] = useState<'quick' | 'advanced'>('advanced')
@@ -645,7 +645,7 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
   const chars = formData.codeType === 'numeric' ? 9 : formData.codeType === 'clear' ? 23 : formData.codeType.startsWith('alphanumeric') ? 33 : 24
   const capacity = Number(formData.codeLength) <= formData.prefix.length ? 0 : chars ** (Number(formData.codeLength)-formData.prefix.length)
   const batchPdf = voucherData?.batchPdf
-  const balance = (v: Voucher) => <VoucherBalance key={v.id} id={v.id} profile={v.profile.name} />
+  const balance = (v: Voucher) => canReadBalance ? <VoucherBalance key={v.id} id={v.id} profile={v.profile.name} /> : <span aria-label="عرض الرصيد غير مفوّض">—</span>
   const access = (v: Voucher) => <VoucherAccess card={v} canManage={canManage && !updating} refresh={()=>{
     setSelectedVouchers(prev => prev.filter(id=>id!==v.id))
     void refetchVouchers()

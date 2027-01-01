@@ -71,6 +71,7 @@ export const PERMISSIONS = [
   { key: 'hotspot.view', name: 'View Hotspot', category: 'HOTSPOT', description: 'View hotspot profiles' },
   { key: 'hotspot.manage', name: 'Manage Hotspot', category: 'HOTSPOT', description: 'Manage hotspot profiles' },
   { key: 'vouchers.view', name: 'View Vouchers', category: 'HOTSPOT', description: 'View voucher list' },
+  { key: 'vouchers.balance.view', name: 'View voucher balance', category: 'HOTSPOT', description: 'View usage and remaining quota within assigned routers' },
   { key: 'vouchers.print', name: 'Print Vouchers', category: 'HOTSPOT', description: 'Print authorized voucher stock and reprints' },
   { key: 'vouchers.export', name: 'Export Vouchers', category: 'HOTSPOT', description: 'Export authorized voucher stock' },
   { key: 'vouchers.generate', name: 'Generate Vouchers', category: 'HOTSPOT', description: 'Generate new vouchers' },
