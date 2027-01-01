@@ -98,6 +98,35 @@ async function checkFiles(codes) {
   // Lose the first download after rendering. Retry both the job and its part.
   const interrupted=await expect(get(one.id,'chunk=0'),200);
   await interrupted.body.cancel();
+  // Exercise a real loopback socket loss, after the same route rendered the
+  // document but before the client received anything beyond the PDF header.
+  const http=require('node:http');
+  const {once}=require('node:events');
+  const wireResponse=await expect(get(one.id,'chunk=0'),200);
+  const rendered=Buffer.from(await wireResponse.arrayBuffer());
+  assert.ok(rendered.length>4);
+  const server=http.createServer((_req,res)=>{
+    res.writeHead(200,{'Content-Type':'application/pdf','Content-Length':rendered.length});
+    res.write(rendered.subarray(0,4),()=>res.destroy());
+  });
+  server.listen(0,'127.0.0.1');
+  try {
+    await once(server,'listening');
+    const received=await new Promise((resolve,reject)=>{
+      const req=http.get({host:'127.0.0.1',port:server.address().port,agent:false},res=>{
+        const parts=[];
+        res.on('data',part=>parts.push(part));
+        res.once('aborted',()=>resolve(Buffer.concat(parts)));
+        res.once('end',()=>reject(Error('unexpected complete PDF')));
+      });
+      req.setTimeout(5000,()=>req.destroy(Error('missing socket outcome')));
+      req.on('error',reject);
+    });
+    assert.equal(received.toString(),'%PDF');
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
   assert.equal((await (await expect(make(single),200)).json()).job.id,one.id);
   const resumed=await expect(get(one.id,'chunk=0'),200);
   const {getDocumentProxy}=await import('unpdf');
@@ -110,7 +139,7 @@ async function checkFiles(codes) {
   }finally{await resumedPdf.loadingTask.destroy()}
   assert.equal((await detail(one.id)).completedChunks,1);
   assert.equal(await db.voucherProtection.count({where:{voucherId:remote,kind:'OUTPUT'}}),1);
-  console.log('PASS E21 E33 E34 E35 cancelled response, same job, PDF reopened with one scoped card and one output record');
+  console.log('PASS E21 E33 E34 E35 cancelled response and interrupted HTTP after 4 bytes, same job, PDF reopened with one scoped card and one output record');
   await db.radiusMember.update({where:{routerId:root},data:{networkId:remote}});
   await expect(get(filtered.id,'chunk=0'),409);
   console.log('PASS E23-E27 exact ordered 1000, two PDF chunks, existing job replay, foreign network excluded, moved router denied, ms',Math.round(performance.now()-started));
