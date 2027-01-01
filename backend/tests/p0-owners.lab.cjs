@@ -462,6 +462,15 @@ async function main() {
     const request={scope:'selected',filters:{batchCode:two.batchCode},action:'preview',ids:pair.map(x=>x.id)};
     for(const who of [operator,live]) assert.equal((await call('removal',request,who)).status,403);
     const adminFor=async (name,op)=>staff(name,['vouchers.view','vouchers.batch_history',op].map(x=>rule(x,['r1','r2','r3'])));
+    const deleteOnly=await adminFor('deleteonly','vouchers.delete');
+    const oneCard={...request,ids:[pair[0].id]};
+    assert.equal((await call('removal',oneCard,deleteOnly)).status,200);
+    await db.hotspotVoucher.update({where:{id:pair[0].id},data:{status:'ACTIVE'}});
+    assert.equal((await call('removal',oneCard,deleteOnly)).status,403);
+    assert.equal((await call('removal',{...oneCard,mode:'RETIRE_ONLY'},deleteOnly)).status,403);
+    assert.equal((await call('transition',{...command,card:pair[0].id,batchCode:two.batchCode,action:'retry'},deleteOnly)).status,403);
+    await db.hotspotVoucher.update({where:{id:pair[0].id},data:{status:'WAITING'}});
+    console.log('PASS C10 delete-only operator allowed eligible individual preview, no active removal or disconnect');
     const many=await adminFor('bulkstaff','vouchers.delete.bulk');
     assert.equal((await call('removal',request,many)).status,200);
     const single={...request,mode:'RETIRE_ONLY',ids:[pair[0].id]};
@@ -476,6 +485,19 @@ async function main() {
     assert.equal(recovered.recovered,true);assert.equal(recovered.retired,1);
     assert.ok((await db.hotspotVoucher.findUniqueOrThrow({where:{id:pair[0].id}})).retiredAt);
     const history=await (await call('batches',{page:1},printer)).json();
+    const ledgerUser=await adminFor('auditonly','vouchers.removal.history');
+    const ledgerQuery={batchCode:two.batchCode,page:1};
+    const hidden=await (await call('stock',ledgerQuery,live)).json();
+    assert.equal(hidden.history,undefined);
+    const auditStock=await (await call('stock',ledgerQuery,ledgerUser)).json();
+    assert.equal(auditStock.history.length,1);
+    assert.equal(auditStock.history[0].evidence.retired,1);
+    assert.ok(!JSON.stringify(auditStock.history).includes(pair[0].code));
+    const narrowAudit=await staff('audittarim',['vouchers.view','vouchers.batch_history','vouchers.removal.history']
+      .map(op=>rule(op,['r1','r2'])));
+    assert.equal((await call('stock',ledgerQuery,narrowAudit)).status,403);
+    assert.notEqual((await call('stock',ledgerQuery,second,'web')).status,200);
+    console.log('PASS C25 no implicit history, explicit masked audit, shared destination and foreign membership refused');
     const incomplete=history.batches.find(x=>x.batchCode===two.batchCode);
     assert.equal(incomplete.remaining,1);assert.equal(incomplete.removed,1);
     assert.equal(incomplete.printable,false);assert.ok(incomplete.reason);
@@ -1141,6 +1163,26 @@ async function main() {
   timings.sort((a,b)=>a-b);
   console.log('MEASURE 2 tenants 4 readers 100 reads duration ms',Math.round(performance.now()-begin),
     'p50/p95/p99 ms',...[49,94,98].map(i=>timings[i].toFixed(2)));
+  {
+    const ghail=await create();
+    const authorized=['gh1','gh2','gh3'];
+    await db.router.createMany({data:authorized.map((id,i)=>({id,name:id,shortname:id,
+      nasname:'192.0.2.'+(221+i),ipAddress:'192.0.2.'+(221+i),authMode:'radius',secret:randomUUID()}))});
+    const site=await network(ghail,'غيل بن يمين',authorized);
+    const who=await admin({...data,organizationId:ghail,person:{...person,username:'ghailmanager'},
+      policy:{...policy,grants:[rule('routers',[],[site]),rule('presence',[],[site])]}});
+    const cred=await db.$transaction(tx=>newSession(tx,who.userId,who.id,'app'));
+    const reading=await call('read',{},cred);
+    assert.equal(reading.status,200);
+    const snapshot=await reading.json();
+    assert.deepEqual(snapshot.info.routers.map(r=>r.id).sort(),authorized);
+    for(const routerId of ['r1','r3','r4']){
+      const other=await call('read',{routerId},cred);
+      assert.equal(other.status,403);
+    }
+    assert.equal((await call('stock',{batchCode:body.batchCode,page:1},cred)).status,403);
+    console.log('PASS C13 Ghail site exact three routers, other tenant stock and foreign routers denied');
+  }
   process.env.NETWORK_MANAGER_ENABLED = 'false';
   await assert.rejects(authority(db, { token: second, channel: 'web' }));
   assert.equal((await loginPolicy(db, card.code, '192.0.2.1')).kind, 'voucher');
