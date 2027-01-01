@@ -373,7 +373,7 @@ DIAGNOSTIC
   cp "$private/dell42-maintenance.json" /opt/dell42-signed-state
   cmp "$proof" /opt/dell42-proof.original
   check_site
-  [[ ! -e $private/dell42-install-$target/radius-default.before ]]
+  cmp "$private/dell42-install-$target/radius-default.before" "$app/backend/freeradius-config/sites-enabled/default"
   [[ $(systemctl show freeradius -p MainPID --value) == "$radius_before" ]]
   sha256sum -c /opt/dell42-radius-before /opt/dell42-cloud-before
   ;;

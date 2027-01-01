@@ -32,10 +32,17 @@ const stop = username => request('accounting', { username, nasIp: loopback, stat
 const card = id => prisma.hotspotVoucher.findUniqueOrThrow({
   where: { id }, select: { status: true, profile: { select: { usageDuration: true } } },
 });
+// Surface only the assertion location in CI. Never print the payload or response.
+process.on('uncaughtExceptionMonitor', error => {
+  const line = error.stack?.match(/radius-duration-runtime-fixture\.mjs:(\d+)/)?.[1];
+  const code = /^P\d{4}$/.test(error.code) ? error.code : 'assertion';
+  console.error('::error::Duration fixture ' + code + ' at ' + (line ?? 'unknown'));
+});
 try {
   if(!await prisma.router.findFirst({where:{nasname:loopback}})){
     await prisma.router.create({data:{id:suffix,name:suffix,shortname:suffix,ipAddress:loopback,nasname:loopback,secret:randomBytes(24).toString('hex')}});
   }
+  const nas=await prisma.router.findFirstOrThrow({where:{nasname:loopback}});
   for (const [id, usageDuration] of [[legacy, 0], [finite, 1]]) {
     await prisma.hotspotProfile.create({ data: {
       id, name: id, costPrice: 0, sellingPrice: 0, speed: '',
@@ -44,6 +51,10 @@ try {
     await prisma.hotspotVoucher.create({ data: {
       id, code: id, profileId: id, status: 'ACTIVE', voucherType: 'same',
     } });
+    // A legacy record without a primary NAS or an explicit global binding
+    // must never be treated as a universal voucher.
+    assert.equal((await authorize(id))['control:Auth-Type'],'Reject');
+    await prisma.hotspotVoucher.update({where:{id},data:{routerId:nas.id}});
     // Persist the rows SQL accounting would already have written before the REST hook.
     await prisma.radacct.create({ data: {
       username: id, acctsessionid: id, acctuniqueid: id, nasipaddress: loopback,
@@ -81,7 +92,7 @@ try {
     usageDuration: 30, usageDurationUnit: 'DAYS',
   } });
   await prisma.hotspotVoucher.create({ data: {
-    id: first, code: first, profileId: first, status: 'WAITING', voucherType: 'same',
+    id: first, code: first, profileId: first, routerId:nas.id, status: 'WAITING', voucherType: 'same',
   } });
   const firstReply = await authorize(first);
   assert.equal(firstReply['control:Cleartext-Password'], first);
