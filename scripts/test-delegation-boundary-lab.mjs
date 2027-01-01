@@ -1,0 +1,46 @@
+// Run from the project root with the full history. All synthetic mutations are
+// confined to an unreferenced temporary object directory and temporary index.
+import assert from 'node:assert/strict';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {join, resolve} from 'node:path';
+import {tmpdir} from 'node:os';
+import {git} from './publisher-repository.mjs';
+import {checkDelegationBoundary, checkReviewedInputs, control} from './delegation-boundary-lab.mjs';
+
+const head = git(['rev-parse', 'HEAD']);
+checkDelegationBoundary(head);
+console.log('PASS positive control, actual HEAD reviewed, production maintenance denied');
+assert.throws(() => checkDelegationBoundary(control), assert.AssertionError);
+console.log('PASS reject stale HEAD');
+const objects = resolve(git(['rev-parse', '--git-path', 'objects']));
+const temp = mkdtempSync(join(tmpdir(), 'scope-inputs-'));
+try {
+  process.env.GIT_INDEX_FILE = join(temp, 'index');
+  process.env.GIT_ALTERNATE_OBJECT_DIRECTORIES = objects;
+  process.env.GIT_OBJECT_DIRECTORY = temp;
+  const queue = 'backend/src/server/services/retirement-queue.ts';
+  const access = 'backend/src/server/services/voucher-access.ts';
+  const blob = git(['rev-parse', 'HEAD:' + access]);
+  git(['read-tree', head]);
+  checkReviewedInputs(git(['write-tree']));
+  for (const [path, mode, oid] of [
+    [queue, '100755', git(['rev-parse', 'HEAD:' + queue])],
+    [access, '100644', git(['rev-parse', '013925a9af84ba382a09c82d35008035d280a904:' + access])],
+    ['backend/src/server/services/radius/extra.ts'],
+    ['backend/src/app/api/radius/accounting/route.ts'],
+    ['backend/prisma/seeds/permissions.ts'],
+    ['backend/prisma/migrations/20270101000500_voucher_retirement/migration.sql'],
+    ['backend/freeradius-config/extra.conf'],
+    ['scripts/verify-dell42-maintenance.mjs'],
+    ['scripts/dell42-worker-guest.sh'],
+    ['deploy/migrations-v24.json'],
+  ]) {
+    git(['read-tree', head]);
+    git(['update-index', '--add', '--cacheinfo', mode ?? '100644', oid ?? blob, path]);
+    const mutated = git(['write-tree']);
+    assert.throws(() => checkReviewedInputs(mutated), assert.AssertionError);
+    console.log('PASS reject unreviewed input', path);
+  }
+} finally {
+  rmSync(temp, {recursive: true, force: true});
+}

@@ -19,6 +19,57 @@ export function checkDelegationBoundary(target) {
   const denied = verify(target);
   assert.equal(denied.status, 1);
   assert.equal(denied.stderr.trim(), 'DELL42_MAINTENANCE_HOLD');
+  git(['merge-base', '--is-ancestor', reviewed49, target]);
+  checkReviewedInputs(target);
+}
+
+// First re-validate the entire #36 boundary against the schema-45 control.
+// Then require a closed set of exact blob changes from that immutable parent.
+// The production verifier above must still refuse the actual HEAD.
+const reviewed49 = '013925a9af84ba382a09c82d35008035d280a904';
+const protectedChanges = [
+  ['backend/prisma/seeds/permissions.ts', '3775e6bd65d5b7160547b2b693230bd02357e5ff', '70ce34c88c215243f93ce10ecf02a9bedf5380e8'],
+  ['backend/src/app/api/radius/accounting/route.ts', '9eaac453969eb4de70cbb85a6f7cb0d78fbbf7d9', 'cdc49f11663cd8758901d629d0ca9365aed5112c'],
+  ['backend/src/server/services/radius/radacct-retention.ts', '085b684d8fd812cf2c33d27d1f91e16565841c82', 'a52de93a3ac6daf3ba6df12c010c258a5956bd03'],
+  ['backend/src/server/services/radius/verified-disconnect.ts', '648da797251617bfe3c68969b7648fe83136db48', '8681bb55491e1f1ba81ccf110b3394b46f87e501'],
+  ['backend/src/server/services/radius/voucher-balance.ts', '9b9be07d4ea7952f4bd68da7906f716eeb9e8ccc', '1c1b6de7ac5832870931aed6a5eea03111e31943'],
+  ['backend/src/server/services/radius/voucher-import.ts', 'd528cd579998cfad76339fe8836c24f008e15750', 'a0f13a1b17c54c661efe38a73b456b2aad9ee747'],
+  ['backend/src/server/services/retirement-queue.ts', null, '10a10a9a7edc0abe27fe45344506b29ab84f1cf6'],
+  ['backend/src/server/services/voucher-access.ts', 'd2a9c7e199161450bdb507eb8cc3ad2fe789b92d', '206d0ef5d7b500d162abfbe5bbb048d11d222000'],
+];
+
+export function checkReviewedInputs(target) {
+  assert.match(target, /^[0-9a-f]{40}$/);
+  checkSchema49(reviewed49);
+  const roots = [
+    ['backend/prisma', '14fb88a8f4142e50c88ae6fea8913e304d38de47'],
+    ['backend/src/server/services/radius', '9ed50e1030216eec123c519e8a4fc138f5d35955'],
+    ['backend/src/app/api/radius', '2294bd868196a85ee792ef9d1337964649833cdd'],
+    ['backend/src/server/services/voucher-access.ts', '206d0ef5d7b500d162abfbe5bbb048d11d222000'],
+    ['backend/src/server/services/retirement-queue.ts', '10a10a9a7edc0abe27fe45344506b29ab84f1cf6'],
+  ];
+  for (const [dir, oid] of roots) assert.equal(git(['rev-parse', target + ':' + dir]), oid, dir);
+  const raw = git(['diff', '--raw', '--no-abbrev', '--no-renames', reviewed49, target, '--',
+    ...roots.map(([path]) => path), ...unchanged, 'deploy', 'backend/src/server/services/network',
+    'scripts/publisher-repository.mjs', 'scripts/dell42-worker-guest.sh',
+    'scripts/dell42-switch-lab.sh', 'scripts/panel-switch-lab.mjs']);
+  const expected = protectedChanges.map(([path, before, after]) =>
+    `:${before ? '100644' : '000000'} 100644 ${before ?? '0'.repeat(40)} ${after} ${before ? 'M' : 'A'}\t${path}`);
+  assert.deepEqual(raw.split('\n').sort(), expected.sort(), 'Unreviewed protected input or mode');
+}
+
+const unchanged = [
+  'VERSION', 'backend/freeradius-config', 'backend/src/app/api/network',
+  'backend/src/server/services/mikrotik',
+  'backend/src/server/managed-links.ts',
+  'frontend/vps-install', 'frontend/prisma',
+  'scripts/mobile-local-tls.py', 'scripts/install-mobile-local-tls.sh',
+  'backend/src/server/server-update-policy.ts', 'backend/src/server/update-readiness.ts',
+  'scripts/dell42-maintenance-permit.mjs', 'scripts/verify-dell42-maintenance.mjs',
+  'scripts/dell42-permit-state.mjs', 'scripts/install-dell42-maintenance.sh',
+];
+
+function checkSchema49(target) {
   // Match all reviewed protected trees, including modes. Only the pinned
   // schema, deploy and service inputs can differ from the verified schema-45 control.
   for (const [dir, oid] of [
@@ -30,15 +81,7 @@ export function checkDelegationBoundary(target) {
   ]) assert.equal(git(['rev-parse', target + ':' + dir]), oid);
   assert.equal(git(['diff', '--no-renames', '--name-status', control, target, '--',
     'backend/prisma/migrations']), 'A\tbackend/prisma/migrations/20270101000200_network_delegation/migration.sql\nA\tbackend/prisma/migrations/20270101000300_radius_remediation/migration.sql\nA\tbackend/prisma/migrations/20270101000400_router_custody/migration.sql\nA\tbackend/prisma/migrations/20270101000500_voucher_retirement/migration.sql');
-  git(['diff', '--quiet', '--no-renames', control, target, '--',
-    'VERSION', 'backend/freeradius-config', 'backend/src/app/api/radius', 'backend/src/app/api/network',
-     'backend/src/server/services/mikrotik',
-     'backend/src/server/managed-links.ts',
-    'frontend/vps-install', 'frontend/prisma',
-    'scripts/mobile-local-tls.py', 'scripts/install-mobile-local-tls.sh',
-    'backend/src/server/server-update-policy.ts', 'backend/src/server/update-readiness.ts',
-    'scripts/dell42-maintenance-permit.mjs', 'scripts/verify-dell42-maintenance.mjs',
-    'scripts/dell42-permit-state.mjs', 'scripts/install-dell42-maintenance.sh']);
+  git(['diff', '--quiet', '--no-renames', control, target, '--', ...unchanged, 'backend/src/app/api/radius']);
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   checkDelegationBoundary(process.argv[2]);
