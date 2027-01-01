@@ -1,4 +1,4 @@
-import { hasUsage } from './voucher-evidence';
+import { hasUsage, noPriorSale } from './voucher-evidence';
 import { Prisma } from '@prisma/client';
 import { routerPredicate } from '@/server/finance/revenue-series';
 
@@ -42,7 +42,7 @@ export async function agentStock(
         (v.expiresAt IS NULL OR v.expiresAt > ${now})
         AND NOT EXISTS (SELECT 1 FROM radcheck r WHERE r.username=v.code AND r.attribute='Auth-Type' AND r.value='Reject')
         AND NOT ${hasUsage}
-        AND NOT EXISTS (SELECT 1 FROM agent_sales sale WHERE sale.voucherCode=v.code)
+        AND ${noPriorSale}
         AND NOT EXISTS (SELECT 1 FROM pppoe_users sub WHERE sub.username=v.code)
       ))
     GROUP BY v.agentId, v.profileId, state`;

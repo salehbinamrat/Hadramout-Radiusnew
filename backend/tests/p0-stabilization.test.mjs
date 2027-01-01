@@ -559,6 +559,7 @@ test('MariaDB adapter maps only the admin email index to an email conflict', () 
 });
 
 test('only a scoped voucher viewer can read a balance, never cached or inferred from a missing row', async () => {
+  class ArchiveReviewRequired extends Error {}
   let allowed = false, denied = false, lookups = 0;
   const operator = { isGlobal: false, allowedRouterIds: ['west'] };
   const adapters = {
@@ -571,10 +572,12 @@ test('only a scoped voucher viewer can read a balance, never cached or inferred 
     '@/server/auth/tenant-scope': { intersectRouterScope: s => ({ allowed: s === operator }) },
     '@/server/db/client': { prisma: {} }, '../send-whatsapp/route': {},
     '@/server/services/voucher-deletion': {}, '@/server/services/agent-notification.service': {},
+    '@/server/services/radius/radacct-retention': { ArchiveReviewRequired },
     '@/server/services/radius/voucher-balance': { readVoucherBalance: async (_, scope, id) => {
       lookups++;
       assert.equal(scope, operator);
       if (id === 'other') return null;
+      if (id === 'archive') throw new ArchiveReviewRequired('private data');
       if (id === 'broken') throw new Error('private data');
       return { remainingBytes: '9007199254740993' };
     } },
@@ -597,6 +600,10 @@ test('only a scoped voucher viewer can read a balance, never cached or inferred 
   assert.match(ok.headers['Cache-Control'], /no-store/);
   assert.equal(ok.body.balance.remainingBytes, '9007199254740993');
   assert.equal(lookups, 3);
+  const incomplete = await get('archive');
+  assert.equal(incomplete.status, 409);
+  assert.match(incomplete.headers['Cache-Control'], /no-store/);
+  assert.doesNotMatch(JSON.stringify(incomplete.body), /private data/);
 });
 
 test('central stock deletion routes never enqueue or invoke RouterOS account cleanup', () => {
