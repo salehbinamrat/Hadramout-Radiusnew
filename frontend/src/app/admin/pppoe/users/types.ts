@@ -14,6 +14,7 @@ export interface PppoeUser {
   comment?: string | null;
   followRoad?: boolean;
   isOnline?: boolean;
+  sessionUnknown?: boolean;
   profile: { id: string; name: string; groupName: string };
   router?: { id: string; name: string; nasname: string; ipAddress: string } | null;
   routerId?: string | null;

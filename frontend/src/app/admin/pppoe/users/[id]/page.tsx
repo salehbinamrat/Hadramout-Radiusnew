@@ -29,6 +29,7 @@ interface PppoeUserDetail {
   address: string | null;
   status: string;
   isOnline?: boolean;
+  sessionUnknown?: boolean;
   ipAddress: string | null;
   macAddress: string | null;
   comment: string | null;
@@ -527,7 +528,7 @@ function SubscriberDetail({ id, access }: { id: string; access: ReturnType<typeo
         <div className="bg-card border border-border rounded-xl px-4 py-3 flex items-center gap-3">
           {online ? <Wifi className="w-4 h-4 text-success shrink-0" /> : <WifiOff className="w-4 h-4 text-gray-400 shrink-0" />}
           <span className="text-sm text-muted-foreground">
-            {online ? 'رصد الراوتر اتصالًا مباشرًا دون سجل محاسبة مفتوح.' : 'لا تظهر جلسة نشطة ضمن نطاقك حاليًا.'}
+            {user.sessionUnknown ? 'تعذّر تأكيد حالة الاتصال الحالية.' : online ? 'رصد الراوتر اتصالًا مباشرًا دون سجل محاسبة مفتوح.' : 'لا تظهر جلسة نشطة ضمن نطاقك حاليًا.'}
           </span>
         </div>
       )}

@@ -326,7 +326,7 @@ class _UserTile extends StatelessWidget {
             children: [
               Icon(Icons.circle, size: 7, color: user.isOnline ? context.tone(Tone.success) : muted.withValues(alpha: 0.5)),
               const SizedBox(width: 4),
-              Text(user.isOnline ? 'Online' : 'Offline', style: TextStyle(fontSize: 11, color: user.isOnline ? context.tone(Tone.success) : muted)),
+              Text(user.sessionUnknown ? 'غير مؤكد' : user.isOnline ? 'Online' : 'Offline', style: TextStyle(fontSize: 11, color: user.isOnline ? context.tone(Tone.success) : muted)),
             ],
           ),
         ],

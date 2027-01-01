@@ -16,6 +16,10 @@ export function sessionSource(scope: OperatorScope, routerId: string | null,
     SELECT 1 FROM nas serving
       LEFT JOIN router_connections rc ON rc.routerId=serving.id
       WHERE (serving.nasname=a.nasipaddress OR rc.routerId IS NULL AND serving.ipAddress=a.nasipaddress)
+      AND ${routerPredicate(cards,Prisma.sql`serving.id`)}
+      AND NOT EXISTS (SELECT 1 FROM nas conflict LEFT JOIN router_connections alternate ON alternate.routerId=conflict.id
+        WHERE conflict.id<>serving.id AND (conflict.nasname=a.nasipaddress OR
+          alternate.routerId IS NULL AND conflict.ipAddress=a.nasipaddress))
       AND EXISTS (SELECT 1 FROM voucher_nas_access av WHERE av.voucherId=v.id AND av.routerId=serving.id))`;
   const conditions: Prisma.Sql[] = [];
   if (ips !== null) {

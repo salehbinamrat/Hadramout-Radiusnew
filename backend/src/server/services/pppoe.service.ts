@@ -15,8 +15,7 @@ import { installerIdForTechnician, validateInstallerId } from '@/server/services
 import { prisma } from '@/server/db/client';
 import { logActivity } from '@/server/services/activity-log.service';
 import { onlineRouterSelect, subscriberRouterEvidence } from '@/server/services/radius/access-policy';
-import { listPppActive } from '@/server/services/mikrotik/ppp-secret.service';
-import { resolveOnlineUsernames } from '@/server/services/radius/online-status.service';
+import { resolveOnlineUsernames, sessionLookup } from '@/server/services/radius/online-status.service';
 import { invalidateKey, CACHE_KEYS } from '@/server/cache/redis';
 import { generateUniqueReferralCode } from '@/server/services/referral.service';
 import { generateInvoiceNumber } from '@/server/services/billing/invoice.service';
@@ -191,7 +190,9 @@ export async function listPppoeUsers(params: ListPppoeUsersParams) {
         ...subscriberFields,
         ...(params.includeDebt ? { _count: { select: { invoices: { where: unpaid } } } } : {}),
         profile: true,
-        router: { select: { ...onlineRouterSelect, name: true, shortname: true } },
+        // The evidence resolver re-reads the authoritative connection for
+        // every distinct NAS in one batch. Do not fetch the relation twice.
+        router: { select: { id:true,nasname:true,ipAddress:true,authMode:true,isActive:true,name:true,shortname:true } },
         area: true,
         odpAssignment: { include: { odp: true } },
       },
@@ -232,7 +233,8 @@ export async function listPppoeUsers(params: ListPppoeUsersParams) {
   // Same online rule as the online-status endpoint and the detail view
   // (radius/online-status.service). Stopped users can't be online, so they
   // are left out of the MikroTik polling.
-  const onlineSet = sessionMatches ? null : await resolveOnlineUsernames(users.filter(u => u.status !== 'stop'), params.allowFleet);
+  const lookup = sessionLookup();
+  const onlineSet = sessionMatches ? null : await resolveOnlineUsernames(users.filter(u => u.status !== 'stop'), params.allowFleet,lookup);
   const invoiceCounts: Record<string, number> = {};
   const mappedUsers = users.map(({ _count, ...user }) => {
     if (_count?.invoices) invoiceCounts[user.id] = _count.invoices;
@@ -240,7 +242,7 @@ export async function listPppoeUsers(params: ListPppoeUsersParams) {
       pppoeCustomer: customerMap.get(user.pppoeCustomerId ?? '') ?? null,
       registeredByTechnician: technicianMap.get(user.registeredByTechnicianId ?? '') ?? null,
       installer: installerMap.get(user.installerId ?? '') ?? null,
-      sessionUnknown: params.session === 'unknown', isOnline: onlineSet ? onlineSet.has(user.username) : params.session === 'online' };
+      sessionUnknown: params.session === 'unknown' || lookup.unknown.has(user.username), isOnline: onlineSet ? onlineSet.has(user.username) : params.session === 'online' };
   });
 
   const countOf = (st: string) => statusGroups.find(g => g.status === st)?._count._all ?? 0;
@@ -283,39 +285,10 @@ export async function getPppoeUserById(id: string, scopeWhere: Record<string, un
 
   if (!user) return null;
 
-  const evidence = !isGlobal && user.router
-    ? (await subscriberRouterEvidence(prisma, [user.router])).get(user.router.id) : null;
-  const addresses = isGlobal ? null : evidence?.addresses ?? [];
-  const activeSession = addresses?.length === 0 ? null : await prisma.radacct.findFirst({
-    where: {
-      username: user.username, acctstoptime: null,
-      ...(addresses && { nasipaddress: { in: addresses } }),
-    },
-    orderBy: { acctstarttime: 'desc' },
-    select: {
-      radacctid: true,
-      acctstarttime: true,
-      framedipaddress: true,
-      nasipaddress: true,
-      callingstationid: true,
-      acctinputoctets: true,
-      acctoutputoctets: true,
-      acctsessiontime: true,
-    },
-  });
-
-  // Do not retry accounting by username alone, or poll the whole fleet for
-  // an unassigned subscriber, when the operator is restricted to a branch.
-  let isOnline = user.status !== 'stop' && activeSession !== null;
-  if (user.status !== 'stop' && !activeSession) {
-    if (isGlobal) {
-      isOnline = (await resolveOnlineUsernames([user], true)).has(user.username);
-    } else if (user.router && evidence?.liveHost) {
-      const live = await listPppActive(user.router.id, { host: evidence.liveHost, authMode: user.router.authMode })
-        .catch(() => new Set<string>());
-      isOnline = live.has(user.username);
-    }
-  }
+  const lookup = sessionLookup();
+  const isOnline = user.status !== 'stop' &&
+    (await resolveOnlineUsernames([user], isGlobal, lookup, true)).has(user.username);
+  const activeSession = lookup.detail;
 
   // radacctid and the octet counters are BigInt columns; NextResponse.json
   // can't serialize BigInt, so returning them raw made this endpoint 500
@@ -330,7 +303,7 @@ export async function getPppoeUserById(id: string, scopeWhere: Record<string, un
       }
     : null;
 
-  return { user: { ...user, isOnline }, activeSession: session };
+  return { user: { ...user, isOnline, sessionUnknown:lookup.unknown.has(user.username) }, activeSession: session };
 }
 
 // â”€â”€â”€ Create â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

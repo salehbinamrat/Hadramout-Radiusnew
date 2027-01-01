@@ -22,7 +22,8 @@ const counters = vi.hoisted(() => ({ sql: 0, invoices: true, view: true, edit: t
 vi.mock('server-only', () => ({}));
 vi.mock('@/server/db/client', async () => {
   const { PrismaClient } = await import('@prisma/client');
-  const prisma = new PrismaClient({ log: [{ emit: 'event', level: 'query' }] });
+  const {labDriver} = await import('../prisma/lab-driver');
+  const prisma = new PrismaClient({ ...labDriver(), log: [{ emit: 'event', level: 'query' }] });
   prisma.$on('query', () => { counters.sql++; });
   return { prisma: prisma.$extends({ query: { pppoeUser: {
     async findFirst({ args, query }) {
@@ -71,6 +72,16 @@ const rows = async (q = '') => {
   expect(response.status).toBe(200);
   return response.json();
 };
+// A synthetic RouterOS reply is only eligible on an identified local
+// router after a verified PPP read in the current configuration epoch.
+async function setTransport(authMode:'radius'|'local') {
+  await db.router.updateMany({where:{id:{in:[id(1),id(2)]}},data:{authMode}});
+  await new Promise(resolve=>setTimeout(resolve,10));
+  if (authMode==='local') {
+    for(const n of [1,2]) await db.$executeRaw`INSERT INTO session_observations (router_id,kind,read_at)
+      VALUES (${id(n)},'pppoe',UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE read_at=VALUES(read_at)`;
+  }
+}
 let ready = false;
 beforeAll(async () => {
   const local = new URL(process.env.DATABASE_URL || 'file:/');
@@ -86,6 +97,7 @@ beforeAll(async () => {
     id: id(n), name: id(n), shortname: id(n), nasname: '192.0.2.' + n, ipAddress: '192.0.2.' + n,
     secret: 'synthetic', password: 'hidden',
   })) });
+  await setTransport('local');
   await db.pppoeUser.createMany({ data: Array.from({ length: 100 }, (_, i) => ({
     id: id(i + 1), username: id(i + 1), password: 'fixture', phone: '', name: id(i + 1),
     createdAt: i % 2 ? at : before, routerId: i === 54 ? null : id(i < 60 ? 1 : 2),
@@ -102,6 +114,7 @@ afterAll(async () => {
   if (ready) {
     await db.invoice.deleteMany({ where: { id: { startsWith: tag } } });
     await db.pppoeUser.deleteMany({ where: { id: { startsWith: tag } } });
+    await db.sessionObservation.deleteMany({where:{routerId:{in:[id(1),id(2)]}}});
     await db.router.deleteMany({ where: { id: { startsWith: tag } } });
     await db.adminUser.deleteMany({ where: { id: admin } });
   }
@@ -156,7 +169,9 @@ test('the debtor and online subscriber in position 51 remain visible under serve
   expect(debtors.invoiceCounts[id(51)]).toBe(2);
   expect((await rows('&paymentStatus=paid')).total).toBe(99);
   expect((await rows('&session=online')).users.map((u: { id: string }) => u.id)).toEqual([id(51)]);
-  expect((await rows('&session=offline')).total).toBe(99);
+  // A user without a router has no negative observation.
+  expect((await rows('&session=offline')).total).toBe(98);
+  expect((await rows('&session=unknown')).users.map((u:{id:string})=>u.id)).toEqual([id(55)]);
   expect((await rows('&session=offline&paymentStatus=unpaid')).total).toBe(0);
   expect((await rows('&routerId=global')).users.map((u: { id: string }) => u.id)).toEqual([id(55)]);
 });
@@ -215,6 +230,7 @@ test('router reassignment is respected by detail, billing, activity, live status
 });
 
 test('a moved login exposes only the assigned NAS to the current branch, before limiting history', async () => {
+  await setTransport('radius');
   // A former router still reports a newer open session for the same login.
   const username = id(50);
   const current = '192.0.2.1', previous = '192.0.2.2';
@@ -230,7 +246,11 @@ test('a moved login exposes only the assigned NAS to the current branch, before 
       acctstarttime: new Date(Date.UTC(2026, 0, 1 + n)), acctterminatecause: '',
       calledstationid: '', callingstationid: '', framedipaddress: '198.51.100.' + (n + 1),
     })) });
-    expect((await read()).activeSession.nasipaddress).toBe(previous); // Global view is unchanged.
+    // Historical evidence remains visible globally, but the active detail
+    // is restricted to the current assignment even for an administrator.
+    const global = await read();
+    expect(global.activeSession.nasipaddress).toBe(current);
+    expect(global.sessions[0].nasIp).toBe(previous);
     await db.adminUser.update({ where: { id: admin }, data: { role: 'COLLECTOR', collectorRouterIds: [id(1)] } });
     const scoped = await read();
     expect(scoped.activeSession.nasipaddress).toBe(current);
@@ -268,13 +288,42 @@ const accounting = (n: number, address: string) => ({
   acctstarttime: new Date(), acctterminatecause: '', calledstationid: '', callingstationid: '', framedipaddress: '198.51.100.5',
 });
 
+test('a fresh sibling on the same NAS cannot certify a stale subscriber online or offline', async () => {
+  await setTransport('radius');
+  const username = id(51);
+  const nas = '192.0.2.1';
+  try {
+    await db.$transaction(async tx => {
+      const start = Math.floor(Date.now()/1000) - 3600;
+      await tx.$executeRaw`SET SESSION timestamp = ${start}`;
+      try {
+        await tx.radacct.create({ data: {...accounting(51, nas), acctstarttime:new Date(start*1000)} });
+      } finally { await tx.$executeRaw`SET SESSION timestamp = DEFAULT`; }
+    });
+    await db.radacct.create({data:accounting(52, nas)});
+    polls.length = 0;
+    const live = await (await online(request('/online-status?usernames=' + [username,id(52)].join(',')))).json();
+    expect(live).toMatchObject({unknown:[username],online:[id(52)]});
+    const record = await (await detail(request('/' + username),reqId(51))).json();
+    expect(record.user).toMatchObject({isOnline:false,sessionUnknown:true});
+    expect(record.activeSession).toBeNull();
+    expect(polls).toEqual([]);
+  } finally {
+    await db.radacct.deleteMany({where:{username:{in:[username,id(52)]}}});
+  }
+});
+
 test('a session on the previous router cannot mark the subscriber online in a branch list, poll, filter or export', async () => {
+  await setTransport('radius');
   const username = id(61);
   try {
     await db.radacct.create({ data: accounting(61, '192.0.2.2') });
     expect(await poll(61)).toEqual([username]);
     await db.pppoeUser.update({ where: { id: username }, data: { routerId: id(1) } });
-    expect(await poll(61)).toEqual([username]); // Unfiltered administrator still sees accounting across routers.
+    // The former router's session is historical evidence, not proof of
+    // a current session on the new assignment, even for a global operator.
+    expect(await poll(61)).toEqual([]);
+    await db.radacct.create({data:{...accounting(51,'192.0.2.1'),acctstoptime:new Date()}});
     const match = '&search=' + username;
     const filtered = await online(request('/online-status?usernames=' + username + '&routerId=' + id(1)));
     expect(filtered.headers.get('cache-control')).toContain('no-store');
@@ -292,16 +341,17 @@ test('a session on the previous router cannot mark the subscriber online in a br
       expect(response.status).toBe(200);
       expect((await response.json()).pdfData.rows).toHaveLength(size);
     }
-    expect(polls.length).toBeGreaterThan(0);
-    expect(polls.every(router => router === id(1))).toBe(true);
+    expect(polls).toEqual([]); // RADIUS evidence must not require RouterOS API.
   } finally {
     await db.radacct.deleteMany({ where: { username } });
+    await db.radacct.deleteMany({where:{username:id(51)}});
     await db.pppoeUser.update({ where: { id: username }, data: { routerId: id(2) } });
     await restoreGlobal();
   }
 });
 
 test('each subscriber must match its own NAS or live router even when both routers are visible', async () => {
+  await setTransport('radius');
   const names = [49, 50, 61, 62].map(id);
   try {
     await asCollector(1, 2);
@@ -310,7 +360,7 @@ test('each subscriber must match its own NAS or live router even when both route
       accounting(61, '192.0.2.1'), accounting(62, '192.0.2.2')] });
     polls.length = 0;
     expect(await poll(49, 50, 61, 62)).toEqual([id(50), id(62)]);
-    expect(polls.sort()).toEqual([id(1),id(2)]);
+    expect(polls).toEqual([]); // No fallback to unverified API names.
     polls.length = 0;
     expect(await poll(50, 62)).toEqual([id(50),id(62)]);
     expect(polls).toEqual([]);
@@ -328,7 +378,7 @@ test('each subscriber must match its own NAS or live router even when both route
 test('live replies are joined by router, with local authentication, stopped users and ambiguous endpoints', async () => {
   try {
     await asCollector(1, 2);
-    await db.router.update({ where: { id: id(1) }, data: { authMode: 'local' } });
+    await setTransport('local');
     live.set(id(1), [id(61), id(49), id(50)]);
     live.set(id(2), [id(48), id(62)]);
     await db.pppoeUser.update({ where: { id: id(49) }, data: { status: 'stop' } });
@@ -357,7 +407,9 @@ test('unassigned area subscriber cannot trigger fleet polling, and unscoped auth
     const global = (await (await auth()).json()).data;
     expect(global).toHaveLength(1);
     expect(global[0].pass).toBeUndefined();
-    live.set(id(2), [username]);
+    await setTransport('radius');
+    // An unassigned identity can only be supported by a central receipt.
+    await db.radacct.create({data:accounting(55,'192.0.2.2')});
     expect(await poll(55)).toEqual([username]);
     await db.adminUser.update({ where: { id: admin }, data: { role: 'VIEWER', areaId: tag, collectorRouterIds: [] } });
     polls.length = 0;
@@ -366,6 +418,7 @@ test('unassigned area subscriber cannot trigger fleet polling, and unscoped auth
     expect(await (await auth()).json()).toEqual({ success: true, data: [], unavailableReason: 'AUTH_NAS_UNVERIFIABLE' });
   } finally {
     await restoreGlobal();
+    await db.radacct.deleteMany({where:{username}});
     await db.radpostauth.deleteMany({ where: { username } });
     await db.pppoeUser.update({ where: { id: username }, data: { areaId: null } });
     await db.pppoeArea.deleteMany({ where: { id: tag } });
@@ -373,6 +426,7 @@ test('unassigned area subscriber cannot trigger fleet polling, and unscoped auth
 });
 
 test('restricted paging uses bounded queries for 99 assigned subscribers across two routers', async () => {
+  await setTransport('local');
   const times: number[] = [], sql: number[] = [], heap: number[] = [];
   try {
     await asCollector(1, 2);
@@ -395,7 +449,7 @@ test('restricted paging uses bounded queries for 99 assigned subscribers across 
     console.info(JSON.stringify({ restrictedPages: times.length, p95ms: +p95(times).toFixed(2), p95SQL: p95(sql),
       peakSampleMiB: +Math.max(...heap).toFixed(2) }));
     expect(Math.max(...sql)).toBeLessThanOrEqual(14);
-  } finally { await restoreGlobal(); }
+  } finally { await restoreGlobal(); await setTransport('radius'); }
 });
 
 const mutate = (body: unknown, method = 'PUT') => new NextRequest(url, {

@@ -79,6 +79,8 @@ vi.mock('@/server/db/client', () => ({ prisma: {
         fixture.deletion.push('lock');
         return fixture.dependency === 'gone' ? [] : [{id}];
       },
+      voucherRadiusGrant: {count: (args:{where:{routerId:string}})=> Number(!!lookup('grant').findFirst(args))},
+      radiusMember: {count: (args:{where:{routerId:string}})=> Number(!!lookup('member').findFirst(args))},
       hotspotVoucher: lookup('voucher'),
       pppoeUser: lookup('subscriber'),
       remoteSite: lookup('site'),
@@ -209,7 +211,7 @@ test('scope, unsupported device, invalid fields, stale form and linked device de
   expect((await POST(make('POST', { type: 'invalid', name: 'test', ipAddress: '192.0.2.7' }))).status).toBe(400);
   expect((await PUT(make('PUT', { id: 'r', name: 'x', expectedUpdatedAt: '2035-01-01T00:00:00.000Z' }))).status).toBe(409);
   expect((await DELETE(new NextRequest(endpoint + '?id=r', { method: 'DELETE' }))).status).toBe(409);
-  expect(fixture.deletion).toEqual(['lock','voucher','subscriber','site','delete']);
+  expect(fixture.deletion).toEqual(['lock','grant','member','voucher','subscriber','site','delete']);
   fixture.denied = true;
   expect((await PUT(make('PUT', { id: 'r', name: 'x' }))).status).toBe(403);
   expect(fixture.probes + fixture.writes + fixture.reloads).toBe(0);
@@ -217,9 +219,11 @@ test('scope, unsupported device, invalid fields, stale form and linked device de
 
 test.each([
   ['gone', ['lock']],
-  ['site', ['lock', 'voucher', 'subscriber','site']],
-  ['voucher', ['lock', 'voucher']],
-  ['subscriber', ['lock', 'voucher', 'subscriber']],
+  ['grant', ['lock', 'grant']],
+  ['member', ['lock', 'grant', 'member']],
+  ['site', ['lock', 'grant', 'member', 'voucher', 'subscriber','site']],
+  ['voucher', ['lock', 'grant', 'member', 'voucher']],
+  ['subscriber', ['lock', 'grant', 'member', 'voucher', 'subscriber']],
 ] as const)('deletion stops before mutation or reload on %s', async (dependency, steps) => {
   fixture.dependency = dependency;
   const response = await DELETE(new NextRequest(endpoint + '?id=r', { method: 'DELETE' }));
@@ -231,7 +235,7 @@ test.each([
 test('deleting an unlinked router locks it first and refreshes the NAS list once', async () => {
   fixture.dependency = 'none';
   expect((await DELETE(new NextRequest(endpoint + '?id=r', { method: 'DELETE' }))).status).toBe(200);
-  expect(fixture.deletion).toEqual(['lock','voucher','subscriber','site','delete']);
+  expect(fixture.deletion).toEqual(['lock','grant','member','voucher','subscriber','site','delete']);
   expect([fixture.writes, fixture.reloads, fixture.probes]).toEqual([1,1,0]);
 });
 

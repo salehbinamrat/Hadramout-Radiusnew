@@ -7,7 +7,7 @@ import { allowFleetStatus } from '@/server/services/subscriber-register';
 import { serverError } from '@/lib/api-response';
 import { prisma } from '@/server/db/client';
 import { onlineRouterSelect } from '@/server/services/radius/access-policy';
-import { resolveOnlineUsernames } from '@/server/services/radius/online-status.service';
+import { resolveOnlineUsernames, sessionLookup } from '@/server/services/radius/online-status.service';
 
 /**
  * GET /api/pppoe/users/online-status
@@ -21,6 +21,7 @@ import { resolveOnlineUsernames } from '@/server/services/radius/online-status.s
  * Response:
  *   {
  *     online: string[],
+ *     unknown: string[],
  *     onlineCount: number,
  *     total: number,
  *     statusMap: Record<username, status>,  // active | isolated | blocked | stop
@@ -51,9 +52,11 @@ export async function GET(request: NextRequest) {
       select: { username: true, status: true, router: { select: onlineRouterSelect } },
     });
     const statusMap = Object.fromEntries(users.map(row => [row.username, row.status]));
-    const online = [...await resolveOnlineUsernames(users.filter(row => row.status !== 'stop'), allowFleetStatus(operator.isGlobal, routerId))];
+    const lookup = sessionLookup();
+    const online = [...await resolveOnlineUsernames(users.filter(row => row.status !== 'stop'), allowFleetStatus(operator.isGlobal, routerId), lookup)];
     return NextResponse.json({
       online,
+      unknown: [...lookup.unknown],
       onlineCount: online.length,
       total: users.length,
       statusMap,
