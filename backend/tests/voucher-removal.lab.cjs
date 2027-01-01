@@ -453,8 +453,8 @@ async function main(){
   const output={codes:[printable.code],voucherIds:[printable.id],profileId:'p',batchCode:'b',networkId:'n'};
   assert.equal((await currentPrintStock(admin,'r',output.codes)).length,1);
   await readPrintStock(output,admin,'r');
-  const keep={...selected(9563),mode:'RETIRE_ONLY'};
-  await confirm(keep,await preview(keep));
+  const preservePrint={...selected(9563),mode:'RETIRE_ONLY'};
+  await confirm(preservePrint,await preview(preservePrint));
   await assert.rejects(currentPrintStock(admin,'r',output.codes),{code:'CONFLICT'});
   await assert.rejects(readPrintStock(output,admin,'r'),{code:'CONFLICT'});
   console.log('PASS E29 retired unused voucher denied at both print preparation and final revalidation');
@@ -470,6 +470,9 @@ async function main(){
   if(process.env.VOUCHER_SCALE==='yes'){
     // Additional opt-in cost samples use the same MariaDB instance. Leave all
     // accounting fixtures intact. Record server-side reads, not browser time.
+    const status=async()=>Object.fromEntries((await db.$queryRawUnsafe(
+      "SHOW GLOBAL STATUS WHERE Variable_name IN ('Innodb_row_lock_waits','Innodb_row_lock_time','Slow_queries','Threads_connected','Max_used_connections','Innodb_buffer_pool_reads','Queries')"
+    )).map(row=>[row.Variable_name, Number(row.Value)]));
     let done=0;
     for(const count of [1000,10000,50000,100000]){
       while(done<count){
@@ -477,15 +480,18 @@ async function main(){
         await db.hotspotVoucher.createMany({data:Array.from({length:n},(_,i)=>({...card(100000+done+i),batchCode:'volume'}))});
         done+=n;
       }
+      const before=await status();
       const cpu=process.cpuUsage(),times=[];
-      for(let i=0;i<13;i++){
+      let peakRss=0;
+      for(let i=0;i<31;i++){
         const t=performance.now();
         const got=await list({page:1,limit:1000,batchCode:'volume'});
+        peakRss=Math.max(peakRss,process.memoryUsage().rss);
         if(i>0)times.push(+(performance.now()-t).toFixed(2));
         assert.equal(got.total,count);
         assert.equal(got.vouchers.length,1000);
       }
-      console.log('SCALE',JSON.stringify({count,times,cpu:process.cpuUsage(cpu),rss:process.memoryUsage().rss}));
+      console.log('SCALE',JSON.stringify({count,times,cpu:process.cpuUsage(cpu),peakRss,before,after:await status()}));
     }
   }
 }
