@@ -1116,6 +1116,13 @@ async function main() {
     }),/MANAGEMENT_DENIED/);
     assert.equal(calls,3);
     assert.equal(await n(),1);
+    // Finish this isolated fixture through the real local detach operation.
+    // The shared-invoice scenario below must start with its original inventory.
+    const removal=(await visible(dev)).removal;
+    assert.equal(removal.id,dish.id);
+    assert.equal((await call('removeDevice',{...removal,confirm:true},dev)).status,200);
+    assert.equal(await visible(dev),undefined);
+    assert.equal(await n(),1);
     delete process.env[config];
     console.log('PASS F26 synthetic dish transport, wrong role, endpoint injection, mismatched device and revoked in-flight read denied, one verified reading only');
   }
