@@ -1,13 +1,11 @@
 import { createHash } from 'node:crypto';
 
-export function pdfGrid(width:number, height:number, a4: Record<string,number>, roll:boolean) {
-  const gap = roll ? 0 : a4.gapMm ?? 3;
-  const margin = roll ? 0 : a4.marginMm ?? 6;
-  const cols = roll ? 1 : Math.min(a4.columns ?? 3, Math.floor((210 - 2 * margin + gap) / (width + gap)));
-  const rows = roll ? 1 : Math.min(a4.rows ?? 7, Math.floor((297 - 2 * margin + gap) / (height + gap)));
-  if (![cols,rows].every(n=>Number.isInteger(n)&&n>0) || ![gap,margin].every(n=>Number.isFinite(n)&&n>=0))
-    return null;
-  return {cols,rows,gap,margin};
+import {sheetLayout,type Sheet} from './voucher-sheet.ts';
+
+export function pdfGrid(width:number,height:number,a4:Partial<Sheet>,roll:boolean){
+  if(roll)return {cols:1,rows:1,gap:0,margin:0};
+  const grid=sheetLayout(width,height,a4);
+  return grid?.valid?grid:null;
 }
 
 export type DesignVersion = {id:string; updatedAt:Date; capacity?:number};

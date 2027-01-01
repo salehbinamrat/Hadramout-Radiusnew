@@ -13,7 +13,7 @@ const bundle=await build({
  bundle:true,write:false,jsx:'automatic',platform:'browser',format:'iife',
  nodePaths:[path.join(tmp,'node_modules')],
  plugins:[{name:'local-source',setup(b){
-  b.onResolve({filter:/^@\/lib\/(voucher-visual-layout|voucher-design-file)$/},args=>({path:path.join(frontend,'src',args.path.slice(2)+'.ts')}));
+  b.onResolve({filter:/^@\/lib\/(voucher-visual-layout|voucher-design-file|voucher-print-preview|voucher-sheet)$/},args=>({path:path.join(frontend,'src',args.path.slice(2)+'.ts')}));
  }}]
 });
 const js=bundle.outputFiles[0].text;
@@ -27,7 +27,9 @@ const browser=await chromium.launch({headless:true,executablePath:process.env.CH
 try{
  const page=await browser.newPage({viewport:{width:393,height:870},acceptDownloads:true});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ if(process.env.OWNERS_CSS)await page.route('**/fixture.css',route=>route.fulfill({path:process.env.OWNERS_CSS,contentType:'text/css'}));
  await page.goto('http://127.0.0.1:'+server.address().port+'/#voucher-visual-editor');
+ if(process.env.OWNERS_CSS)await page.addStyleTag({url:'/fixture.css'});
  const name=page.getByLabel('اسم القالب',{exact:true});
  const width=page.getByLabel('عرض الكرت (mm)',{exact:true});
  const mode=page.getByRole('combobox',{name:'نمط معاينة الكرت',exact:true});
@@ -70,6 +72,31 @@ try{
  assert.equal(await page.getByRole('button',{name:'كلمة المرور',exact:true}).count(),0);
  await page.getByRole('button',{name:'فحص التصميم',exact:true}).click();
  await page.getByText('اجتازت النسخة فحص الخادم بنجاح.',{exact:true}).waitFor();
+ if(process.env.PLAN_SHOTS){
+   const cap=page.getByTestId('sheet-capacity');
+   await cap.getByRole('button',{name:'تلقائي',exact:true}).click();
+   await cap.screenshot({path:path.join(process.env.PLAN_SHOTS,'auto.png')});
+   assert.equal(await cap.locator('strong').first().innerText(),await cap.locator('strong').last().innerText());
+   await page.route('**/api/voucher-templates/preview-pdf*',async route=>{
+     const body=route.request().postDataJSON();
+     assert.equal(body.a4.distribution,'auto');
+     const {execFileSync}=await import('node:child_process');
+     const output=path.join(process.env.PLAN_SHOTS,'../pdf/editor-unsaved.pdf');
+     execFileSync(process.execPath,['--conditions=react-server','--import','tsx','-e',`
+       const fs=require('node:fs');
+       require('./src/server/services/voucher-preview-pdf.ts').previewPdf(JSON.parse(fs.readFileSync(0,'utf8')),10)
+       .then(({bytes})=>fs.writeFileSync(process.argv[1],bytes));
+     `,output],{cwd:path.join(frontend,'../backend'),input:JSON.stringify(body),env:{...process.env,RADIUSPLUS_LAB_MARIADB:'1'}});
+     const pdf=await readFile(output);assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
+     await route.fulfill({contentType:'application/pdf',body:pdf});
+   });
+   await page.evaluate(()=>{window.open=()=>null;});
+   await page.getByRole('button',{name:'معاينة PDF',exact:true}).click();
+   await page.getByText('تنزيل المعاينة',{exact:true}).waitFor();
+   await page.getByText('فتح ملف PDF',{exact:true}).scrollIntoViewIfNeeded();
+   await page.screenshot({path:path.join(process.env.PLAN_SHOTS,'preview.png')});
+   await cap.getByRole('button',{name:'يدوي',exact:true}).click();
+ }
  console.log('CHECK: export portable image design');
  const downloaded=page.waitForEvent('download');
  await page.getByRole('button',{name:'تصدير JSON',exact:true}).click();
@@ -77,7 +104,7 @@ try{
  assert.equal(download.suggestedFilename(),'قالب-صورة-تجريبي.json');
  const data=await readFile(await download.path());
  const design=JSON.parse(data.toString('utf8'));
- assert.equal(design.version,1);assert.equal(design.name,'قالب صورة تجريبي');assert.equal(design.size.width,90);assert.equal(design.size.height,19);assert.equal(design.mode,'username-only');assert.equal(design.background.base64,png);
+ assert.equal(design.version,2);assert.ok(design.a4);assert.equal(design.name,'قالب صورة تجريبي');assert.equal(design.size.width,90);assert.equal(design.size.height,19);assert.equal(design.mode,'username-only');assert.equal(design.background.base64,png);
  console.log('CHECK: malformed import preserves the current image and name');
  await restore.setInputFiles({name:'bad-with-image.json',mimeType:'application/json',buffer:Buffer.from('{"version":999}')});
  await page.getByText('ملف التصميم غير صالح أو الصورة غير قابلة للقراءة.',{exact:false}).waitFor();
@@ -117,6 +144,7 @@ try{
  assert.equal(serverDesign.background.base64,png);
  console.log('CHECK: save locks edits and rejects an unrelated template response');
  let releaseSave;
+ await page.getByRole('button',{name:'تصحيح التوزيع تلقائيًا'}).click();
  const saveGate=new Promise(resolve=>{releaseSave=resolve;});
  let receivedSave;
  const saveReceived=new Promise(resolve=>{receivedSave=resolve;});
@@ -128,11 +156,11 @@ try{
    await route.fulfill({json:{id:'unrelated-template',name:'قالب غير مرتبط'}});
  });
  await page.getByRole('button',{name:'تحديث القالب على الخادم',exact:true}).click();
- await saveReceived;
+ await Promise.race([saveReceived,new Promise((_,reject)=>{const timer=setTimeout(()=>reject(Error('save did not reach the server')),10000);timer.unref();})]);
  try {
    assert.equal(await name.isDisabled(),true);
    assert.equal(await selector.isDisabled(),true);
-   assert.equal(await page.getByRole('button',{name:'معاينة طباعة A4 / PDF',exact:true}).isDisabled(),true);
+   assert.equal(await page.getByRole('button',{name:'معاينة PDF',exact:true}).isDisabled(),true);
  } finally { releaseSave(); }
  await page.getByText('لم يؤكد الخادم حفظ القالب. حدّث قائمة القوالب قبل إعادة المحاولة.',{exact:true}).waitFor();
  assert.equal(await selector.inputValue(),'saved-template');

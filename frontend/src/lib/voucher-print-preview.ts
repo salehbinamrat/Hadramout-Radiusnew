@@ -29,6 +29,7 @@ export async function readVoucherFile(res: Response, format: Exclude<PrintJobFor
   }
   const blob = await res.blob()
   if (!blob.size) throw new Error("الملف فارغ. أعد تنزيل الجزء نفسه.")
+  if (format==='pdf' && await blob.slice(0,5).text()!=='%PDF-') throw new Error('لم يصل ملف PDF صالح. أعد تجهيز الدفعة نفسها.');
   return blob
 }
 

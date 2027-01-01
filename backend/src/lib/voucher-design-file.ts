@@ -1,4 +1,4 @@
-// Portable design v1. This is data, not executable HTML or an approved print template.
+// Portable design v1/v2. This is data, not executable HTML or an approved print template.
 import type {CardElement, CardField, CardSize} from './voucher-visual-layout';
 export const MAX_DESIGN_BYTES=8*1024*1024;
 export const MAX_IMAGE_BYTES=5*1024*1024;
@@ -7,7 +7,7 @@ const samples:Record<CardField,string>={username:'USER1234',password:'PASS5678',
 export type DesignMode='username-only'|'same'|'different';
 export type DesignFit='contain'|'cover'|'fill';
 export type DesignImage={type:'image/png'|'image/jpeg'|'image/webp';base64:string};
-export type CardDesign={version:1;name:string;size:CardSize;mode:DesignMode;fit:DesignFit;items:CardElement[];background:DesignImage|null};
+export type CardDesign={version:1|2;a4?:import('./voucher-sheet').Sheet;name:string;size:CardSize;mode:DesignMode;fit:DesignFit;items:CardElement[];background:DesignImage|null};
 function record(v:unknown):v is Record<string,unknown>{return !!v&&typeof v==='object'&&!Array.isArray(v);}
 function exact(v:Record<string,unknown>,keys:string[]):boolean{return Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));}
 function number(v:unknown,min:number,max:number):v is number{return typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;}
@@ -37,7 +37,7 @@ export function designImageFromDataUrl(value: string | null): DesignImage | null
  return image;
 }
 export function parseCardDesign(v:unknown):CardDesign{
- if(!record(v)||!exact(v,['version','name','size','mode','fit','items','background'])||v.version!==1||typeof v.name!=='string'||!v.name.trim()||v.name.length>80||/[\u0000-\u001f\u007f]/.test(v.name))return bad();
+ if(!record(v)||!exact(v,['version','name','size','mode','fit','items','background',...(v.version===2?['a4']:[])])||(v.version!==1&&v.version!==2)||typeof v.name!=='string'||!v.name.trim()||v.name.length>80||/[\u0000-\u001f\u007f]/.test(v.name))return bad();
  if(!record(v.size)||!exact(v.size,['width','height'])||!number(v.size.width,20,210)||!number(v.size.height,10,297))return bad();
  const size={width:v.size.width,height:v.size.height};
  const mode=v.mode,fit=v.fit;
@@ -56,5 +56,15 @@ export function parseCardDesign(v:unknown):CardDesign{
  });
  let background:DesignImage|null=null;
  if(v.background!==null){const decoded=decodeDesignImage(v.background);background={type:decoded.type,base64:(v.background as {base64:string}).base64};}
- return {version:1,name:v.name.trim(),size,mode,fit,items,background};
+ let a4:CardDesign['a4'];
+ if(v.version===2){
+  const a=v.a4;
+  if(!record(a)||!exact(a,['columns','rows','marginMm','gapMm','distribution'])||
+    !number(a.columns,1,12)||!Number.isInteger(a.columns)||!number(a.rows,1,30)||!Number.isInteger(a.rows)||
+    !number(a.marginMm,0,30)||!number(a.gapMm,0,20)||
+    [a.marginMm,a.gapMm,size.width,size.height].some(n=>Math.abs(n*100-Math.round(n*100))>1e-8)||
+    (a.distribution!=='auto'&&a.distribution!=='manual'))return bad();
+  a4={columns:a.columns,rows:a.rows,marginMm:a.marginMm,gapMm:a.gapMm,distribution:a.distribution};
+ }
+ return {version:v.version,...(a4?{a4}:{}),name:v.name.trim(),size,mode,fit,items,background};
 }

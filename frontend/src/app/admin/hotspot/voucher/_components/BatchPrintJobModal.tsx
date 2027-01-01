@@ -193,7 +193,7 @@ export function BatchPrintJobModal({
   const [search, setSearch] = useState("")
   const [groupByTemplate,setGroupByTemplate]=useState(false)
   const [templateId, setTemplateId] = useState<string>("__profile__")
-  const [format, setFormat] = useState<PrintJobFormat>("html")
+  const [format, setFormat] = useState<PrintJobFormat>("pdf")
   const [paper, setPaper] = useState<PrintJobPaper>("a4")
   const [chunkSize, setChunkSize] = useState<string>("500")
 
@@ -669,7 +669,7 @@ export function BatchPrintJobModal({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="html">طباعة مباشرة (HTML)</SelectItem>
+
                     <SelectItem value="pdf">قالب الكرت (PDF)</SelectItem>
                     <SelectItem value="xlsx">جدول Excel ‏(XLSX)</SelectItem>
                     <SelectItem value="csv">جدول CSV</SelectItem>

@@ -33,6 +33,7 @@ export type CardElement = {
 };
 
 export interface A4PrintSettings {
+  distribution?: 'manual' | 'auto';
   columns: number;
   rows: number;
   marginMm: number;

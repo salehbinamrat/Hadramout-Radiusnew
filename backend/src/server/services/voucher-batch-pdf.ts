@@ -60,26 +60,15 @@ export async function createBatchPdf(scope: OperatorScope, body: Record<string, 
   const profile = await prisma.hotspotProfile.findUniqueOrThrow({ where: { id: profileId } });
   const routerId = first.rows[0].routerId;
   const original = templateId === '@original' || !!snapshot.designId || batch.printCount > 0;
+  if(original&&templateId&&templateId!=='@original'){
+    // Explicit reprint requests must refer to an accessible current template.
+    // The immutable design still wins, including after a template revision.
+    await (await import('./voucher-issue-layout')).resolvePrintTemplate(prisma,profile,routerId,String(templateId));
+  }
   if (snapshot.designId && snapshot.designId!==batch.printDesignId) throw changed();
-  const routerProfileBinding = !templateId && routerId
-    ? await prisma.routerProfileTemplate.findUnique({
-        where: { routerId_profileId: { routerId, profileId } },
-        select: { templateId: true },
-      })
-    : null;
-  const routerDefaultTemplate = !templateId && !routerProfileBinding && routerId
-    ? await prisma.voucherTemplate.findFirst({ where: { routerId, isDefault: true, isActive: true }, orderBy: { id: 'asc' } })
-    : null;
-  const selected = typeof templateId === 'string' && !original
-    ? templateId
-    : routerProfileBinding?.templateId ?? (routerDefaultTemplate ? null : profile.voucherTemplateId);
   const template = original
     ? batch.printDesignId ? await prisma.voucherPrintDesign.findUnique({ where: { id: batch.printDesignId } }) : null
-    : routerDefaultTemplate
-    ? routerDefaultTemplate
-    : selected
-    ? await prisma.voucherTemplate.findUnique({ where: { id: selected } })
-    : await prisma.voucherTemplate.findFirst({ where: { isDefault: true, isActive: true, routerId: null }, orderBy: { id: 'asc' } });
+    : await (await import('./voucher-issue-layout')).resolvePrintTemplate(prisma,profile,routerId,typeof templateId==='string'?templateId:null);
   // A default from a different NAS must not supply another owner's artwork.
   if (!scope.isGlobal && template && 'routerId' in template && template.routerId &&
       (template.routerId !== routerId || !scope.allowedRouterIds?.includes(template.routerId))) {
@@ -126,7 +115,7 @@ export async function createBatchPdf(scope: OperatorScope, body: Record<string, 
     await tx.activityLog.create({data: {
       userId: scope.userId, username: scope.username || scope.userId, userRole: scope.role,
       module: 'voucher', action: batch.printCount ? 'VOUCHER_PDF_REPRINT' : 'VOUCHER_PDF',
-      description: 'تجهيز ملف كروت', metadata: JSON.stringify({ batchCode, designId, totalQuantity, attempt: batch.printCount + 1 }),
+      description: 'تجهيز ملف كروت', metadata: JSON.stringify({ batchCode, designId:batch.printDesignId??designId, totalQuantity, attempt: batch.printCount + 1 }),
     }});
   }, {timeout: 20000});
   return bytes;
@@ -140,7 +129,7 @@ type PdfCard = {
 };
 
 async function prepareLayout(doc: PDFKit.PDFDocument, template: PdfCard['template'], paper: string) {
-  if (!template.visualConfig) throw voucherInputError('اختر قالبًا من المصمم المرئي لملف PDF أو اطبع قالب HTML مباشرة.');
+  if (!template.visualConfig) throw voucherInputError('احتفظ بقالب HTML الأصلي وأنشئ نسخة مرئية لمعاينتها واعتمادها بصيغة PDF.');
   const config = template.visualConfig as Record<string, unknown>;
   let design;
   try {
@@ -166,7 +155,7 @@ async function prepareLayout(doc: PDFKit.PDFDocument, template: PdfCard['templat
     .rotate().resize(Math.round(width * 12), Math.round(height * 12), { fit: design.fit, background: '#fff' })
     .flatten({ background: '#fff' }).png().toBuffer();
   const bg = image && (doc as unknown as { openImage(data: Buffer): Buffer }).openImage(image);
-  return { design, fields, cols, rows, width, height, gap, margin, bg, pageWidth, pageHeight, scale };
+  return { design, fields, cols, rows, width, height, gap, margin, bg, pageWidth, pageHeight, scale,grid };
 }
 
 // PDFKit 0.13 caches words separately, breaking Arabic word order and
@@ -232,6 +221,7 @@ function drawArabicLabel(doc: PDFKit.PDFDocument, text: string, x: number, y: nu
 /** Share each template image across pages. Preserve selection order and start
  * a new sheet when the dimensions or template change. No issuance or settlement. */
 export async function renderCardPdf(cards: PdfCard[], paper: string) {
+  if (process.env.VOUCHER_PDF_ENABLED==='false') throw voucherInputError('تجهيز PDF متوقف مؤقتًا. تبقى الكروت الصادرة محفوظة.');
   if (!cards.length) throw changed();
   let firstDesign: ReturnType<typeof parseCardDesign>;
   const font = await readFile('public/fonts/Cairo-Regular.ttf').catch(() => readFile('backend/public/fonts/Cairo-Regular.ttf'));
@@ -256,7 +246,7 @@ export async function renderCardPdf(cards: PdfCard[], paper: string) {
         layout = await prepareLayout(doc, template, paper);
         cache.set(template.id, layout);
       }
-      const { design, fields, cols, rows, width, height, gap, margin, bg, pageWidth, pageHeight, scale } = layout;
+      const { design, fields, cols, rows, width, height, margin, bg, pageWidth, pageHeight, scale } = layout;
       if (previous !== template.id) {
         previous = template.id;
         pageIndex = 0;
@@ -266,8 +256,8 @@ export async function renderCardPdf(cards: PdfCard[], paper: string) {
       const pos = pageIndex++ % (cols * rows);
       if (!pos) doc.addPage({ size: [pageWidth * mm, pageHeight * mm], margin: 0 });
       doc.save().scale(scale);
-      const x0 = ((pageWidth / scale - cols * width - (cols - 1) * gap) / 2 + (cols - 1 - pos % cols) * (width + gap)) * mm;
-      const y0 = (margin + Math.floor(pos / cols) * (height + gap)) * mm;
+      const point='position' in layout.grid ? layout.grid.position(pos) : {x:(pageWidth/scale-width)/2,y:margin};
+      const x0=point.x*mm, y0=point.y*mm;
       if (bg) doc.image(bg, x0, y0, { width: width * mm, height: height * mm });
       const pass = resolveVoucherPrintPassword(v.voucherType, v.code, v.password);
       if (!pass.valid) throw changed();

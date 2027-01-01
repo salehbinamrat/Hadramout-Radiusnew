@@ -785,13 +785,14 @@
 |---|---|
 | [`/api/voucher-designs/validate`](../backend/src/app/api/voucher-designs/validate/route.ts) | `POST` ويب |
 
-## `voucher-templates` · 3
+## `voucher-templates` · 4
 
 | المسار | الفعل ومصدر الاستدعاء المباشر |
 |---|---|
 | [`/api/voucher-templates`](../backend/src/app/api/voucher-templates/route.ts) | `GET` ويب، إ<br>`POST` ويب، إ |
 | [`/api/voucher-templates/[id]`](../backend/src/app/api/voucher-templates/%5Bid%5D/route.ts) | `DELETE` ويب<br>`GET` —<br>`PUT` إ |
 | [`/api/voucher-templates/presets`](../backend/src/app/api/voucher-templates/presets/route.ts) | `GET` ويب، إ<br>`POST` ويب |
+| [`/api/voucher-templates/preview-pdf`](../backend/src/app/api/voucher-templates/preview-pdf/route.ts) | `POST` ويب |
 
 ## `whatsapp` · 14
 

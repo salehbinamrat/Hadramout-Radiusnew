@@ -1,0 +1,85 @@
+// Generates only synthetic PDF proofs. No DB connection or user credentials.
+const assert=require('node:assert/strict');
+const {mkdirSync,writeFileSync}=require('node:fs');
+const {join}=require('node:path');
+const sharp=require('sharp');
+const {renderCardPdf}=require('../src/server/services/voucher-batch-pdf.ts');
+const {previewPdf}=require('../src/server/services/voucher-preview-pdf.ts');
+const {sheetLayout,sheetPages}=require('../src/lib/voucher-sheet.ts');
+const {parseCardDesign}=require('../src/lib/voucher-design-file.ts');
+const proof=process.env.SHEET_PROOFS;
+if(proof)mkdirSync(proof,{recursive:true});
+const save=(id,b)=>{if(proof)writeFileSync(join(proof,id+'.pdf'),b)};
+const values=['0012345678','0000123456','1234567890','9876543210'];
+async function run(){
+ const {extractText,getDocumentProxy}=await import('unpdf');
+ const raster=await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="720" height="240"><rect width="720" height="240" fill="#f1faf8"/><path fill="#13514f" d="M0 0h720v68H0z"/><path fill="#eeb647" d="M0 68h720v5H0z"/></svg>')).png().toBuffer();
+ const background={type:'image/png',base64:raster.toString('base64')};
+ function design(width,height,columns,rows,marginMm,qr=false){
+   const element=(field,x,y,w,h,pt,color='#123d48',text='')=>({field,id:field,x,y,width:w,height:h,fontPt:pt,color,bold:true,align:'center',text});
+   const left=qr?14:1;
+   return parseCardDesign({name:'نموذج اختبار',version:2,mode:'same',size:{width,height},fit:'fill',a4:{columns,rows,marginMm,gapMm:0,distribution:'manual'},
+     items:[element('custom',1,0,width-2,5,8,'#ffffff','حضرموت  ·  عينة اختبار'),
+       element('username',left,6,width-left-1,7,13),element('price',left,13,width-left-1,5,8),
+       ...qr?[element('qr',1,6,12,12,5)]:[]],background});
+ }
+ const versions=[design(60,19,3,7,1),design(50,19,4,9,5),design(60,19,3,15,1),design(50,20,4,14,5),design(50,19,4,15,5)];
+ const cards=(d,n,id='fixture',offset=0)=>Array.from({length:n},(_,index)=>({
+   template:{id,visualConfig:d,backgroundImage:'data:image/png;base64,'+background.base64},
+   voucher:{code:values[index+offset]??String(index+offset).padStart(10,'0'),password:null,voucherType:'same',snapshotSellingPrice:500},
+   serial:String(index+offset+1),common:{agentContact:'',network:'شبكة الاختبار',profile:'500',quota:'3 GB',validity:'7 أيام',duration:'120 دقيقة'}
+ }));
+ async function confirm(label,input,pages,output=true){
+   const start=performance.now();
+   const {bytes}=await renderCardPdf(input,'a4');
+   assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
+   const elapsed=performance.now()-start;
+   const out=await extractText(new Uint8Array(bytes));
+   assert.equal(out.totalPages,pages);
+   const all=out.text.join('\n');
+   assert.doesNotMatch(all,/USER1234|PASS5678/);
+   assert.deepEqual(all.match(/[0-9]{10}/g),input.map(v=>v.voucher.code));
+   if(output)save(label,bytes);
+   console.log('PASS',label,'pages',pages,'codes',input.length,'bytes',bytes.length,'generation ms',elapsed.toFixed(1));
+   return bytes;
+ }
+ for(const d of versions){
+   const grid=sheetLayout(d.size.width,d.size.height,d.a4);
+   const b=await confirm('sheet-'+grid.capacity,cards(d,grid.capacity),1);
+   const doc=await getDocumentProxy(new Uint8Array(b));
+   const page=await doc.getPage(1);
+   const codes=(await page.getTextContent()).items.filter(it=>/^\d{10}$/.test(it.str));
+   assert.equal(codes.length,grid.capacity);
+   assert.equal(codes[0].str,values[0]);
+   for(let i=0;i<codes.length;i++){
+     const {transform,width}=codes[i],pos=grid.position(i);
+     const x=(transform[4]+width/2)*25.4/72,y=297-transform[5]*25.4/72;
+     assert.ok(Math.abs(x-pos.x-d.size.width/2)<0.02);
+     assert.ok(y>=pos.y+6&&y<pos.y+13);
+   }
+   await doc.cleanup();
+ }
+ const d=versions.at(-1);
+ for(const n of [1,59,60,61,1000,500]){
+   await confirm('batch-'+n,cards(d,n),sheetPages(n,60).pages,n===1000);
+ }
+ await confirm('part-two',cards(d,500,'fixture',500),9,false);
+ await confirm('mixed-templates',[...cards(d,17),...cards(versions[0],22,'second',17)],3);
+ const {bytes}=await previewPdf(design(50,19,4,15,5,true),10);
+ save('draft-preview',bytes);
+ const preview=await extractText(new Uint8Array(bytes));
+ assert.equal(preview.totalPages,1);
+ const sample=Array.from({length:60},(_,i)=>String(i+1).padStart(10,'0'));
+ assert.deepEqual(preview.text.join(' ').match(/[0-9]{10}/g),sample);
+ const expected=cards(design(50,19,4,15,5,true),60);
+ expected.forEach((item,i)=>{item.voucher.code=sample[i]});
+ const actual=await confirm('preview-equivalent',expected,1,false);
+ const text=await extractText(new Uint8Array(actual));
+ assert.deepEqual(text.text,preview.text);
+ await assert.rejects(previewPdf({...d,a4:{...d.a4,columns:8}},10));
+ await assert.rejects(previewPdf({...d,background:null},10));
+ await assert.rejects(previewPdf({...d,routerId:'foreign'},10));
+ console.log('PASS preview same text and positions, initial zeroes and QR, invalid dimensions and extra data rejected');
+ if(process.env.LARGE_PDF_LAB==='yes')for(const n of [5000,10000])await confirm('large-'+n,cards(d,n),sheetPages(n,60).pages,false);
+}
+run().catch(e=>{console.error(String(e.message).slice(0,210),e.stack.split('\n').find(l=>l.includes('.cjs:')));process.exitCode=1});

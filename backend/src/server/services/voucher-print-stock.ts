@@ -82,14 +82,16 @@ export async function preparePrintStock(body: Record<string, unknown>, scope: Op
     return linked.get(row.profile.voucherTemplateId ?? '') ?? null;
   };
   const fallback=explicit || rows.every(r=>Boolean(resolveRowTemplate(r))) ? null :
-    await prisma.voucherTemplate.findFirst({where:{isActive:true,isDefault:true,routerId:null}, orderBy:{id:'asc'}, select}) ??
-    await prisma.voucherTemplate.findFirst({where:{isActive:true,isDefault:true}, orderBy:{id:'asc'}, select}) ??
-    await prisma.voucherTemplate.findFirst({where:{isActive:true},orderBy:[{createdAt:'desc'},{id:'asc'}], select});
+    await prisma.voucherTemplate.findFirst({where:{isActive:true,isDefault:true,routerId:null}, orderBy:{id:'asc'}, select});
+  const originals=body.format==='pdf'&&rows.some(r=>r.batchCode)
+    ? await (await import('./voucher-issue-layout')).pinnedStockDesigns(prisma,rows,false):null;
   const designs = new Map<string,DesignVersion>();
   const cache = new Map<string,DesignVersion>();
   for(const row of rows) {
-    const t=resolveRowTemplate(row)??fallback;
-    if(!t)throw voucherInputError('حدّد قالبًا نشطًا للكروت.');
+    const pinned=originals?.get(row.batchCode??'');
+    if(pinned&&explicit)throw voucherInputError('هذه الدفعة لها تصميم مثبت. اختر القالب التلقائي لاستعادة الأصل.');
+    const t=pinned??resolveRowTemplate(row)??fallback;
+    if(!t || (t.routerId && t.routerId!==row.routerId))throw voucherInputError('حدّد قالبًا نشطًا للكروت.');
     if(!cache.has(t.id)){
       const config=t.visualConfig as {size?:{width:number;height:number};a4?:Record<string,number>}|null;
       const grid=config?.size && pdfGrid(config.size.width,config.size.height,config.a4??{},body.paper==='58'||body.paper==='80');

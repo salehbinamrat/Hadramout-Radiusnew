@@ -90,8 +90,9 @@ test('PDF and Excel are downloads, never print confirmations or HTML error pages
   const { readVoucherFile } = await import('../src/lib/voucher-print-preview.ts');
   for (const [format,mime] of [['pdf','application/pdf'],['xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']]) {
     assert.equal(nextPrintChunk([{status:'rendered'},{status:'pending'}],format).status,'pending');
-    const file = await readVoucherFile(new Response('test',{headers:{'Content-Type':mime}}),format);
-    assert.equal(file.size,4);
+    const file = await readVoucherFile(new Response(format==='pdf'?'%PDF-1.4':'test',{headers:{'Content-Type':mime}}),format);
+    assert.equal(file.size,format==='pdf'?8:4);
+    if(format==='pdf') await assert.rejects(readVoucherFile(new Response('<html>',{headers:{'Content-Type':mime}}),format),/PDF/);
     await assert.rejects(readVoucherFile(new Response('<html>',{status:502}),format),/502/);
     await assert.rejects(readVoucherFile(new Response('',{headers:{'Content-Type':mime}}),format),/فارغ/);
   }

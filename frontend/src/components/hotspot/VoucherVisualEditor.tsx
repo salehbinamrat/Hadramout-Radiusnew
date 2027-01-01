@@ -1,5 +1,8 @@
 'use client';
 
+import {SheetCapacity} from './SheetCapacity';
+import {sheetLayout} from '@/lib/voucher-sheet';
+import {readVoucherFile} from '@/lib/voucher-print-preview';
 import { MeasurementSelect } from './MeasurementSelect';
 import { useEffect, useRef, useState, type PointerEvent, type ChangeEvent } from 'react';
 import {
@@ -334,6 +337,7 @@ export default function VoucherVisualEditor({
   }
 
   async function saveToServer(asDuplicate = false) {
+    if(!sheetLayout(size.width,size.height,a4)?.valid){setError('صحح توزيع ورقة A4 قبل الحفظ.');return;}
     if (fileLock.current) return;
     if (editingTemplateId && !asDuplicate && isLegacyHtmlTemplate &&
         !window.confirm('سيحل التصميم المرئي محل قالب HTML الأصلي. هل تريد استبداله؟')) return;
@@ -452,31 +456,35 @@ export default function VoucherVisualEditor({
     }
   }
 
-  function printA4Preview() {
-    if (fileLock.current) return;
-    const safeTitle = name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const cardHtml = compileVisualDesignToHtml({
-      size,
-      mode: previewMode,
-      fit,
-      items,
-      backgroundDataUrl,
-      a4,
-    });
-    const sampleFilled = CARD_FIELDS.reduce(
-      (acc, f) => (f.token ? acc.replaceAll(f.token, f.key === 'qr' ? '<div style="width:100%;height:100%;border:1px solid #000;display:flex;align-items:center;justify-content:center;font-size:8pt;">QR</div>' : f.sample) : acc),
-      cardHtml,
-    );
-    const totalPerPage = Math.max(1, a4.columns * a4.rows);
-    const cards = Array.from({ length: totalPerPage }, () => sampleFilled).join('');
-    const win = window.open('', '_blank', 'width=900,height=700');
-    if (!win) return;
-    win.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"/><title>معاينة طباعة A4 — ${safeTitle}</title><style>@page{size:A4;margin:${a4.marginMm}mm;}body{margin:0;padding:${a4.marginMm}mm;background:#fff;}.grid{display:grid;grid-template-columns:repeat(${a4.columns}, ${size.width}mm);gap:${a4.gapMm}mm;justify-content:center;}</style></head><body><div class="grid">${cards}</div><script>window.print();</script></body></html>`);
-    win.document.close();
+  const [sampleLength,setSampleLength]=useState(10);
+  const [previewUrl,setPreviewUrl]=useState('');
+  useEffect(()=>()=>{if(previewUrl)URL.revokeObjectURL(previewUrl)},[previewUrl]);
+  const layout=sheetLayout(size.width,size.height,a4);
+  async function previewPdf() {
+    if(fileLock.current || !layout?.valid)return;
+    if(isLegacyHtmlTemplate && !backgroundDataUrl){setError('احتفظ بقالب HTML الأصلي وأضف خلفية وعناصر لنسخة مرئية قبل المعاينة.');return;}
+    if(!backgroundDataUrl){setError('اختر صورة خلفية قبل معاينة PDF.');return;}
+    fileLock.current=true;
+    setFileBusy(true);
+    setError('');
+    setPreviewUrl('');
+    let tab:Window|null=null;
+    try {
+      try { tab=window.open('','_blank'); if(tab)tab.opener=null; } catch { tab=null; }
+      const response=await fetch(resolveApiUrl('/api/voucher-templates/preview-pdf?length='+sampleLength),{
+        method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(snapshotDesign()),
+      });
+      const url=URL.createObjectURL(await readVoucherFile(response,'pdf'));
+      setPreviewUrl(url);
+      try{if(tab&&!tab.closed)tab.location.replace(url)}catch{tab?.close()}
+    } catch(e) {
+      tab?.close();
+      setError(e instanceof Error&&e.message!=='Invalid card design'?e.message:'راجع اسم القالب والصورة ومواقع العناصر.');
+    } finally { fileLock.current=false;setFileBusy(false); }
   }
 
   function snapshotDesign(): CardDesign {
-    const snapshot = { version: 1, name, size, mode: previewMode, fit, items };
+    const snapshot = { version: 2, name:name.trim()||'معاينة', size, mode: previewMode, fit, items, a4:{...a4,distribution:a4.distribution??'manual'} };
     return parseCardDesign({ ...snapshot, background: designImageFromDataUrl(backgroundDataUrl) });
   }
 
@@ -564,6 +572,7 @@ export default function VoucherVisualEditor({
       setImage(url);
       setBackgroundDataUrl(importedDataUrl);
       url = null;
+      setA4(design.a4??DEFAULT_A4_SETTINGS);
       setName(design.name);
       setSize(design.size);
       setPreviewMode(design.mode);
@@ -671,11 +680,16 @@ export default function VoucherVisualEditor({
                 </button>}
               </>
             )}
-            <button type="button" className={button} disabled={fileBusy} onClick={printA4Preview}>
-              معاينة طباعة A4 / PDF
+            <button type="button" className={button} disabled={fileBusy||!layout?.valid} onClick={previewPdf}>
+              معاينة PDF
             </button>
           </div>
 
+          {previewUrl && <div className="flex items-center gap-3 flex-wrap rounded-lg bg-muted p-3 text-sm">
+            آخر معاينة تجريبية
+            <a href={previewUrl} target="_blank" rel="noopener noreferrer" className="font-bold underline">فتح ملف PDF</a>
+            <a href={previewUrl} download="design-preview.pdf" className="font-bold underline">تنزيل المعاينة</a>
+          </div>}
           <fieldset disabled={fileBusy} className="grid min-w-0 gap-4 border-0 p-0 xl:grid-cols-[minmax(0,1fr)_300px]">
             <div className="space-y-3 min-w-0">
               <div className="grid gap-2 sm:grid-cols-2">
@@ -775,11 +789,14 @@ export default function VoucherVisualEditor({
 
               {/* A4 Sheet settings */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-lg border border-border p-2.5">
-                <MeasurementSelect label="الأعمدة (A4)" min={1} max={10} value={a4.columns} whole onChange={columns=>setA4({...a4,columns})}/>
-                <MeasurementSelect label="الصفوف (A4)" min={1} max={20} value={a4.rows} whole onChange={rows=>setA4({...a4,rows})}/>
+                <MeasurementSelect label="الأعمدة (A4)" min={1} max={12} value={a4.distribution==='auto'?layout?.cols||1:a4.columns} whole onChange={columns=>setA4({...a4,columns,distribution:'manual'})}/>
+                <MeasurementSelect label="الصفوف (A4)" min={1} max={30} value={a4.distribution==='auto'?layout?.rows||1:a4.rows} whole onChange={rows=>setA4({...a4,rows,distribution:'manual'})}/>
                 <MeasurementSelect label="الهوامش (mm)" min={0} max={30} value={a4.marginMm} onChange={marginMm=>setA4({...a4,marginMm})}/>
                 <MeasurementSelect label="المسافة (mm)" min={0} max={20} value={a4.gapMm} onChange={gapMm=>setA4({...a4,gapMm})}/>
               </div>
+
+              <SheetCapacity value={a4} size={size} change={setA4}/>
+              <MeasurementSelect label="طول الرقم التجريبي" min={4} max={32} value={sampleLength} whole onChange={setSampleLength}/>
 
               {image && (
                 <button type="button" className={button} disabled={fileBusy} onClick={removeImage}>
