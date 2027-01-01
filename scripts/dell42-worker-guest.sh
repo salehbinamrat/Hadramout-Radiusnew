@@ -537,6 +537,10 @@ verify-success)
   sqlfile=/root/delegation-source/backend/prisma/migrations/20270101000400_router_custody/migration.sql
   echo "644f410992c03da4a43fb94dba9f104845b8dc04752054f50e2b111632593769  $sqlfile" | sha256sum -c -
   mariadb -uroot dell42_lab <"$sqlfile"
+  sqlfile=/root/delegation-source/backend/prisma/migrations/20270101000500_voucher_retirement/migration.sql
+  echo "866f256bc6bc70e05fa43093d0ecb4809afaa021c1c70aed0a07320f9a051060  $sqlfile" | sha256sum -c -
+  mariadb -uroot dell42_lab <"$sqlfile"
+  [[ $(sql "SELECT COUNT(*) FROM hotspot_vouchers WHERE retired_at IS NOT NULL") == 0 ]]
   [[ $(sql "SELECT COUNT(*) FROM voucher_transfer_rights") == 0 ]]
   [[ $(sql "SELECT COUNT(*) FROM radius_service_intervals") == 0 ]]
   [[ $(sql "SELECT COUNT(*) FROM management_memberships") == 0 ]]
@@ -552,7 +556,7 @@ verify-success)
 import {readFileSync,writeFileSync} from 'node:fs';
 writeFileSync('/opt/dell42-result.json',JSON.stringify({baseline:'9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7',target:readFileSync('/opt/dell42-target','utf8').trim(),node:process.versions.node,
  candidate:readFileSync('/opt/delegation-candidate','utf8').trim(),
- candidateChecks:['valid-signature-wrong-migrations-denied','schema46-sql-after-signed-recovery','schema47-sql-after-signed-recovery','schema48-sql-after-signed-recovery','legacy-radius-after-schema48'],
+ candidateChecks:['valid-signature-wrong-migrations-denied','schema46-sql-after-signed-recovery','schema47-sql-after-signed-recovery','schema48-sql-after-signed-recovery','schema49-sql-after-signed-recovery','legacy-radius-after-schema49'],
  environment:'disposable-debian-systemd-container',data:'synthetic',fromMigrations:43,toMigrations:45,releaseApproved:false,
  passed:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage','legacy-request-barrier','committed-cleanup-recovery','radius-site-pinned','voucher-owner-preserved','legacy-billing-preserved','sql-failure-no-ack','rest-after-sql-recovery',
     'panel-boot-proof-preserved','unexpected-recovery-dropin-denied'],

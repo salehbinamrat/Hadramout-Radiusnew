@@ -256,7 +256,39 @@ model voucherCodeHistory {
   @@map("voucher_code_history")
 }
 
+model voucherRemovalPreview {
+  tokenHash String @id @db.Char(64) @map("token_hash")
+  actorId String @map("actor_id")
+  snapshot String @db.Char(64)
+  expiresAt DateTime @map("expires_at")
+  @@index([expiresAt],map:"removal_expiry")
+  @@map("voucher_removal_previews")
+}
+
+model voucherRetirement {
+  voucherId String @id @map("voucher_id")
+  actorId String @map("actor_id")
+  retiredAt DateTime @map("retired_at")
+  voucher hotspotVoucher @relation(fields:[voucherId], references:[id], onDelete:Restrict, onUpdate:Restrict, map:"keep_retired_history")
+  @@map("voucher_retirements")
+}
+
+model voucherProtection {
+  voucherId String @map("voucher_id")
+  kind String @db.VarChar(16)
+  recordedAt DateTime @default(now()) @map("recorded_at")
+  voucher hotspotVoucher @relation(fields:[voucherId], references:[id], onDelete:Restrict, onUpdate:Restrict, map:"protect_voucher_outputs")
+  @@id([voucherId,kind])
+  @@map("voucher_protection")
+}
+
 model hotspotVoucher {
+  protections voucherProtection[]
+  retirement voucherRetirement?
+  retiredAt DateTime? @map("retired_at")
+  retirementRetryAt DateTime? @map("retirement_retry_at")
+  @@index([retiredAt,status,createdAt],map:"voucher_retired_status")
+  @@index([retirementRetryAt],map:"voucher_retirement_queue")
   usageBinding voucherUsageBinding?
   grants voucherRadiusGrant[]
   settlementPoint String? @db.VarChar(16)
