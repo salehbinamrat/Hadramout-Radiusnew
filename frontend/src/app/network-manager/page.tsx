@@ -561,7 +561,7 @@ export default function NetworkManager() {
 }
 type Intent = { kind: 'routers' | 'networks' | 'owner'; ids: string[] };
 type Batch = { label: string; total: number; batchCode: string };
-type HistoryRow = Batch & { createdAt: string; issued: number; reprint: boolean; printable: boolean };
+type HistoryRow = Batch & { remaining:number;removed:number;printed:number;reason?:string;createdAt: string; issued: number; reprint: boolean; printable: boolean };
 function BatchHistory({ showStock }: { showStock: boolean }) {
   const [data, set] = useState<{ page: number; more: boolean; batches: HistoryRow[] }>();
   const [busy, wait] = useState(false);
@@ -605,6 +605,7 @@ function BatchHistory({ showStock }: { showStock: boolean }) {
         <div className="border-t py-2" key={row.batchCode}>
           <p>
             {row.label} · {row.issued} من {row.total} · {date(row.createdAt)}
+            <p>المتبقي {row.remaining} · المسحوب {row.removed} · أُعدّ للإخراج {row.printed} {row.reason}</p>
           </p>
           {showStock && <Stock key={row.batchCode} batchCode={row.batchCode} />}
           <bdi>{row.batchCode}</bdi>{' '}

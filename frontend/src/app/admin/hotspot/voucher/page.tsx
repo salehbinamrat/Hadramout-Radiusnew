@@ -479,8 +479,8 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
   const handlePrintSelected = async () => {
     if(updating || !onlyAvailable || !canPrint)return showError('تحتاج إلى صلاحية الطباعة.')
     const cards = vouchers.filter(v => selectedIds.has(v.id) && !v.pausedAt && v.status === 'WAITING')
-    if (!cards.length || cards.length !== selectedVouchers.length || cards.length > 500) {
-      await showError('تغيّرت القائمة. اختر من 1 إلى 500 كرت متاح من الصفحة الحالية.')
+    if (!cards.length || cards.length !== selectedVouchers.length || cards.length > 1000) {
+      await showError('تغيّرت القائمة. اختر من 1 إلى 1000 كرت متاح من الصفحة الحالية.')
       return
     }
     setPrintSelection(cards.map(({ id, code }) => ({ id, code })))
@@ -1446,6 +1446,9 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
         routers={routers}
         agents={agents}
         templates={templates}
+        networkId={filterNetwork||undefined}
+        networkName={voucherData?.networks?.find(n=>n.id===filterNetwork)?.name}
+        status={filterStatus||undefined}
         defaultBatch={filterBatch}
         defaultProfile={filterProfile}
         defaultRouter={filterRouter}

@@ -59,6 +59,8 @@ export interface VoucherPrintJobSummary {
   id: string
   idempotencyKey: string | null
   ownerUserId: string
+  networkId?: string|null
+  excluded?: number
   ownerIsGlobal: boolean
   routerId: string | null
   batchCode: string | null
@@ -99,6 +101,9 @@ interface BatchPrintJobModalProps {
   defaultAgent?: string
   selection?: Array<{ id: string; code: string }> | null
   defaultSearch?: string
+  networkId?: string
+  networkName?:string
+  status?:string
   createdOn?: string
 }
 
@@ -179,7 +184,7 @@ export function BatchPrintJobModal({
   defaultAgent = "",
   selection,
   defaultSearch = "",
-  createdOn,
+  networkId, networkName, status, createdOn,
 }: BatchPrintJobModalProps) {
   const [batchCode, setBatchCode] = useState<string>("all")
   const [profileId, setProfileId] = useState<string>("all")
@@ -272,7 +277,7 @@ export function BatchPrintJobModal({
     defaultAgent,
     selection,
     defaultSearch,
-    createdOn,
+    networkId, status, createdOn,
     fetchRecentJobs,
     resetIdempotencyKey,
   ])
@@ -293,7 +298,7 @@ export function BatchPrintJobModal({
           profileId: profileId !== "all" ? profileId : undefined,
           routerId: routerId !== "all" ? routerId : undefined,
           agentId: agentId !== "all" ? agentId : undefined,
-          status: "WAITING",
+          networkId, status: status && status!=="all" ? status : "WAITING",
           codes: selection?.map(card => card.code),
           voucherIds: selection?.map(card => card.id),
           search: search.trim() || undefined,
@@ -514,6 +519,8 @@ export function BatchPrintJobModal({
           <div className="space-y-4 pt-2">
             <div className="rounded-lg bg-muted p-3 text-xs leading-6">
               <strong>{selection ? `المحدد من الصفحة الحالية · ${selection.length} كرت` : "الكروت المطابقة للمرشحات في كل الصفحات"}</strong>
+              <p>الشبكة {networkId ? networkName || networkId : "جميع الشبكات المصرح بها"} · الراوتر {routers.find(r=>r.id===routerId)?.name || "ضمن النطاق"}</p>
+              <p>الباقة {profiles.find(p=>p.id===profileId)?.name || "الكل"} · الموزع {agents.find(a=>a.id===agentId)?.name || "الكل"} · الدفعة {batchCode==="all"?"الكل":batchCode}</p>
               {createdOn && <p>تاريخ الإنشاء بتوقيت عدن <bdi>{createdOn}</bdi></p>}
               <p>تقتصر المهمة على الكروت المتاحة للبيع. سيظهر العدد الفعلي قبل بدء الطباعة.</p>
             </div>
@@ -826,6 +833,7 @@ export function BatchPrintJobModal({
           </div>
         ) : (
           <div className="space-y-4 pt-2">
+            <p>المتاح {activeJob.totalVouchers} · المستبعد من المرشحين بسبب موانع الاستخدام أو البيع {activeJob.excluded ?? 'غير متاح'}</p>
             {activeJob.issueProgress && (
               <p role="alert" className="rounded-lg border border-amber-500 p-3 text-xs">
                 لم يكتمل إصدار الدفعة عند التحضير. أُصدر {activeJob.issueProgress.issued} من {activeJob.issueProgress.total} كرت.

@@ -475,6 +475,10 @@ async function main() {
     const recovered=await (await call('removal',{...write,action:'result'},live)).json();
     assert.equal(recovered.recovered,true);assert.equal(recovered.retired,1);
     assert.ok((await db.hotspotVoucher.findUniqueOrThrow({where:{id:pair[0].id}})).retiredAt);
+    const history=await (await call('batches',{page:1},printer)).json();
+    const incomplete=history.batches.find(x=>x.batchCode===two.batchCode);
+    assert.equal(incomplete.remaining,1);assert.equal(incomplete.removed,1);
+    assert.equal(incomplete.printable,false);assert.ok(incomplete.reason);
     const old=await adminFor('expiredstaff','vouchers.retire.expired');
     await db.hotspotVoucher.update({where:{id:pair[1].id},data:{status:'EXPIRED'}});
     const expired={action:'preview',scope:'expired',mode:'RETIRE_ONLY',filters:request.filters};

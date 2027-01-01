@@ -1,3 +1,5 @@
+import { Prisma } from '@prisma/client';
+import { stockAvailable } from '@/server/services/voucher-evidence';
 import { z } from 'zod';
 import { prisma } from '@/server/db/client';
 import { catalogue, previewScope, type Intent } from '@/server/services/voucher-scope';
@@ -212,6 +214,24 @@ export async function split(ctx: Authority, credential: Credential, input: unkno
 
 // Paginate only after checking every destination of the immutable snapshot.
 // A history-only grant discloses no voucher credentials and cannot create a PDF.
+// One grouped read per history page. Never infer completeness from the
+// issuance counter after hard deletion or retirement.
+async function batchStock(db:DB, codes:string[]) {
+  if (!codes.length) return new Map<string,{remaining:number;eligible:number;printed:number}>();
+  const counts=await db.$queryRaw<{batchCode:string;remaining:bigint;eligible:bigint;printed:bigint}[]>`
+    SELECT v.batchCode,COUNT(IF(v.retired_at IS NULL,1,NULL)) AS remaining,
+      COUNT(IF(${stockAvailable} AND v.agentId IS NULL AND s.primaryRouter=v.routerId
+        AND NOT EXISTS(SELECT 1 FROM voucher_radius_grants g WHERE g.voucher_id=v.id
+          AND NOT JSON_CONTAINS(s.snapshot,JSON_OBJECT('id',g.router_id))),1,NULL)) AS eligible,
+      COUNT(IF(EXISTS(SELECT 1 FROM voucher_protection pr WHERE pr.voucher_id=v.id AND pr.kind='OUTPUT'),1,NULL)) AS printed
+    FROM hotspot_vouchers v LEFT JOIN voucher_usage_bindings vb ON vb.voucherId=v.id AND vb.batchCode=v.batchCode
+    LEFT JOIN voucher_usage_scopes s ON s.batchCode=vb.batchCode
+    WHERE v.batchCode IN (${Prisma.join(codes)}) GROUP BY v.batchCode`;
+  return new Map(counts.map(c=>[c.batchCode,{remaining:Number(c.remaining),eligible:Number(c.eligible),printed:Number(c.printed)}]));
+}
+function batchReady(batch:{total:number;issued:number},eligible:number) {
+  return batch.total>0 && batch.total<=2000 && batch.issued===batch.total && eligible===batch.total;
+}
 export async function batchHistory(ctx: Authority, data: unknown) {
   const { page } = z
     .object({ page: z.number().int().min(1).max(100000) })
@@ -243,6 +263,7 @@ export async function batchHistory(ctx: Authority, data: unknown) {
       AND JSON_CONTAINS(${allowed},JSON_EXTRACT(s.snapshot,'$[*].id'))
       AND JSON_CONTAINS(s.snapshot,JSON_OBJECT('id',s.primaryRouter))
     ORDER BY b.created_at DESC, b.batch_code DESC LIMIT 21 OFFSET ${(page - 1) * 20}`;
+  const counts = await batchStock(prisma,rows.slice(0,20).map(b=>b.batchCode));
   const batches = rows.slice(0, 20).map(({ targets, ...batch }) => {
     checkBatch(ctx, batch.batchCode);
     const ids = z.array(id).min(1).parse(JSON.parse(targets));
@@ -255,7 +276,11 @@ export async function batchHistory(ctx: Authority, data: unknown) {
         ctx.rights.get('vouchers.qr')?.includes(r) &&
         (!reprint || ctx.rights.get('vouchers.reprint')?.includes(r)),
     );
-    return { ...batch, reprint, printable: permitted && batch.issued === batch.total && batch.total <= 2000 };
+    const {remaining,eligible,printed}=counts.get(batch.batchCode) ?? {remaining:0,eligible:0,printed:0};
+    const complete=batchReady(batch,eligible);
+    const reason=batch.issued!==batch.total?'لم يكتمل الإصدار':remaining!==batch.total?'سُحبت كروت من الدفعة':
+      eligible!==batch.total?'توجد كروت غير مؤهلة للطباعة':batch.total>2000?'تجاوزت الدفعة حد الطباعة المفوضة':null;
+    return {...batch,remaining,removed:Math.max(0,batch.issued-remaining),printed,reason,reprint,printable:permitted && complete};
   });
   return { page, batches, more: rows.length > 20 };
 }
@@ -296,7 +321,7 @@ async function mayPrint(db: DB, ctx: Authority, batchCode: string, reprint: bool
       retiredAt: null, usageBinding: { batchCode },
     },
   });
-  if (matching !== batch.total || batch.total > 2000) deny();
+  if (matching !== batch.total || !batchReady(batch,(await batchStock(db,[batchCode])).get(batchCode)?.eligible ?? 0)) deny();
   return { scope, profileId: first.profileId, totalQuantity: batch.total };
 }
 export async function pdf(ctx: Authority, credentials: Credential, request: z.infer<typeof printRequest>) {

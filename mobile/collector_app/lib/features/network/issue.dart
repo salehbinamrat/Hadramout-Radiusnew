@@ -366,7 +366,7 @@ class _HistoryState extends State<BatchHistoryPanel> {
             title: Text(
               "${row['label']} · ${row['issued']} من ${row['total']}",
             ),
-            subtitle: Text(row['batchCode'] as String),
+            subtitle: Text("${row['batchCode']} · المتبقي ${row['remaining'] ?? '—'} · المسحوب ${row['removed'] ?? '—'} · أُعدّ للإخراج ${row['printed'] ?? '—'} ${row['reason'] ?? ''}"),
             trailing: row['printable'] == true
                 ? IconButton(
                     icon: const Icon(Icons.print),

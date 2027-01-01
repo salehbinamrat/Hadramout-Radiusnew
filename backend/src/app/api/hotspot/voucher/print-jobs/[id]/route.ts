@@ -65,6 +65,15 @@ export async function GET(
         { status: 429, headers: { 'Retry-After': String(slot.retryAfterSeconds ?? 3) } });
     }
     try {
+      const refresh = async () => {
+        const access=await requirePermission('vouchers.print');
+        const view=await requirePermission('vouchers.view');
+        if(!access.authorized || !view.authorized || access.userId!==auth.userId || view.userId!==auth.userId)
+          throw Object.assign(new Error('تغيّر تفويض الطباعة.'),{code:'FORBIDDEN'});
+        const live=await resolveSessionOperatorScope(access.session);
+        voucherPrintJobManager.getJob(id,auth.userId,live);
+        return live;
+      };
       if (unified) {
         const snapshot = voucherPrintJobManager.getSnapshotCodes(id, auth.userId, operatorScope);
         const csv = [csvHeader];
@@ -72,12 +81,17 @@ export async function GET(
           const slice = snapshot.codes.slice(part.startOffset, part.startOffset + part.count);
           csv.push(csvRows(await verifyPrintPart(operatorScope, id, job.routerId, part.index, slice)));
         }
+        const latest=await refresh();
+        for (const part of job.chunks) {
+          const slice = snapshot.codes.slice(part.startOffset, part.startOffset + part.count);
+          await verifyPrintPart(latest,id,job.routerId,part.index,slice);
+        }
         // Do not expose a partial export or count an auxiliary CSV as printed paper.
         if (!voucherPrintJobManager.markCsvPrepared(id)) throw Object.assign(new Error('انتهت المهمة.'), { code: 'NOT_FOUND' });
         return attachment(`vouchers-${id}-all-${job.totalVouchers}`, csv.join(''));
       }
 
-      const check = () => verifyPrintPart(operatorScope, id, job.routerId, index, codes);
+      const check = async () => verifyPrintPart(await refresh(), id, job.routerId, index, codes);
       const rows = await check();
       if (job.format === 'xlsx') {
         const { voucherWorkbook } = await import('@/server/services/voucher-workbook');
@@ -94,6 +108,7 @@ export async function GET(
       }
       if (job.format === 'csv') {
         const csv = csvHeader + csvRows(rows);
+        await check();
         if (!voucherPrintJobManager.markChunkResult(id, index, { ok: true }, chunk)) {
           return NextResponse.json({ success: false, error: 'انتهت المهمة.' }, { status: 409 });
         }

@@ -64,6 +64,42 @@ async function checkFiles(codes) {
   const saved = await db.voucherTemplate.findUniqueOrThrow({where:{id:root}});
   await db.voucherTemplate.update({where:{id:root},data:{ visualConfig,backgroundImage,htmlTemplate:
     '<div class="hr-voucher-card" style="position:relative;width:60mm;height:26mm;border:0.2mm solid #e5e7eb;"><img src="{{backgroundImage}}" /><span style="position:relative">{{username}}</span></div>' }});
+  // Same profile and batch on a second network must never widen the print snapshot.
+  const trial=root+'trial', remote=root+'remote';
+  await db.router.create({data:{id:remote,name:remote,shortname:remote,nasname:'192.0.2.39',ipAddress:'192.0.2.39',secret:randomUUID()}});
+  for(const id of [root,remote])await db.radiusNetwork.create({data:{id,name:id,ownerId:root,createdBy:root,members:{create:{routerId:id,assignedBy:root}}}});
+  const thousand=Array.from({length:1000},(_,i)=>trial+String(i).padStart(4,'0')).reverse();
+  await db.hotspotVoucher.createMany({data:[...thousand,remote].map(code=>({id:code,code,batchCode:trial,profileId:root,
+    routerId:code===remote?remote:root,snapshotSellingPrice:200,voucherType:'username_only'}))});
+  const payload={batchCode:trial,networkId:root,profileId:root,templateId:root,format:'pdf',chunkSize:500};
+  const filtered=await create(payload);
+  assert.equal(filtered.totalVouchers,1000);
+  await expect(make({...payload,routerId:remote}),400);
+  await expect(make({...payload,codes:[remote],voucherIds:[remote]}),409);
+  const explicit={...payload,codes:thousand,voucherIds:thousand,idempotencyKey:trial};
+  const big=await create(explicit);
+  assert.deepEqual(big.chunks.map(x=>x.count),[500,500]);
+  const {voucherPrintJobManager:manager}=fromBackend('./src/server/services/voucher-print-job.service.ts');
+  assert.deepEqual(manager.getSnapshotCodes(big.id,root,scope).codes,thousand);
+  assert.equal((await (await expect(make(explicit),200)).json()).job.id,big.id);
+  const started=performance.now();
+  for(const chunk of big.chunks) {
+    const response=await expect(get(big.id,'chunk='+chunk.index),200);
+    const bytes=Buffer.from(await response.arrayBuffer());
+    assert.equal(bytes.subarray(0,4).toString(),'%PDF');
+    assert.equal(bytes.toString('latin1').match(/\/Type \/Page\b/g)?.length,chunk.pageCount);
+  }
+  assert.equal((await detail(big.id)).completedChunks,2);
+  assert.equal(await db.voucherProtection.count({where:{voucher:{batchCode:trial},kind:'OUTPUT'}}),1000);
+  assert.equal(await db.voucherProtection.count({where:{voucherId:remote}}),0);
+  await db.radiusMember.update({where:{routerId:root},data:{networkId:remote}});
+  await expect(get(filtered.id,'chunk=0'),409);
+  console.log('PASS E23-E27 exact ordered 1000, two PDF chunks, existing job replay, foreign network excluded, moved router denied, ms',Math.round(performance.now()-started));
+  await db.voucherProtection.deleteMany({where:{voucher:{batchCode:trial},kind:'OUTPUT'}});
+  await db.hotspotVoucher.deleteMany({where:{batchCode:trial}});
+  await db.radiusMember.deleteMany({where:{routerId:{in:[root,remote]}}});
+  await db.radiusNetwork.deleteMany({where:{id:{in:[root,remote]}}});
+  await db.router.delete({where:{id:remote}});
   const original = codes[0], testCode = '000046' + root;
   await set(original,{code:testCode});
   const selected = [testCode,...codes.slice(1,100)].reverse();
