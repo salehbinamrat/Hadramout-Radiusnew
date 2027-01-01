@@ -119,6 +119,25 @@ async function main() {
   await require('../../frontend/scripts/owners-browser.cjs')({
     handler,
     organizationId,
+    seedFinance: async () => {
+      const password=randomUUID();
+      await administer(root,{action:'save',organizationId,person:{username:'finance-lab',name:'مراجع',password},
+        policy:{startsAt:'2020-01-01T00:00:00.000Z',endsAt:null,active:true,app:false,web:true,
+          grants:['finance.receipts','finance.history','reports.csv'].map(operation=>({operation,all:true,networks:[],routers:[]}))},
+        futureConfirmed:true});
+      const at=new Date('2026-01-01T10:00:00Z');
+      await db.pppoeUser.create({data:{id:'lab-pay',name:'test',username:'lab-pay',phone:'hidden',password:randomUUID(),routerId:'r2'}});
+      for(const [id,amount] of [['r2',1000],['r3',500]]) {
+        await db.pppoeUser.update({where:{id:'lab-pay'},data:{routerId:id}});
+        await db.invoice.create({data:{id,invoiceNumber:id,userId:'lab-pay',amount,dueDate:at}});
+        await db.payment.create({data:{id,invoiceId:id,method:'cash',amount,status:'paid',paidAt:at}});
+      }
+      const other=(await administer(root,{action:'createOrg',name:'المستلم'})).id;
+      const destination=randomUUID();
+      await db.radiusNetwork.create({data:{id:destination,ownerId:other,organizationId:other,createdBy:root,name:'شبكة الجهة الجديدة'}});
+      const source=(await db.radiusMember.findUniqueOrThrow({where:{routerId:'r2'}})).networkId;
+      return {password,source,destination};
+    },
     simulate: async event => {
       if(event==='auth'){
         await db.radiusAttempt.createMany({data:[1100,30].map(seconds=>({
@@ -159,6 +178,7 @@ async function main() {
       );
     },
   });
+  assert.equal(await db.managementEvent.count({where:{action:'ROUTER_TRANSFER_IN'}}),1);
   const record=await db.radacct.findUniqueOrThrow({where:{acctuniqueid:'q'}});
   assert.ok(record.acctstoptime && record.acctterminatecause==='Stale-Session-Cleanup');
   assert.equal(record.acctsessiontime,150);

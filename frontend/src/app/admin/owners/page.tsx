@@ -25,11 +25,12 @@ type Directory = {
   events: { id: string; action: string; createdAt: string; actorId: string; organizationId: string }[];
   profiles: Item[];
   antennas: Item[];
-  terminals: Item[];
+  terminals: (Item & {digest?:string;linkedFiles?:number;routerId?:string})[];
   resources: { resourceId: string; organizationId: string; kind: string }[];
   review: { kind: string; _count: number }[];
 };
 type Preview = {
+  history?:Item[];
   batchLimit?: string[];
   rights: Record<string, string[]>;
   denied: string[];
@@ -40,6 +41,7 @@ type Preview = {
 const labels: Record<string, string> = {
   presence: 'المتصلون والجلسات',
   routers: 'حالة الراوترات',
+  'finance.history': 'مقبوضات ومبيعات الكروت بحسب شبكة الأصل، بما فيها الراوترات المنقولة',
   'finance.receipts': 'المقبوضات الخارجية',
   'subscribers.count': 'أعداد المشتركين',
   'subscribers.list': 'أسماء المشتركين وحالاتهم',
@@ -109,6 +111,39 @@ type Unassigned = {
   more: boolean;
   rows: { id: string; amount: number }[];
 };
+function HistoricalLedger({org}:{org:string}) {
+  type Result={period:string;sites:{name:string;id:string;receipts:string;sales:string|null}[]};
+  const [data,set]=useState<Result>();
+  const [month,choose]=useState('');
+  const [busy,wait]=useState(false);
+  const [error,fail]=useState(false);
+  async function read() {
+    wait(true);
+    fail(false);
+    set(undefined);
+    try {
+      const result=await api<Result>({action:'history',organizationId:org,month:month||undefined});
+      choose(result.period);
+      set(result);
+    } catch {
+      fail(true);
+    } finally {wait(false);}
+  }
+  return <section className={panel} aria-label="مراجعة الإسناد المالي">
+    <h2 className="font-bold">السجل المالي بحسب شبكة الأصل</h2>
+    <p>مقبوضات الفواتير الخارجية وقيمة مبيعات دفعات الكروت ذات الملكية المثبتة في شهر عدن المحدد.</p>
+    <div className="flex flex-wrap items-center gap-2">
+      <input aria-label="شهر السجل المالي" type="month" value={month} disabled={busy}
+        onChange={e=>{set(undefined);fail(false);choose(e.target.value);}}/>
+      <button type="button" disabled={busy} onClick={read}>عرض السجل المالي</button>
+    </div>
+    {error && <p role="alert">تعذرت قراءة السجل. تحقق من وجود شبكات للجهة والفترة المختارة.</p>}
+    {data && <>
+      <p>المقبوضات الخارجية المسندة · {data.sites.reduce((s,r)=>s+BigInt(r.receipts),BigInt(0)).toString()} ر.ي</p>
+      {data.sites.map(n=><p key={n.id}>{n.name} · المقبوضات {n.receipts} ر.ي · الكروت {n.sales===null?'قيد المراجعة':n.sales+' ر.ي'}</p>)}
+    </>}
+  </section>;
+}
 function UnassignedLedger() {
   const [data, set] = useState<Unassigned>();
   const [busy, wait] = useState(false);
@@ -271,6 +306,23 @@ function Workspace() {
             </p>
           </section>
           <UnassignedLedger />
+          {selected && <HistoricalLedger key={org+':history:'+epoch} org={org} />}
+          {selected && data.terminals.filter(t=>t.digest && t.routerId && data.resources.some(
+            b=>b.organizationId===org && b.kind==='terminal' && b.resourceId===t.id
+          )).map(t=><details className={panel} key={t.digest}>
+            <summary>مراجعة فك الربط المحلي · {t.name} · {t.id.slice(0,8)}</summary>
+            <p>سيُفصل الصحن عن الراوتر وعن {t.linkedFiles} من ملفات الخدمة، وتُلغى مهام هذه الملفات المعلّقة والجارية محليًا. تبقى ملفات الخدمة وحساب المزود والفواتير كما هي.</p>
+            <form onSubmit={e=>{
+              e.preventDefault();
+              const reason=String(new FormData(e.currentTarget).get('reason')??'').trim();
+              if(reason.length<5 || !confirm('اعتماد فك الربط المحلي لهذا الصحن وإيقاف مهامه؟')) return;
+              void save({action:'detachTerminal',terminalId:t.id,digest:t.digest,organizationId:org,reason,confirm:true});
+            }}>
+              <label>سبب فك الربط <input name="reason" required minLength={5} maxLength={191}/></label>
+              <button className={btn} type="submit">فك الربط المحلي بعد المراجعة</button>
+            </form>
+          </details>)}
+          {selected?.active && <Transfer key={org+epoch} data={data} org={org} save={save} />}
           {selected?.active && <Editor key={org + epoch} data={data} org={org} save={save} />}
           <details className={panel}>
             <summary>أحدث عمليات الإدارة</summary>
@@ -607,6 +659,9 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
                         const list = routers.filter((r) => r.membership?.networkId === n.id);
                         const live = g.networks.includes(n.id);
                         const filtered = list.filter((r) => n.name.includes(query) || r.name.includes(query));
+                        if(operation==='finance.history') return <label key={n.id}>
+                          <input type="checkbox" checked={live} onChange={()=>update({...g,routers:[],networks:toggle(g.networks,n.id)})}/> {n.name}
+                        </label>;
                         if (!filtered.length) return null;
                         return (
                           <div key={n.id} className="border-s-2 ps-4">
@@ -663,6 +718,7 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
           {preview && (
             <div className="rounded-xl border-s-4 border-teal-500 p-4">
               <h3>{preview.live ? 'العمليات المتاحة حاليًا' : 'التفويض غير سارٍ حاليًا'}</h3>
+              {preview.history?.length ? <p>السجل المالي بحسب شبكة الأصل · {preview.history.map(n=>n.name).join('، ')}</p> : null}
               {Object.entries(preview.rights).map(([k, ids]) => (
                 <p key={k}>
                   {labels[k]} ·{' '}
@@ -745,4 +801,57 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
       </section>
     </>
   );
+}
+
+function Transfer({data,org,save}:{data:Directory;org:string;save:(body:unknown)=>Promise<void>}) {
+  type Preview = {previewId:string;sourceName:string;targetName:string;recipient:string;subscribers:number;rights:number;accounts:number};
+  const [source,pick]=useState('');
+  const [selected,select]=useState<string[]>([]);
+  const [to,choose]=useState('');
+  const [reason,explain]=useState('');
+  const [result,show]=useState<Preview>();
+  const [pending,wait]=useState(false);
+  const [error,fail]=useState('');
+  const sites=data.networks.filter(n=>n.organizationId===org);
+  const destination=data.networks.filter(n=>n.organizationId && n.organizationId!==org &&
+    data.organizations.some(o=>o.id===n.organizationId && o.active));
+  const body={action:'transfer',organizationId:org,sourceNetworkId:source,
+    targetNetworkId:to,routerIds:selected,reason};
+  const candidates=data.routers.filter(r=>r.membership?.networkId===source);
+  async function review(){
+    wait(true);fail('');show(undefined);
+    try { show(await api<Preview>(body)); }
+    catch { fail('تعذرت المعاينة. راجع الملكية والراوترات والدفعات غير المنجزة وارتباط الموزعين والأجهزة.'); }
+    finally { wait(false); }
+  }
+  return <details className={panel}>
+    <summary>نقل راوترات بين مالكين</summary>
+    <p>يُنقل إسناد الخدمة للمشتركين المرتبطين بالراوترات المحددة. تبقى الحركات السابقة للجهة الأصلية وتستمر حقوق استخدام الكروت دون نقل مخزونها. يمنع ارتباط أجهزة أو موزعين مستقلين النقل حتى مراجعتهم.</p>
+    <fieldset disabled={pending} className="space-y-3 min-w-0" onChange={()=>{show(undefined);fail('');}}>
+      <label>شبكة المصدر <select value={source} onChange={e=>{pick(e.target.value);select([]);}}>
+        <option value="">اختر الشبكة</option>{titled(sites)}
+      </select></label>
+      <div>{candidates.map(r=><label key={r.id} className="me-4">
+        <input type="checkbox" checked={selected.includes(r.id)}
+          onChange={()=>select(toggle(selected,r.id))}/> {r.name} · {r.id.slice(0,6)}
+      </label>)}</div>
+      <label>جهة الاستلام والشبكة <select value={to} onChange={e=>choose(e.target.value)}>
+        <option value="">اختر الوجهة</option>
+        {destination.map(n=><option key={n.id} value={n.id}>{data.organizations.find(o=>o.id===n.organizationId)?.name} · {n.name} · {n.id.slice(0,6)}</option>)}
+      </select></label>
+      <div><label>سبب النقل <input maxLength={191} value={reason} onChange={e=>explain(e.target.value)}/></label></div>
+      <button type="button" className={btn} disabled={!to || !selected.length || reason.trim().length<5} onClick={review}>معاينة أثر النقل</button>
+      {error && <p role="alert">{error}</p>}
+      {result && <section className="border-s-4 border-amber-500 p-3 space-y-2">
+        <p>{result.sourceName} ← {result.recipient} · {result.targetName}</p>
+        <p>الراوترات {selected.length} · المشتركون {result.subscribers} · حقوق الاستخدام المحفوظة {result.rights} · عضويات الجهتين {result.accounts}</p>
+        <p>ستنتهي جلسات مسؤولي الجهتين وستُزال المنح الثابتة للراوترات المنقولة. تُطبّق المنح المتجددة بحسب الوجهة. تنتهي المعاينة خلال خمس دقائق.</p>
+        <button type="button" className={btn} onClick={()=>{
+          if (!confirm('تأكيد النقل وإسناد المشتركين وفق المعاينة؟')) return;
+          show(undefined);
+          void save({...body,approval:{previewId:result.previewId,confirm:true}});
+        }}>اعتماد النقل الموثّق</button>
+      </section>}
+    </fieldset>
+  </details>;
 }

@@ -22,14 +22,14 @@ export function checkDelegationBoundary(target) {
   // Match all reviewed protected trees, including modes. Only the pinned
   // schema, deploy and service inputs can differ from the verified schema-45 control.
   for (const [dir, oid] of [
-    ['backend/prisma', '3dd201300c239f5506dc96e6c3acca9813dc853b'],
-    ['backend/src/server/services/radius', 'c65776436fae1b593e74598b42193dde974309ba'],
+    ['backend/prisma', '48a29fa0cabe356f36f4e5dae2a225376b277b07'],
+    ['backend/src/server/services/radius', '595ca907bd855914b777d98c4a48d1e395448c7d'],
     ['backend/src/server/services/network', '722fb216156e7357b946d4e43992661f8f6dfd6e'],
     ['backend/src/server/services/voucher-access.ts', '1428cb1b363a8188d423ad4e9f2940fb86299b13'],
-    ['deploy', '31415f4cfe7fea6959ab71b2093467112b801d7a'],
+    ['deploy', 'e5eb4b8a45c5f2296e92fde3c463a8fcfe3a6be9'],
   ]) assert.equal(git(['rev-parse', target + ':' + dir]), oid);
   assert.equal(git(['diff', '--no-renames', '--name-status', control, target, '--',
-    'backend/prisma/migrations']), 'A\tbackend/prisma/migrations/20270101000200_network_delegation/migration.sql\nA\tbackend/prisma/migrations/20270101000300_radius_remediation/migration.sql');
+    'backend/prisma/migrations']), 'A\tbackend/prisma/migrations/20270101000200_network_delegation/migration.sql\nA\tbackend/prisma/migrations/20270101000300_radius_remediation/migration.sql\nA\tbackend/prisma/migrations/20270101000400_router_custody/migration.sql');
   git(['diff', '--quiet', '--no-renames', control, target, '--',
     'VERSION', 'backend/freeradius-config', 'backend/src/app/api/radius', 'backend/src/app/api/network',
      'backend/src/server/services/mikrotik',
@@ -42,5 +42,5 @@ export function checkDelegationBoundary(target) {
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   checkDelegationBoundary(process.argv[2]);
-  console.log('Verified schema 47 lab inputs. Production schema 45 permit refused for this candidate.');
+  console.log('Verified schema 48 lab inputs. Production schema 45 permit refused for this candidate.');
 }

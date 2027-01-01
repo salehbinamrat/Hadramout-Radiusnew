@@ -3,7 +3,7 @@ import { transferPrefix } from '../finance/agent-recovery';
 import { allocateCommission } from '../finance/distribution-terms';
 import { distributionAccess, parentSelection, tree } from '@/server/auth/agent-distribution';
 import { createHash } from 'node:crypto';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/server/db/client';
 import { hotspotVoucherGroup } from '@/lib/hotspot-speed';
 import { snapshotVoucherPrices } from '@/server/finance/historical-pricing';
@@ -89,12 +89,25 @@ async function transferInTransaction(tx: Prisma.TransactionClient, ids: string[]
     // legacy batches or an operator with visibility over the whole system.
     const destinations=[...new Set([...stock.map(v=>v.routerId),nextRouter,...(extra??[])])];
     if(destinations.some(id=>!id))throw invalid('راجع ملكية المخزون قبل النقل.');
-    const members=await tx.radiusMember.findMany({
-      where:{routerId:{in:destinations as string[]}},select:{network:{select:{ownerId:true}}},
-    });
-    if(members.length!==destinations.length || new Set(members.map(m=>m.network.ownerId)).size!==1)
+    const members=await tx.$queryRaw<{routerId:string;principal:string}[]>`
+      SELECT m.routerId, IF(n.organizationId IS NULL,CONCAT('user:',n.ownerId),CONCAT('org:',n.organizationId)) principal
+      FROM radius_members m JOIN radius_networks n ON n.id=m.networkId
+      LEFT JOIN management_organizations o ON o.id=n.organizationId
+      LEFT JOIN radius_adoptions a ON a.networkId=n.id AND a.legacyOwner=n.ownerId AND a.organizationId=o.id
+      WHERE m.routerId IN (${Prisma.join(destinations as string[])})
+      AND ((n.organizationId IS NULL AND LENGTH(TRIM(n.ownerId))>0)
+        OR (o.active=1 AND (o.id=n.ownerId OR a.networkId IS NOT NULL)))`;
+    if(members.length!==destinations.length || members.some(m=>!destinations.includes(m.routerId)) ||
+      new Set(members.map(m=>m.principal)).size!==1)
       throw invalid('يتطلب النقل ملكية واحدة موثقة لكل الوجهات.');
   }
+  // Transfer of a NAS preserves the original issuer's commercial rights.
+  // A recipient cannot reallocate the original stock to one of its agents.
+  const transferred=await tx.$queryRaw<{voucherId:string}[]>`
+    SELECT v.id AS voucherId FROM hotspot_vouchers v JOIN voucher_transfer_rights t
+    ON t.voucherId=v.id AND t.routerId=v.routerId
+    WHERE v.id IN (${Prisma.join(ids)}) LIMIT 1`;
+  if(transferred.length) throw invalid('راجع جهة إصدار المخزون قبل إعادة تخصيصه.');
   const agentIds = [...new Set(stock.map(v=>nextAgent === undefined ? v.agentId : nextAgent).filter((id): id is string=>!!id))];
   const agents = await tx.agent.findMany({where:{id:{in:agentIds},isActive:true},select:{...parentSelection,...tree,accrualPoint:true,balance:true,minBalance:true}});
   const rules = new Map(agents.map(a=>[a.id,distributionAccess(a)]));

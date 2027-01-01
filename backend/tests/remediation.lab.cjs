@@ -188,6 +188,39 @@ async function main() {
     const query = new URLSearchParams({dateFrom:'2026-01-01',dateTo:'2026-01-31',type:'payment',routerId:routerId??'all'});
     const ledger = await readLaporan(db,sa,query);
     assert.equal(ledger.summary.collectedAmount,want);
+    if (ledger.rows.length) {
+      const { reportSummaryFields } = require('../../frontend/src/app/admin/laporan/report-pages');
+      const { saveReportExcel, saveReportPdf } = require('../../frontend/src/lib/report-export');
+      const { getDocumentProxy } = await import('unpdf');
+      const fs = require('node:fs');
+      const XLSX = require('xlsx');
+      (await import('xlsx')).set_fs(fs);
+      const file = require('node:path').join(process.env.LAB_TMPDIR, 'origin-' + (routerId ?? 'all'));
+      const summary = reportSummaryFields('payment',ledger.summary);
+      const label = 'المقبوض الخارجي (ر.ي)';
+      const signal = new AbortController().signal;
+      await saveReportExcel(ledger.rows,summary,file,signal);
+      const book = XLSX.readFile(file+'.xlsx');
+      const fields = Object.fromEntries(XLSX.utils.sheet_to_json(book.Sheets['نطاق التقرير'], { header:1 }));
+      assert.equal(fields[label], want);
+      const items = XLSX.utils.sheet_to_json(book.Sheets['البيانات']);
+      assert.equal(items.reduce((n,r) => n + r['المقبوض الخارجي'], 0), want);
+      const headers = Object.keys(ledger.rows[0]);
+      const rows = ledger.rows.map(row => headers.map(h => row[h]));
+      const originalFetch = global.fetch;
+      try {
+        global.fetch = async url => {
+          assert.equal(url,'/fonts/Cairo-Regular.ttf');
+          return new Response(fs.readFileSync(require.resolve('../../frontend/public/fonts/Cairo-Regular.ttf')));
+        };
+        await saveReportPdf({title:'التسويات',summary,headers,rows},file,signal);
+      } finally { global.fetch = originalFetch; }
+      const pdf = await getDocumentProxy(new Uint8Array(fs.readFileSync(file+'.pdf')));
+      try {
+        assert.ok((await pdf.getMetadata()).info.Subject.split('   |   ').includes(label+' '+want));
+      } finally { await pdf.loadingTask.destroy(); }
+      console.log('PASS R17 payment rows and XLSX sum, PDF metadata',want);
+    }
     const response = await request('read',app.token,routerId);
     assert.equal(response.status,200);
     assert.equal((await response.json()).values['finance.receipts'].amount,String(want));
@@ -216,6 +249,8 @@ async function main() {
     assert.ok(inside);
   } finally { db.$transaction = original; }
   assert.equal(await db.managementEvent.count({where:{action:'RECEIPTS_CSV'}}),4);
+  const cancelled=await db.managementEvent.findMany({where:{action:'OPERATION_INTERRUPTED'}});
+  assert.equal(cancelled.filter(e=>e.evidence.action==='export').length,1);
   console.log('PASS T16 CSV permission revoked after generation, no file or successful receipt audit returned');
   const local = await generate({ kind: 'routers', ids: ['r2'] });
   const age = new Date(Date.now() - 7200000);

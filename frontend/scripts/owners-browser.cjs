@@ -6,7 +6,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { randomUUID } = require('node:crypto');
 const assert = require('node:assert/strict');
-module.exports = async function test({ handler, organizationId, verify, prepareReview, simulate }) {
+module.exports = async function test({ handler, organizationId, verify, prepareReview, seedFinance, simulate }) {
   const dest = process.env.OWNERS_SCREEN_DIR;
   const frontend = path.resolve(__dirname, '..');
   const css = fs.readFileSync(process.env.OWNERS_CSS, 'utf8');
@@ -97,11 +97,11 @@ module.exports = async function test({ handler, organizationId, verify, prepareR
     }
     await page.locator('input[name="web"]').check();
     await page.getByLabel('المتصلون والجلسات').check();
-    for (const name of ['نجم نت ·', 'انتظار 2 ·', 'انتظار 3 ·']) await page.getByLabel(name).check();
+    for (const name of ['نجم نت ·', 'انتظار 2 ·', 'انتظار 3 ·']) await page.getByRole('checkbox',{name}).check();
     for (const label of ['استلام تنبيهات الربط والمحاسبة','فتح تفاصيل التنبيه']){
       await page.getByLabel(label).check();
       // Select every router displayed for this operation, including the pending sources.
-      for (const name of ['نجم نت ·', 'انتظار 2 ·', 'انتظار 3 ·']) await page.getByLabel(name).last().check();
+      for (const name of ['نجم نت ·', 'انتظار 2 ·', 'انتظار 3 ·']) await page.getByRole('checkbox',{name}).last().check();
     }
     await button('معاينة ما سيراه المسؤول').click();
     await button('تأكيد حفظ التفويض').waitFor();
@@ -182,6 +182,59 @@ module.exports = async function test({ handler, organizationId, verify, prepareR
     console.log('PASS A05 T46 R31 Chromium pending, unavailable, scoped alert, partial, empty, disconnected, recovered 74/80');
     await button('تسجيل الخروج').click();
     await button('تسجيل الدخول').waitFor();
+    const {password:auditor,source,destination}=await seedFinance();
+    await page.setViewportSize({width:1150,height:900});
+    await render('admin/owners');
+    await page.getByLabel('الجهة النشطة').selectOption(organizationId);
+    const compare=async()=>{
+      await page.getByText('المقبوضات الخارجية المسندة · 1500 ر.ي',{exact:true}).waitFor();
+      await page.getByText(/^تريم · المقبوضات 1000 ر.ي/).waitFor();
+      await page.getByText(/^المكلا · المقبوضات 500 ر.ي/).waitFor();
+    };
+    const month=()=>page.getByLabel('شهر السجل المالي');
+    await month().fill('2026-01');
+    await button('عرض السجل المالي').click();
+    await compare();
+    if(dest)await page.getByLabel('مراجعة الإسناد المالي').screenshot({path:path.join(dest,'origin-admin.png')});
+    await render('network-manager');
+    await page.locator('input[name="username"]').fill('finance-lab');
+    await page.locator('input[name="password"]').fill(auditor);
+    await button('تسجيل الدخول').click();
+    await month().fill('2026-01');
+    await compare();
+    await snap('origin-manager');
+    const file=page.waitForEvent('download');
+    await button('تنزيل كشف المقبوضات').click();
+    const csv=fs.readFileSync(await (await file).path(),'utf8');
+    assert.match(csv,/2026-01,"تريم","انتظار 2",1000,YER/);
+    assert.match(csv,/2026-01,"المكلا","انتظار 3",500,YER/);
+    assert.equal(csv.trim().split(/\r?\n/).length,4);
+    await button('تسجيل الخروج').click();
+    await button('تسجيل الدخول').waitFor();
+    console.log('PASS R17 same subscriber moved, admin + manager Chromium, exported CSV, Tarim 1000, Mukalla 500, total 1500');
+    await render('admin/owners');
+    await page.getByLabel('الجهة النشطة').selectOption(organizationId);
+    await page.getByText('نقل راوترات بين مالكين',{exact:true}).click();
+    await page.getByLabel('شبكة المصدر').selectOption(source);
+    await page.getByRole('checkbox',{name:'انتظار 2 · r2'}).check();
+    await page.getByLabel('جهة الاستلام والشبكة').selectOption(destination);
+    const reason=page.getByLabel('سبب النقل');
+    await reason.fill('نقل مختبري موثّق');
+    await button('معاينة أثر النقل').click();
+    await button('اعتماد النقل الموثّق').waitFor();
+    await reason.fill('تعديل سبب النقل');
+    assert.equal(await button('اعتماد النقل الموثّق').count(),0);
+    await button('معاينة أثر النقل').click();
+    await button('اعتماد النقل الموثّق').waitFor();
+    if(dest)await page.locator('details').filter({hasText:'نقل راوترات بين مالكين'}).first()
+      .screenshot({path:path.join(dest,'transfer-preview.png')});
+    page.once('dialog',d=>d.accept());
+    await button('اعتماد النقل الموثّق').click();
+    await page.getByText(/حُفظ التغيير/).waitFor();
+    await month().fill('2026-01');
+    await button('عرض السجل المالي').click();
+    await compare();
+    console.log('PASS T14 Chromium preview invalidated on edit, confirmed move, history unchanged');
     const hidden = await prepareReview();
     await render('admin/freeradius/status',true);
     await button('إعادة فحص الجلسات').click();

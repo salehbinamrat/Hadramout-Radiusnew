@@ -294,6 +294,7 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
     final values = (data?['values'] ?? {}) as Map;
     final routes = (info?['routers'] ?? []) as List;
     final p = values['presence'], cash = values['finance.receipts'];
+    final history = values['finance.history'];
     final subs = values['subscribers.list'];
     final tabs = <String, IconData>{
       'الرئيسية': Icons.home_outlined,
@@ -460,6 +461,14 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
                       ),
                     Text("جلسات غير مؤكدة ${p['unconfirmed']}"),
                   ],
+                  if (history != null) ...[
+                    Text("السجل المالي بحسب شبكة الأصل · ${history['period']}"),
+                    for (final row in history['sites']) ...[
+                      line("${row['name']} · المقبوضات", "${row['receipts']} ريال"),
+                      line("${row['name']} · قيمة الكروت المبيعة",
+                          row['sales'] == null ? 'قيد المراجعة' : "${row['sales']} ريال"),
+                    ],
+                  ],
                   if (cash != null) ...[
                     line("مقبوضات ${cash['period']}", "${cash['amount']} ريال"),
                     for (final site in cash['sites'])
@@ -467,7 +476,7 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
                         "${site['network']} · ${site['name']}   ${site['amount']} ريال",
                       ),
                   ],
-                  if (p == null && cash == null)
+                  if (p == null && cash == null && history == null)
                     const Text('اختر خدمة من القائمة حسب تفويضك.'),
                 ],
                 if (tab == 'شبكاتي')

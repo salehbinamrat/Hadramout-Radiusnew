@@ -51,7 +51,11 @@ export function revenueRange(start: Date, end: Date, comparison?: Comparison) {
 }
 
 export function voucherSalePredicate(cards: ScopedWhere, range: ReturnType<typeof revenueRange>) {
-  return Prisma.sql`${routerPredicate(cards, Prisma.sql`v.routerId`)} AND (
+  return Prisma.sql`${routerPredicate(cards, Prisma.sql`v.routerId`)} AND ${voucherSalePeriod(range)}`;
+}
+
+export function voucherSalePeriod(range: ReturnType<typeof revenueRange>) {
+  return Prisma.sql`(
     ${range(Prisma.sql`v.soldAt`)}
     OR (v.soldAt IS NULL AND v.status IN ('ACTIVE','EXPIRED','SOLD') AND ${range(Prisma.sql`v.firstLoginAt`)})
     OR (v.soldAt IS NULL AND v.status = 'SOLD' AND v.firstLoginAt IS NULL AND ${range(Prisma.sql`v.createdAt`)})

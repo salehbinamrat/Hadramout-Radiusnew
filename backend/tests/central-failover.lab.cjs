@@ -436,6 +436,51 @@ async function main(){
    assert.equal(settled[0].acctinputoctets,BigInt(2*MiB));
    assert.ok(settled[0].acctstoptime);
    console.log('PASS R33 SQL unavailable no Accounting-Response, retransmit after restart, one closed row 2097152 B');
+   process.env.NETWORK_MANAGER_ENABLED='true';
+   const admin=x=>administer(actor.id,x);
+   const origin='loopback-lab', destination='branch';
+   const other=(await admin({action:'createOrg', name:'الجهة المستلمة'})).id;
+   for(const [networkId,organizationId] of [[origin,org],[destination,other]]){
+     await admin({action:'adopt',organizationId,networkId,legacyOwnerId:actor.id,reason:'اختبار النقل',confirm:true});
+   }
+   const intent={kind:'routers',ids:[origin]};
+   const chosen=await previewScope(db,rootScope,intent);
+   await generateVouchers({scopeIntent:intent,scopeDigest:chosen.digest,routerId:origin,extraRouterIds:[],
+     profileId:'test-profile',batchCode:'transfer-sale',quantity:1,codeLength:10,voucherType:'same'},{user:actor});
+   const stock=await db.hotspotVoucher.findFirstOrThrow({where:{batchCode:'transfer-sale'}});
+   user=stock.code; session=randomUUID();expectedLimit=200*MiB;
+   const first=packet(1,'auth');
+   packet(1,'Start',0,first);
+   packet(1,'Stop',2*MiB,first);
+   const historic=async(organizationId,networkId,name)=>{
+     const m=await admin({action:'save',organizationId,person:{name,username:name,password:randomUUID()},futureConfirmed:true,
+       policy:{active:true,web:false,app:true,startsAt:'2020-01-01T00:00:00Z',endsAt:null,
+       grants:[{operation:'finance.history',all:false,routers:[],networks:[networkId]}]}});
+     const t=await db.$transaction(tx=>newSession(tx,m.userId,m.id,'app'));
+     const response=await readManager(t);
+     assert.equal(response.status,200);
+     const data=await response.json();
+     assert.ok(!JSON.stringify(data).includes(stock.code));
+     const row=data.values['finance.history'].sites;
+     assert.equal(row.length,1);assert.equal(row[0].id,networkId);
+     return row[0].sales;
+   };
+   assert.equal(await historic(org,origin,'auditbefore'),'100');
+   const move={action:'transfer',organizationId:org,sourceNetworkId:origin,targetNetworkId:destination,
+     routerIds:[origin],reason:'اختبار النقل بعد التفعيل'};
+   const preview=await admin(move);
+   assert.ok(preview.rights>0);
+   assert.equal((await admin({...move,approval:{previewId:preview.previewId,confirm:true}})).moved,1);
+   session=randomUUID();expectedLimit=198*MiB;
+   const again=packet(1,'auth');
+   packet(1,'Start',0,again);
+   packet(1,'Stop',MiB,again);
+   assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
+   assert.equal((await db.radacct.aggregate({where:{username:user},_sum:{acctinputoctets:true}}))._sum.acctinputoctets,BigInt(3*MiB));
+   assert.equal(await historic(org,origin,'auditafter'),'100');
+   assert.equal(await historic(other,destination,'auditother'),'0');
+   console.log('PASS R19 T23 AAA after transfer, 3 MiB two sessions one sale, historical 100 YER before and after, new organization 0');
+   await require('../src/server/middleware/rate-limit.ts').disconnectRateLimitStore();
  }
 
 }

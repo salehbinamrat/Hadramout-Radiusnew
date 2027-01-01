@@ -12,6 +12,7 @@ export const operations = [
   'subscribers.list',
   'subscribers.phone',
   'finance.receipts',
+  'finance.history',
   'vouchers.count',
   'vouchers.issue',
   'vouchers.multi',
@@ -84,6 +85,7 @@ const batchList = z.array(batchId).min(1).max(100).refine(a => new Set(a).size =
 const grant = z
   .object({ operation: z.enum(operations), routers: ids, networks: ids, all: z.boolean(), batches: batchList.optional() })
   .strict()
+  .refine((g) => g.operation !== 'finance.history' || (!g.routers.length && (g.all || g.networks.length > 0)))
   .refine((g) => !g.batches || g.operation === 'vouchers.batch_history')
   .refine((g) => (g.all ? !g.routers.length && !g.networks.length : g.routers.length + g.networks.length > 0));
 export const grants = z
@@ -157,12 +159,19 @@ export function resolveGrants(raw: unknown, networks: Inventory, validating = fa
   const knownRouters = new Set(routers.map((r) => r.id));
   const knownNetworks = new Set(networks.map((n) => n.id));
   const rights = new Map<Operation, string[]>();
+  let history: {id:string;name:string}[] = [];
   for (const rule of rules) {
     if (
       validating &&
       (rule.routers.some((r) => !knownRouters.has(r)) || rule.networks.some((n) => !knownNetworks.has(n)))
     )
       deny();
+    if (rule.operation === 'finance.history') {
+      // Historical networks can be empty after a transfer. This grant must
+      // never make a current router visible to a former operator.
+      history = networks.filter(n=>rule.all || rule.networks.includes(n.id)).map(({id,name})=>({id,name}));
+      continue;
+    }
     const list = routers.filter(
       (r) => rule.all || rule.routers.includes(r.id) || rule.networks.includes(r.networkId),
     );
@@ -173,7 +182,7 @@ export function resolveGrants(raw: unknown, networks: Inventory, validating = fa
       );
   }
   const batchLimit = rules.find(g => g.operation === 'vouchers.batch_history')?.batches;
-  return { rights, routers, batchLimit };
+  return { rights, routers, batchLimit, history };
 }
 
 const include = {
@@ -274,6 +283,7 @@ export function describe(ctx: Authority) {
     version: ctx.member.version,
     orgVersion: ctx.member.organization.version,
     expires: ctx.member.endsAt,
+    ...(ctx.history?.length ? {history:ctx.history} : {}),
     rights: Object.fromEntries(ctx.rights),
     routers: ctx.routers
       .filter((r) => visible.has(r.id))

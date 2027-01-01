@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
+import { prisma as db } from '../src/server/db/client';
 import { settleInvoice } from '../src/server/finance/settle-invoice';
 import { reverseCashTopup, ReversalConflict, isReconciledReversal } from '../src/server/finance/invoice-reversal';
 import { deleteManualLedgerRows, LedgerConflict } from '../src/server/finance/invoice-ledger-guard';
@@ -13,7 +13,7 @@ assert.equal(url.protocol, 'mysql:');
 assert.equal(url.hostname, '127.0.0.1');
 assert.equal(url.pathname, '/phase1_inv');
 assert.ok(!url.search && !url.hash);
-const db = new PrismaClient();
+
 
 test('M03: finance and balance are corrected as a unit after independent review', async t => {
   t.after(() => db.$disconnect());
@@ -73,7 +73,7 @@ test('M03: finance and balance are corrected as a unit after independent review'
     await assert.rejects(reverseCashTopup(db, { ...input, amount: amount + 1 }, reviewer), ReversalConflict);
     await assert.rejects(reverseCashTopup(db, { ...input, reason: ' ' }, reviewer), ReversalConflict);
     const fault = db.$extends({query: { activityLog: { async create() { throw Error('AUDIT_FAULT'); } }}});
-    await assert.rejects(reverseCashTopup(fault as unknown as PrismaClient, input, reviewer), /AUDIT_FAULT/);
+    await assert.rejects(reverseCashTopup(fault as unknown as typeof db, input, reviewer), /AUDIT_FAULT/);
     assert.deepEqual(await snapshot(), before);
   });
 

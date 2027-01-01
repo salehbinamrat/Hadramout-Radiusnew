@@ -45,13 +45,13 @@ const status = () => {
     rssKB: Number(readFileSync('/proc/' + radius.pid + '/status', 'utf8').match(/VmRSS:\s+(\d+)/)[1]),
   }
 }
-async function exercise(count) {
-  const session = 'only-lab-' + count
+async function exercise(count, suffix='') {
+  const session = 'only-lab-' + count + suffix
   const operator = { user: { id: 'fixture', username: 'fixture', role: 'SUPER_ADMIN' } }
   const rows = []
   for (let n = 0; n < count; n++) {
     const routerId = 'lab-' + n,
-      batchCode = 'issue-' + count + '-' + n
+      batchCode = 'issue-' + count + '-' + n + suffix
     await generateVouchers(
       { routerId, profileId: 'cohort', batchCode, quantity: 1, codeLength: 10, voucherType: 'same' },
       operator,
@@ -181,6 +181,7 @@ async function exercise(count) {
     )
   }
   console.log('PASS cohort ' + count + ' unique sales and closed same-id sessions')
+  return {auth:stats(auth),acct:stats(acct)}
 }
 async function run() {
   await db.transactionCategory.create({ data: { id: 'cat-income-hotspot', name: 'Hotspot', type: 'INCOME' } })
@@ -214,6 +215,7 @@ async function run() {
   })
   await wait(1400)
   assert.equal(radius.exitCode, null)
+  if (env.LAB_MIXED==='yes') return require('./owners-cohort.lab.cjs')(db,exercise)
   for (const n of [10, 50, 100, 500]) await exercise(n)
 }
 run()

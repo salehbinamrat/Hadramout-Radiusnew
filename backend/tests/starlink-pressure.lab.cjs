@@ -29,7 +29,7 @@ async function run() {
   const start = performance.now()
   let cycles = 0,
     discarded = 0
-  while (!stop && performance.now() - start < 120000) {
+  while (!stop && performance.now() - start < (process.env.LAB_MIXED==='yes' ? 300000 : 120000)) {
     for (const { id, number } of accounts) {
       const results = Array.from({ length: 16 }, (_, n) => ({
         invoiceId: 'TEST-' + n,

@@ -1,3 +1,4 @@
+import { historicalTotals } from './history';
 import { notifications } from './notifications';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/server/db/client';
@@ -143,7 +144,8 @@ export async function summary(
     (r) =>
       (!filter.routerId || filter.routerId === r.id) && (!filter.networkId || r.networkId === filter.networkId),
   );
-  if ((filter.routerId || filter.networkId) && !selected.length) deny();
+  const history = !filter.routerId && ctx.history?.some(n=>!filter.networkId || n.id===filter.networkId);
+  if ((filter.routerId || filter.networkId) && !selected.length && !history) deny();
   const wanted = new Set(selected.map((r) => r.id));
   const now = new Date();
   const values: Record<string, unknown> = {};
@@ -210,6 +212,9 @@ export async function summary(
         .map((r) => ({ name: r.name, routerId: r.routerId, status: r.status, phone: phones.get(r.id) })),
     };
   });
+  if (history) jobs.push(historicalTotals(ctx,filter.networkId,filter.month).then(data=>{
+    values['finance.history']=data;
+  }));
   load('finance.receipts', (ids) => receipts(ctx, ids, filter.month));
   load('vouchers.count', (ids) =>
     prisma.hotspotVoucher.groupBy({

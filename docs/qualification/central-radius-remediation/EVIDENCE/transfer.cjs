@@ -59,7 +59,7 @@ async function test(){
  console.log('PASS R38 dynamic sites 3 to 4, fixed presence 1, previous voucher denied on fourth router');
  await add(6,b);
  await add(7,b);
- const next=await staff(b,'receiptsb',[rule('finance.receipts'),rule('presence')]);
+ let next=await staff(b,'receiptsb',[rule('finance.receipts'),rule('presence')]);
  const read=t=>call(t,'read',{month:'2026-01'});
  const initial=(await read(next)).values;
  assert.equal(initial.presence.waiting,2);
@@ -78,17 +78,44 @@ async function test(){
  assert.equal((await read(next)).values['finance.receipts'].amount,'70');
  assert.equal((await read(old)).values['finance.receipts'].amount,'1500');
  console.log('PASS R18 prior receipts 1500 retained by A, B saw 0 then 70, foreign filter rejected');
- // Simulate reassignment of a complete NAS on the disposable copy only.
- // Do not transfer live voucher grants or enable a cross-owner mutation endpoint.
+ // Transfer only through the authenticated administrator command on this disposable fixture.
  const previous=await db.radiusMember.findUniqueOrThrow({where:{routerId:'r6'}});
  const target=await db.radiusMember.findUniqueOrThrow({where:{routerId:'r5'}});
  const origin=()=>db.managementOrigin.findUniqueOrThrow({where:{kind_recordId:{kind:'receipt',recordId:'new'}}});
  const captured=await origin();
  assert.equal(captured.organizationId,b);
  assert.equal(captured.networkId,previous.networkId);
- const onlyA=await staff(a,'ownera',[rule('finance.receipts'),rule('reports.csv')]);
+ let onlyA=await staff(a,'ownera',[rule('finance.receipts'),rule('reports.csv')]);
  await call(onlyA,'read',{routerId:'r6',month:'2026-01'},403);
- await db.radiusMember.update({where:{routerId:'r6'},data:{networkId:target.networkId,assignedBy:'root'}});
+ const authorize=async token=>(await authority(db,{channel:'app',token})).member;
+ const credentials=await Promise.all([next,onlyA].map(authorize));
+ async function renew(m){return db.$transaction(tx=>newSession(tx,m.userId,m.id,'app'))}
+ const request={action:'transfer',organizationId:b,sourceNetworkId:previous.networkId,
+   targetNetworkId:target.networkId,routerIds:['r6'],reason:'approved laboratory relocation'};
+ await assert.rejects(admin({...request,routerIds:['r6','r2']}));
+ await assert.rejects(admin({...request,organizationId:a}));
+ await assert.rejects(administer(credentials[0].userId,request));
+ await call(next,'transfer',request,400);
+ const plan=await admin(request);
+ assert.equal(plan.subscribers,1);
+ const finalize={...request,approval:{previewId:plan.previewId,confirm:true}};
+ await assert.rejects(admin({...finalize,reason:'changed after preview'}));
+ const fixed=await staff(b,'fixedbefore',[rule('routers','r6')]);
+ const fixedMember=await authorize(fixed);
+ await assert.rejects(admin(finalize));
+ assert.equal((await db.radiusMember.findUniqueOrThrow({where:{routerId:'r6'}})).networkId,previous.networkId);
+ const preview2=await admin(request);
+ const accepted={...finalize,approval:{previewId:preview2.previewId,confirm:true}};
+ const results=await Promise.allSettled([admin(accepted),admin(accepted)]);
+ assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
+ await assert.rejects(admin(accepted));
+ for(const t of [onlyA,next,fixed])await call(t,'read',{},403);
+ next=await renew(credentials[0]); onlyA=await renew(credentials[1]);
+ assert.equal((await read(await renew(fixedMember))).info.routers.length,0);
+ const events=await db.managementEvent.findMany({where:{action:{in:['ROUTER_TRANSFER_OUT','ROUTER_TRANSFER_IN']}}});
+ assert.equal(events.length,2);
+ assert.deepEqual(events.map(e=>e.organizationId).sort(),[a,b].sort());
+ console.log('PASS T14 two concurrent requests, exactly one transfer, two audits, old credentials revoked and static rule removed');
  assert.deepEqual(await origin(),captured);
  const totalsA=async()=> (await call(onlyA,'read',{routerId:'r6',month:'2026-01'})).values['finance.receipts'].amount;
  assert.equal(await totalsA(),'0');
@@ -98,7 +125,15 @@ async function test(){
  assert.equal(await totalsA(),'30');
  assert.deepEqual(await origin(),captured);
  assert.equal((await read(next)).values['finance.receipts'].amount,'0');
- console.log('PASS T23 R19 simulated NAS transfer, 70 remains assigned to old owner, new owner 0 then 30, previous delegated filter denied');
+ const auditor=await staff(b,'auditor',[{operation:'finance.history',routers:[],networks:[previous.networkId],all:false}]);
+ const history=await read(auditor);
+ assert.deepEqual(Object.keys(history.values),['finance.history']);
+ assert.equal(history.info.routers.length,0);
+ assert.equal(history.values['finance.history'].sites[0].receipts,'70');
+ assert.equal((await read(next)).values['finance.history'],undefined);
+ await call(auditor,'read',{networkId:target.networkId},403);
+ await call(auditor,'read',{routerId:'r6'},403);
+ console.log('PASS T23 transferred NAS, explicit history only 70 for B without live access, A saw 0 then 30, old filter denied');
  const outsider=await staff(b,'differentowner',[rule('vouchers.view'),rule('vouchers.batch_history'),
    rule('vouchers.print'),rule('vouchers.codes'),rule('vouchers.qr')]);
  assert.equal((await call(outsider,'batches',{page:1})).batches.length,0);

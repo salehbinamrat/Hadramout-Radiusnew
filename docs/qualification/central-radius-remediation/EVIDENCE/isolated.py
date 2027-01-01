@@ -9,6 +9,9 @@ import sys
 import tempfile
 
 suites = {
+    'invoice-retention': 'phase1_inv',
+    'audit-finance': 'phase4_reconcile',
+    'import-stock': 'phase_voucher_import',
     'antenna-access': 'phase_antenna_access',
     'antenna-retention': 'phase_antenna_retention',
     'voucher-pdf': 'phase2_print',
@@ -34,7 +37,7 @@ if source.count(marker) != 1:
     sys.exit('Check current lab entry point')
 # Keep socket, random password, empty-port preflight and process ownership checks.
 source = source.replace('phase_radsql', schema).replace('33953', '3306')
-suffix = ".lab.ts" if name == "collector-receipt-mariadb" else ".lab.cjs"
+suffix = ".lab.ts" if name in ("collector-receipt-mariadb","invoice-retention") else ".lab.cjs"
 source = source.replace(marker, '  extra) export TEST_DATABASE_URL="$DATABASE_URL"; "${runNode[@]}" --test tests/'+name+suffix+'; exit ;;')
 with tempfile.TemporaryDirectory(dir=os.environ['LAB_TMPDIR'], prefix='isolated-') as temp:
     result = subprocess.run(['bash', '-c', source], env={**os.environ, 'LAB_SCENARIO':'extra', 'LAB_TMPDIR':temp})

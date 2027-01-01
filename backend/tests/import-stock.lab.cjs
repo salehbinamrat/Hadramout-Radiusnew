@@ -11,7 +11,7 @@ test('import stock into one RADIUS profile', async t => {
   assert.equal(url.pathname, '/phase_voucher_import');
   assert.equal(url.search + url.hash, '');
   process.env.NEXTAUTH_SECRET = randomUUID();
-  const db = new (require('@prisma/client').PrismaClient)();
+  const db = new (require('@prisma/client').PrismaClient)(require('../prisma/lab-driver.ts').labDriver());
   let interrupt = false;
   globalThis.prisma = db.$extends({ query: { activityLog: { async create({ query, args }) {
     if (interrupt) throw new Error('test interrupted before commit');

@@ -25,6 +25,7 @@ async function stockScope(db: DB, ctx: Authority, batchCode: string) {
   checkBatch(ctx, batchCode);
   const saved = await db.voucherUsageScope.findFirst({ where: { batchCode, ownerId: ctx.member.organizationId } });
   if (!saved?.primaryRouter || !['routers', 'networks', 'owner'].includes(saved.kind)) deny();
+  if (await db.hotspotVoucher.findFirst({where:{batchCode,agentId:{not:null}},select:{id:true}})) deny();
   const targets = batchTargets(saved.snapshot, saved.primaryRouter, ctx.routers);
   scoped(ctx, 'vouchers.batch_history', targets);
   const scope = scoped(ctx, 'vouchers.view', targets);

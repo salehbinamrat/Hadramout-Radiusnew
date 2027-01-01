@@ -76,6 +76,7 @@ async function choices(userId: string, channel: Channel) {
 // NextAuth session and never reads the collector cookie.
 export async function POST(req: NextRequest) {
   let cred: Credential | undefined;
+  let initial: Awaited<ReturnType<typeof authority>> | undefined;
   let action = 'REQUEST';
   try {
     enabled();
@@ -134,6 +135,7 @@ export async function POST(req: NextRequest) {
     cred = { channel, token };
     const credentials = cred;
     const ctx = await authority(prisma, credentials);
+    initial=ctx;
     const m = ctx.member;
     if (action === 'logout' || action === 'switch') {
       const next = await prisma.$transaction(
@@ -254,6 +256,14 @@ export async function POST(req: NextRequest) {
         await audit(prisma, ctx.member.userId, 'DENIED', ctx.member.organizationId, ctx.member, null, {
           action,
         }).catch(() => null);
+      // Retain only server-derived identifiers for an interrupted operation.
+      // Never use the previous context to authorize work or return a payload.
+      else if (initial && ['pdf','export','removeDevice','issue','issueSplit','transition'].includes(action)) {
+        const prior=initial.member;
+        await audit(prisma, prior.userId, 'OPERATION_INTERRUPTED', prior.organizationId, prior, null, {
+          action, channel:initial.channel, session:initial.sessionId,
+        }).catch(()=>null);
+      }
     }
     const auth = action === 'login';
     const invalid = e instanceof z.ZodError;

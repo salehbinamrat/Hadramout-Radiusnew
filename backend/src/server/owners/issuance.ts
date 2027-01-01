@@ -234,6 +234,9 @@ export async function batchHistory(ctx: Authority, data: unknown) {
       CAST(JSON_EXTRACT(s.snapshot,'$[*].id') AS CHAR) AS targets
     FROM voucher_usage_scopes s JOIN voucher_issue_batches b ON b.batch_code=s.batchCode
     WHERE s.ownerId=${ctx.member.organizationId} AND s.kind IN ('owner','networks','routers')
+      AND BINARY s.batchCode REGEXP '^BATCH-[a-f0-9]{24}$'
+      AND NOT EXISTS (SELECT 1 FROM hotspot_vouchers v
+        WHERE v.batchCode=s.batchCode AND v.agentId IS NOT NULL)
       AND (JSON_LENGTH(${limit})=0 OR JSON_CONTAINS(${limit},JSON_QUOTE(s.batchCode)))
       AND JSON_TYPE(s.snapshot)='ARRAY' AND JSON_LENGTH(s.snapshot)>0
       AND JSON_LENGTH(JSON_EXTRACT(s.snapshot,'$[*].id'))=JSON_LENGTH(s.snapshot)

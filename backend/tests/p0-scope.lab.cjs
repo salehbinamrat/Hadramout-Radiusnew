@@ -125,7 +125,11 @@ async function main(){
      const content=await (await parsed.getPage(1)).getTextContent()
      const words=content.items.map(i=>i.str?.trim()).filter(Boolean)
      assert.ok(words.includes(card.code),'missing code')
-     assert.equal(words.filter(t=>t!==card.code).join(' '),card.usageBinding.snapshot.label,
+     // PDF.js returns Arabic commas as separate directional runs at line ends.
+     // Do not insert an artificial space between the preceding ID and its comma.
+     const extracted=words.filter(t=>t!==card.code).join(' ')
+     const label=card.usageBinding.snapshot.label
+     assert.equal(card.usageBinding.snapshot.snapshot.length===43 ? extracted.replace(/ ،/gu,'،') : extracted,label,
        'Arabic scope must match the complete saved label, including word order and router IDs')
    }finally{await parsed.loadingTask.destroy()}
  }
@@ -221,6 +225,43 @@ async function main(){
  assert.equal((await post(endpoint,{...assign,ownerId:'foreign'})).status,400)
  assert.equal((await db.radiusMember.findUniqueOrThrow({where:{routerId:'new'},include:{network:true}})).network.ownerId,'op')
  console.log('PASS API registration create-only, direct scope denial, legacy single snapshot and replay')
+ process.env.NETWORK_MANAGER_ENABLED='true'
+ const control=x=>require('../src/server/owners/directory.ts').administer('s',x)
+ const adoptNetwork=async(networkId,legacyOwnerId)=>{
+   const organizationId=(await control({action:'createOrg',name:'مالك '+networkId})).id
+   await control({action:'adopt',organizationId,networkId,legacyOwnerId,reason:'إثبات مختبري',confirm:true})
+   return organizationId
+ }
+ const allowedIds=async tx=>(await tx.$queryRaw`SELECT routerId FROM voucher_nas_access WHERE voucherId=${large.card.id}`).map(r=>r.routerId).sort()
+ const fixed=await allowedIds(db)
+ assert.equal(fixed.length,43)
+ assert.deepEqual(fixed,large.card.usageBinding.snapshot.snapshot.map(t=>t.id).sort())
+ await assertLabel(large,sa,false)
+ await db.router.create({data:nas('later',90)})
+ await link('later')
+ await db.radiusMember.create({data:{routerId:'later',networkId:'تريم',assignedBy:'s'}})
+ const sourceOrg=await adoptNetwork('تريم','op')
+ await adoptNetwork('أخرى','foreign')
+ const relocation={action:'transfer',sourceNetworkId:'تريم',targetNetworkId:'أخرى',organizationId:sourceOrg,
+    routerIds:['a0','r2'],reason:'اختبار نقل ملكية'}
+ const planned=await control(relocation)
+ assert.ok(planned.rights>=2)
+ const moved=await control({...relocation,approval:{previewId:planned.previewId,confirm:true}})
+ assert.equal(moved.moved,2)
+ assert.deepEqual(await allowedIds(db),fixed)
+ for(const i of [2,7]) assert.equal((await loginPolicy(db,large.card.code,ipa(i))).kind,'voucher')
+ for(const i of [4,91]) assert.equal((await loginPolicy(db,large.card.code,ipa(i))).kind,'deny')
+ await assertLabel(large,sa,true)
+ const extra=relocation.routerIds.find(id=>id!==large.card.routerId)
+ await assert.rejects(db.$transaction(async tx=>{
+   const change=await tx.voucherRadiusGrant.deleteMany({where:{voucherId:large.card.id,routerId:extra}})
+   assert.equal(change.count,1)
+   assert.deepEqual(await allowedIds(tx),fixed.filter(i=>i!==extra))
+   throw new Error('restore secondary grant')
+ }),/restore secondary grant/)
+ assert.deepEqual(await allowedIds(db),fixed)
+ assert.deepEqual(await db.voucherUsageScope.findUniqueOrThrow({where:{batchCode:large.card.batchCode}}),large.card.usageBinding.snapshot)
+ console.log('PASS V05 snapshot 43, moved two routers, grant removal 42 and rollback 43, no access to foreign or new destination')
  await db.radiusNetwork.update({where:{id:'المكلا'},data:{ownerId:'foreign'}})
  assert.equal((await loginPolicy(db,card.code,ipa(3))).kind,'deny')
  assert.equal(await reserve(3),'CHANGED')

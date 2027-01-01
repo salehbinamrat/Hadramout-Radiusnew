@@ -11,6 +11,7 @@ type Model = {
     membership: string;
     version: number;
     orgVersion: number;
+    history?: {id:string;name:string}[];
     routers: Site[];
     rights: Record<string, string[]>;
   };
@@ -34,6 +35,7 @@ type Model = {
       issues: { name: string; reason: string; lastSuccess?: string }[];
     };
     routers?: { id: string; state: string; lastSuccess: string | null }[];
+    'finance.history'?: {period:string;sites:{id:string;name:string;receipts:string;sales:string|null}[]};
     'finance.receipts'?: {
       period: string;
       amount: string;
@@ -214,6 +216,7 @@ export default function NetworkManager() {
   const info = data?.info,
     v = data?.values,
     p = v?.presence,
+    history = v?.['finance.history'],
     cash = v?.['finance.receipts'],
     customers = v?.['subscribers.list'];
   function removalButton(item: {name: string; removal?: Removal}) {
@@ -226,6 +229,7 @@ export default function NetworkManager() {
     }}>{text}</button>;
   }
   const networks = new Map(info?.routers.map((r) => [r.networkId, r.network]));
+  for(const n of info?.history ?? []) if (!networks.has(n.id)) networks.set(n.id,n.name+' · سجل مالي');
   const names = new Map(info?.routers.map((r) => [r.id, r.name]));
   return (
     <main
@@ -335,7 +339,7 @@ export default function NetworkManager() {
               </div>
               <p className="text-sm">آخر قراءة بتوقيت عدن · {date(data.measuredAt)}</p>
             </section>
-            {!Object.keys(info.rights).length && <p>لا يوجد نطاق مصرح به حاليًا.</p>}
+            {!history && !Object.keys(info.rights).length && <p>لا يوجد نطاق مصرح به حاليًا.</p>}
             {p && (
               <section className={panel}>
                 <h2 className="font-bold">
@@ -382,6 +386,15 @@ export default function NetworkManager() {
                     {names.get(r.id)} · {label(r.state)} · {date(r.lastSuccess)}
                   </p>
                 ))}
+              </section>
+            )}
+            {history && (
+              <section className={panel}>
+                <h2 className="font-bold">السجل المالي بحسب شبكة الأصل</h2>
+                <p>يشمل الراوترات المنقولة. المقبوضات وقيمة الكروت المبيعة بندان مستقلان ولا يُجمعان.</p>
+                <input type="month" aria-label="شهر السجل المالي" value={history.period}
+                  onChange={e=>change({...filter, month:e.target.value || undefined})} />
+                {history.sites.map(n=><p key={n.id}>{n.name} · المقبوضات {n.receipts} ر.ي · الكروت {n.sales===null?'قيد المراجعة':n.sales+' ر.ي'}</p>)}
               </section>
             )}
             {cash && (

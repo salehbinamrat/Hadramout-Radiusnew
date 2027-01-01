@@ -4220,6 +4220,7 @@ model radiusNetwork {
 }
 
 model radiusMember {
+  transferRights voucherTransferRight[]
   routerId String @id
   networkId String
   assignedBy String
@@ -4245,6 +4246,7 @@ model voucherUsageScope {
 }
 
 model voucherUsageBinding {
+  transferRights voucherTransferRight[]
   voucherId String @id
   batchCode String
   snapshot voucherUsageScope @relation(fields:[batchCode],references:[batchCode],onDelete:Restrict,onUpdate:Restrict)
@@ -4371,6 +4373,7 @@ model managementSession {
 }
 
 model managementEvent {
+  transferRights voucherTransferRight[]
   adoption radiusAdoption?
   id String @id
   actorId String
@@ -4444,4 +4447,22 @@ model radiusServiceInterval {
   actorId String
   @@id([routerId,service])
   @@map("radius_service_intervals")
+}
+
+/// Proof of an existing use right after a recorded NAS transfer. No balances.
+model voucherTransferRight {
+  voucherId String
+  routerId String
+  batchCode String
+  scopeDigest String @db.Char(64)
+  networkId String
+  organizationId String
+  eventId String
+  binding voucherUsageBinding @relation(fields:[voucherId], references:[voucherId], onDelete:Cascade, onUpdate:Restrict, map:"transfer_binding")
+  member radiusMember @relation(fields:[routerId], references:[routerId], onDelete:Restrict, onUpdate:Restrict, map:"transfer_member")
+  event managementEvent @relation(fields:[eventId], references:[id], onDelete:Restrict, onUpdate:Restrict, map:"transfer_event")
+  @@id([voucherId,routerId])
+  @@index([routerId],map:"transfer_router")
+  @@index([eventId],map:"transfer_event")
+  @@map("voucher_transfer_rights")
 }

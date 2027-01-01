@@ -60,6 +60,15 @@ SQL
       [[ $(capture_stock) == "$before" ]]
     done
     echo 'PASS R39 copied schema 46, five sold scopes, 47 replayed twice, conflict for review, NULL denied, before/after adoption honored, stock and accounting unchanged'
+    custody=backend/prisma/migrations/20270101000400_router_custody/migration.sql
+    sed '/^CREATE OR REPLACE ALGORITHM/,$d' "$custody" | local_sql phase_ambiguous
+    [[ $(local_sql -BN phase_ambiguous -e 'SELECT COUNT(*) FROM voucher_transfer_rights') == 0 ]]
+    for pass in 1 2; do
+      local_sql phase_ambiguous < "$custody"
+      [[ $(rights) == 'a-before=old1,b-after=old1,d-unassigned=old3' ]]
+      [[ $(capture_stock) == "$before" ]]
+    done
+    echo 'PASS 47 to 48 partial interrupted at table boundary, replayed twice, no inferred transfers, same grants, vouchers and radacct'
     # Interrupt the sequence after the first two complete statements.
     sed '/^CREATE OR REPLACE ALGORITHM/,$d' "$x" | local_sql phase_radsql
     [[ $(local_sql -BN phase_radsql -e 'SELECT networkId FROM radius_adoptions') == adopted ]]

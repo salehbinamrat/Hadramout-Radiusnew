@@ -183,21 +183,50 @@ function drawArabicLabel(doc: PDFKit.PDFDocument, text: string, x: number, y: nu
   w: number, h: number, fontPt: number, alignment: number) {
   // Names may contain LTR router identifiers, addresses and multi-digit numbers.
   // Preserve their logical order, including the separators in a list of IDs.
-  const runs = text.split(/([\p{Script=Latin}\p{N}]+(?:[-./:+،,_ ]+[\p{Script=Latin}\p{N}]+)*)/u).filter(Boolean);
+  const split = (line:string) => line.split(/([\p{Script=Latin}\p{N}]+(?:[-./:+،,_ ]+[\p{Script=Latin}\p{N}]+)*)/u).filter(Boolean);
   const measure = (run: string) => doc.widthOfString(run, arabicOptions);
-  const width = runs.reduce((sum, run) => sum + measure(run), 0);
-  // Ink can overhang the advance width, particularly on Arabic runs. Keep
-  // both ends inside the template clip even after the printer rounds pixels.
   const inset = Math.min(0.5 * mm, w / 20);
   const contentWidth = w - 2 * inset;
-  doc.fontSize(fontPt * Math.min(1, contentWidth / width, h / doc.currentLineHeight()));
-  const widths = runs.map(measure);
-  const total = widths.reduce((sum, part) => sum + part, 0);
-  let right = x + inset + (contentWidth - total) * alignment + total;
-  const baseline = y + (h - doc.currentLineHeight()) / 2;
-  runs.forEach((run, index) => {
-    right -= widths[index];
-    doc.text(run, right, baseline, arabicOptions);
+  const lineHeight = doc.currentLineHeight();
+  const width = (line:string) => split(line).reduce((sum, run) => sum + measure(run), 0);
+  const whole = width(text);
+  let lines = [text];
+  let scale = Math.min(1, contentWidth / whole, h / lineHeight);
+  // Fit long frozen destination lists without splitting a router identifier.
+  // Compute a shared point size at the original scale, then shape each line.
+  if (whole > contentWidth && fontPt * scale < 5) {
+    const words = text.split(' ');
+    const widths = words.map(width), gap = measure(' ');
+    for (let count=2; count<=Math.min(6,words.length); count++) {
+      if (h/(lineHeight*count) <= scale) break;
+      const candidate:string[]=[];
+      let start=0, remaining=widths.reduce((a,b)=>a+b,0);
+      for (let left=count; left>1; left--) {
+        let end=start+1, used=widths[start];
+        const target=remaining/left;
+        while (words.length-end>=left && used+widths[end]/2<=target) used+=widths[end++];
+        candidate.push(words.slice(start,end).join(' '));
+        remaining-=used;
+        start=end;
+      }
+      candidate.push(words.slice(start).join(' '));
+      const widest=Math.max(...candidate.map(width),gap);
+      const ratio=Math.min(1, contentWidth/widest, h/(lineHeight*count));
+      if (ratio>scale) {scale=ratio;lines=candidate;}
+    }
+  }
+  doc.fontSize(fontPt * scale);
+  const step = doc.currentLineHeight();
+  const top = y + (h - step * lines.length) / 2;
+  lines.forEach((line, row) => {
+    const runs=split(line);
+    const widths = runs.map(measure);
+    const total = widths.reduce((sum, part) => sum + part, 0);
+    let right = x + inset + (contentWidth - total) * alignment + total;
+    runs.forEach((run, index) => {
+      right -= widths[index];
+      doc.text(run, right, top+row*step, arabicOptions);
+    });
   });
 }
 

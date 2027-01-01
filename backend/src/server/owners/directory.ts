@@ -1,3 +1,6 @@
+import { originTotals } from './history';
+import { terminalReview, detachRequest, detachTerminal } from './terminal-review';
+import { transferRequest, transferRouters } from './transfer';
 import { externalReceipt } from '@/server/finance/payment-receipts';
 import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
@@ -6,6 +9,7 @@ import { prisma } from '@/server/db/client';
 import { accountEmail } from '@/server/services/account-email';
 import {
   access,
+  fingerprint,
   audit,
   deny,
   enabled,
@@ -46,6 +50,9 @@ const change = {
   userId: id.optional(),
 };
 const command = z.discriminatedUnion('action', [
+  transferRequest,
+  detachRequest,
+  z.object({action:z.literal('history'),...organization,month:z.string().regex(/^\d{4}-\d{2}$/).optional()}).strict(),
   z
     .object({
       action: z.literal('unassigned'),
@@ -150,7 +157,7 @@ export async function directory(actor: string) {
     prisma.managementOrigin.groupBy({ by: ['kind'], where: { organizationId: null }, _count: true }),
     prisma.hotspotProfile.findMany({ where: { isActive: true }, select: { id: true, name: true } }),
     prisma.antennaNode.findMany({ where: { state: { not: 'ARCHIVED' } }, select: { id: true, name: true } }),
-    prisma.starlinkTerminal.findMany({ select: { id: true, name: true, routerId: true } }),
+    prisma.starlinkTerminal.findMany({ select: terminalReview }),
     prisma.managementResource.findMany({
       where: { kind: { in: ['profile', 'antenna', 'terminal'] } },
       select: { kind: true, resourceId: true, organizationId: true, routerId: true },
@@ -159,7 +166,8 @@ export async function directory(actor: string) {
   return {
     profiles,
     antennas,
-    terminals,
+    terminals:terminals.map(t=>({id:t.id,name:t.name,routerId:t.routerId,
+      ...(t.profiles.length?{digest:fingerprint(JSON.stringify(t)),linkedFiles:t.profiles.length}:{})})),
     resources,
     organizations,
     networks,
@@ -213,6 +221,14 @@ export async function administer(actor: string, input: unknown) {
   return prisma.$transaction(
     async (db) => {
       await requireRoot(db, actor);
+      if (x.action === 'history') {
+        const sites = await db.radiusNetwork.findMany({
+          where:{organizationId:x.organizationId},select:{id:true,name:true},orderBy:{id:'asc'},
+        });
+        return originTotals(db,x.organizationId,sites,x.month);
+      }
+      if (x.action === 'detachTerminal') return detachTerminal(db,actor,x);
+      if (x.action === 'transfer') return transferRouters(db, actor, x);
       if (x.action === 'createOrg') {
         const org = await db.managementOrganization.create({ data: { id: randomUUID(), name: x.name } });
         await audit(db, actor, 'ORGANIZATION_CREATE', org.id, null);
@@ -318,7 +334,7 @@ export async function administer(actor: string, input: unknown) {
       const p = x.policy;
       if (!x.futureConfirmed && p.grants.some((g) => g.all || g.networks.length)) deny();
       const networks = await inventory(db, org);
-      const { rights, routers, batchLimit } = resolveGrants(p.grants, networks, true);
+      const { rights, routers, batchLimit, history } = resolveGrants(p.grants, networks, true);
       const existing = x.userId
         ? await db.managementMembership.findUnique({
             where: { organizationId_userId: { organizationId: org, userId: x.userId } },
@@ -357,8 +373,9 @@ export async function administer(actor: string, input: unknown) {
           live,
           batchLimit,
           previous: existing?.grants ?? [],
+          history: live ? history : [],
           rights: live ? Object.fromEntries(rights) : {},
-          denied: operations.filter((k) => !live || !rights.has(k)),
+          denied: operations.filter((k) => !live || (k==='finance.history' ? !history.length : !rights.has(k))),
           future: p.grants.filter((g) => g.all || g.networks.length).map((g) => g.operation),
         };
       }
@@ -393,6 +410,6 @@ export async function administer(actor: string, input: unknown) {
       });
       return { id: m.id, userId, version: m.version };
     },
-    { isolationLevel: 'Serializable' },
+    { isolationLevel: 'Serializable', ...(x.action === 'transfer' ? { timeout: 30000 } : {}) },
   );
 }
