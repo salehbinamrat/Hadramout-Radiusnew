@@ -35,7 +35,7 @@ module.exports = async function check(send, rights) {
         css +
         '</style><main id="root" style="max-width:1100px;margin:auto;padding:10px"></main></html>',
     );
-    await page.exposeFunction('bridge', send);
+    await page.exposeFunction('bridge', async command => JSON.parse(JSON.stringify(await send(command))));
     await page.evaluate((grants) => (window.rights = grants), rights);
     await page.addScriptTag({ content: outputFiles[0].text });
     const click = (name) => page.getByRole('button', { name, exact: true }).click();

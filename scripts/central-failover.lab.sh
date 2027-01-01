@@ -106,7 +106,23 @@ for x in "${migrations[@]}"; do
       local_sql "$schema" < "$T/step-$step.sql"
       echo 'PASS interrupted DDL 49, duplicate column detected, fresh restore of 48'
     fi
+    if [[ "$step" == 49 ]]; then
+      [[ ${migrations[49]} == */20270101000600_plan_editions/migration.sql ]]
+      local_sql -NB "$schema" < scripts/plan-inventory-audit.sql > "$T/plan-before"
+      # Interrupt after the first committed DDL, then resume on the same copy.
+      sed '/^CREATE TABLE IF NOT EXISTS plan_destinations/,$d' "${migrations[49]}" | local_sql "$schema"
+      [[ $(local_sql -N "$schema" -e "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('plan_editions','plan_destinations','plan_policies')") == 1 ]]
+    fi
     for ((i=step;i<${#migrations[@]};i++)); do local_sql "$schema" < "${migrations[i]}"; done
+    if [[ "$step" == 49 ]]; then
+      local_sql "$schema" < "${migrations[49]}"
+      local_sql -NB "$schema" < scripts/plan-inventory-audit.sql > "$T/plan-after"
+      cmp "$T/plan-before" "$T/plan-after"
+      [[ $(local_sql -N "$schema" -e "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME='immutable_plan_terms'") == 1 ]]
+      [[ $(local_sql -N "$schema" -e 'SELECT (SELECT COUNT(*) FROM plan_editions)+(SELECT COUNT(*) FROM plan_destinations)+(SELECT COUNT(*) FROM plan_policies)') == 0 ]]
+      echo 'PASS DDL 50 partial creation, resume, second replay, same legacy inventory and accounting totals, no automatic owner assignments'
+      cat "$T/plan-after"
+    fi
     local_sql -N "$schema" -e "$audit" > "$T/at-$step"
     cmp "$T/restored" "$T/at-$step"
     [[ $(local_sql -N "$schema" -e "SELECT COUNT(*) FROM hotspot_vouchers WHERE retired_at IS NOT NULL") == 0 ]]
