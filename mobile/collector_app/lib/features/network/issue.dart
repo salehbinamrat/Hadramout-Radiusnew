@@ -411,6 +411,8 @@ class _StockState extends State<_StockPanel> {
   bool busy = false, more = false;
   int page = 1;
   List? cards;
+  final selected = <String>{};
+  bool batchRetire=false, batchDelete=false, expired=false;
   String message = '';
   static const commands = {
     'pause': 'تجميد',
@@ -424,7 +426,25 @@ class _StockState extends State<_StockPanel> {
   Future<void> load(int index, [Map? card, String? action]) async {
     if (busy) return;
     final session = widget.session;
-    final removing=action=='delete'||action=='retire';
+    final removing=const {'delete','retire','batchDelete','batchRetire','bulkDelete','bulkRetire','expired'}.contains(action);
+    if (action=='balance' && card!=null) {
+      setState(() {busy=true; message='';});
+      try {
+        final b=await ApiClient.instance.manager('balance',{'batchCode':widget.batch,'card':card['id']},session);
+        if (!mounted || session!=widget.session) return;
+        String amount(String metric,String unit) {
+          if (b['limit$metric']==null) return 'غير محدود';
+          final remaining=b['remaining$metric'];
+          return remaining==null ? 'قياس غير مكتمل' : '$remaining $unit';
+        }
+        setState(() {message="كرت ${card['number']} · المتبقي ${amount('Bytes','بايت')} · ${amount('Seconds','ثانية')}";});
+      } catch (_) {
+        if (mounted && session==widget.session) setState(() {cards=null; selected.clear(); message='تعذر التحقق من الرصيد أو الصلاحية';});
+      } finally {
+        if (mounted) setState(() => busy=false);
+      }
+      return;
+    }
     if (card != null && action != null && !removing) {
       final confirmed = await showDialog<bool>(
         context: context,
@@ -450,24 +470,37 @@ class _StockState extends State<_StockPanel> {
       message = '';
     });
     try {
-      if (card != null && removing) {
-        final target={'scope':'selected','mode':action=='retire'?'RETIRE_ONLY':'AUTO','filters':{'batchCode':widget.batch},'ids':[card['id']]};
+      if (removing) {
+        final scope=action=='expired'?'expired':action=='batchDelete'||action=='batchRetire'?'batch':'selected';
+        final retain=const {'retire','batchRetire','bulkRetire','expired'}.contains(action);
+        final ids=card==null?selected.toList():[card['id']];
+        final target={'scope':scope,'mode':retain?'RETIRE_ONLY':'AUTO','filters':{'batchCode':widget.batch},
+          if(scope=='selected')'ids':ids};
         final plan=await ApiClient.instance.manager('removal',{...target,'action':'preview'},session);
         if(!mounted || session!=widget.session)return;
-        if(plan['token'] is! String || plan['target']!=1)throw StateError('تعذرت المعاينة');
+        if(plan['token'] is! String || plan['target'] is! int || plan['target']<1 ||
+            (scope=='selected' && plan['target']!=ids.length) || plan['blocked']!=0 ||
+            (retain && plan['hard']!=0))throw StateError('تعذرت المعاينة');
         final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-          title:const Text('معاينة إزالة الكرت'),
+          title:Text("معاينة إزالة ${plan['target']} كرت"),
           scrollable:true,
-          content:Text("الدفعة ${widget.batch}\nالشبكات ${plan['networks']} · الراوترات ${plan['routers']}\nالباقة ${plan['profiles']}\nحذف نهائي لا يمكن التراجع عنه ${plan['hard']} · مع حفظ السجل ${plan['retired']}\nقد يحتاج إلى فصل ${plan['active']} من 1. التأكيد صالح لخمس دقائق."),
+          content:Text("الدفعة ${widget.batch}\nالشبكات ${plan['networks']} · الراوترات ${plan['routers']}\nالباقة ${plan['profiles']}\nحذف نهائي لا يمكن التراجع عنه ${plan['hard']} · مع حفظ السجل ${plan['retired']}\nقد يحتاج إلى فصل ${plan['active']} من ${plan['target']}. التأكيد صالح لخمس دقائق."),
           actions:[
             TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('تراجع')),
-            FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('تأكيد إزالة كرت واحد')),
+            FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:Text("تأكيد إزالة ${plan['target']}")),
           ],
         ));
         if(!mounted || ok!=true || session!=widget.session)return;
-        final result=await ApiClient.instance.manager('removal',{...target,'action':'confirm','token':plan['token']},session);
+        final request={...target,'token':plan['token']};
+        dynamic result;
+        try {
+          result=await ApiClient.instance.manager('removal',{...request,'action':'confirm'},session);
+        } catch (_) {
+          if(!mounted || session!=widget.session)return;
+          result=await ApiClient.instance.manager('removal',{...request,'action':'result'},session);
+        }
         if(!mounted || session!=widget.session)return;
-        if(result['remaining']!=0 || result['target']!=1)throw StateError('تعذر التحقق');
+        if(result['remaining']!=0 || result['target']!=plan['target'] || result['hard']!=plan['hard'] || result['retired']!=plan['retired'])throw StateError('تعذر التحقق');
         message="حذف نهائي ${result['hard']} · حفظ السجل ${result['retired']} · الفصل قيد التحقق ${result['pending']}";
       } else if (card != null) {
         final result = await ApiClient.instance.manager('transition' , {
@@ -488,10 +521,15 @@ class _StockState extends State<_StockPanel> {
         'page': index,
       }, session);
       if (!mounted || session != widget.session) return;
+      selected.clear();
+      batchRetire=result['removeBatch']==true;
+      batchDelete=result['deleteBatch']==true;
+      expired=result['removeExpired']==true;
       cards = result['cards'] as List;
       page = index;
       more = result['more'] == true;
     } catch (_) {
+      selected.clear();
       cards = null;
       more = false;
       message = 'تعذّر تأكيد النتيجة. حدّث السجل وتحقق من الصلاحيات.';
@@ -509,11 +547,27 @@ class _StockState extends State<_StockPanel> {
       ),
       if (message.isNotEmpty) Text(message),
       if (cards?.isEmpty ?? false) const Text('لا توجد كروت متاحة'),
+      if(cards!=null) Wrap(children:[
+        if(batchRetire) TextButton(onPressed:busy?null:()=>load(1,null,'batchRetire'),child:const Text('سحب الدفعة مع الحفظ')),
+        if(batchDelete) TextButton(onPressed:busy?null:()=>load(1,null,'batchDelete'),child:const Text('معاينة إزالة الدفعة')),
+        if(expired) TextButton(onPressed:busy?null:()=>load(1,null,'expired'),child:const Text('سحب المنتهية في الدفعة')),
+        if(selected.length>1 && cards!.where((c)=>selected.contains(c['id'])).every((c)=>c['bulkRetire']==true))
+          TextButton(onPressed:busy?null:()=>load(page,null,'bulkRetire'),child:Text('سحب مع الحفظ (${selected.length})')),
+        if(selected.length>1 && cards!.any((c)=>selected.contains(c['id'])&&c['bulkDelete']==true) &&
+            cards!.where((c)=>selected.contains(c['id'])).every((c)=>c['bulkAuto']==true))
+          TextButton(onPressed:busy?null:()=>load(page,null,'bulkDelete'),child:Text('معاينة إزالة (${selected.length})')),
+      ]),
       for (final card in cards ?? const [])
         ListTile(
           title: Text("كرت ${card['number']} · ${card['state'] == 'ARCHIVED' ? 'مؤرشف' : card['state']}"),
           subtitle: Wrap(
             children: [
+              if(card['bulkDelete']==true || card['bulkRetire']==true)
+                Checkbox(value:selected.contains(card['id']),onChanged:busy?null:(checked)=>setState((){
+                  if(checked==true){selected.add(card['id'] as String);}else{selected.remove(card['id']);}
+                })),
+              if(card['balance']==true)
+                TextButton(onPressed:busy?null:()=>load(page,card as Map,'balance'),child:const Text('الرصيد')),
               for (final op in card['actions'])
                 TextButton(
                   onPressed: busy

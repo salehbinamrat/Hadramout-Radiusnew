@@ -82,6 +82,22 @@ export async function receipts(ctx: Authority, ids: string[], month?: string) {
   };
 }
 
+// Only an authenticated measurement can supply telemetry. Expose neither
+// peer identifiers nor the raw device response to a delegated viewer.
+function antennaReading(value:Prisma.JsonValue,since:Date){
+  if(!value || typeof value!=='object'||Array.isArray(value))return null;
+  const at=value.collectedAt;
+  if(typeof at!=='number'||!Number.isFinite(at)||at<+since||at>Date.now())return null;
+  const ssh=value.ssh===true;
+  if(!ssh && !(value.snmp===true && value.snmpFallback===true))return null;
+  const metrics:Record<string,number>={};
+  for(const field of (ssh?['signal','noise','ccq','quality','capacity','txRate','rxRate','txMbps','rxMbps','uptime']:['snmpSignal','snmpNoise','uptime'])){
+    const n=value[field];
+    if(typeof n==='number'&&Number.isFinite(n)) metrics[field]=n;
+  }
+  return {at:new Date(at),metrics};
+}
+
 async function devices(ctx: Authority, ids: string[], kind: 'antenna' | 'terminal') {
   const bindings = await prisma.managementResource.findMany({
     where: { organizationId: ctx.member.organizationId, kind, routerId: { in: ids } },
@@ -99,6 +115,7 @@ async function devices(ctx: Authority, ids: string[], kind: 'antenna' | 'termina
         name: true,
         state: true,
         lastSeen: true,
+        latest: true,
         revision: true,
         fingerprint: true,
         createdAt: true,
@@ -111,17 +128,44 @@ async function devices(ctx: Authority, ids: string[], kind: 'antenna' | 'termina
           proof.get(r.id)?.proof === r.fingerprint + '@' + r.createdAt.toISOString() &&
           (r.routerId === 'airOS-local' || r.routerId === proof.get(r.id)?.routerId),
       )
-      .map(({ id, name, state, lastSeen, revision }) => ({
+      .map(({ id, name, state, lastSeen, revision, latest }) => ({
         name, state, lastSeen,
+        ...(ctx.rights.get('antennas.monitor')?.includes(proof.get(id)!.routerId!) ?
+          {reading:antennaReading(latest,proof.get(id)!.createdAt)}:{}),
+        ...(ctx.rights.get('antennas.update')?.includes(proof.get(id)!.routerId!) ?
+          {edit:{kind,id,revision}}:{}),
         ...(ctx.rights.get('antennas.remove')?.includes(proof.get(id)!.routerId!) ?
           { removal: { kind, id, revision } } : {}),
       }));
   }
   const rows = await prisma.starlinkTerminal.findMany({
     where,
-    select: { id: true, routerId: true, name: true, linkVersion: true, createdAt: true, updatedAt: true,
-      _count: { select: { profiles: true } } },
+    include: {_count: { select: { profiles: true } }},
   });
+  const readings=new Map<string,{at:Date;software:string|null;hardware:string|null}|null>();
+  if(ctx.rights.has('starlink.monitor')){
+    const {bindingKey}=await import('../services/starlink-links');
+    const {starlinkReadiness}=await import('@/lib/network/starlink-diagnostics');
+    const config=starlinkReadiness();
+    const links=new Map<string,string>();
+    for(const row of rows){
+      if(!row.routerId||!ctx.rights.get('starlink.monitor')?.includes(row.routerId)||
+        row.routerId!==proof.get(row.id)?.routerId||proof.get(row.id)?.proof!==row.linkVersion+'@'+row.createdAt.toISOString())continue;
+      readings.set(row.id,null);
+      const binding=config.binding(row.endpointKey);
+      if(binding.host && binding.expected && row.areaId && row.wanPort) links.set(row.id,bindingKey(row,binding));
+    }
+    if(links.size){
+      const recent=await prisma.starlinkTerminal.findMany({where:{id:{in:[...links.keys()]}},
+        select:{id:true,readings:{where:{bindingKey:{in:[...links.values()]},checkedAt:{lte:new Date()}},
+          orderBy:[{checkedAt:'desc'},{id:'desc'}],take:1,select:{bindingKey:true,checkedAt:true,softwareVersion:true,hardwareVersion:true}}}});
+      for(const row of recent){
+        const r=row.readings[0];
+        if(r && r.bindingKey===links.get(row.id) && r.checkedAt>=proof.get(row.id)!.createdAt)
+          readings.set(row.id,{at:r.checkedAt,software:r.softwareVersion,hardware:r.hardwareVersion});
+      }
+    }
+  }
   return rows
     .filter(
       (r) =>
@@ -130,6 +174,9 @@ async function devices(ctx: Authority, ids: string[], kind: 'antenna' | 'termina
     )
     .map(r => ({
       name: r.name,
+      ...(readings.has(r.id)?{reading:readings.get(r.id)}:{}),
+      ...(r.routerId && ctx.rights.get('starlink.update')?.includes(r.routerId) ?
+        {edit:{kind,id:r.id,revision:r.linkVersion,updatedAt:r.updatedAt}}:{}),
       ...(r.routerId && !r._count.profiles && ctx.rights.get('starlink.remove')?.includes(r.routerId) ?
         { removal: { kind, id: r.id, revision: r.linkVersion, updatedAt: r.updatedAt } } : {}),
     }));

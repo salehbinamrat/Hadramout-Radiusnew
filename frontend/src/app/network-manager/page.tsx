@@ -4,6 +4,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 type Site = { id: string; name: string; networkId: string; network: string };
 type Removal = { kind: 'antenna' | 'terminal'; id: string; revision: number; updatedAt?: string };
+type Device = {name:string; edit?:Removal; removal?:Removal; reading?:null|{
+  at:string; software?:string|null; hardware?:string|null; metrics?:Record<string,number>
+}};
+const quantities:Record<string,string>={signal:'الإشارة dBm',snmpSignal:'الإشارة dBm',noise:'الضوضاء dBm',
+  snmpNoise:'الضوضاء dBm',ccq:'CCQ %',quality:'AirMAX %',capacity:'السعة %',txRate:'TX',rxRate:'RX',
+  txMbps:'الإرسال Mbps',rxMbps:'الاستقبال Mbps',uptime:'التشغيل بالثواني'};
 type Count = { state: string; accounts: number | null; sessions: number | null; ready: number; linked: number };
 type Model = {
   info: {
@@ -48,8 +54,8 @@ type Model = {
       rows: { name: string; phone?: string; status: string; routerId: string }[];
     };
     'vouchers.count'?: { status: string; _count: number }[];
-    'antennas.view'?: { removal?: Removal; name: string; state: string; lastSeen: string | null }[];
-    'starlink.view'?: { removal?: Removal; name: string }[];
+    'antennas.view'?: (Device & {state:string;lastSeen:string|null})[];
+    'starlink.view'?: Device[];
   };
 };
 const states: Record<string, string> = {
@@ -276,6 +282,18 @@ export default function NetworkManager() {
     history = v?.['finance.history'],
     cash = v?.['finance.receipts'],
     customers = v?.['subscribers.list'];
+  function deviceDetails(item: Device) {
+    const r=item.reading;
+    return <>
+      {r===null && <span> · لا توجد قراءة موثقة لهذا الربط</span>}
+      {r && <span className="block text-sm">آخر قياس {date(r.at)} {r.hardware} {r.software}
+        {Object.entries(r.metrics??{}).map(([k,n])=><span className="mx-2 inline-block" key={k}>{quantities[k]} <bdi>{n}</bdi></span>)}</span>}
+      {item.edit && <button className={button} onClick={()=>{
+        const name=window.prompt('اسم الجهاز في الجرد المحلي',item.name)?.trim();
+        if(name && name!==item.name) void refresh(filter,'editDevice',{...item.edit,name,confirm:true});
+      }}>تعديل الاسم</button>} {removalButton(item)}
+    </>;
+  }
   function removalButton(item: {name: string; removal?: Removal}) {
     const request = item.removal;
     if (!request) return null;
@@ -531,7 +549,7 @@ export default function NetworkManager() {
                 <h2>الانتينات المسندة</h2>
                 {v['antennas.view'].map((r, i) => (
                   <p key={i}>
-                    {r.name} · {r.state} · {date(r.lastSeen)} {removalButton(r)}
+                    {r.name} · {r.state} · {date(r.lastSeen)} {deviceDetails(r)}
                   </p>
                 ))}
               </section>
@@ -539,8 +557,28 @@ export default function NetworkManager() {
             {v['starlink.view'] && (
               <section className={panel}>
                 <h2>جرد ستارلينك المحلي</h2>
+                {info.rights['starlink.create']?.some(id=>info.rights['starlink.view']?.includes(id)) &&
+                  <details className="my-2"><summary>إضافة صحن للجرد المحلي</summary>
+                    <p>يلزم ربط مسار مراقبة معتمد قبل استلام القراءات. لن يتغير اشتراك المزود.</p>
+                    <form className="flex flex-wrap items-center gap-2" onSubmit={e=>{
+                      e.preventDefault();
+                      void refresh(filter,'editDevice',{...Object.fromEntries(new FormData(e.currentTarget)),
+                        kind:'registerTerminal',confirm:true});
+                    }}>
+                      <select name="routerId" required aria-label="راوتر الصحن">
+                        <option value="">اختر الراوتر</option>
+                        {info.routers.filter(r=>info.rights['starlink.create'].includes(r.id)&&info.rights['starlink.view'].includes(r.id)
+                          &&(!filter.networkId||filter.networkId===r.networkId)&&(!filter.routerId||filter.routerId===r.id))
+                          .map(r=><option value={r.id} key={r.id}>{r.network} · {r.name}</option>)}
+                      </select>
+                      <input required name="name" maxLength={100} placeholder="اسم الصحن"/>
+                      <input required name="site" maxLength={100} placeholder="الموقع"/>
+                      <input required name="wanPort" maxLength={64} dir="ltr" placeholder="WAN"/>
+                      <button className={button}>تسجيل محلي</button>
+                    </form>
+                  </details>}
                 {v['starlink.view'].map((r, i) => (
-                  <p key={i}>{r.name} {removalButton(r)}</p>
+                  <p key={i}>{r.name} {deviceDetails(r)}</p>
                 ))}
               </section>
             )}
@@ -644,7 +682,7 @@ type StockCard = {
   state: string;
   disconnect?: string;
   actions: Command[];
-  balance?:boolean; bulkRetire?:boolean; bulkDelete?:boolean;
+  balance?:boolean; bulkRetire?:boolean; bulkDelete?:boolean; bulkAuto?:boolean;
   revision: number;
 };
 function Stock({ batchCode }: { batchCode: string }) {
@@ -710,7 +748,8 @@ function Stock({ batchCode }: { batchCode: string }) {
       {page?.deleteBatch && <button className={button} onClick={()=>setTarget({scope:'batch',mode:'AUTO',filters:{batchCode}})}>معاينة حذف الدفعة</button>}
       {selected.length>1 && page?.cards.filter(c=>selected.includes(c.id)).every(c=>c.bulkRetire) &&
         <button className={button} onClick={()=>setTarget({scope:'selected',mode:'RETIRE_ONLY',filters:{batchCode},ids:selected})}>سحب المحدد مع الحفظ</button>}
-      {selected.length>1 && page?.cards.filter(c=>selected.includes(c.id)).every(c=>c.bulkDelete) &&
+      {selected.length>1 && page?.cards.some(c=>selected.includes(c.id)&&c.bulkDelete) &&
+        page.cards.filter(c=>selected.includes(c.id)).every(c=>c.bulkAuto) &&
         <button className={button} onClick={()=>setTarget({scope:'selected',mode:'AUTO',filters:{batchCode},ids:selected})}>حذف المحدد</button>}
       {page?.cards.map((card) => (
         <div key={card.id}>

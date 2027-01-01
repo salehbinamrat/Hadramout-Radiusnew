@@ -16,7 +16,7 @@ import {
   type Channel,
   type Credential,
 } from '@/server/owners/authority';
-import { removeDevice } from '@/server/owners/devices';
+import { editDevice, removeDevice } from '@/server/owners/devices';
 import { voucherRemoval } from '@/server/services/voucher-removal';
 import { delegatedBalance, inventoryPage, transition } from '@/server/owners/vouchers';
 import { summary, receipts } from '@/server/owners/summary';
@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
           'issueSplit',
           'removal',
           'stock', 'balance',
-          'removeDevice',
+          'removeDevice', 'editDevice',
           'transition',
           'batches',
           'pdf',
@@ -164,6 +164,9 @@ export async function POST(req: NextRequest) {
           ...(await summary(ctx, filter.parse(body.data ?? {}))),
           memberships: await choices(m.userId, channel),
         };
+        break;
+      case 'editDevice':
+        result = await editDevice(credentials, body.data);
         break;
       case 'removeDevice':
         result = await removeDevice(credentials, body.data);
@@ -266,7 +269,7 @@ export async function POST(req: NextRequest) {
         }).catch(() => null);
       // Retain only server-derived identifiers for an interrupted operation.
       // Never use the previous context to authorize work or return a payload.
-      else if (initial && ['pdf','export','removeDevice','issue','issueSplit','transition','removal'].includes(action)) {
+      else if (initial && ['pdf','export','removeDevice','editDevice','issue','issueSplit','transition','removal'].includes(action)) {
         const prior=initial.member;
         await audit(prisma, prior.userId, 'OPERATION_INTERRUPTED', prior.organizationId, prior, null, {
           action, channel:initial.channel, session:initial.sessionId,

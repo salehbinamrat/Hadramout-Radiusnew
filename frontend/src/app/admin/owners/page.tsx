@@ -74,8 +74,13 @@ const labels: Record<string, string> = {
   'notifications.receive': 'استلام تنبيهات الربط والمحاسبة',
   'notifications.view': 'فتح تفاصيل التنبيه',
   'antennas.view': 'جرد الانتينات',
+  'antennas.monitor': 'قراءات الهوائي الموثقة',
+  'antennas.update': 'تسمية الهوائي محليًا',
   'antennas.remove': 'إيقاف مراقبة الانتينا وأرشفتها',
   'starlink.view': 'جرد أطباق ستارلينك',
+  'starlink.monitor': 'قراءات الصحن الموثقة',
+  'starlink.create': 'تسجيل صحن محلي دون اتصال تجاري',
+  'starlink.update': 'تسمية الصحن محليًا',
   'starlink.remove': 'فك الربط المحلي لصحن مستقل',
   'reports.csv': 'تصدير المقبوضات',
 };

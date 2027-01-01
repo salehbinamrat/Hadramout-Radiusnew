@@ -57,3 +57,55 @@ export async function removeDevice(credentials: Credential, data: unknown) {
     return { removed: true };
   }, { isolationLevel: 'Serializable' });
 }
+
+const label = z.string().trim().min(1).max(100).regex(/^[^\u0000-\u001f\u007f]+$/u);
+const update = z.discriminatedUnion('kind',[
+  z.object({...reference,kind:z.literal('antenna'),name:label}).strict(),
+  z.object({...reference,kind:z.literal('terminal'),name:label,updatedAt:z.string().datetime()}).strict(),
+  z.object({kind:z.literal('registerTerminal'),routerId:id,name:label,site:label,
+    wanPort:z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/),confirm:z.literal(true)}).strict(),
+]);
+
+// Only local inventory fields. Route selection, credentials, firmware and
+// billing require their own verified workflows and cannot be supplied here.
+export async function editDevice(credentials:Credential,data:unknown){
+  const change=update.parse(data);
+  return prisma.$transaction(async tx=>{
+    const ctx=await authority(tx,credentials,true);
+    const {organizationId,userId}=ctx.member;
+    const {kind,name}=change;
+    if(kind==='registerTerminal'){
+      const {routerId,site,wanPort}=change;
+      scoped(ctx,'starlink.view',[routerId]);
+      scoped(ctx,'starlink.create',[routerId]);
+      if(await tx.starlinkTerminal.findFirst({where:{routerId,wanPort},select:{id:true}})) deny();
+      const dish=await tx.starlinkTerminal.create({data:{name,routerId,site,wanPort}});
+      await tx.managementResource.create({data:{kind:'terminal',resourceId:dish.id,organizationId,routerId,
+        proof:dish.linkVersion+'@'+dish.createdAt.toISOString()}});
+      await audit(tx,userId,'TERMINAL_REGISTER',organizationId,ctx.member,dish.id,{routerId});
+      return {registered:true,monitoring:false};
+    }
+    const {id:resourceId,revision}=change;
+    const binding=await tx.managementResource.findUnique({where:{kind_resourceId:{kind,resourceId}}});
+    if(!binding?.routerId || binding.organizationId!==organizationId) deny();
+    const {routerId}=binding;
+    const prefix=kind==='antenna'?'antennas':'starlink';
+    scoped(ctx,`${prefix}.view`,[routerId]);
+    scoped(ctx,`${prefix}.update`,[routerId]);
+    if(change.kind==='antenna'){
+      const n=await tx.antennaNode.findUnique({where:{id:resourceId},select:{fingerprint:true,createdAt:true}});
+      if(!n || n.fingerprint+'@'+n.createdAt.toISOString()!==binding.proof) deny();
+      const changed=await tx.antennaNode.updateMany({where:{id:resourceId,revision,state:{not:'ARCHIVED'},
+        routerId:{in:[routerId,'airOS-local']},lease:null,request:null},data:{name,revision:{increment:1}}});
+      if(changed.count!==1) deny();
+    } else {
+      const t=await tx.starlinkTerminal.findUnique({where:{id:resourceId},select:{createdAt:true}});
+      if(!t || revision+'@'+t.createdAt.toISOString()!==binding.proof) deny();
+      const changed=await tx.starlinkTerminal.updateMany({where:{id:resourceId,routerId,linkVersion:revision,
+        updatedAt:new Date(change.updatedAt)},data:{name,updatedAt:new Date(Math.max(Date.now(),Date.parse(change.updatedAt)+1))}});
+      if(changed.count!==1) deny();
+    }
+    await audit(tx,userId,'DEVICE_RENAME',organizationId,ctx.member,resourceId,{kind,routerId,revision});
+    return {updated:true};
+  },{isolationLevel:'Serializable'});
+}

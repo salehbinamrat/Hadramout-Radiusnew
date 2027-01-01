@@ -130,6 +130,8 @@ export async function inventoryPage(ctx: Authority, data: unknown) {
         bulkRetire:allows('vouchers.retire.bulk') && !unavailable.has(v.id) &&
           (!plan?.active.some(a=>a.id===v.id) || (permits('retry') && permits('stop'))),
         bulkDelete:allows('vouchers.delete.bulk') && !unavailable.has(v.id) && plan?.hard.some(a=>a.id===v.id),
+        bulkAuto:!unavailable.has(v.id) && (plan?.hard.some(a=>a.id===v.id) ? allows('vouchers.delete.bulk') :
+          allows('vouchers.retire.bulk') && (!plan?.active.some(a=>a.id===v.id) || (permits('retry') && permits('stop')))),
         number: (page - 1) * 20 + i + 1,
         revision: v.pauseRevision,
         actions,

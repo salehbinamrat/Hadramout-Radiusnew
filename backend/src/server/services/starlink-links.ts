@@ -49,7 +49,7 @@ function linked(t: starlinkTerminal) { return !!(t.routerId && t.areaId && t.wan
 
 // Never expose a route or provider identity in the inventory or the ledger.
 // A deliberate re-link, including A → B → A, starts a fresh history.
-function bindingKey(t: starlinkTerminal, binding: Binding) {
+export function bindingKey(t: starlinkTerminal, binding: Binding) {
   return createHash('sha256').update(JSON.stringify([
     t.id, t.linkVersion, t.routerId, t.areaId, t.wanPort, t.kitNumber, t.endpointKey, binding.host, binding.expected,
   ])).digest('hex');

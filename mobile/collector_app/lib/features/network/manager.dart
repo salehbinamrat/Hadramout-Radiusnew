@@ -562,12 +562,16 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
                       "انتينا · ${a['name']}",
                       "${_label(a['state'])} · ${_time(a['lastSeen'])}",
                     ),
+                    if (a.containsKey('reading')) line('آخر قياس موثق',a['reading']==null?'غير متاح':_time(a['reading']['at'])),
                     if (a['removal'] != null) removalButton(a as Map),
                   ],
                   for (final s in values['starlink.view'] ?? []) ...[
                     line('ستارلينك', s['name']),
+                    if (s.containsKey('reading')) line('آخر قياس موثق',s['reading']==null?'غير متاح':_time(s['reading']['at'])),
                     if (s['removal'] != null) removalButton(s as Map),
                   ],
+                  if (values['starlink.view']!=null || values['antennas.view']!=null)
+                    const Text('لتسجيل صحن محلي أو تعديل أسماء الأجهزة، افتح بوابة مسؤول الشبكة من لوحة الويب المعتمدة وفق تفويضك.'),
                   const AppVersionFooter(appName: 'مسؤول الشبكة'),
                   TextButton(
                     onPressed: leave,

@@ -869,6 +869,26 @@ async function main() {
   assert.deepEqual(await db.managementResource.findUniqueOrThrow({where:bindingKey}),terminalOrigin);
   assert.equal((await call('read',{},departing)).status,403);
   console.log('PASS R26 T58 pending local probe, revocation before response, new delegate reads dish, same ownership proof');
+  const maintainer=await staff('labInventory',[...actions,'starlink.monitor','starlink.update','starlink.create','antennas.monitor',
+    'antennas.update'].map(k=>rule(k,['r1'])));
+  const addDish={kind:'registerTerminal',name:'local',site:'lab',routerId:'r1',wanPort:'WAN2',confirm:true};
+  assert.equal((await call('editDevice',addDish,watcher)).status,403);
+  assert.equal((await call('editDevice',{...addDish,routerId:'r4'},maintainer)).status,403);
+  assert.equal((await call('editDevice',addDish,maintainer)).status,200);
+  assert.equal((await call('editDevice',addDish,maintainer)).status,403);
+  const monitored=(await read(maintainer)).values;
+  const localDish=monitored['starlink.view'].find(t=>t.name==='local');
+  assert.equal(localDish.reading,null);
+  assert.equal(monitored['antennas.view'][0].reading,null);
+  assert.equal((await read(watcher)).values['antennas.view'][0].reading,undefined);
+  const edit={...localDish.edit,name:'local-two',confirm:true};
+  assert.equal((await call('editDevice',edit,watcher)).status,403);
+  assert.equal((await call('editDevice',edit,maintainer)).status,200);
+  assert.equal((await call('editDevice',edit,maintainer)).status,403);
+  const updated=(await read(maintainer)).values['starlink.view'].find(t=>t.name==='local-two');
+  assert.equal((await call('removeDevice',{...updated.removal,confirm:true},maintainer)).status,200);
+  assert.equal((await db.starlinkTerminal.findUniqueOrThrow({where:{id:edit.id}})).routerId,null);
+  console.log('PASS F25 F27 F28 local register, duplicate and stale edits denied, monitor isolated, detach without provider');
   const stolen={action:'bind',organizationId:a,kind:'terminal',routerId:'r1',resourceId:'dish-r4',confirm:true};
   await assert.rejects(admin(stolen));
   const switchOwner={action:'assign',organizationId:a,networkId:tarim,routerIds:['r4'],confirm:true};
@@ -899,7 +919,11 @@ async function main() {
   assert.equal(oldNode.request,null);
   const dish = await db.starlinkTerminal.findUniqueOrThrow({where:{id:'dish-r1'}});
   assert.equal(dish.endpointKey,null); assert.equal(dish.routerId,null); assert.equal(dish.linkVersion,2);
-  assert.equal(await db.managementEvent.count({where:{action:{in:['ANTENNA_ARCHIVE','TERMINAL_DETACH']}}}),2);
+  const removals=await db.managementEvent.findMany({where:{action:{in:['ANTENNA_ARCHIVE','TERMINAL_DETACH']}},
+    select:{resource:true,action:true}});
+  assert.equal(removals.length,3);
+  assert.deepEqual(removals.filter(x=>x.action==='TERMINAL_DETACH').map(x=>x.resource).sort(),[edit.id,'dish-r1'].sort());
+  assert.deepEqual(removals.filter(x=>x.action==='ANTENNA_ARCHIVE').map(x=>x.resource),['node-r1']);
   console.log('PASS T06 two local device commands denied to finance, device operators and observer refused financial export');
   console.log('PASS T04 T60 T61 similar names and identical IP, restricted local detach, audit retained, no change to neighboring devices');
   {
