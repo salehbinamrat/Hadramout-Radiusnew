@@ -18,7 +18,7 @@ const ip='192.0.2.35';
 // Compare the three list modules on the same driver, schema and fixtures.
 async function compare(admin, current) {
   const ts=require('typescript'), {createRequire}=require('node:module');
-  const ref='d846c60734c932d574ca52f3ebb8c1a52eef7de7';
+  const ref='013925a9af84ba382a09c82d35008035d280a904';
   function load(file,overrides={}) {
     const source=require('node:child_process').execFileSync('git',['show',ref+':backend/src/'+file],{encoding:'utf8'});
     const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
@@ -30,12 +30,12 @@ async function compare(admin, current) {
   const rows=load('lib/voucher-list-row.ts');
   const filters=load('server/services/voucher-list-filters.ts',{'@/lib/voucher-list-row':rows});
   const old=load('server/services/hotspot.service.ts',{'@/server/services/voucher-list-filters':filters});
-  const runs={before:[],after:[],large:[]};
+  const runs={before:[],after:[],originalLarge:[],large:[]};
   for(let i=0;i<34;i++){
-    for(const key of (i%2?['before','after','large']:['large','after','before'])){
-      const limit=key==='large'?1000:500;
+    for(const key of (i%2?['before','after','originalLarge','large']:['large','originalLarge','after','before'])){
+      const limit=key==='large'||key==='originalLarge'?1000:500;
       const t=performance.now();
-      const result=await (key==='before'?old.listVouchers:current)({operatorScope:admin,page:1,limit});
+      const result=await (key==='before'||key==='originalLarge'?old.listVouchers:current)({operatorScope:admin,page:1,limit});
       const elapsed=performance.now()-t;
       assert.equal(result.total,9950);assert.equal(result.vouchers.length,limit);
       if(i>=4)runs[key].push(+elapsed.toFixed(2));
