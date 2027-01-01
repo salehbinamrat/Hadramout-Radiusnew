@@ -4,7 +4,7 @@ A	backend/prisma/migrations/20270101000300_radius_remediation/migration.sql	تر
 A	backend/prisma/migrations/20270101000400_router_custody/migration.sql	حفظ أزواج الحقوق عند النقل وتقييد عرض NAS دون إسناد رجعي
 M	backend/prisma/schema.prisma	علاقات حقوق النقل والإحالة إلى التدقيق
 M	backend/src/app/api/collector/push-token/route.ts	رفض الرمز الفارغ أو الطويل وتقييد التقاعد بالتثبيت الحالي
-M	backend/src/app/api/dashboard/payment-activity/route.ts	الفصل بين المواقع الحالية والأصل المالي
+M	backend/src/app/api/dashboard/payment-activity/route.ts	توحيد أصل القبض وقيمته ووقته للفترة المختارة وآخر المقبوضات في قراءة متسقة
 M	backend/src/app/api/dashboard/stats/route.ts	الفصل بين المواقع الحالية والأصل المالي
 M	backend/src/app/api/freeradius/cleanup-stale/route.ts	طابور المطابقة وإثبات الفاصل ضمن صلاحية عالمية
 M	backend/src/app/api/network-manager/route.ts	تدقيق العمليات المنقطعة وإعادة التحقق في آخر خطوة تسليم
@@ -50,6 +50,7 @@ M	backend/tests/central-handlers.lab.cjs	حقن أعطال مقيدة بالاس
 M	backend/tests/cloud-cohort.lab.cjs	جولات مستقلة مع قياسات الردود وإعادة المحاولة
 M	backend/tests/collector-receipt-mariadb.lab.ts	تشغيل اختبارات تحصيل متزامنة بهوية بيانات المختبر
 A	backend/tests/collector-retirement.lab.cjs	تقاعد جهاز واحد وإبطال مستلم معلق في مقدم إرسال اختباري
+M	backend/tests/dashboard-financials.lab.cjs	تمييز المقبوضات من قيمة الفاتورة واستبعاد المستقبل والخصم والمحفظة دون مرشح شهر
 M	backend/tests/import-stock.lab.cjs	تطبيق محرك الاتصال المعزول للاستيراد
 M	backend/tests/invoice-retention.lab.ts	استخدام عميل قاعدة المختبر وإغلاقه
 A	backend/tests/manager-release.lab.cjs	اختبار بيانات البناء المرفوضة والمقبولة دون APK حقيقي
@@ -62,6 +63,7 @@ M	backend/tests/phase1-security-hardening.test.mjs	الحداثة والإثبا
 M	backend/tests/phase8-production-hardening.test.ts	تحديث ترتيب أو حصر ترحيلات المختبر حتى 48 مع حماية سجل المخطط السابق
 A	backend/tests/remediation.lab.cjs	مطابقة CSV وExcel وملخص PDF وإلغاء التصدير
 M	backend/tests/session-reconciliation.test.mjs	الحداثة والإثبات واسترداد الجلسات بعد الانقطاع
+M	backend/tests/settlement.mariadb.lab.ts	فحص أصل قبض الفاتورة السابقة للإسناد بعد نقل المشترك مع مرشح الشهر وبدونه
 M	backend/tests/starlink-pressure.lab.cjs	مزامنة بدء عامل الاختبار مع قارئي بيانات الجهتين
 M	backend/tests/v24-local-update.test.mjs	تحديث ترتيب أو حصر ترحيلات المختبر حتى 48 مع حماية سجل المخطط السابق
 A	backend/tests/verify-lab-qr.py	فك 504 رموز والتحقق من موضع النص وحدود القص دون حفظ أكواد

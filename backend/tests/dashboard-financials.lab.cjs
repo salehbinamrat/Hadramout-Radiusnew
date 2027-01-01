@@ -211,6 +211,10 @@ test('M23 dashboard periods, receipts, site scopes and device counts', async t =
       reconciles(f);
       assert.equal((await trend()).series.at(-1).date, '2024-02-10');
       assert.equal((await activity()).activities.length, 3);
+      // No month means all past external receipts, still scoped to the same sites.
+      // Exclude future, internal, uncollected and reversed amounts, including the 999 invoice face value.
+      const recent = (await activity({})).activities;
+      assert.deepEqual(recent.map(row => row.amount).sort((a, b) => a - b), [40, 60, 80, 100, 400]);
       // Seven days earlier at 10:00 the final February receipt had not happened.
       now = new Date('2024-03-07T10:00:00+03:00');
       assert.equal((await trend({ month: '2024-03', days: 7 })).series.at(-1).previousIncome, 0);

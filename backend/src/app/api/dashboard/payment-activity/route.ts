@@ -1,5 +1,6 @@
 import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/server/db/client';
 import { requirePermission } from '@/server/middleware/api-auth';
 import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scope';
@@ -57,38 +58,28 @@ export async function GET(request: NextRequest) {
       },
     } as const;
     const channel = { method: true, gateway: { select: { provider: true, name: true } } } as const;
-    // A monthly dashboard lists the receipts counted in financials.collected,
-    // even if the invoice amount or paidAt differs in a legacy record.
-    // Without a month preserve the existing recent paid-invoice feed.
+    // A bill can be issued at one site and collected at another. Both feeds
+    // follow the receipt, even when the invoice has no recorded site.
     const scope = originPredicate(pppoeScope);
-    const rows = month ? await prisma.$queryRaw<Array<{id:string}>>`
-      SELECT p.id FROM payments p JOIN invoices i ON i.id=p.invoiceId
-      LEFT JOIN management_origins o ON o.kind='receipt' AND o.recordId=p.id
-      WHERE ${scope} AND ${externalReceipt} AND p.paidAt>=${period.startUtc} AND p.paidAt<${dashboardPeriodEnd(period,now)}
-      ORDER BY p.paidAt DESC,p.id DESC LIMIT ${limit}` :
-      await prisma.$queryRaw<Array<{id:string}>>`
-      SELECT i.id FROM invoices i LEFT JOIN management_origins o ON o.kind='invoice' AND o.recordId=i.id
-      WHERE ${scope} AND i.status='PAID' AND i.paidAt IS NOT NULL ORDER BY i.paidAt DESC,i.id DESC LIMIT ${limit}`;
-    const id = {in:rows.map(r=>r.id)};
-    const invoices = month
-      ? (await prisma.payment.findMany({
-          where: {id},
-          select: { ...channel, amount: true, paidAt: true, invoice: { select: invoiceFields } },
-          orderBy: [{ paidAt: 'desc' }, { id: 'desc' }],
-          take: limit,
-        })).map(({ invoice, amount, paidAt, ...payment }) => ({ ...invoice, amount, paidAt, payments: [payment] }))
-      : await prisma.invoice.findMany({
-          where: {
-            status: 'PAID', paidAt: { not: null },
-            id,
-          },
-          select: {
-            ...invoiceFields, amount: true, paidAt: true,
-            payments: { where: { status: 'completed' }, select: channel, take: 1 },
-          },
-          orderBy: [{ paidAt: 'desc' }, { id: 'desc' }],
-          take: limit,
-        });
+    const dates = month
+      ? Prisma.sql`p.paidAt >= ${period.startUtc} AND p.paidAt < ${dashboardPeriodEnd(period, now)}`
+      : Prisma.sql`p.paidAt <= ${now}`;
+    const invoices = await prisma.$transaction(async tx => {
+      const rows = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT p.id FROM payments p JOIN invoices i ON i.id = p.invoiceId
+        LEFT JOIN management_origins o ON o.kind = 'receipt' AND o.recordId = p.id
+        WHERE ${scope} AND ${externalReceipt} AND ${dates}
+        ORDER BY p.paidAt DESC, p.id DESC LIMIT ${limit}`;
+      if (!rows.length) return [];
+      const payments = await tx.payment.findMany({
+        where: { id: { in: rows.map(row => row.id) } },
+        select: { ...channel, amount: true, paidAt: true, invoice: { select: invoiceFields } },
+        orderBy: [{ paidAt: 'desc' }, { id: 'desc' }],
+      });
+      return payments.map(({ invoice, amount, paidAt, ...payment }) => ({
+        ...invoice, amount, paidAt, payment,
+      }));
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 
     const actorIds = new Set<string>();
     for (const inv of invoices) {
@@ -106,7 +97,7 @@ export async function GET(request: NextRequest) {
     const actorMap = new Map(actors.map((a) => [a.id, a]));
 
     const activities = invoices.map((inv) => {
-      const gatewayPayment = inv.payments[0];
+      const gatewayPayment = inv.payment;
       const manualPayment = inv.userId && inv.manualPayments[0]?.userId === inv.userId ? inv.manualPayments[0] : null;
 
       let methodLabel: string;
