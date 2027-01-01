@@ -237,6 +237,7 @@ async function main() {
   assert.equal(second.printRun.startOffset,500);
   assert.ok(second.html.includes(root+'-0501') && second.html.includes(last));
   await set(last,{status:'ACTIVE',firstLoginAt:new Date()});
+  await expect(get(isolated.id,'chunk=0'),409);
   await expect(get(id,'chunk=1'),409);
   await expect(get(id,'download=all-csv'),409);
   await expect(get(csv.id,'download=all-csv'),409);
@@ -256,9 +257,20 @@ async function main() {
   assert.equal((await detail(id)).chunks[1].status,'failed');
   await set(last,{status:'WAITING',firstLoginAt:null});
   await expect(get(id,'chunk=1'),409);
-  await set(last,{id:root+'reissued'});
-  await expect(get(isolated.id,'chunk=0'),409);
-  await expect(make({codes:[last],voucherIds:[last]}),409);
+  // Part 2 has now been rendered. Its proof must prevent an identity swap
+  // and physical deletion even if someone restores the WAITING flag.
+  assert.equal(await db.voucherProtection.count({where:{voucherId:last,kind:'OUTPUT'}}),1);
+  await assert.rejects(set(last,{id:root+'reissued'}),{code:'P2003'});
+  await assert.rejects(db.hotspotVoucher.delete({where:{id:last}}),{code:'P2003'});
+  // Exercise the stale-reference guard independently on an unprinted fixture.
+  const unused = root+'unused';
+  await db.hotspotVoucher.create({data:{id:unused,profileId:root,code:unused,batchCode:root,
+    routerId:root,snapshotSellingPrice:200,voucherType:'username_only'}});
+  const prepared = await create({codes:[unused],voucherIds:[unused]});
+  await set(unused,{id:root+'replacement'});
+  await expect(get(prepared.id,'chunk=0'),409);
+  await expect(make({codes:[unused],voucherIds:[unused]}),409);
+  await db.hotspotVoucher.delete({where:{id:root+'replacement'}});
   const disabled = await create({codes:[last]});
   await db.radcheck.create({data:{username:last,attribute:'Auth-Type',op:':=',value:'Reject'}});
   await expect(get(disabled.id,'chunk=0'),409);
@@ -285,6 +297,7 @@ async function main() {
 }
 main().catch(error=>{ console.error(error); process.exitCode=1; }).finally(async()=>{
   await db.radcheck.deleteMany({where:{username:root+'0501'}});
+  await db.voucherProtection.deleteMany({where:{voucher:{profileId:root},kind:'OUTPUT'}});
   await db.hotspotVoucher.deleteMany({where:{profileId:root}});
   await db.hotspotProfile.deleteMany({where:{id:root}});
   await db.voucherTemplate.deleteMany({where:{id:root}});

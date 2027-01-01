@@ -41,6 +41,7 @@ M	backend/src/server/services/voucher-print.service.ts	حماية إخراج ا�
 A	backend/src/server/services/voucher-protection.ts	حفظ إثبات الإخراج والمحاولات بعد التنظيف
 A	backend/src/server/services/voucher-removal-input.ts	مخطط المعاينة والتأكيد والحدود
 A	backend/src/server/services/voucher-removal.ts	التصنيف والأدلة والتأكيد والمعاملة والتدقيق
+M	backend/tests/agent-quote.lab.cjs	إثبات توثيق طباعة الموزع قبل تنظيف بيانات المختبر
 M	backend/tests/central-failover.lab.cjs	تأهيل قواعد المخزون والتكامل والتوافق مع الترحيل
 M	backend/tests/inventory-deletion.test.mjs	تأهيل قواعد المخزون والتكامل والتوافق مع الترحيل
 M	backend/tests/p0-owners.lab.cjs	تأهيل قواعد المخزون والتكامل والتوافق مع الترحيل
@@ -48,10 +49,12 @@ M	backend/tests/p0-stabilization.test.mjs	تأهيل قواعد المخزون �
 M	backend/tests/p0-upgrade.lab.cjs	تأهيل قواعد المخزون والتكامل والتوافق مع الترحيل
 M	backend/tests/p2-scoped-endpoints-isolation.test.mjs	تأهيل قواعد المخزون والتكامل والتوافق مع الترحيل
 M	backend/tests/phase8-production-hardening.test.ts	تأهيل قواعد المخزون والتكامل والتوافق مع الترحيل
+M	backend/tests/print-stock.lab.cjs	رفض تغيير هوية كرت مطبوع واختبار تغير معرّف كرت غير مطبوع بصورة مستقلة
 M	backend/tests/session-reconciliation.test.mjs	تأهيل قواعد المخزون والتكامل والتوافق مع الترحيل
 M	backend/tests/v24-local-update.test.mjs	تأهيل قواعد المخزون والتكامل والتوافق مع الترحيل
 M	backend/tests/v4-audit-hardening.test.mjs	تأهيل قواعد المخزون والتكامل والتوافق مع الترحيل
 M	backend/tests/voucher-export.lab.cjs	تأهيل قواعد المخزون والتكامل والتوافق مع الترحيل
+M	backend/tests/voucher-list-runtime-fixture.mjs	تجربة أحجام القائمة الخمسة بصفوف متساوية التاريخ عبر HTTP
 M	backend/tests/voucher-pdf.lab.cjs	تأهيل قواعد المخزون والتكامل والتوافق مع الترحيل
 A	backend/tests/voucher-removal.lab.cjs	اختبار التراجع والتزامن والفلاتر والمطابقة وخطط SQL
 A	backend/tests/voucher-removal.test.mjs	حالات التحقق من الطلب والحدود والرمز
@@ -77,6 +80,7 @@ A	docs/qualification/voucher-removal/evidence/upgrade.json	تقرير ونتائ
 A	docs/qualification/voucher-removal/performance.tsv	تقرير ونتائج ومقارنات وصور آمنة للمراجعة
 M	frontend/scripts/check-hadramout-branding.mjs	فحص العرض والصلاحية ومعالجات الطلب في المتصفح
 M	frontend/scripts/owners-browser.cjs	فحص العرض والصلاحية ومعالجات الطلب في المتصفح
+M	frontend/scripts/radius-central-browser.mjs	فصل دليل جلسة الراديوس عن حالة الكرت والتحقق من إخفاء التحكم عند عدم التفويض
 M	frontend/scripts/voucher-balance-browser.mjs	إثراء الرصيد المقروء عند الطلب وحجب المسحوب
 M	frontend/scripts/voucher-issuance-browser.mjs	فحص العرض والصلاحية ومعالجات الطلب في المتصفح
 A	frontend/scripts/voucher-removal-browser.cjs	اختبار الأعمدة والاختيار والرصيد والتجاوب والتأكيد

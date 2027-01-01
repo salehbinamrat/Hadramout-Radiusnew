@@ -23,7 +23,7 @@ readonly receipt=backend/prisma/migrations/20261227000400_radacct_receipt/migrat
 changes=$(repo_git diff --no-renames --name-status "$baseline" "$GITHUB_SHA" -- \
   backend/prisma/migrations backend/prisma/schema.prisma deploy/migrations-v24.json)
 if [[ "$changes" != $'A\t'"$closure"$'\nA\t'"$receipt"$'\nA\tbackend/prisma/migrations/20261229000100_router_connections/migration.sql\nA\tbackend/prisma/migrations/20261229000200_site_prefix/migration.sql\nA\tbackend/prisma/migrations/20261230000100_antenna_starlink/migration.sql\nA\tbackend/prisma/migrations/20261231000100_starlink_billing/migration.sql\nA\tbackend/prisma/migrations/20270101000100_central_presence/migration.sql\nA\tbackend/prisma/migrations/20270101000200_network_delegation/migration.sql\nA\tbackend/prisma/migrations/20270101000300_radius_remediation/migration.sql\nA\tbackend/prisma/migrations/20270101000400_router_custody/migration.sql\nA\tbackend/prisma/migrations/20270101000500_voucher_retirement/migration.sql\nM\tbackend/prisma/schema.prisma\nM\tdeploy/migrations-v24.json' ]]; then
-  echo '::error::Unexpected schema or migration history for the 48-migration switch fixture'
+  echo '::error::Unexpected schema or migration history for the 49-migration switch fixture'
   exit 1
 fi
 sha256sum --check - <<CHECKSUMS

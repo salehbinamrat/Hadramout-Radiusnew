@@ -14,6 +14,8 @@ const admin='ci-voucher-list-admin';
 const profileIds=['ci-voucher-quota','ci-voucher-unlimited'];
 const ids=Array.from({length:5},(_,i)=>'ci-voucher-list-'+i);
 const batch='CI-VOUCHER-LIST';
+const pagedBatch=batch+'-PAGED';
+const pagedIds=Array.from({length:1005},(_,i)=>'ci-page-'+String(i).padStart(4,'0'));
 try {
   await prisma.adminUser.create({data:{id:admin,username:admin,name:admin,password:'fixture-no-login',role:'SUPER_ADMIN',isActive:true}});
   for(const [i,id] of profileIds.entries()){
@@ -47,10 +49,23 @@ try {
   assert.equal(all.vouchers.filter(v=>v.profile.usageQuota===209715200).length,4);
   assert.equal(all.vouchers.filter(v=>v.profile.usageQuota===null).length,1);
   assert.ok(all.vouchers.every(v=>v.router===null&&v.agent===null&&!Object.hasOwn(v,'profile.usageQuota')));
-  const first=await get('/api/hotspot/voucher?batchCode='+batch+'&page=1&limit=2');
-  const second=await get('/api/hotspot/voucher?batchCode='+batch+'&page=2&limit=2');
-  assert.equal(first.total,5);assert.equal(first.totalPages,3);assert.equal(first.vouchers.length,2);assert.equal(second.vouchers.length,2);
-  assert.equal(new Set([...first.vouchers,...second.vouchers].map(v=>v.id)).size,4,'no duplicates between equal-timestamp pages');
+  // Keep the quota/optional-relation fixture separate from equal-timestamp pagination.
+  const createdAt=new Date();
+  await prisma.hotspotVoucher.createMany({data:pagedIds.map(id=>({id,code:id,profileId:profileIds[0],
+    batchCode:pagedBatch,createdAt,status:'WAITING',voucherType:'same',codeType:'numeric'}))});
+  for(const limit of [50,100,200,500,1000]){
+    const url='/api/hotspot/voucher?batchCode='+pagedBatch+'&limit='+limit;
+    const pages=Math.ceil(pagedIds.length/limit);
+    for(const page of new Set([1,2,pages])){
+      const result=await get(url+'&page='+page);
+      assert.equal(result.total,pagedIds.length);
+      assert.equal(result.totalPages,pages);
+      assert.equal(result.pageSize,limit);
+      assert.equal(result.currentPage,page);
+      assert.deepEqual(result.vouchers.map(v=>v.id),pagedIds.slice((page-1)*limit,page*limit));
+    }
+  }
+  console.log('PASS: 1005 equal-timestamp vouchers, all five supported page sizes, exact page membership and last page.');
   const filtered=await get('/api/hotspot/voucher?batchCode='+batch+'&profileId='+profileIds[0]+'&status=WAITING');
   assert.equal(filtered.total,4);assert.equal(filtered.vouchers.length,4);
   const noMatch=await get('/api/hotspot/voucher?batchCode='+batch+'&status=ACTIVE');
@@ -74,6 +89,7 @@ try {
   }finally{await prisma.radcheck.delete({where:{id:check.id}});}
   console.log('PASS: real authenticated voucher HTTP response contains five fixture cards, quota/null values, optional relations, pagination, filter states and dashboard count.');
 }finally{
+  await prisma.hotspotVoucher.deleteMany({where:{batchCode:pagedBatch,id:{in:pagedIds}}});
   await prisma.hotspotVoucher.deleteMany({where:{id:{in:ids}}});
   await prisma.hotspotProfile.deleteMany({where:{id:{in:profileIds}}});
   await prisma.adminUser.deleteMany({where:{id:admin}});
