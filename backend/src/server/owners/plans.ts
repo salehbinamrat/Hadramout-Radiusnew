@@ -287,7 +287,7 @@ export async function managePlans(
               days: p.validityValue,
               speed: p.speed,
               template: v.design?.name,
-              mayPreview:!!grid&&can('templates.view',targets)&&can('templates.preview_pdf',targets),
+              mayPreview: !!grid && can('templates.view', targets) && can('templates.preview_pdf', targets),
               capacity: grid ? grid.rows * grid.cols : null,
               ...(can('plans.manage_commission', targets) ? { fee: p.resellerFee } : {}),
               ...(can('plans.view_cost', targets) ? { cost: p.costPrice } : {}),
@@ -352,6 +352,11 @@ export async function managePlans(
         requireRight('plans.manage_limits', targets);
         if (b.fee || prior?.profile.resellerFee) requireRight('plans.manage_commission', targets);
         if (b.startsAt || b.endsAt) requireRight('plans.manage_schedules', targets);
+        if (x.op === 'edit') {
+          if (prior?.startsAt || prior?.endsAt) requireRight('plans.manage_schedules', previous);
+          if (prior?.designId) requireRight('plans.manage_templates', previous);
+          if (prior?.profile.resellerFee) requireRight('plans.manage_commission', previous);
+        }
         if (b.templateId) {
           for (const op of ['plans.manage_templates', 'templates.view', 'templates.assign'] as const)
             requireRight(op, targets);
@@ -464,14 +469,33 @@ export async function managePlans(
             where: { family: prior.family, profileId: { not: profileId }, status: 'PUBLISHED' },
             include: current,
           });
+          const now = new Date();
+          const cutover = prior.startsAt && prior.startsAt > now ? prior.startsAt : null;
+          if (cutover) requireRight('plans.manage_schedules', previous);
           for (const s of siblings) {
             const other = s.destinations.map((d) => d.routerId);
             if (s.edition > prior.edition || !pinned(s.destinations, org) || s.resource.organizationId !== org)
               deny();
+            // Sale windows are half-open. Do not cancel an active offer while
+            // approving a future successor, nor edit the immutable AAA terms.
+            if (s.endsAt && s.endsAt <= (cutover ?? now)) continue;
             requireRight('plans.unpublish', other);
+            if (cutover) {
+              requireRight('plans.manage_schedules', other);
+              if (s.startsAt && s.startsAt >= cutover) deny();
+            }
+            await audit(db, who, 'PLAN_SUPERSEDED', org, ctx?.member ?? null, s.profileId, {
+              successor: profileId,
+              previousEnd: s.endsAt?.toISOString() ?? null,
+              saleEnd: (cutover ?? now).toISOString(),
+              reason: x.reason,
+            });
             await db.planEdition.update({
               where: { profileId: s.profileId, revision: s.revision },
-              data: { status: 'UNPUBLISHED', revision: { increment: 1 } },
+              data: {
+                ...(cutover ? { endsAt: cutover } : { status: 'UNPUBLISHED' }),
+                revision: { increment: 1 },
+              },
             });
           }
         }

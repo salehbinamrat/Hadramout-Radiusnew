@@ -26,7 +26,7 @@ async function run(){
     ipAddress:'192.0.2.'+(i+1),authMode:'radius',secret:randomUUID()}))});
   const network=async(organizationId,routerIds,name)=>(await admin({action:'network',organizationId,name,routerIds,confirm:true})).id;
   const tarim=await network(a,['r1'],'تريم'),mukalla=await network(a,['r2','r3'],'المكلا');
-  await network(b,ids.slice(3),'غيل بن يمين');
+  const away=await network(b,ids.slice(3),'غيل بن يمين');
   await db.sessionObservation.createMany({data:ids.filter(i=>i!=='r3').map(routerId=>({routerId,kind:'acct-insert',readAt:new Date()}))});
   async function staff(username,routers,rights=operations.filter(k=>k.startsWith('plans.')||k.startsWith('vouchers.')||k.startsWith('templates.'))){
     const member=await admin({action:'save',organizationId:a,person:{username,name:'مشرف',password:randomUUID()},futureConfirmed:true,
@@ -41,6 +41,10 @@ async function run(){
     backgroundImage:'data:image/png;base64,'+image.toString('base64'),
     visualConfig:{size:{width:50,height:19},mode:'same',fit:'fill',a4:{columns:4,rows:15,marginMm:5,gapMm:0},
       items:[{id:'n',field:'username',x:1,y:3,width:48,height:10,fontPt:12,color:'#112233',bold:true,align:'center',text:''}]}}});
+  const move={action:'transfer',organizationId:a,sourceNetworkId:tarim,targetNetworkId:away,routerIds:['r1'],reason:'مراجعة الملكية'};
+  await assert.rejects(admin(move));
+  assert.equal((await db.radiusMember.findFirstOrThrow({where:{routerId:'r1'}})).networkId,tarim);
+  console.log('PASS cross-organization transfer with bound artwork denied');
   const input={title:'500',price:500,quota:'3000000000',minutes:null,days:7,up:1,down:4,fee:0,kind:'routers',ids:['r1','r2'],
     templateId:template.id,templateVersion:template.updatedAt.toISOString()};
   const make=(actor,input)=>managePlans(actor,{op:'create',input});
@@ -98,10 +102,12 @@ async function run(){
   const start=Date.now();
   const lot=await create(first,10000,both);
   console.log('MEASURE 10000 cards, five parts plus replay ms',Date.now()-start);
-  const lineInput={kind:'routers',profileId:solo.profileId,lines:[{id:'r1',total:3},{id:'r2',total:4,profileId:first.profileId}]};
+  const discount=await make(actor,{...input,title:'200',price:200,ids:['r1']});
+  await change(actor,discount,'publish');
+  const lineInput={kind:'routers',profileId:discount.profileId,lines:[{id:'r1',total:3},{id:'r2',total:4,profileId:first.profileId}]};
   const quote=await split(ctx,cred,lineInput,false);
   const receipt=await split(ctx,cred,{...lineInput,digest:quote.digest,batchCode:batch()},true);
-  for(const [i,b] of receipt.batches.entries())assert.equal(await db.hotspotVoucher.count({where:{batchCode:b.batchCode,profileId:i?first.profileId:solo.profileId}}),i?4:3);
+  for(const [i,b] of receipt.batches.entries())assert.equal(await db.hotspotVoucher.count({where:{batchCode:b.batchCode,profileId:i?first.profileId:discount.profileId,snapshotSellingPrice:i?500:200}}),i?4:3);
   console.log('PASS B03 B04 scoped batch and two independent profile IDs, quantities and replay');
   const cards=await db.hotspotVoucher.findMany({where:{batchCode:lot.batchCode},select:{id:true},take:3});
   await db.hotspotVoucher.update({where:{id:cards[0].id},data:{firstLoginAt:new Date(),status:'ACTIVE'}});
@@ -126,6 +132,17 @@ async function run(){
   assert.equal((await db.voucherPrintDesign.findUniqueOrThrow({where:{id:old.printDesignId}})).name,'تصميم أصلي');
   if(process.env.SHEET_PROOFS)require('node:fs').writeFileSync(require('node:path').join(process.env.SHEET_PROOFS,'historic-reprint.pdf'),again);
   console.log('PASS C01 C02 L04 original 10000 x 3000MB 7 days 4M, new 2000MB 5 days 2M, pinned reprint');
+  const later=await managePlans(actor,{op:'edit',profileId:discount.profileId,revision:2,input:{
+    ...input,price:300,ids:['r1'],templateId:undefined,templateVersion:undefined,startsAt:'2099-01-01T00:00:00.000Z'}});
+  await change(actor,later,'publish');
+  await review(db,ctx,one,discount.profileId,1);
+  await assert.rejects(review(db,ctx,one,later.profileId,1));
+  const {publication}=require('../src/server/owners/plan-access.ts');
+  const read=id=>db.planEdition.findUniqueOrThrow({where:{profileId:id}});
+  const at=new Date('2099-01-01T00:00:00.000Z');
+  assert.equal(publication(await read(discount.profileId),at),'UNPUBLISHED');
+  assert.equal(publication(await read(later.profileId),at),'PUBLISHED');
+  console.log('PASS scheduled successor preserves active sales until exact exclusive cutover');
   const previous=await review(db,ctx,one,next.profileId,1);
   await change(actor,next,'unpublish',2);
   await assert.rejects(issue(ctx,cred,{intent:one,total:1,part:1,batchCode:batch(),profileId:next.profileId,digest:previous.digest}));
