@@ -430,6 +430,7 @@
 | [`/api/hotspot/voucher/bulk-delete`](../backend/src/app/api/hotspot/voucher/bulk-delete/route.ts) | `POST` — |
 | [`/api/hotspot/voucher/cleanup-mikrotik`](../backend/src/app/api/hotspot/voucher/cleanup-mikrotik/route.ts) | `POST` — |
 | [`/api/hotspot/voucher/delete-expired`](../backend/src/app/api/hotspot/voucher/delete-expired/route.ts) | `POST` — |
+| [`/api/hotspot/voucher/removal`](../backend/src/app/api/hotspot/voucher/removal/route.ts) | `POST` ويب، إ |
 | [`/api/hotspot/voucher/delete-expired/scoped`](../backend/src/app/api/hotspot/voucher/delete-expired/scoped/route.ts) | `POST` — |
 | [`/api/hotspot/voucher/delete-multiple`](../backend/src/app/api/hotspot/voucher/delete-multiple/route.ts) | `POST` ويب، إ |
 | [`/api/hotspot/voucher/export`](../backend/src/app/api/hotspot/voucher/export/route.ts) | `GET` — |

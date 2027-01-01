@@ -4,6 +4,7 @@
  * @module features/hotspot/schemas
  */
 
+import { isVoucherPageSize } from '@/lib/voucher-pagination'
 import { z } from 'zod'
 
 const voucherTypeSchema = z
@@ -46,11 +47,11 @@ export const hotspotProfileSchema = z.object({
 
 export const voucherListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(200).default(20),
+  limit: z.coerce.number().int().refine(isVoucherPageSize).default(100),
   profileId: z.string().optional(),
   routerId: z.string().optional(),
   agentId: z.string().optional(),
-  status: z.enum(['WAITING', 'ACTIVE', 'USED', 'EXPIRED']).optional(),
+  status: z.enum(['WAITING', 'ACTIVE', 'SOLD', 'EXPIRED']).optional(),
   batchCode: z.string().optional(),
 })
 

@@ -1,0 +1,107 @@
+[
+  {
+    "base": "d846c60734c932d574ca52f3ebb8c1a52eef7de7",
+    "equivalentSchema": null,
+    "sha": "9df3532e5562fe139012ed4403859995c47f6e0a",
+    "mode": "sql-only",
+    "migrations": [
+      48,
+      49
+    ],
+    "preserved": true,
+    "partialFailureVerified": true,
+    "prismaRetryBlocked": null,
+    "restored": true,
+    "fixtureRows": 19
+  },
+  {
+    "base": "27928ee428f844dd0a8ce6469d4ebca961f0a613",
+    "equivalentSchema": null,
+    "sha": "9df3532e5562fe139012ed4403859995c47f6e0a",
+    "mode": "sql-only",
+    "migrations": [
+      46,
+      49
+    ],
+    "preserved": true,
+    "partialFailureVerified": true,
+    "prismaRetryBlocked": null,
+    "restored": true,
+    "fixtureRows": 19
+  },
+  {
+    "base": "ac22c2d4978f88701c34fdebd6c5bf59f0dc26ec",
+    "equivalentSchema": null,
+    "sha": "9df3532e5562fe139012ed4403859995c47f6e0a",
+    "mode": "sql-only",
+    "migrations": [
+      36,
+      49
+    ],
+    "preserved": true,
+    "partialFailureVerified": true,
+    "prismaRetryBlocked": null,
+    "restored": true,
+    "fixtureRows": 16
+  },
+  {
+    "base": "1355fbb9225bd9e80f819eb46d9179b3ce993da4",
+    "equivalentSchema": null,
+    "sha": "9df3532e5562fe139012ed4403859995c47f6e0a",
+    "mode": "sql-only",
+    "migrations": [
+      40,
+      49
+    ],
+    "preserved": true,
+    "partialFailureVerified": true,
+    "prismaRetryBlocked": null,
+    "restored": true,
+    "fixtureRows": 18
+  },
+  {
+    "base": "80e5751ba0d5102b7713db58dee02b8185b2e54b",
+    "equivalentSchema": "903835eb662146e8b6b328b6c2bd9bce95645dda",
+    "sha": "9df3532e5562fe139012ed4403859995c47f6e0a",
+    "mode": "sql-only",
+    "migrations": [
+      42,
+      49
+    ],
+    "preserved": true,
+    "partialFailureVerified": true,
+    "prismaRetryBlocked": null,
+    "restored": true,
+    "fixtureRows": 21
+  },
+  {
+    "base": "9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7",
+    "equivalentSchema": null,
+    "sha": "9df3532e5562fe139012ed4403859995c47f6e0a",
+    "mode": "sql-only",
+    "migrations": [
+      43,
+      49
+    ],
+    "preserved": true,
+    "partialFailureVerified": true,
+    "prismaRetryBlocked": null,
+    "restored": true,
+    "fixtureRows": 18
+  },
+  {
+    "base": "c45221113e0d653cb1bd027f7307bec41bd06634",
+    "equivalentSchema": null,
+    "sha": "9df3532e5562fe139012ed4403859995c47f6e0a",
+    "mode": "sql-only",
+    "migrations": [
+      45,
+      49
+    ],
+    "preserved": true,
+    "partialFailureVerified": true,
+    "prismaRetryBlocked": null,
+    "restored": true,
+    "fixtureRows": 16
+  }
+]

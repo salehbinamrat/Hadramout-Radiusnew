@@ -416,14 +416,16 @@ class _StockState extends State<_StockPanel> {
     'pause': 'تجميد',
     'stop': 'إيقاف',
     'resume': 'استئناف',
-    'delete': 'حذف نهائي',
+    'delete': 'معاينة الإزالة',
+    'retire':'إزالة مع حفظ السجل',
     'archive': 'أرشفة',
     'retry': 'إعادة طلب الفصل',
   };
   Future<void> load(int index, [Map? card, String? action]) async {
     if (busy) return;
     final session = widget.session;
-    if (card != null && action != null) {
+    final removing=action=='delete'||action=='retire';
+    if (card != null && action != null && !removing) {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -448,8 +450,27 @@ class _StockState extends State<_StockPanel> {
       message = '';
     });
     try {
-      if (card != null) {
-        final result = await ApiClient.instance.manager('transition', {
+      if (card != null && removing) {
+        final target={'scope':'selected','filters':{'batchCode':widget.batch},'ids':[card['id']]};
+        final plan=await ApiClient.instance.manager('removal',{...target,'action':'preview'},session);
+        if(!mounted || session!=widget.session)return;
+        if(plan['token'] is! String || plan['target']!=1)throw StateError('تعذرت المعاينة');
+        final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+          title:const Text('معاينة إزالة الكرت'),
+          scrollable:true,
+          content:Text("الدفعة ${widget.batch}\nالشبكات ${plan['networks']} · الراوترات ${plan['routers']}\nالباقة ${plan['profiles']}\nحذف نهائي لا يمكن التراجع عنه ${plan['hard']} · مع حفظ السجل ${plan['retired']}\nقد يحتاج إلى فصل ${plan['active']} من 1. التأكيد صالح لخمس دقائق."),
+          actions:[
+            TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('تراجع')),
+            FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('تأكيد إزالة كرت واحد')),
+          ],
+        ));
+        if(!mounted || ok!=true || session!=widget.session)return;
+        final result=await ApiClient.instance.manager('removal',{...target,'action':'confirm','token':plan['token']},session);
+        if(!mounted || session!=widget.session)return;
+        if(result['remaining']!=0 || result['target']!=1)throw StateError('تعذر التحقق');
+        message="حذف نهائي ${result['hard']} · حفظ السجل ${result['retired']} · الفصل قيد التحقق ${result['pending']}";
+      } else if (card != null) {
+        final result = await ApiClient.instance.manager('transition' , {
           'batchCode': widget.batch,
           'card': card['id'],
           'revision': card['revision'],

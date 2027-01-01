@@ -8,7 +8,7 @@ export function mapVoucherListRow(v: Record<string, any>) {
     ? Math.max(0, new Date(v.pauseDeadline).getTime() - new Date(v.pausedAt).getTime()) : null;
   return {
     ...(typeof v.scopeLabel==='string'?{scopeLabel:v.scopeLabel}:{}),
-    id: v.id, code: v.code, password: v.password,
+    available: Boolean(Number(v.available)), id: v.id, code: v.code, password: v.password,
     profileId: v.profileId, routerId: v.routerId, agentId: v.agentId,
     voucherType: v.voucherType, codeType: v.codeType, status: v.status,
     createdAt: v.createdAt, updatedAt: v.updatedAt, batchCode: v.batchCode,

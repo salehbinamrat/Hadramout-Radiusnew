@@ -171,8 +171,9 @@ try{
     await pause.click();
     await page.waitForFunction(()=>sessionStorage.getItem('access')!==null);
     await page.reload();
+    await page.locator('summary').filter({hasText:'معلّق'}).first().click();
     await page.getByText('01:00:00',{exact:true}).filter({visible:true}).first().waitFor();
-    await page.getByRole('button',{name:'إعادة التفعيل'}).first().click();
+    await page.getByLabel('إدارة الإيقاف').first().selectOption('resume');
     await page.getByLabel('سبب الإجراء').fill('اختبار');
     await page.getByRole('button',{name:'تأكيد إعادة التفعيل'}).click();
     await page.waitForFunction(()=>JSON.parse(sessionStorage.getItem('access')).pauseRevision===2);
@@ -183,7 +184,8 @@ try{
       pauseFreeze:true,frozenMs:null,remainingAtPauseMs:3600000,disconnectState:'idle'
     })));
     await page.reload();
-    await page.getByText('معلّق · تاريخ الانتهاء ثابت',{exact:true}).filter({visible:true}).first().waitFor();
+    await page.locator('summary').filter({hasText:'معلّق'}).first().click();
+    await page.getByText('تاريخ الانتهاء ثابت',{exact:true}).filter({visible:true}).first().waitFor();
     assert.equal(await page.getByText('01:00:00',{exact:true}).filter({visible:true}).count(),0);
     console.log('PASS: '+width+'px pre-activation cutoff remains fixed.');
     assert.deepEqual(errors,[]);

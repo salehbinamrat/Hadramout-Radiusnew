@@ -1,0 +1,31 @@
+id	الحالة	طبقة الاختبار	الإجراء	النتيجة الفعلية	الدليل داخل evidence
+01	PASS	Chromium وMariaDB	تحديد صفحة 453 منتظرًا و37 منتهيًا و10 نشطة ثم المتاح فقط	500 ثم 453 ثم صفر بعد تغيير حجم الصفحة	results.txt [browser-removal]
+02	PASS	MariaDB	9950 كرتًا وطلب 1000 في الصفحتين الأولى والعاشرة	1000 ثم 950 وإجمالي 10 صفحات	results.txt [bench-removal]
+03	PASS	MariaDB	معاينة وتأكيد 1000 معرّف مختلط	984 حذفًا نهائيًا و16 محفوظة منها 10 بانتظار الفصل	results.txt [bench-removal]
+04	PASS	MariaDB	طلب expired مع شبكة وراوتر ودفعة وباقة وبحث	37 مستهدفة و0 حذف نهائي و37 محفوظة و0 متبقية وثبات المجاميع	results.txt [bench-removal]
+05	PASS	MariaDB وChromium	إزالة كرت متاح والتحقق من البصمة	اختفى المعرف واستمرت حماية الكود في سجل الإصدار	results.txt [browser-removal] [bench-removal]
+06	PASS	MariaDB	منتظر مع قيد دخل أو عمولة	حفظ السجلين مع بقاء المبالغ دون تعديل	results.txt [bench-removal]
+07	PASS	MariaDB	منتظر مع أرشيف فقط	بقي 123 بايت في الأرشيف وحُفظ الكرت	results.txt [bench-removal]
+08	PARTIAL	MariaDB وFreeRADIUS ومحاكاة النقل	سحب كرت نشط وطلب فصل محدد	رفض الدخول وبقي ACK بانتظار Stop ولم يُثبت فصل جهاز RouterOS فعليًا	results.txt [run-failover] [bench-removal]
+09	PARTIAL	MariaDB ومحاكاة	عطل الراوتر ثم أعد تفعيله وأعد المحاولة	بقيت 10 جلسات مفتوحة و10 مهام ولم يولد ACK أو NAK نهاية وهمية. يلزم جهاز حقيقي	results.txt [bench-removal]
+10	PASS	FreeRADIUS وMariaDB	Start ثم Interim 150 ثم إزالة وStop 180 مرتين	سجل واحد و180 بايت وبيع واحد ورفض جديد قبل وبعد Stop	results.txt [run-failover]
+11	PASS	MariaDB	دفعة منتظر ومباع ومطبوع وموقوف ومنتهي معًا	خمسة مستهدفة وحذف نهائي واحد وأربعة محفوظة وصفر متبقٍ	results.txt [final-removal]
+12	PASS	MariaDB	حقن فشل عند إنشاء سجل الإزالة بعد الحذف داخل المعاملة	رجعت العناصر الأربعة إلى المخزون مع إمكان إعادة المحاولة بعد فشل الكتابة	results.txt [bench-removal]
+13	PASS	MariaDB	تأكيدان متزامنان بالرمز نفسه	نجح تأكيد واحد فقط ورُفضت الإعادة	results.txt [bench-removal]
+14	PASS	MariaDB	تغيير الحالة أو إثبات الإخراج أو نقل منحة بين كرتين	رُفضت اللقطة السابقة حتى عند ثبات إجمالي الراوترات	results.txt [bench-removal]
+15	PASS	معالج API وMariaDB	سحب جلسة المسؤول بعد المعاينة وتعطيل المدير واختبار هوية أخرى	رفض التأكيد القديم ولم تُنقل المعاينة لمستخدم آخر	results.txt [run-owners] [bench-removal]
+16	PASS	معالج مسؤول الشبكة وMariaDB	تجربة مفوض وغير مفوض وغياب إذن الفصل عند النشاط	منع ناقص الصلاحية وسمح بالإزالة الموثقة للمفوض على جميع الوجهات	results.txt [run-owners]
+17	PASS	معالج مسؤول الشبكة وMariaDB	دفعة مشتركة بين تريم والمكلا	منع تريم منفردة وسمح للمفوض في الشبكتين وحُفظت حالة البيع	results.txt [run-owners]
+18	PASS	Chromium	فحص الخليتين 10 و11	زر الرصيد منفصل عن إجراءات الوصول	after.png
+19	PASS	Chromium	عدّ الرؤوس والخلايا في العرض الكامل	15 و15 مقابل 14 سابقًا	results.txt [browser-removal]
+20	PASS	Chromium وMariaDB	فتح رصيد أول صف ومطابقة الهوية المقنّعة	طابقت النافذة الكرت المختار	balance.png
+21	PASS	Chromium	تحميل 1000 كرت ومراقبة الطلبات	صفر طلبات رصيد مسبقة وطلب واحد عند الضغط	results.txt [browser-removal]
+22	PASS	Chromium	فتح الرصيد مع مراقبة التحديد والكتابات	بقي المحدد صفرًا ولم تنفذ إزالة أو إيقاف	results.txt [browser-removal]
+23	PASS	Chromium	جدول وبطاقات بعروض 360 و390 و412 و768 و1280 و1920	نجحت جميع العروض في الوضعين	table-phone.png وcards-phone.png وresults.txt
+24	PASS	Chromium وفحص صور	قياس امتداد المستند وحدود أزرار التنقل والقائمة	لا تجاوز للأطراف ضمن العروض المختبرة وفحص بصري للعينات المحفوظة	after.png وtable-phone.png
+25	PASS	Chromium	العربية RTL ونهاري وليلي في العرضين	24 تركيبة لتنسيق القائمة	results.txt [browser-removal]
+26	PASS	وحدات وMariaDB	1001 معرّف ودفعة أكبر من 2000	رُفض الطلبان دون قطع أو تنفيذ جزئي	results.txt [bench-removal]
+27	PASS	MariaDB	مقارنة القيود والعمولات وأسعار البيع والاستهلاك في بيانات الاختبار	تساوت المجاميع بعد الإزالة وقبل وصول حزمة الاستهلاك المتأخرة	results.txt [bench-removal]
+28	PASS	MariaDB SQL	ترقية قواعد مأهولة واختبار فشل جزئي واستعادة	سبعة مسارات SQL محفوظة واستعادة مع اختبار مستقل لأرصدة 43 إلى 49	upgrade.json وresults.txt [run-upgrade]
+29	BLOCKED	مصدر خارجي غير متوفر	إعادة تشغيل اختبارات الإصلاح السابق الـ39	لم تتوفر المجموعة الأصلية. نجحت 39 حالة جديدة مستقلة مع اختبارات الأعمدة ولا تُنسب للأصل	results.txt [test] [browser-removal]
+30	PARTIAL	بناء ودمج محلي	Next.js وMariaDB وFreeRADIUS وFlutter وMikroTik	نجحت فحوص الويب والخادم والمختبر. توقفت تغطية الجوال عند فحص تركيب Dart ويلزم SDK وأجهزة مختبرية	results.txt وbuild.txt

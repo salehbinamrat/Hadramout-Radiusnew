@@ -1,0 +1,260 @@
+// Run only via scripts/central-failover.lab.sh with LAB_SCENARIO=removal.
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const url = new URL(process.env.DATABASE_URL);
+assert.equal(url.hostname,'127.0.0.1');
+assert.equal(url.pathname,'/phase_radsql');
+assert.equal(process.env.V24_DISPOSABLE_DB,'yes');
+assert.equal(process.env.NODE_ENV,'test');
+const {prisma:db} = require('../src/server/db/client.ts');
+const {buildOperatorScope} = require('../src/server/auth/tenant-scope.ts');
+const {listVouchers} = require('../src/server/services/hotspot.service.ts');
+const {voucherRemoval} = require('../src/server/services/voucher-removal.ts');
+const {codeDigest} = require('../src/server/services/voucher-issue.ts');
+const {loginPolicy} = require('../src/server/services/radius/login-policy.ts');
+const {changeVoucherAccess} = require('../src/server/services/voucher-access.ts');
+const {readVoucherBalance} = require('../src/server/services/radius/voucher-balance.ts');
+const ip='192.0.2.35';
+// Compare the three list modules on the same driver, schema and fixtures.
+async function compare(admin, current) {
+  const ts=require('typescript'), {createRequire}=require('node:module');
+  const ref='d846c60734c932d574ca52f3ebb8c1a52eef7de7';
+  function load(file,overrides={}) {
+    const source=require('node:child_process').execFileSync('git',['show',ref+':backend/src/'+file],{encoding:'utf8'});
+    const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
+    const get=createRequire(require('node:path').join(__dirname,'../src/',file));
+    const exports={};
+    Function('exports','require',js)(exports,name=>overrides[name]??get(name));
+    return exports;
+  }
+  const rows=load('lib/voucher-list-row.ts');
+  const filters=load('server/services/voucher-list-filters.ts',{'@/lib/voucher-list-row':rows});
+  const old=load('server/services/hotspot.service.ts',{'@/server/services/voucher-list-filters':filters});
+  const runs={before:[],after:[],large:[]};
+  for(let i=0;i<34;i++){
+    for(const key of (i%2?['before','after','large']:['large','after','before'])){
+      const limit=key==='large'?1000:500;
+      const t=performance.now();
+      const result=await (key==='before'?old.listVouchers:current)({operatorScope:admin,page:1,limit});
+      const elapsed=performance.now()-t;
+      assert.equal(result.total,9950);assert.equal(result.vouchers.length,limit);
+      if(i>=4)runs[key].push(+elapsed.toFixed(2));
+    }
+  }
+  console.log('BENCH',JSON.stringify(runs));
+}
+async function main(){
+  const admin=buildOperatorScope(await db.adminUser.create({data:{id:'root',username:'root',name:'test',role:'SUPER_ADMIN',password:randomUUID()}}));
+  await db.router.create({data:{id:'r',name:'اختبار',shortname:'r',ipAddress:ip,nasname:ip,secret:randomUUID(),authMode:'radius'}});
+  await db.radiusNetwork.create({data:{id:'n',name:'غيل بن يمين',createdBy:'root',ownerId:'root',members:{create:{routerId:'r',assignedBy:'root'}}}});
+  await db.hotspotProfile.create({data:{id:'p',name:'Lab',sellingPrice:10,costPrice:4,speed:'2M/2M',validityValue:1,validityUnit:'DAYS',sharedUsers:1,usageQuota:1048576000n}});
+  const start=new Date(Date.now()-60_000);
+  const card=i=>({id:'v'+i,code:'sim'+i,profileId:'p',routerId:'r',batchCode:i<500?'a':'b',
+    status:i<37?'EXPIRED':i<47?'ACTIVE':'WAITING',createdAt:new Date(+start-30000),
+    firstLoginAt:i<47?start:null,snapshotSellingPrice:10});
+  for(let i=0;i<9950;i+=500)await db.hotspotVoucher.createMany({data:Array.from({length:Math.min(500,9950-i)},(_,j)=>card(i+j))});
+  const session=i=>({username:card(i).code,nasipaddress:ip,acctsessionid:'s'+i,acctuniqueid:'u'+i,acctstarttime:start,
+    acctsessiontime:150,acctinputoctets:150n,acctoutputoctets:0n,calledstationid:'',callingstationid:'',acctterminatecause:'',framedipaddress:'',
+    acctstoptime:i<37?new Date():null});
+  await db.radacct.createMany({data:Array.from({length:47},(_,i)=>session(i))});
+  await db.radacctUsageArchive.create({data:{username:card(500).code,archivedInputBytes:123n,archivedTotalBytes:123n,archivedSessionsCount:1}});
+  await db.transactionCategory.create({data:{id:'lab',name:'lab',type:'INCOME'}});
+  await db.transaction.createMany({data:[0,501].map(i=>({id:'l'+i,categoryId:'lab',type:'INCOME',amount:10,description:'test',reference:'VOUCHER-'+card(i).code}))});
+  await db.transaction.create({data:{id:'fee',categoryId:'lab',type:'EXPENSE',amount:2,description:'commission',reference:'COMMISSION-'+card(502).code}});
+  const list=(q)=>listVouchers({operatorScope:admin,limit:1000,...q});
+  if(process.env.VOUCHER_BENCHMARK==='yes')await compare(admin,listVouchers);
+  const {Prisma}=require('@prisma/client');
+  const {resolveVoucherFilters,voucherRows}=require('../src/server/services/voucher-list-filters.ts');
+  for(const status of [null,'EXPIRED']){
+    const inspect={$queryRaw:async(parts,...args)=>{
+      const plan=await db.$queryRaw`EXPLAIN ${Prisma.sql(parts,...args)}`;
+      assert.ok(plan.length);
+      console.log('PLAN',status||'all',JSON.stringify(plan.map(({table,type,key,rows,Extra})=>
+        ({table,type,key,rows:String(rows),Extra}))));
+      return [];
+    }};
+    await voucherRows(inspect,resolveVoucherFilters({operatorScope:admin,status}),1000,0);
+  }
+  const page=await list({limit:500,batchCode:'a'});
+  assert.equal(page.vouchers.length,500);
+  assert.equal(page.vouchers.filter(x=>x.status==='WAITING').length,453);
+  const times=[];
+  for(let n=0;n<12;n++){
+    const t=performance.now();
+    const data=await list({page:n%2?10:1});
+    if(n>1)times.push(Math.round(performance.now()-t));
+    assert.equal(data.total,9950);assert.equal(data.totalPages,10);
+    assert.equal(data.vouchers.length,n%2?950:1000);
+  }
+  console.log('PASS 01/02 500/453 and 9950/1000/950, alternating pages ms',times.join(','));
+  const execute=(data)=>voucherRemoval(db,{admin},data);
+  const preview=(data)=>execute({...data,action:'preview'});
+  const confirm=(data,p)=>execute({...data,action:'confirm',token:p.token});
+  const selected=(...nums)=>({scope:'selected',filters:{},ids:nums.map(i=>card(i).id)});
+  const stock=async()=>({
+    ledger:await db.transaction.aggregate({_sum:{amount:true},_count:true}),
+    sessions:await db.radacct.aggregate({_sum:{acctinputoctets:true,acctsessiontime:true},_count:true}),
+    sales:await db.hotspotVoucher.aggregate({where:{firstLoginAt:{not:null}},_sum:{snapshotSellingPrice:true},_count:true}),
+    commissions:await db.transaction.aggregate({where:{type:'EXPENSE'},_sum:{amount:true}}),
+    archived:await db.radacctUsageArchive.aggregate({_sum:{archivedTotalBytes:true}}),
+  });
+  const before=await stock();
+  const expired={scope:'expired',filters:{networkId:'n',profileId:'p',routerId:'r',batchCode:'a',search:'sim'}};
+  // Supply a session at the NextAuth boundary only. Keep live middleware, route
+  // guards, scopes, balance queries, preview and transaction on the real DB.
+  let identity=null;
+  for(const [file,exports] of [['next-auth',{getServerSession:async()=>identity}],
+    ['../src/server/auth/config.ts',{authOptions:{}}]]) {
+    const name=require.resolve(file);
+    require.cache[name]={id:name,filename:name,loaded:true,exports};
+  }
+  const api=require('../src/app/api/hotspot/voucher/route.ts');
+  const detail=require('../src/app/api/hotspot/voucher/[id]/route.ts');
+  const remove=require('../src/app/api/hotspot/voucher/removal/route.ts');
+  const route=data=>remove.POST(new Request('http://localhost/api/hotspot/voucher/removal',{
+    method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)}));
+  const query={...selected(9504),action:'preview'};
+  assert.equal((await route(query)).status,401);
+  identity={user:{id:'root',role:'SUPER_ADMIN'}};
+  assert.equal((await api.DELETE()).status,409);
+  const plan=await route(query);
+  assert.equal(plan.status,200);
+  const submit={...query,action:'confirm',token:(await plan.json()).token};
+  await db.adminUser.update({where:{id:'root'},data:{isActive:false}});
+  assert.equal((await route(submit)).status,403);
+  await db.adminUser.update({where:{id:'root'},data:{isActive:true}});
+  assert.equal((await route({...submit,token:'0'.repeat(64)})).status,409);
+  console.log('PASS live route middleware 401 anonymous, 403 disabled, 409 legacy DELETE and unknown confirmation');
+  if(process.env.VOUCHER_TEST_SHOTS) {
+    async function read(response){
+      const result=await response;
+      assert.equal(result.status,200);
+      return result.json();
+    }
+    await require('../../frontend/scripts/voucher-removal-browser.cjs')({
+      list:q=>read(api.GET(new Request('http://localhost/api/hotspot/voucher?'+new URLSearchParams(q)))),
+      execute:data=>read(route(data)),
+      balance:async id=>(await read(detail.GET(new Request('http://localhost'),{params:Promise.resolve({id})}))).balance,
+    });
+  }
+  const p=await preview(expired);
+  assert.equal(p.hard,0); assert.equal(p.retired,37);
+  assert.equal((await confirm(expired,p)).remaining,0);
+  assert.equal((await list({status:'EXPIRED'})).total,0);
+  assert.deepEqual(await stock(),before);
+  assert.equal((await loginPolicy(db,card(0).code,ip)).kind,'deny');
+  await assert.rejects(changeVoucherAccess(admin,{id:'v0',revision:1,action:'resume',reason:'test'}));
+  await assert.rejects(db.hotspotVoucher.update({where:{id:'v0'},data:{pausedAt:null,retiredAt:null}}));
+  await assert.rejects(db.hotspotVoucher.delete({where:{id:'v0'}}));
+  console.log('PASS 04/27 37/0/37/0 preserved',JSON.stringify(before,(_,v)=>typeof v==='bigint'?String(v):v));
+  await assert.rejects(preview(expired));
+  await assert.rejects(preview({scope:'batch',filters:{batchCode:'b'}}),/2000/);
+  await assert.rejects(preview(selected(...Array.from({length:1001},(_,i)=>i))),/1000/);
+  const mixed=selected(500,501,502,503);
+  const pm=await preview(mixed);
+  assert.equal(pm.hard,1);assert.equal(pm.retired,3);
+  await db.$executeRawUnsafe("CREATE TRIGGER simulate_write_failure BEFORE INSERT ON voucher_retirements FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='lab'");
+  await assert.rejects(confirm(mixed,pm));
+  assert.equal(await db.hotspotVoucher.count({where:{id:{in:mixed.ids},retiredAt:null}}),4);
+  await db.$executeRawUnsafe('DROP TRIGGER simulate_write_failure');
+  const results=await Promise.allSettled([confirm(mixed,pm),confirm(mixed,pm)]);
+  assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
+  await assert.rejects(confirm(mixed,pm));
+  assert.ok(await db.voucherCodeHistory.findUnique({where:{digest:codeDigest(card(503).code)}}));
+  const swap=selected(9501,9502);
+  await db.voucherRadiusGrant.create({data:{voucherId:'v9501',ownerId:'root',routerId:'r'}});
+  const allocation=await preview(swap);
+  await db.voucherRadiusGrant.updateMany({where:{voucherId:'v9501'},data:{voucherId:'v9502'}});
+  await assert.rejects(confirm(swap,allocation));
+  const alias=card(9503).code;
+  await db.pppoeUser.create({data:{id:'alias',username:alias,name:'test',phone:'test',password:randomUUID(),routerId:'r'}});
+  await db.radcheck.create({data:{username:alias,attribute:'Auth-Type',op:':=',value:'Accept'}});
+  const collision=selected(9503);
+  const held=await confirm(collision,await preview(collision));
+  assert.equal(held.hard,0);
+  assert.equal(held.retired,1);
+  assert.equal(await db.radcheck.count({where:{username:alias}}),1);
+  assert.equal(await db.radcheck.count({where:{username:alias,value:'Accept'}}),1);
+  assert.equal(await db.pppoeUser.count({where:{username:alias}}),1);
+  console.log('PASS grant change without changing union invalidates preview, PPPoE collision retained auth');
+  const changed=selected(505);
+  const pc=await preview(changed);
+  await db.hotspotVoucher.update({where:{id:'v505'},data:{status:'SOLD'}});
+  await assert.rejects(confirm(changed,pc));
+  const revoked=await preview(changed);
+  await db.adminUser.update({where:{id:'root'},data:{isActive:false}});
+  await assert.rejects(confirm(changed,revoked));
+  await db.adminUser.update({where:{id:'root'},data:{isActive:true}});
+  await db.voucherRemovalPreview.updateMany({data:{expiresAt:new Date(0)}});
+  await assert.rejects(confirm(changed,revoked));
+  console.log('PASS 05/06/07/12/13/14/15/26 ledger, commission, archive, rollback, concurrency, drift, expiry, role');
+  await db.hotspotVoucher.update({where:{id:'v510'},data:{agentPrintedAt:start}});
+  await db.hotspotVoucher.update({where:{id:'v511'},data:{pausedAt:start}});
+  await db.radpostauth.create({data:{username:card(512).code,pass:'',reply:'Access-Reject'}});
+  const {protectOutput,purgeAttempts}=require('../src/server/services/voucher-protection.ts');
+  const {retryRetiredVouchers}=require('../src/server/services/voucher-access.ts');
+  const printed=await db.hotspotVoucher.findUniqueOrThrow({where:{id:'v513'}});
+  const oldPlan=await preview(selected(513));
+  await db.$transaction(tx=>protectOutput(tx,[printed]));
+  await assert.rejects(confirm(selected(513),oldPlan));
+  assert.equal((await preview(selected(513))).retired,1);
+  await db.radiusAttempt.create({data:{id:'e'.repeat(32),voucherId:'v514',routerId:'r',sourceIp:ip,
+    createdAt:new Date(Date.now()-172800000),outcome:'REJECT'}});
+  await db.$transaction(purgeAttempts);
+  assert.equal(await db.radiusAttempt.count(),0);
+  assert.equal((await preview(selected(514))).retired,1);
+  const many=selected(...Array.from({length:1004},(_,i)=>i+37).filter(i=>i<500||i>503));
+  const t=performance.now();
+  const pmany=await preview(many);
+  const t2=performance.now();
+  assert.equal(pmany.active,10); assert.equal(pmany.retired,16);
+  const result=await confirm(many,pmany);
+  assert.equal(result.pending,10);assert.equal(result.target,1000);
+  console.log('PASS 03/11 1000 mixed preview/commit ms',Math.round(t2-t),Math.round(performance.now()-t2));
+  assert.deepEqual(await stock(),before);
+  assert.equal(await db.radacct.count({where:{acctstoptime:null}}),10);
+  assert.equal(await db.hotspotVoucher.count({where:{retirementRetryAt:{not:null}}}),10);
+  await assert.rejects(db.$transaction(tx=>protectOutput(tx,[printed])));
+  await db.router.update({where:{id:'r'},data:{isActive:false}});
+  await retryRetiredVouchers();
+  assert.equal(await db.radacct.count({where:{acctstoptime:null}}),10);
+  assert.equal(await db.hotspotVoucher.count({where:{retirementRetryAt:{not:null}}}),10);
+  console.log('PASS disconnected NAS simulated, pending queue, no invented accounting; protected output and attempts');
+  await db.router.update({where:{id:'r'},data:{isActive:true}});
+  const sent=[];
+  const retry=(i,send)=>changeVoucherAccess(admin,{id:card(i).id,revision:1,action:'retry',reason:'test'},send);
+  const ack=await retry(37,async request=>{sent.push(request.acctSessionId); return {success:true}});
+  assert.equal(ack.disconnectState,'awaiting_stop');
+  assert.equal(await db.radacct.count({where:{acctstoptime:null}}),10);
+  const nak=await retry(38,async request=>{sent.push(request.acctSessionId);return {success:false,rejected:true}});
+  assert.equal(nak.disconnectState,'pending');
+  assert.deepEqual(sent,['s37','s38']);
+  assert.equal(await db.radacct.count({where:{acctstoptime:null}}),10);
+  console.log('PASS 08/09 simulated reconnected NAS, targeted ACK awaits Stop, NAK remains pending');
+  for(let i=0;i<2;i++)await db.radacct.update({where:{acctuniqueid:'u37'},data:{acctinputoctets:180n,acctstoptime:new Date()}});
+  assert.equal((await db.radacct.aggregate({_sum:{acctinputoctets:true}}))._sum.acctinputoctets,47n*150n+30n);
+  assert.equal(await readVoucherBalance(db,admin,'v37'),null);
+  console.log('PASS 10 SQL late stop 150 -> 180 twice, delta 30, no synthetic Stop');
+  const batchCode='inventory-split';
+  await db.hotspotVoucher.createMany({data:[
+    {...card(11000),batchCode,status:'SOLD',soldAt:start},
+    {...card(11001),batchCode,agentPrintedAt:start},
+    {...card(11002),batchCode,status:'EXPIRED',firstLoginAt:start},
+    {...card(11003),batchCode,pausedAt:start},
+    {...card(11004),batchCode},
+  ]});
+  const batch={scope:'batch',filters:{batchCode}};
+  const batchResult=await confirm(batch,await preview(batch));
+  assert.deepEqual([batchResult.target,batchResult.hard,batchResult.retired,batchResult.remaining],[5,1,4,0]);
+  await db.agent.createMany({data:['distribution','external'].map(id=>({id,name:id,phone:id}))});
+  await db.hotspotVoucher.createMany({data:['distribution','external'].map((agentId,i)=>({
+    ...card(12000+i),batchCode:'date',agentId,createdAt:new Date('2028-02-28T21:00:00Z'),
+  }))});
+  const date={scope:'filtered',filters:{createdOn:'2028-02-29',agentId:'distribution',routerId:'r',networkId:'n',profileId:'p',batchCode:'date',search:'sim12'}};
+  const dated=await confirm(date,await preview(date));
+  assert.equal(dated.retired,1);
+  assert.equal(dated.target,1);
+  assert.equal(await db.hotspotVoucher.count({where:{batchCode:'date',agentId:'external',retiredAt:null}}),1);
+  console.log('PASS 11 whole batch 5/1/4/0 including sold, printed, expired, paused and unused. Aden date and distributor filter excluded the other agent');
+}
+main().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>db.$disconnect());

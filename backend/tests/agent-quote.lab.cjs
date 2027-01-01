@@ -12,7 +12,7 @@ test('M15 | one reviewed agent quote, charge and batch', async t => {
   assert.equal(url.host, '127.0.0.1:3306');
   assert.equal(url.pathname, '/phase2_agent');
   assert.equal(url.search, '');
-  const db = globalThis.prisma = new PrismaClient();
+  const db = globalThis.prisma = new PrismaClient(require('../prisma/lab-driver.ts').labDriver());
   const key = 'q'+crypto.randomUUID().slice(0,8);
   const profileId = key+'p', agentId = key+'a', routerId = key+'r';
   let fail = false, notices = 0, adminNotices = 0, rejectPush = false;
@@ -482,6 +482,7 @@ test('M15 | one reviewed agent quote, charge and batch', async t => {
           return result.attemptId;
         };
         const first=await print('58');
+        assert.equal(await db.voucherProtection.count({where:{voucherId:card.id,kind:'OUTPUT'}}),1);
         assert.equal(await finishAgentPrint(distributor,first,'CONFIRMED'),false);
         assert.equal(await finishAgentPrint(agentId,first,'FAILED'),true);
         assert.equal((await details()).agentPrintCount,0);
@@ -531,6 +532,7 @@ test('M15 | one reviewed agent quote, charge and batch', async t => {
     await db.radgroupreply.deleteMany({where:{groupname:{startsWith:'hotspot-'+key+'-'+key}}});
     await db.radcheck.deleteMany({where:{username:{startsWith:key}}});
     await db.radusergroup.deleteMany({where:{username:{startsWith:key}}});
+    await db.voucherProtection.deleteMany({where:{voucher:{agentId,profileId},kind:'OUTPUT'}});
     await db.hotspotVoucher.deleteMany({where:{agentId}});
     await db.agentSale.deleteMany({where:{agentId}});
     await db.activityLog.deleteMany({where:{username:key,action:'AGENT_GENERATE_VOUCHER'}});

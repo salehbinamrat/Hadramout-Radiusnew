@@ -109,9 +109,9 @@ async function test() {
   assert.equal((await handler.GET({url:'http://localhost/?createdOn=2028-02-29&createdOn=2028-03-01'})).status,400);
   const snapshot = list.snapshot;
   assert.match(snapshot,/^[a-f0-9]{64}$/);
-  const page2 = await listVouchers({...filters,operatorScope:scope,limit:1,page:2});
-  assert.equal(page2.snapshot,snapshot);
-  assert.equal(page2.vouchers[0].code,pdfData.rows[1][1]);
+  const short = await listVouchers({...filters,operatorScope:scope,limit:50,page:1});
+  assert.equal(short.snapshot,snapshot);
+  assert.equal(short.vouchers[1].code,pdfData.rows[1][1]);
   const bound = {...filters,expectedTotal:'2',snapshot};
   const current = await request(bound);
   assert.equal(current.status,200);
@@ -204,6 +204,9 @@ async function test() {
   const listMs=Date.now()-started;
   assert.equal(large.total,10001);
   assert.equal(large.vouchers.length,100);
+  const page2=await listVouchers({batchCode:largeBatch,operatorScope:scope,page:2,limit:50});
+  assert.equal(page2.snapshot,large.snapshot);
+  assert.deepEqual(page2.vouchers.map(v=>v.id),large.vouchers.slice(50).map(v=>v.id));
   assert.equal(large.stats.matchedValue,1000100);
   const largeQuery = {batchCode:largeBatch,snapshot:large.snapshot,expectedTotal:'10001'};
   assert.equal((await request(largeQuery)).status,413);

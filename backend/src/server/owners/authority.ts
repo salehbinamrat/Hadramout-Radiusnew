@@ -24,6 +24,7 @@ export const operations = [
   'vouchers.resume',
   'vouchers.disconnect',
   'vouchers.delete',
+  'vouchers.retire',
   'vouchers.archive',
   'vouchers.batch_history',
   'vouchers.print',

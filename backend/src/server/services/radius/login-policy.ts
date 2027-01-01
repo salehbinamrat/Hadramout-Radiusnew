@@ -9,6 +9,7 @@ type LoginRow = {
   isActive: Flag;
   authMode: string;
   voucherId: string | null;
+  retiredAt?: Date | null;
   voucherRouter: string | null;
   kind?:string|null; validScope?:Flag; sameNetwork?:Flag;
   granted?: string | null;
@@ -42,7 +43,7 @@ export async function loginPolicy(db: LoginStore, username: string, source?: str
   const rows = await db.$queryRaw<LoginRow[]>`
     SELECT n.id AS nasId, n.isActive, n.authMode,
            u.id AS userId, u.routerId AS userRouter, u.status, u.expiredAt, u.autoIsolationEnabled,
-           v.id AS voucherId, v.routerId AS voucherRouter, g.router_id AS granted, vs.kind,
+           v.id AS voucherId, v.retired_at AS retiredAt, v.routerId AS voucherRouter, g.router_id AS granted, vs.kind,
            (rm.networkId IS NOT NULL AND rm.networkId=base.networkId) AS sameNetwork,
            EXISTS(SELECT 1 FROM voucher_nas_access av WHERE av.routerId=n.id AND av.voucherId=v.id) AS validScope
       FROM nas n
@@ -59,6 +60,7 @@ export async function loginPolicy(db: LoginStore, username: string, source?: str
   if (rows.length !== 1) return denied();
   const row = rows[0];
   if (evidence) evidence.nasId=row.nasId;
+  if (row.retiredAt) return denied();
   if (row.voucherId !== null && row.userId !== null) return denied();
   const owner = row.voucherId !== null ? row.voucherRouter : row.userRouter;
   const secondary = row.voucherId !== null && row.granted === row.nasId && owner!==null;

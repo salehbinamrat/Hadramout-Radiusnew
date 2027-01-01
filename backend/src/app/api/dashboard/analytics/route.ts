@@ -195,7 +195,7 @@ export async function GET(request: NextRequest) {
 
       const vouchersByStatus = await prisma.hotspotVoucher.groupBy({
         by: ['status'],
-        where: voucherBaseWhere as any,
+        where: {...(voucherBaseWhere as any), retiredAt:null},
         _count: true,
       });
 

@@ -15,7 +15,7 @@ async function main(){
   }
   await db.hotspotProfile.create({data:{id:'classic',name:'P',sellingPrice:10,costPrice:5,speed:'2M/2M',validityValue:1,validityUnit:'DAYS',sharedUsers:1,usageQuota:1000n}})
   for(const id of ['legacy1','legacy2']){
-    await db.hotspotVoucher.create({data:{id,code:id,profileId:'classic',routerId:id==='legacy1'?'old1':null}})
+    await db.hotspotVoucher.create({select:{id:true},data:{id,code:id,profileId:'classic',routerId:id==='legacy1'?'old1':null}})
   }
   await db.voucherRadiusGrant.create({data:{voucherId:'legacy1',ownerId:'old1',routerId:'old2'}})
   await db.radacct.create({data:{username:'legacy1',nasipaddress:ip(2),acctsessionid:'old',acctuniqueid:'old',

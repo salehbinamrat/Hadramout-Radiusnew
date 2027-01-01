@@ -201,28 +201,29 @@ try {
       };
     });
     await p.addScriptTag({ content: outputFiles[0].text });
-    await p.locator('summary').filter({ hasText: 'تتبّع الدخول' }).click();
+    const attempts = p.locator('details').filter({ has: p.locator('summary', {hasText:'تتبّع الدخول'}) });
+    await attempts.locator('summary').filter({ hasText: 'تتبّع الدخول' }).click();
     await p.getByText(/لم تتأكد محاسبة/).waitFor();
     await p.getByText(/العنوانان مختلفان/).waitFor();
     await p.getByText(/دون إثبات أن الفصل إداري/).waitFor();
     const mismatch = p.getByText(/تعذرت مطابقة محاسبة الفصل مع الجلسة/);
     await mismatch.waitFor();
     assert.doesNotMatch(await mismatch.locator('..').innerText(), /انتهت الجلسة|أكّد الراوتر/);
-    await p
-      .locator('details')
+    await attempts
       .getByText(/بانتظار المحاسبة النهائية/)
       .waitFor();
-    await p
-      .locator('details')
+    await attempts
       .getByText(/انتهت الجلسة دون تأكيد طلب الفصل/)
       .waitFor();
+    await p.locator('#paused summary').click();
     await p
       .locator('#paused')
       .getByText(/بانتظار المحاسبة النهائية/)
       .waitFor();
-    assert.equal(await p.locator('#paused button').count(), 0);
+    assert.equal(await p.locator('#paused :is(button,select)').count(), 0);
+    await p.locator('#review-stop summary').click();
     await p.locator('#review-stop').getByText(/الفصل غير مؤكد.*سجل المحاسبة/).waitFor();
-    assert.equal(await p.locator('#review-stop button').count(), 0);
+    assert.equal(await p.locator('#review-stop :is(button,select)').count(), 0);
     await p.locator('summary').filter({ hasText: 'مطابقة الكروت' }).click();
     assert.equal(await p.locator('option[value="*"]').count(), 0);
     await p.locator('select').selectOption('n');

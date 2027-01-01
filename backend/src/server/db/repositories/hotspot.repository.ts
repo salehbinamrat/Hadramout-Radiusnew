@@ -1,3 +1,4 @@
+import { voucherPageSize } from '@/lib/voucher-pagination'
 import 'server-only'
 /**
  * Hotspot Repository — Data Access Layer
@@ -40,22 +41,24 @@ export const hotspotRepository = {
   // ----- Vouchers -----
   findVoucherById(id: string) {
     return prisma.hotspotVoucher.findUnique({
-      where: { id },
+      where: { id, retiredAt: null },
       include: { profile: true, router: true },
     })
   },
 
   findVoucherByCode(code: string) {
-    return prisma.hotspotVoucher.findUnique({ where: { code } })
+    return prisma.hotspotVoucher.findUnique({ where: { code, retiredAt: null } })
   },
 
   findVouchersByBatch(batchCode: string) {
-    return prisma.hotspotVoucher.findMany({ where: { batchCode } })
+    return prisma.hotspotVoucher.findMany({ where: { batchCode, retiredAt: null } })
   },
 
-  async findPaginatedVouchers({ page = 1, limit = 20, profileId, routerId, agentId, status, batchCode }: VoucherListParams) {
+  async findPaginatedVouchers({ page = 1, limit: requestedLimit, profileId, routerId, agentId, status, batchCode }: VoucherListParams) {
+    const limit = voucherPageSize(requestedLimit)
     const skip = (page - 1) * limit
     const where: Prisma.hotspotVoucherWhereInput = {
+      retiredAt: null,
       ...(profileId && { profileId }),
       ...(routerId && { routerId }),
       ...(agentId && { agentId }),
@@ -68,7 +71,7 @@ export const hotspotRepository = {
         where,
         skip,
         take: limit,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         include: { profile: true },
       }),
       prisma.hotspotVoucher.count({ where }),
@@ -78,14 +81,10 @@ export const hotspotRepository = {
   },
 
   updateVoucher(id: string, data: Prisma.hotspotVoucherUpdateInput) {
-    return prisma.hotspotVoucher.update({ where: { id }, data })
-  },
-
-  deleteVoucher(id: string) {
-    return prisma.hotspotVoucher.delete({ where: { id } })
+    return prisma.hotspotVoucher.update({ where: { id, retiredAt: null }, data })
   },
 
   countByStatus(status: string) {
-    return prisma.hotspotVoucher.count({ where: { status: status as hotspot_vouchers_status } })
+    return prisma.hotspotVoucher.count({ where: { retiredAt: null, status: status as hotspot_vouchers_status } })
   },
 }

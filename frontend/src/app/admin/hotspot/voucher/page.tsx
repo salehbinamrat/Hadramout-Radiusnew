@@ -18,7 +18,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Pagination } from "@/components/Pagination"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
+import {VoucherRemoval, type RemovalTarget, type RemovalResult} from '@/components/hotspot/VoucherRemoval'
 import { Plus, Loader2, Trash2, Ticket, Printer, Check, Download, Upload, MessageCircle, Wifi, Pencil, Search, X, Layers } from "lucide-react"
 import { BatchPrintJobModal } from "./_components/BatchPrintJobModal"
 import { useAdminPermissions } from '@/app/admin/admin-context'
@@ -36,6 +36,7 @@ import { VoucherAccess, type AccessCard } from './_components/VoucherAccess'
 import { VoucherQuickView } from './_components/VoucherQuickView'
 type PdfDraft = Pick<VoucherIssueDraft,'operatorId'|'batchCode'|'pdfTemplateId'|'totalQuantity'> & { options: { profileId: string } }
 interface Voucher extends AccessCard {
+  available?:boolean;
   scopeLabel?:string;
   extraRouterIds?:string[];
   id: string; code: string; password: string | null; batchCode: string | null;
@@ -57,6 +58,7 @@ interface ProfilesResponse { profiles: Profile[] }
 interface AgentsResponse { agents: Agent[] }
 interface VoucherTemplate { id: string; name: string; isActive: boolean; isDefault: boolean }
 interface VoucherListResponse {
+  networks?: {id:string;name:string}[];
   vouchers: Voucher[];
   batchPdf?: { batchCode:string; total:number; profileId:string; printCount:number; lastPdfAt:string|null } | null;
   snapshot?: string;
@@ -65,8 +67,8 @@ interface VoucherListResponse {
   total: number;
   stats: { total: number; waiting: number; active: number; expired: number; sold: number; matchedValue: number; matchedUnknown: number; totalValue: number };
 }
-interface VoucherDeleteResponse { count: number }
-interface VoucherDeleteMultipleResponse { deleted: number }
+
+
 interface VoucherWhatsAppResponse { success: boolean; error?: string }
 interface PdfExportResponse {
   pdfData: ReportTable & { generatedAt: string };
@@ -85,7 +87,7 @@ export default function HotspotVoucherPage() {
   }
   const canReadProfiles = permissions.includes('hotspot.view');
   return <VoucherList canPrint={permissions.includes('vouchers.print')||session.user.role==='SUPER_ADMIN'} canExport={permissions.includes('vouchers.export')||session.user.role==='SUPER_ADMIN'} globalAdmin={session.user.role==='SUPER_ADMIN'} key={account} cacheScope={cacheScope} operatorId={operatorId}
-    canDelete={permissions.includes('vouchers.delete')} canSend={permissions.includes('whatsapp.send')}
+    canDelete={session.user.role==='SUPER_ADMIN' || permissions.includes('vouchers.delete')} canSend={permissions.includes('whatsapp.send')}
     canManage={permissions.includes('hotspot.manage')} canReadProfiles={canReadProfiles} canIssue={canReadProfiles && permissions.includes('vouchers.generate')} />;
 }
 
@@ -102,11 +104,12 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
     phase: '' | 'generating' | 'done' | 'error';
     batchCode: string; count: number; errorMsg: string;
   }>({ open: false, current: 0, total: 0, phase: '', batchCode: '', count: 0, errorMsg: '' })
-  const [deleteBatchCode, setDeleteBatchCode] = useState<string | null>(null)
+  const [removal, setRemoval] = useState<RemovalTarget>()
+  const [filterNetwork,setFilterNetwork] = useState("")
   const [selection, setSelectedVouchers] = useState<string[]>([])
   const [printSelection, setPrintSelection] = useState<Array<{id: string; code: string}> | null>(null)
   const [isBatchPrintModalOpen, setIsBatchPrintModalOpen] = useState(false)
-  const [deletingVouchers, setDeletingVouchers] = useState(false)
+
   const [isWhatsAppDialogOpen, setIsWhatsAppDialogOpen] = useState(false)
   const [whatsappPhone, setWhatsappPhone] = useState('')
   const [sendingWhatsApp, setSendingWhatsApp] = useState(false)
@@ -155,13 +158,10 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(100)
   const [isSSEConnected, setIsSSEConnected] = useState(false)
-  const [deleteOverlay, setDeleteOverlay] = useState<{
-    open: boolean; phase: '' | 'deleting' | 'done' | 'error';
-    count: number; label: string; errorMsg: string;
-  }>({ open: false, phase: '', count: 0, label: '', errorMsg: '' })
 
   // ─── React Query: Voucher list (filters + pagination + 30s polling) ──────────
   const voucherFilters = {
+    networkId:filterNetwork || undefined,
     profileId: filterProfile && filterProfile !== 'all' ? filterProfile : undefined,
     batchCode: filterBatch && filterBatch !== 'all' ? filterBatch : undefined,
     status: filterStatus && filterStatus !== 'all' ? filterStatus : undefined,
@@ -178,27 +178,34 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
   )
   const vouchers = voucherData?.vouchers || []
   // A live refresh can replace a waiting card with a different one on the same page.
-  const selectable = vouchers.filter(v => !v.pausedAt && v.status === 'WAITING').map(v => v.id)
+  const removable = globalAdmin && canDelete
+  const showActions = removable || canManage
+  const columnCount = 14 + Number(showActions)
+  const available = vouchers.filter(v => !v.pausedAt && v.status === 'WAITING' && v.available !== false && !v.firstLoginAt && !v.lastUsedBy).map(v => v.id)
+  const selectable = removable ? vouchers.map(v=>v.id) : available
   const selectableIds = new Set(selectable)
   const selectedVouchers = selection.filter(id => selectableIds.has(id))
   const selectedIds = new Set(selectedVouchers)
+  const onlyAvailable = selectedIds.size > 0 && available.filter(id=>selectedIds.has(id)).length === selectedIds.size
   const allSelected = selectable.length > 0 && selectedIds.size === selectable.length
+  const updating = Boolean(filtersPending || loading || isFetching || isPlaceholderData || voucherError)
+
   useEffect(() => {
     if (voucherData && !isPlaceholderData) {
       setSelectedVouchers(prev => {
         if (!prev.length) return prev
-        const current = new Set(voucherData.vouchers.filter(v => !v.pausedAt && v.status === 'WAITING').map(v => v.id))
+        const current = new Set(voucherData.vouchers.filter(v => removable || (!v.pausedAt && v.status === 'WAITING' && v.available !== false)).map(v => v.id))
         const next = prev.filter(id => current.has(id))
         return next.length === prev.length ? prev : next
       })
     }
-  }, [voucherData, isPlaceholderData])
+  }, [voucherData, isPlaceholderData, removable])
   const batches = voucherData?.batches || []
   const totalPages = voucherData?.totalPages || 1
   const totalVouchers = voucherData?.total || 0
   const stats = voucherData?.stats ?? { total: 0, waiting: 0, active: 0, expired: 0, sold: 0, matchedValue: 0, matchedUnknown: 0, totalValue: 0 }
-  const hasFilters = Boolean(filterCreatedOn || debouncedSearch.trim() || searchQuery.trim() || [filterProfile,filterBatch,filterStatus,filterRouter,filterAgent].some(v=>v && v!=='all'))
-  const clearFilters = () => { setFilterProfile(''); setFilterBatch(''); setFilterStatus(''); setFilterRouter(''); setFilterAgent(''); setFilterCreatedOn(''); setSearchQuery(''); setDebouncedSearch(''); setCurrentPage(1); setSelectedVouchers([]); }
+  const hasFilters = Boolean(filterNetwork || filterCreatedOn || debouncedSearch.trim() || searchQuery.trim() || [filterProfile,filterBatch,filterStatus,filterRouter,filterAgent].some(v=>v && v!=='all'))
+  const clearFilters = () => { setFilterNetwork(""); setFilterProfile(''); setFilterBatch(''); setFilterStatus(''); setFilterRouter(''); setFilterAgent(''); setFilterCreatedOn(''); setSearchQuery(''); setDebouncedSearch(''); setCurrentPage(1); setSelectedVouchers([]); }
 
   const picker = { cacheScope, params: { view: 'picker' }, staleTime: 5 * 60 * 1000 }
   // ─── React Query: Profiles (rarely change - 5min stale) ──────────────────────
@@ -284,9 +291,10 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
   }, [searchQuery])
 
   // Reset selection for every list scope, preventing actions on hidden cards.
-  useEffect(() => { setSelectedVouchers([]); }, [filterProfile, filterBatch, filterStatus, filterRouter, filterAgent, filterCreatedOn, debouncedSearch, currentPage, pageSize])
+  useEffect(() => { setSelectedVouchers([]); setRemoval(undefined) }, [filterNetwork,filterProfile,filterBatch,filterStatus,filterRouter,filterAgent,filterCreatedOn,searchQuery,debouncedSearch,currentPage,pageSize])
+  useEffect(()=>{if (!removal && !updating && currentPage>totalPages) setCurrentPage(Math.max(1,totalPages))},[removal,updating,currentPage,totalPages])
   // Reset to page 1 when filters change (React Query auto-refetches on param change)
-  useEffect(() => { setCurrentPage(1); }, [filterProfile, filterBatch, filterStatus, filterRouter, filterAgent, filterCreatedOn])
+  useEffect(() => { setCurrentPage(1); }, [filterNetwork, filterProfile, filterBatch, filterStatus, filterRouter, filterAgent, filterCreatedOn])
 
   const issuing = useRef(false);
   const [drafts, setDrafts] = useState<VoucherIssueDraft[]>([]);
@@ -460,91 +468,15 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
   };
 
 
-  const handleDeleteBatch = async () => {
-    if (!deleteBatchCode) return;
-    const label = `Batch: ${deleteBatchCode}`;
-    setDeleteOverlay({ open: true, phase: 'deleting', count: 0, label, errorMsg: '' });
-    try {
-      const data = await apiAdmin<VoucherDeleteResponse>(`/api/hotspot/voucher?batchCode=${encodeURIComponent(deleteBatchCode)}`, { method: 'DELETE' });
-      setDeleteOverlay({ open: true, phase: 'done', count: data.count, label, errorMsg: '' });
-      queryClient.invalidateQueries({ queryKey: ['/api/hotspot/voucher'] });
-      setTimeout(() => setDeleteOverlay({ open: false, phase: '', count: 0, label: '', errorMsg: '' }), 2500);
-    } catch (e: unknown) { console.error(e); setDeleteOverlay({ open: true, phase: 'error', count: 0, label, errorMsg: (e instanceof Error ? e.message : String(e)) || t('common.failed') }); } finally { setDeleteBatchCode(null); }
-  }
-
-  const handleDeleteVoucher = async (voucherId: string, code: string) => {
-    const confirmed = await showConfirm(t('hotspot.deleteCode').replace('{code}', code));
-    if (!confirmed) return;
-    try {
-      await apiAdmin(`/api/hotspot/voucher/${voucherId}`, { method: 'DELETE' });
-      await showSuccess(t('common.deleted')); queryClient.invalidateQueries({ queryKey: ['/api/hotspot/voucher'] });
-    } catch (e: unknown) { console.error(e); await showError((e instanceof Error ? e.message : String(e)) || t('common.failed')); }
-  }
-
-  const handleDeleteExpired = async () => {
-    if (deletingVouchers || filtersPending || (voucherFilters.status && voucherFilters.status !== 'EXPIRED')) return;
-    const path = '/api/hotspot/voucher/delete-expired/scoped';
-    const filters = { ...voucherFilters, status: 'EXPIRED' };
-    setDeletingVouchers(true);
-    try {
-      const preview = await apiAdmin<{ count: number; protectedCount: number; snapshot: string }>(path, {
-        method: 'POST', body: JSON.stringify({ action: 'preview', filters }),
-      });
-      if (preview.count + preview.protectedCount !== stats.expired || !preview.snapshot) {
-        throw new Error('تغيّر عدد الكروت المنتهية. راجع القائمة وأعد المحاولة.');
-      }
-      if (!preview.count) {
-        await showSuccess('احتُفظ بكل الكروت المنتهية (' + preview.protectedCount + ') لارتباطها بالاستخدام أو الطلبات أو السجلات المالية.');
-        return;
-      }
-      const scope = [
-        filters.routerId ? 'شبكة ' + (routers.find(r => r.id === filters.routerId)?.name ?? filters.routerId) : 'جميع الشبكات المصرح بها',
-        filters.agentId && 'الوكيل ' + (agents.find(a => a.id === filters.agentId)?.name ?? filters.agentId),
-        filters.profileId && 'الباقة ' + (profiles.find(p => p.id === filters.profileId)?.name ?? filters.profileId),
-        filters.batchCode && 'الدفعة ' + filters.batchCode,
-        filters.createdOn && 'تاريخ الإنشاء بتوقيت عدن ' + filters.createdOn,
-        filters.search && 'البحث ' + filters.search,
-      ].filter(Boolean).join('، ');
-      const label = 'حذف ' + preview.count + ' كرت منتهٍ في جميع الصفحات ضمن ' + scope;
-      if (!await showConfirm(label + '؟ سيُحتفظ بـ ' + preview.protectedCount + ' كرت مرتبط بالاستخدام أو السجلات المالية. لا يمكن التراجع عن الحذف.')) return;
-      setDeleteOverlay({ open: true, phase: 'deleting', count: preview.count, label, errorMsg: '' });
-      const data = await apiAdmin<VoucherDeleteResponse>(path, {
-        method: 'POST', body: JSON.stringify({ action: 'delete', filters, snapshot: preview.snapshot }),
-      });
-      setDeleteOverlay({ open: true, phase: 'done', count: data.count, label: '', errorMsg: '' });
-      setCurrentPage(1);
-      setSelectedVouchers([]);
-      setTimeout(() => setDeleteOverlay({ open: false, phase: '', count: 0, label: '', errorMsg: '' }), 2500);
-    } catch (error) {
-      setDeleteOverlay({ open: true, phase: 'error', count: 0, label: '', errorMsg: error instanceof Error ? error.message : t('common.failed') });
-    } finally {
-      setDeletingVouchers(false);
-      queryClient.invalidateQueries({ queryKey: ['/api/hotspot/voucher'] });
-    }
-  }
-
-  const handleDeleteSelected = async () => {
-    if (selectedVouchers.length === 0) { await showError(t('hotspot.selectVouchersFirst')); return; }
-    const confirmed = await showConfirm(t('hotspot.deleteVouchersConfirm').replace('{count}', String(selectedVouchers.length)));
-    if (!confirmed) return;
-    const label = `${selectedVouchers.length} كرت محدد`;
-    setDeleteOverlay({ open: true, phase: 'deleting', count: selectedVouchers.length, label, errorMsg: '' });
-    setDeletingVouchers(true);
-    try {
-      const data = await apiAdmin<VoucherDeleteMultipleResponse>('/api/hotspot/voucher/delete-multiple', { method: 'POST', body: JSON.stringify({ voucherIds: selectedVouchers }) });
-      setDeleteOverlay({ open: true, phase: 'done', count: data.deleted, label: '', errorMsg: '' });
-      setSelectedVouchers([]);
-      queryClient.invalidateQueries({ queryKey: ['/api/hotspot/voucher'] });
-      setTimeout(() => setDeleteOverlay({ open: false, phase: '', count: 0, label: '', errorMsg: '' }), 2500);
-    } catch (e: unknown) {
-      setDeleteOverlay({ open: true, phase: 'error', count: 0, label, errorMsg: (e instanceof Error ? e.message : String(e)) || t('common.failed') });
-    } finally { setDeletingVouchers(false); }
+  function previewRemoval(scope:RemovalTarget['scope'],ids?:string[]){
+    if (!removable || updating || removal) return
+    setRemoval({scope,ids,filters:scope==='batch'?{batchCode:filterBatch}:scope==='expired'?{...voucherFilters,status:'EXPIRED'}:voucherFilters})
   }
 
   const handleSelectVoucher = (id: string) => { setSelectedVouchers(prev => prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]); }
   const handleSelectAll = () => setSelectedVouchers(allSelected ? [] : selectable)
   const handlePrintSelected = async () => {
-    if(!canPrint)return showError('تحتاج إلى صلاحية الطباعة.')
+    if(updating || !onlyAvailable || !canPrint)return showError('تحتاج إلى صلاحية الطباعة.')
     const cards = vouchers.filter(v => selectedIds.has(v.id) && !v.pausedAt && v.status === 'WAITING')
     if (!cards.length || cards.length !== selectedVouchers.length || cards.length > 500) {
       await showError('تغيّرت القائمة. اختر من 1 إلى 500 كرت متاح من الصفحة الحالية.')
@@ -556,7 +488,7 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
   const handleSendWhatsApp = async () => { if (selectedVouchers.length === 0) { await showError(t('hotspot.selectVouchers')); return; } setIsWhatsAppDialogOpen(true); }
   
   const handleWhatsAppSubmit = async () => {
-    if (!selectedVouchers.length || selectedVouchers.length !== selection.length) {
+    if (updating || !onlyAvailable || !selectedVouchers.length || selectedVouchers.length !== selection.length) {
       await showError('تغيّرت الكروت المتاحة. راجع التحديد قبل الإرسال.')
       return
     }
@@ -711,65 +643,27 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
   const chars = formData.codeType === 'numeric' ? 9 : formData.codeType === 'clear' ? 23 : formData.codeType.startsWith('alphanumeric') ? 33 : 24
   const capacity = Number(formData.codeLength) <= formData.prefix.length ? 0 : chars ** (Number(formData.codeLength)-formData.prefix.length)
   const batchPdf = voucherData?.batchPdf
-  const access = (v: Voucher) => <div className="flex flex-wrap items-center gap-x-3">
-    <VoucherBalance key={v.id} id={v.id} profile={v.profile.name} />
-    <VoucherAccess card={v} canManage={canManage} refresh={()=>{
+  const balance = (v: Voucher) => <VoucherBalance key={v.id} id={v.id} profile={v.profile.name} />
+  const access = (v: Voucher) => <VoucherAccess card={v} canManage={canManage && !updating} refresh={()=>{
     setSelectedVouchers(prev => prev.filter(id=>id!==v.id))
     void refetchVouchers()
-  }}/></div>
+  }}/>
+
   if (voucherError || (!loading && !voucherData)) { return <section dir="rtl" role="alert" className="ao-card p-5 space-y-3"><h2 className="font-bold text-destructive">تعذر تحميل قائمة الكروت</h2><p className="text-sm">لم يؤكد الخادم نتيجة الاستعلام. هذا لا يعني عدم وجود كروت.</p><div className="flex flex-wrap gap-2"><Button onClick={()=>void refetchVouchers()}>إعادة المحاولة</Button>{hasFilters&&<Button variant="outline" onClick={clearFilters}>إلغاء جميع الفلاتر</Button>}</div></section>; }
   if (loading) { return <div className="flex items-center justify-center min-h-[60vh]"><Loader2 className="w-12 h-12 animate-spin text-brand-500 dark:text-brand-500 dark:drop- relative z-10" /></div>; }
   // Stats are now loaded from API
 
   return (
-    <div className="bg-background relative">
-      {/* ─── Delete Progress Overlay ─── */}
-      {deleteOverlay.open && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/45 dark:bg-black/60 backdrop-blur-sm">
-          <div className="bg-card border border-red-500/60 rounded-2xl p-4 sm:p-8 max-w-sm w-full mx-4 shadow-md ">
-            <div className="flex justify-center mb-5">
-              {deleteOverlay.phase === 'done' ? (
-                <div className="w-16 h-16 rounded-full bg-green-500/20 border border-green-400 flex items-center justify-center">
-                  <Check className="h-8 w-8 text-green-600 dark:text-green-400" />
-                </div>
-              ) : deleteOverlay.phase === 'error' ? (
-                <div className="w-16 h-16 rounded-full bg-red-500/20 border border-red-400 flex items-center justify-center">
-                  <Trash2 className="h-8 w-8 text-red-600 dark:text-red-400" />
-                </div>
-              ) : (
-                <div className="w-16 h-16 rounded-full bg-red-500/20 border border-red-500 flex items-center justify-center animate-pulse">
-                  <Loader2 className="h-8 w-8 text-red-600 dark:text-red-400 animate-spin" />
-                </div>
-              )}
-            </div>
-            <h3 className="text-center text-base font-bold text-foreground mb-1">
-              {deleteOverlay.phase === 'done'  ? 'تم حذف الكروت بنجاح!' :
-               deleteOverlay.phase === 'error' ? 'تعذر الحذف' :
-               'جارٍ حذف الكروت…'}
-            </h3>
-            {deleteOverlay.phase === 'deleting' && (
-              <>
-                <p className="text-center text-xs text-muted-foreground mt-1">يرجى عدم إغلاق هذه الصفحة</p>
-                {deleteOverlay.label && <p className="text-center text-xs text-muted-foreground mt-2 font-medium">{deleteOverlay.label}</p>}
-              </>
-            )}
-            {deleteOverlay.phase === 'done' && (
-              <div className="mt-4 p-3 bg-green-500/10 border border-green-500/30 rounded-lg text-center">
-                <p className="text-sm font-semibold text-green-600 dark:text-green-400">{deleteOverlay.count.toLocaleString()} كرت تم حذفه</p>
-                <p className="text-xs text-muted-foreground mt-0.5">ستُحدّث الصفحة تلقائيًا…</p>
-              </div>
-            )}
-            {deleteOverlay.phase === 'error' && (
-              <div className="mt-4 space-y-3">
-                <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-center">
-                  <p className="text-sm text-red-600 dark:text-red-400">{deleteOverlay.errorMsg}</p>
-                </div>
-                <Button variant="outline" size="sm" className="w-full" onClick={() => setDeleteOverlay({ open: false, phase: '', count: 0, label: '', errorMsg: '' })}>إغلاق</Button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+    <div className="bg-background relative w-full max-w-full min-w-0">
+      {removal && <VoucherRemoval target={removal} disabled={updating} close={()=>setRemoval(undefined)}
+        request={(data,signal)=>apiAdmin<RemovalResult>('/api/hotspot/voucher/removal',{method:'POST',body:JSON.stringify(data),signal})}
+        refresh={()=>{
+          setSelectedVouchers([])
+          void queryClient.invalidateQueries({queryKey:['/api/hotspot/voucher']})
+          void queryClient.invalidateQueries({queryKey:['/api/dashboard/stats']})
+          void refetchVouchers()
+        }}/> }
+
       {/* ─── Generate Progress Overlay ─── */}
       {genOverlay.open && (
         <div dir="rtl" role="status" aria-live="polite" className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/45 dark:bg-black/60 backdrop-blur-sm">
@@ -1203,13 +1097,17 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
       {canManage && <RadiusStockAudit routers={radiusRouters} globalAdmin={globalAdmin}/> }
       {/* Filters */}
       <div className="ao-card p-3">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-[repeat(6,minmax(0,1fr))_minmax(150px,1.3fr)] [&_select]:min-w-0 [&_select]:w-full">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-[repeat(7,minmax(0,1fr))_minmax(150px,1.3fr)] [&_select]:min-w-0 [&_select]:w-full">
           <div className="relative col-span-2 xl:col-span-1">
             <Search className="absolute start-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
             <input type="text" placeholder={t('common.search')} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="h-full w-full ps-7 pe-6 py-1.5 text-xs bg-card border border-border rounded focus:outline-none focus:ring-4 focus:ring-primary/15 hover:border-primary/40" />
             {searchQuery && <button onClick={() => setSearchQuery('')} className="absolute end-1.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" aria-label="إغلاق"><X className="h-3 w-3" /></button>}
           </div>
           <select value={filterProfile || 'all'} onChange={(e) => setFilterProfile(e.target.value)} className="px-2 py-1.5 text-xs bg-muted border border-border rounded"><option value="all">{t('common.all')} {t('nav.profiles')}</option>{profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+          <select value={filterNetwork} aria-label="الشبكة" onChange={e=>{setFilterNetwork(e.target.value);setFilterRouter('')}} className="rounded border bg-muted p-2 text-xs">
+            <option value="">جميع الشبكات المصرح بها</option>
+            {voucherData?.networks?.map(n=><option key={n.id} value={n.id}>{n.name}</option>)}
+          </select>
           <select value={filterRouter || 'all'} onChange={(e) => setFilterRouter(e.target.value)} className="px-2 py-1.5 text-xs bg-muted border border-border rounded"><option value="all">{t('common.all')} {t('nav.routers')}</option>{routers.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
           <select value={filterAgent || 'all'} onChange={(e) => setFilterAgent(e.target.value)} className="px-2 py-1.5 text-xs bg-muted border border-border rounded"><option value="all">{t('common.all')} {t('nav.agent')}</option>{agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
           <select value={filterBatch || 'all'} onChange={(e) => setFilterBatch(e.target.value)} className="px-2 py-1.5 text-xs bg-muted border border-border rounded"><option value="all">جميع الدفعات</option>{batches.map(b => <option key={b} value={b}>{b}</option>)}</select>
@@ -1233,31 +1131,47 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
 
       {hasFilters&&<div className="ao-card p-3 flex items-center justify-between gap-2 flex-wrap"><span className="text-sm">النتائج مطابقة للفلاتر الحالية: {totalVouchers} · سعر غير مثبت {stats.matchedUnknown}{filterCreatedOn && <> · تاريخ الإنشاء بتوقيت عدن <bdi>{filterCreatedOn}</bdi></>}</span><Button variant="outline" size="sm" onClick={clearFilters}>عرض جميع الكروت</Button></div>}
       {/* Vouchers Table */}
-      <div className="ao-card overflow-hidden">
+      <div data-voucher-stock dir="rtl" aria-busy={updating} className="ao-card min-w-0 max-w-full overflow-hidden">
+        <fieldset disabled={updating} className="min-w-0 disabled:opacity-70">
+          <div className="flex flex-wrap justify-between gap-2 px-3 pt-3 text-sm">
+            <div role="status" className="flex flex-wrap items-center gap-3 tabular-nums">
+              <span>إجمالي النتائج <b>{totalVouchers}</b></span>
+              <span>المعروض <b>{vouchers.length}</b></span>
+              <span>المحدد <b data-selected>{selectedIds.size}</b></span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1">
+              {removable && <Button variant="outline" size="sm" onClick={()=>setSelectedVouchers(selectable)}>تحديد الصفحة</Button>}
+              <Button variant="outline" size="sm" onClick={()=>setSelectedVouchers(available)}>تحديد المتاح فقط</Button>
+              <Button variant="ghost" size="sm" disabled={!selectedIds.size} onClick={()=>setSelectedVouchers([])}>إلغاء التحديد</Button>
+            </div>
+          </div>
         <div className="px-3 py-2 border-b border-border flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2"><span className="text-xs font-medium">الكروت في الصفحة ({vouchers.length})</span><HotspotDisplayMode value={view} onChange={setView} /></div>
           <div className="flex gap-1 flex-wrap">
             {selectedVouchers.length > 0 && (
               <>
-                {canDelete && <button onClick={handleDeleteSelected} disabled={deletingVouchers} className="px-2 py-1 text-[11px] bg-destructive text-destructive-foreground rounded flex items-center gap-0.5">{deletingVouchers ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <Trash2 className="h-2.5 w-2.5" />}{t('common.delete')} ({selectedVouchers.length})</button>}
-                {canManage && <button onClick={openEditBatch} className="px-2 py-1 text-[11px] ao-gradient-primary text-white rounded flex items-center gap-0.5"><Pencil className="h-2.5 w-2.5" />تعديل ({selectedVouchers.length})</button>}
-                {canSend && <button onClick={handleSendWhatsApp} className="px-2 py-1 text-[11px] bg-success text-success-foreground rounded flex items-center gap-0.5"><MessageCircle className="h-2.5 w-2.5" />واتساب ({selectedVouchers.length})</button>}
-                <button onClick={handlePrintSelected} className="px-2 py-1 text-[11px] ao-gradient-primary text-white rounded flex items-center gap-0.5"><Printer className="h-2.5 w-2.5" />طباعة المحدد من الصفحة ({selectedVouchers.length})</button>
+                {removable && <Button size="sm" variant="destructive" onClick={()=>previewRemoval('selected',selectedVouchers)}><Trash2 className="size-4"/>إزالة المحدد ({selectedVouchers.length})</Button>}
+                {canManage && onlyAvailable && <button onClick={openEditBatch} className="px-2 py-1 text-[11px] ao-gradient-primary text-white rounded flex items-center gap-0.5"><Pencil className="h-2.5 w-2.5" />تعديل ({selectedVouchers.length})</button>}
+                {canSend && onlyAvailable && <button onClick={handleSendWhatsApp} className="px-2 py-1 text-[11px] bg-success text-success-foreground rounded flex items-center gap-0.5"><MessageCircle className="h-2.5 w-2.5" />واتساب ({selectedVouchers.length})</button>}
+                {canPrint && onlyAvailable && <button onClick={handlePrintSelected} className="px-2 py-1 text-[11px] ao-gradient-primary text-white rounded flex items-center gap-0.5"><Printer className="h-2.5 w-2.5" />طباعة المحدد من الصفحة ({selectedVouchers.length})</button>}
               </>
             )}
-            {filterBatch && filterBatch !== 'all' && <button onClick={handlePrintBatch} disabled={filtersPending} className="px-2 py-1 text-[11px] bg-muted-foreground text-background rounded flex items-center gap-0.5"><Printer className="h-2.5 w-2.5" />طباعة المتاح من الدفعة عبر كل الصفحات</button>}
-            {canDelete && stats.expired > 0 && (!voucherFilters.status || voucherFilters.status === 'EXPIRED') && (
-              <button onClick={handleDeleteExpired} disabled={deletingVouchers || filtersPending}
+            {canPrint && filterBatch && filterBatch !== 'all' && <button onClick={handlePrintBatch} disabled={filtersPending} className="px-2 py-1 text-[11px] bg-muted-foreground text-background rounded flex items-center gap-0.5"><Printer className="h-2.5 w-2.5" />طباعة المتاح من الدفعة عبر كل الصفحات</button>}
+            {removable && stats.expired > 0 && (!voucherFilters.status || voucherFilters.status === 'EXPIRED') && (
+              <button onClick={()=>previewRemoval('expired')} disabled={updating}
                 className="px-2 py-1 text-[11px] bg-destructive text-destructive-foreground rounded flex items-center gap-0.5 disabled:opacity-50">
-                <Trash2 className="h-2.5 w-2.5" />معاينة حذف المنتهية ({stats.expired})
+                <Trash2 className="h-2.5 w-2.5" />معاينة إزالة المنتهية ({stats.expired})
               </button>
             )}
-            {canDelete && voucherFilters.batchCode && !voucherFilters.createdOn && !voucherFilters.search && !filtersPending && !voucherFilters.status && !voucherFilters.routerId && !voucherFilters.agentId && !voucherFilters.profileId && <button onClick={() => setDeleteBatchCode(filterBatch)} className="px-2 py-1 text-[11px] bg-destructive text-destructive-foreground rounded flex items-center gap-0.5"><Trash2 className="h-2.5 w-2.5" />حذف الدفعة كاملة</button>}
+            {removable && hasFilters && <Button size="sm" variant="outline" onClick={()=>previewRemoval('filtered')}>إزالة المطابق للفلاتر</Button>}
+            {removable && voucherFilters.batchCode && Object.values(voucherFilters).filter(Boolean).length===1 &&
+              <Button size="sm" variant="outline" onClick={()=>previewRemoval('batch')}>إزالة الدفعة كاملة</Button>}
           </div>
         </div>
 
         {/* Mobile Card View */}
         <div hidden={view!=='cards'} className="space-y-3 p-3">
+          {view==='cards' && <>
           {vouchers.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground"><Ticket className="w-8 h-8 mx-auto mb-2 opacity-40" /><p className="text-xs">{t('table.noResults')}</p></div>
           ) : (
@@ -1266,8 +1180,8 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
                 {/* Header: Checkbox + Code + Status + Delete */}
                 <div className="flex items-center justify-between gap-2 min-w-0">
                   <div className="flex items-center gap-2 min-w-0">
-                    {!v.pausedAt && v.status === 'WAITING' && (
-                      <input type="checkbox" checked={selectedIds.has(v.id)} onChange={() => handleSelectVoucher(v.id)} className="rounded border-border w-4 h-4 shrink-0" />
+                    {selectableIds.has(v.id) && (
+                      <input type="checkbox" aria-label="تحديد كرت" checked={selectedIds.has(v.id)} onChange={() => handleSelectVoucher(v.id)} className="rounded border-border w-4 h-4 shrink-0" />
                     )}
                     <div className="min-w-0">
                       <span className="font-mono font-bold text-sm text-foreground">{v.code}</span>
@@ -1282,13 +1196,16 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
                     {!v.pausedAt && v.status === 'SOLD' && <Badge className="text-[11px] px-1 bg-primary/10 text-primary">مباع</Badge>}
                     {v.status === 'EXPIRED' && <Badge className="text-[11px] px-1.5 py-0.5 bg-destructive/10 text-destructive">{t('hotspot.expired')}</Badge>}
                     {canManage && <button disabled={!!v.pausedAt || v.status !== 'WAITING'} onClick={() => openEditSingle(v)} className="p-2 text-primary hover:bg-primary/10 rounded" title="تعديل الكرت"><Pencil className="h-4 w-4" /></button>}
-                    {canDelete && <button disabled={!!v.pausedAt} onClick={() => handleDeleteVoucher(v.id, v.code)} className="p-2 text-destructive hover:bg-destructive/10 rounded" title="حذف الكرت">
+                    {removable && <button onClick={() => previewRemoval('selected',[v.id])} className="p-2 text-destructive hover:bg-destructive/10 rounded" title="إزالة الكرت">
                       <Trash2 className="h-4 w-4" />
                     </button>}
                   </div>
                 </div>
 
-                {access(v)}
+                <div className="grid grid-cols-2 gap-2 border-y py-2 text-xs">
+                  <div className="space-y-1"><p className="text-muted-foreground">رصيد الكرت</p>{balance(v)}</div>
+                  <div className="space-y-1"><p className="text-muted-foreground">إيقاف / تعليق</p>{access(v)}</div>
+                </div>
                 {/* Details Grid */}
                 <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
                   <div className="flex flex-col">
@@ -1330,38 +1247,41 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
               </div>
             ))
           )}
+          </>}
         </div>
 
         {/* Desktop Table View */}
-        <div hidden={view!=='table'} className="min-w-0">
-          <Table dir="rtl" className="min-w-[950px] [&_th]:border-e [&_td]:border-e [&_th]:border-border [&_td]:border-border [&_th]:text-start">
-            <TableHeader className="hr-sticky">
+        <div hidden={view!=='table'} className="min-w-0 max-w-full [&_[data-slot=table-container]]:max-h-[65dvh] [&_[data-slot=table-container]]:overflow-auto">
+          {view==='table' && <>
+          <Table dir="rtl" className="min-w-max [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [&_td]:text-start [&_th]:text-xs [&_td]:align-middle [&_td]:text-xs [&_button]:min-h-8 [&_button]:sm:min-h-8 [&_th]:border-e [&_td]:border-e [&_th]:border-border [&_td]:border-border [&_th]:text-start">
+            <TableHeader className="sticky top-0 z-20 bg-card shadow-sm">
               <TableRow>
-                <TableHead className="w-8 py-2"><input type="checkbox" checked={allSelected} onChange={handleSelectAll} className="rounded border-border w-3 h-3" /></TableHead>
+                <TableHead className="w-8 py-2"><input type="checkbox" aria-label={removable?"تحديد جميع كروت الصفحة":"تحديد المتاح فقط"} checked={allSelected} onChange={handleSelectAll} className="rounded border-border w-3 h-3" /></TableHead>
                 <TableHead className="text-[11px] py-2">#</TableHead>
-                <TableHead className="text-[11px] py-2">المستخدم</TableHead>
+                <TableHead className="md:sticky md:right-0 md:z-10 bg-card py-2">المستخدم</TableHead>
                 <TableHead className="text-[11px] py-2">المرور</TableHead>
                 <TableHead className="text-[11px] py-2">الباقة</TableHead>
                 <TableHead className="text-[11px] py-2">{t('nav.router')}</TableHead>
                 <TableHead className="text-[11px] py-2">{t('nav.agent')}</TableHead>
                 <TableHead className="text-[11px] py-2">{t('hotspot.price')}</TableHead>
                 <TableHead className="text-[11px] py-2">{t('common.status')}</TableHead>
-                <TableHead className="text-[11px] py-2">إيقاف / تعليق</TableHead>
+                <TableHead>رصيد الكرت</TableHead>
+                <TableHead>إيقاف / تعليق</TableHead>
                 <TableHead className="text-[11px] py-2">{t('hotspot.generated')}</TableHead>
                 <TableHead className="text-[11px] py-2">{t('hotspot.firstLogin')}</TableHead>
                 <TableHead className="text-[11px] py-2">{t('hotspot.validUntil')}</TableHead>
-                <TableHead className="text-[11px] py-2 text-right"></TableHead>
+                {showActions && <TableHead>الإجراءات</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
               {vouchers.length === 0 ? (
-                <TableRow><TableCell colSpan={14} className="text-center py-8 text-muted-foreground text-xs">{t('table.noResults')}</TableCell></TableRow>
+                <TableRow><TableCell colSpan={columnCount} className="text-center py-8 text-muted-foreground text-xs">{t('table.noResults')}</TableCell></TableRow>
               ) : (
                 vouchers.map((v,index) => (
                   <TableRow key={v.id}>
-                    <TableCell className="py-1.5">{!v.pausedAt && v.status === 'WAITING' && <input type="checkbox" checked={selectedIds.has(v.id)} onChange={() => handleSelectVoucher(v.id)} className="rounded border-border w-3 h-3" />}</TableCell>
+                    <TableCell className="py-1.5">{selectableIds.has(v.id) && <input type="checkbox" aria-label="تحديد كرت" checked={selectedIds.has(v.id)} onChange={() => handleSelectVoucher(v.id)} className="rounded border-border w-3 h-3" />}</TableCell>
                     <TableCell className="py-1.5 text-xs tabular-nums">{(currentPage-1)*pageSize+index+1}</TableCell>
-                    <TableCell className="py-1.5 font-mono font-bold text-xs"><bdi>{v.code}</bdi></TableCell>
+                    <TableCell className="md:sticky md:right-0 md:z-10 bg-card py-1.5 font-mono font-bold text-xs"><bdi>{v.code}</bdi></TableCell>
                     <TableCell className="py-1.5 font-mono text-xs"><bdi>{v.password && v.voucherType === 'different' ? v.password : '—'}</bdi></TableCell>
                     <TableCell className="py-1.5 text-xs">{v.profile.name}</TableCell>
                     <TableCell className="py-1.5">{v.scopeLabel && <span className="block text-xs">{v.scopeLabel}</span>}{v.router ? <Badge variant="outline" className="text-[11px] px-1"><bdi className="whitespace-normal break-words">{v.router.name?.trim() || '—'}</bdi>{!!v.extraRouterIds?.length&&<span className="whitespace-normal break-words"> · {v.extraRouterIds.map(id=>routers.find(r=>r.id===id)?.name||'غير متاح').join('، ')}</span>}</Badge> : <span className="text-[11px] text-muted-foreground">{v.scopeLabel?'نطاق مثبت':'يتطلب مراجعة'}</span>}</TableCell>
@@ -1374,25 +1294,27 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
                       {!v.pausedAt && v.status === 'SOLD' && <Badge className="text-[11px] px-1 bg-primary/10 text-primary">مباع</Badge>}
                       {!v.pausedAt && v.status === 'EXPIRED' && <Badge className="text-[11px] px-1 bg-destructive/10 text-destructive">{t('hotspot.expired')}</Badge>}
                     </TableCell>
-                    <TableCell className="py-1.5">
-                      {access(v)}
-                    </TableCell>
-                    <TableCell className="py-1.5 text-[11px]">{v.createdAt ? <div><div>{formatLocal(v.createdAt, 'dd/MM/yyyy')}</div><div className="text-muted-foreground">{formatLocal(v.createdAt, 'HH:mm:ss')}</div></div> : <span className="text-muted-foreground">-</span>}</TableCell>
-                    <TableCell className="py-1.5 text-[11px]">{v.firstLoginAt ? <div><div>{formatLocal(v.firstLoginAt, 'dd/MM/yyyy')}</div><div className="text-muted-foreground">{formatLocal(v.firstLoginAt, 'HH:mm:ss')}</div></div> : <span className="text-muted-foreground italic">-</span>}</TableCell>
-                    <TableCell className="py-1.5 text-[11px]">{v.expiresAt ? <div><div>{formatLocal(v.expiresAt, 'dd MMM yyyy HH:mm')}</div>{v.status === 'ACTIVE' && <div className="text-primary font-medium">{timeLeft(v.expiresAt)}</div>}</div> : <span className="text-muted-foreground">-</span>}</TableCell>
-                    <TableCell className="py-1.5 text-right">
+                    <TableCell className="py-1.5">{balance(v)}</TableCell>
+                    <TableCell className="py-1.5">{access(v)}</TableCell>
+
+
+                    <TableCell className="py-1.5 text-xs" dir="ltr">{v.createdAt ? <div><div>{formatLocal(v.createdAt, 'dd/MM/yyyy')}</div><div className="text-muted-foreground">{formatLocal(v.createdAt, 'HH:mm:ss')}</div></div> : <span className="text-muted-foreground">-</span>}</TableCell>
+                    <TableCell className="py-1.5 text-xs" dir="ltr">{v.firstLoginAt ? <div><div>{formatLocal(v.firstLoginAt, 'dd/MM/yyyy')}</div><div className="text-muted-foreground">{formatLocal(v.firstLoginAt, 'HH:mm:ss')}</div></div> : <span className="text-muted-foreground italic">-</span>}</TableCell>
+                    <TableCell className="py-1.5 text-[11px]">{v.expiresAt ? <div dir="ltr" title={v.status === 'ACTIVE' ? timeLeft(v.expiresAt) : undefined}>{formatLocal(v.expiresAt,'dd/MM/yyyy')}<div className="text-muted-foreground">{formatLocal(v.expiresAt,'HH:mm')}</div></div> : <span className="text-muted-foreground">-</span>}</TableCell>
+                    {showActions && <TableCell className="py-1.5 text-right">
                       <div className="flex items-center justify-end gap-0.5">
                         {canManage && <button disabled={!!v.pausedAt || v.status !== 'WAITING'} onClick={() => openEditSingle(v)} className="p-1 text-primary hover:bg-primary/10 rounded" title="تعديل الكرت"><Pencil className="h-3 w-3" /></button>}
-                        {canDelete && <button disabled={!!v.pausedAt} onClick={() => handleDeleteVoucher(v.id, v.code)} className="p-1 text-destructive hover:bg-destructive/10 rounded" title="حذف الكرت"><Trash2 className="h-3 w-3" /></button>}
+                        {removable && <button onClick={() => previewRemoval('selected',[v.id])} className="p-2 text-destructive hover:bg-destructive/10 rounded" title="إزالة الكرت"><Trash2 className="h-3 w-3" /></button>}
                       </div>
-                    </TableCell>
+                    </TableCell>}
                   </TableRow>
                 ))
               )}
             </TableBody>
-          </Table>
+          </Table></>}
         </div>
 
+        </fieldset>
         {/* Pagination */}
         <div className="px-3 sm:px-4 py-3 border-t border-border bg-card">
           <Pagination
@@ -1401,7 +1323,8 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
             total={totalVouchers}
             limit={pageSize}
             onPageChange={(p) => setCurrentPage(p)}
-            disabled={loading}
+            disabled={updating}
+            touch shown={vouchers.length}
             pageSizeOptions={[50, 100, 200, 500, 1000]}
             onLimitChange={(v) => { setPageSize(v); setCurrentPage(1); }}
             alwaysVisible
@@ -1541,13 +1464,6 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
           void showSuccess('تم استيراد ' + count + ' كرت. تعرض القائمة هذه الدفعة فقط.')
         }} />}
 
-      {/* Delete Batch Confirmation */}
-      <AlertDialog open={!!deleteBatchCode} onOpenChange={() => setDeleteBatchCode(null)}>
-        <AlertDialogContent className="max-w-sm">
-          <AlertDialogHeader><AlertDialogTitle className="text-sm">{t('common.delete')} Batch</AlertDialogTitle><AlertDialogDescription className="text-xs">{t('common.delete')} {t('hotspot.unused')}: <strong>{deleteBatchCode}</strong></AlertDialogDescription></AlertDialogHeader>
-          <AlertDialogFooter><AlertDialogCancel className="h-7 text-xs">{t('common.cancel')}</AlertDialogCancel><AlertDialogAction onClick={handleDeleteBatch} className="h-7 text-xs bg-destructive hover:bg-destructive/90">{t('common.delete')}</AlertDialogAction></AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
       </div>
     </div>
   )

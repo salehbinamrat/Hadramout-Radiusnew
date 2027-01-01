@@ -1,0 +1,103 @@
+status	path	purpose
+A	backend/prisma/migrations/20270101000500_voucher_retirement/migration.sql	حفظ الإزالة والمعاينة ومنع استئناف السجل المحمي
+M	backend/prisma/schema.prisma	حفظ الإزالة والمعاينة ومنع استئناف السجل المحمي
+M	backend/src/app/api/agent/dashboard/route.ts	فصل عدادات المخزون عن التاريخ المالي
+M	backend/src/app/api/dashboard/analytics/route.ts	فصل عدادات المخزون عن التاريخ المالي
+M	backend/src/app/api/dashboard/stats/route.ts	فصل عدادات المخزون عن التاريخ المالي
+M	backend/src/app/api/hotspot/agents/route.ts	فصل عدادات المخزون عن التاريخ المالي
+M	backend/src/app/api/hotspot/voucher/[id]/route.ts	توحيد نطاق القراءة والإخراج والتعديل وإلغاء الحذف المباشر
+M	backend/src/app/api/hotspot/voucher/bulk-delete/route.ts	إغلاق الحذف القديم بلا معاينة
+M	backend/src/app/api/hotspot/voucher/bulk/route.ts	توحيد نطاق القراءة والإخراج والتعديل وإلغاء الحذف المباشر
+M	backend/src/app/api/hotspot/voucher/delete-expired/route.ts	منع تجاوز المعاينة القديمة
+M	backend/src/app/api/hotspot/voucher/delete-multiple/route.ts	منع تجاوز المعاينة القديمة
+M	backend/src/app/api/hotspot/voucher/export/route.ts	توحيد نطاق القراءة والإخراج والتعديل وإلغاء الحذف المباشر
+A	backend/src/app/api/hotspot/voucher/removal/route.ts	التحقق من الصلاحية والحدود واستدعاء الإزالة
+M	backend/src/app/api/hotspot/voucher/route.ts	توحيد نطاق القراءة والإخراج والتعديل وإلغاء الحذف المباشر
+M	backend/src/app/api/network-manager/route.ts	ربط عملية الإزالة بصلاحيات العضوية
+M	backend/src/app/api/public/stats/route.ts	فصل عدادات المخزون عن التاريخ المالي
+M	backend/src/features/hotspot/queries.ts	توحيد قراءة المخزون واستبعاد الكروت المسحوبة من الإجراءات
+M	backend/src/features/hotspot/schemas.ts	توحيد قراءة المخزون واستبعاد الكروت المسحوبة من الإجراءات
+M	backend/src/lib/voucher-list-row.ts	توحيد قراءة المخزون واستبعاد الكروت المسحوبة من الإجراءات
+A	backend/src/lib/voucher-pagination.ts	توحيد أحجام الصفحة المعتمدة
+M	backend/src/server/auth/agent-inventory.ts	توحيد قراءة المخزون واستبعاد الكروت المسحوبة من الإجراءات
+M	backend/src/server/cron/voucher-minute.ts	تشغيل إعادة محاولة الفصل وحفظ أدلة المحاولة
+M	backend/src/server/db/repositories/hotspot.repository.ts	توحيد قراءة المخزون واستبعاد الكروت المسحوبة من الإجراءات
+M	backend/src/server/owners/authority.ts	إضافة حق السحب المستقل دون منحه تلقائيًا
+M	backend/src/server/owners/issuance.ts	عزل مخزون الجهة وتفويض الإجراءات على كل وجهة
+M	backend/src/server/owners/summary.ts	عزل مخزون الجهة وتفويض الإجراءات على كل وجهة
+M	backend/src/server/owners/vouchers.ts	عزل مخزون الجهة وتفويض الإجراءات على كل وجهة
+M	backend/src/server/services/agent-stock.ts	توحيد قراءة المخزون واستبعاد الكروت المسحوبة من الإجراءات
+M	backend/src/server/services/hotspot.service.ts	توحيد قراءة المخزون واستبعاد الكروت المسحوبة من الإجراءات
+M	backend/src/server/services/radius/hotspot-sync.service.ts	توحيد قراءة المخزون واستبعاد الكروت المسحوبة من الإجراءات
+M	backend/src/server/services/radius/login-policy.ts	رفض الكرت المسحوب في القرار المركزي
+M	backend/src/server/services/radius/stock-audit.ts	توحيد قراءة المخزون واستبعاد الكروت المسحوبة من الإجراءات
+M	backend/src/server/services/radius/verified-disconnect.ts	التحقق الحي من NAS وتعارض PPPoE قبل الإرسال
+M	backend/src/server/services/radius/voucher-balance.ts	إثراء الرصيد المقروء عند الطلب وحجب المسحوب
+M	backend/src/server/services/voucher-access.ts	حجب الاستئناف وتنظيم إعادة محاولة الفصل
+M	backend/src/server/services/voucher-batch-pdf.ts	منع إعادة طباعة المسحوب وتوثيق إخراج المستند
+M	backend/src/server/services/voucher-deletion.ts	إعادة استخدام حماية التاريخ ومراجع القيود والعمولات
+M	backend/src/server/services/voucher-list-filters.ts	توحيد قراءة المخزون واستبعاد الكروت المسحوبة من الإجراءات
+M	backend/src/server/services/voucher-print.service.ts	حماية إخراج المستند من تغير المخزون
+A	backend/src/server/services/voucher-protection.ts	حفظ إثبات الإخراج والمحاولات بعد التنظيف
+A	backend/src/server/services/voucher-removal-input.ts	مخطط المعاينة والتأكيد والحدود
+A	backend/src/server/services/voucher-removal.ts	التصنيف والأدلة والتأكيد والمعاملة والتدقيق
+M	backend/tests/agent-quote.lab.cjs	إثبات توثيق طباعة الموزع قبل تنظيف بيانات المختبر
+M	backend/tests/central-failover.lab.cjs	تأهيل قواعد المخزون والتكامل والتوافق مع الترحيل
+M	backend/tests/inventory-deletion.test.mjs	تأهيل قواعد المخزون والتكامل والتوافق مع الترحيل
+M	backend/tests/p0-owners.lab.cjs	تأهيل قواعد المخزون والتكامل والتوافق مع الترحيل
+M	backend/tests/p0-stabilization.test.mjs	تأهيل قواعد المخزون والتكامل والتوافق مع الترحيل
+M	backend/tests/p0-upgrade.lab.cjs	تأهيل قواعد المخزون والتكامل والتوافق مع الترحيل
+M	backend/tests/p2-scoped-endpoints-isolation.test.mjs	تأهيل قواعد المخزون والتكامل والتوافق مع الترحيل
+M	backend/tests/phase8-production-hardening.test.ts	تأهيل قواعد المخزون والتكامل والتوافق مع الترحيل
+M	backend/tests/print-stock.lab.cjs	رفض تغيير هوية كرت مطبوع واختبار تغير معرّف كرت غير مطبوع بصورة مستقلة
+M	backend/tests/session-reconciliation.test.mjs	تأهيل قواعد المخزون والتكامل والتوافق مع الترحيل
+M	backend/tests/v24-local-update.test.mjs	تأهيل قواعد المخزون والتكامل والتوافق مع الترحيل
+M	backend/tests/v4-audit-hardening.test.mjs	تأهيل قواعد المخزون والتكامل والتوافق مع الترحيل
+M	backend/tests/voucher-export.lab.cjs	تأهيل قواعد المخزون والتكامل والتوافق مع الترحيل
+M	backend/tests/voucher-list-runtime-fixture.mjs	تجربة أحجام القائمة الخمسة بصفوف متساوية التاريخ عبر HTTP
+M	backend/tests/voucher-pdf.lab.cjs	تأهيل قواعد المخزون والتكامل والتوافق مع الترحيل
+A	backend/tests/voucher-removal.lab.cjs	اختبار التراجع والتزامن والفلاتر والمطابقة وخطط SQL
+A	backend/tests/voucher-removal.test.mjs	حالات التحقق من الطلب والحدود والرمز
+M	deploy/check-migration-history.mjs	التحقق من سلسلة الترحيلات حتى 49
+M	deploy/migrations-v24.json	التحقق من سلسلة الترحيلات حتى 49
+M	docs/API-MATRIX-AR.md	توثيق نقطة المعاينة والتأكيد
+A	docs/qualification/voucher-removal/CHANGED-FILES.tsv	تقرير ونتائج ومقارنات وصور آمنة للمراجعة
+A	docs/qualification/voucher-removal/README.md	تقرير ونتائج ومقارنات وصور آمنة للمراجعة
+A	docs/qualification/voucher-removal/acceptance.tsv	تقرير ونتائج ومقارنات وصور آمنة للمراجعة
+A	docs/qualification/voucher-removal/evidence/after.png	تقرير ونتائج ومقارنات وصور آمنة للمراجعة
+A	docs/qualification/voucher-removal/evidence/balance.png	تقرير ونتائج ومقارنات وصور آمنة للمراجعة
+A	docs/qualification/voucher-removal/evidence/before.png	تقرير ونتائج ومقارنات وصور آمنة للمراجعة
+A	docs/qualification/voucher-removal/evidence/build.txt	تقرير ونتائج ومقارنات وصور آمنة للمراجعة
+A	docs/qualification/voucher-removal/evidence/cards-phone.png	تقرير ونتائج ومقارنات وصور آمنة للمراجعة
+A	docs/qualification/voucher-removal/evidence/explain.json	تقرير ونتائج ومقارنات وصور آمنة للمراجعة
+A	docs/qualification/voucher-removal/evidence/latencies-ms.json	تقرير ونتائج ومقارنات وصور آمنة للمراجعة
+A	docs/qualification/voucher-removal/evidence/latencies-standalone-ms.json	تقرير ونتائج ومقارنات وصور آمنة للمراجعة
+A	docs/qualification/voucher-removal/evidence/preview.png	تقرير ونتائج ومقارنات وصور آمنة للمراجعة
+A	docs/qualification/voucher-removal/evidence/results.txt	تقرير ونتائج ومقارنات وصور آمنة للمراجعة
+A	docs/qualification/voucher-removal/evidence/retirement-permission.png	تقرير ونتائج ومقارنات وصور آمنة للمراجعة
+A	docs/qualification/voucher-removal/evidence/table-phone.png	تقرير ونتائج ومقارنات وصور آمنة للمراجعة
+A	docs/qualification/voucher-removal/evidence/upgrade.json	تقرير ونتائج ومقارنات وصور آمنة للمراجعة
+A	docs/qualification/voucher-removal/performance.tsv	تقرير ونتائج ومقارنات وصور آمنة للمراجعة
+M	frontend/scripts/check-hadramout-branding.mjs	فحص العرض والصلاحية ومعالجات الطلب في المتصفح
+M	frontend/scripts/owners-browser.cjs	فحص العرض والصلاحية ومعالجات الطلب في المتصفح
+M	frontend/scripts/radius-central-browser.mjs	فصل دليل جلسة الراديوس عن حالة الكرت والتحقق من إخفاء التحكم عند عدم التفويض
+M	frontend/scripts/voucher-balance-browser.mjs	إثراء الرصيد المقروء عند الطلب وحجب المسحوب
+M	frontend/scripts/voucher-issuance-browser.mjs	فحص العرض والصلاحية ومعالجات الطلب في المتصفح
+A	frontend/scripts/voucher-removal-browser.cjs	اختبار الأعمدة والاختيار والرصيد والتجاوب والتأكيد
+M	frontend/src/app/admin/hotspot/voucher/_components/VoucherAccess.tsx	فصل أدوات الإيقاف والتجميد والاستئناف
+M	frontend/src/app/admin/hotspot/voucher/_components/VoucherBalance.tsx	عرض الرصيد في نافذة من عمود مستقل
+M	frontend/src/app/admin/hotspot/voucher/page.tsx	ربط عرض المخزون والتحديد وصلاحيات السحب ونافذة التأكيد
+M	frontend/src/app/admin/owners/page.tsx	عزل مخزون الجهة وتفويض الإجراءات على كل وجهة
+M	frontend/src/app/network-manager/page.tsx	ربط عرض المخزون والتحديد وصلاحيات السحب ونافذة التأكيد
+M	frontend/src/components/Pagination.tsx	التفاف أزرار الصفحات ومنع قصها
+A	frontend/src/components/hotspot/VoucherRemoval.tsx	ربط عرض المخزون والتحديد وصلاحيات السحب ونافذة التأكيد
+M	mobile/admin_app/lib/features/resources/hotspot_resources.dart	معاينة الإزالة وتأكيدها وعرض النتيجة ضمن صلاحية المستخدم
+M	mobile/admin_app/lib/features/resources/owner_access.dart	إدارة إذن السحب مستقلًا من تطبيق الإدارة
+M	mobile/collector_app/lib/features/network/issue.dart	معاينة الإزالة وتأكيدها وعرض النتيجة ضمن صلاحية المستخدم
+M	scripts/central-failover.lab.sh	إضافة مختبر الإزالة المعزول والتحقق من الترقية
+M	scripts/delegation-boundary-lab.mjs	تأهيل المخطط 49 في المختبر مع بقاء منع الاعتماد الإنتاجي
+M	scripts/dell42-switch-lab.sh	تأهيل المخطط 49 في المختبر مع بقاء منع الاعتماد الإنتاجي
+M	scripts/dell42-worker-guest.sh	تأهيل المخطط 49 في المختبر مع بقاء منع الاعتماد الإنتاجي
+M	scripts/phase5a/populated-upgrade.py	تأهيل المخطط 49 في المختبر مع بقاء منع الاعتماد الإنتاجي
+M	scripts/radiusplus-ci-summary.test.mjs	تأهيل المخطط 49 في المختبر مع بقاء منع الاعتماد الإنتاجي
+M	scripts/radiusplus-switch-lab.sh	تأهيل المخطط 49 في المختبر مع بقاء منع الاعتماد الإنتاجي

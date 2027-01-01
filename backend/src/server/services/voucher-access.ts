@@ -118,7 +118,7 @@ async function disconnect(v: hotspotVoucher, actor: Actor, send: Send) {
     where: live, orderBy: { radacctid: 'asc' }, take: 32, select: sessionFields,
   });
   const receipts = new Set<bigint>();
-  await disconnectSessions({ voucherId: v.id, username: v.code, routerId: v.routerId, createdAt: v.createdAt }, send, async () => Boolean(await prisma.hotspotVoucher.findFirst({
+  await disconnectSessions({ retired: !!v.retiredAt, voucherId: v.id, username: v.code, routerId: v.routerId, createdAt: v.createdAt }, send, async () => Boolean(await prisma.hotspotVoucher.findFirst({
     where: { id: v.id, pauseAttempt: token, pausedAt: { not: null }, pauseLeaseUntil: { gt: new Date(Date.now() + 25000) } },
     select: { id: true },
   })), selected, receipts);
@@ -139,10 +139,11 @@ async function disconnect(v: hotspotVoucher, actor: Actor, send: Send) {
     const confirmed = closed.filter(end => selected.some(row => measuredSessionEnd(row, end, pausedAt))).length;
     const disconnectState = remaining
       ? outstanding ? 'pending' : 'awaiting_stop'
-      : !selected.length ? 'idle' : confirmed === selected.length ? 'confirmed' : 'pending';
+      : !selected.length ? (v.retiredAt ? 'pending' : 'idle') : confirmed === selected.length ? 'confirmed' : 'pending';
     const changed = await tx.hotspotVoucher.updateMany({
       where: { id: v.id, pauseAttempt: token, pauseRevision: v.pauseRevision, pausedAt: { not: null } },
-      data: { pauseAttempt: null, pauseLeaseUntil: null, disconnectState },
+      data: { pauseAttempt: null, pauseLeaseUntil: null, disconnectState,
+        ...(v.retiredAt && {retirementRetryAt:disconnectState === 'confirmed' ? null : new Date(Date.now()+300_000)}) },
     });
     if (!changed.count) throw conflict();
     await audit(tx, actor, v.id, 'VOUCHER_DISCONNECT', 'نتيجة فصل جلسات الكرت', { acknowledged, confirmed, remaining, disconnectState, revision: v.pauseRevision });
@@ -168,6 +169,7 @@ export async function changeVoucherAccess(scope: OperatorScope, input: unknown, 
     if (authorize) await authorize(tx,v);
     if (reject !== undefined && (typeof reject !== 'boolean' || requestId === undefined)) throw conflict();
     if (cancelAmount !== undefined && (requestId===undefined || reject || action!=='stop')) throw conflict();
+    if (v.retiredAt && action !== 'retry') throw conflict('أزيل الكرت من المخزون.');
     if (requestId !== undefined) {
       await decideAccessRequest(tx,requestId,v,action,revision,reject === true,scope.userId,cancelAmount);
       await audit(tx,scope,id,reject ? 'ACCESS_REJECTED' : 'ACCESS_APPROVED',reason.trim(),{requestId,revision,action,cancelAmount});
@@ -243,4 +245,29 @@ export async function retryPausedSession(username: string) {
     isDenied: false, allowedRouterIds: null, allowedAreaId: null }, {
     id: v.id, revision: v.pauseRevision, action: 'retry', reason: 'وصول محاسبة جلسة لكرت موقوف',
   });
+}
+
+// The queue is part of the inventory transaction. A worker crash only delays
+// the next lease. Neither a timeout nor an empty poll synthesizes a Stop.
+export async function retryRetiredVouchers() {
+  const now = new Date();
+  const due = await prisma.hotspotVoucher.findMany({
+    where: {retirementRetryAt:{lte:now},retiredAt:{not:null}},
+    select: {id:true,retirementRetryAt:true,code:true}, orderBy:{retirementRetryAt:'asc'},take:12,
+  });
+  await prisma.hotspotVoucher.updateMany({
+    where:{id:{in:due.map(v=>v.id)},disconnectState:'confirmed'},data:{retirementRetryAt:null},
+  });
+  for (const v of due) {
+    const claim = await prisma.hotspotVoucher.updateMany({
+      where:{id:v.id,retirementRetryAt:v.retirementRetryAt},
+      data:{retirementRetryAt:new Date(Date.now()+300_000)},
+    });
+    if (!claim.count) continue;
+    try { await retryPausedSession(v.code); }
+    catch {
+      await audit(prisma,{userId:'system',username:'RADIUS',role:'SYSTEM'},v.id,
+        'VOUCHER_DISCONNECT_PENDING','تعذر التحقق من الفصل، ستعاد المحاولة', {state:'pending'});
+    }
+  }
 }

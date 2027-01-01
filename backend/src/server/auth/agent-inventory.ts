@@ -5,7 +5,7 @@ import type { Prisma } from '@prisma/client';
 export function agentInventory(agentId: string, routerId: string | null): Prisma.hotspotVoucherWhereInput {
   if (!routerId) return { agentId, id: { in: [] } };
   return {
-    agentId, routerId,
+    agentId, routerId, retiredAt:null,
     agent: { is: { isActive: true, routerId } },
     router: { is: { isActive: true, authMode: 'radius' } },
   };

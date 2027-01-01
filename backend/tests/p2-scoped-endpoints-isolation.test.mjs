@@ -78,7 +78,7 @@ test('P2: all 11 sensitive dashboard, session, invoice, agent, and voucher route
     'backend/src/app/api/invoices/route.ts',
     'backend/src/app/api/hotspot/agents/route.ts',
     'backend/src/app/api/hotspot/voucher/[id]/route.ts',
-    'backend/src/app/api/hotspot/voucher/bulk-delete/route.ts',
+    'backend/src/app/api/hotspot/voucher/removal/route.ts',
   ];
 
   for (const rel of routes) {

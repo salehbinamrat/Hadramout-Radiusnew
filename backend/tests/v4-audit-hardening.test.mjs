@@ -268,8 +268,10 @@ test('Audit hardening contracts: secrets, scope, bulk-delete, stats SQL, CSV int
 
   // A partial success is no longer possible: cleanup and voucher removal share a transaction.
   const bulkDel = readRepoFile('backend/src/app/api/hotspot/voucher/bulk-delete/route.ts');
-  assert.match(bulkDel, /radiusCleanupFailed/);
-  assert.match(bulkDel, /deleteVoucherSelection/);
+  assert.match(bulkDel, /export \{ POST \} from '..\/removal\/route'/);
+  const service=readRepoFile('backend/src/server/services/voucher-removal.ts');
+  assert.match(service,/await removeRows\(/);
+  assert.match(service,/await tx.voucherRemovalPreview.deleteMany/);
   assert.doesNotMatch(bulkDel, /status:\s*207/);
   const deletion = readRepoFile('backend/src/server/services/voucher-deletion.ts');
   assert.match(deletion, /await tx.radcheck.deleteMany/);

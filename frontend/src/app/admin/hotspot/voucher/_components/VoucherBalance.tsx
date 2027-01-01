@@ -7,6 +7,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Button } from '@/components/ui/button';
 
 interface Balance {
+  code?: string; firstLoginAt?: string|null; lastReceipt?: string|null; profile?: string;
+  validityUnit?: string; validityValue?: number;
   checkedAt: string;
   status: string;
   expiresAt: string | null;
@@ -52,7 +54,14 @@ function bytes(raw: string | null) {
 function Reading({ value: b }: { value: Balance }) {
   const used = b.usedBytes !== null && b.limitBytes !== null
     ? Math.min(100, Number(BigInt(b.usedBytes) * 10000n / BigInt(b.limitBytes)) / 100) : null;
+  const units: Record<string,string> = {HOURS:'ساعة',DAYS:'يوم',MINUTES:'دقيقة',MONTHS:'شهر',WEEKS:'أسبوع'};
   const details = [
+    ...(b.code ? [['رقم الكرت', b.code]] : []),
+    ...(b.profile ? [['الباقة', b.profile]] : []),
+    ...(b.validityValue && b.validityUnit ? [['مدة الصلاحية', b.validityValue + ' ' + (units[b.validityUnit] ?? b.validityUnit)]] : []),
+    ['وقت الاستخدام المخصص', b.limitSeconds === null ? 'غير محدود' : duration(b.limitSeconds)],
+    ['تاريخ التفعيل',b.firstLoginAt ? time(b.firstLoginAt) : 'غير مسجل'],
+    ['آخر إيصال محاسبي', b.lastReceipt ? time(b.lastReceipt) : 'غير متاح'],
     ['الرفع', bytes(b.uploadBytes)], ['التنزيل', bytes(b.downloadBytes)],
     ['وقت الاستخدام', duration(b.usedSeconds)],
     ['وقت الاستخدام المتبقي', b.limitSeconds === null ? 'غير محدود' : duration(b.remainingSeconds)],
@@ -79,8 +88,10 @@ function Reading({ value: b }: { value: Balance }) {
       </div>
       {!b.sessionCount && !b.hasArchive && <p>لم تُسجّل جلسات لهذا الكرت بعد.</p>}
       {(b.partialBytes || b.partialTime) && <p className="rounded-lg border p-2">
-        بعض القياسات لم تصل. المتبقي محسوب من القراءات المسجّلة فقط، والشرطة تعني غياب القياس.
+        بعض القياسات لم تصل. لا يمكن تأكيد المتبقي من القياسات الناقصة.
       </p>}
+      {b.limitSeconds !== null && b.limitSeconds > 0 && b.usedSeconds !== null &&
+        <progress className="w-full accent-primary" aria-label="استهلاك الوقت" max={b.limitSeconds} value={b.usedSeconds}/>}
       <dl className="divide-y">
         {details.map(([label, value]) => (
           <div key={label} className="flex flex-wrap justify-between gap-2 py-2">
@@ -137,9 +148,9 @@ export function VoucherBalance({ id, profile }: { id: string; profile: string })
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   return <>
-    <button type="button" ref={trigger} aria-haspopup="dialog" onClick={() => setOpen(true)}
-      className="inline-flex min-h-10 items-center gap-1 text-xs font-medium text-primary underline-offset-4 hover:underline">
-      <Gauge className="size-4" aria-hidden />رصيد الكرت
+    <button type="button" ref={trigger} aria-haspopup="dialog" aria-label="رصيد الكرت" onClick={event => {event.stopPropagation();setOpen(true)}}
+      className="inline-flex min-h-10 sm:min-h-8 whitespace-nowrap items-center justify-center rounded-lg border border-primary/25 bg-primary/5 px-3 gap-1.5 text-xs font-medium text-primary hover:bg-primary/15">
+      <Gauge className="size-4" aria-hidden />عرض
     </button>
     {open && <Dialog open onOpenChange={setOpen}>
       <DialogContent dir="rtl" className="max-h-[85dvh] overflow-y-auto sm:max-w-md"
