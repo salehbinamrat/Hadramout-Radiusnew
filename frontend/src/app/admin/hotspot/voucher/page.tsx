@@ -1,4 +1,5 @@
 "use client"
+import { readVoucherFile } from '@/lib/voucher-print-preview'
 import { RegisterNetwork, type NetworkOwner, UsagePicker, type Selection, type Destination } from '@/components/hotspot/UsagePicker'
 import { RadiusStockAudit } from './_components/RadiusStockAudit'
 import { showSuccess, showError, showConfirm } from '@/lib/sweetalert';
@@ -347,12 +348,7 @@ function VoucherList({ canReadBalance,canPrint,canExport,globalAdmin, cacheScope
         body: JSON.stringify({ batchCode: draft.batchCode, totalQuantity: draft.totalQuantity,
           profileId: draft.options.profileId, templateId: draft.pdfTemplateId || null, ...(reprint ? { reprint: true } : {}), }),
       })
-      if (!response.ok || !response.headers.get('content-type')?.includes('application/pdf')) {
-        const data = await response.json().catch(() => null)
-        throw new Error(data?.error || 'تعذّر إعداد الملف. أعد المحاولة من الدفعة نفسها.')
-      }
-      const blob = await response.blob()
-      if (await blob.slice(0,5).text() !== '%PDF-') throw new Error('تعذّر التحقق من ملف الطباعة.')
+      const blob = await readVoucherFile(response,'pdf')
       const url = URL.createObjectURL(blob)
       links.current.add(url)
       setFiles(prev=>[...prev.filter(f=>f.draft.batchCode!==draft.batchCode),{draft,url}])
@@ -423,13 +419,14 @@ function VoucherList({ canReadBalance,canPrint,canExport,globalAdmin, cacheScope
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!operatorId || issuing.current || reviewing) return;
+    if (!operatorId || issuing.current || reviewing || preparing.current) return;
     const { quantity, codeLength, ...options } = formData;
     const {quantities,...intent}=usage;
     const targets=quantities?intent.ids.map(id=>({intent:{...intent,ids:[id]},qty:quantities[id]})):[{intent,qty:Number(quantity)}];
     const totalQuantity=targets.reduce((sum,x)=>sum+x.qty,0);
     if(!targets.length||targets.some(x=>!Number.isInteger(x.qty)||x.qty<1)||totalQuantity>Math.min(25000,capacity))
       return showError('راجع الكميات وسعة نمط الكرت.')
+    if(options.agentId && targets.length!==1) return showError('راجع تخصيص كل دفعة للموزع بصورة مستقلة.')
     const jobs:VoucherIssueDraft[]=[];
     const lines:string[]=[];
     setReviewing(true);
@@ -785,11 +782,12 @@ function VoucherList({ canReadBalance,canPrint,canExport,globalAdmin, cacheScope
                 <a className="text-primary font-bold underline" href={pdf.url} target="_blank" rel="noopener">فتح PDF</a>
                 <a className="underline" href={pdf.url} download={pdf.draft.batchCode + '.pdf'}>تنزيل الملف</a>
               </>}
-              <select aria-label="تغيير قالب الدفعة" className="max-w-full p-2 bg-background border rounded"
+              {pdf.url || batchPdf?.printCount && batchPdf.batchCode===pdf.draft.batchCode ? (
+                <span>إعادة التجهيز تستخدم التصميم الأصلي المحفوظ</span>
+              ) : <select aria-label="تغيير قالب الدفعة" className="max-w-full p-2 bg-background border rounded"
                 value={pdf.draft.pdfTemplateId || ''} onChange={e => setPdf({ busy: false, draft: { ...pdf.draft, pdfTemplateId: e.target.value } })}>
-                {batchPdf?.printCount && batchPdf.batchCode===pdf.draft.batchCode ? <option value="@original">تصميم أول ملف محفوظ</option> : null}
                 {templateOptions(pdf.draft.options.profileId)}
-              </select>
+              </select>}
               <Button variant="outline" disabled={generating} onClick={() => void openBatchPdf(pdf.draft, reserveWindow(), true)}>تجهيز PDF لنفس الكروت</Button>
               <Button variant="ghost" onClick={() => setPdf(undefined)}>إغلاق</Button>
             </div>

@@ -25,7 +25,7 @@ const fixtures={
       if(p==='/api/hotspot/voucher/issue/pdf'){
         const review=JSON.parse(o.body);
         if(review.action!=='layout'||review.quantity!==4000||review.routerId!=='nas')throw Error('Unexpected print scope');
-        return {stamp:'b'.repeat(64),template:'قالب مختبري',profile:'باقة تجريبية',price:500,width:50,height:19,cols:4,rows:15,capacity:60,pages:67,last:40};
+        return {stamp:'b'.repeat(64),template:'قالب مختبري',profile:'باقة تجريبية',price:200,width:50,height:19,cols:4,rows:15,capacity:60,pages:67,last:40};
       }
       if(p==='/api/hotspot/voucher/scope'){
         const request=JSON.parse(o.body);
@@ -72,7 +72,7 @@ const fixtures={
   '@/hooks/useTheme':"export const useTheme=()=>({theme:'light',setTheme:()=>{},resolvedTheme:'light'});",
 };
 const bundle=await build({
-  stdin:{contents:"import {createRoot} from 'react-dom/client';import Page from './src/app/admin/hotspot/voucher/page';createRoot(document.getElementById('root')).render(<Page/>);",resolveDir:frontend,loader:'tsx'},
+  stdin:{contents:"import {createRoot} from 'react-dom/client';import Page from './src/app/admin/hotspot/voucher/page';import {useEffect} from 'react';import {registerGlobalConfirm} from '@/lib/sweetalert';import {CyberToastProvider,useToast} from '@/components/cyberpunk/CyberToast';function App(){const {confirm}=useToast();useEffect(()=>registerGlobalConfirm(confirm),[confirm]);return <Page/>;}createRoot(document.getElementById('root')).render(<CyberToastProvider><App/></CyberToastProvider>);",resolveDir:frontend,loader:'tsx'},
   bundle:true,write:false,jsx:'automatic',platform:'browser',format:'iife',
   tsconfig:path.join(frontend,'tsconfig.json'),
   define:{'process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_API_URL':'""'},
@@ -98,9 +98,12 @@ try{
     const page=await browser.newPage({viewport:{width,height:900}});
     const errors=[];
     const pdf=[];
+    const shot=async name=>{if(process.env.PLAN_SHOTS)await page.screenshot({path:path.join(process.env.PLAN_SHOTS,name+'-'+width+'.png'),animations:'disabled'});};
     if(width===393) await page.addInitScript(()=>{window.open=()=>null});
     await page.route('**/api/hotspot/voucher/issue/pdf',async route=>{
       pdf.push(route.request().postDataJSON());
+      if(pdf.length===3)return route.fulfill({status:401,contentType:'text/html',body:'<html>login</html>'});
+      if(pdf.length===4)return route.fulfill({contentType:'application/pdf',body:'<html>login</html>'});
       await route.fulfill({contentType:'application/pdf',body:'%PDF-1.4\n%%EOF'});
     });
     page.setDefaultTimeout(6000);
@@ -142,28 +145,42 @@ try{
     await page.getByRole('option',{name:/باقة تجريبية/}).click();
     await dialog.getByRole('checkbox',{name:'الشبكة',exact:true}).check();
     await dialog.locator('input[max="25000"]').fill('4000');
-    const confirmation=page.waitForEvent('dialog');
-    const submit=dialog.locator('button[type=submit]').click();
-    const preview=await confirmation;
-    assert.match(preview.message(),/خاص براوتر الشبكة فقط/);
-    assert.match(preview.message(),/67 صفحة · الأخيرة 40/);
-    await preview.accept();
-    await submit;
+    await dialog.locator('button[type=submit]').click();
+    const confirm=page.getByRole('button',{name:'تأكيد الإصدار',exact:true});
+    const preview=page.getByText(/67 صفحة · الأخيرة 40/);
+    await preview.waitFor();
+    assert.match(await preview.textContent(),/خاص براوتر الشبكة فقط/);
+    await shot('pages');
+    await confirm.click();
     await page.getByText('انقطع الاتصال أثناء تأكيد الجزء الثاني').waitFor();
     assert.equal(pdf.length,0);
     await page.reload();
+    const popup=width===1440?page.waitForEvent('popup'):null;
     await page.getByRole('button',{name:'استئناف الدفعة'}).click();
+    if(popup)await (await popup).close();
     await page.getByText('تم إنشاء الكروت بنجاح!').waitFor();
     const calls=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('requests')));
     assert.ok(calls.every(c=>c.printLayout.stamp==='b'.repeat(64)));
     assert.ok(calls.every(c=>c.routerId==='nas'&&c.scopeIntent.kind==='routers'&&c.scopeDigest==='a'.repeat(64)));
     await page.getByText('فتح PDF',{exact:true}).waitFor();
     assert.deepEqual(pdf,[{batchCode:calls[0].batchCode,profileId:'m07',totalQuantity:4000,templateId:null}]);
+    await page.getByText('تم إنشاء الكروت بنجاح!').waitFor({state:'hidden'});
+    await shot('issued');
     await page.getByText('تجهيز PDF لنفس الكروت').click();
     assert.ok(calls.every(c=>c.routerId==='nas'&&c.scopeIntent.kind==='routers'&&c.scopeDigest==='a'.repeat(64)));
     await page.getByText('فتح PDF',{exact:true}).waitFor();
     assert.equal(pdf.length,2);
     assert.deepEqual({...pdf[0],reprint:true},pdf[1]);
+    for(const msg of [/تعذر التحقق من الجلسة/,/لم يصل ملف PDF صالح/]){
+      await page.getByText('تجهيز PDF لنفس الكروت').click();
+      await page.getByRole('alert').filter({hasText:msg}).waitFor();
+      assert.equal(await page.getByText('فتح PDF',{exact:true}).count(),0);
+    }
+    await page.getByText('تجهيز PDF لنفس الكروت').click();
+    await page.getByText('فتح PDF',{exact:true}).waitFor();
+    assert.equal(pdf.length,5);
+    assert.ok(pdf.slice(1).every(row=>row.batchCode===pdf[0].batchCode&&row.reprint));
+    console.log('PASS J01-J03 J05 J06 '+width+'px recovery, blocked/closed popup, session expiry and false PDF without additional issue');
     assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('requests')).length),3);
     assert.deepEqual(calls.map(c=>c.part),[1,2,2]);
     assert.ok(calls.every(c => !('lockMac' in c)));
