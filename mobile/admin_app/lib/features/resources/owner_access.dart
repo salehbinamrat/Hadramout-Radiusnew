@@ -54,6 +54,7 @@ class _OwnerAccessState extends State<OwnerAccess> {
     'notifications.receive': 'استلام تنبيهات الربط والمحاسبة',
     'notifications.view': 'فتح تفاصيل التنبيه',
     'antennas.view': 'جرد الانتينات',
+    'antennas.create': 'إضافة هوائي معتمد إلى جرد الشبكة',
     'antennas.monitor': 'قراءات الهوائي الموثقة',
     'antennas.update': 'تسمية الهوائي محليًا',
     'antennas.remove': 'إيقاف مراقبة الانتينا وأرشفتها',

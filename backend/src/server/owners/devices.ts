@@ -61,6 +61,7 @@ export async function removeDevice(credentials: Credential, data: unknown) {
 const label = z.string().trim().min(1).max(100).regex(/^[^\u0000-\u001f\u007f]+$/u);
 const update = z.discriminatedUnion('kind',[
   z.object({...reference,kind:z.literal('antenna'),name:label}).strict(),
+  z.object({...reference,kind:z.literal('registerAntenna'),offeredAt:z.string().datetime()}).strict(),
   z.object({...reference,kind:z.literal('terminal'),name:label,updatedAt:z.string().datetime()}).strict(),
   z.object({kind:z.literal('registerTerminal'),routerId:id,name:label,site:label,
     wanPort:z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/),confirm:z.literal(true)}).strict(),
@@ -73,7 +74,30 @@ export async function editDevice(credentials:Credential,data:unknown){
   return prisma.$transaction(async tx=>{
     const ctx=await authority(tx,credentials,true);
     const {organizationId,userId}=ctx.member;
-    const {kind,name}=change;
+    const {kind}=change;
+    if(kind==='registerAntenna'){
+      // Never accept an address, route, host key or credentials from a delegate.
+      // Only a pre-registered, explicitly offered node can enter the inventory.
+      const key={kind:'antenna',resourceId:change.id};
+      const offer=await tx.managementResource.findUnique({where:{kind_resourceId:key}});
+      if(!offer?.routerId || offer.organizationId!==organizationId || offer.resourceId!==change.id ||
+        offer.createdAt.toISOString()!==change.offeredAt) deny();
+      const {routerId}=offer;
+      scoped(ctx,'antennas.view',[routerId]);
+      scoped(ctx,'antennas.create',[routerId]);
+      const node=await tx.antennaNode.findUnique({where:{id:change.id},
+        select:{id:true,revision:true,routerId:true,state:true,fingerprint:true,createdAt:true}});
+      if(!node || node.id!==change.id || node.revision!==change.revision || node.routerId!==routerId ||
+        node.state==='ARCHIVED') deny();
+      const proof=node.fingerprint+'@'+node.createdAt.toISOString();
+      if(offer.proof!=='offer:'+node.revision+':'+proof) deny();
+      const result=await tx.managementResource.updateMany({where:{...key,organizationId,routerId,
+        proof:offer.proof,createdAt:offer.createdAt},data:{proof,createdAt:new Date()}});
+      if(result.count!==1) deny();
+      await audit(tx,userId,'ANTENNA_REGISTER',organizationId,ctx.member,change.id,{routerId,revision:node.revision});
+      return {registered:true};
+    }
+    const {name}=change;
     if(kind==='registerTerminal'){
       const {routerId,site,wanPort}=change;
       scoped(ctx,'starlink.view',[routerId]);

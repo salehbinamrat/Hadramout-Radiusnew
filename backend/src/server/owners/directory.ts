@@ -66,6 +66,7 @@ const command = z.discriminatedUnion('action', [
       ...organization,
       kind: z.enum(['profile', 'antenna', 'terminal']),
       resourceId: id,
+      enrollment: z.enum(['offer','cancel']).optional(),
       routerId: id.optional(),
       confirm: z.literal(true),
     })
@@ -160,7 +161,7 @@ export async function directory(actor: string) {
     prisma.starlinkTerminal.findMany({ select: terminalReview }),
     prisma.managementResource.findMany({
       where: { kind: { in: ['profile', 'antenna', 'terminal'] } },
-      select: { kind: true, resourceId: true, organizationId: true, routerId: true },
+      select: { kind: true, resourceId: true, organizationId: true, routerId: true, proof: true },
     }),
   ]);
   return {
@@ -168,7 +169,10 @@ export async function directory(actor: string) {
     antennas,
     terminals:terminals.map(t=>({id:t.id,name:t.name,routerId:t.routerId,
       ...(t.profiles.length?{digest:fingerprint(JSON.stringify(t)),linkedFiles:t.profiles.length}:{})})),
-    resources,
+
+    resources: resources.map(({proof,...resource}) => ({
+      ...resource, ...(resource.kind==='antenna' && proof.startsWith('offer:') ? {offered:true} : {}),
+    })),
     organizations,
     networks,
     routers,
@@ -277,6 +281,17 @@ export async function administer(actor: string, input: unknown) {
             !(await db.radiusMember.findFirst({ where: { routerId, network: { organizationId: org } } })))
         )
           deny();
+        if (x.enrollment && x.kind!=='antenna') deny();
+        if (x.enrollment==='cancel') {
+          const key={kind:x.kind,resourceId,organizationId:org,routerId};
+          const offer=await db.managementResource.findFirst({where:key});
+          if (!offer?.proof.startsWith('offer:') || offer.resourceId!==resourceId || offer.routerId!==routerId) deny();
+          // This is an unaccepted reservation only. An accepted binding cannot be removed here.
+          const released=await db.managementResource.deleteMany({where:{...key,proof:offer.proof}});
+          if (released.count!==1) deny();
+          await audit(db,actor,'ANTENNA_OFFER_CANCEL',org,null,resourceId,{routerId});
+          return {cancelled:true};
+        }
         let proof: string;
         if (x.kind === 'profile') {
           if (routerId) deny();
@@ -286,6 +301,10 @@ export async function administer(actor: string, input: unknown) {
           const row = await db.antennaNode.findUniqueOrThrow({ where: { id: resourceId } });
           if (row.state === 'ARCHIVED' || (row.routerId !== routerId && row.routerId !== 'airOS-local')) deny();
           proof = row.fingerprint + '@' + row.createdAt.toISOString();
+          if (x.enrollment==='offer') {
+            if (row.routerId!==routerId || row.id!==resourceId) deny();
+            proof = 'offer:'+row.revision+':'+proof;
+          }
         } else {
           const row = await db.starlinkTerminal.findUniqueOrThrow({ where: { id: resourceId } });
           if (row.routerId && row.routerId !== routerId) deny();
@@ -294,7 +313,7 @@ export async function administer(actor: string, input: unknown) {
         await db.managementResource.create({
           data: { resourceId, organizationId: org, routerId, proof, kind: x.kind },
         });
-        await audit(db, actor, 'BIND_RESOURCE', org, null, resourceId, { kind: x.kind, routerId });
+        await audit(db, actor, x.enrollment==='offer'?'ANTENNA_OFFER':'BIND_RESOURCE', org, null, resourceId, { kind: x.kind, routerId });
         return { ok: true };
       }
       if (x.action === 'adopt') {

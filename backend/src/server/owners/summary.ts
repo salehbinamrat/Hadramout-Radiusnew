@@ -271,6 +271,21 @@ export async function summary(
     }),
   );
   load('antennas.view', (ids) => devices(ctx, ids, 'antenna'));
+  load('antennas.create', async ids => {
+    const permitted=ids.filter(r=>ctx.rights.get('antennas.view')?.includes(r));
+    const pending=await prisma.managementResource.findMany({where:{organizationId:ctx.member.organizationId,
+      kind:'antenna',routerId:{in:permitted},proof:{startsWith:'offer:'}},orderBy:{resourceId:'asc'},take:500});
+    if(!pending.length) return [];
+    const offers=new Map(pending.map(p=>[p.resourceId,p]));
+    const nodes=await prisma.antennaNode.findMany({where:{id:{in:[...offers.keys()]},state:{not:'ARCHIVED'}},
+      select:{id:true,routerId:true,name:true,revision:true,fingerprint:true,createdAt:true}});
+    return nodes.flatMap(node=>{
+      const offer=offers.get(node.id);
+      if(!offer || node.routerId!==offer.routerId ||
+        offer.proof!=='offer:'+node.revision+':'+node.fingerprint+'@'+node.createdAt.toISOString()) return [];
+      return [{name:node.name,request:{kind:'registerAntenna',id:node.id,revision:node.revision,offeredAt:offer.createdAt}}];
+    });
+  });
   load('starlink.view', (ids) => devices(ctx, ids, 'terminal'));
   await Promise.all(jobs);
   return { info, values, measuredAt: now.toISOString() };

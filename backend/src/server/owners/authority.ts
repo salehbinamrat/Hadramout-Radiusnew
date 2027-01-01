@@ -40,6 +40,7 @@ export const operations = [
   'vouchers.codes',
   'vouchers.qr',
   'antennas.view',
+  'antennas.create',
   'antennas.monitor',
   'antennas.update',
   'antennas.remove',

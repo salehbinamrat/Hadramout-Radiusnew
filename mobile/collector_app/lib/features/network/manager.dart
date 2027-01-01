@@ -160,6 +160,7 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
     String? switchTo,
     bool background = false,
     Map? removal,
+    Map? enrollment,
     String? alert,
   }) async {
     if (busy || !visible) return;
@@ -200,6 +201,10 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
         username.clear();
         section = 0;
         page = 1;
+      }
+      if (enrollment != null) {
+        await api.manager('editDevice', {...enrollment, 'confirm': true}, bearer);
+        if (!current()) return;
       }
       if (removal != null) {
         await api.manager('removeDevice', {...removal, 'confirm': true}, bearer);
@@ -557,6 +562,27 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
                         child: const Text('فتح التنبيه'),
                       ),
                   ],
+                  for (final offer in values['antennas.create'] ?? [])
+                    TextButton(
+                      onPressed: busy ? null : () async {
+                        final attempt = epoch;
+                        final accept = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: Text("إضافة ${offer['name']} إلى الجرد؟"),
+                            content: const Text('لن تتغير إعدادات الهوائي.'),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
+                              TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إضافة')),
+                            ],
+                          ),
+                        );
+                        if (mounted && visible && attempt == epoch && accept == true) {
+                          await refresh(enrollment: offer['request'] as Map);
+                        }
+                      },
+                      child: Text("إضافة هوائي معتمد · ${offer['name']}"),
+                    ),
                   for (final a in values['antennas.view'] ?? []) ...[
                     line(
                       "انتينا · ${a['name']}",

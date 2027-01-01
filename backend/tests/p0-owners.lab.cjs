@@ -102,6 +102,18 @@ async function main() {
   assert.equal(logged.status, 200);
   const { token } = await logged.json();
   const app = { token, channel: 'app' };
+  {
+    const {password}=await db.adminUser.findUniqueOrThrow({where:{id:member.userId},select:{password:true}});
+    await db.adminUser.update({where:{id:'old'},data:{password}});
+    for(const channel of ['web','app']){
+      const refused=await call('login',{username:'old',password:pass},null,channel);
+      assert.equal(refused.status,401);
+      assert.equal((await refused.json()).token,undefined);
+    }
+    assert.equal((await db.adminUser.findUniqueOrThrow({where:{id:'old'}})).role,'COLLECTOR');
+    assert.equal(await db.managementMembership.count({where:{userId:'old'}}),0);
+    console.log('PASS F10 existing collector using valid fixture credentials denied manager membership and login via web and app');
+  }
   const ctx = await authority(db, app);
   {
     // A synthetic administrative session with the current role cannot grant
@@ -978,6 +990,51 @@ async function main() {
   assert.equal(removals.length,3);
   assert.deepEqual(removals.filter(x=>x.action==='TERMINAL_DETACH').map(x=>x.resource).sort(),[edit.id,'dish-r1'].sort());
   assert.deepEqual(removals.filter(x=>x.action==='ANTENNA_ARCHIVE').map(x=>x.resource),['node-r1']);
+  {
+    const registrar=await staff('enrollradio',['antennas.view','antennas.create','antennas.monitor'].map(k=>rule(k,['r1'])));
+    const hidden=randomUUID();
+    const node=await db.antennaNode.create({data:{id:'radio-approved',routerId:'r1',areaId:'area-r1',
+      name:'approved',address:'192.168.236.4',fingerprint:randomUUID(),vault:hidden,
+      config:{},latest:{collectedAt:Date.now(),ssh:false,issue:'UNSUPPORTED',raw:hidden,signal:0}}});
+    const binding={action:'bind',kind:'antenna',resourceId:node.id,routerId:'r1',organizationId:a,confirm:true};
+    const offer={...binding,enrollment:'offer'};
+    const cancel={...binding,enrollment:'cancel'};
+    await assert.rejects(admin({...offer,routerId:'r4'}));
+    await admin(offer);
+    const invitation=async()=> {
+      const view=(await read(registrar)).values;
+      assert.equal(view['antennas.view'].length,0);
+      assert.equal(view['antennas.create'].length,1);
+      assert.ok(!JSON.stringify(view).includes(hidden));
+      return {...view['antennas.create'][0].request,confirm:true};
+    };
+    assert.equal((await read(watcher)).values['antennas.create'],undefined);
+    const first=await invitation();
+    assert.equal((await call('editDevice',first,watcher)).status,403);
+    assert.equal((await call('editDevice',first,nt)).status,403);
+    await admin(cancel);
+    assert.equal((await call('editDevice',first,registrar)).status,403);
+    await admin(offer);
+    await db.antennaNode.update({where:{id:node.id},data:{revision:{increment:1}}});
+    assert.equal((await read(registrar)).values['antennas.create'].length,0);
+    await admin(cancel);
+    await admin(offer);
+    const request=await invitation();
+    assert.equal((await call('editDevice',{...request,address:node.address},registrar)).status,400);
+    assert.equal((await call('editDevice',request,registrar)).status,200);
+    assert.equal((await call('editDevice',request,registrar)).status,403);
+    await assert.rejects(admin(cancel));
+    const accepted=(await read(registrar)).values;
+    assert.equal(accepted['antennas.create'].length,0);
+    assert.equal(accepted['antennas.view'].length,1);
+    assert.equal(accepted['antennas.view'][0].reading,null);
+    assert.equal(accepted['antennas.view'][0].removal,undefined);
+    const events=await db.managementEvent.findMany({where:{resource:node.id}});
+    assert.equal(events.filter(e=>e.action==='ANTENNA_REGISTER').length,1);
+    for(const item of [hidden,node.fingerprint,node.address]) assert.ok(!JSON.stringify([accepted,events]).includes(item));
+    assert.equal((await db.antennaNode.findUniqueOrThrow({where:{id:node.id}})).request,null);
+    console.log('PASS F19 F22 F29 local approved enrollment, canceled, superseded, wrong owner and replay denied, unsupported has no metrics, no raw credentials in response or audit');
+  }
   console.log('PASS T06 two local device commands denied to finance, device operators and observer refused financial export');
   console.log('PASS T04 T60 T61 similar names and identical IP, restricted local detach, audit retained, no change to neighboring devices');
   {

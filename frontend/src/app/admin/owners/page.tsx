@@ -26,7 +26,7 @@ type Directory = {
   profiles: Item[];
   antennas: Item[];
   terminals: (Item & {digest?:string;linkedFiles?:number;routerId?:string})[];
-  resources: { resourceId: string; organizationId: string; kind: string }[];
+  resources: { offered?: boolean; routerId?: string | null; resourceId: string; organizationId: string; kind: string }[];
   review: { kind: string; _count: number }[];
 };
 type Preview = {
@@ -74,6 +74,7 @@ const labels: Record<string, string> = {
   'notifications.receive': 'استلام تنبيهات الربط والمحاسبة',
   'notifications.view': 'فتح تفاصيل التنبيه',
   'antennas.view': 'جرد الانتينات',
+  'antennas.create': 'إضافة هوائي معتمد إلى جرد الشبكة',
   'antennas.monitor': 'قراءات الهوائي الموثقة',
   'antennas.update': 'تسمية الهوائي محليًا',
   'antennas.remove': 'إيقاف مراقبة الانتينا وأرشفتها',
@@ -505,6 +506,7 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
             if (confirm('تأكيد ملكية الجهة لهذا المورد؟'))
               void save({
                 action: 'bind',
+                ...(kind==='antenna' && new FormData(e.currentTarget).has('offer') ? {enrollment:'offer'} : {}),
                 resourceId: resource,
                 organizationId: org,
                 kind,
@@ -534,8 +536,18 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
               {titled(routers)}
             </select>
           )}
+          {kind==='antenna' && <label><input name="offer" type="checkbox" /> انتظار إضافة الهوائي من مسؤول مخوّل على الراوتر نفسه</label>}
           <button className={btn}>إسناد المورد</button>
         </form>
+        {data.resources.filter(b=>b.organizationId===org && b.offered).map(b=>
+          <p key={b.resourceId}>
+            بانتظار الإضافة · {data.antennas.find(a=>a.id===b.resourceId)?.name ?? b.resourceId}{' '}
+            <button type="button" className={btn} onClick={()=>{
+              if(confirm('إلغاء دعوة الإضافة مع إبقاء الجهاز وسجله؟')) void save({action:'bind',
+                organizationId:org,kind:'antenna',routerId:b.routerId,resourceId:b.resourceId,
+                enrollment:'cancel',confirm:true});
+            }}>إلغاء الدعوة</button>
+          </p>)}
       </details>
       <section className={panel}>
         <h2 className="font-bold text-lg">تفويض مسؤول الشبكة</h2>

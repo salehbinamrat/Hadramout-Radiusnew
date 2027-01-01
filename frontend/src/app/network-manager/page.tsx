@@ -54,6 +54,7 @@ type Model = {
       rows: { name: string; phone?: string; status: string; routerId: string }[];
     };
     'vouchers.count'?: { status: string; _count: number }[];
+    'antennas.create'?: {name:string; request:{id:string; revision:number; offeredAt:string; kind:'registerAntenna'}}[];
     'antennas.view'?: (Device & {state:string;lastSeen:string|null})[];
     'starlink.view'?: Device[];
   };
@@ -547,6 +548,11 @@ export default function NetworkManager() {
             {v['antennas.view'] && (
               <section className={panel}>
                 <h2>الانتينات المسندة</h2>
+                {v['antennas.create']?.map(({name,request})=>
+                  <button className={button} key={request.id} onClick={()=>{
+                    if(window.confirm('إضافة '+name+' إلى جرد الشبكة فقط؟ لا يغيّر هذا إعدادات الجهاز.'))
+                      void refresh(filter,'editDevice',{...request,confirm:true});
+                  }}>إضافة هوائي معتمد · {name}</button>)}
                 {v['antennas.view'].map((r, i) => (
                   <p key={i}>
                     {r.name} · {r.state} · {date(r.lastSeen)} {deviceDetails(r)}
