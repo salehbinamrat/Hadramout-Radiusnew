@@ -92,6 +92,25 @@ async function checkFiles(codes) {
   assert.equal((await detail(big.id)).completedChunks,2);
   assert.equal(await db.voucherProtection.count({where:{voucher:{batchCode:trial},kind:'OUTPUT'}}),1000);
   assert.equal(await db.voucherProtection.count({where:{voucherId:remote}}),0);
+  const single={...payload,networkId:remote,routerId:remote,codes:[remote],voucherIds:[remote],idempotencyKey:remote};
+  const one=await create(single);
+  assert.equal(one.totalVouchers,1);
+  // Lose the first download after rendering. Retry both the job and its part.
+  const interrupted=await expect(get(one.id,'chunk=0'),200);
+  await interrupted.body.cancel();
+  assert.equal((await (await expect(make(single),200)).json()).job.id,one.id);
+  const resumed=await expect(get(one.id,'chunk=0'),200);
+  const {getDocumentProxy}=await import('unpdf');
+  const resumedPdf=await getDocumentProxy(new Uint8Array(await resumed.arrayBuffer()));
+  try {
+    assert.equal(resumedPdf.numPages,1);
+    const items=(await (await resumedPdf.getPage(1)).getTextContent()).items;
+    assert.ok(items.some(item=>item.str===remote),'missing selected card');
+    assert.ok(!items.some(item=>thousand.includes(item.str)),'foreign card in PDF');
+  }finally{await resumedPdf.loadingTask.destroy()}
+  assert.equal((await detail(one.id)).completedChunks,1);
+  assert.equal(await db.voucherProtection.count({where:{voucherId:remote,kind:'OUTPUT'}}),1);
+  console.log('PASS E21 E33 E34 E35 cancelled response, same job, PDF reopened with one scoped card and one output record');
   await db.radiusMember.update({where:{routerId:root},data:{networkId:remote}});
   await expect(get(filtered.id,'chunk=0'),409);
   console.log('PASS E23-E27 exact ordered 1000, two PDF chunks, existing job replay, foreign network excluded, moved router denied, ms',Math.round(performance.now()-started));
