@@ -129,6 +129,9 @@ async function main() {
         const routes = [
           ['admin/search',require('../src/app/api/admin/search/route.ts')],
           ['settings/map',require('../src/app/api/settings/map/route.ts')],
+          ['customers/with-location',require('../src/app/api/customers/with-location/route.ts')],
+          ['network/nodes',require('../src/app/api/network/nodes/route.ts')],
+          ['network/connections',require('../src/app/api/network/connections/route.ts')],
           ['admin/payment-proofs',require('../src/app/api/admin/payment-proofs/route.ts')],
         ];
         if (!permitted) routes.push(
@@ -155,7 +158,7 @@ async function main() {
       await db.pppoeUser.delete({where:{id:marker}});
       fs.rmSync(tmp,{recursive:true,force:true});
     }
-    console.log('PASS T11 signed NextAuth cookie, scoped delegation refused search, map settings, proofs, backup, three exports and private file');
+    console.log('PASS T11 signed NextAuth cookie, scoped delegation refused search, map settings, locations, nodes, connections, proofs, backup, three exports and private file');
     console.log('PASS T11 separate staff JWT boundary, live root allowed, active delegated account denied');
   }
   assert.deepEqual(scoped(ctx, 'finance.receipts').allowedRouterIds, ['r3']);
