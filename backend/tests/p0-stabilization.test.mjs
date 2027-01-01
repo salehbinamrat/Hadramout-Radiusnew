@@ -82,7 +82,10 @@ test('live and archive use one parameterized RepeatableRead query; retention can
     calls++;
     assert.match(sql.join('?'), /FROM radacct WHERE username = \?\s+UNION ALL[\s\S]+FROM radacct_usage_archive WHERE username = \?/);
     assert.match(sql.join('?'), /FROM radacct_archive a LEFT JOIN radacct l ON l.acctuniqueid=a.acctuniqueid/);
-    assert.deepEqual(args, ['voucher', 'voucher', 'voucher']);
+    assert.match(sql.join('?'), /BINARY a.username<>BINARY \?/);
+    assert.match(sql.join('?'), /BINARY l.acctsessionid=BINARY a.acctsessionid/);
+    assert.match(sql.join('?'), /WHERE a.username=\? HAVING COUNT/);
+    assert.deepEqual(args, ['voucher', 'voucher', 'voucher', 'voucher']);
     return [
       {kind:'archive', archived_total_bytes: 15n, archived_input_bytes: 7n, archived_output_bytes: 8n, archived_session_time: 60},
       {...noSessions, session_count:1n, identities:1n, input_count:1n, output_count:1n,
