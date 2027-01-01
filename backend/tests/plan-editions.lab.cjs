@@ -110,10 +110,45 @@ async function run(){
   const old=await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:small.batchCode}});
   assert.equal(old.printCount,2);
   assert.equal((await db.voucherPrintDesign.findUniqueOrThrow({where:{id:old.printDesignId}})).name,'تصميم أصلي');
+  if(process.env.SHEET_PROOFS)require('node:fs').writeFileSync(require('node:path').join(process.env.SHEET_PROOFS,'historic-reprint.pdf'),again);
   console.log('PASS C01 C02 L04 original 10000 x 3000MB 7 days 4M, new 2000MB 5 days 2M, pinned reprint');
   const previous=await review(db,ctx,one,next.profileId,1);
   await change(actor,next,'unpublish',2);
   await assert.rejects(issue(ctx,cred,{intent:one,total:1,part:1,batchCode:batch(),profileId:next.profileId,digest:previous.digest}));
+  const scheduled=await make(actor,{...input,templateId:undefined,templateVersion:undefined,
+    startsAt:'2099-01-01T00:00:00.000Z',endsAt:'2099-02-01T00:00:00.000Z'});
+  await change(actor,scheduled,'publish');
+  assert.equal((await managePlans(actor,{op:'list'})).plans.find(p=>p.profileId===scheduled.profileId).status,'SCHEDULED');
+  await assert.rejects(review(db,ctx,one,scheduled.profileId,1));
+  const draft=await make(actor,{...other,kind:'networks',ids:[tarim]});
+  await change(actor,draft,'delete');
+  assert.equal(await db.hotspotProfile.count({where:{id:draft.profileId}}),0);
+  const wide=await make(actor,{...other,kind:'owner',ids:[]});
+  assert.deepEqual(wide.targets.sort(),['r1','r2']);
+  await assert.rejects(make(part,{...other,kind:'owner',ids:[]}));
+  console.log('PASS C04 scheduled offer suppressed, draft deleted, archived edition retained, full owner excludes never linked');
+  const {pinnedStockDesigns}=require('../src/server/services/voucher-issue-layout.ts');
+  assert.equal((await pinnedStockDesigns(db,[small],true)).get(small.batchCode).name,'تصميم أصلي');
+  const reader={credential:await staff('reader',['r1'],['plans.view'])};
+  assert.ok((await managePlans(reader,{op:'list'})).plans.every(p=>p.actions.length===0&&!('cost' in p)&&!('fee' in p)));
+  await assert.rejects(make(reader,{...other,ids:['r1']}));
+  await assert.rejects(change(reader,solo,'unpublish',2));
+  const guarded=await review(db,ctx,one,solo.profileId,1);
+  const beforeRevoke=await create(solo,1,one);
+  await db.adminUser.update({where:{id:ctx.member.userId},data:{isActive:false}});
+  await assert.rejects(managePlans(actor,{op:'list'}));
+  await assert.rejects(issue(ctx,cred,{batchCode:batch(),intent:one,total:1,part:1,profileId:solo.profileId,digest:guarded.digest}));
+  await assert.rejects(pdf(ctx,cred,{batchCode:beforeRevoke.batchCode,reprint:false}));
+  assert.equal(await db.hotspotVoucher.count({where:{batchCode:beforeRevoke.batchCode}}),1);
+  assert.equal((await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:beforeRevoke.batchCode}})).printCount,0);
+  console.log('PASS A02 L05 revoked manager cannot list, issue or print; read-only cannot access cost, commission or management');
+  if(process.env.PLAN_SHOTS){
+    const ui={credential:await staff('ui-scope',['r1','r2','r3'])};
+    const live=await authority(db,ui.credential);
+    await require('../../frontend/scripts/tenant-plans-browser.cjs')(cmd=>managePlans(ui,cmd),Object.fromEntries(live.rights));
+    const saved=(await managePlans(ui,{op:'list'})).plans.find(p=>p.title==='أسبوع تريم');
+    assert.ok(saved&&saved.capacity===60&&saved.quota==='3000000000');
+  }
   process.env.TENANT_PLANS_ENABLED='false';
   await assert.rejects(review(db,ctx,one,solo.profileId,1));
   assert.equal(await db.hotspotVoucher.count({where:{batchCode:lot.batchCode}}),10000);

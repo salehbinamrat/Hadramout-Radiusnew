@@ -128,6 +128,10 @@ async function main(){
   const text=reply.stdout+reply.stderr;
   console.log('round trip',stage,Math.round(performance.now()-began),'ms');
   if(!auth&&deny){
+    if(!/No reply/i.test(text)||reply.error||reply.signal)console.error('Missing verified timeout',{
+      stage,peer,status:reply.status,signal:reply.signal,system:reply.error?.code,received:/Received Accounting-Response/.test(text),
+      stdout:reply.stdout.length,stderr:reply.stderr.length,sent:/Sent Accounting-Request/.test(text)
+    });
     assert.ok(!text.includes("Received Accounting-Response"));
     assert.ok(/No reply/i.test(text) && !reply.signal && !reply.error,'No validated accounting timeout');
     return;
@@ -574,6 +578,53 @@ async function main(){
    assert.equal(await historic(org,origin,'auditafter'),'100');
    assert.equal(await historic(other,destination,'auditother'),'0');
    console.log('PASS R19 T23 AAA after transfer, 3 MiB two sessions one sale, historical 100 YER before and after, new organization 0');
+   // The transferred NAS and the receiving organization's own NAS now
+   // share an owner. Exercise the real post-auth lock before the first Start.
+   process.env.TENANT_PLANS_ENABLED='true';
+   const {managePlans}=require('../src/server/owners/plans.ts');
+   const plan=payload=>managePlans({root:actor.id,organizationId:other},payload);
+   const targets=[origin,destination];
+   const input={title:'مشترك',price:500,fee:0,quota:String(1000*MiB),minutes:null,days:7,up:1,down:4,
+     kind:'routers',ids:targets};
+   const draft=await plan({op:'create',input});
+   const publish=p=>plan({op:'publish',profileId:p.profileId,revision:1,reason:'اختبار مركزي'});
+   await publish(draft);
+   const shared={kind:'routers',ids:targets};
+   const accepted=await previewScope(db,rootScope,shared);
+   const batchCode='BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
+   const request={scopeIntent:shared,scopeDigest:accepted.digest,routerId:accepted.primaryRouter,
+     extraRouterIds:accepted.extra,profileId:draft.profileId,batchCode,quantity:1,codeLength:10,voucherType:'same'};
+   await generateVouchers(request,{user:actor});
+   user=(await db.hotspotVoucher.findFirstOrThrow({where:{batchCode}})).code;
+   expected=undefined;expectedLimit=1000*MiB;session=randomUUID();
+   packet(3,'auth',0,undefined,true);
+   const admitted=packet(1,'auth');
+   packet(2,'auth',0,undefined,true);
+   console.log('PASS D04 one Access-Accept before Start, other authorized NAS rejected, third NAS denied');
+   const issued=await db.hotspotVoucher.findUniqueOrThrow({where:{code:user}});
+   packet(1,'Start',0,admitted);
+   packet(1,'Interim-Update',300*MiB,admitted);
+   packet(1,'Stop',300*MiB,admitted);
+   const newPlan=await plan({op:'edit',profileId:draft.profileId,revision:2,input:{...input,days:5,down:2,price:400,quota:String(600*MiB)}});
+   await publish(newPlan);
+   expectedLimit=700*MiB;session=randomUUID();
+   const roaming=packet(2,'auth');
+   packet(2,'Start',0,roaming);
+   packet(2,'Interim-Update',200*MiB,roaming);
+   packet(2,'Stop',200*MiB,roaming);
+   packet(2,'Stop',200*MiB,roaming);
+   expectedLimit=500*MiB;session=randomUUID();
+   process.env.TENANT_PLANS_ENABLED='false';
+   packet(1,'auth');
+   const retained=await db.hotspotVoucher.findUniqueOrThrow({where:{code:user},include:{profile:true}});
+   assert.ok(issued.expiresAt);
+   assert.deepEqual([retained.firstLoginAt,retained.expiresAt,retained.profileId,retained.profile.speed,retained.snapshotSellingPrice],
+     [issued.firstLoginAt,issued.expiresAt,draft.profileId,'1M/4M',500]);
+   assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
+   const consumed=await db.radacct.aggregate({where:{username:user},_sum:{acctinputoctets:true},_count:true});
+   assert.equal(consumed._sum.acctinputoctets,BigInt(500*MiB));
+   assert.equal(consumed._count,2);
+   console.log('PASS D02 immutable private edition, 1000 -> 700 -> 500 MiB, two sessions, one sale, expiry unchanged, new price 400 old 500');
    await require('../src/server/middleware/rate-limit.ts').disconnectRateLimitStore();
  }
 
