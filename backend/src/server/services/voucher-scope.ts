@@ -1,0 +1,84 @@
+import type { Prisma } from '@prisma/client';
+import { createHash } from 'node:crypto';
+import { buildOperatorScope, type OperatorScope } from '@/server/auth/tenant-scope';
+import { subscriberRouterEvidence } from './radius/access-policy';
+
+type DB=Prisma.TransactionClient;
+export type Intent={kind:'routers'|'networks'|'owner'|'system'; ids:string[]; ownerId?:string; confirmSystem?:boolean};
+export function invalidScope():never {
+  throw Object.assign(new Error('النطاق غير متاح أو تغيّر. راجع المالك والشبكات والمعاينة.'),{code:'VALIDATION'});
+}
+export async function catalogue(db:DB, actor:OperatorScope) {
+  if(actor.isDenied) invalidScope();
+  const rows=await db.router.findMany({
+    where:{isActive:true,authMode:'radius',...(!actor.isGlobal?{id:{in:actor.allowedRouterIds??[]}}:{})},
+    orderBy:{id:'asc'},
+    select:{id:true,name:true,nasname:true,ipAddress:true,authMode:true,isActive:true,
+      membership:{select:{network:{select:{id:true,name:true,ownerId:true}}}}},
+  });
+  const owners=[...new Set(rows.flatMap(r=>r.membership?[r.membership.network.ownerId]:[]))];
+  const names=new Map((await db.adminUser.findMany({where:{id:{in:owners}},select:{id:true,name:true}})).map(o=>[o.id,o.name]));
+  const sources=await subscriberRouterEvidence(db,rows);
+  const seen=new Set((await db.sessionObservation.findMany({where:{routerId:{in:rows.map(r=>r.id)},
+    kind:{in:['acct-insert','acct-update','acct-stop']}},select:{routerId:true}})).map(r=>r.routerId));
+  return rows.flatMap(r=>{
+    const network=r.membership?.network;
+    if(!sources.get(r.id)?.addresses.includes(r.nasname)||network&&!names.has(network.ownerId)) return [];
+    return [{id:r.id, name:r.name,networkId:network?.id??null,network:network?.name??null,
+      ownerId:network?.ownerId??null,owner:network?names.get(network.ownerId)!:null,linked:seen.has(r.id)}];
+  });
+}
+export async function previewScope(db:DB,actor:OperatorScope,input:Intent) {
+  if(!input||actor.isDenied||!['routers','networks','owner','system'].includes(input.kind)||
+    !Array.isArray(input.ids)||input.ids.length>256||input.ids.some(id=>typeof id!=='string'||!id||id.length>191)||
+    new Set(input.ids).size!==input.ids.length)invalidScope();
+  const {kind,ids}=input;
+  const global=kind==='system';
+  if(global&&(!actor.isGlobal||actor.role!=='SUPER_ADMIN'||ids.length||input.ownerId))invalidScope();
+  if(kind==='owner'&&(!input.ownerId||ids.length))invalidScope();
+  const all=global?[]:await catalogue(db,actor);
+  const selected=all.filter(r=>kind==='owner'?r.ownerId===input.ownerId:
+    kind==='networks'?!!r.networkId&&ids.includes(r.networkId):ids.includes(r.id));
+  const primary=selected.find(r=>kind==='routers'&&r.id===ids[0])??selected[0];
+  const ownerId=primary?.ownerId??null;
+  if(!global&&(!primary||selected.length>256||
+    (input.ownerId!==undefined&&input.ownerId!==ownerId)||
+    (kind==='routers'&&selected.length!==ids.length)||
+    (kind==='networks'&&new Set(selected.map(r=>r.networkId)).size!==ids.length)||
+    (selected.length>1&&(!ownerId||['VIEWER','COLLECTOR'].includes(actor.role)))||
+    selected.some(r=>r.ownerId!==ownerId)))invalidScope();
+  const networks=[...new Set(selected.map(r=>r.networkId).filter((v):v is string=>!!v))];
+  if(kind==='networks'){
+    // A partial grant cannot be described as a whole network.
+    const total=await db.radiusMember.count({where:{networkId:{in:networks},router:{isActive:true,authMode:'radius'}}});
+    if(total!==selected.length)invalidScope();
+  }
+  const label=global?'جميع شبكات النظام الحالية والمستقبلية':
+    kind==='networks'?'يعمل في '+networks.map(id=>selected.find(r=>r.networkId===id)!.network).join('، '):
+    selected.length===1?'خاص براوتر '+primary.name+' فقط':
+    (kind==='owner'?'راوترات '+primary.owner+' المعتمدة لهذه الدفعة · ':'يعمل على ')+selected.map(r=>r.name).join('، ');
+  const snapshot=selected.map(({id,name,networkId,network})=>({id,name,networkId,network}));
+  const primaryRouter=primary?.id??null;
+  const digest=createHash('sha256').update(JSON.stringify([actor.userId,actor.role,kind,ownerId,primaryRouter,label,snapshot])).digest('hex');
+  return {kind,ownerId,issuedBy:actor.userId,primaryRouter,label,snapshot,digest,
+    pending:selected.filter(r=>!r.linked).map(r=>r.name),extra:selected.filter(r=>r!==primary).map(r=>r.id),networks};
+}
+export type RequestedScope={scopeIntent?:Intent;scopeDigest?:string;routerId?:string;extraRouterIds?:string[];allRadius?:boolean;agentId?:string};
+export async function verifyScope(db:DB,userId:string,body:RequestedScope) {
+  const user=await db.adminUser.findUnique({where:{id:userId},select:{id:true,username:true,isActive:true,role:true,areaId:true,collectorRouterIds:true}});
+  if(!user?.isActive||!body.scopeIntent)invalidScope();
+  if(user.role!=='SUPER_ADMIN'){
+    const assign=await db.userPermission.findMany({where:{userId},select:{permission:{select:{key:true,isActive:true}}}});
+    const permitted=assign.length ? assign.some(row=>row.permission.key==='vouchers.generate'&&row.permission.isActive):
+      await db.rolePermission.count({where:{role:user.role,permission:{key:'vouchers.generate',isActive:true}}});
+    if(!permitted)invalidScope();
+  }
+  const check=await previewScope(db,buildOperatorScope(user),body.scopeIntent);
+  const {extra,pending:_pending,networks:_networks,...record}=check;
+  if(check.digest!==body.scopeDigest||check.primaryRouter!==(body.routerId||null)||
+    extra.length!==(body.extraRouterIds??[]).length||extra.some(id=>!body.extraRouterIds?.includes(id))||
+    (body.allRadius===true)!==(check.kind==='system')||
+    check.kind==='system'&&!body.scopeIntent.confirmSystem||
+    body.agentId&&(extra.length||check.kind!=='routers'))invalidScope();
+  return record;
+}

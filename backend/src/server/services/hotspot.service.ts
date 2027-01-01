@@ -1,3 +1,4 @@
+import type { RequestedScope } from './voucher-scope';
 import { logError as pinoLogError } from '@/server/logger';
 import { resolveVoucherFilters, voucherRows, voucherSummary, type ListVouchersParams } from '@/server/services/voucher-list-filters';
 export type { ListVouchersParams } from '@/server/services/voucher-list-filters';
@@ -152,7 +153,7 @@ export async function listVouchers(params: ListVouchersParams) {
 
 // ─── Generate ─────────────────────────────────────────────────────────────────
 
-export interface GenerateVouchersInput {
+export interface GenerateVouchersInput extends RequestedScope {
   quantity: number;
   profileId: string;
   routerId?: string;
@@ -300,15 +301,16 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
   }
   const batchCode = normalizedBatchInput || 'BATCH-' + crypto.randomUUID();
   const extra = [...(data.extraRouterIds ?? [])].sort();
-  if (extra.length && (!routerId || agentId || extra.length>32 || new Set([routerId,...extra]).size!==extra.length+1))
+  if (extra.length && (!routerId || agentId || extra.length>(data.scopeIntent?255:32) || new Set([routerId,...extra]).size!==extra.length+1))
     throw voucherInputError('راجع نطاق استخدام الكروت والشبكات المختارة.');
   const fingerprint = createHash('sha256').update(JSON.stringify([
     session?.user?.id, batchCode, total, perPart, profileId, routerId || null, agentId || null,
-    codeLength, normalizedPrefix, codeType, voucherType, _lockMac, ...extra,
+    codeLength, normalizedPrefix, codeType, voucherType, _lockMac, ...extra, ...(data.scopeIntent?[data.scopeDigest]:[]),
   ])).digest('hex');
   // Preserve unoccupied candidates even if a concurrent write forces a transaction retry.
   const choices = new Map<string, string>();
   const issue = () => prisma.$transaction(async tx => {
+    const scope=data.scopeIntent ? await (await import('./voucher-scope')).verifyScope(tx,session?.user?.id??'',data):null;
     // Acquire one row lock before inspecting progress. A failed first part leaves no row.
     await tx.$executeRaw`
       INSERT INTO voucher_issue_batches (batch_code, fingerprint, profile_snapshot, total, parts, updated_at)
@@ -355,9 +357,17 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
       status: 'WAITING', ...prices,
     }));
     const result = await insertVoucherStock(tx, profile, voucherData);
+    if(scope){
+      if(!batch.issued)await tx.voucherUsageScope.create({data:{batchCode,...scope}});
+      else if((await tx.voucherUsageScope.findUnique({where:{batchCode}}))?.digest!==scope.digest)
+        throw voucherInputError('تغيّر نطاق الدفعة.');
+      const saved=await tx.voucherUsageBinding.createMany({data:voucherData.map(v=>({voucherId:v.id!,batchCode}))});
+      if(saved.count!==voucherData.length)throw voucherInputError('تعذّر حفظ نطاق الدفعة.');
+    }
     if (routerId && extra.length) {
-      for (let start=0;start<voucherData.length;start+=250) {
-        const rows=voucherData.slice(start,start+250).flatMap(v=>extra.map(id=>({
+      const chunk=Math.min(250,Math.floor(4000/extra.length));
+      for (let start=0;start<voucherData.length;start+=chunk) {
+        const rows=voucherData.slice(start,start+chunk).flatMap(v=>extra.map(id=>({
           voucherId:v.id!, ownerId:routerId, routerId:id,
         })));
         const saved=await tx.voucherRadiusGrant.createMany({data:rows});

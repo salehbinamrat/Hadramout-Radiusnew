@@ -1,7 +1,34 @@
 export const HOTSPOT_LOGIN_MODES = ['username-only', 'same', 'different'] as const;
 export type HotspotLoginMode = typeof HOTSPOT_LOGIN_MODES[number];
 
-// This exact ES5 function is embedded in the offline RouterOS login page and tested.
+export const rejectionMessages = {
+  HR01: 'تحقّق من رقم الكرت. تأكد من كتابة الرقم كما هو مطبوع على الكرت، ثم أعد المحاولة.',
+  HR02: 'نفد رصيد الإنترنت لهذا الكرت. استهلكت كل البيانات المتاحة. استخدم كرتًا جديدًا للمتابعة.',
+  HR03: 'انتهى وقت الاستخدام. استهلكت جميع الساعات المسموح بها لهذا الكرت. استخدم كرتًا جديدًا.',
+  HR04: 'انتهت صلاحية الكرت. انتهت فترة صلاحية الكرت، حتى لو تبقّى رصيد. استخدم كرتًا جديدًا.',
+  HR05: 'تعذّر تسجيل الدخول. تحقّق من رقم الكرت وكلمة المرور، ثم أعد المحاولة.',
+  HR06: 'أدخل رقم الكرت. اكتب الرقم المطبوع على الكرت في الحقل المخصّص.',
+  HR07: 'احذف المسافات من رقم الكرت. اكتب الرمز متصلًا كما هو مطبوع، ثم أعد المحاولة.',
+  HR08: 'أدخل كلمة المرور. اكتب كلمة المرور المرفقة بالكرت ثم اضغط تسجيل الدخول.',
+  HR09: 'الكرت مستخدم على جهاز آخر. سجّل الخروج من الجهاز الآخر ثم أعد المحاولة.',
+  HR10: 'بلغت حدّ الأجهزة المسموح بها. سجّل الخروج من أحد الأجهزة المتصلة بهذا الكرت ثم حاول مجددًا.',
+  HR11: 'تعذّر تأكيد انتهاء الاتصال السابق. انتظر قليلًا ثم أعد المحاولة. إذا استمرت المشكلة، تواصل مع إدارة الشبكة.',
+  HR12: 'الكرت مجمّد مؤقتًا. تواصل مع إدارة الشبكة لاستئناف استخدامه.',
+  HR13: 'الكرت موقوف. راجع إدارة الشبكة لمعرفة سبب الإيقاف.',
+  HR14: 'أُلغي هذا الكرت. راجع نقطة البيع أو إدارة الشبكة.',
+  HR15: 'الكرت غير مخصّص لهذه الشبكة. اتصل بالشبكة المدوّنة على الكرت أو راجع نقطة البيع.',
+  HR16: 'تعذّر التحقّق من الكرت حاليًا. حاول مجددًا بعد قليل. إذا استمرت المشكلة، تواصل مع إدارة الشبكة.',
+  HR17: 'تغيّرت حالة الكرت. أعد محاولة الدخول للحصول على الحالة الحالية.',
+  HR18: 'تعذّر إتمام الدخول. أعد المحاولة. إذا استمرت المشكلة، تواصل مع إدارة الشبكة.',
+  HR19: 'هذا الكرت مخصص لراوتر آخر. يرجى مراجعة نقطة البيع.',
+  HR20: 'هذا الكرت غير مخصص لهذه الشبكة. يرجى الاتصال بالشبكة المخصصة للكرت أو مراجعة نقطة البيع.',
+};
+
+// Emit only constants selected by RouterOS. Never interpolate raw error text.
+const conditions = Object.keys(rejectionMessages).map(tag=>
+  `$(if error == '${tag}')${tag}$(endif)`).join('');
+
+ // This exact ES5 function is embedded in the offline RouterOS login page and tested.
 export const HOTSPOT_CREDENTIAL_SCRIPT = `function normalizeArabicDigits(val) {
   if (typeof val !== 'string') return '';
   return val.replace(/[\u0660-\u0669]/g, function(d) { return String(d.charCodeAt(0) - 0x0660); })
@@ -9,12 +36,14 @@ export const HOTSPOT_CREDENTIAL_SCRIPT = `function normalizeArabicDigits(val) {
 }
 function resolveHotspotPassword(mode, username, password) {
   var normUser = normalizeArabicDigits(username);
-  if (!normUser) return { error: 'أدخل اسم المستخدم.' };
+  if (!normUser) return { error: '${rejectionMessages.HR06}' };
+  if (/\\s/.test(normUser)) return { error: '${rejectionMessages.HR07}' };
+  if (mode==='same') password=normalizeArabicDigits(password);
   if (mode === 'username-only') return { username: normUser, password: normUser };
   if (mode !== 'same' && mode !== 'different') return { error: 'نمط الدخول غير صالح.' };
-  if (typeof password !== 'string' || password.length === 0) return { error: 'أدخل كلمة المرور.' };
-  if (mode === 'same' && normUser !== password) return { error: 'يجب أن يتطابق اسم المستخدم وكلمة المرور.' };
-  if (mode === 'different' && normUser === password) return { error: 'يجب أن تختلف كلمة المرور عن اسم المستخدم.' };
+  if (typeof password !== 'string' || password.length === 0) return { error: '${rejectionMessages.HR08}', field:'pass' };
+  if (mode === 'same' && normUser !== password) return { error: '${rejectionMessages.HR05}', field:'pass' };
+  if (mode === 'different' && normUser === password) return { error: '${rejectionMessages.HR05}', field:'pass' };
   return { username: normUser, password: password };
 }`;
 
@@ -37,11 +66,11 @@ input,select{width:100%;font:inherit;color:var(--text);background:var(--input);b
 </style></head>
 <body><main class="card"><header class="glass"><h1>حضرموت راديوس</h1><button id="theme" class="theme" type="button" aria-pressed="false">الوضع الليلي</button></header>
 <div class="content"><h2>بوابة الدخول</h2><p>اختر نوع الكرت وأدخل بيانات الاشتراك.</p>
-$(if error)<p class="alert" role="alert">تعذر تسجيل الدخول. تحقق من بيانات الكرت أو تواصل مع إدارة الشبكة.</p>$(endif)
-<form id="entry" autocomplete="off"><label for="mode">نوع تسجيل الدخول</label><select id="mode">${options}</select>
+$(if error)<span hidden id="response">${conditions}</span>$(endif)
+<form novalidate id="entry" autocomplete="off"><label for="mode">نوع تسجيل الدخول</label><select id="mode">${options}</select>
 <label for="user">اسم المستخدم</label><input id="user" type="text" autocapitalize="none" spellcheck="false" autocomplete="username" required>
 <div id="password-row"><label for="pass">كلمة المرور</label><div class="pwd"><input id="pass" type="password" autocomplete="current-password"><button type="button" id="toggle-pass" aria-pressed="false">إظهار</button></div></div>
-<p id="hint" class="hint"></p><p id="alert" class="alert" role="alert" hidden></p><button id="login" type="submit" class="glass submit" disabled>تسجيل الدخول</button></form>
+<p id="hint" class="hint"></p><p id="alert" class="alert" role="alert" hidden></p><button type="button" hidden id="retry">تصحيح الرقم</button><button id="login" type="submit" class="glass submit" disabled>تسجيل الدخول</button></form>
 <noscript><p class="alert">يلزم تشغيل JavaScript لتسجيل الدخول الآمن.</p></noscript>
 <form id="router-login" action="$(link-login-only)" method="post" hidden><input type="hidden" name="username"><input type="hidden" name="password"><input type="hidden" name="dst" value="$(link-orig)"><input type="hidden" name="popup" value="true"></form>
 </div><footer>إدارة الشبكة · حضرموت راديوس</footer></main>
@@ -51,17 +80,32 @@ ${HOTSPOT_CREDENTIAL_SCRIPT}
 (function(){
   var mode=document.getElementById('mode'), user=document.getElementById('user'), pass=document.getElementById('pass'), row=document.getElementById('password-row'), hint=document.getElementById('hint'), alertBox=document.getElementById('alert'), login=document.getElementById('login'), router=document.getElementById('router-login'), toggle=document.getElementById('toggle-pass'), theme=document.getElementById('theme');
   var chap=false; $(if chap-id) chap=true; $(endif)
-  function showError(message){alertBox.textContent=message;alertBox.hidden=false;}
+  var messages=${JSON.stringify(rejectionMessages)},retry=document.getElementById('retry'),ticket=0;
+  function clearError(){alertBox.hidden=true;alertBox.textContent='';retry.hidden=true;}
+  function showError(message,field){alertBox.textContent=message;alertBox.hidden=false;retry.hidden=false;login.disabled=false;(field||user).focus();}
+  retry.onclick=function(){clearError();user.focus();user.select();};
+  user.oninput=pass.oninput=clearError;
+  window.addEventListener('pageshow',function(event){if(event.persisted){ticket++;login.disabled=false;clearError();}});
+
   function updateMode(){var single=mode.value==='username-only';row.hidden=single;pass.disabled=single;pass.required=!single;pass.value='';pass.type='password';toggle.textContent='إظهار';toggle.setAttribute('aria-pressed','false');hint.textContent=single?'أدخل رمز الكرت فقط.':mode.value==='same'?'أدخل الرمز نفسه في الحقلين.':'أدخل اسم المستخدم وكلمة المرور المنفصلين.';alertBox.hidden=true;}
   mode.addEventListener('change',updateMode);updateMode();
+  var response=document.getElementById('response');
+  if(response){
+    var tag=response.textContent.trim();
+    if(mode.value==='username-only'&&tag==='HR05')tag='HR01';
+    showError(Object.prototype.hasOwnProperty.call(messages,tag)?messages[tag]:messages.HR18);
+  }
   toggle.addEventListener('click',function(){var reveal=pass.type==='password';pass.type=reveal?'text':'password';toggle.textContent=reveal?'إخفاء':'إظهار';toggle.setAttribute('aria-pressed',String(reveal));});
   function applyTheme(value){var dark=value==='dark';document.documentElement.setAttribute('data-theme',dark?'dark':'light');theme.textContent=dark?'الوضع النهاري':'الوضع الليلي';theme.setAttribute('aria-pressed',String(dark));}
   var initial='light';try{var saved=localStorage.getItem('hadramout-hotspot-theme');initial=saved==='dark'||saved==='light'?saved:(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');}catch(e){}applyTheme(initial);
   theme.addEventListener('click',function(){var next=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';applyTheme(next);try{localStorage.setItem('hadramout-hotspot-theme',next);}catch(e){}});
-  document.getElementById('entry').addEventListener('submit',function(event){event.preventDefault();alertBox.hidden=true;var result=resolveHotspotPassword(mode.value,user.value,pass.value);if(result.error){showError(result.error);return;}var password=result.password;
+  document.getElementById('entry').addEventListener('submit',function(event){event.preventDefault();if(login.disabled)return;clearError();var result=resolveHotspotPassword(mode.value,user.value,pass.value);if(result.error){showError(result.error,result.field==='pass'?pass:user);return;}var password=result.password;
     if(chap){if(typeof hexMD5!=='function'){showError('ملف المصادقة md5.js غير متاح. تواصل مع إدارة الشبكة.');return;} $(if chap-id) password=hexMD5('$(chap-id)'+password+'$(chap-challenge)'); $(endif) }
     else {if(window.location.protocol!=='https:' || router.action.indexOf('https:')!==0){showError('الاتصال غير آمن. يلزم HTTPS أو HTTP-CHAP.');return;}}
-    router.elements.namedItem('username').value=result.username||user.value;router.elements.namedItem('password').value=password;login.disabled=true;router.submit();
+    router.elements.namedItem('username').value=result.username||user.value;router.elements.namedItem('password').value=password;login.disabled=true;
+    var pending=++ticket;
+    window.setTimeout(function(){if(pending===ticket&&login.disabled)showError(messages.HR16);},15000);
+    router.submit();
   });login.disabled=false;
 })();
 </script></body></html>`;

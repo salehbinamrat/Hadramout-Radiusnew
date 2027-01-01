@@ -146,8 +146,12 @@ def drill():
         'hadramout_radacct_closed_start\tphase5@127.0.0.1',
         'hadramout_radacct_counters\tphase5@127.0.0.1',
         'hadramout_radacct_received_update\tphase5@127.0.0.1',
+        'hadramout_receipt_progress\tphase5@127.0.0.1',
     ], 'unexpected accounting trigger owner')
     query(TARGET, "GRANT SELECT,UPDATE,TRIGGER ON phase5_restore.radacct TO 'phase5'@'127.0.0.1'")
+    for table in ['nas','router_connections']:
+        query(TARGET, f"GRANT SELECT ON phase5_restore.{table} TO 'phase5'@'127.0.0.1'")
+    query(TARGET, "GRANT SELECT,INSERT,UPDATE ON phase5_restore.session_observations TO 'phase5'@'127.0.0.1'")
     REPORT['stage'] = 'radius'
     # A late accounting update must neither lower counters nor reopen a closed session.
     probe = query(TARGET, """

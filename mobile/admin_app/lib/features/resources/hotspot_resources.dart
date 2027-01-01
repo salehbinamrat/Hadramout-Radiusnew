@@ -1,3 +1,4 @@
+import '../../core/push/push_service.dart';
 import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
@@ -584,7 +585,26 @@ class _AgentHistoryScreenState extends State<AgentHistoryScreen> {
 }
 
 /// Voucher hotspot — mirrors /admin/hotspot/voucher.
-CrudConfig vouchersConfig() {
+CrudConfig vouchersConfig({
+  Future<bool> Function(String title, String message)? reviewBatch,
+  Future<int?> Function(String label, int proposed)? chooseQuantity,
+}) {
+  Future<bool> review(String title, String message) async {
+    if (reviewBatch != null) return reviewBatch(title, message);
+    final ctx = PushService.instance.navigatorKey.currentState?.overlay?.context;
+    if (ctx == null || !ctx.mounted) throw ApiException('تعذّرت مراجعة النطاق.');
+    return confirmAction(ctx, title: title, message: message, confirmLabel: 'تأكيد الإصدار');
+  }
+
+  Future<int?> quantityFor(String label, int proposed) async {
+    if (chooseQuantity != null) return chooseQuantity(label, proposed);
+    final ctx = PushService.instance.navigatorKey.currentState?.overlay?.context;
+    if (ctx == null || !ctx.mounted) throw ApiException('تعذّرت مراجعة النطاق.');
+    final value = await askReason(ctx, title: label, label: 'العدد المطلوب لهذه الدفعة (المقترح $proposed)',
+        confirmLabel: 'متابعة', destructive: false);
+    return int.tryParse(value?.trim() ?? '');
+  }
+
   Json profileOf(Json v) => mapOf(v, 'profile') ?? const {};
   List<Json> sel(Json s) => (s['items'] as List).cast<Json>();
 
@@ -648,6 +668,7 @@ CrudConfig vouchersConfig() {
     metaOf: (v) => [
       str(mapOf(v, 'agent'), 'name'),
       str(mapOf(v, 'router'), 'name'),
+      str(v, 'scopeLabel'),
       if (v['pausedAt'] != null && v['pauseFreeze'] == true) 'المتبقي ${frozenTime(v)}',
       if (v['pausedAt'] != null && ['working', 'pending'].contains(v['disconnectState'])) 'الفصل غير مؤكد',
       if (v['expiresAt'] != null) 'انتهاء الصلاحية ${formatDateTimeOrNull(dateOf(v, 'expiresAt'))}',
@@ -665,6 +686,7 @@ CrudConfig vouchersConfig() {
           InfoRow('رقم الكرت / اسم المستخدم', str(v, 'code'), copyable: true),
           InfoRow('كلمة المرور', str(v, 'password') ?? 'غير محفوظة', copyable: v['password'] != null),
           InfoRow('مدة الصلاحية', validityText(profileOf(v))),
+          InfoRow('نطاق الاستخدام', str(v,'scopeLabel') ?? 'راجع نطاق الإصدار'),
         ],
       ),
       DetailSection(
@@ -692,9 +714,11 @@ CrudConfig vouchersConfig() {
         initial: 'APP-${DateTime.now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(1 << 30)}',
         helper: 'عند انقطاع الاتصال أعد الإرسال من هذا النموذج حتى لا يتكرر الإصدار.'),
       const FieldSpec('quantity', 'عدد الكروت', type: FieldType.integer, required: true, initial: 10, min: 1, max: 25000),
-      FieldSpec('routerId', 'نطاق استخدام الكروت', type: FieldType.select, required: true,
-        loadOptions: () => Lookups.radiusRouters(includeAll: true),
-        helper: 'يبقى الكرت في حضرموت. اختر الشبكة التي يُسمح بالدخول منها.'),
+      const FieldSpec('destinations', 'أين يعمل الكرت؟', type: FieldType.multiSelect, required: true,
+        loadOptions: Lookups.voucherDestinations,
+        helper: 'اختر راوترات محددة أو شبكات كاملة لمالك واحد. الرصيد مركزي.'),
+      const FieldSpec('independent', 'دفعات مستقلة لكل وجهة', type: FieldType.toggle, initial: false,
+        helper: 'عند اختيار عدة وجهات ستراجع عدد الكروت لكل دفعة قبل التأكيد.'),
       const FieldSpec.note('للتخصيص بعد الإصدار، حدّد الكروت واختر تعديل الوكيل لمراجعة صافي الخصم قبل الطباعة.'),
       const FieldSpec.section('تنسيق رمز الكرت'),
       const FieldSpec('prefix', 'البادئة (حروف إنجليزية وأرقام)', helper: 'يُسمح بالحروف الإنجليزية والأرقام والرموز (- _ .) مثل HS-'),
@@ -732,27 +756,72 @@ CrudConfig vouchersConfig() {
     createLabel: 'إنشاء كروت',
     create: (v) async {
       if (v['lockMac'] == true) throw ApiException('ربط الكرت بأول جهاز غير مدعوم في خدمة الإصدار الحالية.');
-      final router = v['routerId'];
-      if (router is! String || router.trim().isEmpty) throw ApiException('حدّد نطاق استخدام الكروت.');
-      final total = v['quantity'];
-      if (total is! int || total < 1 || total > 25000) throw ApiException('راجع عدد الكروت.');
-      // The first replay returns the last committed count, even after a lost response.
-      var issued = 0;
-      while (issued < total) {
-        final part = issued ~/ 2000 + 1;
-        final quantity = math.min(2000, total - issued);
-        final data = await _api.postLong('/api/hotspot/voucher/issue/part', data: {
-          ...v, 'routerId': router == '*' ? '' : router, 'allRadius': router == '*',
-          'part': part, 'quantity': quantity, 'totalQuantity': total,
-        });
-        final next = data is Map ? data['issued'] : null;
-        if (data is! Map || data['batchCode'] != v['batchCode'] || data['part'] != part ||
-            data['count'] != quantity || data['totalQuantity'] != total || next is! int ||
-            next < issued + quantity || next > total || (next < total && next % 2000 != 0) ||
-            data['remaining'] != total - next) {
-          throw ApiException('تعذّر تأكيد العدد. أعد الإرسال من نفس النموذج.');
+      final choices = v['destinations'];
+      if (choices is! List || choices.isEmpty) throw ApiException('حدّد نطاق استخدام الكروت.');
+      final parts = choices.cast<String>();
+      final kind = parts.first.split(':').first;
+      if (parts.any((s)=> !s.startsWith('$kind:')) || (['owner','system'].contains(kind) && parts.length != 1)) {
+        throw ApiException('اختر نوع نطاق واحدًا.');
+      }
+      final proposed = v['quantity'];
+      final batchCode = v['batchCode'];
+      if (proposed is! int || proposed < 1 || proposed > 25000 ||
+          batchCode is! String || batchCode.isEmpty || parts.toSet().length != parts.length ||
+          !['routers','networks','owner','system'].contains(kind)) {
+        throw ApiException('راجع النطاق والكمية ورقم الدفعة.');
+      }
+      final independent = v['independent'] == true;
+      if (independent && parts.length < 2) throw ApiException('حدّد وجهتين على الأقل للدفعات المستقلة.');
+      final ids = parts.map((s) => s.substring(kind.length + 1)).toList()..sort();
+      final selections = independent ? ids.map((id) => [id]).toList() : [ids];
+      final jobs = <({Json intent, Json preview, int total, String batch})>[];
+      final lines = <String>[];
+      var sum = 0;
+      for (final selected in selections) {
+        final intent = <String,dynamic>{
+          'kind':kind, 'ids': ['owner','system'].contains(kind) ? <String>[] : selected,
+          if (kind == 'owner') 'ownerId':selected.single,
+        };
+        final preview = await _api.post('/api/hotspot/voucher/scope', data:intent);
+        if (preview is! Json || preview['digest'] is! String || preview['label'] is! String ||
+            preview['pending'] is! List || preview['extra'] is! List) {
+          throw ApiException('تعذّرت مراجعة النطاق.');
         }
-        issued = next;
+        final label = preview['label'] as String;
+        final total = independent ? await quantityFor(label, proposed) : proposed;
+        if (total == null || total < 1 || sum + total > 25000) {
+          throw ApiException('راجع عدد الكروت في كل دفعة. الحد الإجمالي 25000.');
+        }
+        sum += total;
+        final pending = (preview['pending'] as List).join('، ');
+        lines.add('$total كرت · $label${pending.isEmpty?'':' · بانتظار الربط $pending'}');
+        jobs.add((intent:intent,preview:preview,total:total,
+          batch:independent ? '$batchCode-${jobs.length+1}' : batchCode));
+      }
+      if (!await review('مراجعة نطاق $sum كرت', lines.join('\n'))) throw ApiException('أُلغي الإصدار.');
+      final fields = Map<String,dynamic>.of(v)..remove('independent')..remove('destinations');
+      for (final job in jobs) {
+        final (:intent, :preview, :total, :batch) = job;
+        // The first replay returns the last committed count, even after a lost response.
+        var issued = 0;
+        while (issued < total) {
+          final part = issued ~/ 2000 + 1;
+          final quantity = math.min(2000, total - issued);
+          final data = await _api.postLong('/api/hotspot/voucher/issue/part', data: {
+            ...fields, 'batchCode': batch, 'routerId': preview['primaryRouter'] ?? '', 'allRadius':kind == 'system',
+            'extraRouterIds':preview['extra'], 'scopeDigest':preview['digest'],
+            'scopeIntent':{...intent, 'confirmSystem':kind == 'system'},
+            'part': part, 'quantity': quantity, 'totalQuantity': total,
+          });
+          final next = data is Map ? data['issued'] : null;
+          if (data is! Map || data['batchCode'] != batch || data['part'] != part ||
+              data['count'] != quantity || data['totalQuantity'] != total || next is! int ||
+              next < issued + quantity || next > total || (next < total && next % 2000 != 0) ||
+              data['remaining'] != total - next) {
+            throw ApiException('تعذّر تأكيد العدد. أعد الإرسال من نفس النموذج.');
+          }
+          issued = next;
+        }
       }
     },
     canEdit: (_) => false,
@@ -773,7 +842,7 @@ CrudConfig vouchersConfig() {
       CrudAction('طباعة', Icons.print_rounded, (ctx, v) async {
         await showVoucherPrintSheet(ctx, [v]);
         return false;
-      }, visible: (v) => v['pausedAt'] == null),
+      }, anyPermission: const ['vouchers.print'], visible: (v) => v['pausedAt'] == null),
       CrudAction('إرسال عبر واتساب', Icons.chat_rounded, (ctx, v) => _sendWa(ctx, [v]), visible: (v) => v['pausedAt'] == null, anyPermission: const ['whatsapp.send']),
       CrudAction(
         'حذف الدفعة كاملة',
@@ -798,7 +867,7 @@ CrudConfig vouchersConfig() {
       CrudAction('طباعة', Icons.print_rounded, (ctx, s) async {
         await showVoucherPrintSheet(ctx, sel(s));
         return false;
-      }),
+      }, anyPermission: const ['vouchers.print']),
       CrudAction('إرسال عبر واتساب', Icons.chat_rounded, (ctx, s) => _sendWa(ctx, sel(s)), anyPermission: const ['whatsapp.send']),
       CrudAction(
         'تعديل الباقة / الراوتر / الوكيل',
@@ -963,7 +1032,7 @@ CrudConfig vouchersConfig() {
           query: {'format': 'excel'},
         );
         return false;
-      }),
+      }, anyPermission: const ['vouchers.export']),
       CommonActions.confirmPost(
         'إعادة مزامنة الكروت مع RADIUS',
         Icons.sync_rounded,

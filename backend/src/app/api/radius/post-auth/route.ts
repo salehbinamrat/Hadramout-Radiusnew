@@ -24,34 +24,35 @@ export async function POST(request: NextRequest) {
     const evidence:{nasId?:string}={};
     const login = await loginPolicy(prisma, code, source,evidence);
     if (login.kind === 'deny') return NextResponse.json({
-      'control:Auth-Type': 'Reject', ...(traced ? {'control:Tmp-String-7':'CHANGED'} : {}),
+      'control:Auth-Type': 'Reject', ...(traced ? {'control:Tmp-String-7':'CHANGED','reply:Reply-Message':'HR17'} : {}),
     });
     if (login.kind === 'subscriber') {
       if (audit && evidence.nasId) await audit.noteDecision(prisma,source,body,evidence.nasId);
       return new NextResponse(null, { status: 204 });
     }
-    const record = audit && evidence.nasId ? audit.attempt(evidence.nasId,source,body.declared,body.started) : null;
-    if (audit && record) {
-      const admission=await audit.reserveAdmission(prisma,record,login.voucher,code);
-      if(admission!=='OK') return NextResponse.json({'control:Auth-Type':'Reject','control:Tmp-String-7':admission});
-    }
+    // Older sites omit traceVersion. Device admission remains mandatory
+    // even if the NAS cannot echo a Class tag for attempt correlation.
+    if (!evidence.nasId) return NextResponse.json({ 'control:Auth-Type': 'Reject' });
+    const admissions = audit ?? await import('@/server/services/radius/attempts');
+    const record = admissions.attempt(evidence.nasId, source, body.declared, body.started);
+    const admission = await admissions.reserveAdmission(prisma, record, login.voucher, code);
+    if (admission !== 'OK') return NextResponse.json({
+      'control:Auth-Type':'Reject', 'control:Tmp-String-7':admission,
+      'reply:Reply-Message': admission==='CHANGED'?'HR17':admission==='STALE_SESSION'?'HR11':'HR10',
+    });
     const now = new Date();
     const result = await activateVoucher(prisma, code, now, now, login.voucher);
     const failed=result==='expired'||result==='changed'||result==='other';
-    if (record) {
-      if (failed) await prisma.$executeRaw`DELETE FROM radius_attempts WHERE id=${record.id} AND outcome='PENDING'`;
-      else {
-        await prisma.$executeRaw`UPDATE radius_attempts SET outcome='ACCEPT' WHERE id=${record.id} AND outcome='PENDING'`;
-        if (body.classFree==='yes') return NextResponse.json({'reply:Class':'0x4852'+record.id});
-      }
-    }
     if (failed) {
+      await prisma.$executeRaw`DELETE FROM radius_attempts WHERE id=${record.id} AND outcome='PENDING'`;
       return NextResponse.json({
         'control:Auth-Type': 'Reject',
         'control:Tmp-String-7':result==='expired'?'CALENDAR_EXPIRED':'CHANGED',
-        'reply:Reply-Message': result === 'expired' ? 'انتهت صلاحية الكرت' : 'تغيّرت بيانات الكرت. أعد المحاولة.',
+        'reply:Reply-Message': result === 'expired' ? 'HR04' : 'HR17',
       });
     }
+    await prisma.$executeRaw`UPDATE radius_attempts SET outcome='ACCEPT' WHERE id=${record.id} AND outcome='PENDING'`;
+    if (traced && body.classFree==='yes') return NextResponse.json({'reply:Class':'0x4852'+record.id});
     return new NextResponse(null, { status: 204 });
   } catch {
     logError('[RADIUS] تعذر تثبيت أول استخدام للكرت');

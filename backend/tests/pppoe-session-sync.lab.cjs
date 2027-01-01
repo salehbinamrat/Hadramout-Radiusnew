@@ -16,7 +16,7 @@ assert.equal(url.host,'127.0.0.1:3306');
 assert.equal(url.protocol,'mysql:');
 assert.equal(url.pathname,'/phase3_sessions');
 assert.equal(url.search,'');
-const db = new PrismaClient();
+const db = new PrismaClient(require('../prisma/lab-driver.ts').labDriver());
 globalThis.prisma = db;
 const root = 's3'+crypto.randomUUID().slice(0,8);
 const ids = Array.from('ABCDEFGHI').map(n=>root+n);
@@ -57,6 +57,8 @@ function cron(reader,client=db) {
   }).outputText;
   const mocks = {
     '@/server/db/client': {prisma:client},
+    // Isolate the recurring PPP reader from the separate two-service review.
+    '../services/radius/scheduled-review': {scheduleReconciliation: async()=>0},
     '@/lib/timezone': {nowWIB:()=>new Date()},
     '@/server/services/mikrotik/ppp-secret.service': {listPppActive: async id=>new Set((await reader(id)).map(r=>r.username))},
     '@/server/services/mikrotik/active-sessions.service': {listPppActiveStrict: reader},
@@ -79,10 +81,18 @@ test('M10 | PPPoE observation boundaries and accounting identity', async t=>{
   });
   assert.equal(await db.router.count(),0);
   assert.equal(await db.radacct.count(),0);
-  const router = i=>({id:ids[i],name:ids[i],shortname:ids[i],nasname:ips[i],ipAddress:ips[i],authMode:'radius',secret:'fixture'});
+  const router = i=>({id:ids[i],name:ids[i],shortname:ids[i],nasname:ips[i],ipAddress:ips[i],authMode:'radius',secret:'fixture',username:'lab',password:crypto.randomUUID()});
   await db.router.create({data:router(0)});
   const users=Array.from({length:501},(_,i)=>user(i+1));
   await db.pppoeUser.createMany({data:[...users,user('new'),user('newBackdated'),user('other',null),user('hot',a,'HOTSPOT')]});
+
+  if (!baseline) await t.test('a saved NAS with credentials but no accounting proof never receives a scheduled read',async()=>{
+    let calls=0;
+    const unlinked=await cron(async()=>{calls++;return [];})();
+    assert.deepEqual(unlinked.errors,[]);
+    assert.equal(unlinked.routers.length,0);
+    assert.equal(calls,0);
+  });
 
   if (!baseline) await t.test('monitor ignores a 31-day session with a recent local receipt and respects interim intervals',async()=>{
     const {openAccountingSummary} = req('@/server/services/radius/pppoe-session-sync');
@@ -201,7 +211,7 @@ test('M10 | PPPoE observation boundaries and accounting identity', async t=>{
     assert.equal((await cron(async()=>[])({routerIds:[a]})).closed,0);
   });
 
-  await t.test('five-minute grace, returning names and failed confirmation protect open accounting',async()=>{
+  await t.test('receipt grace, returning names and failed confirmation protect open accounting',async()=>{
     const recent = new Date(Date.now()-120_000);
     const cases = [
       row('graceStart',unique(1),ips[0],{acctstarttime:recent,acctupdatetime:null}),

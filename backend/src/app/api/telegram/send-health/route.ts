@@ -1,4 +1,7 @@
-import { receiptWindow } from '@/server/services/session-freshness';
+import { activeAddresses, presencePlan, samplePlan, summarizeCoverage } from '@/server/services/presence';
+import { readLiveSessionCounts } from '@/server/services/live-sessions';
+import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scope';
+import type { OperatorScope } from '@/server/auth/tenant-scope';
 import { getErrorMessage } from '@/lib/error-utils';
 import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
@@ -26,6 +29,8 @@ export async function POST(_request: NextRequest) {
     const authCheck = await requirePermission('settings.edit');
     if (!authCheck.authorized) return authCheck.response;
 
+    const scope=await resolveSessionOperatorScope(authCheck.session);
+    if(scope.isDenied||!scope.isGlobal)return NextResponse.json({error:'التقرير الشامل للمدير العام فقط.'},{status:403});
     const settings = await prisma.telegramBackupSettings.findFirst({
       where: { enabled: true },
       orderBy: { createdAt: 'desc' },
@@ -38,7 +43,7 @@ export async function POST(_request: NextRequest) {
       );
     }
 
-    const health = await getUnifiedHealthMetrics();
+    const health = await getUnifiedHealthMetrics(scope);
 
     const result = await sendHealthReport(
       {
@@ -69,14 +74,27 @@ export async function POST(_request: NextRequest) {
   }
 }
 
-async function getUnifiedHealthMetrics() {
+async function sessionHealth(scope:OperatorScope){
+  const now=new Date();
+  const routers=await prisma.router.findMany({select:{id:true,name:true,ipAddress:true,nasname:true,isActive:true,authMode:true}});
+  const plan=await presencePlan(prisma,routers,now);
+  const [central,sample]=await Promise.all([
+    readLiveSessionCounts(prisma,scope,null,activeAddresses(plan),now),samplePlan(plan).catch(()=>null),
+  ]);
+  const coverage=summarizeCoverage(plan,sample?.freshness??null,now);
+  const labels={complete:'مكتمل',waiting:'لا توجد شبكات مرتبطة',partial:'جزئي',unavailable:'تعذّر التحقق',disconnected:'منقطع'};
+  return {activeSessions:coverage.canCount?central.pppoe+central.hotspot+(sample?.sessions.length??0):undefined,
+    coverage:labels[coverage.state as keyof typeof labels]+' · '+coverage.ready+' / '+coverage.linked};
+}
+
+async function getUnifiedHealthMetrics(scope:OperatorScope) {
   try {
     const [
       sizeResult,
       tableResult,
       connectionResult,
       uptimeResult,
-      activeSessions,
+      snapshot,
       totalUsers,
       activeUsers,
       pendingInvoices,
@@ -93,7 +111,7 @@ async function getUnifiedHealthMetrics() {
       `,
       prisma.$queryRaw<StatusRow[]>`SHOW STATUS LIKE 'Threads_connected'`,
       prisma.$queryRaw<StatusRow[]>`SHOW STATUS LIKE 'Uptime'`,
-      prisma.radacct.count({ where: { acctstoptime: null, receivedAt: receiptWindow() } }),
+      sessionHealth(scope),
       prisma.pppoeUser.count(),
       prisma.pppoeUser.count({ where: { status: 'active' } }),
       prisma.invoice.count({ where: { status: { in: ['PENDING', 'OVERDUE'] } } }),
@@ -144,7 +162,7 @@ async function getUnifiedHealthMetrics() {
       tables: tableCount,
       connections,
       uptime,
-      activeSessions,
+      ...snapshot,
       totalUsers,
       activeUsers,
       pendingInvoices,

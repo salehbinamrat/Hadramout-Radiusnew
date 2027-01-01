@@ -8,6 +8,7 @@ import path from 'node:path';
 
 const root = fileURLToPath(new URL('../',import.meta.url));
 const stubs = {
+  'next-auth/react':'export const useSession=()=>({data:{user:{id:"lab",role:"SUPER_ADMIN"}}})',
   'next/link':'export default "a"',
   '@/hooks/useTranslation':'export const useTranslation=()=>({t:k=>k.split(".").at(-1)})',
   '@/components/cyberpunk/CyberToast':'export const useToast=()=>({addToast:t=>window.notice=t,confirm:async()=>true})',

@@ -1,4 +1,4 @@
-import { receiptWindow } from '@/server/services/session-freshness';
+import { resolveOnlineUsernames, sessionLookup } from '@/server/services/radius/online-status.service';
 import { getErrorCode } from '@/lib/error-utils';
 import { secureRandomAlphaNum, secureRandomInt } from '@/server/crypto/secure-random';
 import { yemenMobile, yemenPhoneVariants } from '@/lib/yemen-phone';
@@ -6,7 +6,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import type { Prisma } from '@prisma/client';
 import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scope';
 import { buildPppoeScopeWhere, type OperatorScope } from '@/server/auth/tenant-scope';
-import { onlineRouterSelect, subscriberRouterEvidence, type SubscriberRouter } from '@/server/services/radius/access-policy';
+import { onlineRouterSelect } from '@/server/services/radius/access-policy';
 import { prisma } from '@/server/db/client';
 import { requirePermission } from '@/server/middleware/api-auth';
 
@@ -49,36 +49,7 @@ function customerScope(scope: OperatorScope) {
   return { visible, editable, links };
 }
 
-// Retain accounting-only status. A scoped session must match its subscriber's unambiguous NAS.
-async function activeUsers(users: { username: string; router: SubscriberRouter | null }[], global: boolean) {
-  const online = new Set<string>();
-  if (!users.length) return online;
-  const names = users.map(u => u.username);
-  if (global) {
-    const rows = await prisma.radacct.findMany({
-      where: { username: { in: names }, acctstoptime: null, receivedAt: receiptWindow() },
-      select: { username: true }, distinct: ['username'],
-    });
-    for (const row of rows) online.add(row.username);
-    return online;
-  }
-  const evidence = await subscriberRouterEvidence(prisma, users.flatMap(u => u.router ? [u.router] : []));
-  const addresses = new Map<string, string[]>();
-  for (const user of users) {
-    const allowed = user.router && evidence.get(user.router.id)?.addresses;
-    if (allowed?.length) addresses.set(user.username, allowed);
-  }
-  if (!addresses.size) return online;
-  const rows = await prisma.radacct.findMany({
-    where: {
-      username: { in: [...addresses.keys()] }, acctstoptime: null, receivedAt: receiptWindow(),
-      nasipaddress: { in: [...new Set([...addresses.values()].flat())] },
-    },
-    select: { username: true, nasipaddress: true },
-  });
-  for (const row of rows) if (addresses.get(row.username)?.includes(row.nasipaddress)) online.add(row.username);
-  return online;
-}
+
 
 export async function GET(request: NextRequest) {
   const authCheck = await requirePermission('customers.view');
@@ -135,18 +106,20 @@ export async function GET(request: NextRequest) {
         },
       },
     });
-    const active = await activeUsers(customers.flatMap(c => c.pppoeUsers), scope.isGlobal);
+    const lookup = sessionLookup();
+    const active = await resolveOnlineUsernames(customers.flatMap(c => c.pppoeUsers), scope.isGlobal, lookup);
     const enriched = customers.map(({ pppoeUsers, ...customer }) => {
       const accounts = pppoeUsers.map(({ username }) => ({ username }));
       const onlineCount = accounts.filter(u => active.has(u.username)).length;
-      const sessionStatus = !onlineCount ? 'offline' : onlineCount === accounts.length ? 'online' : 'partial';
+      const unknownCount = accounts.filter(u => lookup.unknown.has(u.username)).length;
+      const sessionStatus = !onlineCount ? (unknownCount ? 'unknown' : 'offline') : onlineCount === accounts.length ? 'online' : 'partial';
       return {
-        ...customer, pppoeUsers: accounts, _count: { pppoeUsers: accounts.length }, sessionStatus, onlineCount,
+        ...customer, pppoeUsers: accounts, _count: { pppoeUsers: accounts.length }, sessionStatus, onlineCount, unknownCount,
       };
     });
     const session = searchParams.get('session');
     return json({ customers: enriched.filter(c => session === 'online' ? c.onlineCount > 0 :
-      session === 'offline' ? c.onlineCount === 0 : true) });
+      session === 'offline' ? c.sessionStatus === 'offline' : session === 'unknown' ? c.unknownCount > 0 : true) });
   } catch {
     return json({ error: 'Internal server error' }, { status: 500 });
   }

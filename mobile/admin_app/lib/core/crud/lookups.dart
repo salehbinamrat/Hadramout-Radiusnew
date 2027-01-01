@@ -25,6 +25,22 @@ class Lookups {
 
   static Future<FieldOptions> routers() =>
       _get('/api/network/routers', listKey: 'routers', label: (r) => '${r['name']}${r['nasname'] != null ? ' (${r['nasname']})' : ''}');
+  static Future<FieldOptions> voucherDestinations() async {
+    final data = await ApiClient.instance.get('/api/hotspot/voucher/scope');
+    if (data is! Map || data['routers'] is! List) throw ApiException('تعذّر تحميل النطاق.');
+    final options = <String,String>{};
+    for (final r in (data['routers'] as List).whereType<Map>()) {
+      if (r['id'] is! String) continue;
+      if (r['ownerId'] != null) {
+        options['owner:${r['ownerId']}'] = 'كل الشبكات المصرح لي بها · ${r['owner']}';
+        options['networks:${r['networkId']}'] = 'شبكة ${r['network']} · ${r['owner']}';
+      }
+      options['routers:${r['id']}'] = 'راوتر ${r['name']} · ${r['network'] ?? ''} ${r['linked']==true?'':'بانتظار الربط'}';
+    }
+    if (data['system'] == true) options['system:*']='جميع شبكات النظام الحالية والمستقبلية لكل الملاك';
+    return [for (final e in options.entries) (e.key,e.value)];
+  }
+
   static Future<FieldOptions> radiusRouters({bool includeAll = false}) async {
     final data = await ApiClient.instance.get('/api/network/routers', query: {'view': 'picker'});
     if (data is! Map || data['routers'] is! List) {

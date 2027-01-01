@@ -10,6 +10,7 @@ type LoginRow = {
   authMode: string;
   voucherId: string | null;
   voucherRouter: string | null;
+  kind?:string|null; validScope?:Flag; sameNetwork?:Flag;
   granted?: string | null;
   userId: string | null;
   userRouter: string | null;
@@ -23,7 +24,7 @@ type Decision =
   | { kind: 'voucher'; voucher: { id: string; routerId: string | null } };
 
 // MariaDB drivers can expose TINYINT(1) as a boolean or an integer.
-function flag(value: Flag | null) {
+function flag(value: Flag | null | undefined) {
   if (value === true || value === 1 || value === 1n) return true;
   if (value === false || value === 0 || value === 0n) return false;
   return null;
@@ -41,11 +42,17 @@ export async function loginPolicy(db: LoginStore, username: string, source?: str
   const rows = await db.$queryRaw<LoginRow[]>`
     SELECT n.id AS nasId, n.isActive, n.authMode,
            u.id AS userId, u.routerId AS userRouter, u.status, u.expiredAt, u.autoIsolationEnabled,
-           v.id AS voucherId, v.routerId AS voucherRouter, g.router_id AS granted
+           v.id AS voucherId, v.routerId AS voucherRouter, g.router_id AS granted, vs.kind,
+           (rm.networkId IS NOT NULL AND rm.networkId=base.networkId) AS sameNetwork,
+           EXISTS(SELECT 1 FROM voucher_nas_access av WHERE av.routerId=n.id AND av.voucherId=v.id) AS validScope
       FROM nas n
       LEFT JOIN router_connections direct ON direct.routerId=n.id
       LEFT JOIN pppoe_users u ON u.username = ${username}
       LEFT JOIN hotspot_vouchers v ON v.code = ${username}
+      LEFT JOIN voucher_usage_bindings vb ON vb.voucherId=v.id
+      LEFT JOIN voucher_usage_scopes vs ON vs.batchCode=vb.batchCode
+      LEFT JOIN radius_members rm ON rm.routerId=n.id
+      LEFT JOIN radius_members base ON base.routerId=v.routerId
       LEFT JOIN voucher_radius_grants g ON g.voucher_id=v.id AND g.owner_id=v.routerId AND g.router_id=n.id
      WHERE n.nasname = ${source} OR (direct.routerId IS NULL AND n.ipAddress = ${source})
      LIMIT 2`;
@@ -58,8 +65,10 @@ export async function loginPolicy(db: LoginStore, username: string, source?: str
   if (evidence) {
     evidence.secondary=secondary;
     if (!row.voucherId && !row.userId) evidence.reason='UNKNOWN';
-    else if (owner && owner!==row.nasId && !secondary) evidence.reason='ROUTER_SCOPE_DENIED';
+    else if (row.voucherId && owner && owner!==row.nasId && !secondary)
+      evidence.reason=row.kind?(flag(row.sameNetwork)?'OTHER_ROUTER':'NETWORK_DENIED'):'ROUTER_SCOPE_DENIED';
   }
+  if(row.voucherId!==null && (!flag(row.validScope) || !row.kind&&owner===null))return denied();
   if (
     !matchesNasOwner({ id: row.nasId, isActive: flag(row.isActive) === true, authMode: row.authMode }, secondary ? row.nasId : owner)
   )

@@ -23,9 +23,13 @@ const scope = { isGlobal: false, isDenied: false, allowedRouterIds: [routerId], 
 const code = ts.transpileModule(fs.readFileSync('src/app/api/hotspot/voucher/export/route.ts', 'utf8'), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
 }).outputText;
+let denied;
+const grants=[];
 const fixture = {
   '@/server/middleware/api-auth': { requirePermission: async permission => {
-    assert.equal(permission, 'vouchers.view');
+    assert.ok(['vouchers.view','vouchers.print','vouchers.export'].includes(permission));
+    grants.push(permission);
+    if (denied===permission) return {authorized:false,response:new Response(null,{status:403})};
     return { authorized: true, userId: key, session: {} };
   }},
   '@/server/auth/resolve-operator-scope': { resolveSessionOperatorScope: async () => scope },
@@ -37,6 +41,13 @@ const request = (params, format = 'pdf') => handler.GET({ url: 'http://localhost
 const ids = Array.from({length: 7}, (_,i)=>key+i);
 const codes = ids.map((k,i)=>k+(i===1?'SE998':'SE_%'));
 async function test() {
+  for(const [format,permission] of [['pdf','vouchers.export'],['voucher-cards','vouchers.print']]){
+    denied=permission;
+    grants.length=0;
+    assert.equal((await request(filters,format)).status,403);
+    assert.deepEqual(grants,['vouchers.view',permission]);
+  }
+  denied=undefined;
   await db.router.createMany({data:[routerId,foreign].map((id,i)=>{
     const ip='192.0.2.'+(140+i);
     return {id,name:'Site-'+id,nasname:ip,ipAddress:ip,shortname:id,secret:randomUUID()};

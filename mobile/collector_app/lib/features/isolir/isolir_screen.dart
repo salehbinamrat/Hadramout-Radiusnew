@@ -67,7 +67,7 @@ class _IsolirScreenState extends State<IsolirScreen> {
               isEmpty: users.isEmpty,
               emptyIcon: Icons.wifi_off_rounded,
               emptyMessage: 'لا يوجد مشتركون معزولون',
-              emptyHint: 'جميع المشتركين في منطقتك متصلون.',
+              emptyHint: 'لا يوجد مشتركون معزولون في نطاقك.',
               onRetry: _load,
               child: RefreshableList(
                 itemCount: users.length,

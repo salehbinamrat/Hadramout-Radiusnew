@@ -39,6 +39,25 @@ export function destinationChecks(rows:Record<string,string>[], expected:Expecte
   return result;
 }
 
+// Read-only profile evidence. "received" delegates to the RADIUS reply
+// and does not prove what the NAS actually applied to an existing session.
+function cadence(service:'ppp'|'hotspot', intervals:unknown[]):Observation {
+  const titleAr=service==='ppp'?'دورة محاسبة PPP':'دورة محاسبة الهوتسبوت';
+  const id=service+'_cadence';
+  const seconds=intervals.map(value=>{
+    if(typeof value!=='string')return null;
+    const clock=/^(\d{1,2}):([0-5]\d):([0-5]\d)$/.exec(value);
+    if(clock)return Number(clock[1])*3600+Number(clock[2])*60+Number(clock[3]);
+    const units=/^(?:(\d{1,2})h)?(?:(\d{1,4})m)?(?:(\d{1,6})s)?$/.exec(value);
+    return units&&value?Number(units[1]||0)*3600+Number(units[2]||0)*60+Number(units[3]||0):null;
+  });
+  const first=seconds[0];
+  if(!first || seconds.some(v=>v!==first))return {id,titleAr,status:'warn',
+    detailAr:'تعذّر إثبات فاصل موحّد. راجع تفعيل المحاسبة وفاصل كل ملف وقيمة RADIUS المستلمة. الهدف خمس دقائق.'};
+  return {id,titleAr,status:first===300?'pass':'warn',
+    detailAr:`الفاصل المضبوط ${first} ثانية. الهدف 300 ثانية. يتطلب إثبات وصول التحديثات فحص المحاسبة.`};
+}
+
 function summarize(readings: Reading[], authenticated: boolean) {
   const completed = readings.filter(read => read.state === 'success').length;
   const ok = completed === readings.length;
@@ -55,6 +74,7 @@ function emptyValues() {
     observations: [] as Observation[],
     version: null as string | null,
     identity: null as string | null,
+    accountingRemoved:false,
     radiusEntriesCount: null as number | null,
     incomingCoaEnabled: null as boolean | null,
     incomingCoaPort: null as number | null,
@@ -96,7 +116,7 @@ export async function inspectRouterOs(router: Connection, secrets: string[]) {
     const readings = await Promise.all(sources.map(async ([id, titleAr, command]): Promise<Reading> => {
       const failed = (detailAr: string): Reading => ({ id, titleAr, state: 'failed', detailAr });
       try {
-        const fields={identity:'name',radius:router.expected?'.id,address,src-address,service,authentication-port,accounting-port,disabled':'.id',incoming:'accept,port',hotspot:router.expected?'use-radius,radius-accounting':'use-radius'};
+        const fields={identity:'name',radius:router.expected?'.id,address,src-address,service,authentication-port,accounting-port,disabled':'.id',incoming:'accept,port',hotspot:router.expected?'use-radius,radius-accounting,radius-interim-update':'use-radius'};
         const rows = await api!.write(command,['=.proplist='+fields[id]]);
         if (!Array.isArray(rows) || rows.some(row => !row || typeof row !== 'object' || Array.isArray(row))) {
           return failed('استجابة RouterOS غير صالحة.');
@@ -111,6 +131,11 @@ export async function inspectRouterOs(router: Connection, secrets: string[]) {
           }
           case 'radius': {
             if(router.expected)values.observations.push(...destinationChecks(rows,router.expected));
+            // Only a complete list can prove the configured destinations are gone.
+            // Unknown/alternate addresses may provide a fallback path.
+            // Loopback can itself be a proxy. An enabled alternative is
+            // inconclusive, even when the directly managed entry is absent.
+            values.accountingRemoved=!!router.expected && rows.every(r=>flag(r.disabled)===true);
             values.radiusEntriesCount = rows.length;
             detailAr = `عدد المدخلات المسجّلة ${rows.length}.`;
             break;
@@ -129,6 +154,9 @@ export async function inspectRouterOs(router: Connection, secrets: string[]) {
             if (states.includes(null)) return failed('لم يُحدّد استخدام RADIUS في كل ملفات هوتسبوت.');
             values.hotspotRadiusProfilesCount = states.filter(Boolean).length;
             if(router.expected && router.expected.service!=='ppp'){
+              const profiles=rows.filter(r=>flag(r['use-radius']));
+              values.observations.push(cadence('hotspot',profiles.map(r=>
+                flag(r['radius-accounting'])===true?r['radius-interim-update']:null)));
               const count=rows.filter(row=>flag(row['use-radius'])&&flag(row['radius-accounting'])).length;
               values.observations.push({id:'hotspot_accounting',titleAr:'محاسبة Hotspot',status:count?'untested':'warn',
                 detailAr:'عدد الملفات التي تجمع المصادقة والمحاسبة '+count+'. تحقق من اختيار الملف الفعلي.'});
@@ -166,8 +194,9 @@ export async function inspectRouterOs(router: Connection, secrets: string[]) {
         status:synced?'pass':ntp?'warn':'untested',detailAr:synced?'أبلغ عميل NTP عن مزامنة الساعة.':
           'لم تتأكد المزامنة. راجع حالة NTP وساعة الجهاز وصلاحية القراءة.'});
       if(router.expected.service!=='hotspot'){
-        const aaa=await optional('/ppp/aaa/print','use-radius,accounting');
+        const aaa=await optional('/ppp/aaa/print','use-radius,accounting,interim-update');
         const enabled=flag(aaa?.['use-radius'])===true&&flag(aaa?.accounting)===true;
+        values.observations.push(cadence('ppp',enabled?[aaa?.['interim-update']]:[]));
         values.observations.push({id:'ppp_accounting',titleAr:'مصادقة PPP ومحاسبتها',
           status:enabled?'pass':aaa?'warn':'untested',detailAr:enabled?'استخدام الراديوس والمحاسبة مفعّلان في إعداد PPP.':
             'لم يتأكد تفعيل الخيارين. راجع إعداد PPP دون تعطيل الجلسات.'});

@@ -26,7 +26,11 @@ const siteCommand=z.object({
   username:z.string().trim().min(1).max(120).optional(),password:z.string().min(1).max(191).optional(),
 }).strict();
 const measuredSite=z.object({siteId:z.string().cuid(),routerRevision:z.string().datetime().nullable(),revision:z.string().datetime()}).strict();
+const adoption=z.object({action:z.enum(['review_ppp','adopt_ppp']),id:identifier,authorized:z.literal(true),
+  siteId:z.string().cuid(),revision:z.string().datetime(),routerRevision:z.string().datetime(),
+  board:z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9 +_.-]{1,63}$/),featuresChecked:z.literal(true)}).strict();
 const schema=z.union([
+  adoption,
   z.object({action:z.literal('measure'),target:measuredSite.optional(),id:identifier,authorized:z.literal(true),window:z.enum(['1','24','168']).default('168')}).strict(),
   z.object({action:z.literal('preflight'),authorized:z.literal(true)}).strict(),
   z.object({action:z.literal('pair'),descriptor:z.string().trim().max(768).regex(/^[A-Za-z0-9_-]+={0,2}$/),
@@ -46,17 +50,23 @@ export async function GET() {
   if(!auth.authorized) return auth.response;
   try {
     const [list,sites,requests,events]=await Promise.all([gateways(),
-      prisma.remoteSite.findMany({where:{onboardingMode:{startsWith:'gw_'}},orderBy:{slot:'asc'},
+      prisma.remoteSite.findMany({where:{OR:[{onboardingMode:{startsWith:'gw_'}},
+        {onboardingMode:'management_only',kind:'v6_l2tp',dellApplied:false,radiusEnabled:false}]},orderBy:{slot:'asc'},
         include:{router:{select:{updatedAt:true,isActive:true,nasname:true,ipAddress:true,port:true,authMode:true}}}}),
       prisma.appFlag.findMany({where:{OR:[enrollmentPrefix,isolationPrefix,unpairPrefix,'links.radius.'].map(startsWith=>({key:{startsWith}}))}}),
       prisma.activityLog.findMany({where:{module:'network',action:{startsWith:'GATEWAY_'}},
         take:12,orderBy:{createdAt:'desc'},select:{createdAt:true,action:true,status:true,description:true}})]);
+    const transport=await import('@/server/managed-links');
     const tasks=new Map(requests.map(row=>[row.key,row]));
     const cleanupService=(id:string)=>{
       const service=tasks.get('links.radius.'+id)?.value;
       return service==='hotspot'||service==='ppp'?service:null;
     };
-    return json({registrationConfigured:!!enrollmentOrigin(),gateways:list.map(g=>({...publicGateway(g),unpairPending:tasks.has(unpairPrefix+g.id),sites:sites.filter(s=>s.onboardingMode===g.id).map(s=>{
+    return json({registrationConfigured:!!enrollmentOrigin(),gateways:list.map(g=>({...publicGateway(g),unpairPending:tasks.has(unpairPrefix+g.id),
+      candidates:sites.filter(s=>s.onboardingMode==='management_only'&&s.router?.authMode==='local'&&
+        s.router.isActive&&s.status==='configured'&&!s.lastBackupPath&&transport.pppMatches(g,s)).map(s=>({
+          siteId:s.id,revision:s.updatedAt,routerRevision:s.router!.updatedAt,slot:s.slot,name:s.name,
+          ip:s.tunnelIp,version:s.routerOsVersion})),sites:sites.filter(s=>s.onboardingMode===g.id).map(s=>{
       const router=s.router;
       const current=!!(router?.isActive && router.nasname===s.nasSourceIp && router.ipAddress===s.nasSourceIp &&
         router.port===s.apiPort && router.authMode===(s.radiusEnabled?'radius':'local') &&
@@ -70,7 +80,8 @@ export async function GET() {
         cleanup:s.radiusEnabled?null:cleanupService(s.id),
         isolation:['isolating','isolated'].includes(s.status)?isolationEvidence(tasks.get(isolationPrefix+s.id)?.value):null,
         enrollment:enrollmentStatus(tasks.get(enrollmentPrefix+s.id),g,s),
-        bootstrap:matches(g,s)?gatewayBootstrap({...s,kind:s.kind==='relay'?'relay':'v7'},g.public):'',
+        bootstrap:s.kind==='v6_l2tp'?transport.pppBootstrap(g,s,/^board: ([^\n]+)/.exec(s.notes||'')?.[1]||''):
+          matches(g,s)?transport.disabledBootstrap(gatewayBootstrap({...s,kind:s.kind==='relay'?'relay':'v7'},g.public)):'',
       };
     })})),events,standalone:['aws','AWS_ONLY'].includes(process.env.RADIUSPLUS_DEPLOYMENT_MODE||'')});
   } catch {return fail('تعذّر قراءة سجل البوابات. راجع سلامة السجل.');}
@@ -147,9 +158,60 @@ async function isolate(g:Gateway,s:remoteSite,actor:string,routerRevision:string
     'العزل غير مكتمل. راجع تأكيد كل طرف وأعد المحاولة. لا تعتمد على الحفظ وحده.'},done?200:202);
 }
 
+async function adoptPpp(g:Gateway,body:z.infer<typeof adoption>,actor:string) {
+  const authorized=async()=>{
+    for(const p of ['routers.edit','routers.manage'] as const){
+      const auth=await requireGlobalOperation(requirePermission(p));
+      if(!auth.authorized||auth.userId!==actor)return false;
+    }
+    return true;
+  };
+  if(!await authorized())return fail('يلزم تفويض التعديل والإدارة.',403);
+  const {pppMatches,pppCommand}=await import('@/server/managed-links');
+  const site=await prisma.remoteSite.findUnique({where:{id:body.siteId},include:{router:true}});
+  if(!site||!site.router||!site.routerId||!pppMatches(g,site)||site.onboardingMode!=='management_only'||
+     site.status!=='configured'||site.dellApplied||site.dellAppliedAt||site.lastBackupPath||site.radiusEnabled||
+     site.updatedAt.toISOString()!==body.revision||site.router.updatedAt.toISOString()!==body.routerRevision||
+     !site.router.isActive||site.router.authMode!=='local'||site.router.port!==site.apiPort||
+     site.router.nasname!==site.tunnelIp||site.router.ipAddress!==site.tunnelIp)return fail(stale);
+  const key='links.adopt.'+site.id;
+  const value=createHash('sha256').update(JSON.stringify([actor,g.id,site.id,body.revision,body.routerRevision,body.board])).digest('hex');
+  await pppCommand(g,'preview',{...site,onboardingMode:g.id});
+  if(!await authorized())return fail('انتهى التفويض.',403);
+  const ok=await prisma.$transaction(async tx=>{
+    const ip=site.tunnelIp;
+    const current=(await gateways(tx)).find(v=>v.id===g.id);
+    if(!current||!pppMatches(current,site)||await tx.appFlag.findUnique({where:{key:unpairPrefix+g.id}})||
+       await tx.remoteSite.findFirst({where:{id:{not:site.id},OR:[{routerId:site.routerId},{name:site.name},
+         {tunnelIp:ip},{nasSourceIp:ip},{hubTunnelIp:ip},{dellTunnelIp:ip}]}})||
+       await tx.router.findFirst({where:{id:{not:site.routerId!},OR:[{ipAddress:ip},{nasname:ip}]}}))return false;
+    const where={id:site.id,onboardingMode:'management_only',updatedAt:site.updatedAt,
+      router:{is:{id:site.routerId!,updatedAt:site.router!.updatedAt}}};
+    if(!await tx.remoteSite.findFirst({where}))return false;
+    if(body.action==='review_ppp'){
+      await tx.appFlag.upsert({where:{key},create:{key,value},update:{value,createdAt:new Date()}});
+    }else{
+      const ticket=await tx.appFlag.deleteMany({where:{key,value,createdAt:{gte:new Date(Date.now()-300000),lte:new Date()}}});
+      if(ticket.count!==1)return false;
+      await tx.remoteSite.update({where,data:{...blank,onboardingMode:g.id,status:'saved',
+        notes:'board: '+body.board+'\n'+(site.notes||'')}});
+    }
+    return true;
+  },{isolationLevel:'Serializable'});
+  return !ok?fail(stale):json({message:body.action==='review_ppp'?
+    'اكتمل فحص الطرفين. راجع الهوية واعتمد السجل خلال خمس دقائق.':'اعتُمد السجل للإدارة فقط. لم يُطبّق أي مسار.'});
+}
+
 async function operate(g:Gateway,body:z.infer<typeof siteCommand>,actor:string) {
   const s=await prisma.remoteSite.findUnique({where:{id:body.siteId},include:{router:{select:{updatedAt:true}}}});
-  if(!s || s.onboardingMode!==g.id || !matches(g,s) || s.updatedAt.toISOString()!==body.revision ||
+  const ppp=s?.kind==='v6_l2tp'?await import('@/server/managed-links'):null;
+  if(ppp){
+    const edit=await requireGlobalOperation(requirePermission('routers.edit'));
+    if(!edit.authorized||edit.userId!==actor)return fail('يلزم تفويض التعديل والإدارة.',403);
+  }
+  if(ppp && (body.key||!['edit','preview','apply','rollback','suspend'].includes(body.action)))
+    return fail('اختر عملية تخص موقع PPP دون مفتاح WireGuard.');
+  if(!s || s.onboardingMode!==g.id || !(ppp?ppp.pppMatches(g,s):matches(g,s)) || s.updatedAt.toISOString()!==body.revision ||
      (s.router?.updatedAt.toISOString()??null)!==body.routerRevision) return fail(stale);
   // Proof of preview is short-lived, one-use and specific to both the operator and the reviewed NAS.
   const previewKey=createHash('sha256').update(JSON.stringify(
@@ -173,8 +235,16 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>,actor:string) 
   const credentialEdit=body.action==='edit' && s.dellApplied && !body.key;
   if(cleanup && !credentialEdit && !['preview','apply','detach','suspend','rollback'].includes(body.action))
     return fail('أعد ربط الإدارة فقط واسحب مدخل الراوتر المعلّق أولاً.');
+  if(ppp&&body.action!=='suspend'&&body.action!=='rollback'){
+    const router=s.routerId&&await prisma.router.findUnique({where:{id:s.routerId}});
+    if(!router||!router.isActive||router.port!==s.apiPort||router.nasname!==s.tunnelIp||
+      router.ipAddress!==s.tunnelIp||router.updatedAt.toISOString()!==body.routerRevision||
+      router.authMode!==(s.radiusEnabled?'radius':'local')||
+      await prisma.router.findFirst({where:{id:{not:router.id},OR:[{ipAddress:s.tunnelIp},{nasname:s.tunnelIp}]}}))
+      return fail(stale);
+  }
   if(body.action==='preview') {
-    const info=await command(g,'preview',s);
+    const info=ppp?await ppp.pppCommand(g,'preview',s):await command(g,'preview',s);
     if(!s.existingPeer){
       await prisma.appFlag.upsert({where:{key:'links.preview.'+s.id},
         create:{key:'links.preview.'+s.id,value:previewKey},
@@ -216,6 +286,7 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>,actor:string) 
     if(!dest || (body.action==='transfer' && (dest.id===g.id || s.kind!=='v7'))) return fail('النقل يتطلب بوابة أخرى وموقعًا مباشرًا متوقفًا.');
     const moving=dest.id!==g.id;
     const ok=await prisma.$transaction(async tx=>{
+      if(ppp&&body.name&&await tx.remoteSite.findFirst({where:{id:{not:s.id},name:body.name}}))return false;
       const ip=moving?transferAddress(s,dest,await tx.remoteSite.findMany({where:{id:{not:s.id}},
         select:{tunnelIp:true,nasSourceIp:true,hubTunnelIp:true,dellTunnelIp:true,lanPrefix:true,kind:true,onboardingMode:true}})):s.tunnelIp;
       if(!ip)return false;
@@ -254,7 +325,7 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>,actor:string) 
   }
   // Reserve the exact revision before I/O. On timeout a visible recovery state blocks
   // key/address changes and deletion until re-apply or scoped removal succeeds.
-  if(!s.wgPublicKey)return fail('أكمل تسجيل مفتاح الموقع أولًا.');
+  if(!ppp&&!s.wgPublicKey)return fail('أكمل تسجيل مفتاح الموقع أولًا.');
   // A timeout after either host has removed the peer must not allow re-applying the retired key.
   const hold={where:{...where,router:s.router?{is:{updatedAt:s.router.updatedAt}}:null},data:{...blank,status:['suspend','rollback'].includes(body.action)?'stopping':'recovering'}};
   const held=body.action==='revoke'?await prisma.$transaction(async tx=>{
@@ -262,10 +333,17 @@ async function operate(g:Gateway,body:z.infer<typeof siteCommand>,actor:string) 
     await rememberRetirement(tx,s.id,s.wgPublicKey!);
     return locked;
   }):await prisma.remoteSite.update(hold);
-  await command(g,body.action,s);
+  if(ppp){
+    for(const permission of ['routers.manage','routers.edit'] as const){
+      const auth=await requireGlobalOperation(requirePermission(permission));
+      if(!auth.authorized||auth.userId!==actor)return fail('انتهى التفويض. أعد التحقق من حالة الموقع.',403);
+    }
+    await ppp.pppCommand(g,body.action,s);
+  }
+  else await command(g,body.action,s);
   const active=body.action==='apply';
   await prisma.remoteSite.update({where:{id:s.id,updatedAt:held.updatedAt},data:{
-    dellApplied:active,dellAppliedAt:active?new Date():null,status:active?'configured':body.action==='revoke'?'revoked':'suspended'}});
+    dellApplied:active,dellAppliedAt:active?new Date():null,status:active?'configured':ppp&&body.action==='rollback'?'saved':body.action==='revoke'?'revoked':'suspended'}});
   if(body.action==='revoke')return json({message:'سُحب الربط. يتطلب تسجيل الموقع من جديد مفتاحًا مختلفًا.'});
   return json({message:active?'طُبّقت قواعد الإدارة على الطرفين. افحص الاتصال الآن.':'أزيلت إضافات الموقع عن الطرفين. بقي السجل محفوظًا.'});
 }
@@ -357,8 +435,11 @@ export async function POST(req:NextRequest) {
         return fail('سحب اعتماد الوكيل معلّق. أعد محاولة السحب.');
       if(body.action==='issue' || body.action==='approve' || body.action==='cancel') {
         const result=await manageEnrollment(g,body);
+        if(result && 'script' in result && result.script)
+          result.script=(await import('@/server/managed-links')).disabledBootstrap(result.script);
         return result ? json(result) : fail('تحقّق من رمز المطابقة وصلاحية المهمة وإعدادات الموقع. حدّث السجل قبل إعادة المحاولة.');
       }
+      if('featuresChecked' in body)return adoptPpp(g,body,auth.userId);
       if('siteId' in body) return operate(g,body,auth.userId);
       if(body.action==='measure'){
         const dbStart=performance.now();
@@ -422,6 +503,7 @@ export async function POST(req:NextRequest) {
     return result;
   } catch(err) {
     const code=err instanceof Error && /^[A-Z_]{2,40}$/.test(err.message)?err.message:'CHECK_REQUIRED';
+    if(code==='PPP_PREFLIGHT')return fail('تعذّر تأكيد حالة PPP الآمن. راجع تجهيز الوكيلين وعزل الموقع ومسار العودة قبل إعادة المحاولة.');
     return fail('لم يتأكد اكتمال العملية. افحص الطرفين قبل إعادة المحاولة ('+code+').');
   }
 }

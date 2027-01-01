@@ -131,7 +131,7 @@ async function schema(connection: Connection) {
       WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX;
     SELECT ROUTINE_NAME, ROUTINE_TYPE, DEFINER, SHA2(ROUTINE_DEFINITION,256)
       FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA=DATABASE() ORDER BY ROUTINE_NAME, ROUTINE_TYPE;
-    SELECT TABLE_NAME, DEFINER, SHA2(VIEW_DEFINITION,256)
+    SELECT TABLE_NAME, DEFINER, SECURITY_TYPE, CHECK_OPTION, ALGORITHM, SHA2(VIEW_DEFINITION,256)
       FROM information_schema.VIEWS WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME;
     SELECT TABLE_NAME, COLUMN_NAME, CONSTRAINT_NAME, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME
       FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE()
@@ -172,8 +172,15 @@ async function inspectCopy(dir: string, sql: FileHandle, expected: string, expor
   try {
     const args = ['--no-defaults', '--protocol=socket', '--socket=' + socket]
     const setup = { args: [...args, '--user=root'], password: '' }
+    // MariaDB qualifies all references in information_schema.VIEWS with the
+    // schema name. Keep that name inside this private socket-only server so
+    // we can compare the entire definition, including cross-schema references.
+    const name = source().db
+    if (/^(mysql|information_schema|performance_schema|sys)$/i.test(name)) throw Error('اسم قاعدة محجوز.')
+    const quoted = '`' + name + '`' // parseDbUrl only permits [A-Za-z0-9_-]
+    const grant = quoted.replaceAll('_', '\\_') // GRANT database names are patterns
     const writer = {
-      args: [...args, '--user=hr_copy', '--database=restored'],
+      args: [...args, '--user=hr_copy', '--database=' + name],
       password: randomBytes(32).toString('hex'),
     }
     let fingerprint = ''
@@ -186,9 +193,9 @@ async function inspectCopy(dir: string, sql: FileHandle, expected: string, expor
     // SET USER preserves the dump's original trigger DEFINER. Remove the bootstrap
     // administrators before processing any uploaded SQL. No FILE or server grants.
     await query(setup, `
-      CREATE DATABASE restored CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+      CREATE DATABASE ${quoted} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
       CREATE USER 'hr_copy'@'localhost' IDENTIFIED BY '${writer.password}';
-      GRANT ALL ON restored.* TO 'hr_copy'@'localhost';
+      GRANT ALL ON ${grant}.* TO 'hr_copy'@'localhost';
       GRANT SET USER ON *.* TO 'hr_copy'@'localhost';
       DELETE FROM mysql.global_priv WHERE User = 'root';
       FLUSH PRIVILEGES;
@@ -198,7 +205,7 @@ async function inspectCopy(dir: string, sql: FileHandle, expected: string, expor
     await command('mariadb', [...writer.args, '--batch', '--binary-mode', '--local-infile=0',
       '--skip-reconnect', '--default-character-set=utf8mb4'], writer.password, sql)
     if (await schema(writer) !== expected) throw new BackupCheckError('لم يتطابق مخطط النسخة مع القاعدة الحالية. تحقق من توافق إصدار النظام مع النسخة.')
-    await command('mariadb-check', [...writer.args.slice(0, -1), '--check', '--quick', 'restored'], writer.password)
+    await command('mariadb-check', [...writer.args.slice(0, -1), '--check', '--quick', name], writer.password)
     // A full dump temporarily disables FK checks. Re-enabling them does not
     // validate rows already imported. Stop at the first broken link, and
     // allow genuine NULL references from historic SET NULL relationships.
@@ -221,7 +228,7 @@ async function inspectCopy(dir: string, sql: FileHandle, expected: string, expor
       // Offline recovery only. Re-dump the checked, isolated instance with no
       // DROP TABLE directives. Never replay the original uploaded file at cutover.
       const exportJob = start('mariadb-dump', [...writer.args.slice(0, -1), '--single-transaction',
-        '--quick', '--skip-add-drop-table', '--skip-add-locks', '--triggers', '--routines', '--hex-blob', 'restored'],
+        '--quick', '--skip-add-drop-table', '--skip-add-locks', '--triggers', '--routines', '--hex-blob', name],
         120, writer.password)
       exportJob.child.stdin.end()
       try {

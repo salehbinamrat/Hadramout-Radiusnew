@@ -113,13 +113,13 @@ class _PppoeDetailScreenState extends State<_Detail> {
   }
 
   Future<void> _loadOnline(int version, PppoeUser user) async {
-    try {
-      final online = _activeSession == null ? await fetchOnlineUsernames([user.username]) : {user.username};
-      if (mounted && version == _version && online != null) {
-        setState(() => user.isOnline = user.status != 'stop' && online.contains(user.username));
-      }
-    } catch (_) {
-      // Keep the account response if the live session lookup is unavailable.
+    if (_activeSession != null || user.status == 'stop') return;
+    final result = await fetchOnlineUsernames([user.username]);
+    if (mounted && version == _version) {
+      setState(() {
+        user.sessionUnknown = result == null || result.unknown.contains(user.username);
+        user.isOnline = !user.sessionUnknown && (result?.online.contains(user.username) ?? false);
+      });
     }
   }
 
@@ -382,7 +382,7 @@ class _PppoeDetailScreenState extends State<_Detail> {
               children: [
                 StatusPill.status(u.status),
                 const SizedBox(height: 6),
-                StatusPill(label: u.isOnline ? 'Online' : 'Offline', tone: u.isOnline ? Tone.success : Tone.neutral),
+                StatusPill(label: u.sessionUnknown ? 'غير مؤكد' : u.isOnline ? 'Online' : 'Offline', tone: u.isOnline ? Tone.success : Tone.neutral),
               ],
             ),
             figureLabel: unpaidTotal > 0 ? 'المستحق (${billing?.unpaidCount})' : null,

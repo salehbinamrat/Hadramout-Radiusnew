@@ -1,5 +1,6 @@
 'use client';
 
+import { PresenceCoverage, type Coverage } from '@/components/admin/PresenceCoverage';
 import PanelReadError from './PanelReadError';
 import { RadiusReceiptNotice, type RadiusReceipts } from '@/components/admin/RadiusReceipts';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -215,6 +216,7 @@ interface DashboardStatsResponse {
   routers?: ScopedRouterOption[];
   selectedRouterId?: string;
   unavailable?: string[];
+  coverage?: Coverage;
   sessionFreshness?: {
     expected: number;
     ready: number;
@@ -336,14 +338,16 @@ export default function AdminDashboard() {
   const [selectedRouterId, setSelectedRouterId] = useState<string>('all');
   const { t } = useTranslation();
   // Every dashboard panel gets a distinct React Query key for each router.
+  const { data: session } = useSession();
+  const cacheScope=JSON.stringify([session?.user?.id,session?.user?.role,selectedRouterId]);
   const routerFilter = selectedRouterId === 'all' ? {} : { routerId: selectedRouterId };
 
   // ─── React Query: Dashboard stats (30s visibility-aware polling) ──────────
   const dashboardQuery = useApiQuery<DashboardStatsResponse>('/api/dashboard/stats', {
-    params: { month: dashboardMonth, ...routerFilter },
+    cacheScope, params: { month: dashboardMonth, ...routerFilter },
     refetchInterval: 30000,
     staleTime: 0,
-    queryOptions: { refetchIntervalInBackground: false },
+    queryOptions: { refetchIntervalInBackground: false, refetchOnReconnect:true,refetchOnWindowFocus:true },
   });
 
   // ─── React Query: Analytics (5min visibility-aware polling) ───────────────
@@ -415,7 +419,8 @@ export default function AdminDashboard() {
   );
   const expired = useExpired(sampledAt !== null && live ? sampledAt + live.ttlMs : null);
   const sessionStatus = sessionError ? 'error' : live?.failed ? 'partial' : live?.pending ? 'pending' : expired ? 'stale' : 'ready';
-  const protocolMissing = (kind: 'hotspot' | 'pppoe') => sessionError || (incomplete &&
+  const coverage = dashboardQuery.data?.coverage;
+  const protocolMissing = (kind: 'hotspot' | 'pppoe') => sessionError || (coverage ? !coverage[kind].canCount || expired : incomplete &&
     (!live.observations?.length || live.observations.some(o => o.type === kind && o.status !== 'ready')));
   const hotspotMissing = protocolMissing('hotspot');
   const pppoeMissing = protocolMissing('pppoe');
@@ -446,7 +451,6 @@ export default function AdminDashboard() {
     setDashboardMonth(next);
   };
 
-  const { data: session } = useSession();
   const permissions = useAdminPermissions();
   const global = useGlobalOperator();
   const can = (p: string) => permissions.includes(p);
@@ -610,7 +614,8 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {(sessionError || !!live?.expected) && (
+      {!sessionError && coverage && <PresenceCoverage value={coverage} retry={() => void refreshStats()} />}
+      {(sessionError || (!coverage && !!live?.expected)) && (
         <div data-session-status={sessionStatus}
           className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-border bg-card px-4 py-2.5 text-sm">
           <span role="status" className="flex items-center gap-2 font-semibold">
@@ -665,7 +670,7 @@ export default function AdminDashboard() {
             tone="emerald"
             href={can('sessions.view') ? "/admin/sessions/hotspot" : undefined}
             loading={loading}
-            hint={hotspotMissing ? 'تعذّر تأكيد الإجمالي' : stats ? `${hotspotValue} جلسة ${expired ? 'في آخر رصد' : 'نشطة'}` : 'مستخدمون متصلون حاليًا'}
+            hint={hotspotMissing ? (coverage?.waiting && !coverage.hotspot.linked ? 'بانتظار الربط' : 'تعذّر تأكيد الإجمالي') : stats ? `${hotspotValue} جلسة ${coverage?.hotspot.state==='partial' ? 'مؤكدة · جزئي' : coverage?.hotspot.state==='disconnected'?'· انقطاع مثبت': expired ? 'في آخر رصد' : 'نشطة'}` : 'مستخدمون متصلون حاليًا'}
           />
           <StatCard
             title="السارية"

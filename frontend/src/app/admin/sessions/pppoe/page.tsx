@@ -1,5 +1,6 @@
 'use client';
 
+import { useSession } from 'next-auth/react';
 import { useState } from 'react';
 import { Power, RefreshCw, Wifi, Server } from 'lucide-react';
 import { PageHeader, StatCard, ActionButton, SearchField, fieldClass } from '@/components/ao';
@@ -79,13 +80,15 @@ export default function PPPoESessionsPage() {
     routerId: routerFilter || undefined,
     search: searchFilter || undefined,
   };
+  const viewer=useSession().data?.user;
+  const cacheScope=JSON.stringify([viewer?.id,viewer?.role]);
   const { data: sessionsData, isError, isPlaceholderData, isLoading: loading, refetch } = useApiQuery<{ freshness?: Freshness; sessions: Session[]; stats: Stats; pagination: Pagination }>(
     '/api/sessions',
-    { params: sessionParams, refetchInterval: 10000, staleTime: 0 }
+    { cacheScope, params: sessionParams, refetchInterval: 10000, staleTime: 0 }
   );
-  const incomplete = isError || sessionMissing(sessionsData?.freshness);
-  const sessions = isError ? [] : sessionsData?.sessions || [];
-  const stats = isError ? null : sessionsData?.stats || null;
+  const incomplete = isError || isPlaceholderData || sessionMissing(sessionsData?.freshness);
+  const sessions = isError || isPlaceholderData ? [] : sessionsData?.sessions || [];
+  const stats = isError || isPlaceholderData ? null : sessionsData?.stats || null;
   const pagination = sessionsData?.pagination || { total: 0, page: 1, limit: pageSize, totalPages: 1 };
 
   // ─── React Query: Routers (reference data) ───────────────────────────────────

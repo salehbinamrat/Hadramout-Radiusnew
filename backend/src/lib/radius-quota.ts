@@ -435,10 +435,10 @@ export function evaluateVoucherAuthorization(
     };
   }
 
-  // 2. Already expired status or calendar expiry passed
+  // 2. Calendar expiry needs a timestamp. EXPIRED alone carries no cause.
   // RADIUS Session-Timeout has whole-second precision. Never omit the limit
   // just because the finite remaining calendar validity rounds down to zero.
-  if (normalizedStatus === 'EXPIRED' || calendarRemainingSeconds === 0) {
+  if (calendarRemainingSeconds === 0) {
     return {
       allowed: false,
       reason: 'CALENDAR_EXPIRED',
@@ -492,6 +492,13 @@ export function evaluateVoucherAuthorization(
       effectiveSessionTimeoutSeconds: 0,
       mikrotikByteLimits: null,
     };
+  }
+
+  if (normalizedStatus === 'EXPIRED') {
+    return {allowed:false,reason:'INVALID_ACCOUNT_CONFIG',replyMessage:'تعذّر تأكيد سبب انتهاء الكرت',
+      loginMode,password,isOpenSpeed,usedBytes:totalUsedBytes,remainingBytes,
+      usedDurationSeconds:totalUsedDurationSeconds,remainingDurationSeconds,
+      calendarRemainingSeconds,effectiveSessionTimeoutSeconds:0,mikrotikByteLimits:null};
   }
 
   // 5. Simultaneous-Use limit

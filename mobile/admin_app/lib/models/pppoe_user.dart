@@ -8,6 +8,7 @@ class PppoeUser {
     required this.phone,
     required this.status,
     required this.isOnline,
+    this.sessionUnknown = false,
     this.customerId,
     this.email,
     this.address,
@@ -42,6 +43,7 @@ class PppoeUser {
   /// Mutable: the list/detail refresh it from /api/pppoe/users/online-status
   /// after the initial load (see features/pppoe/online_status.dart).
   bool isOnline;
+  bool sessionUnknown;
   final String? customerId;
   final String? email;
   final String? address;
@@ -89,7 +91,8 @@ class PppoeUser {
       name: (json['name'] ?? '').toString(),
       phone: (json['phone'] ?? '').toString(),
       status: (json['status'] ?? 'active').toString(),
-      isOnline: json['isOnline'] == true,
+      isOnline: json['isOnline'] == true && json['sessionUnknown'] != true,
+      sessionUnknown: json['sessionUnknown'] == true,
       customerId: _s(json['customerId']),
       email: _s(json['email']),
       address: _s(json['address']),

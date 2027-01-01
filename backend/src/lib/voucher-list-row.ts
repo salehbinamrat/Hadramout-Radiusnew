@@ -7,6 +7,7 @@ export function mapVoucherListRow(v: Record<string, any>) {
   const remainingAtPauseMs = v.pauseDeadline && v.pausedAt && Number(v.pauseFreeze)
     ? Math.max(0, new Date(v.pauseDeadline).getTime() - new Date(v.pausedAt).getTime()) : null;
   return {
+    ...(typeof v.scopeLabel==='string'?{scopeLabel:v.scopeLabel}:{}),
     id: v.id, code: v.code, password: v.password,
     profileId: v.profileId, routerId: v.routerId, agentId: v.agentId,
     voucherType: v.voucherType, codeType: v.codeType, status: v.status,

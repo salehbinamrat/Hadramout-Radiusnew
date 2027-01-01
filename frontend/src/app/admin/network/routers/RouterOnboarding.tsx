@@ -145,7 +145,8 @@ export default function RouterOnboarding({close,saved}:Props){
     </div>}
     {mode&&!privateRoute&&<><h3 className="font-bold">ربط راوتر سحابي</h3>
       {!standalone&&mode!=='aws'&&<a className="block underline" href="/admin/network/gateways">اختيار بوابة مسجّلة وإدارة المفاتيح والأنفاق</a>}
-      <div className="hr-gateway p-3"><RemoteSiteWizard key={mode} onPrivateRoute={()=>setMode('PRIVATE_ROUTED')} initialKind={mode==='legacy'?'v6_l2tp':mode==='relay'?'relay':'v7'} initialAws={mode==='aws'||standalone} onSaved={()=>saved()}/></div></>}
+      {!standalone&&mode!=='aws'?<p>اختر البوابة المسجّلة ثم أضف موقعًا عبر WireGuard لإصدار 7 أو L2TP/IPsec لإصدار 6 أو وسيط Linux.</p>:
+      <div className="hr-gateway p-3"><RemoteSiteWizard key={mode} onPrivateRoute={()=>setMode('PRIVATE_ROUTED')} initialKind={mode==='legacy'?'v6_l2tp':mode==='relay'?'relay':'v7'} initialAws={mode==='aws'||standalone} onSaved={()=>saved()}/></div>}</>}
     {privateRoute&&method&&!created&&<form key={method} ref={formRef} onSubmit={submit} onChange={()=>{setSummary('');setMessage('')}} autoComplete="off" className="space-y-4">
       <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
         <label>اسم الراوتر<input name="name" defaultValue={draft.name} className={field} required maxLength={191}/></label>

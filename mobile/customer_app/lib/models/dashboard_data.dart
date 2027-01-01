@@ -1,6 +1,7 @@
 class DashboardData {
   const DashboardData({
     required this.isOnline,
+    this.confirmed = true,
     required this.ipAddress,
     required this.sessionStartTime,
     required this.downloadBytes,
@@ -11,6 +12,7 @@ class DashboardData {
   });
 
   final bool isOnline;
+  final bool confirmed;
   final String? ipAddress;
 
   /// When the current PPPoE session started (RADIUS acctstarttime), null when
@@ -30,6 +32,7 @@ class DashboardData {
     final usage = json['usage'] as Map<String, dynamic>? ?? const {};
     final invoice = json['invoice'] as Map<String, dynamic>? ?? const {};
     return DashboardData(
+      confirmed: !session.containsKey('observation') || session['observation'] == 'ready',
       isOnline: session['isOnline'] as bool? ?? false,
       ipAddress: session['ipAddress']?.toString(),
       sessionStartTime:

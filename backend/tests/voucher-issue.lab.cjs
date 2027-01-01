@@ -127,13 +127,19 @@ test('M07 | resumable 2 × 2,000 numeric vouchers with collisions and lost ackno
     await db.adminUser.update({where:{id},data:{isActive:true}});
     assert.equal((await post(numbered)).status,400);
     numbered.allRadius = true;
+    assert.equal((await post(numbered)).status,400,'unconfirmed system access denied');
+    const {previewScope}=require('../src/server/services/voucher-scope.ts');
+    const scopeIntent={kind:'system',ids:[],confirmSystem:true};
+    const {digest:scopeDigest}=await previewScope(db,{userId:id,isGlobal:true,isDenied:false,role:'SUPER_ADMIN'},scopeIntent);
+    const scope={scopeIntent,scopeDigest,allRadius:true};
+    Object.assign(numbered,scope);
     const issued = await post(numbered);
     assert.equal(issued.status,201);
     assert.equal((await issued.json()).issued,3);
     const replay = await post(numbered);
     assert.equal(replay.status,200);
     assert.equal((await replay.json()).replayed,true);
-    const single = {...mobile,allRadius:true,batchCode:id+'-single'};
+    const single = {...mobile,...scope,batchCode:id+'-single'};
     assert.equal((await post(single,false)).status,201);
     assert.equal((await post(single,false)).status,409);
     assert.equal((await stock()).length,4006);
@@ -142,7 +148,7 @@ test('M07 | resumable 2 × 2,000 numeric vouchers with collisions and lost ackno
     if (process.env.V24_LARGE_ISSUE === 'yes') {
       const started = Date.now();
       for (let part=1;part<=13;part++) {
-        const result = await post({...base,allRadius:true,batchCode:largeBatch,part,totalQuantity:25000,quantity:part===13?1000:2000});
+        const result = await post({...base,...scope,batchCode:largeBatch,part,totalQuantity:25000,quantity:part===13?1000:2000});
         assert.equal(result.status,201);
         assert.equal((await result.json()).issued,Math.min(25000,part*2000));
       }

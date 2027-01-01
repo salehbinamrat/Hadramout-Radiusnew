@@ -28,6 +28,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _loading = true;
 
   DateTime? _loadedAt;
+  int _request = 0;
 
   @override
   void initState() {
@@ -49,9 +50,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _load() async {
+    final request = ++_request;
     try {
       final mon = await ApiClient.instance.get('/api/technician/monitor', query: {'view':'summary'});
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       if (mon is! Map || mon['stats'] is! Map) throw ApiException('بيانات ملخص الشبكة غير مكتملة.');
       _loadedAt = DateTime.now();
       setState(() {
@@ -60,7 +62,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _loading = false;
       });
     } on ApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         _stats = const {};
         _error = e.statusCode == 403 ? 'تحقّق من منطقة العمل والراوترات المخصصة لحساب الفني.' : e.message;
@@ -96,6 +98,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _grid([
             StatCard(label: 'متصل', value: str(_stats['online'], '—'), icon: Icons.wifi_rounded, tone: Tone.success, onTap: _openNetwork),
             StatCard(label: 'غير متصل', value: str(_stats['offline'], '—'), icon: Icons.wifi_off_rounded, tone: Tone.danger, onTap: () => _openNetwork(offline: true)),
+            StatCard(label: 'تعذّر التحقق', value: str(_stats['unknown'], '—'), icon: Icons.help_outline_rounded, tone: Tone.warning, onTap: () => _openNetwork(offline: true)),
             StatCard(label: 'إجمالي المشتركين', value: str(_stats['total'], '—'), icon: Icons.people_alt_outlined, tone: Tone.accent, onTap: () => widget.onOpenTab(1)),
           ]),
           const SizedBox(height: Gap.lg),

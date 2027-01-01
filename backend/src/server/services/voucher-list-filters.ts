@@ -111,6 +111,8 @@ export async function voucherRows(
   const subset = ids?.length ? Prisma.sql`AND v.id IN (${Prisma.join(ids)})` : Prisma.empty;
   const rows = await tx.$queryRaw<Record<string, unknown>[]>`
     SELECT v.*,
+      (SELECT s.label FROM voucher_usage_bindings b JOIN voucher_usage_scopes s
+         ON b.batchCode=s.batchCode WHERE b.voucherId=v.id) AS scopeLabel,
       p.name as \`profile.name\`, v.snapshot_selling_price as \`profile.sellingPrice\`,
       p.validityValue as \`profile.validityValue\`, p.validityUnit as \`profile.validityUnit\`,
       p.usageQuota as \`profile.usageQuota\`, p.usageDuration as \`profile.usageDuration\`,

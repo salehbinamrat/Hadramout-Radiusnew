@@ -361,13 +361,15 @@ with socket.socket(socket.AF_UNIX) as s:
     live "$expected"
     part="static.$kind"
     static_health
-    [[ $(mariadb -BN update_lab -e 'SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL') == 43 ]]
+    expected_count=43
+    if [[ $(cat /opt/source/VERSION) == 24.0.15 ]]; then expected_count=45; fi
+    [[ $(mariadb -BN update_lab -e 'SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL') == $expected_count ]]
     part="snapshot.$kind"
     sha256sum -c /root/snapshot
     radius "$kind"
     [[ $(mariadb -BN update_lab -e "SELECT COUNT(*) FROM admin_users WHERE username='update-lab'") == 1 ]]
     test ! -e /var/lib/hadramout-update/private/swap.journal
-    echo "Test $kind requested $target running $expected. Nginx JS/CSS, private config, 43 migrations, gateway sentinel and RADIUS passed." >>/opt/evidence
+    echo "Test $kind requested $target running $expected. Nginx JS/CSS, private config, $expected_count migrations, gateway sentinel and RADIUS passed." >>/opt/evidence
   done
 fi
 touch /opt/"$stage".passed

@@ -30,6 +30,8 @@ HOTSPOT789,PASS789,different`;
         },
       });
     } else if (type === 'export') {
+      const exportCheck = await requirePermission('vouchers.export');
+      if (!exportCheck.authorized) return exportCheck.response;
       const operatorScope = await resolveSessionOperatorScope(authCheck.session);
       const requestedRouterId = searchParams.get('routerId');
       const scopeCheck = intersectRouterScope(operatorScope, requestedRouterId, 'routerId');

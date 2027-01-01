@@ -46,7 +46,11 @@ read_guest() {
 }
 echo "Guest powered down after ${SECONDS}s"
 if [[ $stage == install ]]; then
-  read_guest first >first
+  if ! read_guest first >first || [[ ! -s first ]]; then
+    marker=$(tr -d '\r' <"$stage.console" | grep -E '^(CHECK [a-z0-9_-]{1,55}|FAIL [a-z0-9_-]{1,40} [0-9]{1,5}|Database drill failed at [a-z-]+)$' | tail -3 | tr '\n' ' ' || true)
+    echo "::error::Missing first boot result. Last verified markers ${marker:-unknown}"
+    exit 1
+  fi
   grep -Eq '^[0-9a-f-]{36}$' first
   [[ $(read_guest installed) == "$GITHUB_SHA" ]]
 else

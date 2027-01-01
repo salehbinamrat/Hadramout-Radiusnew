@@ -192,7 +192,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     const SizedBox(height: 18),
                     const _SectionLabel('حالة الاتصال'),
                     const SizedBox(height: 10),
-                    _ConnectionCard(isOnline: dashboardProvider.error == null ? dashboardProvider.data?.isOnline : null),
+                    _ConnectionCard(isOnline: dashboardProvider.error == null && dashboardProvider.data?.confirmed == true ? dashboardProvider.data?.isOnline : null),
                     const SizedBox(height: 18),
                     const _SectionLabel('استهلاك الإنترنت'),
                     const SizedBox(height: 10),

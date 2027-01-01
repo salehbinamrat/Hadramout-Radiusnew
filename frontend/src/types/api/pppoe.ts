@@ -162,6 +162,7 @@ export interface PppoeAreaResponse {
 // GET /api/pppoe/users/online-status returns { online, onlineCount, total, statusMap, timestamp }
 export interface PppoeOnlineStatusResponse {
   online: string[];
+  unknown?: string[];
   onlineCount: number;
   total: number;
   statusMap?: Record<string, string>;

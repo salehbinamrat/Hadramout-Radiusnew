@@ -1,0 +1,8 @@
+{"count":10,"sent":40,"elapsedMs":795,"perSecond":50.3,"auth":{"n":10,"answered":10,"p50":128.02,"p95":189.61,"p99":189.61,"retryRate":0},"acct":{"n":30,"answered":30,"p50":44.31,"p95":74.85,"p99":79.65,"retryRate":0},"radiusCpuTicks":3,"radiusRssKB":55696}
+PASS cohort 10 unique sales and closed same-id sessions
+{"count":50,"sent":200,"elapsedMs":2586,"perSecond":77.3,"auth":{"n":50,"answered":50,"p50":71.04,"p95":109.83,"p99":124.06,"retryRate":0},"acct":{"n":150,"answered":150,"p50":40.55,"p95":55.08,"p99":63.48,"retryRate":0},"radiusCpuTicks":13,"radiusRssKB":56600}
+PASS cohort 50 unique sales and closed same-id sessions
+{"count":100,"sent":400,"elapsedMs":4652,"perSecond":86,"auth":{"n":100,"answered":100,"p50":65.35,"p95":85.91,"p99":103.53,"retryRate":0},"acct":{"n":300,"answered":300,"p50":38.3,"p95":48.25,"p99":57.11,"retryRate":0},"radiusCpuTicks":27,"radiusRssKB":57384}
+PASS cohort 100 unique sales and closed same-id sessions
+{"count":500,"sent":2000,"elapsedMs":22452,"perSecond":89.1,"auth":{"n":500,"answered":500,"p50":63.02,"p95":83.11,"p99":97.84,"retryRate":0},"acct":{"n":1500,"answered":1500,"p50":37.42,"p95":48.88,"p99":56.95,"retryRate":0},"radiusCpuTicks":138,"radiusRssKB":57852}
+PASS cohort 500 unique sales and closed same-id sessions

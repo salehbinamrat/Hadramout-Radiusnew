@@ -197,6 +197,8 @@ function SubscriberList({ access }: { access: ReturnType<typeof usePermissions> 
     () => new Set(onlineQuery.data?.online || []),
     [onlineQuery.data],
   );
+  const unknownSet = useMemo(() => new Set(onlineQuery.data?.unknown || []), [onlineQuery.data]);
+  const pollFailed = onlineQuery.isError && !filterSession && !filterStatus && filterPaymentStatus !== 'isolated';
   const statusMap = useMemo(
     () => onlineQuery.data?.statusMap || {},
     [onlineQuery.data],
@@ -210,15 +212,17 @@ function SubscriberList({ access }: { access: ReturnType<typeof usePermissions> 
     const next = users.map(u => {
       const newStatus = Object.hasOwn(statusMap, u.username) ? statusMap[u.username] : undefined;
       const isOnline = (newStatus ?? u.status) !== 'stop' && onlineSet.has(u.username);
+      const sessionUnknown = (newStatus ?? u.status) !== 'stop' &&
+        (!Object.hasOwn(statusMap, u.username) || unknownSet.has(u.username));
       const statusChanged = newStatus && newStatus !== u.status;
-      if (u.isOnline !== isOnline || statusChanged) {
+      if (u.isOnline !== isOnline || sessionUnknown !== !!u.sessionUnknown || statusChanged) {
         changed = true;
-        return { ...u, isOnline, status: statusChanged ? newStatus : u.status };
+        return { ...u, isOnline, sessionUnknown, status: statusChanged ? newStatus : u.status };
       }
       return u;
     });
     return changed ? next : users;
-  }, [users, onlineSet, statusMap, onlineQuery.data, onlineQuery.isError, onlineQuery.dataUpdatedAt,
+  }, [users, onlineSet, unknownSet, statusMap, onlineQuery.data, onlineQuery.isError, onlineQuery.dataUpdatedAt,
     usersQuery.dataUpdatedAt, filterSession, filterStatus, filterPaymentStatus]);
 
   // Profiles - rarely changes, cache for 5 minutes
@@ -1205,7 +1209,7 @@ function SubscriberList({ access }: { access: ReturnType<typeof usePermissions> 
                         </span>
                       )}
                       <StatusPill tone={statusTone(user.status)}>{statusLabel(user.status)}</StatusPill>
-                      {filterSession === 'unknown' ? <span className="text-xs text-warning">غير مؤكّد</span> : user.isOnline
+                      {filterSession === 'unknown' || user.sessionUnknown || pollFailed ? <span className="text-xs text-warning">غير مؤكّد</span> : user.isOnline
                         ? <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[11px] font-medium bg-success/20 text-success"><span className="w-1.5 h-1.5 rounded-full bg-success animate-pulse flex-shrink-0" />متصل</span>
                         : <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium bg-muted text-muted-foreground">غير متصل</span>
                       }
@@ -1398,7 +1402,7 @@ function SubscriberList({ access }: { access: ReturnType<typeof usePermissions> 
                       </td>
                       {/* Sesi */}
                       <td className="px-3 py-2">
-                        {filterSession === 'unknown' ? <span className="text-xs text-warning">غير مؤكّد</span> : user.isOnline
+                        {filterSession === 'unknown' || user.sessionUnknown || pollFailed ? <span className="text-xs text-warning">غير مؤكّد</span> : user.isOnline
                           ? <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse flex-shrink-0" />متصل</span>
                           : <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium bg-muted text-muted-foreground">غير متصل</span>
                         }

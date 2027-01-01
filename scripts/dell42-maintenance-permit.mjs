@@ -3,20 +3,32 @@
 import {createHash,createPublicKey,verify} from 'node:crypto';
 export const DELL42_BASE='903835eb662146e8b6b328b6c2bd9bce95645dda';
 export const DELL42_MIGRATION='f7b554280b8331331c4c74e5668be05b08e448841ca7172646e93943c627bfd2';
+// Distinct signature domain. A 42 permit can never authorize presence, or vice versa.
+export const UNIFIED45=Object.freeze({
+  format:'hadramout-unified-45/v1',baseline:'9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7',
+  fromVersion:'24.0.12',version:'24.0.15',fromMigrations:43,toMigrations:45,
+  billingMigrationSha256:'fda165a34658eb2a76cc9e777fdf30a1d054a21104850d969ab6d8d86b750730',
+  migrationSha256:'2cc427eb61a9fde4366f1cb8d1b5b63377e27748422e97c88f289fc5e5f5d166',
+});
 const keys=['format','repository','baseline','target','tree','archiveSha256','archiveSize','fromVersion','version',
   'migrationSha256','fromMigrations','toMigrations','publisherSha256','expiresAt'];
 const hex=(x,n)=>typeof x==='string'&&new RegExp('^[a-f0-9]{'+n+'}$').test(x);
 export function maintenanceMessage(value) {
-  if(!value||Array.isArray(value)||Object.keys(value).length!==keys.length||
-     !keys.every(k=>Object.hasOwn(value,k))||value.format!=='hadramout-dell42-maintenance/v1'||
-     value.repository!=='salehbinamrat/Hadramout-Radiusnew'||value.baseline!==DELL42_BASE||
-     !hex(value.target,40)||value.target===DELL42_BASE||!hex(value.tree,40)||
+  const presence=value?.format===UNIFIED45.format;
+  const route=presence?UNIFIED45:{
+    format:'hadramout-dell42-maintenance/v1',baseline:DELL42_BASE,fromVersion:'24.0.9',
+    migrationSha256:DELL42_MIGRATION,fromMigrations:42,toMigrations:43,
+  };
+  const fields=presence?[...keys,'billingMigrationSha256']:keys;
+  if(!value||Array.isArray(value)||Object.keys(value).length!==fields.length||
+     !fields.every(k=>Object.hasOwn(value,k))||!Object.entries(route).every(([k,v])=>value[k]===v)||
+     value.repository!=='salehbinamrat/Hadramout-Radiusnew'||
+     !hex(value.target,40)||value.target===route.baseline||!hex(value.tree,40)||
      !hex(value.archiveSha256,64)||!Number.isSafeInteger(value.archiveSize)||
-     value.archiveSize<1||value.archiveSize>256*1024*1024||value.fromVersion!=='24.0.9'||
+     value.archiveSize<1||value.archiveSize>256*1024*1024||
      !/^24\.0\.(?:1[1-9]|[2-9][0-9])$/.test(value.version)||
-     value.migrationSha256!==DELL42_MIGRATION||value.fromMigrations!==42||value.toMigrations!==43||
      !hex(value.publisherSha256,64)||!Number.isSafeInteger(value.expiresAt)) throw Error('Invalid maintenance permit');
-  return keys.map(k=>String(value[k])).join('\n')+'\n';
+  return fields.map(k=>String(value[k])).join('\n')+'\n';
 }
 export function verifyMaintenancePermit(value,signature,publicPem,expected,now=Date.now()) {
   try {

@@ -32,11 +32,11 @@ export async function issueVoucherRequest(request: Request, session: Session, re
       return NextResponse.json({ success: false, error: 'ليس لديك صلاحية إنشاء كروت.' }, { status: 403 });
     }
     if (body.extraRouterIds !== undefined && (!Array.isArray(body.extraRouterIds) ||
-        body.extraRouterIds.length>32 || body.extraRouterIds.some((id:unknown)=>typeof id!=='string'||!id||id.length>191)))
+        body.extraRouterIds.length>255 || body.extraRouterIds.some((id:unknown)=>typeof id!=='string'||!id||id.length>191)))
       return badRequest('نطاق استخدام الكروت غير صالح.');
-    if (body.extraRouterIds?.length && (!operatorScope.isGlobal || operatorScope.role!=='SUPER_ADMIN' || !body.routerId || body.agentId))
-      return NextResponse.json({error:'توسيع النطاق متاح للمدير العام للكروت غير المخصصة لموزع.'},{status:403});
-    if (body.allRadius === true && (body.routerId || !operatorScope.isGlobal))
+    if (body.extraRouterIds?.length && (!body.scopeIntent || ['VIEWER','COLLECTOR'].includes(operatorScope.role) || !body.routerId || body.agentId))
+      return NextResponse.json({error:'راجع نطاق الاستخدام والملكية قبل الإصدار المشترك.'},{status:403});
+    if (body.allRadius === true && (body.routerId || !operatorScope.isGlobal || operatorScope.role!=='SUPER_ADMIN'||body.scopeIntent?.kind!=='system'||body.scopeIntent?.confirmSystem!==true))
       return badRequest('لا يمكن الجمع بين نطاق عام وشبكة محددة أو مقيدة.');
     if (operatorScope.isGlobal && !body.routerId && body.allRadius!==true)
       return badRequest('حدّد الراوتر أو اختر جميع شبكات RADIUS صراحة.');
@@ -49,6 +49,14 @@ export async function issueVoucherRequest(request: Request, session: Session, re
       }
       body.routerId = targetRouterId;
     }
+    // Older clients can name exactly one NAS. Resolve its identity now, then
+    // verify the same snapshot under the part's database transaction.
+    const {previewScope,verifyScope}=await import('./voucher-scope');
+    if(!body.scopeIntent && body.routerId){
+      body.scopeIntent={kind:'routers',ids:[body.routerId]};
+      body.scopeDigest=(await previewScope(prisma,operatorScope,body.scopeIntent)).digest;
+    }
+    await verifyScope(prisma,operatorScope.userId,body);
     if (body.agentId || body.previewAssignment) {
       // Both issuance routes already authenticate vouchers.generate. Check the
       // second grant against the active operator, without opening a second session.

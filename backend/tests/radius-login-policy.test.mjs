@@ -7,6 +7,7 @@ const row = {
   nasId: 'nas',
   authMode: 'radius',
   isActive: true,
+  validScope:1,
   voucherId: null,
   voucherRouter: null,
   userId: 'u',
@@ -55,7 +56,8 @@ test('MariaDB flags and dates must have a known interpretation before granting a
 test('an unassigned record still requires a unique active RADIUS NAS', async () => {
   assert.equal((await decide({ userRouter: null })).kind, 'subscriber')
   const card = { userId: null, userRouter: null, voucherId: 'v' }
-  assert.deepEqual(await decide(card), { kind: 'voucher', voucher: { id: 'v', routerId: null } })
+  assert.equal((await decide(card)).kind,'deny')
+  assert.deepEqual(await decide({...card,kind:'system',validScope:1}), { kind: 'voucher', voucher: { id: 'v', routerId: null } })
   assert.equal((await decide({ ...card, authMode: 'local' })).kind, 'deny')
   assert.equal((await decide({ ...card, voucherRouter: 'other' })).kind, 'deny')
 })

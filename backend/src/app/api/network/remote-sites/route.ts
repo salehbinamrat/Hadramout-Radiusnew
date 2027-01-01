@@ -33,6 +33,8 @@ const log = createLogger('api:network:remote-sites');
 const createRemoteSiteSchema = z.object({
   nasKey:z.string().regex(/^[A-Za-z0-9_!@%+=.-]{16,96}$/).optional(),
   lanPrefix:z.string().trim().max(18).optional(),
+  board:z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9 +_.-]{1,63}$/).optional(),
+  featuresChecked:z.literal(true).optional(),
   gatewayId: z.string().regex(/^gw_[0-9a-f]{24}$/).optional(),
   name: z.string().trim().min(2).max(120),
   slot: z.coerce.number().int().min(3).max(999999),
@@ -156,7 +158,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({error:'كلمة مرور الإدارة غير صالحة.'},{status:400});
   if(input.kind==='v6_l2tp' && (input.wgPublicKey || input.existingPeer))
     return NextResponse.json({error:'بيانات نظير WireGuard لا تخص نفق L2TP. اختر وسيلة واحدة.'},{status:400});
-  if(input.nasKey && (!input.registerRouter||input.gatewayId))
+  if(input.nasKey && (!input.registerRouter||(input.gatewayId&&input.kind!=='v6_l2tp')))
     return NextResponse.json({error:'سر الربط اليدوي مخصص للراوتر المسجّل خارج البوابة المدارة.'},{status:400});
   if (Boolean(input.apiUsername) !== Boolean(input.apiPassword) ||
       (!input.registerRouter && (input.apiUsername || input.apiPassword))) {
@@ -233,6 +235,34 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const ppp=input.gatewayId && input.kind==='v6_l2tp' ? await import('@/server/managed-links') : null;
+    if(input.gatewayId && input.kind!=='v6_l2tp' && !input.existingPeer){
+      const g=(await gateways()).find(row=>row.id===input.gatewayId);
+      if(!g||!matches(g,{...input,dellTunnelIp}))return NextResponse.json({error:'راجع بيانات البوابة.'},{status:409});
+      try {
+        await (await import('@/server/managed-links')).checkVacancy(g,input.tunnelIp,input.slot);
+      } catch {
+        return NextResponse.json({error:'تعذّر إثبات خلوّ العنوان على الطرفين قبل الحجز. تحقق من امتداد البوابة الموحّدة.'},{status:409});
+      }
+    }
+    if(ppp){
+      const g=(await gateways()).find(row=>row.id===input.gatewayId);
+      if(!g || !input.board || !input.featuresChecked || !process.env.SECRETS_ENCRYPTION_KEY ||
+         !ppp.pppMatches(g,{...planned,routerOsVersion:resolvedProfile}))
+        return NextResponse.json({error:'طابق طراز الجهاز وإصدار v6 الكامل ودعم IPsec وMSCHAPv2 وبيانات البوابة وتشفير الأسرار.'},{status:409});
+      try {
+        await ppp.pppCommand(g,'preview',{...planned,routerOsVersion:resolvedProfile,
+          id:'c'+crypto.randomBytes(12).toString('hex'),radiusEnabled:false});
+      } catch {
+        return NextResponse.json({error:'تعذّر إثبات خلوّ العنوان على الطرفين. راجع تجهيز وكيل PPP والمسارات والحماية. لم يُحجز العنوان.'},{status:409});
+      }
+    }
+    if(input.gatewayId){
+      for(const permission of ['routers.edit','routers.manage'] as const){
+        const grant=await requireGlobalOperation(requirePermission(permission));
+        if(!grant.authorized||grant.userId!==authCheck.userId)return NextResponse.json({error:'انتهى التفويض.'},{status:403});
+      }
+    }
     // Generate a unique cryptographically strong RADIUS secret (management-only by default; FreeRADIUS reload is deferred until explicit enable_radius)
     const uniqueRadiusSecret = input.nasKey || crypto.randomBytes(24).toString('base64url');
     const routerId = input.registerRouter ? `remote-site-${input.slot}-${crypto.randomBytes(4).toString('hex')}` : null;
@@ -243,7 +273,8 @@ export async function POST(req: NextRequest) {
       if(input.gatewayId) {
         const list=await gateways(tx);
         const g=list.find(item=>item.id===input.gatewayId);
-        if(!g || await tx.appFlag.findUnique({where:{key:unpairPrefix+g.id}}) || !matches(g,{...input,dellTunnelIp}) ||
+        if(!g || await tx.appFlag.findUnique({where:{key:unpairPrefix+g.id}}) || !(ppp?ppp.pppMatches(g,{...planned,routerOsVersion:resolvedProfile}):matches(g,{...input,dellTunnelIp})) ||
+           await tx.remoteSite.findFirst({where:{name:input.name}}) ||
            list.some(item=>endpoints.includes(item.hub)||endpoints.includes(item.dell)||item.public===input.wgPublicKey) ||
            (input.wgPublicKey && await tx.remoteSite.findFirst({where:{wgPublicKey:input.wgPublicKey}}))) return null;
       }
@@ -300,8 +331,8 @@ export async function POST(req: NextRequest) {
           apiPort: input.apiPort,
           coaPort: input.coaPort,
           routerId,
-          status: input.gatewayId ? (input.wgPublicKey?'saved':'pending_bootstrap') : 'configured',
-          notes: input.notes || null,
+          status: input.gatewayId ? (input.wgPublicKey||ppp?'saved':'pending_bootstrap') : 'configured',
+          notes: ppp?'board: '+input.board+'\n'+(input.notes||''):input.notes || null,
         },
         include: {
           router: {
@@ -366,7 +397,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         site: { ...created, snippets:input.gatewayId?null:snippets },
-        message: input.gatewayId?'حُجز العنوان للإدارة فقط. تابع تسجيل المفتاح العام وفحص الاتصال.':input.awsOnly ? 'حُفظ الموقع على AWS بوضع الإدارة فقط. تحقق من مسار العودة قبل تفعيل RADIUS.' : 'تم حفظ إعدادات الموقع البعيد بوضع الإدارة فقط. انتقل إلى معاينة خادم Dell ثم نسخ أوامر AWS والراوتر.',
+        message: ppp?'حُجز عنوان PPP للإدارة فقط. راجع الطرفين قبل التطبيق.':input.gatewayId?'حُجز العنوان للإدارة فقط. تابع تسجيل المفتاح العام وفحص الاتصال.':input.awsOnly ? 'حُفظ الموقع على AWS بوضع الإدارة فقط. تحقق من مسار العودة قبل تفعيل RADIUS.' : 'تم حفظ إعدادات الموقع البعيد بوضع الإدارة فقط. انتقل إلى معاينة خادم Dell ثم نسخ أوامر AWS والراوتر.',
       },
       { status: 201, headers: { 'Cache-Control': 'private, no-store' } },
     );

@@ -28,10 +28,11 @@ const MAX_READERS = 4;
 // 2s close limits, or the transaction's 2s acquisition and 15s execution.
 const READ_MARGIN = 35_000;
 const PAGE_MARGIN = 18_000;
-export type PppoeSyncOptions = { routerIds?: readonly string[]; deadlineMs?: number };
+type Reviewer = { id:string; role:string };
+export type PppoeSyncOptions = { routerIds?: readonly string[]; deadlineMs?: number; reviewer?:Reviewer };
 const routerFields = {
   id: true, name: true, nasname: true, ipAddress: true, authMode: true,
-  isActive: true, updatedAt: true,
+  isActive: true, updatedAt: true, connection:{select:{service:true, revision:true, source:true}},
 } as const;
 const sessionFields = {
   radacctid: true, acctuniqueid: true, acctsessionid: true, username: true,
@@ -41,7 +42,7 @@ const sessionFields = {
 } as const;
 type Nas = Prisma.routerGetPayload<{select: typeof routerFields}>;
 type Session = Prisma.radacctGetPayload<{select: typeof sessionFields}>;
-type ReadActive = (id: string) => Promise<readonly { username: string }[]>;
+type ReadActive = (id: string, service?:string) => Promise<readonly { username: string }[]>;
 export type PppoeRouterObservation = {
   id: string; name: string; ok: boolean; readAt: string | null; active: number | null;
   total: number; synced: number; closed: number; orphaned: number; skipped: number;
@@ -59,7 +60,7 @@ async function classify(
     select: { username: true, routerId: true, connectionType: true },
   });
   const cards = await tx.hotspotVoucher.findMany({
-    where: { code: { in: keys } }, select: { code: true, routerId: true, createdAt: true },
+    where: { code: { in: keys } }, select: { code: true, routerId: true, createdAt: true, grants:{where:{routerId:router.id},select:{ownerId:true}} },
   });
   const customers = new Map(users.map(u => [normalize(u.username), u]));
   const vouchers = new Map(cards.map(v => [normalize(v.code), v]));
@@ -72,9 +73,9 @@ async function classify(
     const voucher = vouchers.get(key);
     if (!customer && !voucher) { orphaned++; return false; }
     if (voucher) {
-      if (!includeCards || customer || voucher.code !== row.username || voucher.routerId !== router.id ||
+      if (!includeCards || router.connection?.service==='ppp' || customer || voucher.code !== row.username || (voucher.routerId !== router.id && !voucher.grants?.some(g=>g.ownerId===voucher.routerId)) ||
           !row.acctstarttime || row.acctstarttime < voucher.createdAt || row.framedprotocol?.toUpperCase() === 'PPP') return false;
-    } else if (!customer || customer.username !== row.username || customer.connectionType !== 'PPPOE' ||
+    } else if (router.connection?.service==='hotspot' || !customer || customer.username !== row.username || customer.connectionType !== 'PPPOE' ||
         customer.routerId !== router.id || (row.framedprotocol && row.framedprotocol.toUpperCase() !== 'PPP')) return false;
     if (
         !key || !row.acctsessionid.trim() || !row.acctuniqueid.trim() ||
@@ -87,7 +88,7 @@ async function classify(
 }
 
 async function reconcilePage(
-  db: PrismaClient, router: Nas, ips: string[], page: Session[], observed: Date, includeCards: boolean,
+  db: PrismaClient, router: Nas, ips: string[], page: Session[], observed: Date, includeCards: boolean, reviewer?: Reviewer,
 ) {
   return db.$transaction(async tx => {
     // Revalidate the router assignment and classify identities under the
@@ -99,9 +100,20 @@ async function reconcilePage(
     const currentTargets = radiusTargets(current);
     if (ips.some(ip => {
       const owner = currentTargets.get(ip);
-      return !owner?.isActive || owner.id !== router.id || +owner.updatedAt !== +router.updatedAt;
+      return !owner?.isActive || owner.id !== router.id ||
+        owner.connection?.revision !== router.connection?.revision ||
+        owner.connection?.source !== router.connection?.source ||
+        owner.connection?.service !== router.connection?.service || +owner.updatedAt !== +router.updatedAt;
     })) throw new Error('NAS assignment changed');
 
+    // A changed route may reuse the same NAS IP. Never infer termination
+    // of a previous identity from a complete read of the replacement.
+    const [{cutoff}] = await tx.$queryRaw<{cutoff:Date|null}[]>`
+      SELECT MAX(read_at) AS cutoff FROM session_observations
+      WHERE router_id=${router.id} AND kind IN ('epoch','link-down')`;
+    if (cutoff && page.some(row => !row.receivedAt || row.receivedAt <= cutoff)) {
+      throw Error('NAS identity changed during reconciliation');
+    }
     const { eligible: absent } = await classify(tx, router, page, observed, includeCards);
     let closed = 0;
     for (let i = 0; i < absent.length; i += WRITE_SIZE) {
@@ -118,6 +130,23 @@ async function reconcilePage(
           acctterminatecause: includeCards ? 'Stale-Session-Cleanup' : 'Session-Timeout-Cron',
         },
       });
+      if (update.count) {
+        // If an Interim won on a subset, identify only rows closed by this
+        // transaction. Record internal row IDs, never credentials or MACs.
+        const ids = group.map(row=>row.radacctid);
+        const cause = includeCards ? 'Stale-Session-Cleanup' : 'Session-Timeout-Cron';
+        const confirmed = update.count===ids.length ? ids :
+          (await tx.radacct.findMany({where:{radacctid:{in:ids},acctstoptime:observed,
+            acctterminatecause:cause},select:{radacctid:true}})).map(r=>r.radacctid);
+        if(confirmed.length!==update.count) throw Error('Ambiguous reconciliation');
+        await tx.activityLog.create({data:{
+          userId:reviewer?.id,username:reviewer?.id??'system',userRole:reviewer?.role,
+          action:'SESSION_RECONCILED',module:'session',
+          description:'ثبُت الغياب بقراءتين مستقلتين. آخر استهلاك محفوظ بانتظار أي تسوية نهائية.',
+          metadata:JSON.stringify({routerId:router.id,revision:router.connection?.revision,
+            observed,cause,reads:2,accountingGap:true,ids:confirmed.map(String)}),
+        }});
+      }
       closed += update.count;
     }
     return closed;
@@ -128,7 +157,7 @@ async function reconcilePage(
  * also excludes backdated starts inserted while an earlier NAS is polled. */
 async function observeRouter(
   db: PrismaClient, router: Nas, targets: ReadonlyMap<string, Nas>, readActive: ReadActive,
-  deadlineMs: number, ceiling: bigint, staleMinutes?: number,
+  deadlineMs: number, ceiling: bigint, staleMinutes?: number, reviewer?:Reviewer,
 ) {
   const sample: PppoeRouterObservation = {
     id: router.id, name: router.name, ok: false, readAt: null, active: null,
@@ -139,11 +168,12 @@ async function observeRouter(
     return sample;
   }
   try {
-    const [{observed}] = await db.$queryRaw<{ observed: Date }[]>`
-      SELECT UTC_TIMESTAMP(3) AS observed`;
+    const [{observed,cutoff}] = await db.$queryRaw<{ observed: Date; cutoff:Date|null }[]>`
+      SELECT UTC_TIMESTAMP(3) AS observed, MAX(read_at) AS cutoff FROM session_observations
+      WHERE router_id=${router.id} AND kind IN ('epoch','link-down')`;
     const includeCards = staleMinutes !== undefined;
-    const grace = (staleMinutes ?? pppoeGraceMinutes()) * 60_000;
-    const aliases = [...new Set([router.nasname, router.ipAddress].filter((ip): ip is string => !!ip))];
+    const grace = Math.max(15, staleMinutes ?? pppoeGraceMinutes()) * 60_000;
+    const aliases = router.connection ? [router.nasname] : [...new Set([router.nasname, router.ipAddress].filter((ip): ip is string => !!ip))];
     const ips = aliases.filter(ip => targets.get(ip)?.id === router.id);
     if (ips.length !== aliases.length || !ips.length) {
       sample.issue = 'تُركت الجلسات ذات عنوان جهاز غير محدد أو مشترك للمراجعة.';
@@ -169,13 +199,13 @@ async function observeRouter(
       const { eligible, orphaned } = await classify(db, router, page, observed, includeCards);
       inspected += page.length;
       unknown += orphaned;
-      candidates.push(...eligible);
+      candidates.push(...eligible.filter(row=>!cutoff || (row.receivedAt && row.receivedAt > cutoff)));
       if (page.length < PAGE_SIZE) break;
     }
 
     async function poll() {
       if (deadlineMs - Date.now() < READ_MARGIN * (staleMinutes ? 2 : 1)) throw new Error('No time for a complete poll');
-      const rows = await readActive(router.id);
+      const rows = await readActive(router.id,router.connection?.service);
       if (!Array.isArray(rows) || !rows.every(s => typeof s?.username === 'string' && s.username.trim())) {
         throw new Error('Invalid router observation');
       }
@@ -212,11 +242,14 @@ async function observeRouter(
         sample.issue = 'انتهت مهلة المطابقة. بقيت الصفحات غير المفحوصة دون تغيير.';
         break;
       }
-      sample.closed += await reconcilePage(db, router, ips, absent.slice(i, i + PAGE_SIZE), observed, includeCards);
+      sample.closed += await reconcilePage(db, router, ips, absent.slice(i, i + PAGE_SIZE), observed, includeCards,reviewer);
     }
   } catch {
     sample.issue = sample.ok ? 'تعذّر استكمال مطابقة الجلسات. راجع سجل الجلسات قبل إعادة المحاولة.'
       : 'تعذّرت قراءة الجلسات. بقيت السجلات دون إغلاق.';
+    sample.ok = false;
+    sample.readAt = null;
+    sample.active = null;
   } finally {
     // Orphaned is an informational subset of skipped, never a write count.
     sample.skipped = sample.total - sample.synced - sample.closed;
@@ -230,14 +263,14 @@ export function reconcilePppoeSessions(db: PrismaClient, readActive: ReadActive,
   return reconcile(db, readActive, options);
 }
 
-export function reconcileStaleSessions(db: PrismaClient, ppp: ReadActive, hotspot: ReadActive, staleMinutes: number) {
+export function reconcileStaleSessions(db: PrismaClient, ppp: ReadActive, hotspot: ReadActive, staleMinutes: number, options?:PppoeSyncOptions) {
   if (!Number.isInteger(staleMinutes) || staleMinutes < 15 || staleMinutes > 43200) throw Error('Invalid grace period');
-  return reconcile(db, async id => {
-    const users = await ppp(id);
-    const cards = await hotspot(id);
+  return reconcile(db, async (id,service) => {
+    const users = service==='hotspot' ? [] : await ppp(id);
+    const cards = service==='ppp' ? [] : await hotspot(id);
     if (!Array.isArray(users) || !Array.isArray(cards)) throw Error('Missing observations');
     return [...users, ...cards];
-  }, undefined, staleMinutes);
+  }, options, staleMinutes);
 }
 
 async function reconcile(
@@ -264,7 +297,9 @@ async function reconcile(
     return totals;
   }
   const targets = radiusTargets(known);
-  const devices = known.filter(r => r.isActive && (!selected || selected.has(r.id)));
+  const devices = known.filter(r => r.isActive && (!selected || selected.has(r.id)) &&
+    (!r.connection || (r.connection.source===r.nasname && ['ppp','hotspot','both'].includes(r.connection.service) &&
+      (staleMinutes!==undefined || r.connection.service!=='hotspot'))));
   if (!devices.length) return totals;
   const last = await db.radacct.findFirst({
     where: { acctstoptime: null }, orderBy: { radacctid: 'desc' }, select: { radacctid: true },
@@ -273,7 +308,7 @@ async function reconcile(
   await Promise.all(Array.from({ length: Math.min(MAX_READERS, devices.length) }, async () => {
     while (next < devices.length) {
       const index = next++;
-      routers[index] = await observeRouter(db, devices[index], targets, readActive, deadlineMs, last?.radacctid ?? 0n, staleMinutes);
+      routers[index] = await observeRouter(db, devices[index], targets, readActive, deadlineMs, last?.radacctid ?? 0n, staleMinutes, options?.reviewer);
     }
   }));
   for (const sample of routers) {

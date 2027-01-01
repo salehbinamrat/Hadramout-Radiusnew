@@ -110,9 +110,26 @@ export async function runSessionMonitor(): Promise<{ suspicious: number; stale: 
 
 // ─── pppoe_session_sync ─────────────────────────────────────────────────────
 export async function runPppoeSessionSync(options?: PppoeSyncOptions) {
+  const scheduled=!options?.routerIds;
+  let reviewFailed = false;
+  if (scheduled) {
+    const {scheduleReconciliation}=await import('../services/radius/scheduled-review');
+    try { await scheduleReconciliation(); } catch { reviewFailed = true; }
+    const eligible = await prisma.$queryRaw<{routerId:string}[]>`
+      SELECT DISTINCT n.id AS routerId FROM nas n
+      JOIN session_observations proof ON proof.router_id=n.id
+      LEFT JOIN router_connections path ON path.routerId=n.id
+      WHERE n.isActive=1 AND n.authMode='radius' AND n.username<>'' AND n.password<>''
+        AND (path.routerId IS NULL OR (path.service IN ('ppp','both') AND path.source=n.nasname))
+        AND proof.kind IN ('acct-insert','acct-update','acct-stop') AND proof.read_at<=UTC_TIMESTAMP(3)
+        AND NOT EXISTS (SELECT 1 FROM session_observations cut WHERE cut.router_id=n.id
+          AND cut.kind IN ('epoch','link-down') AND cut.read_at>=proof.read_at)`;
+    options = {...options, routerIds:eligible.map(r=>r.routerId)};
+  }
   const result = await reconcilePppoeSessions(prisma, id => listPppActiveStrict(id, false), options);
+  if (reviewFailed) result.errors.push('تعذّر استكمال المطابقة الدورية لبعض الأجهزة.');
   // Manual sync stores its combined RADIUS and live-only samples in the route.
-  if (!options?.routerIds && result.routers.length) {
+  if (scheduled && result.routers.length) {
     try {
       await storeSessionObservations('pppoe', result.routers);
     } catch {

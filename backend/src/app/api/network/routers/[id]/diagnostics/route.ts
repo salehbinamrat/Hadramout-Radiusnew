@@ -140,6 +140,7 @@ export async function GET(
   const knownSecrets = [decryptedSecret, decryptedPassword];
   const blastPolicy = resolveBlastRadiusPolicy();
 
+  const observedAt=new Date();
   const routerOsInspection = !deep ? null
     : !supported ? unavailableInspection(apiProbe.error||'هذا النوع لا يدعم RouterOS.', 'unsupported')
     : !apiProbe.ok ? unavailableInspection('تعذّر الوصول إلى منفذ الإدارة.')
@@ -147,6 +148,20 @@ export async function GET(
     : await inspectRouterOs({ host, port: apiPort, username: router.username, password: decryptedPassword,
         expected:direct?{source:router.nasname,server:direct.serverIp,backup:direct.backupIp,
           auth:router.ports??1812,acct:direct.accountingPort,service:direct.service}:undefined }, knownSecrets);
+
+  // Record evidence only for the same managed, authenticated path. A delayed
+  // result cannot defeat a later receipt or cross an administrative edit.
+  if(direct?.managed && direct.syncedAt && direct.source===router.nasname &&
+    routerOsInspection?.authenticated && routerOsInspection.ok && routerOsInspection.identity &&
+    routerOsInspection.accountingRemoved && !router.remoteSites?.length && !router.vpnClientId) {
+    await prisma.$executeRaw`INSERT INTO session_observations(router_id,kind,read_at)
+      SELECT n.id,'link-down',${observedAt} FROM nas n JOIN router_connections c ON n.id=c.routerId
+      WHERE n.id=${id} AND n.updatedAt=${router.updatedAt} AND c.revision=${direct.revision}
+        AND n.authMode='radius' AND n.isActive=1 AND c.managed=1
+        AND NOT EXISTS(SELECT 1 FROM nas x WHERE x.id<>n.id AND (x.ipAddress=n.ipAddress OR x.nasname=n.nasname))
+        AND EXISTS(SELECT 1 FROM session_observations a WHERE a.router_id=n.id AND a.kind IN ('acct-update','acct-insert','acct-stop'))
+      ON DUPLICATE KEY UPDATE read_at=GREATEST(read_at,VALUES(read_at))`;
+  }
 
   const snapshot = evaluateNasDiagnostics({
     routerId: router.id,

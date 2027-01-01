@@ -1,3 +1,4 @@
+export type ScopeIntent={kind:'routers'|'networks'|'owner'|'system';ids:string[];ownerId?:string;confirmSystem?:boolean};
 // The browser checkpoints only the original options and confirmed counts.
 // RADIUS rows, voucher codes and the authoritative receipt stay on the server.
 export interface VoucherIssueDraft {
@@ -8,7 +9,7 @@ export interface VoucherIssueDraft {
   stockOnly?: boolean;
   totalQuantity: number;
   options: {
-    allRadius?: boolean; extraRouterIds?: string[];
+    scopeIntent?:ScopeIntent;scopeDigest?:string;allRadius?: boolean; extraRouterIds?: string[];
     profileId: string; routerId: string; agentId: string; assignmentSnapshot?: string; codeLength: number;
     prefix: string; voucherType: string; codeType: string; lockMac?: boolean;
   };

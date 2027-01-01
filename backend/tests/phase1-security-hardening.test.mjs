@@ -60,7 +60,8 @@ test('Phase 1 (CWE-89 / OWASP ASVS V5.3.4): zero $queryRawUnsafe or $executeRawU
   assert.match(stale, /return reconcileStaleSessions\(prisma,/);
   const reconcile = fs.readFileSync(path.join(backendSrc, 'server/services/radius/pppoe-session-sync.ts'), 'utf8');
   assert.doesNotMatch(reconcile, /\$executeRaw/);
-  assert.match(reconcile, /db\.\$queryRaw<[^>]+>`\s*SELECT UTC_TIMESTAMP\(3\) AS observed`/);
+  assert.match(reconcile, /db\.\$queryRaw<[^>]+>`\s*SELECT UTC_TIMESTAMP\(3\) AS observed, MAX\(read_at\) AS cutoff FROM session_observations\s+WHERE router_id=\$\{router\.id\} AND kind IN \('epoch','link-down'\)`/);
+  assert.match(reconcile, /tx\.\$queryRaw<[^>]+>`\s*SELECT MAX\(read_at\) AS cutoff FROM session_observations\s+WHERE router_id=\$\{router\.id\} AND kind IN \('epoch','link-down'\)`/);
   assert.match(reconcile, /tx\.radacct\.updateMany\([\s\S]*?acctstoptime: null,\s*OR: group,/);
   assert.match(reconcile, /receivedAt: true/);
 });

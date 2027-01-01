@@ -1,0 +1,4 @@
+{"selected":"r1","accounts":74,"sessions":80,"reads":0,"failed":0,"hidden":false}
+{"selected":"all","accounts":74,"sessions":80,"reads":4,"failed":4,"hidden":true}
+OLD_PACKET_RENEWED true bytes 150
+quota DATA_QUOTA_EXCEEDED CALENDAR_EXPIRED

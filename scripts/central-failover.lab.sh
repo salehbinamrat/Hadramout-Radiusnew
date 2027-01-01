@@ -54,7 +54,7 @@ fi
 mariadbd --no-defaults --basedir="$P/usr" --datadir="$DB" --socket="$DB/lab.sock" --pid-file="$DB/lab.pid" --bind-address=127.0.0.1 --port=33953 --innodb-buffer-pool-size=96M --log-error="$DB/error" &
 dbpid=$!
 cleanup(){
-for pid in ${frpid:-} ${apipid:-} "$dbpid"; do kill "$pid" 2>/dev/null || :; done
+for pid in ${pressurepid:-} ${frpid:-} ${apipid:-} "$dbpid"; do kill "$pid" 2>/dev/null || :; done
 wait || :
 }
 trap cleanup EXIT
@@ -70,7 +70,18 @@ GRANT ALL ON phase_radsql.* TO 'fixture'@'127.0.0.1';
 CREATE USER IF NOT EXISTS 'lab_aaa'@'127.0.0.1' IDENTIFIED BY '$(cat "$T/dbkey")';
 GRANT SELECT, INSERT, UPDATE, DELETE ON phase_radsql.* TO 'lab_aaa'@'127.0.0.1';
 SQL
-for x in backend/prisma/migrations/*/migration.sql;do local_sql phase_radsql < "$x";done
+for x in backend/prisma/migrations/*/migration.sql; do
+  if [[ ${LAB_SCENARIO:-} == upgrade && $x == */20261231000100_starlink_billing/migration.sql ]]; then
+    local_sql phase_radsql < scripts/billing44-fixture.sql
+    (cd backend && node --conditions=react-server --import tsx tests/p0-upgrade.lab.cjs seed)
+    mariadb-dump --no-defaults --socket="$DB/lab.sock" --user="$(id -un)" --single-transaction --triggers phase_radsql > "$T/p0-backup.sql"
+    local_sql -e 'CREATE DATABASE phase_restore CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
+    local_sql phase_restore < "$T/p0-backup.sql"
+    audit='SELECT acctuniqueid,receivedAt,acctinputoctets,acctoutputoctets,acctsessiontime FROM radacct ORDER BY radacctid; SELECT id,routerId,firstLoginAt,expiresAt,status FROM hotspot_vouchers ORDER BY id; SELECT * FROM voucher_radius_grants ORDER BY voucher_id,router_id;'
+    local_sql -N phase_restore -e "$audit" > "$T/restored"
+  fi
+  local_sql phase_radsql < "$x"
+done
 echo migrated
 freeradius -C -l stdout -d "$FR" -D "$LAB_DICTIONARY" > "$T/config.log" 2>&1
 echo configured
@@ -80,7 +91,17 @@ case "${LAB_SCENARIO:-failover}" in
   devices) "${runNode[@]}" --test tests/antenna-starlink.lab.cjs; exit ;;
   direct) "${runNode[@]}" --test tests/direct-enrollment.lab.cjs; exit ;;
   gateways) "${runNode[@]}" --test tests/gateway-flow.lab.cjs; exit ;;
-  failover|cohort) ;;
+  upgrade)
+    local_sql -N phase_radsql -e "$audit" > "$T/current"
+    cmp "$T/restored" "$T/current"
+    [[ $(local_sql -N phase_radsql -e "SELECT COUNT(*) FROM starlink_bills WHERE accountId='prior' AND origin='LEGACY' AND review=1") == 1 ]]
+    [[ $(local_sql -N phase_radsql -e "SELECT COUNT(*) FROM starlink_accounts WHERE id='prior' AND balances IS NULL AND verifiedAt IS NULL") == 1 ]]
+    echo 'PASS billing rows remain unverified through the 43 to 45 upgrade'
+    echo 'PASS isolated restore and comparison of accounting, receipts, stock and grants'
+    "${runNode[@]}" tests/p0-upgrade.lab.cjs verify
+    exit ;;
+  presence|scope) "${runNode[@]}" "tests/p0-${LAB_SCENARIO}.lab.cjs"; exit ;;
+  failover|cohort|starlink-pressure) ;;
   *) exit 2 ;;
 esac
 "${runNode[@]}" tests/central-handlers.lab.cjs > "$T/api.log" 2>&1 &
@@ -93,4 +114,16 @@ cp -a "$T/fr" "$T/backup"
 sed -i "s|$T/fr|$T/backup|g;s|^pidfile = .*|pidfile = $T/backup.pid|" "$T/backup/radiusd.conf"
 sed -i 's/38152/38252/g;s/38153/38253/g' "$T/backup/sites-enabled/default"
 export LAB_BACKUP="$T/backup"
-"${runNode[@]}" tests/central-failover.lab.cjs
+if [[ ${LAB_SCENARIO:-} == starlink-pressure ]]; then
+  "${runNode[@]}" tests/starlink-pressure.lab.cjs >"$T/pressure.log" 2>&1 &
+  pressurepid=$!
+  for i in {1..60}; do grep -q '^pressure_ready' "$T/pressure.log" && break; sleep .25; done
+  grep -q '^pressure_ready' "$T/pressure.log"
+fi
+time "${runNode[@]}" tests/central-failover.lab.cjs
+if [[ -n ${pressurepid:-} ]]; then
+  kill -USR2 "$pressurepid"
+  wait "$pressurepid"
+  unset pressurepid
+  grep '^{"cycles":' "$T/pressure.log"
+fi

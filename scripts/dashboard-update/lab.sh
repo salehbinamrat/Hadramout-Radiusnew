@@ -21,7 +21,12 @@ git -C "$work/source" update-ref refs/remotes/origin/main "$GITHUB_SHA"
 base=$GITHUB_SHA
 router_base=903835eb662146e8b6b328b6c2bd9bce95645dda
 dell43=6dd1693fdd8b04c7c09eb29862b3311f089741d8
-if [[ $(cat VERSION) == 24.0.12 ]]; then
+if [[ $(cat VERSION) == 24.0.15 ]]; then
+  # Verify the protected boundary separately, then test ordinary signed panel
+  # upgrades on the expanded schema using disposable future versions.
+  node scripts/panel-switch-lab.mjs 9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7
+  echo "Schema 45 maintenance required. Dashboard tests start on the candidate."
+elif [[ $(cat VERSION) == 24.0.12 ]]; then
   base=$dell43
   git merge-base --is-ancestor "$base" "$GITHUB_SHA"
   git merge-base --is-ancestor 132ec6a625fd5bd6914e47d759cbd352af4e644e "$GITHUB_SHA"

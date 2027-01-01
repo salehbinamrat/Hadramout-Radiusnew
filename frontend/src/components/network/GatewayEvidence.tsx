@@ -1,6 +1,6 @@
 export type TransportReport={
   version?:string|null;dellVersion?:string|null;recoverySupported?:boolean;recovery?:number|null;dellRecovery?:number|null;rx:number|null;tx:number|null;age:number|null;dellAge:number|null;
-  routes:boolean;firewall:boolean;pending:boolean
+  ppp?:boolean;routes:boolean;firewall:boolean;pending:boolean
 };
 export type GatewayCheck={
   fault?:string|null;gateway:TransportReport|null;observedAt:string;readOnly:boolean;apiPermitted:boolean;apiExpected:boolean;
@@ -32,7 +32,8 @@ function diagnosis(c:GatewayCheck){
   }
   if(g.pending)return 'توجد عملية معلّقة. راجع الاسترداد قبل المتابعة.';
   if(g.dellAge===null||g.dellAge>180)return 'مصافحة Dell غير متوفرة أو قديمة. افحص نفق الخادم مع البوابة.';
-  if(g.age===null||g.age>180)return 'مصافحة الموقع غير متوفرة أو قديمة. راجع تشغيل النفق لدى الفني.';
+  if(g.ppp===false)return 'لم يثبت اتصال PPP للموقع. راجع تفعيل النفق وعنوانه الثابت وحماية IPsec.';
+  if(g.ppp===undefined&&(g.age===null||g.age>180))return 'مصافحة الموقع غير متوفرة أو قديمة. راجع تشغيل النفق لدى الفني.';
   if(!g.routes)return 'راجع مسارات الذهاب والعودة على الطرفين.';
   if(!c.readOnly&&!g.firewall)return 'لم تثبت قواعد العزل على الطرفين.';
   if(!c.transportReady||!c.returnRouteReady)return 'لم يثبت مسار الإدارة. راجع هوية النظير والنفق.';
@@ -53,7 +54,7 @@ export function GatewayEvidence({checks:c,slot,now}:{checks:GatewayCheck;slot:nu
   const expired=c.actuallyConnected&&!recent(c.observedAt,c.handshakeAgeSec,now);
   const note=diagnosis(c);
   const rows=[
-    ['مصافحة الموقع',quantity(g?.age,' ث')],['مصافحة Dell',quantity(g?.dellAge,' ث')],
+    g?.ppp===undefined?['مصافحة الموقع',quantity(g?.age,' ث')]:['اتصال PPP',result(g.ppp)],['مصافحة Dell',quantity(g?.dellAge,' ث')],
     ['مسار العودة',result(c.returnRouteReady)],['قواعد العزل',c.readOnly?'خارج الإدارة':result(g?.firewall===true)],
     ['مصادقة API',c.apiChecked?result(c.apiReachable):'لم تُجرَ'],
     ['وصول المحاسبة',c.radiusEnabled?result(c.radiusValidated):'غير مفعّلة'],

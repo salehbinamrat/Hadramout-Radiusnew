@@ -2,7 +2,7 @@ import 'server-only'
 import { receiptWindow } from '@/server/services/session-freshness';
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/server/db/client'
-import { displaySessions } from '@/server/services/mikrotik/display-sampler'
+import {presencePlan,samplePlan} from '@/server/services/presence'
 import { radiusTargets } from '@/server/services/radius/target'
 import { parseUptime, type MikrotikActiveSession } from '@/server/services/mikrotik/active-sessions.service'
 
@@ -70,15 +70,17 @@ export async function getConnectivitySnapshot(scope: Prisma.pppoeUserWhereInput,
   const where = routerId ? { AND: [scope, { routerId }] } : scope
   const selected = routers.filter(r => !routerId || r.id === routerId)
   const ids = new Set(selected.map(r => r.id))
-  const routerByNas = new Map([...radiusTargets(directory)].filter(([, r]) => ids.has(r.id)))
-  const sample = await displaySessions([...ids], 'pppoe', 1500)
+  const nowMs = Date.now()
+  const plan=await presencePlan(prisma,directory.filter(r=>ids.has(r.id)),new Date(nowMs))
+  const central=new Map(plan.filter(r=>!r.local&&r.state==='ready'&&r.services.includes('pppoe')).map(r=>[r.id,r]))
+  const routerByNas = new Map([...radiusTargets(directory)].filter(([ip, r]) => central.get(r.id)?.addresses.includes(ip)))
+  const sample = await samplePlan(plan,'pppoe',1500)
   const live = new Map<string, MikrotikActiveSession>()
   for (const row of sample.sessions) {
     if (owners.get(row.username) === row.routerId && !live.has(row.username)) live.set(row.username, row)
   }
   const ready = new Set(sample.freshness.observations.filter(o => o.status === 'ready').map(o => o.routerId))
-  const unreachable = selected.filter(r => !ready.has(r.id))
-  const nowMs = Date.now()
+  const unreachable = selected.filter(r => !ready.has(r.id)&&!central.has(r.id)&&plan.some(n=>n.id===r.id&&n.state!=='waiting'))
   const sessions = new Map<string, LiveSession>()
   // This GET must not end accounting rows. Read current records in keyset
   // batches, including the 5001st identity even if earlier rows are duplicates.
@@ -95,7 +97,7 @@ export async function getConnectivitySnapshot(scope: Prisma.pppoeUserWhereInput,
         NOT: [{ acctsessionid: { startsWith: 'mt-sync-' } }, { acctsessionid: { startsWith: 'hs-sync-' } }],
       },
       select: {
-        radacctid: true, acctsessionid: true, username: true, framedipaddress: true, callingstationid: true,
+        radacctid: true, receivedAt:true, acctsessionid: true, username: true, framedipaddress: true, callingstationid: true,
         nasipaddress: true, acctstarttime: true, acctinputoctets: true, acctoutputoctets: true,
       },
       orderBy: { radacctid: 'asc' }, take: 1000,
@@ -104,7 +106,7 @@ export async function getConnectivitySnapshot(scope: Prisma.pppoeUserWhereInput,
     cursor = rows[rows.length - 1].radacctid
     for (const s of rows) {
       const nas = s.nasipaddress ? routerByNas.get(s.nasipaddress) : undefined
-      if (!nas || owners.get(s.username) !== nas.id) continue
+      if (!nas || !s.receivedAt || +s.receivedAt <= (central.get(nas.id)?.cutoff??0) || owners.get(s.username) !== nas.id) continue
       const previous = sessions.get(s.username)
       if (previous?.startTime && (!s.acctstarttime || +s.acctstarttime < Date.parse(previous.startTime))) continue
       const mt = live.get(s.username)
@@ -149,7 +151,8 @@ export async function getConnectivitySnapshot(scope: Prisma.pppoeUserWhereInput,
   return {
     at: Date.now(), where, routers, nas: routerByNas,
     sessions,
-    unreachableRouterIds: unreachable.map((r) => r.id),
+    // Waiting routers make the state unknown without triggering outage notices.
+    unreachableRouterIds: [...permitted].filter((id):id is string=>!!id&&!ready.has(id)&&!central.has(id)),
     unreachableRouters: unreachable,
   }
 }

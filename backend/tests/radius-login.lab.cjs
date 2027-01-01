@@ -12,7 +12,7 @@ test('RADIUS login checks on both sides of credential validation', async (t) => 
   assert.equal(url.pathname, '/phase_login_scope')
   assert.equal(url.search + url.hash, '')
   const { PrismaClient } = require('@prisma/client')
-  const db = (globalThis.prisma = new PrismaClient({ log: [{ emit: 'event', level: 'query' }] }))
+  const db = (globalThis.prisma = new PrismaClient({ ...require('../prisma/lab-driver').labDriver(), log: [{ emit: 'event', level: 'query' }] }))
   let queries = 0
   db.$on('query', () => {
     queries++
@@ -123,6 +123,7 @@ test('RADIUS login checks on both sides of credential validation', async (t) => 
           costPrice: 100,
           sellingPrice: 200,
           speed: '1M/2M',
+          sharedUsers: 1,
           validityUnit: 'DAYS',
           validityValue: 1,
         },
@@ -153,7 +154,14 @@ test('RADIUS login checks on both sides of credential validation', async (t) => 
       const reply = await pass.json()
       assert.equal(reply['control:Auth-Type'], 'Accept')
       assert.equal(reply['reply:Mikrotik-Rate-Limit'], '1M/2M')
-      await check(finish, true)
+      const finishLegacy = () => finish(new Request('http://127.0.0.1/api/radius', {
+        method: 'POST', body: JSON.stringify({ username: id, nasIp: ip, reply: 'Access-Accept' }),
+      }))
+      const parallel = await Promise.all([finishLegacy(), finishLegacy()])
+      assert.deepEqual(parallel.map(r => r.status).sort(), [200, 204])
+      assert.equal((await parallel.find(r => r.status === 200).json())['control:Auth-Type'], 'Reject')
+      const [slots] = await db.$queryRaw`SELECT COUNT(*) n FROM radius_attempts WHERE voucher_id=${id} AND outcome='ACCEPT'`
+      assert.equal(Number(slots.n), 1)
       await db.hotspotVoucher.update({ where: { id }, data: { pausedAt: now } })
       await both(false)
       assert.equal(await db.transaction.count(), 0)

@@ -8,6 +8,8 @@ export const maxDuration = 300;
 export async function POST(request: Request) {
   const auth = await requirePermission('vouchers.view');
   if (!auth.authorized) return auth.response;
+  const print=await requirePermission('vouchers.print');
+  if(!print.authorized)return print.response;
   const scope = await resolveSessionOperatorScope(auth.session);
   if (scope.isDenied) return Response.json({ error: 'لا تملك صلاحية الطباعة.' }, { status: 403 });
   const slot = workloadGuard.acquire('voucher_print', auth.userId);

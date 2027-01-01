@@ -10,10 +10,9 @@ export function displaySessionSource(...args: Parameters<typeof sessionSource>) 
   return args[5]?.mode === 'history' ? source : Prisma.sql`${source} AND ${recentReceipt(new Date())}`;
 }
 
-export async function readLiveSessionCounts(db: PrismaClient, scope: OperatorScope, routerId: string | null, ips: string[]) {
+export async function readLiveSessionCounts(db: PrismaClient, scope: OperatorScope, routerId: string | null, ips: string[], now = new Date()) {
   if (!ips.length) return { pppoe: 0, hotspot: 0, pppoeUsers: 0, hotspotUsers: 0, receipts: null };
   const joins = sessionSource(scope, routerId, ips, null, null);
-  const now = new Date();
   const fresh = recentReceipt(now);
   const [row] = await db.$queryRaw<Array<ReceiptCounts & {
     ppp: bigint; pppUsers: bigint; hotspotUsers: bigint;
@@ -33,9 +32,8 @@ export async function readLiveSessionCounts(db: PrismaClient, scope: OperatorSco
 /** RADIUS pages precede live local-router results. Count and page share a snapshot.
  * One row per accounting id, even if more than one account has the same name. */
 export async function readLiveSessionPage(db: PrismaClient, scope: OperatorScope, routerId: string | null,
-  ips: string[], type: string | null, search: string | null, offset: number, limit: number) {
+  ips: string[], type: string | null, search: string | null, offset: number, limit: number, now = new Date()) {
   const joins = sessionSource(scope, routerId, ips, type, search);
-  const now = new Date();
   const fresh = recentReceipt(now);
   return db.$transaction(async tx => {
     const [t] = await tx.$queryRaw<Array<ReceiptCounts & { ppp:bigint; up:bigint; down:bigint }>>`

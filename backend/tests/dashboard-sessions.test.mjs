@@ -55,3 +55,24 @@ test('device concurrency is bounded and an empty successful read is a real zero'
   assert.equal(result.freshness.ready, 120);
   assert.equal(max, 8);
 });
+
+test('a local router epoch discards cached and in-flight observations of the old identity',async()=>{
+  let clock=100, calls=0, finish
+  const read=createDisplaySampler(async (routerId,type)=>{
+    const n=++calls
+    if(n===2)await new Promise(resolve=>{finish=resolve})
+    return [{routerId,type,n}]
+  },{now:()=>clock})
+  const sample=epoch=>read(['local'],'hotspot',1000,undefined,new Map([['local',epoch]]))
+  assert.equal((await sample(0)).sessions[0].n,1)
+  clock=200
+  const first=sample(150)
+  await new Promise(resolve=>setImmediate(resolve))
+  clock=250
+  const changed=sample(230)
+  finish()
+  await first
+  assert.equal((await changed).sessions.length,0)
+  assert.equal((await sample(230)).sessions[0].n,3)
+  assert.equal(calls,3)
+})

@@ -90,7 +90,7 @@ export async function createBatchPdf(scope: OperatorScope, body: Record<string, 
     quota: formatQuotaBytes(snapshot.usage[0] ? BigInt(snapshot.usage[0]) : null),
     duration: interval(snapshot.usage[1], snapshot.usage[2]) };
   const { bytes, design } = await renderCardPdf(first.rows.map((voucher, index) => ({
-    voucher, template, common, serial: batchCode + '-' + String(index + 1).padStart(4, '0'),
+    voucher, template, common:{...common,usageScope:voucher.usageBinding?.snapshot.label??''}, serial: batchCode + '-' + String(index + 1).padStart(4, '0'),
   })), 'a4');
   const last = await stock();
   if (last.rows.length !== totalQuantity ||
@@ -121,7 +121,7 @@ type PdfCard = {
   template: { id: string; visualConfig: unknown; backgroundImage: string | null };
   voucher: { code: string; voucherType: string; password: string | null; snapshotSellingPrice: number | null };
   serial: string;
-  common: { agentContact: string; network: string; profile: string; validity: string; quota: string; duration: string };
+  common: { usageScope?:string; agentContact: string; network: string; profile: string; validity: string; quota: string; duration: string };
 };
 
 async function prepareLayout(doc: PDFKit.PDFDocument, template: PdfCard['template'], paper: string) {
@@ -152,6 +152,33 @@ async function prepareLayout(doc: PDFKit.PDFDocument, template: PdfCard['templat
     .flatten({ background: '#fff' }).png().toBuffer();
   const bg = image && (doc as unknown as { openImage(data: Buffer): Buffer }).openImage(image);
   return { design, fields, cols, rows, width, height, gap, margin, bg, pageWidth, pageHeight, scale };
+}
+
+// PDFKit 0.13 caches words separately, breaking Arabic word order and
+// moving spaces to the wrong side. Shape each directional run as a unit.
+// Cairo's required ligatures otherwise reverse letter pairs in ToUnicode.
+// This version of fontkit supports feature maps in addition to the typed tag list.
+const arabicOptions: PDFKit.Mixins.TextOptions = {
+  lineBreak: false,
+  features: { rlig: false } as unknown as PDFKit.Mixins.TextOptions['features'],
+};
+
+function drawArabicLabel(doc: PDFKit.PDFDocument, text: string, x: number, y: number,
+  w: number, h: number, fontPt: number, alignment: number) {
+  // Names may contain LTR router identifiers, addresses and multi-digit numbers.
+  // Preserve their logical order, including the separators in a list of IDs.
+  const runs = text.split(/([\p{Script=Latin}\p{N}]+(?:[-./:+،,_ ]+[\p{Script=Latin}\p{N}]+)*)/u).filter(Boolean);
+  const measure = (run: string) => doc.widthOfString(run, arabicOptions);
+  const width = runs.reduce((sum, run) => sum + measure(run), 0);
+  doc.fontSize(fontPt * Math.min(1, w / width, h / doc.currentLineHeight()));
+  const widths = runs.map(measure);
+  const total = widths.reduce((sum, part) => sum + part, 0);
+  let right = x + (w - total) * alignment + total;
+  const baseline = y + (h - doc.currentLineHeight()) / 2;
+  runs.forEach((run, index) => {
+    right -= widths[index];
+    doc.text(run, right, baseline, arabicOptions);
+  });
 }
 
 /** Share each template image across pages. Preserve selection order and start
@@ -197,7 +224,7 @@ export async function renderCardPdf(cards: PdfCard[], paper: string) {
       const pass = resolveVoucherPrintPassword(v.voucherType, v.code, v.password);
       if (!pass.valid) throw changed();
       if (pass.mode === 'different' && !fields.has('password')) throw voucherInputError('أضف كلمة المرور المستقلة إلى القالب.');
-      const values = { ...common, username: v.code, password: pass.passwordDisplay,
+      const values = { ...common, usageScope:common.usageScope??'', username: v.code, password: pass.passwordDisplay,
         serial, price: String(v.snapshotSellingPrice ?? 'غير مثبت') };
       for (const item of design.items) {
         const x = x0 + item.x * mm, y = y0 + item.y * mm, w = item.width * mm, h = item.height * mm;
@@ -210,9 +237,16 @@ export async function renderCardPdf(cards: PdfCard[], paper: string) {
         const latin = /^[ -~]+$/.test(text);
         const family = item.fontFamily === 'monospace' ? 'Courier' : 'Helvetica';
         doc.font(latin ? family + (item.bold ? '-Bold' : '') : 'Arabic').fontSize(item.fontPt);
+        const alignment = item.align === 'center' ? .5 : item.align === 'right' ? 1 : 0;
+        if (item.field === 'usageScope' && /^\p{Script=Arabic}/u.test(text)) {
+          doc.save().rect(x, y, w, h).clip().fillColor(item.color);
+          drawArabicLabel(doc, text, x, y, w, h, item.fontPt, alignment);
+          doc.restore();
+          continue;
+        }
         const scale = Math.min(1, w / doc.widthOfString(text), h / doc.currentLineHeight());
         doc.fontSize(item.fontPt * scale);
-        const offset = (w - doc.widthOfString(text)) * (item.align === 'center' ? .5 : item.align === 'right' ? 1 : 0);
+        const offset = (w - doc.widthOfString(text)) * alignment;
         doc.save().rect(x, y, w, h).clip().fillColor(item.color)
           .text(text, x + offset, y + (h - doc.currentLineHeight()) / 2, { lineBreak: false }).restore();
       }

@@ -90,15 +90,26 @@ export const prisma = {
     },
   },
   router: { findMany: () => [west, east] },
-  radacct: { findMany: () => sessions },
+  $queryRaw: (query,...values) => {
+    const text=query.sql??query.join(' ');
+    if(text.includes('FROM nas n LEFT JOIN radius_members')) {
+      return [west,east].map(({id})=>({id,start:new Date(Date.now()-5000)}));
+    }
+    assert.match(text,/SELECT .*CASE WHEN .*THEN 1 ELSE 0 END AS fresh/s);
+    assert.match(values[0].sql,/DISTINCT a.username,a.nasipaddress/);
+    assert.match(values.map(v=>v.sql).join(' '),/receivedAt/);
+    return sessions.map(s=>({fresh:1,...s}));
+  },
 };
 
-const fakes = new Set(['next/server', 'exceljs', '@/lib/utils/export', '@/lib/timezone', '@/server/db/client',
+export function listPppActive(){throw Error('Unexpected local PPP poll')}
+export function displaySessions(){throw Error('Unexpected local enumeration')}
+const fakes = new Set(['server-only','./mikrotik/display-sampler','@/server/services/mikrotik/ppp-secret.service','next/server', 'exceljs', '@/lib/utils/export', '@/lib/timezone', '@/server/db/client',
   '@/server/middleware/api-auth', '@/server/middleware/rate-limit']);
 const hooks = registerHooks({ resolve(name, context, next) {
   if (fakes.has(name)) return { shortCircuit: true, url: import.meta.url };
   if (name.startsWith('@/')) return { shortCircuit: true, url: new URL('../src/' + name.slice(2) + '.ts', import.meta.url).href };
-  if (name === './tenant-scope') return { shortCircuit: true, url: new URL(name + '.ts', context.parentURL).href };
+  if (['./tenant-scope','../presence','../session-freshness','./session-freshness','./radius/access-policy','./access-policy'].includes(name)) return { shortCircuit: true, url: new URL(name + '.ts', context.parentURL).href };
   return next(name, context);
 } });
 after(() => hooks.deregister());
@@ -152,6 +163,16 @@ test('customer list, detail and export intersect both assignments and expose onl
   assert.match(exportResponse.headers.get('Cache-Control'), /no-store/);
   const exported = await read(exportResponse);
   assert.deepEqual(exported.data.map(c => [c.name, c.pppoeCount]), [['Owned',1],['Shared',1],['Test',1]]);
+});
+
+test('a customer with stale accounting is neither online nor proven offline', async () => {
+  sessions = [{username:'alice',nasipaddress:west.ipAddress,fresh:0}];
+  const {customers} = await read(await register.GET(req('session=unknown')));
+  assert.deepEqual(customers.map(c=>[c.id,c.sessionStatus,c.unknownCount,c.onlineCount]),
+    [['owned','unknown',1,0],['unknown-link','unknown',1,0]]);
+  const offline = await read(await register.GET(req('session=offline')));
+  assert.deepEqual(offline.customers.map(c=>c.id), ['shared']);
+  assert.deepEqual((await read(await register.GET(req('session=online')))).customers, []);
 });
 
 test('standalone creation is denied when a linked router is required, branch-only creation is pinned to that branch', async () => {

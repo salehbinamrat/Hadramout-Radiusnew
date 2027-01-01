@@ -17,6 +17,7 @@ class PppoeProvider extends ChangeNotifier with SessionNotifications {
   int totalPages = 1;
   int total = 0;
   int _version = 0;
+  int _poll = 0;
   Map<String, int> invoiceCounts = {};
 
   @override
@@ -81,10 +82,12 @@ class PppoeProvider extends ChangeNotifier with SessionNotifications {
 
   Future<void> _applyOnline(List<PppoeUser> subset) async {
     final version = _version;
-    final online = await fetchOnlineUsernames(subset.where((u) => u.status != 'stop').map((u) => u.username));
-    if (online == null || version != _version) return;
+    final poll = ++_poll;
+    final result = await fetchOnlineUsernames(subset.where((u) => u.status != 'stop').map((u) => u.username));
+    if (version != _version || poll != _poll) return;
     for (final u in subset) {
-      u.isOnline = u.status != 'stop' && online.contains(u.username);
+      u.sessionUnknown = u.status != 'stop' && (result == null || result.unknown.contains(u.username));
+      u.isOnline = !u.sessionUnknown && u.status != 'stop' && (result?.online.contains(u.username) ?? false);
     }
     notifyListeners();
   }

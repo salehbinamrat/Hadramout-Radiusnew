@@ -25,7 +25,7 @@ function row(id, overrides = {}) {
   return {
     radacctid: BigInt(id), username: 'u' + id, nasipaddress: nas.addresses[0],
     acctuniqueid: 'a' + id, acctsessionid: 's' + id, acctstoptime: null,
-    acctstarttime: new Date('2026-01-01T11:00:00Z'), acctupdatetime: new Date('2026-01-01T11:45:00Z'),
+    acctstarttime: new Date('2026-01-01T11:00:00Z'), acctupdatetime: new Date('2026-01-01T11:44:59Z'),
     acctsessiontime: 2700, acctinputoctets: 9007199254740993n, acctoutputoctets: 0n, ...overrides,
   };
 }
@@ -37,12 +37,15 @@ function fixture(rows) {
   const db = {
     $queryRaw: async () => [{ observed: clock() }],
     $transaction: async fn => fn(db),
+    activityLog: {create:async ({data})=>assert.equal(data.action,"SESSION_RECONCILED")},
     router: { findMany: async () => [nas,other].map(r => ({
       ...r, nasname: r.addresses[0], isActive: true, authMode: 'radius', updatedAt: clock(),
     })) },
     radacct: {
       findFirst: async () => rows.length ? { radacctid: rows.at(-1).radacctid } : null,
       findMany: async ({ where, take, select, orderBy }) => {
+        if(where.radacctid.in) return rows.filter(r => where.radacctid.in.includes(r.radacctid) &&
+          r.acctstoptime===where.acctstoptime && r.acctterminatecause===where.acctterminatecause);
         reads.push({ take, orderBy });
         return rows.filter(s => s.acctstoptime === where.acctstoptime && where.nasipaddress.in.includes(s.nasipaddress)
           && s.radacctid > where.radacctid.gt && s.radacctid <= where.radacctid.lte)
@@ -266,6 +269,7 @@ test('both web controls distinguish complete, partial, failed and unverified leg
     ];
     const state = [];
     const { SessionSyncPanel } = load('../../frontend/src/app/admin/sessions/_components/SessionSources.tsx', {
+      '@/components/admin/PresenceCoverage': {PresenceCoverage:()=>null},
       '@/components/admin/RadiusReceipts': load('../../frontend/src/components/admin/RadiusReceipts.tsx', {
         'react/jsx-runtime': {jsx, jsxs:jsx, Fragment:'fragment'},
       }),
@@ -308,9 +312,10 @@ test('a recent server receipt or three unelapsed accounting intervals prevent an
   assert.equal(rows[1].acctsessiontime,2700);
 });
 test('a receipt during the second router read prevents closure even with identical counters',async()=>{
-  const rows=[row(1,{receivedAt:new Date(+clock()-800000)})];
+  const rows=[row(1,{receivedAt:new Date(+clock()-910000)})];
   let n=0;
   const result=await reconcile(fixture(rows).db,[nas],async()=>{if(++n===2) rows[0].receivedAt=clock();return [];});
+  assert.equal(n,2);
   assert.equal(result.closed,0);
 });
 test('manual cleanup requires two complete PPP and hotspot reads on the owner, including after prolonged outage',async()=>{
@@ -343,4 +348,47 @@ test('configured server grace protects automatic PPPoE sync without treating vou
   await sync(db,async()=>[],{routerIds:['one']});
   assert.equal(rows[0].acctstoptime,null);
   assert.deepEqual(rows[1].acctstoptime,clock());
+});
+
+test('Hotspot-only NAS never polls PPP, audits only confirmed closures and holds on a revision change',async()=>{
+  const {reconcileStaleSessions} = load('../src/server/services/radius/pppoe-session-sync.ts', { './target': target });
+  for(const changed of [true,false]){
+    const start=new Date(+clock()-3600000);
+    const rows=[row(1,{username:'voucher',acctstarttime:start,acctupdatetime:null,receivedAt:start})];
+    const {db}=fixture(rows);
+    const get=db.router.findMany;
+    let revision=1,reads=0,wrong=0;
+    db.router.findMany=async()=> (await get()).map(r=>({...r,connection:{source:r.nasname,service:'hotspot',revision}}));
+    db.pppoeUser.findMany=async()=>[];
+    db.hotspotVoucher.findMany=async()=>[{code:'voucher',routerId:nas.id,createdAt:new Date(+start-5000)}];
+    const log=[];
+    db.activityLog.create=async({data})=>log.push(data);
+    const result=await reconcileStaleSessions(db,async()=>{wrong++;return []},async()=>{
+      if(++reads===2&&changed)revision++;
+      return [];
+    },15,{routerIds:[nas.id],reviewer:{id:'admin',role:'SUPER_ADMIN'}});
+    assert.equal(wrong,0);
+    assert.equal(reads,2);
+    assert.equal(result.closed,changed?0:1);
+    assert.equal(log.length,result.closed);
+    if(!changed){
+      assert.equal(log[0].userId,'admin');
+      assert.deepEqual(JSON.parse(log[0].metadata).ids,['1']);
+      assert.ok(!log[0].metadata.includes('voucher'));
+    }
+  }
+});
+
+test('an identity boundary before or during double reads protects earlier sessions', async () => {
+  for (const before of [true, false]) {
+    const rows = [row(1, {receivedAt: new Date('2026-01-01T11:44:59Z')})];
+    const {db,writes} = fixture(rows);
+    let cutoff = before ? clock() : null;
+    db.$queryRaw = async () => [{observed:clock(),cutoff}];
+    const result = await reconcile(db, [nas], async () => {cutoff=clock();return new Set()});
+    assert.equal(result.closed,0);
+    assert.equal(writes.length,0);
+    assert.equal(rows[0].acctstoptime,null);
+    if (!before) assert.equal(result.failed,1);
+  }
 });

@@ -202,6 +202,7 @@ export async function sendHealthReport(
     connections: string;
     uptime: string;
     activeSessions?: number;
+    coverage?: string;
     totalUsers?: number;
     activeUsers?: number;
     pendingInvoices?: number;
@@ -221,6 +222,7 @@ ${statusEmoji} <b>Database Health Report</b>
 🔌 <b>Connections:</b> ${health.connections}
 ⏱ <b>Uptime:</b> ${health.uptime}`;
 
+  if (health.coverage) message += `\nرصد الجلسات · ${health.coverage}`;
   if (health.activeSessions !== undefined) {
     message += `\n📡 <b>Active Sessions:</b> ${health.activeSessions}`;
   }

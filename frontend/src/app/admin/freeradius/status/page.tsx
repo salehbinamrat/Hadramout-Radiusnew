@@ -109,10 +109,13 @@ export default function FreeRADIUSStatusPage() {
     };
 
     const handleCleanupStale = async () => {
-        if (!canEdit || !window.confirm('ستُطابق الجلسات مع الراوترات مرتين. تُغلق السجلات الغائبة المؤهلة فقط. هل تتابع؟')) return;
+        if (!canEdit || actionLoading) return;
         setActionLoading('cleanup');
         try {
-            const data = await apiAdmin<{ success: boolean; partial?: boolean; message?: string; error?: string }>('/api/freeradius/cleanup-stale', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staleMinutes }) });
+            const review=await apiAdmin<{preview:boolean;message:string;staleMinutes:number}>('/api/freeradius/cleanup-stale',
+                {method:'POST',body:JSON.stringify({preview:true,staleMinutes})});
+            if (!review.preview || !window.confirm(review.message+' هل تتابع المطابقة؟')) return;
+            const data = await apiAdmin<{ success: boolean; partial?: boolean; message?: string; error?: string }>('/api/freeradius/cleanup-stale', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staleMinutes:review.staleMinutes }) });
             if (data.success) {
                 addToast({ type: data.partial ? 'warning' : 'success', title: data.partial ? 'مطابقة جزئية' : t('common.success'), description: data.message, duration: 3000 });
                 setTimeout(() => queryClient.invalidateQueries({ queryKey: statusQueryKey }), 1000);

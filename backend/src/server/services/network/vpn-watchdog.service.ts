@@ -1,6 +1,8 @@
 import 'server-only';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { Prisma } from '@prisma/client';
+import { receiptWindow, receiptWindowMinutes } from '../session-freshness';
 import { prisma } from '@/server/db/client';
 import { logger } from '@/server/logger';
 import { getErrorMessage } from '@/lib/error-utils';
@@ -11,7 +13,7 @@ const PRIMARY_STATE_PATH = '/var/lib/salfanet/vpn-watchdog-state.json';
 const FALLBACK_STATE_PATH = '/tmp/hadramout-vpn-watchdog-state.json';
 const WINDOW_24H_MS = 24 * 60 * 60 * 1000;
 const ALERT_COOLDOWN_MS = 15 * 60 * 1000;
-const ACCOUNTING_LAG_THRESHOLD_MIN = 15;
+const ACCOUNTING_LAG_THRESHOLD_MIN = receiptWindowMinutes;
 const DB_SLA_SNAPSHOT_INTERVAL_MS = 60 * 60 * 1000; // persist 1 durable SLA snapshot/hour in activityLog
 const MAX_SAMPLES_PER_PEER = 480; // 3-minute cadence over 24h
 const MAX_PROBED_PEERS = 40;
@@ -192,12 +194,12 @@ function buildSnapshot(state: WatchdogStateFile, nowMs: number): WatchdogSnapsho
 }
 
 async function dispatchDualChannelAlert(
-  kind: 'down' | 'recovered' | 'accounting_lag',
+  kind: 'down' | 'recovered' | 'accounting_lag' | 'accounting_recovered',
   peerName: string,
   vpnIp: string,
   handshakeAgeSec: number | null,
   latencyMs: number | null,
-  extra?: { lagMinutes?: number | null; activeSessions?: number },
+  extra?: { lagMinutes?: number | null; unconfirmed?: number },
 ): Promise<void> {
   const safeName = escapeHtml(peerName);
   const safeIp = escapeHtml(vpnIp);
@@ -205,6 +207,7 @@ async function dispatchDualChannelAlert(
   const latText = latencyMs != null ? `${latencyMs} ms` : '—';
 
   const title =
+    kind === 'accounting_recovered' ? `عودة تحديثات محاسبة RADIUS في ${peerName}` :
     kind === 'down'
       ? `انقطاع نفق راوتر بعيد: ${peerName}`
       : kind === 'accounting_lag'
@@ -212,13 +215,15 @@ async function dispatchDualChannelAlert(
         : `عودة نفق راوتر بعيد للعمل: ${peerName}`;
 
   const pushBody =
+    kind === 'accounting_recovered' ? `وصل تحديث محاسبي موثوق بعد التنبيه بنحو ${extra?.lagMinutes} دقيقة.` :
     kind === 'down'
       ? `الراوتر ${peerName} (${vpnIp}) غير متصل منذ أكثر من 3 دقائق (آخر مصافحة: ${ageText}).`
       : kind === 'accounting_lag'
-        ? `نفق ${peerName} (${vpnIp}) متصل، لكن توقفت حزم RADIUS Accounting منذ ${extra?.lagMinutes ?? ACCOUNTING_LAG_THRESHOLD_MIN} دقيقة رغم وجود ${extra?.activeSessions ?? 0} جلسة نشطة.`
+        ? `نفق ${peerName} (${vpnIp}) متصل، لكن توقفت حزم RADIUS Accounting منذ ${extra?.lagMinutes ?? ACCOUNTING_LAG_THRESHOLD_MIN} دقيقة مع بقاء ${extra?.unconfirmed ?? 0} جلسة غير مؤكدة.`
         : `عاد الراوتر ${peerName} (${vpnIp}) للاتصال بنجاح (الاستجابة: ${latText}).`;
 
   const telegramHtml =
+    kind === 'accounting_recovered' ? `عودة محاسبة RADIUS في ${safeName}\n${pushBody}` :
     kind === 'down'
       ? [
           `🔴 <b>تنبيه انقطاع نفق VPN لراوتر بعيد</b>`,
@@ -232,7 +237,7 @@ async function dispatchDualChannelAlert(
             `🟠 <b>تنبيه عطل صامت في محاسبة RADIUS</b>`,
             `<b>الراوتر:</b> ${safeName}`,
             `<b>عنوان النفق:</b> <code>${safeIp}</code>`,
-            `<b>الجلسات النشطة:</b> ${extra?.activeSessions ?? 0}`,
+            `<b>الجلسات غير المؤكدة:</b> ${extra?.unconfirmed ?? 0}`,
             `<b>آخر تحديث محاسبة:</b> قبل ${extra?.lagMinutes ?? ACCOUNTING_LAG_THRESHOLD_MIN} دقيقة`,
             `النفق متصل لكن حزم Accounting-Interim-Update متوقفة — تحقق من FreeRADIUS ومنفذ 1813 وإعداد interim-update في MikroTik.`,
           ].join('\n')
@@ -276,35 +281,45 @@ async function dispatchDualChannelAlert(
       body: pushBody,
       url: '/admin/network/vpn-server',
       tag: `vpn-watchdog-${kind}-${vpnIp}`,
-      requireInteraction: kind !== 'recovered',
+      requireInteraction: kind === 'down' || kind === 'accounting_lag',
     });
   } catch (err) {
     logger.warn({ err: getErrorMessage(err), vpnIp }, 'vpn-watchdog web-push alert failed');
   }
 }
 
-async function checkAccountingHealthByNasIps(
-  nasIps: string[],
-  nowMs: number,
-): Promise<Map<string, { activeSessions: number; lagMinutes: number | null; lagDetected: boolean }>> {
-  const result = new Map<string, { activeSessions: number; lagMinutes: number | null; lagDetected: boolean }>();
-  if (nasIps.length === 0) return result;
+// Only a new accounting receipt can clear an alert. Absence of open
+// sessions, recovery of the tunnel or a failed query do not prove recovery.
+export async function checkAccountingHealthByNasIps(nasIps: string[], nowMs: number) {
+  const result = new Map<string, {activeSessions:number; unconfirmed:number; lagMinutes:number; lagDetected:boolean; lastReceipt:number}>();
+  if (!nasIps.length) return result;
+  const now = new Date(nowMs);
+  const {gt} = receiptWindow(now);
   try {
-    const grouped = await prisma.radacct.groupBy({
-      by: ['nasipaddress'],
-      where: {
-        nasipaddress: { in: nasIps },
-        acctstoptime: null,
-      },
-      _count: { _all: true },
-      _max: { acctupdatetime: true, acctstarttime: true },
-    });
+    const grouped = await prisma.$queryRaw<{ip:string; latest:Date; opened:bigint; recent:bigint}[]>`
+      SELECT evidence.ip, evidence.latest, COUNT(a.radacctid) AS opened,
+        COUNT(CASE WHEN a.receivedAt>${gt} THEN 1 END) AS recent
+      FROM (
+        SELECT n.nasname AS ip, MAX(o.read_at) AS latest,
+          COALESCE(MAX(cut.read_at),'1970-01-01') AS cutoff
+        FROM nas n JOIN session_observations o ON n.id=o.router_id
+        LEFT JOIN session_observations cut ON n.id=cut.router_id AND cut.kind IN ('epoch','link-down')
+        WHERE n.isActive=1 AND n.authMode='radius' AND n.nasname IN (${Prisma.join(nasIps)})
+          AND o.kind IN ('acct-insert','acct-update','acct-stop') AND o.read_at<=${now}
+          AND NOT EXISTS (SELECT 1 FROM nas alias LEFT JOIN router_connections c ON c.routerId=alias.id
+            WHERE alias.id<>n.id AND (alias.nasname=n.nasname OR (c.routerId IS NULL AND alias.ipAddress=n.nasname)))
+        GROUP BY n.nasname HAVING latest>cutoff
+      ) evidence LEFT JOIN radacct a ON a.nasipaddress=evidence.ip AND a.acctstoptime IS NULL
+        AND a.receivedAt>evidence.cutoff AND a.receivedAt<=${now}
+        AND a.acctsessionid NOT LIKE 'mt-sync-%' AND a.acctsessionid NOT LIKE 'hs-sync-%'
+      GROUP BY evidence.ip,evidence.latest`;
     for (const row of grouped) {
-      const activeSessions = row._count._all;
-      const latest = row._max.acctupdatetime || row._max.acctstarttime || null;
-      const lagMinutes = latest ? Math.floor((nowMs - latest.getTime()) / 60_000) : null;
-      const lagDetected = activeSessions > 0 && lagMinutes !== null && lagMinutes >= ACCOUNTING_LAG_THRESHOLD_MIN;
-      result.set(row.nasipaddress, { activeSessions, lagMinutes, lagDetected });
+      const activeSessions = Number(row.recent);
+      const unconfirmed = Number(row.opened) - activeSessions;
+      const lastReceipt = row.latest.getTime();
+      const lagMinutes = Math.floor((nowMs - lastReceipt) / 60_000);
+      result.set(row.ip, {activeSessions, unconfirmed, lagMinutes, lastReceipt,
+        lagDetected: unconfirmed > 0 && !activeSessions && lagMinutes >= ACCOUNTING_LAG_THRESHOLD_MIN});
     }
   } catch (err) {
     logger.warn({ err: getErrorMessage(err) }, 'vpn-watchdog accounting health check skipped');
@@ -586,7 +601,8 @@ export async function runVpnTunnelWatchdog(options?: {
   let accountingAlertsSent = 0;
 
   for (const peer of livePeers) {
-    const prev = state.peers[peer.vpnIp];
+    const saved = state.peers[peer.vpnIp];
+    const prev = saved?.publicKey===peer.publicKey ? saved : undefined;
     const latencyMs = latencyByIp.get(peer.vpnIp) ?? null;
     const isOnline = peer.online || latencyMs !== null;
     const nextState: 'online' | 'offline' = isOnline ? 'online' : 'offline';
@@ -627,14 +643,21 @@ export async function runVpnTunnelWatchdog(options?: {
     if (
       accountingLagDetected &&
       sendAlerts &&
-      (!lastAcctLagAlertAt || nowMs - lastAcctLagAlertAt >= ALERT_COOLDOWN_MS)
+      !lastAcctLagAlertAt
     ) {
       await dispatchDualChannelAlert('accounting_lag', peer.name, peer.vpnIp, peer.handshakeAgeSec, latencyMs, {
         lagMinutes: acct?.lagMinutes ?? ACCOUNTING_LAG_THRESHOLD_MIN,
-        activeSessions: acct?.activeSessions ?? 0,
+        unconfirmed: acct?.unconfirmed ?? 0,
       });
       lastAcctLagAlertAt = nowMs;
       accountingAlertsSent += 1;
+    } else if (sendAlerts && lastAcctLagAlertAt && acct && acct.lastReceipt > lastAcctLagAlertAt &&
+               acct.lagMinutes < ACCOUNTING_LAG_THRESHOLD_MIN) {
+      await dispatchDualChannelAlert('accounting_recovered',peer.name,peer.vpnIp,peer.handshakeAgeSec,latencyMs,{
+        lagMinutes: Math.floor((acct.lastReceipt - lastAcctLagAlertAt) / 60_000),
+      });
+      lastAcctLagAlertAt = null;
+      recoveriesSent += 1;
     }
 
     state.peers[peer.vpnIp] = {

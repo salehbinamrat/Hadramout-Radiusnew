@@ -32,7 +32,7 @@ rest {
 		uri = "${..connect_uri}/api/radius/authorize"
 		method = "post"
 		body = "json"
-		data = "{\"username\": \"%{urlquote:%{User-Name}}\", \"nasIp\": \"%{Packet-Src-IP-Address}\", \"traceVersion\": \"1\", \"declared\": \"%{NAS-IP-Address}\"}"
+		data = "{\"username\": \"%{urlquote:%{User-Name}}\", \"nasIp\": \"%{Packet-Src-IP-Address}\", \"traceVersion\": \"1\", \"station\": \"%{hex:&Calling-Station-Id}\", \"declared\": \"%{NAS-IP-Address}\"}"
 		timeout = 5
 
 		tls = ${..tls}

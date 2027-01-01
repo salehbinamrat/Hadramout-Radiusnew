@@ -257,6 +257,7 @@ model voucherCodeHistory {
 }
 
 model hotspotVoucher {
+  usageBinding voucherUsageBinding?
   grants voucherRadiusGrant[]
   settlementPoint String? @db.VarChar(16)
   fundingSource String? @db.VarChar(12)
@@ -296,7 +297,7 @@ model hotspotVoucher {
   snapshotResellerFee  Int?                    @map("snapshot_reseller_fee")
   order        voucherOrder?           @relation(fields: [orderId], references: [id])
   profile      hotspotProfile          @relation(fields: [profileId], references: [id])
-  router       router?                 @relation(fields: [routerId], references: [id])
+  router       router?                 @relation(fields: [routerId], references: [id], onDelete: Restrict, map: "voucher_primary_nas")
   agent        agent?                  @relation(fields: [agentId], references: [id])
 
   @@index([batchCode])
@@ -456,6 +457,7 @@ model vpnClient {
 }
 
 model router {
+  membership radiusMember?
   connection routerConnection?
   grants voucherRadiusGrant[]
   @@index([ipAddress], map: "radius_ip_alias")
@@ -818,6 +820,7 @@ model radacctArchive {
 }
 
 model radacct {
+  @@index([nasipaddress,receivedAt], map:"radius_receipts")
   receivedAt          DateTime? @db.DateTime(3)
   @@index([nasipaddress, acctupdatetime], map: "radius_acct_recent")
   radacctid           BigInt    @id @default(autoincrement())
@@ -2883,9 +2886,11 @@ model referralReward {
   @@map("referral_rewards")
 }
 
-// =============================================================================
+// ======================================================================}
+
 // === FIBER NETWORK TOPOLOGY ENUMS ===
-// =============================================================================
+// ======================================================================}
+
 
 enum cable_segments_status {
   ACTIVE
@@ -3067,9 +3072,11 @@ enum splice_points_status {
   DAMAGED
 }
 
-// =============================================================================
+// ======================================================================}
+
 // === FIBER NETWORK TOPOLOGY MODELS ===
-// =============================================================================
+// ======================================================================}
+
 
 model network_otbs {
   id                  String       @id
@@ -4027,6 +4034,11 @@ model starlinkAccount {
   tenant String @db.Char(64)
   number String? @db.VarChar(64)
   @@unique([tenant,number])
+  balances Json?
+  verifiedAt DateTime?
+  attemptedAt DateTime?
+  failure String? @db.VarChar(24)
+  bills starlinkBill[]
   devices starlinkProfile[]
   sessions starlinkBrowser[]
   @@map("starlink_accounts")
@@ -4187,4 +4199,117 @@ model routerProvision {
   updatedAt DateTime @updatedAt
   @@index([routerId,createdAt])
   @@map("router_provisions")
+}
+
+model radiusNetwork {
+  id String @id
+  ownerId String
+  name String
+  createdBy String
+  createdAt DateTime @default(now())
+  members radiusMember[]
+  @@index([ownerId],map:"radius_network_owner")
+  @@map("radius_networks")
+}
+
+model radiusMember {
+  routerId String @id
+  networkId String
+  assignedBy String
+  assignedAt DateTime @default(now())
+  network radiusNetwork @relation(fields:[networkId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  router router @relation(fields:[routerId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  @@index([networkId],map:"radius_network_members")
+  @@map("radius_members")
+}
+
+model voucherUsageScope {
+  batchCode String @id
+  kind String @db.VarChar(20)
+  ownerId String?
+  issuedBy String
+  primaryRouter String?
+  label String @db.Text
+  snapshot Json
+  digest String @db.Char(64)
+  approvedAt DateTime @default(now())
+  bindings voucherUsageBinding[]
+  @@map("voucher_usage_scopes")
+}
+
+model voucherUsageBinding {
+  voucherId String @id
+  batchCode String
+  snapshot voucherUsageScope @relation(fields:[batchCode],references:[batchCode],onDelete:Restrict,onUpdate:Restrict)
+  voucher hotspotVoucher @relation(fields:[voucherId],references:[id],onDelete:Cascade,onUpdate:Cascade)
+  @@index([batchCode],map:"usage_scope_bindings")
+  @@map("voucher_usage_bindings")
+}
+
+model starlinkBill {
+  id String @id @default(cuid())
+  accountId String
+  account starlinkAccount @relation(fields:[accountId],references:[id],onDelete:Restrict)
+  reference String @db.VarChar(110)
+  current Json
+  origin String @db.VarChar(24)
+  review Boolean @default(false)
+  updatedAt DateTime @default(now()) @updatedAt
+  events starlinkBillEvent[]
+  assignments starlinkAssignment[]
+  attachments starlinkAttachment[]
+  @@unique([accountId,reference])
+  @@map("starlink_bills")
+}
+
+model starlinkBillEvent {
+  id String @id @default(cuid())
+  billId String
+  bill starlinkBill @relation(fields:[billId],references:[id],onDelete:Restrict)
+  kind String @db.VarChar(24)
+  actor String
+  data Json
+  createdAt DateTime @default(now())
+  @@index([billId,createdAt])
+  @@map("starlink_bill_events")
+}
+
+model starlinkTask {
+  id String @id @default(uuid())
+  tenant String @db.Char(64)
+  operatorId String
+  batch String @db.Char(36)
+  accountId String
+  profileId String
+  version DateTime
+  state String @db.VarChar(24)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+  @@unique([batch,accountId])
+  @@index([tenant,operatorId,state])
+  @@map("starlink_tasks")
+}
+
+
+model starlinkAssignment {
+  id String @id @default(uuid())
+  billId String
+  bill starlinkBill @relation(fields:[billId],references:[id],onDelete:Restrict)
+  revision DateTime
+  employee String
+  grantedBy String
+  expiresAt DateTime
+  revokedAt DateTime?
+  @@index([employee,expiresAt])
+  @@map("starlink_assignments")
+}
+
+model starlinkAttachment {
+  id String @id @default(uuid())
+  billId String
+  bill starlinkBill @relation(fields:[billId],references:[id],onDelete:Restrict)
+  fingerprint String @db.Char(64)
+  document String @db.LongText
+  @@unique([billId,fingerprint])
+  @@map("starlink_attachments")
 }

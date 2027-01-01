@@ -40,6 +40,12 @@ jobs:
             lab: admin-assignment
           - database: phase_voucher_import
             lab: import-stock
+          - database: phase3_sessions
+            lab: pppoe-session-sync
+          - database: phase_radsql
+            lab: p0-presence
+          - database: phase_radsql
+            lab: p0-scope
           - database: phase_login_scope
             lab: radius-login
           - database: phase_antenna_access
@@ -112,12 +118,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # The two isolated P0 jobs use a new signing secret for synthetic fixtures only.
+          case "${{ matrix.lab }}" in
+            p0-presence|p0-scope)
+              NEXTAUTH_SECRET=$(openssl rand -hex 32)
+              export NEXTAUTH_SECRET
+              ;;
+          esac
           # Only expose the static subtest label and source coordinates in annotations.
           if node --conditions=react-server --import tsx --test --test-reporter=tap tests/${{ matrix.lab }}.lab.cjs | tee "$RUNNER_TEMP/agent.tap"; then
             exit 0
           else
             result=$?
-            sed -nE 's/^[[:space:]]*not ok [0-9]+ - ([a-zA-Z0-9 ,|.-]+)$/::error::\1/p; s/^.*(tests\/[a-z-]+\.lab\.cjs:[0-9]+:[0-9]+).*$/::error::\1/p' "$RUNNER_TEMP/agent.tap" | sort -u
+            sed -nE 's/^[[:space:]]*not ok [0-9]+ - ([a-zA-Z0-9 ,|.-]+)$/::error::\1/p; s/^.*(tests\/[a-z0-9-]+\.lab\.cjs:[0-9]+:[0-9]+).*$/::error::\1/p' "$RUNNER_TEMP/agent.tap" | sort -u
             exit "$result"
           fi
 

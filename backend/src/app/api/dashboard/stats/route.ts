@@ -1,3 +1,4 @@
+import { presencePlan, activeAddresses, samplePlan, summarizeCoverage } from '@/server/services/presence';
 import { getErrorMessage } from '@/lib/error-utils';
 import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from "next/server";
@@ -19,7 +20,6 @@ import { readDashboardFinancials, voucherSaleWhere, receiptWhere } from "@/serve
 import { getRecentActivities } from "@/server/services/activity-log.service";
 import { displaySessions, localAccountKey, localSessionCounts } from "@/server/services/mikrotik/display-sampler";
 import { readLiveSessionCounts } from "@/server/services/live-sessions";
-import { radiusTargetsForScope } from "@/server/services/radius/access-policy";
 import { execFile } from "child_process";
 import { promisify } from "util";
 
@@ -86,16 +86,15 @@ export async function GET(request: NextRequest) {
     const unavailable: string[] = [];
     const directoryScope = intersectRouterScope(operatorScope, null, 'id');
     const allowedRouters = directoryScope.allowed ? await prisma.router.findMany({
-      where: { isActive: true, ...directoryScope.where },
+      where: directoryScope.where,
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
       select: { id: true, name: true, nasname: true, ipAddress: true, authMode: true, isActive: true },
     }) : [];
-    const scopedRouters = allowedRouters.filter(r => !cleanRouterFilter || r.id === cleanRouterFilter);
-    if (cleanRouterFilter && !scopedRouters.length) {
+    const selectedRouters = allowedRouters.filter(r => !cleanRouterFilter || r.id === cleanRouterFilter);
+    const scopedRouters = selectedRouters.filter(r=>r.isActive);
+    if (cleanRouterFilter && !selectedRouters.length) {
       return NextResponse.json({ success: false, error: 'الشبكة المحددة غير متاحة.' }, { status: 404 });
     }
-    const scopedNasIps = [...(await radiusTargetsForScope(prisma, scopedRouters)).keys()];
-    const shouldFilterRadacctByNas = !operatorScope.isGlobal || Boolean(cleanRouterFilter);
 
     // ==================== 1. Hotspot Voucher KPIs (6 Prominent Cards) ====================
     let totalVouchers = 0;
@@ -179,12 +178,16 @@ export async function GET(request: NextRequest) {
     let radiusReceipts: Awaited<ReturnType<typeof readLiveSessionCounts>>['receipts'] = null;
     // Match /api/sessions. RADIUS is counted in SQL and local accounts
     // come only from local routers. Avoid duplicate polling and counting.
-    const localRouterIds = scopedRouters.filter(r => r.authMode === 'local').map(r => r.id);
+    let coverage:ReturnType<typeof summarizeCoverage>|null=null;
+    let localRouterIds:string[]=[];
     try {
+      const plan=await presencePlan(prisma, selectedRouters, now);
+      localRouterIds=plan.filter(r=>r.local&&r.state==='ready').map(r=>r.id);
       const [radius, sample] = await Promise.all([
-        readLiveSessionCounts(prisma, operatorScope, cleanRouterFilter, scopedNasIps),
-        displaySessions(localRouterIds).catch(() => null),
+        readLiveSessionCounts(prisma, operatorScope, cleanRouterFilter, activeAddresses(plan),now),
+        samplePlan(plan).catch(() => null),
       ]);
+      coverage=summarizeCoverage(plan,sample?.freshness??null,now);
       sessionFreshness = sample?.freshness ?? null;
       if (!routerScope.allowed) unavailable.push('sessions');
       if (!sample || sample.freshness.ready !== sample.freshness.expected) unavailable.push('mikrotik');
@@ -439,23 +442,9 @@ export async function GET(request: NextRequest) {
       if (out && out !== 'unknown') {
         radiusStatus = false;
       } else {
-        try {
-          const since = new Date(now.getTime() - 3600000);
-          const alive = await prisma.radacct.findFirst({
-            where: {
-              ...(shouldFilterRadacctByNas ? { nasipaddress: { in: scopedNasIps } } : {}),
-              OR: [
-                { acctstoptime: null },
-                { acctupdatetime: { gte: since } },
-                { acctstarttime: { gte: since } },
-              ],
-            },
-            select: { radacctid: true },
-          });
-          radiusStatus = !!alive;
-        } catch {
-          radiusStatus = null;
-        }
+        // An open row can outlive a stopped daemon. No evidence means unknown.
+        radiusStatus = coverage?.sources.some(r=>r.state==='ready'&&
+          (r.startAt||r.interimAt||r.stopAt))?true:null;
       }
     }
 
@@ -505,6 +494,8 @@ export async function GET(request: NextRequest) {
         totalAllTimeRevenueFormatted: formatHadramoutCurrency(totalAllTimeInvoiceRevenue),
       },
       financials,
+      coverage: coverage && { ...coverage, confirmedAccounts:coverage.canCount?onlineHotspotUsers+onlinePppoeUsers:null,
+        confirmedSessions:coverage.canCount?activeSessionsPPPoE+activeSessionsHotspot:null, unconfirmed:radiusReceipts?.unconfirmed??0 },
       sessionFreshness,
       radiusReceipts,
       unavailable,

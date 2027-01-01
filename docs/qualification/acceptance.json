@@ -6,7 +6,7 @@
     "priority": "P0",
     "branch": "feat/phase-53-central-radius",
     "owner": "فريق حضرموت راديوس",
-    "version": "24.0.12",
+    "version": "24.0.15",
     "acceptance": "لا تربط محاولة الدخول بجلسة دون Class متطابق ومصدر موثوق.",
     "paths": [
       "backend/src/server/services/radius/attempts.ts"
@@ -46,7 +46,7 @@
     "priority": "P0",
     "branch": "feat/phase-54-cloud",
     "owner": "فريق حضرموت راديوس",
-    "version": "24.0.12",
+    "version": "24.0.15",
     "acceptance": "افحص تداخل المسارات واختلاف صلاحيات الكاتب وسحب مرحلة سابقة.",
     "paths": [
       "frontend/src/lib/lightsail-pair.ts"
@@ -78,7 +78,7 @@
     "priority": "P0",
     "branch": "feat/phase-55-vouchers-finance",
     "owner": "فريق حضرموت راديوس",
-    "version": "24.0.12",
+    "version": "24.0.15",
     "acceptance": "ارفض الاستيراد الغامض وحافظ على الأصفار البادئة.",
     "paths": [
       "backend/src/server/services/radius/voucher-file.ts"
@@ -116,7 +116,7 @@
     "priority": "P0",
     "branch": "feat/phase-56-device-health",
     "owner": "فريق حضرموت راديوس",
-    "version": "24.0.12",
+    "version": "24.0.15",
     "acceptance": "افصل القياس المجهول والقديم عن الصفر.",
     "paths": [
       "frontend/src/lib/device-observation.ts"
@@ -151,7 +151,7 @@
     "priority": "P0",
     "branch": "feat/phase-57-authorization",
     "owner": "فريق حضرموت راديوس",
-    "version": "24.0.12",
+    "version": "24.0.15",
     "acceptance": "ارفض الوصول إلى موقع آخر واعزل النطاق.",
     "paths": [
       "backend/src/server/auth/tenant-scope.ts"
@@ -182,7 +182,7 @@
     "priority": "P0",
     "branch": "feat/phase-58-continuity",
     "owner": "فريق حضرموت راديوس",
-    "version": "24.0.12",
+    "version": "24.0.15",
     "acceptance": "تحقق من سلامة النسخ المشفرة ورفض التعديل.",
     "paths": [
       "backend/src/server/crypto/backup-stream.ts"
@@ -214,7 +214,7 @@
     "priority": "P0",
     "branch": "feat/phase-59-arabic-ui",
     "owner": "فريق حضرموت راديوس",
-    "version": "24.0.12",
+    "version": "24.0.15",
     "acceptance": "احفظ عزل الموقع ومجموع الريالات واحجب التقدير الناقص.",
     "paths": [
       "frontend/src/lib/operations-review.ts"
@@ -245,7 +245,7 @@
     "priority": "P0",
     "branch": "feat/phase-60-release",
     "owner": "فريق حضرموت راديوس",
-    "version": "24.0.12",
+    "version": "24.0.15",
     "acceptance": "ارفض الدليل الناقص والمكرر وغير المطابق.",
     "paths": [
       "scripts/acceptance.mjs"

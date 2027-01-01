@@ -1,4 +1,4 @@
-import { receiptWindow } from '@/server/services/session-freshness';
+import { routerPresence, currentSessionWhere } from '@/server/services/presence';
 import { logError } from '@/server/logger';
 import { distributionAccess, tree } from '@/server/auth/agent-distribution';
 import { agentOperations, agentStatement } from '@/server/services/agent-operations';
@@ -98,7 +98,7 @@ export async function GET(request: NextRequest) {
       where: voucherWhere,
       include: {
         profile: true,
-        router: { select: { name: true, nasname:true, ipAddress:true } },
+        router: { select: { name: true } },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip: (page - 1) * limit,
@@ -190,11 +190,11 @@ export async function GET(request: NextRequest) {
       take: 10,
     });
 
-    const router = allVouchers[0]?.router;
-    const ips = [router?.nasname,router?.ipAddress].filter((ip):ip is string=>!!ip);
-    const sessions = ips.length ? await prisma.radacct.groupBy({by:['username'],
-      where:{username:{in:allVouchers.map(v=>v.code)},nasipaddress:{in:ips},acctstoptime:null,receivedAt:receiptWindow()},
-      _max:{acctstarttime:true}}) : [];
+    const observedAt = new Date();
+    const routerStatus=await routerPresence(prisma,agent.routerId,observedAt);
+    const sessions=allVouchers.length?await prisma.radacct.groupBy({by:['username'],
+      where:{username:{in:allVouchers.map(v=>v.code)},...currentSessionWhere(routerStatus,'hotspot',observedAt)},
+      _max:{acctstarttime:true}}):[];
     const online = new Map(sessions.map(s=>[s.username,s._max.acctstarttime?.getTime() ?? 0]));
     const qris = listOnly ? null : await qrisOwnOption();
     const paymentGateways = listOnly ? [] : await prisma.paymentGateway.findMany({
@@ -265,7 +265,7 @@ export async function GET(request: NextRequest) {
         code: v.code,
         batchCode: v.batchCode, soldAt:v.soldAt,
         status: v.status, settlementPoint:v.settlementPoint,settledAt:v.settledAt,fundingSource:v.fundingSource,cancelledAt:v.cancelledAt, agentPrintCount:v.agentPrintCount, agentPrintedAt:v.agentPrintedAt,
-        online:(online.get(v.code) ?? 0) >= v.createdAt.getTime(), pausedAt:v.pausedAt, pauseRevision:v.pauseRevision,
+        online:routerStatus?.state==='ready'&&routerStatus.services.includes('hotspot')?(online.get(v.code) ?? 0) >= v.createdAt.getTime():null, pausedAt:v.pausedAt, pauseRevision:v.pauseRevision,
         pauseFreeze:v.pauseFreeze, disconnectState:v.disconnectState,
         remainingSeconds:v.pauseFreeze && v.pausedAt && v.pauseDeadline
           ? Math.max(0,Math.floor((v.pauseDeadline.getTime()-(v.firstLoginAt?v.pausedAt:now).getTime())/1000))

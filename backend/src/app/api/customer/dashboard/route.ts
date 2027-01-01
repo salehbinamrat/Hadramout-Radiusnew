@@ -1,4 +1,4 @@
-import { receiptWindow } from '@/server/services/session-freshness';
+import { routerPresence, currentSessionWhere } from '@/server/services/presence';
 import { getErrorMessage } from '@/lib/error-utils';
 import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
@@ -75,10 +75,12 @@ export async function GET(request: NextRequest) {
 
     const dashboardData = await (async () => {
 
+    const observedAt=new Date();
+    const status=await routerPresence(prisma,user.routerId,observedAt);
     const activeSession = await prisma.radacct.findFirst({
       where: {
         username: user.username,
-        acctstoptime: null, receivedAt: receiptWindow(),
+        ...currentSessionWhere(status,'pppoe',observedAt),
       },
       orderBy: {
         acctstarttime: 'desc',
@@ -102,16 +104,18 @@ export async function GET(request: NextRequest) {
     // Cached per router for 20s: the customer dashboard polls every 30s, and
     // without this every customer on a router would open its own API session.
     let mikrotikOnline = false;
+    let confirmed = status?.state==='ready' && !status.local && status.services.includes('pppoe');
     let mikrotikIp: string | null = null;
     let mikrotikUptimeSeconds = 0;
 
-    if (user.routerId && (!activeSession || !radiusIp)) {
+    if (user.routerId && status?.local && status.state==='ready' && status.lastRead.pppoe>status.epoch) {
       try {
         const sessions = await cacheAside(
-          `mikrotik:ppp-active:${user.routerId}`,
+          `mikrotik:ppp-active:${user.routerId}:${status.epoch}`,
           20,
           () => listPppActiveDetailed(user.routerId!),
         );
+        confirmed=true;
         const own = sessions.find((s) => s.username === user.username);
         if (own) {
           mikrotikOnline = true;
@@ -208,6 +212,7 @@ export async function GET(request: NextRequest) {
       },
       session: {
         isOnline: !!activeSession || mikrotikOnline,
+        observation:confirmed?'ready':status?.state==='waiting'?'waiting':'unavailable',
         ipAddress: radiusIp ?? mikrotikIp,
         startTime: sessionStartTime,
       },

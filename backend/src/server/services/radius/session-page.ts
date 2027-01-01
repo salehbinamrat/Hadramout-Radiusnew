@@ -9,6 +9,26 @@ export function sessionSource(scope: OperatorScope, routerId: string | null,
     ledger?: {mode: 'active' | 'history'; username: string | null; start: string | null; endExclusive: string | null}) {
   const customers = buildPppoeScopeWhere(scope,routerId);
   const cards = intersectRouterScope(scope,routerId);
+  // Live sessions are attributed to the serving NAS. Stock, revenue and
+  // historical queries remain under the issuing router's permissions.
+  const stock = routerPredicate(cards, Prisma.sql`v.routerId`);
+  const serving = Prisma.sql`
+    SELECT 1 FROM nas serving
+      LEFT JOIN router_connections rc ON rc.routerId=serving.id
+      WHERE (serving.nasname=a.nasipaddress OR rc.routerId IS NULL AND serving.ipAddress=a.nasipaddress)
+      AND serving.isActive=1 AND serving.authMode='radius'
+      AND NOT EXISTS (SELECT 1 FROM nas conflict LEFT JOIN router_connections alternate ON alternate.routerId=conflict.id
+        WHERE conflict.id<>serving.id AND (conflict.nasname=a.nasipaddress OR
+          alternate.routerId IS NULL AND conflict.ipAddress=a.nasipaddress))`;
+  const voucher = ledger?.mode==='history'||!cards.allowed||!ips?.length?stock:Prisma.sql`EXISTS (
+      ${serving} AND ${routerPredicate(cards,Prisma.sql`serving.id`)}
+      AND EXISTS (SELECT 1 FROM voucher_nas_access av WHERE av.voucherId=v.id AND av.routerId=serving.id))`;
+  // A change of assignment cannot move a prior NAS receipt to the new
+  // branch. Keep the ledger intact and match the owner only for live reads.
+  const customer = ledger?.mode==='history' ? customerPredicate(customers) :
+    Prisma.sql`${customerPredicate(customers)} AND EXISTS (
+      ${serving} AND (u.routerId IS NULL OR u.routerId=serving.id)
+      AND (rc.service IS NULL OR rc.service IN ('both','ppp')))`;
   const conditions: Prisma.Sql[] = [];
   if (ips !== null) {
     conditions.push(ips.length ? Prisma.sql`a.nasipaddress IN (${Prisma.join(ips)})` : Prisma.sql`0=1`);
@@ -22,15 +42,16 @@ export function sessionSource(scope: OperatorScope, routerId: string | null,
   }
   if (type === 'pppoe') conditions.push(Prisma.sql`u.id IS NOT NULL`);
   else if (type === 'hotspot') conditions.push(Prisma.sql`u.id IS NULL AND v.id IS NOT NULL`);
-  else if (!ledger || !scope.isGlobal) conditions.push(Prisma.sql`(u.id IS NOT NULL OR v.id IS NOT NULL)`);
-  if (search) conditions.push(Prisma.sql`(LOCATE(${search},a.username)>0 OR LOCATE(${search},a.framedipaddress)>0
+  else if (ledger?.mode!=='history' || !scope.isGlobal) conditions.push(Prisma.sql`(u.id IS NOT NULL OR v.id IS NOT NULL)`);
+  const visible=Prisma.sql`(u.id IS NOT NULL OR (${stock}))`;
+  if (search) conditions.push(Prisma.sql`((${visible} AND LOCATE(${search},a.username)>0) OR LOCATE(${search},a.framedipaddress)>0
     OR LOCATE(${search},a.callingstationid)>0 OR LOCATE(${search},u.name)>0 OR LOCATE(${search},u.phone)>0)`);
-  if (ledger?.username) conditions.push(Prisma.sql`LOCATE(${ledger.username},a.username)>0`);
+  if (ledger?.username) conditions.push(Prisma.sql`${visible} AND LOCATE(${ledger.username},a.username)>0`);
   if (ledger?.start) conditions.push(Prisma.sql`a.acctstarttime >= ${ledger.start}`);
   if (ledger?.endExclusive) conditions.push(Prisma.sql`a.acctstarttime < ${ledger.endExclusive}`);
   return Prisma.sql`FROM radacct a
-    LEFT JOIN pppoe_users u ON u.username=a.username AND ${customerPredicate(customers)}
-    LEFT JOIN hotspot_vouchers v ON v.code=a.username AND ${routerPredicate(cards, Prisma.sql`v.routerId`)}
+    LEFT JOIN pppoe_users u ON u.username=a.username AND ${customer}
+    LEFT JOIN hotspot_vouchers v ON v.code=a.username AND ${voucher}
     WHERE ${conditions.length ? Prisma.join(conditions,' AND ') : Prisma.sql`1=1`}`;
 }
 

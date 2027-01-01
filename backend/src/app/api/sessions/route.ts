@@ -1,4 +1,5 @@
-﻿import { logError } from '@/server/logger';
+import { presencePlan, activeAddresses, samplePlan, summarizeCoverage } from '@/server/services/presence';
+import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
 import { radiusTargetsForScope } from '@/server/services/radius/access-policy';
 import { prisma } from '@/server/db/client';
@@ -7,7 +8,7 @@ import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scop
 import { buildPppoeScopeWhere, intersectRouterScope } from '@/server/auth/tenant-scope';
 import { readSessionHistory } from '@/server/services/radius/session-page';
 import { readLiveSessionPage } from '@/server/services/live-sessions';
-import { displaySessions, localAccountKey } from '@/server/services/mikrotik/display-sampler';
+import { localAccountKey } from '@/server/services/mikrotik/display-sampler';
 import { lastSessionObservations } from '@/server/services/session-sync-report';
 import { parseUptime } from '@/server/services/mikrotik/active-sessions.service';
 
@@ -51,7 +52,7 @@ export async function GET(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams;
     const requestedType = searchParams.get('type');
     const type = requestedType === 'pppoe' || requestedType === 'hotspot' ? requestedType : null;
-    const routerId = searchParams.get('routerId');
+    const routerId = searchParams.get('routerId')==='all'?null:searchParams.get('routerId');
     const routerScope = intersectRouterScope(operatorScope, routerId, 'id');
     if (!routerScope.allowed) {
       return NextResponse.json({ error: 'ليس لديك صلاحية عرض جلسات هذه الشبكة.' }, { status: 403 });
@@ -63,7 +64,7 @@ export async function GET(request: NextRequest) {
     const customerScope = buildPppoeScopeWhere(operatorScope,routerId);
     const cardScope = intersectRouterScope(operatorScope,routerId);
     // ── 1. Get active routers (for NAS IP → router mapping) ─────────────────
-    const routerWhere: any = { isActive: true, ...(routerScope.where as Record<string, unknown>) };
+    const routerWhere: any = { ...(routerScope.where as Record<string, unknown>) };
 
     const routers = await prisma.router.findMany({
       where: routerWhere,
@@ -87,7 +88,9 @@ export async function GET(request: NextRequest) {
         totalDurationFormatted: formatDuration(totals.totalDuration),
       } });
     }
-    const radius = await readLiveSessionPage(prisma,operatorScope,routerId,nasIpList,type,search,offset,limit);
+    const measuredAt=new Date();
+    const plan=await presencePlan(prisma,routers,measuredAt);
+    const radius = await readLiveSessionPage(prisma,operatorScope,routerId,activeAddresses(plan),type,search,offset,limit,measuredAt);
     const activeSessions = radius.rows;
     // ── 3. Determine session types ──────────────────────────────────────────
     // Look up all usernames in pppoeUser and hotspotVoucher
@@ -132,7 +135,7 @@ export async function GET(request: NextRequest) {
     // Sessions where the username is not in pppoeUser OR hotspotVoucher are
     // from unregistered/ghost users and must be excluded from all views.
     let allSessions = [...activeSessions
-      .filter((acct) => pppoeByUsername.has(acct.username) || voucherByCode.has(acct.username))
+      .filter((acct) => pppoeByUsername.has(acct.username) || voucherByCode.has(acct.username) || routerByNasIp.has(acct.nasipaddress))
       .map((acct) => {
       const pppoeUser = pppoeByUsername.get(acct.username);
       const voucher = voucherByCode.get(acct.username);
@@ -148,7 +151,9 @@ export async function GET(request: NextRequest) {
       const router = routerByNasIp.get(acct.nasipaddress) || { id: 'unknown', name: acct.nasipaddress };
       return {
         id: String(acct.radacctid),
-        username: acct.username,
+        // A serving operator can count a roaming session without learning
+        // a login credential belonging to someone else's inventory.
+        username: pppoeUser || voucher ? acct.username : 'كرت مشترك',
         sessionId: acct.acctsessionid,
         type: sessionType,
         nasIpAddress: acct.nasipaddress,
@@ -199,7 +204,7 @@ export async function GET(request: NextRequest) {
     // Reapply the operator's branch to each read, including cache hits.
     const localRouters = routers.filter(r => r.authMode === 'local');
     const localRouterNames = new Map(localRouters.map(r => [r.id, r.name]));
-    const { sessions: local, freshness } = await displaySessions([...localRouterNames.keys()], type);
+    const { sessions: local, freshness } = await samplePlan(plan,type);
     const localNames = [...new Set(local.filter(s => s.type === 'pppoe').map(s => s.username))];
     const details = [];
     for (let i = 0; i < localNames.length; i += 1000) {
@@ -282,8 +287,10 @@ export async function GET(request: NextRequest) {
     const localOffset=Math.max(0,offset-radius.total);
     const paginatedSessions=allSessions.slice(0,radiusRows).concat(localSessions.slice(localOffset,localOffset+limit-radiusRows));
 
+    const coverage = summarizeCoverage(plan,freshness,measuredAt,type);
     return NextResponse.json({
       sessions: paginatedSessions,
+      coverage: {...coverage,confirmedSessions:coverage.canCount?stats.total:null,unconfirmed:radius.receipts?.unconfirmed??0},
       stats: {
         ...stats,
         totalBandwidth,
@@ -292,7 +299,7 @@ export async function GET(request: NextRequest) {
         totalBandwidthFormatted: formatBytes(totalBandwidth),
       },
       allTimeStats: null,
-      freshness: { ...freshness, observations, radiusReceipts: radius.receipts },
+      freshness: { ...freshness, coverage, observations, radiusReceipts: radius.receipts },
       pagination: {
         page,
         limit, total: stats.total,

@@ -378,7 +378,7 @@ test('P0 authorization: unknown status fails closed without expiring a valid car
     assert.equal(radiusQuota.evaluateVoucherAuthorization({...base,status}).reason,'INVALID_ACCOUNT_CONFIG');
   }
   for (const status of ['WAITING','ACTIVE','SOLD']) assert.equal(radiusQuota.evaluateVoucherAuthorization({...base,status}).allowed,true);
-  assert.equal(radiusQuota.evaluateVoucherAuthorization({...base,status:'EXPIRED'}).reason,'CALENDAR_EXPIRED');
+  assert.equal(radiusQuota.evaluateVoucherAuthorization({...base,status:'EXPIRED'}).reason,'INVALID_ACCOUNT_CONFIG');
 });
 
 test('P0 archive: corrupt counters cannot silently restore spent balance', () => {
