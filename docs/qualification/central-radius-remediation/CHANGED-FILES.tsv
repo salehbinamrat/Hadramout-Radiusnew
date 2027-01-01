@@ -1,0 +1,119 @@
+الحالة	المسار	سبب التغيير
+A	backend/prisma/migrations/20270101000300_radius_remediation/migration.sql	ترحيل تصحيحي إضافي للملكية وحقوق الكروت وفواصل الرصد وأصل المقبوضات
+M	backend/prisma/schema.prisma	مطابقة المخطط وقفل بصمات ترحيل 47 في المختبر
+M	backend/src/app/api/dashboard/payment-activity/route.ts	الفصل بين المواقع الحالية والأصل المالي
+M	backend/src/app/api/dashboard/stats/route.ts	الفصل بين المواقع الحالية والأصل المالي
+M	backend/src/app/api/freeradius/cleanup-stale/route.ts	طابور المطابقة وإثبات الفاصل ضمن صلاحية عالمية
+M	backend/src/app/api/network-manager/route.ts	سجل الدفعات وإدارة الكروت بتفويض منفصل
+M	backend/src/server/finance/dashboard-financials.ts	الفصل بين المواقع الحالية والأصل المالي
+M	backend/src/server/finance/laporan.ts	الفصل بين المواقع الحالية والأصل المالي
+M	backend/src/server/finance/revenue-series.ts	الفصل بين المواقع الحالية والأصل المالي
+M	backend/src/server/owners/authority.ts	توثيق تبنّي الشبكة ومراجعة الإسناد ومنح العمليات
+M	backend/src/server/owners/directory.ts	توثيق تبنّي الشبكة ومراجعة الإسناد ومنح العمليات
+M	backend/src/server/owners/issuance.ts	توحيد الوجهات وحصر لقطة الدفعة وتاريخ الطباعة
+A	backend/src/server/owners/vouchers.ts	إعادة تفويض دورة الكرت وحماية الحركات السابقة
+M	backend/src/server/services/network/vpn-watchdog.service.ts	الحداثة والإثبات واسترداد الجلسات بعد الانقطاع
+M	backend/src/server/services/presence.ts	الحداثة والإثبات واسترداد الجلسات بعد الانقطاع
+M	backend/src/server/services/radius/attempts.ts	الحداثة والإثبات واسترداد الجلسات بعد الانقطاع
+A	backend/src/server/services/radius/intervals.ts	الحداثة والإثبات واسترداد الجلسات بعد الانقطاع
+M	backend/src/server/services/radius/pppoe-session-sync.ts	الحداثة والإثبات واسترداد الجلسات بعد الانقطاع
+A	backend/src/server/services/radius/review-queue.ts	طابور المطابقة وإثبات الفاصل ضمن صلاحية عالمية
+M	backend/src/server/services/radius/scheduled-review.ts	طابور المطابقة وإثبات الفاصل ضمن صلاحية عالمية
+M	backend/src/server/services/radius/stale-sessions.ts	طابور المطابقة وإثبات الفاصل ضمن صلاحية عالمية
+M	backend/src/server/services/session-freshness.ts	الحداثة والإثبات واسترداد الجلسات بعد الانقطاع
+M	backend/src/server/services/technician/connectivity.service.ts	الحداثة والإثبات واسترداد الجلسات بعد الانقطاع
+M	backend/src/server/services/voucher-access.ts	إعادة تفويض دورة الكرت وحماية الحركات السابقة
+M	backend/src/server/services/voucher-deletion.ts	إعادة تفويض دورة الكرت وحماية الحركات السابقة
+M	backend/src/server/services/voucher-scope.ts	توحيد الوجهات وحصر لقطة الدفعة وتاريخ الطباعة
+M	backend/tests/central-failover.lab.cjs	إعادة الإنتاج وتحقق استعادة SQL وإعادة الإرسال
+M	backend/tests/p0-owners.lab.cjs	تفويض الطباعة وعزل المخزون وسحب الجلسة أثناء PDF
+M	backend/tests/p0-scope.lab.cjs	توحيد الوجهات وحصر لقطة الدفعة وتاريخ الطباعة
+M	backend/tests/phase1-security-hardening.test.mjs	الحداثة والإثبات واسترداد الجلسات بعد الانقطاع
+M	backend/tests/phase8-production-hardening.test.ts	مطابقة المخطط وقفل بصمات ترحيل 47 في المختبر
+A	backend/tests/remediation.lab.cjs	اختبارات العيوب الحرجة وفقد عامل المطابقة في المعاملة الثانية
+M	backend/tests/session-reconciliation.test.mjs	الحداثة والإثبات واسترداد الجلسات بعد الانقطاع
+M	backend/tests/v24-local-update.test.mjs	مطابقة المخطط وقفل بصمات ترحيل 47 في المختبر
+M	backend/tests/voucher-access.lab.cjs	إعادة تفويض دورة الكرت وحماية الحركات السابقة
+M	deploy/check-migration-history.mjs	مطابقة المخطط وقفل بصمات ترحيل 47 في المختبر
+M	deploy/migrations-v24.json	مطابقة المخطط وقفل بصمات ترحيل 47 في المختبر
+M	docs/API-MATRIX-AR.md	مطابقة مسار القراءة الجديد وفحص الصلاحيات
+M	docs/OPTIONS-MATRIX-AR.md	مطابقة مسار القراءة الجديد وفحص الصلاحيات
+M	docs/RADIUSPLUS-PROGRESS-AR.md	ربط سجل المشروع بالتأهيل المحلي
+A	docs/qualification/central-radius-remediation/ACCEPTANCE-MATRIX.tsv	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/ACCOUNTING-INTEGRITY-AR.md	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/API-AUTHORIZATION-MATRIX.tsv	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/BACKUP-RESTORE-REPORT-AR.md	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/BASELINE-AUDIT-AR.md	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/CENTRAL-RADIUS-INTEGRITY-AR.md	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/CHANGED-FILES.tsv	جرد المسارات
+A	docs/qualification/central-radius-remediation/DEVICE-MANAGEMENT-AR.md	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/46.txt	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/HR02.png	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/HR11.png	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/README.md	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/baseline.txt	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/benchmark.txt	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/checks.txt	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/devices.txt	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/duration.txt	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/finance.txt	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/grant.png	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/hotspot.txt	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/laporan.txt	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/network-manager-narrow.png	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/network-manager.png	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/outage.txt	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/owners.txt	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/preflight.sql	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/preflight.txt	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/presence.txt	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/print-stock.txt	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/remediation.txt	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/retest.txt	إعادة تشغيل مجموعات المشروع بعد اختباري فقد العامل والرد المتأخر
+A	docs/qualification/central-radius-remediation/EVIDENCE/scope.txt	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/tests.txt	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/transfer.cjs	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/transfer.py	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/transfer.txt	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/ui.txt	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/upgrade.txt	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/upgrade46.py	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EVIDENCE/voucher-access.txt	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/EXECUTIVE-SUMMARY-AR.md	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/FIELD-ACCEPTANCE-AR.md	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/FINANCIAL-RECONCILIATION-AR.md	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/HOTSPOT-MESSAGES.tsv	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/MIGRATION-REPORT-AR.md	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/MOBILE-MIGRATION-AR.md	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/NETWORK-OWNERS-AR.md	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/PERFORMANCE-BEFORE-AFTER.tsv	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/PERMISSIONS-MATRIX.tsv	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/REFERENCES-AND-SOURCES.tsv	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/REGRESSION-RESULTS.tsv	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/RELEASE-READINESS-AR.md	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/ROLLBACK-PLAN-AR.md	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/ROOT-CAUSE-ANALYSIS-AR.md	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/SESSION-LIFECYCLE-AR.md	تقرير التأهيل وأدلة الاختبار المنقحة
+A	docs/qualification/central-radius-remediation/VOUCHER-SCOPE-AR.md	تقرير التأهيل وأدلة الاختبار المنقحة
+M	frontend/scripts/cloud-app-probe.test.mjs	إصلاح فحص lint دون تغيير سياسة التحديث
+M	frontend/scripts/owners-browser.cjs	تجربة رد سابق يصل بعد اختيار شبكة مختلفة في R36
+M	frontend/scripts/p0-login-browser.mjs	عزل صور التأهيل عن الأدلة السابقة
+M	frontend/scripts/portal-links.test.mjs	مطابقة مسار القراءة الجديد وفحص الصلاحيات
+A	frontend/src/app/admin/freeradius/status/ReviewQueue.tsx	طابور المطابقة وإثبات الفاصل ضمن صلاحية عالمية
+M	frontend/src/app/admin/freeradius/status/page.tsx	طابور المطابقة وإثبات الفاصل ضمن صلاحية عالمية
+M	frontend/src/app/admin/hotspot/voucher/page.tsx	توحيد الوجهات وحصر لقطة الدفعة وتاريخ الطباعة
+M	frontend/src/app/admin/owners/page.tsx	توثيق تبنّي الشبكة ومراجعة الإسناد ومنح العمليات
+M	frontend/src/app/network-manager/page.tsx	سجل الدفعات وإدارة الكروت بتفويض منفصل
+M	frontend/src/components/admin/PresenceCoverage.tsx	الحداثة والإثبات واسترداد الجلسات بعد الانقطاع
+M	frontend/src/components/admin/RadiusReceipts.tsx	الحداثة والإثبات واسترداد الجلسات بعد الانقطاع
+M	frontend/src/components/admin/ServerUpdateTools.tsx	إصلاح فحص lint دون تغيير سياسة التحديث
+M	mobile/admin_app/lib/features/resources/owner_access.dart	توثيق تبنّي الشبكة ومراجعة الإسناد ومنح العمليات
+M	mobile/collector_app/lib/features/network/issue.dart	سجل الدفعات وإدارة الكروت بتفويض منفصل
+M	mobile/collector_app/lib/features/network/manager.dart	سجل الدفعات وإدارة الكروت بتفويض منفصل
+M	scripts/central-failover.lab.sh	إعادة الإنتاج وتحقق استعادة SQL وإعادة الإرسال
+M	scripts/delegation-boundary-lab.mjs	مطابقة المخطط وقفل بصمات ترحيل 47 في المختبر
+M	scripts/dell42-switch-lab.sh	مطابقة المخطط وقفل بصمات ترحيل 47 في المختبر
+M	scripts/dell42-worker-guest.sh	مطابقة المخطط وقفل بصمات ترحيل 47 في المختبر
+M	scripts/phase5a/populated-upgrade.py	مطابقة المخطط وقفل بصمات ترحيل 47 في المختبر
+M	scripts/radiusplus-ci-summary.test.mjs	مطابقة المخطط وقفل بصمات ترحيل 47 في المختبر
+M	scripts/radiusplus-switch-lab.sh	مطابقة المخطط وقفل بصمات ترحيل 47 في المختبر

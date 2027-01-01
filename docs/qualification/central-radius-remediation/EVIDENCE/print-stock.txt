@@ -1,0 +1,13 @@
+11.8.9-MariaDB-0+deb13u1 from Debian
+migrated
+configured
+PASS M14: thermal admin/agent text and HTML use live owner and voucher ID. Cross-agent access and stale IDs denied. CSV reports the issue price.
+PASS M14: 501 = 500 + 1. Card 501 activated after preparation blocked HTML, direct output, CSV, unified CSV, preview and retry. Part 1 remained confirmed once.
+PASS M14: original issue price 200 after tariff changed to 400. Part 2 serial 0501. Restored status, reused code, mismatched ID and disabled stock rejected.
+PASS M14: explicit reprint v2 recorded separately. Stale confirmations rejected. No extra vouchers or duplicate completed parts.
+✔ tests/print-stock.lab.cjs (6642.269274ms)
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ skipped 0
+ℹ duration_ms 6656.687217

@@ -1,0 +1,5 @@
+operation	revision	run	warmup	measured	p50_ms	p95_ms	p99_ms	errors	evidence
+readDashboardFinancials	27928ee428f844dd0a8ce6469d4ebca961f0a613	before	10	100	1.502	2.081	2.964	0	EVIDENCE/baseline.txt
+readDashboardFinancials	89bbc55963b36693b9caae9f660db174003766de	after1	10	100	1.515	2.024	3.785	0	EVIDENCE/benchmark.txt
+readDashboardFinancials	89bbc55963b36693b9caae9f660db174003766de	after2	10	100	1.499	2.130	2.674	0	EVIDENCE/benchmark.txt
+readDashboardFinancials	89bbc55963b36693b9caae9f660db174003766de	after3	10	100	1.392	2.071	3.970	0	EVIDENCE/benchmark.txt

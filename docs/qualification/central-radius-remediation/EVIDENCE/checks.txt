@@ -1,0 +1,27 @@
+$ pnpm -r typecheck
+Scope: 3 of 4 workspace projects
+backend typecheck$ tsc --noEmit
+frontend typecheck$ tsc --noEmit
+frontend typecheck: Done
+backend typecheck: Done
+$ pnpm -r lint
+Scope: 3 of 4 workspace projects
+backend lint$ eslint
+frontend lint$ eslint
+frontend lint: Done
+backend lint: /workspace/Hadramout-Radiusnew/backend/src/app/api/network/remote-sites/[id]/route.ts
+backend lint:   106:10  warning  'username' is assigned a value but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+backend lint: ✖ 1 problem (0 errors, 1 warning)
+backend lint: Done
+backend build: ▲ Next.js 16.5.3 (Turbopack)
+frontend build: ▲ Next.js 16.5.3 (Turbopack)
+packages/shared-types build: Done
+frontend build: ✓ Compiled successfully in 71s
+backend build: ✓ Compiled successfully in 79s
+backend build:   Finished TypeScript in 88s ...
+frontend build:   Finished TypeScript in 106s ...
+frontend build: Done
+frontend postbuild: Done
+backend build: [postbuild] verified standalone Arabic XLSX export and import
+backend build: Done
+Verified schema 47 lab inputs. Production schema 45 permit refused for this candidate.

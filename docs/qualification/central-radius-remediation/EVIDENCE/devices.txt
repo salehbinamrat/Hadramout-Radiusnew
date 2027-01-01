@@ -1,0 +1,12 @@
+11.8.9-MariaDB-0+deb13u1 from Debian
+migrated
+configured
+✔ isolated A B C A C B, operator and install boundaries, mismatch, duplicate account approval and selective clearing (1428.885748ms)
+✔ ping-only registration, down x3, one recovery, no key entry or credentials sent on untrusted identity (281.897864ms)
+✔ simultaneous manual requests, loss after dispatch, confirmed count, missed and revoked timers (541.967922ms)
+✔ durable scoped batches: two dishes, one revoked credential, isolated retry and invoice-only delegation (1123.702824ms)
+ℹ tests 4
+ℹ pass 4
+ℹ fail 0
+ℹ skipped 0
+ℹ duration_ms 4409.803853

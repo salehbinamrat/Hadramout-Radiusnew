@@ -1,0 +1,20 @@
+11.8.9-MariaDB-0+deb13u1 from Debian
+migrated
+configured
+  ✔ receipt totals never report open rows as measured disconnects (3.038924ms)
+  ✔ cleanup during transport cannot turn an ACK into a verified Stop (46.534503ms)
+  ✔ two hours on hold restore exactly 90 minutes once, leaving the usage counters intact (66.674578ms)
+  ✔ a delayed accounting Stop must belong to this pause and its NAS (333.403112ms)
+  ✔ a late worker cannot overwrite the new disconnect result on either NAS (71.96262ms)
+  ✔ revalidate the NAS, grant and session after the asynchronous ownership check (43.249072ms)
+  ✔ a PPPoE ACK cannot close a reassigned session or overwrite a measured Stop (47.843928ms)
+  ✔ a cutoff set before first login is absolute, including on a legacy pause (120.355785ms)
+  ✔ late Start, Interim and duplicate Stop preserve the original timeline and cleanup cause (26.327867ms)
+PASS scoped reject, two sessions, partial ACK, pending retry, stale/concurrent resume, freeze, unused credential, independent ban, foreign NAS.
+  ✔ Class binds only a matching NAS, exact voucher and measured Stop (38.729531ms)
+✔ Freeze, disconnect, retry and restore only the suspended balance (3047.621776ms)
+ℹ tests 11
+ℹ pass 11
+ℹ fail 0
+ℹ skipped 0
+ℹ duration_ms 3402.233113
