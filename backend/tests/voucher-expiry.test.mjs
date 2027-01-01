@@ -32,7 +32,7 @@ before(async ()=>{
 
 const row = (id, username = 'card') => ({
   username, radacctid:BigInt(id), acctuniqueid:'u'+id, acctsessionid:'s'+id, acctstarttime:new Date(2000),
-  nasipaddress:'192.0.2.1', framedipaddress:'192.0.2.2', acctstoptime:null,
+  nasipaddress:'192.0.2.1', framedipaddress:`10.0.${Math.floor(id/254)}.${id%254+1}`, acctstoptime:null,
 });
 const router = {id:'r', authMode:'radius', secret:'test', isActive:true};
 function fixture(rows) {
@@ -81,8 +81,13 @@ function fixture(rows) {
           return structuredClone(page);
         }
         assert.equal(take, 2);
-        return live.filter(s=>s.username===where.username && s.acctsessionid===where.acctsessionid &&
-          s.nasipaddress===where.nasipaddress).slice(0,take);
+        assert.equal(where.OR.length,2);
+        const [session, address]=where.OR;
+        assert.deepEqual(Object.keys(session).sort(),['acctsessionid','username']);
+        assert.deepEqual(Object.keys(address),['framedipaddress']);
+        return live.filter(s=>s.nasipaddress===where.nasipaddress &&
+          ((s.username===session.username && s.acctsessionid===session.acctsessionid) ||
+           s.framedipaddress===address.framedipaddress)).slice(0,take);
       },
       updateMany:async ({where, data})=>{
         const target = rows.find(s=>Object.entries(where).every(([k,v])=>s[k]===v));
@@ -115,6 +120,18 @@ function fixture(rows) {
   const send = async ({acctSessionId})=>{attempts.push(acctSessionId); return {success:true};};
   return {db, voucher, claims, recorded, pages, stops, attempts, send};
 }
+
+test('expiry holds a reused HotSpot address even for another account, scoped to the same NAS',async()=>{
+  const expired=row(1),other={...row(2,'another'),framedipaddress:expired.framedipaddress};
+  const {send,attempts,claims,stops}=fixture([expired,other]);
+  assert.equal((await scan(send)).disconnected,0);
+  assert.deepEqual(attempts,[]);
+  assert.equal(claims.size,0);
+  other.nasipaddress='192.0.2.3';
+  assert.equal((await scan(send)).disconnected,1);
+  assert.deepEqual(attempts,['s1']);
+  assert.deepEqual(stops,[]);
+});
 
 test('keyset pages cover every session once, including failed ACKs, and defer new IDs', async ()=>{
   const rows = Array.from({length:1001},(_,i)=>row(i+1, i>=498 && i<540 ? 'card' : 'other'+i));
