@@ -340,6 +340,31 @@ async function main(){
   await db.radacctArchive.update({where:{radacctid:mirror.radacctid},data:{acctoutputoctets:null}});
   await assert.rejects(balance,/coverage requires review/);
   console.log('PASS B04-B09 one session counted once across three stores, incomplete or inconsistent evidence held for review');
+  // Imported rows may be WAITING even after a transfer or settlement.
+  const legacy=[9530,9531,9532,9533];
+  await db.hotspotVoucher.update({where:{id:'v9530'},data:{pausedAt:new Date(),pauseFreeze:true,pauseRevision:1}});
+  await db.voucherOrder.create({data:{id:'legacy-order',orderNumber:'synthetic',profileId:'p',
+    totalAmount:10,customerName:'test',customerPhone:'fixture'}});
+  await db.hotspotVoucher.update({where:{id:'v9531'},data:{orderId:'legacy-order'}});
+  const transferId='transfer-'+require('node:crypto').createHash('sha256').update('v9532').digest('hex')+'-1';
+  await db.activityLog.create({data:{id:transferId,userId:'root',username:'root',userRole:'SUPER_ADMIN',
+    module:'voucher',action:'VOUCHER_STOCK_TRANSFER',description:'historical transfer'}});
+  await db.hotspotVoucher.update({where:{id:'v9533'},data:{settledAt:new Date()}});
+  const block=selected(...legacy);
+  const keep=await preview(block);
+  assert.deepEqual([keep.hard,keep.retired],[0,4]);
+  await confirm(block,keep);
+  assert.equal(await db.hotspotVoucher.count({where:{id:{in:block.ids},retiredAt:{not:null}}}),4);
+  assert.equal(await db.voucherOrder.count({where:{id:'legacy-order',vouchers:{some:{id:'v9531'}}}}),1);
+  assert.equal(await db.activityLog.count({where:{id:transferId}}),1);
+  const race=selected(9534);
+  const pre=await preview(race);
+  assert.equal(pre.hard,1);
+  await db.radacct.create({data:session(9534)});
+  await assert.rejects(confirm(race,pre),{code:'CONFLICT'});
+  assert.equal((await preview(race)).active,1);
+  assert.equal(await db.hotspotVoucher.count({where:{id:'v9534',retiredAt:null}}),1);
+  console.log('PASS A22 A29 A31 A32 A42 retained frozen, order, transfer and settlement, new session invalidates hard delete');
   const tie='equal-1005';
   await db.hotspotVoucher.createMany({data:Array.from({length:1005},(_,i)=>({...card(20000+i),batchCode:tie}))});
   const tied=await Promise.all([list({page:1,batchCode:tie}),list({page:2,batchCode:tie})]);

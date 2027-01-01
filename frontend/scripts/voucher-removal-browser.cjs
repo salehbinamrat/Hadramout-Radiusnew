@@ -28,7 +28,7 @@ module.exports=async function run({list,execute,balance}) {
           fetch(p+'?'+new URLSearchParams(JSON.parse(key)),{signal:ac.signal}).then(r=>r.json()).then(d=>{if(!ac.signal.aborted){set(d);wait(false)}}).catch(()=>{});
           return ()=>ac.abort();
         },[p,key,tick]);
-        return {data:p==='/api/hotspot/voucher'?data:p==='/api/voucher-templates'?[]:{},isLoading:!data&&p==='/api/hotspot/voucher',isFetching:busy,refetch:()=>inc(x=>x+1)};
+        return {data:p==='/api/hotspot/voucher'?data:p==='/api/voucher-templates'?[]:p==='/api/network/routers'?{routers:[{id:'r',name:'اختبار'}]}:{},isLoading:!data&&p==='/api/hotspot/voucher',isFetching:busy,refetch:()=>inc(x=>x+1)};
       }`
   };
   async function bundle(before) {
@@ -150,9 +150,21 @@ module.exports=async function run({list,execute,balance}) {
     await button('تراجع').click();
     await dialog.waitFor({state:'hidden'});
     assert.equal(writes,0);
+    for(const [select,id] of [[p.locator('select[aria-label="الشبكة"]:visible'),'n'],
+      [p.locator('select:visible').filter({has:p.locator('option[value="r"]')}).first(),'r']]){
+      await button('تحديد الصفحة').click();
+      assert.notEqual(await stock.locator('[data-selected]').innerText(),'0');
+      await select.selectOption(id);
+      await p.waitForFunction(()=>document.querySelector('[data-selected]')?.innerText==='0' &&
+        document.querySelector('[data-voucher-stock]')?.ariaBusy==='false');
+    }
+    await button('تحديد الصفحة').click();
+    assert.notEqual(await stock.locator('[data-selected]').innerText(),'0');
     await p.locator('input[type="text"]:visible').first().fill('sim9500');
     await table.getByText('•••• v9500',{exact:true}).waitFor();
     await p.waitForFunction(()=>document.querySelectorAll('tbody tr').length===1 && document.querySelector('[data-voucher-stock]').ariaBusy==='false');
+    assert.equal(await stock.locator('[data-selected]').innerText(),'0');
+    console.log('PASS A12 A13 A14 selection reset by network, router and search');
     await button('تحديد الصفحة').click();
     await button('إزالة المحدد (1)').click();
     await button('تأكيد إزالة 1 كرت').click();
