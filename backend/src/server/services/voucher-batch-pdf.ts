@@ -186,10 +186,14 @@ function drawArabicLabel(doc: PDFKit.PDFDocument, text: string, x: number, y: nu
   const runs = text.split(/([\p{Script=Latin}\p{N}]+(?:[-./:+،,_ ]+[\p{Script=Latin}\p{N}]+)*)/u).filter(Boolean);
   const measure = (run: string) => doc.widthOfString(run, arabicOptions);
   const width = runs.reduce((sum, run) => sum + measure(run), 0);
-  doc.fontSize(fontPt * Math.min(1, w / width, h / doc.currentLineHeight()));
+  // Ink can overhang the advance width, particularly on Arabic runs. Keep
+  // both ends inside the template clip even after the printer rounds pixels.
+  const inset = Math.min(0.5 * mm, w / 20);
+  const contentWidth = w - 2 * inset;
+  doc.fontSize(fontPt * Math.min(1, contentWidth / width, h / doc.currentLineHeight()));
   const widths = runs.map(measure);
   const total = widths.reduce((sum, part) => sum + part, 0);
-  let right = x + (w - total) * alignment + total;
+  let right = x + inset + (contentWidth - total) * alignment + total;
   const baseline = y + (h - doc.currentLineHeight()) / 2;
   runs.forEach((run, index) => {
     right -= widths[index];
