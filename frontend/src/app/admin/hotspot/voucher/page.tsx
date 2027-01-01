@@ -37,6 +37,7 @@ import { VoucherQuickView } from './_components/VoucherQuickView'
 type PdfDraft = Pick<VoucherIssueDraft,'operatorId'|'batchCode'|'pdfTemplateId'|'totalQuantity'> & { options: { profileId: string } }
 interface Voucher extends AccessCard {
   available?:boolean;
+  historicalUsage?:boolean;
   scopeLabel?:string;
   extraRouterIds?:string[];
   id: string; code: string; password: string | null; batchCode: string | null;
@@ -1191,7 +1192,7 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    {!v.pausedAt && v.status === 'WAITING' && <Badge className="text-[11px] px-1.5 py-0.5 bg-warning/10 text-warning">{t('hotspot.waiting')}</Badge>}
+                    {!v.pausedAt && v.status === 'WAITING' && <Badge className="text-[11px] px-1.5 py-0.5 bg-warning/10 text-warning">{v.historicalUsage ? 'استخدام سابق · للمراجعة' : t('hotspot.waiting')}</Badge>}
                     {!v.pausedAt && v.status === 'ACTIVE' && <Badge className="text-[11px] px-1.5 py-0.5 bg-success/10 text-success">{t('hotspot.active')}</Badge>}
                     {!v.pausedAt && v.status === 'SOLD' && <Badge className="text-[11px] px-1 bg-primary/10 text-primary">مباع</Badge>}
                     {v.status === 'EXPIRED' && <Badge className="text-[11px] px-1.5 py-0.5 bg-destructive/10 text-destructive">{t('hotspot.expired')}</Badge>}
@@ -1289,7 +1290,7 @@ function VoucherList({ canPrint,canExport,globalAdmin, cacheScope, operatorId, c
                     <TableCell className="py-1.5 text-xs font-medium">{v.profile.sellingPrice == null ? 'غير مثبت' : formatCurrency(v.profile.sellingPrice)}</TableCell>
                     <TableCell className="py-1.5">
                       {v.pausedAt && <Badge className="text-[11px] px-1 bg-amber-500/15 text-amber-700">موقوف / معلّق</Badge>}
-                      {!v.pausedAt && v.status === 'WAITING' && <Badge className="text-[11px] px-1 bg-warning/10 text-warning">{t('hotspot.waiting')}</Badge>}
+                      {!v.pausedAt && v.status === 'WAITING' && <Badge className="text-[11px] px-1 bg-warning/10 text-warning">{v.historicalUsage ? 'استخدام سابق · للمراجعة' : t('hotspot.waiting')}</Badge>}
                       {!v.pausedAt && v.status === 'ACTIVE' && <Badge className="text-[11px] px-1 bg-success/10 text-success">{t('hotspot.active')}</Badge>}
                       {!v.pausedAt && v.status === 'SOLD' && <Badge className="text-[11px] px-1 bg-primary/10 text-primary">مباع</Badge>}
                       {!v.pausedAt && v.status === 'EXPIRED' && <Badge className="text-[11px] px-1 bg-destructive/10 text-destructive">{t('hotspot.expired')}</Badge>}

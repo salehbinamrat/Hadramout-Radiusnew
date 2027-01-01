@@ -256,5 +256,33 @@ async function main(){
   assert.equal(dated.target,1);
   assert.equal(await db.hotspotVoucher.count({where:{batchCode:'date',agentId:'external',retiredAt:null}}),1);
   console.log('PASS 11 whole batch 5/1/4/0 including sold, printed, expired, paused and unused. Aden date and distributor filter excluded the other agent');
+  const historic=selected(9520);
+  const detailRow={...session(9520),radacctid:99999n,acctstoptime:new Date(),acctupdatetime:start};
+  await db.radacctArchive.create({data:detailRow});
+  const protectedPlan=await preview(historic);
+  assert.equal(protectedPlan.hard,0,'B02 detailed history alone must block hard delete');
+  assert.equal(protectedPlan.retired,1);
+  assert.equal((await list({search:card(9520).code})).vouchers[0].available,false);
+  const historicalBalance=await readVoucherBalance(db,admin,'v9520');
+  assert.equal(historicalBalance.usedBytes,'150');
+  await confirm(historic,protectedPlan);
+  assert.equal(await db.radacctArchive.count({where:{username:detailRow.username}}),1);
+  console.log('PASS B02 historical detail alone protects unmarked stock and survives retirement');
+  assert.ok(historicalBalance.lastArchivedEvent);
+  assert.equal(historicalBalance.lastReceipt,null);
+  const evidenceCard=card(9521);
+  const duplicate={...session(9521),acctstoptime:new Date()};
+  const mirror=await db.radacct.create({data:duplicate});
+  await db.radacctArchive.create({data:{...duplicate,radacctid:mirror.radacctid}});
+  const balance=()=>readVoucherBalance(db,admin,evidenceCard.id);
+  assert.equal((await balance()).usedBytes,'150');
+  await db.radacctUsageArchive.create({data:{username:evidenceCard.code,archivedSessionsCount:1,
+    archivedInputBytes:150n,archivedTotalBytes:150n,archivedSessionTime:150,lastArchivedRadacctId:mirror.radacctid}});
+  assert.equal((await balance()).usedBytes,'150');
+  await db.radacctUsageArchive.update({where:{username:evidenceCard.code},data:{archivedSessionsCount:2}});
+  await assert.rejects(balance,/coverage requires review/);
+  await db.radacctArchive.update({where:{radacctid:mirror.radacctid},data:{acctoutputoctets:null}});
+  await assert.rejects(balance,/coverage requires review/);
+  console.log('PASS B04-B09 one session counted once across three stores, incomplete or inconsistent evidence held for review');
 }
 main().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>db.$disconnect());

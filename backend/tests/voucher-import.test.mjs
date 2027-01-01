@@ -11,7 +11,7 @@ function fixture() {
     const empty = { count: async () => 0 };
     const result = await fn({
       voucherCodeHistory: { findUnique: async () => null, createMany: async ({ data }) => ({ count: data.length }) },
-      pppoeUser: empty, radcheck: empty, radreply: empty, radusergroup: empty, radacct: empty, radacctUsageArchive: empty,
+      pppoeUser: empty, radcheck: empty, radreply: empty, radusergroup: empty, radacct: empty, radacctArchive: empty, radacctUsageArchive: empty,
       voucherIssueBatch: { async findUnique() { return null } },
       hotspotVoucher: {
         async findUnique({ where }) { return staged.get(where.code) },

@@ -1,3 +1,4 @@
+import { stockAvailable } from './voucher-evidence';
 import { Prisma } from '@prisma/client';
 import { voucherInputError } from './voucher-deletion';
 
@@ -10,9 +11,8 @@ export async function protectOutput(tx: Tx, rows: Stock[]) {
   if (!rows.length) throw voucherInputError('لا توجد كروت للطباعة.');
   const versions = new Map(rows.map(v=>[v.code,+v.updatedAt]));
   const live = await tx.$queryRaw<{id:string;code:string;updatedAt:Date}[]>`
-    SELECT id,code,updatedAt FROM hotspot_vouchers
-    WHERE code IN (${Prisma.join([...versions.keys()])}) AND retired_at IS NULL
-      AND pausedAt IS NULL AND cancelledAt IS NULL AND status='WAITING'
+    SELECT v.id,v.code,v.updatedAt FROM hotspot_vouchers v
+    WHERE v.code IN (${Prisma.join([...versions.keys()])}) AND ${stockAvailable}
     ORDER BY id FOR UPDATE`;
   if(live.length!==rows.length || live.some(v=>versions.get(v.code)!==+v.updatedAt))
     throw voucherInputError('تغيّر المخزون أثناء تجهيز الطباعة. أعد المعاينة.','CONFLICT');

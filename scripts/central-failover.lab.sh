@@ -129,7 +129,9 @@ case "${LAB_SCENARIO:-failover}" in
     mkdir -m 700 "$UPLOAD_DIR" "$MANAGER_LAB_HOME"
     "${runNode[@]}" tests/manager-activation.lab.cjs
     exit ;;
-  removal) NETWORK_MANAGER_ENABLED=true "${runNode[@]}" tests/voucher-removal.lab.cjs; exit ;;
+  removal) NETWORK_MANAGER_ENABLED=true "${runNode[@]}" tests/voucher-removal.lab.cjs
+    local_sql -B phase_radsql < ../scripts/voucher-archive-audit.sql
+    exit ;;
   owners-ui) "${runNode[@]}" tests/p0-owners-ui.lab.cjs; exit ;;
   presence|scope|owners) "${runNode[@]}" "tests/p0-${LAB_SCENARIO}.lab.cjs"; exit ;;
   failover|cohort|starlink-pressure|outage) ;;

@@ -37,6 +37,7 @@ export async function readVoucherBalance(db: PrismaClient, operator: OperatorSco
     return {
       code:card.code, profile:card.profile.name, validityUnit:card.profile.validityUnit, validityValue:card.profile.validityValue,
       firstLoginAt:card.firstLoginAt?.toISOString() ?? null, lastReceipt:latest._max.receivedAt?.toISOString() ?? null,
+      lastArchivedEvent: snapshot.lastArchivedEvent?.toISOString() ?? null,
       checkedAt: new Date().toISOString(),
       status: card.cancelledAt ? 'CANCELLED' : card.pausedAt ? (frozen ? 'FROZEN' : 'STOPPED') : card.status,
       expiresAt: (card.expiresAt ?? (frozen && !card.firstLoginAt ? card.pauseDeadline : null))?.toISOString() ?? null,

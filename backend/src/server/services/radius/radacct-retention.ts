@@ -46,7 +46,15 @@ function readExactDuration(value: bigint | number | string | null, field: string
   return Number(seconds);
 }
 
+export class ArchiveReviewRequired extends Error {}
+type DetailRow = {
+  kind: 'detail'; session_count: bigint; invalid_rows: bigint;
+  input_bytes: string; output_bytes: string; duration_seconds: string;
+  archived_input_bytes: string; archived_output_bytes: string; archived_session_time: string;
+  latest_event: Date; high_water: bigint;
+};
 type ArchiveRow = {
+  session_count: bigint; high_water: bigint;
   kind: 'archive';
   archived_input_bytes: bigint;
   archived_output_bytes: bigint;
@@ -75,7 +83,7 @@ function archivedCounters(row?: ArchiveRow): ArchivedUserUsage {
   const archivedOutputBytes = readExactCounter(row.archived_output_bytes, 'archived_output_bytes');
   const archivedTotalBytes = readExactCounter(row.archived_total_bytes, 'archived_total_bytes');
   if (archivedInputBytes + archivedOutputBytes !== archivedTotalBytes) {
-    throw new Error('Archived accounting totals do not reconcile');
+    throw new ArchiveReviewRequired('Archived accounting totals do not reconcile');
   }
   const archivedSessionTime = readExactDuration(row.archived_session_time, 'archived_session_time');
   return { archivedInputBytes, archivedOutputBytes, archivedTotalBytes, archivedSessionTime };
@@ -87,7 +95,7 @@ function archivedCounters(row?: ArchiveRow): ArchivedUserUsage {
  * strings to avoid rounding or overflowing BIGINT. Preserve missing readings.
  */
 export async function readVoucherUsageWithin(db: Pick<Prisma.TransactionClient, '$queryRaw'>, username: string) {
-  const rows = await db.$queryRaw<Array<SummaryRow | ArchiveRow>>`
+  const rows = await db.$queryRaw<Array<SummaryRow | ArchiveRow | DetailRow>>`
     SELECT 'summary' AS kind, COUNT(*) AS session_count, COUNT(DISTINCT acctuniqueid) AS identities,
            COUNT(CASE WHEN acctuniqueid = '' OR acctuniqueid REGEXP '^[[:space:]]|[[:space:]]$'
                      OR acctinputoctets < 0 OR acctoutputoctets < 0 OR acctsessiontime < 0
@@ -99,16 +107,40 @@ export async function readVoucherUsageWithin(db: Pick<Prisma.TransactionClient, 
            CAST(COALESCE(SUM(acctoutputoctets),0) AS CHAR) AS output_bytes,
            CAST(COALESCE(SUM(acctsessiontime),0) AS CHAR) AS duration_seconds,
            NULL AS archived_input_bytes, NULL AS archived_output_bytes,
-           NULL AS archived_total_bytes, NULL AS archived_session_time
+           NULL AS archived_total_bytes, NULL AS archived_session_time,
+           NULL AS latest_event, NULL AS high_water
       FROM radacct WHERE username = ${username}
     UNION ALL
-    SELECT 'archive', NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,
-           archived_input_bytes, archived_output_bytes, archived_total_bytes, CAST(archived_session_time AS SIGNED)
-      FROM radacct_usage_archive WHERE username = ${username}`;
+    SELECT 'archive', CAST(archived_sessions_count AS SIGNED),NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,
+           CAST(archived_input_bytes AS CHAR),CAST(archived_output_bytes AS CHAR),
+           CAST(archived_total_bytes AS CHAR),CAST(archived_session_time AS CHAR),
+           NULL, last_archived_radacct_id
+      FROM radacct_usage_archive WHERE username = ${username}
+    UNION ALL
+    SELECT 'detail', COUNT(*),NULL,
+           COUNT(CASE WHEN a.acctuniqueid='' OR a.acctuniqueid REGEXP '^[[:space:]]|[[:space:]]$'
+              OR a.acctsessionid='' OR a.nasipaddress='' OR a.acctstoptime IS NULL
+              OR a.acctinputoctets IS NULL OR a.acctoutputoctets IS NULL OR a.acctsessiontime IS NULL
+              OR a.acctinputoctets<0 OR a.acctoutputoctets<0 OR a.acctstoptime<a.acctstarttime
+              OR (l.radacctid IS NOT NULL AND NOT (
+                 l.username=a.username AND l.acctsessionid=a.acctsessionid AND l.nasipaddress=a.nasipaddress
+                 AND l.acctstarttime <=> a.acctstarttime AND l.acctstoptime IS NOT NULL
+                 AND l.acctinputoctets <=> a.acctinputoctets AND l.acctoutputoctets <=> a.acctoutputoctets
+                 AND l.acctsessiontime <=> a.acctsessiontime)) THEN 1 END),
+           NULL,NULL,NULL,NULL,
+           CAST(SUM(a.acctinputoctets) AS CHAR),CAST(SUM(a.acctoutputoctets) AS CHAR),CAST(SUM(a.acctsessiontime) AS CHAR),
+           CAST(SUM(IF(l.radacctid IS NULL,a.acctinputoctets,0)) AS CHAR),
+           CAST(SUM(IF(l.radacctid IS NULL,a.acctoutputoctets,0)) AS CHAR),NULL,
+           CAST(SUM(IF(l.radacctid IS NULL,a.acctsessiontime,0)) AS CHAR),
+           MAX(a.acctstoptime),MAX(a.radacctid)
+      FROM radacct_archive a LEFT JOIN radacct l ON l.acctuniqueid=a.acctuniqueid
+      WHERE a.username=${username} HAVING COUNT(*)>0`;
+  let detail: DetailRow | undefined;
   let summary: SummaryRow | undefined;
   let archive: ArchiveRow | undefined;
   for (const row of rows) {
-    if (row.kind === 'archive' && !archive) archive = row;
+    if (row.kind === 'detail' && !detail) detail = row;
+    else if (row.kind === 'archive' && !archive) archive = row;
     else if (row.kind === 'summary' && !summary) summary = row;
     else throw new Error('Unexpected or duplicate accounting row');
   }
@@ -130,13 +162,29 @@ export async function readVoucherUsageWithin(db: Pick<Prisma.TransactionClient, 
   const totalInputBytes = readExactCounter(summary.input_bytes, 'input_bytes');
   const totalOutputBytes = readExactCounter(summary.output_bytes, 'output_bytes');
   const totalSessionTimeSeconds = readExactDuration(summary.duration_seconds, 'duration_seconds');
-  const archivedUsage = archivedCounters(archive);
+  // Detail mirrors can coexist with current sessions. A summary has no
+  // session IDs: substitute detail only when its full coverage reconciles.
+  let archivedUsage = archivedCounters(archive);
+  if (detail) {
+    if (Number(detail.invalid_rows) || (archive && (
+        Number(archive.session_count) !== Number(detail.session_count) ||
+        (archive.high_water > 0n && archive.high_water !== detail.high_water) ||
+        archivedUsage.archivedInputBytes !== BigInt(detail.input_bytes) ||
+        archivedUsage.archivedOutputBytes !== BigInt(detail.output_bytes) ||
+        archivedUsage.archivedSessionTime !== Number(detail.duration_seconds)))) {
+      throw new ArchiveReviewRequired('Archive coverage requires review');
+    }
+    const archivedInputBytes = readExactCounter(detail.archived_input_bytes, 'detail_input');
+    const archivedOutputBytes = readExactCounter(detail.archived_output_bytes, 'detail_output');
+    archivedUsage = { archivedInputBytes, archivedOutputBytes, archivedTotalBytes: archivedInputBytes + archivedOutputBytes,
+      archivedSessionTime: readExactDuration(detail.archived_session_time, 'detail_time') };
+  }
   if (!Number.isSafeInteger(totalSessionTimeSeconds + archivedUsage.archivedSessionTime)) {
     throw new Error('Unsafe combined accounting duration');
   }
   return {
     sessionCount, activeSessionCount, inputCount, outputCount, durationCount,
-    hasArchive: !!archive, archivedUsage,
+    hasArchive: !!archive || !!detail, lastArchivedEvent: detail?.latest_event ?? null, archivedUsage,
     liveUsage: { totalInputBytes, totalOutputBytes, totalBytes: totalInputBytes + totalOutputBytes, totalSessionTimeSeconds },
   };
 }

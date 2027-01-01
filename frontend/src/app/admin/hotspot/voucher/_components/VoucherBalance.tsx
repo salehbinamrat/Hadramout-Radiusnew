@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Button } from '@/components/ui/button';
 
 interface Balance {
-  code?: string; firstLoginAt?: string|null; lastReceipt?: string|null; profile?: string;
+  code?: string; firstLoginAt?: string|null; lastReceipt?: string|null; lastArchivedEvent?: string|null; profile?: string;
   validityUnit?: string; validityValue?: number;
   checkedAt: string;
   status: string;
@@ -62,6 +62,7 @@ function Reading({ value: b }: { value: Balance }) {
     ['وقت الاستخدام المخصص', b.limitSeconds === null ? 'غير محدود' : duration(b.limitSeconds)],
     ['تاريخ التفعيل',b.firstLoginAt ? time(b.firstLoginAt) : 'غير مسجل'],
     ['آخر إيصال محاسبي', b.lastReceipt ? time(b.lastReceipt) : 'غير متاح'],
+    ['آخر نهاية جلسة مؤرشفة', b.lastArchivedEvent ? time(b.lastArchivedEvent) : 'غير متاح'],
     ['الرفع', bytes(b.uploadBytes)], ['التنزيل', bytes(b.downloadBytes)],
     ['وقت الاستخدام', duration(b.usedSeconds)],
     ['وقت الاستخدام المتبقي', b.limitSeconds === null ? 'غير محدود' : duration(b.remainingSeconds)],
