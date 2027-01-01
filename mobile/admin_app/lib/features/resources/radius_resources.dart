@@ -49,13 +49,26 @@ class _FreeradiusScreenState extends State<FreeradiusScreen> {
   }
 
   Future<void> _post(String path, String label, {String? confirm}) async {
+    Json? payload;
+    if (path == '/api/freeradius/cleanup-stale') {
+      setState(() => _busy = path);
+      Json? review;
+      final read = await runAction(context, () async {
+        review = _map(await _api.post(path, data: {'preview': true}));
+      });
+      if (!mounted) return;
+      setState(() => _busy = null);
+      if (!read || review?['preview'] != true || review?['message'] is! String) return;
+      confirm = review!['message'] as String;
+      payload = {'staleMinutes': review!['staleMinutes']};
+    }
     if (confirm != null) {
       final ok = await confirmAction(context, title: '$label?', message: confirm, confirmLabel: label, destructive: label == 'إيقاف');
       if (!ok || !mounted) return;
     }
     setState(() => _busy = path);
     String? msg;
-    final done = await runAction(context, () async => msg = _map(await _api.postLong(path))['message']?.toString());
+    final done = await runAction(context, () async => msg = _map(await _api.postLong(path, data: payload))['message']?.toString());
     if (!mounted) return;
     setState(() => _busy = null);
     if (done) {
@@ -119,9 +132,8 @@ class _FreeradiusScreenState extends State<FreeradiusScreen> {
                       if (running) btn('/api/freeradius/stop', 'إيقاف', Icons.stop_rounded, confirm: 'لن يتمكن المشتركون من تسجيل الدخول حتى يُعاد تشغيل الخدمة.'),
                       btn(
                         '/api/freeradius/cleanup-stale',
-                        'تنظيف الجلسات العالقة',
+                        'مراجعة الجلسات العالقة',
                         Icons.cleaning_services_rounded,
-                        confirm: 'سيتم إغلاق جلسات radacct غير النشطة.',
                       ),
                     ],
                   ),

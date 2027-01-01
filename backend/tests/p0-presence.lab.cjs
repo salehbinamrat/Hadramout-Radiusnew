@@ -32,6 +32,18 @@ async function main(){
   assert.deepEqual(result,{selected:id||'all',accounts:74*linked,sessions:80*linked,reads:0,failed:0,linked,ready:linked,waiting:id?1-linked:2,state:linked?'complete':'waiting'})
 
  }
+ const {checkAccountingHealthByNasIps}=req('server/services/network/vpn-watchdog.service')
+ const peers=[ip,'192.0.2.22','192.0.2.23']
+ const live=await checkAccountingHealthByNasIps(peers,Date.now())
+ assert.equal(live.size,1)
+ assert.equal(live.get(ip).activeSessions,80)
+ assert.equal(live.get(ip).lagDetected,false)
+ const silent=await checkAccountingHealthByNasIps(peers,live.get(ip).lastReceipt+900000)
+ assert.equal(silent.size,1)
+ assert.equal(silent.get(ip).activeSessions,0)
+ assert.equal(silent.get(ip).unconfirmed,80)
+ assert.equal(silent.get(ip).lagDetected,true)
+ console.log('PASS accounting alert evidence excludes pending networks and separates stale records')
  // Simulate only the already-authenticated NextAuth boundary. Directory,
  // operator rights, queries, response serialization and pagination are real.
  const {NextRequest}=require('next/server')
@@ -60,6 +72,11 @@ async function main(){
    if(id==='all'&&process.env.P0_COVERAGE)require('fs').writeFileSync(process.env.P0_COVERAGE,JSON.stringify({
       coverage:dash.coverage,sessionFreshness:dash.sessionFreshness,stats:{activeSessionsHotspot:dash.stats.activeSessionsHotspot,
       activeSessionsPPPoE:dash.stats.activeSessionsPPPoE,onlineHotspotUsers:dash.stats.onlineHotspotUsers}}))
+   const analytics=await (await get('dashboard/analytics',id+'&type=sessions')).json()
+   const series=analytics.data.sessions.hourly
+   assert.equal(series.length,24)
+   assert.equal((series.at(-1).pppoe??0)+(series.at(-1).hotspot??0),80)
+   assert.ok(series.slice(0,23).every(bin=>bin.hotspot===null&&bin.pppoe===null))
    const list=await (await get('sessions',id)).json()
    assert.equal(list.stats?.total,80)
    assert.equal(list.sessions.length,80)

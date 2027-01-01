@@ -25,6 +25,13 @@ test('Real encrypted dump, isolated import, failed SQL and offline re-export', a
       assert.doesNotMatch(output, /^DROP TABLE/im)
       const copied = await withRestoreWorkspace(tmp => verifyCopy(tmp, exportTo, '.sql', schema))
       assert.deepEqual(copied.counts, proof.counts)
+      // A view with identical output columns but elevated privileges must fail.
+      const elevated = output.replace('SQL SECURITY INVOKER', 'SQL SECURITY DEFINER')
+      assert.notEqual(elevated, output)
+      await withScratchFile(dir, async damaged => {
+        await damaged.writeFile(elevated)
+        await assert.rejects(withRestoreWorkspace(tmp => verifyCopy(tmp, damaged, '.sql', schema)), /مخطط/)
+      })
       // A dump can have a correct trailer and schema while a referenced row
       // was lost during export. Re-enabling FK checks does not rescan rows.
       for (const [table, key] of [['hotspot_profiles','p5-wifi'], ['transaction_categories','p5-income']]) {

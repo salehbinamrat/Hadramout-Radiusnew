@@ -9,13 +9,13 @@ export async function activateVoucher(db: PrismaClient, code: string, login: Dat
     include: { profile: { select: { name: true, validityUnit: true, validityValue: true, updatedAt: true } } },
   });
   if (!v) return expected?'changed':'other';
-  if (v.pausedAt) return 'changed';
+  if (v.pausedAt || v.cancelledAt || !['ACTIVE','WAITING','SOLD','EXPIRED'].includes(v.status)) return 'changed';
   if(expected&&(v.id!==expected.id||v.routerId!==expected.routerId))return 'changed';
   const condition = {
     id: v.id, pausedAt: null, routerId:v.routerId, status: v.status, updatedAt: v.updatedAt,
     profile: { updatedAt: v.profile.updatedAt },
   };
-  if (v.status === 'EXPIRED') return 'expired';
+  if (v.status === 'EXPIRED') return v.expiresAt && v.expiresAt <= now ? 'expired' : 'changed';
   if (v.expiresAt && v.expiresAt <= now) {
     const expired = await db.hotspotVoucher.updateMany({ where: condition, data: { status: 'EXPIRED' } });
     return expired.count ? 'expired' : 'changed';
@@ -31,9 +31,10 @@ export async function activateVoucher(db: PrismaClient, code: string, login: Dat
       data: { status: elapsed ? 'EXPIRED' : 'ACTIVE', firstLoginAt: login, expiresAt },
     });
     if (claimed.count !== 1) {
-      const current = await tx.hotspotVoucher.findUnique({ where: { id: v.id }, select: { pausedAt:true,routerId:true,firstLoginAt: true, status: true } });
-      if(current?.pausedAt || current?.routerId!==v.routerId)return 'changed';
-      return current?.status === 'EXPIRED' ? 'expired' : current?.firstLoginAt ? 'active' : 'changed';
+      const current = await tx.hotspotVoucher.findUnique({ where: { id: v.id }, select: { pausedAt:true,cancelledAt:true,expiresAt:true,routerId:true,firstLoginAt: true, status: true } });
+      if(!current || current.pausedAt || current.cancelledAt || current.routerId!==v.routerId)return 'changed';
+      if (current.expiresAt && current.expiresAt <= now) return 'expired';
+      return current.status === 'ACTIVE' && current.firstLoginAt ? 'active' : 'changed';
     }
     if (v.settlementPoint && !v.settledAt) {
       const {accrueVoucher} = await import('../../finance/agent-accrual');

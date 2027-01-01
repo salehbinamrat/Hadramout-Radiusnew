@@ -226,14 +226,21 @@ export async function GET(request: NextRequest) {
       const hour = 3600000, day = 24 * hour;
       const firstHour = now.getTime() - day;
       const lastDay = Math.floor((now.getTime() + ADEN_OFFSET_MS) / day) * day - ADEN_OFFSET_MS;
+      // Reconciliation records when the absence was proved, not when use
+      // ended. Only a real Stop may extend a span beyond the last receipt.
+      const observedEnd = Prisma.sql`CASE
+        WHEN acctstoptime IS NOT NULL AND COALESCE(acctterminatecause,'') NOT IN
+          ('Stale-Session-Cleanup','Session-Timeout-Cron') THEN acctstoptime
+        WHEN receivedAt<=${measuredAt} THEN receivedAt END`;
       // Count interval overlap by start/end buckets, not 48 independent scans.
       const [spans, traffic] = await Promise.all([
         prisma.$queryRaw<Array<{ firstSlot: number; lastSlot: number; kind: number; qty: bigint }>>`
           SELECT GREATEST(0,FLOOR(TIMESTAMPDIFF(MICROSECOND, ${new Date(firstHour)},acctstarttime)/3600000000)) AS firstSlot,
-            IF(acctstoptime IS NULL,23,LEAST(23,FLOOR(TIMESTAMPDIFF(MICROSECOND,${new Date(firstHour)},acctstoptime)/3600000000))) AS lastSlot,
+            LEAST(23,FLOOR(TIMESTAMPDIFF(MICROSECOND,${new Date(firstHour)},${observedEnd})/3600000000)) AS lastSlot,
             (groupname = 'hotspot' OR groupname LIKE 'hotspot-%') AS kind, COUNT(*) AS qty
           FROM radacct WHERE ${nas} AND acctstarttime <= ${now}
             AND (acctstoptime IS NULL OR acctstoptime >= ${new Date(firstHour)})
+            AND ${observedEnd} >= ${new Date(firstHour)}
           GROUP BY firstSlot,lastSlot,kind`,
         prisma.$queryRaw<Array<{ bucket: string; up: bigint; down: bigint }>>`
           SELECT DATE_FORMAT(DATE_ADD(acctstarttime, INTERVAL 3 HOUR),'%Y-%m-%d') AS bucket,
@@ -266,7 +273,10 @@ export async function GET(request: NextRequest) {
           .then(m => m.usageSeries(routers.map(r => r.id), days)).catch(() => null);
       result.sessions = {
         dailyUsage, bandwidthBasis: 'session-start', bandwidthLabel: 'إجمالي عدادات الجلسات حسب يوم بدئها',
-        hourly: sessionsData,
+        // Historical radacct has no snapshots proving empty hours. Leave
+        // gaps instead of drawing invented zeroes in an outage.
+        hourlyBasis: 'observed-session-spans',
+        hourly: sessionsData.map(bin => ({...bin, pppoe:bin.pppoe || null, hotspot:bin.hotspot || null})),
         bandwidth: bandwidthData,
       };
     }

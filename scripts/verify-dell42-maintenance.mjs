@@ -23,7 +23,7 @@ function presenceTransition(base,target) {
   if(git(['rev-parse',base+'^{tree}'])!=='96bfc831261cef0e13e5794b924b4687d581bba0'||
      git(['show',base+':VERSION'])!==PRESENCE44.fromVersion||git(['show',target+':VERSION'])!==PRESENCE44.version||
      git(['rev-parse',target+':backend/prisma'])!=='fc99e091ccc4626b392249fdff2a61be282bfd42'||
-     git(['rev-parse',target+':backend/src/server/services/network'])!=='6ca74a97f3d967535dd851e63bf47dd0675f42ec')throw Error();
+     git(['rev-parse',target+':backend/src/server/services/network'])!=='172e3b5b33c84995dc9d5a4871f2b7601b2f24e8')throw Error();
   const path='backend/prisma/migrations/'+presenceName+'/migration.sql';
   if(git(['diff','--no-renames','--name-status',base,target,'--','backend/prisma/migrations'])!=='A	'+path)throw Error();
   for(const [file,hash,mode='100644'] of [
@@ -40,8 +40,8 @@ function presenceTransition(base,target) {
   // exception for a module, site, gateway helper or privileged worker.
   const protectedTrees = {
     'backend/freeradius-config':'e04f6da0c9115618344eac23abc0ba2cd34c74c6',
-    'backend/src/app/api/radius':'f03f355a7df2cb2da53cd5aafc4888d8c571938d',
-    'backend/src/server/services/radius':'feaf4dc874870dee94a8546dab31e6613ed401cc',
+    'backend/src/app/api/radius':'70b57d809f4d839b106ef453a60cfb41e78f85a3',
+    'backend/src/server/services/radius':'203d9e5a807554d3f161bfdda8f26364fe0d7d42',
     'backend/src/server/services/mikrotik':'0ca2bd9033daa757c5b2e0704ddcc8380350328d',
     'deploy':'a9862f3c92a9c63578f940b2a2eeb46db7872eb4',
     'frontend/vps-install':'a74772dd15af1c257b641b40879d1ab6ef625cc9',
