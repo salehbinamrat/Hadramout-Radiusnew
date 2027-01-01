@@ -177,12 +177,15 @@ export async function GET(request: NextRequest) {
       };
     })();
 
+    const reserved=await prisma.managementResource.findMany({where:{kind:'profile'},select:{resourceId:true}});
     const profiles = await prisma.hotspotProfile.findMany({
       where: {
         agentAccess: true,
-        ...(access.profileIds && {id:{in:access.profileIds}}),
+        edition:null,id:{notIn:reserved.map(p=>p.resourceId),...(access.profileIds && {in:access.profileIds})},
         isActive: true,
       },
+      select:{id:true,name:true,sellingPrice:true,resellerFee:true,speed:true,validityValue:true,validityUnit:true,
+        usageQuota:true,usageDuration:true,usageDurationUnit:true,sharedUsers:true},
       orderBy: { name: 'asc' },
     });
 

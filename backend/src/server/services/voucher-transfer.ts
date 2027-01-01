@@ -25,7 +25,8 @@ export async function quoteAssignment(tx: Prisma.TransactionClient, input: Assig
     select: { ...parentSelection, ...tree, accrualPoint:true, balance:true, minBalance:true } });
   const rule = agent && distributionAccess(agent);
   const profile = await tx.hotspotProfile.findFirst({where:{id:profileId, isActive:true, agentAccess:true}});
-  if (!agent || !rule?.active || !profile || (rule.profileIds && !rule.profileIds.includes(profileId)) ||
+  if (!agent || !rule?.active || !profile ||
+      await tx.managementResource.findUnique({where:{kind_resourceId:{kind:'profile',resourceId:profileId}}}) || (rule.profileIds && !rule.profileIds.includes(profileId)) ||
       !await tx.router.findFirst({where:{id:routerId,isActive:true,authMode:'radius'},select:{id:true}}))
     throw voucherInputError('تعذّر تخصيص الباقة لهذا الموزع في الشبكة المحددة.');
   const {snapshotSellingPrice:sale, snapshotResellerFee:fee, snapshotCostPrice:cost} = snapshotVoucherPrices(profile);
@@ -77,6 +78,9 @@ async function transferInTransaction(tx: Prisma.TransactionClient, ids: string[]
       await tx.pppoeUser.count({where:{username:{in:names}}})) throw invalid('الاختيار يتضمن كرتًا موقوفًا أو اسمًا مشتركًا.');
   const target = typeof changes.profileId === 'string' ? await tx.hotspotProfile.findUnique({where:{id:changes.profileId}}) : null;
   if (changes.profileId && !target?.isActive) throw invalid('الباقة الجديدة موقوفة أو غير موجودة.');
+  if(await tx.managementResource.findFirst({where:{kind:'profile',resourceId:{in:[...new Set([
+    ...stock.map(v=>v.profileId),...(target?[target.id]:[]),
+  ])]}},select:{resourceId:true}}))throw invalid('لا يمكن نقل كروت الباقات المسندة من مسار المخزون العام.');
   const nextRouter = changes.routerId as string | null | undefined;
   const nextAgent = changes.agentId as string | null | undefined;
   if (nextRouter && !await tx.router.findFirst({where:{id:nextRouter,isActive:true,authMode:'radius'}}))

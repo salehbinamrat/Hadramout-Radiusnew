@@ -75,7 +75,8 @@ export async function createVoucherOrder(db: PrismaClient, input: NewOrder, base
       await tx.$queryRaw`SELECT id FROM hotspot_profiles WHERE id = ${buyer.profileId} LOCK IN SHARE MODE`;
       const profile = await tx.hotspotProfile.findUnique({where: {id: buyer.profileId}});
       if (!profile) throw new VoucherOrderError('الباقة غير موجودة.', 404);
-      if (!profile.isActive || !profile.eVoucherAccess) throw new VoucherOrderError('الباقة غير متاحة للشراء.', 403);
+      if (!profile.isActive || !profile.eVoucherAccess || await tx.managementResource.findUnique({
+        where:{kind_resourceId:{kind:'profile',resourceId:profile.id}},select:{resourceId:true}})) throw new VoucherOrderError('الباقة غير متاحة للشراء.', 403);
       if (expectedSellingPrice !== undefined && expectedSellingPrice !== profile.sellingPrice) {
         throw new VoucherOrderError('تغيّر سعر الباقة. اخترها مجددًا بعد مراجعة السعر.', 409);
       }

@@ -39,18 +39,24 @@ for(const [path,table,permission,fields] of [
 ]) {
   test(path+' picker loads only menu metadata after authorization',async()=>{
     const queries=[];
-    const db={[table]:{findMany:async options=>{queries.push(JSON.parse(JSON.stringify(options)));return []}}};
+    const bindings=[];
+    const db={managementResource:{findMany:async q=>{bindings.push(q);return [{resourceId:'other-owner'}];}},[table]:{findMany:async options=>{queries.push(JSON.parse(JSON.stringify(options)));return []}}};
     const get=(scope,perms,optional='')=>handler(path,db,scope,perms).GET(new Request('https://test.example/api/'+path+'?view=picker'+optional));
     assert.equal((await get(assigned,[])).status,403);
     assert.equal((await get({isDenied:true},[permission])).status,403);
     if(table==='agent')assert.equal((await get(assigned,[permission],'&routerId=B')).status,403);
     assert.equal(queries.length,0);
+    assert.equal(bindings.length,0);
     const response=await get(assigned,[permission]);
     assert.equal(response.status,200);
     assert.equal(response.headers.get('cache-control'),'private, no-store');
     assert.equal(queries.length,1);
     const [{select,where}]=queries;
     assert.deepEqual(Object.keys(select).sort(),fields.sort());
+    if(table==='hotspotProfile'){
+      assert.equal(bindings.length,1);
+      assert.deepEqual(where,{edition:null,id:{notIn:['other-owner']}});
+    }
     if(table==='router')assert.deepEqual(where,{id:{in:['A']}});
     if(table==='agent')assert.deepEqual(where,{routerId:{in:['A']}});
     if(table==='voucherTemplate')assert.deepEqual(where,{isActive:true,OR:[{routerId:null},{routerId:{in:['A']}}]});

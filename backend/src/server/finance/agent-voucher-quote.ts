@@ -53,7 +53,8 @@ export async function quoteAgentVouchers(
   const profile = await tx.hotspotProfile.findUnique({ where: { id: profileId } });
   const {profileIds} = distributionAccess(agent);
   if (!profile?.isActive || !profile.agentAccess || profile.id !== profileId ||
-      (profileIds && !profileIds.includes(profileId))) {
+      (profileIds && !profileIds.includes(profileId)) || await tx.managementResource.findUnique({
+        where:{kind_resourceId:{kind:'profile',resourceId:profileId}},select:{resourceId:true}})) {
     throw new AgentQuoteError(403, 'الباقة غير متاحة للوكيل حاليًا.');
   }
   if (agent.dailyIssueLimit !== null || agent.monthlyIssueLimit !== null) {

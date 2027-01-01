@@ -6,7 +6,7 @@ import { prisma } from '@/server/db/client'
 import { profileImpact, staleImpact } from '@/server/services/hotspot-profile-impact'
 import { parseHotspotSpeed } from '@/lib/hotspot-speed'
 import { parseProfileUsageDuration } from '@/lib/radius-quota'
-import { syncProfileToRadius, syncExistingHotspotVoucherRates } from '@/server/services/radius/hotspot-sync.service'
+import { syncProfileToRadius } from '@/server/services/radius/hotspot-sync.service'
 import { syncHotspotProfileToAllLocalRouters, deleteHotspotProfileFromAllLocalRouters } from '@/server/services/mikrotik/hotspot-profile.service'
 import { requirePermission } from '@/server/middleware/api-auth'
 import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scope'
@@ -34,9 +34,11 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'ليس لديك صلاحية عرض باقات الهوتسبوت.' }, { status: 403 });
     }
 
+    const assigned=operatorScope.isGlobal?[]:await prisma.managementResource.findMany({where:{kind:'profile'},select:{resourceId:true}});
+    const visible={edition:null,id:{notIn:assigned.map(p=>p.resourceId)}};
     if (new URL(request.url).searchParams.get('view') === 'picker') {
       const profiles = await prisma.hotspotProfile.findMany({
-        where:{edition:null},
+        where:visible,
         select: {
           id: true, name: true, sellingPrice: true, isActive: true, agentAccess: true,
           voucherTemplate: { select: { name: true } },
@@ -47,7 +49,7 @@ export async function GET(request: Request) {
     }
 
     const profiles = await prisma.hotspotProfile.findMany({
-      where:{edition:null},
+      where:visible,
       include: {
         voucherTemplate: {
           select: { id: true, name: true },
@@ -239,7 +241,11 @@ export async function PUT(request: Request) {
       }
     }
     const profile = await prisma.$transaction(async tx => {
-      if (await tx.planEdition.findUnique({where:{profileId:id}})) return null
+      // Legacy RADIUS readers resolve the profile referenced by the card. Never
+      // change it underneath issued inventory or a customer order.
+      if (await tx.planEdition.findUnique({where:{profileId:id}}) ||
+          await tx.hotspotVoucher.findFirst({where:{profileId:id},select:{id:true}}) ||
+          await tx.voucherOrder.findFirst({where:{profileId:id},select:{id:true}})) return null
       if (body.expectedImpact !== undefined) {
         const current = await profileImpact(tx, id)
         if (!current || current.snapshot !== body.expectedImpact) return null
@@ -268,7 +274,7 @@ export async function PUT(request: Request) {
         },
       })
     }, { isolationLevel:'Serializable', timeout:15000 })
-    if (!profile) return NextResponse.json({error:staleImpact}, {status:409})
+    if (!profile) return NextResponse.json({error:staleImpact+' إذا ارتبطت الباقة بكروت أو طلبات فأنشئ إصدارًا جديدًا.'}, {status:409})
 
     const syncWarnings: string[] = []
     // Auto-sync to RADIUS
@@ -280,13 +286,6 @@ export async function PUT(request: Request) {
       logError('RADIUS sync error:', syncError)
     }
 
-    // Repair only existing voucher rate attributes; never recreate credentials or reset expiry.
-    try {
-      await syncExistingHotspotVoucherRates(profile.id, previous.name)
-    } catch (syncError) {
-      syncWarnings.push('تعذرت مزامنة سرعة بعض الكروت؛ أعد المزامنة')
-      logError('Voucher rate sync error:', syncError)
-    }
     // Auto-sync to MikroTik local-only routers
     try {
       const result = await syncHotspotProfileToAllLocalRouters(profile.id, 'update')
