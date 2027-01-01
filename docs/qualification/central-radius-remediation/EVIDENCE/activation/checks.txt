@@ -1,0 +1,74 @@
+Code b8c42953864f32fd49c36b88247bab2de66b90a8
+Node 24.22.3, pnpm 11.21.0, Next 16.5.3, Prisma 6.19.3 (portable), MariaDB 11.8.9, FreeRADIUS 3.2.7, Chromium 156.0.8078.79
+Isolated disposable loopback fixtures. No physical validation.
+
+## typecheck | 2027-01-01 17:34:43 UTC | exit 0
+frontend typecheck: Done
+backend typecheck: Done
+
+## lint | 2027-01-01 17:35:03 UTC | exit 0
+frontend lint: Done
+backend lint: backend/src/app/api/network/remote-sites/[id]/route.ts
+backend lint:   106:10  warning  'username' is assigned a value but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+backend lint: ✖ 1 problem (0 errors, 1 warning)
+backend lint: Done
+
+## test | 2027-01-01 17:35:54 UTC | exit 0
+[Node]
+ℹ tests 1006
+ℹ pass 1006
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 44444.001873
+[Branding]
+ℹ tests 115
+ℹ pass 115
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 499.894907
+[FreeRADIUS archive lab]
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 451.60023
+[TypeScript]
+ℹ tests 36
+ℹ pass 36
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2664.706618
+[Vitest]
+ Test Files  7 passed (7)
+      Tests  228 passed (228)
+All local groups passed. External integration checks are separate.
+
+## frontend-build | 2027-01-01 17:31:42 UTC | exit 0
+✓ Compiled successfully in 33.0s
+  Finished TypeScript in 49s ...
+[postbuild] public/ copied to standalone/frontend/public/
+[postbuild] .next/static copied to standalone/frontend/.next/static/
+
+## backend-build | 2027-01-01 17:34:21 UTC | exit 0
+✓ Compiled successfully in 18.0s
+  Finished TypeScript in 39.7s ...
+[postbuild] iconv-lite copied from standalone pnpm store
+[postbuild] verified standalone Arabic XLSX export and import
+
+## Schema guard and syntax
+Verified schema 48 lab inputs. Production schema 45 permit refused for this candidate.
+ملفات الهجرات مطابقة 48
+PASS bash -n scripts/central-failover.lab.sh
+PASS node --check backend/tests/manager-activation.lab.cjs
+PASS Dart parse only via installed @wasm-fmt/dart_fmt 0.4.0 (MIT), no source rewrites
+admin_app 132, agent_app 55, collector_app 50, customer_app 81, shared_ui 31, technician_app 46. Parse failures 0.
+NOT_RUN local flutter analyze, flutter test (including new T71 regression), integration_test and APK builds. SDK unavailable.
+BLOCKED signed in-place upgrade and physical field tests. Base CI jobs belong only to the SHA shown in base-ci.tsv.
