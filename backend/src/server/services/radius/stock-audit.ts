@@ -44,6 +44,7 @@ export async function auditStock(db: PrismaClient, scope: OperatorScope, req: Re
             select: {
               name: true,
               isActive: true,
+              edition:{select:{profileId:true}},
               updatedAt: true,
               validityValue: true,
               validityUnit: true,
@@ -102,7 +103,7 @@ export async function auditStock(db: PrismaClient, scope: OperatorScope, req: Re
           !mode ||
           v.pausedAt ||
           v.cancelledAt ||
-          !p.isActive ||
+          (!p.isActive && !p.edition) ||
           !code ||
           group.length > 64 ||
           !(timeout > 0) ||
@@ -141,7 +142,7 @@ export async function auditStock(db: PrismaClient, scope: OperatorScope, req: Re
         const entry = { row: i + 1, profile: p.name };
         if (clash) {
           const reason =
-            v.pausedAt || v.cancelledAt || !p.isActive || !(timeout > 0)
+            v.pausedAt || v.cancelledAt || (!p.isActive && !p.edition) || !(timeout > 0)
               ? 'الكرت أو الباقة خارج الخدمة'
               : creds.some((c) => c.attribute === 'Auth-Type' && c.value === 'Reject')
                 ? 'قاعدة منع صريحة'

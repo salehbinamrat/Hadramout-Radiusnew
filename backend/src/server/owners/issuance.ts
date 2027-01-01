@@ -1,3 +1,4 @@
+import { plansEnabled, privateProfile, destinationProof, pinned, publication, issuanceEdition } from './plan-access';
 import { Prisma } from '@prisma/client';
 import { stockAvailable } from '@/server/services/voucher-evidence';
 import { z } from 'zod';
@@ -39,11 +40,20 @@ export async function options(ctx: Authority) {
     select: { id: true, name: true, createdAt: true },
   });
   const sites = await catalogue(prisma, scope);
+  const org=ctx.member.organizationId;
+  const visible=sites.filter(s=>s.ownerId===org);
+  const editions=plansEnabled()?await prisma.planEdition.findMany({where:{resource:{organizationId:org},status:'PUBLISHED'},
+    include:{destinations:destinationProof,profile:{select:{sellingPrice:true}}}}):[];
   return {
     profiles: profiles
       .filter((p) => bindings.some((b) => b.resourceId === p.id && b.proof === p.createdAt.toISOString()))
-      .map(({ id, name }) => ({ id, name })),
-    sites: sites.filter((r) => r.ownerId === ctx.member.organizationId),
+      .map(({ id, name }) => ({ id, name,targets:bindings.find(b=>b.resourceId===id)?.routerId ? [bindings.find(b=>b.resourceId===id)!.routerId!] : undefined }))
+      .filter(p=>!p.targets||visible.some(s=>p.targets!.includes(s.id)))
+      .concat(editions.filter(v=>publication(v)==='PUBLISHED'&&pinned(v.destinations,org)).map(v=>({
+        id:v.profileId,name:v.title+' · v'+v.edition+' · '+v.profile.sellingPrice+' ر.ي',
+        targets:v.destinations.map(d=>d.routerId).filter(t=>visible.some(s=>s.id===t&&s.linked)),
+      })).filter(p=>p.targets.length>0)),
+    sites: visible,
   };
 }
 
@@ -60,8 +70,9 @@ export async function review(db: DB, ctx: Authority, input: Intent, profileId: s
   const binding = await db.managementResource.findFirst({
     where: { organizationId: org, kind: 'profile', resourceId: profileId },
   });
-  if (!binding) deny();
-  const profile = await db.hotspotProfile.findUniqueOrThrow({ where: { id: profileId, isActive: true } });
+  if (!binding || (binding.routerId && (targets.length!==1||binding.routerId!==targets[0]))) deny();
+  const edition=privateProfile(profileId)?await issuanceEdition(db,profileId,org,targets):null;
+  const profile = edition?.profile ?? await db.hotspotProfile.findUniqueOrThrow({ where: { id: profileId, isActive: true } });
   if (profile.createdAt.toISOString() !== binding.proof) deny();
   const digest = fingerprint(
     JSON.stringify([
@@ -71,6 +82,7 @@ export async function review(db: DB, ctx: Authority, input: Intent, profileId: s
       ctx.member.organization.version,
       profileId,
       profile.updatedAt,
+      ...(edition?[edition.revision,edition.designId]:[]),
       total,
     ]),
   );
@@ -117,7 +129,7 @@ const splitInput = z
     kind: z.enum(['routers', 'networks']),
     profileId: id,
     lines: z
-      .array(z.object({ id, total: z.number().int().min(1).max(2000) }).strict())
+      .array(z.object({ id, profileId:id.optional(), total: z.number().int().min(1).max(2000) }).strict())
       .min(2)
       .max(64),
   })
@@ -143,10 +155,11 @@ async function planSplit(db: DB, ctx: Authority, request: z.infer<typeof splitIn
   const plans = [];
   for (const line of lines) {
     const intent = { kind, ids: [line.id] };
-    const q = await review(db, ctx, intent, profileId, line.total);
+    const q = await review(db, ctx, intent, line.profileId??profileId, line.total);
     if (!q.primaryRouter) deny();
     plans.push({
       intent,
+      profileId:line.profileId??profileId,
       total: line.total,
       routerId: q.primaryRouter,
       extra: q.extra,
@@ -178,7 +191,7 @@ export async function split(ctx: Authority, credential: Credential, input: unkno
           {
             batchCode,
             part: 1,
-            profileId: request.profileId,
+            profileId: q.profileId,
             quantity: q.total,
             totalQuantity: q.total,
             scopeIntent: q.intent,

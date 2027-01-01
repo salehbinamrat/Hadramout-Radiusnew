@@ -69,6 +69,7 @@ async function transferInTransaction(tx: Prisma.TransactionClient, ids: string[]
   const where = { id: { in: ids }, ...scope, status: 'WAITING' as const, pausedAt: null, soldAt:null, cancelledAt:null,
     OR: [{expiresAt:null},{expiresAt:{gt:new Date()}}] };
   const stock = await tx.hotspotVoucher.findMany({ where, select: { ...attributes, profile: { select: {name:true, isActive:true, agentAccess:true} }, snapshotSellingPrice:true,snapshotCostPrice:true,snapshotResellerFee:true,settlementPoint:true }, orderBy: {id:'asc'} });
+  if (stock.some(v=>/^plan-/i.test(v.profileId))) throw invalid('لا يمكن نقل شروط أو نطاق كرت صادر من إصدار ثابت.');
   if (stock.length !== ids.length || (await unlinkedRows(tx, stock)).length !== stock.length)
     throw invalid('النقل متاح للمخزون غير المستخدم وغير المباع داخل نطاقك فقط.');
   const names = stock.map(v=>v.code);

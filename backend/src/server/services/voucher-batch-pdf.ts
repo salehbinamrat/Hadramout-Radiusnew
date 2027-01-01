@@ -59,8 +59,8 @@ export async function createBatchPdf(scope: OperatorScope, body: Record<string, 
   if (snapshot.transferred) throw voucherInputError('نُقلت كروت من الدفعة. استخدم الطباعة حسب الباقة الحالية من قائمة المخزون.');
   const profile = await prisma.hotspotProfile.findUniqueOrThrow({ where: { id: profileId } });
   const routerId = first.rows[0].routerId;
-  const delegated = scope.role === 'NETWORK_ADMIN';
-  const original = templateId === '@original' || (delegated && batch.printCount > 0);
+  const original = templateId === '@original' || !!snapshot.designId || batch.printCount > 0;
+  if (snapshot.designId && snapshot.designId!==batch.printDesignId) throw changed();
   const routerProfileBinding = !templateId && routerId
     ? await prisma.routerProfileTemplate.findUnique({
         where: { routerId_profileId: { routerId, profileId } },
@@ -79,10 +79,7 @@ export async function createBatchPdf(scope: OperatorScope, body: Record<string, 
     ? routerDefaultTemplate
     : selected
     ? await prisma.voucherTemplate.findUnique({ where: { id: selected } })
-    : (await prisma.voucherTemplate.findFirst({ where: { isDefault: true, isActive: true, routerId: null }, orderBy: { id: 'asc' } }))
-      ?? (scope.isGlobal ? await prisma.voucherTemplate.findFirst({
-        where: { isDefault: true, isActive: true }, orderBy: { id: 'asc' },
-      }) : null);
+    : await prisma.voucherTemplate.findFirst({ where: { isDefault: true, isActive: true, routerId: null }, orderBy: { id: 'asc' } });
   // A default from a different NAS must not supply another owner's artwork.
   if (!scope.isGlobal && template && 'routerId' in template && template.routerId &&
       (template.routerId !== routerId || !scope.allowedRouterIds?.includes(template.routerId))) {

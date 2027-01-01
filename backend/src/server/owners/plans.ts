@@ -1,0 +1,187 @@
+import { randomUUID,createHash } from 'node:crypto';
+import { z } from 'zod';
+import { Prisma } from '@prisma/client';
+import { prisma } from '@/server/db/client';
+import { catalogue,previewScope } from '../services/voucher-scope';
+import { id,deny,authority,scoped,audit,enabled,type Credential,type Operation,type DB } from './authority';
+import { plansEnabled,publication,pinned,destinationProof } from './plan-access';
+import { pdfGrid } from '@/lib/print-sheet';
+import { parseCardDesign,designImageFromDataUrl } from '@/lib/voucher-design-file';
+
+const integer=z.number().int().min(1).max(2147483647);
+const money=z.number().int().min(0).max(2147483647);
+const quota=z.string().regex(/^[1-9]\d{0,18}$/).refine(v=>BigInt(v)<=9223372036854775807n);
+const windowTime=z.string().datetime().nullable();
+const limits=z.object({
+  maxMbps:integer.max(10000),maxBytes:quota,maxDays:integer.max(3650),
+  minPrice:money,maxPrice:money,maxFee:money,allowUnlimited:z.boolean(),direct:z.boolean(),
+}).strict().refine(v=>v.minPrice<=v.maxPrice);
+const draft=z.object({
+  title:z.string().trim().min(1).max(80).regex(/^[^<>\p{Cc}\p{Cf}]+$/u),
+  description:z.string().trim().max(256).default(''),category:z.string().trim().max(48).default(''),
+  quota:quota.nullable(),minutes:integer.max(5256000).nullable(),days:integer.max(3650),
+  up:integer.max(10000),down:integer.max(10000),price:money,fee:money,
+  startsAt:windowTime.default(null),endsAt:windowTime.default(null),
+  templateId:id.optional(),templateVersion:z.string().datetime().optional(),
+  kind:z.enum(['routers','networks','owner']),ids:z.array(id).max(256),
+}).strict().refine(v=>v.fee<=v.price && (!v.startsAt||!v.endsAt||Date.parse(v.startsAt)<Date.parse(v.endsAt)));
+const version={profileId:id,revision:integer};
+const request=z.discriminatedUnion('op',[
+  z.object({op:z.literal('list'),page:integer.max(10000).default(1),search:z.string().trim().max(80).default('')}).strict(),
+  z.object({op:z.literal('policy'),rules:limits,revision:money}).strict(),
+  z.object({op:z.literal('create'),input:draft}).strict(),
+  z.object({op:z.enum(['edit','clone']),...version,input:draft}).strict(),
+  z.object({op:z.enum(['publish','unpublish','archive','delete','request_approval','reject']),...version,reason:id}).strict()
+]);
+const current = {destinations:destinationProof,profile:true,resource:true,design:{select:{name:true,visualConfig:true}}} as const;
+type Edition=Prisma.planEditionGetPayload<{include:typeof current}>;
+function within(plan:Edition,rule:unknown){
+  const p=plan.profile, parsed=limits.safeParse(rule);
+  if(!parsed.success)return false;
+  const r=parsed.data;
+  return r.direct && p.sellingPrice>=r.minPrice && p.sellingPrice<=r.maxPrice && p.resellerFee<=r.maxFee &&
+    p.validityValue<=r.maxDays && (p.usageQuota==null?r.allowUnlimited:p.usageQuota<=BigInt(r.maxBytes)) &&
+    p.speed.split('/').every(s=>Number(s.replace(/M$/,''))<=r.maxMbps);
+}
+async function freezeDesign(db:DB,input:z.infer<typeof draft>,targets:string[],org:string) {
+  if(!input.templateId)return null;
+  const t=await db.voucherTemplate.findUnique({where:{id:input.templateId}});
+  if(!t?.isActive || !t.backgroundImage || !t.routerId || !targets.includes(t.routerId) ||
+    t.updatedAt.toISOString()!==input.templateVersion || !await db.radiusMember.findFirst({
+      where:{routerId:t.routerId,network:{organizationId:org}},
+    }))deny();
+  const {size,fit,items,mode,a4}=t.visualConfig as Record<string,unknown>;
+  const d=parseCardDesign({version:1,name:'PDF',size,fit,items,mode,background:designImageFromDataUrl(t.backgroundImage)});
+  if(!d.items.some(x=>x.field==='username') || !pdfGrid(d.size.width,d.size.height,(a4??{}) as Record<string,number>,false))deny();
+  const visualConfig=t.visualConfig as Prisma.InputJsonObject, backgroundImage=t.backgroundImage;
+  const designId=createHash('sha256').update(JSON.stringify([t.name,visualConfig])).update(backgroundImage).digest('hex');
+  await db.voucherPrintDesign.upsert({where:{id:designId},create:{id:designId,name:t.name,visualConfig,backgroundImage},update:{}});
+  return designId;
+}
+
+export async function managePlans(actor:{root:string;organizationId:string}|{credential:Credential},payload:unknown){
+  enabled();
+  if(!plansEnabled())deny();
+  const x=request.parse(payload);
+  return prisma.$transaction(async db=>{
+    const ctx='credential' in actor?await authority(db,actor.credential,true):null;
+    const org='organizationId' in actor?id.parse(actor.organizationId):ctx!.member.organizationId;
+    const who='root' in actor?actor.root:ctx!.member.userId;
+    if(!ctx && !await db.adminUser.findFirst({where:{id:who,isActive:true,role:'SUPER_ADMIN'}}))deny();
+    const organization=await db.managementOrganization.findFirst({where:{id:org,active:true}});
+    if(!organization||organization.id!==org)deny();
+    const can=(operation:Operation,targets:string[])=>!ctx || targets.every(t=>ctx.rights.get(operation)?.includes(t));
+    function requireRight(operation:Operation,targets:string[]){if(!targets.length||!can(operation,targets))deny();}
+    const scope=ctx?scoped(ctx,'plans.view'):{isGlobal:true,isDenied:false,userId:who,role:'SUPER_ADMIN',allowedRouterIds:null,allowedAreaId:null,username:who} as const;
+    const sites=(await catalogue(db,scope)).filter(s=>s.ownerId===org);
+    const ids=sites.map(s=>s.id);
+    const policy=await db.planPolicy.findUnique({where:{organizationId:org}});
+    if(x.op==='policy'){
+      if(ctx || (policy?.revision??0)!==x.revision)deny();
+      await db.planPolicy.upsert({where:{organizationId:org},create:{organizationId:org,rules:x.rules},update:{rules:x.rules,revision:{increment:1}}});
+      await audit(db,who,'PLAN_POLICY',org,null,org,{revision:x.revision+1,rules:x.rules});
+      return {ok:true};
+    }
+    if(x.op==='list'){
+      const found=await db.planEdition.findMany({where:{resource:{organizationId:org},title:{contains:x.search},
+        destinations:{some:{},every:{routerId:{in:ids}}}},include:current,
+        orderBy:[{createdAt:'desc'},{profileId:'desc'}],take:41,skip:(x.page-1)*40});
+      const visible=found.slice(0,40).filter(v=>pinned(v.destinations,org));
+      const stats=await db.hotspotVoucher.groupBy({by:['profileId','status'],where:{
+        profileId:{in:visible.filter(v=>can('plans.view_statistics',v.destinations.map(d=>d.routerId))).map(v=>v.profileId)}},
+        _count:true});
+      const templates=await db.voucherTemplate.findMany({where:{isActive:true,visualConfig:{not:Prisma.DbNull},
+        routerId:{in:ids.filter(t=>can('templates.view',[t])&&can('templates.assign',[t]))}},
+        select:{id:true,name:true,routerId:true,updatedAt:true},take:300,orderBy:{id:'asc'}});
+      return {sites,templates,more:found.length>40,...(!ctx?{policy}:{}),plans:visible.map(v=>{
+        const p=v.profile,targets=v.destinations.map(t=>t.routerId);
+        const counters=stats.filter(s=>s.profileId===v.profileId);
+        const data=v.design?.visualConfig as {size:{width:number;height:number};a4?:Record<string,number>}|undefined;
+        const grid=data && pdfGrid(data.size.width,data.size.height,data.a4??{},false);
+        return {profileId:v.profileId,title:v.title,description:v.description,category:v.category,edition:v.edition,
+          revision:v.revision,targets,status:publication(v),state:v.status,startsAt:v.startsAt,endsAt:v.endsAt,price:p.sellingPrice,
+          quota:p.usageQuota?.toString()??null,minutes:p.usageDuration,days:p.validityValue,speed:p.speed,
+          template:v.design?.name,capacity:grid?grid.rows*grid.cols:null,
+          ...(can('plans.manage_commission',targets)?{fee:p.resellerFee}:{}),
+          ...(can('plans.view_cost',targets)?{cost:p.costPrice}:{}),
+          ...(can('plans.view_statistics',targets)?{cards:counters.reduce((a,b)=>a+b._count,0),counts:counters.map(s=>({status:s.status,count:s._count}))}:{})};
+      })};
+    }
+    const prior='profileId' in x?await db.planEdition.findUnique({where:{profileId:x.profileId},include:current}):null;
+    if('profileId' in x && (!prior || prior.profileId!==x.profileId||prior.revision!==x.revision ||
+      prior.resource.organizationId!==org || !pinned(prior.destinations,org)))deny();
+    const previous=prior?.destinations.map(d=>d.routerId)??[];
+    if(prior){
+      requireRight('plans.view',previous);
+      if(x.op==='reject'){if(ctx)deny();}
+      else if(x.op!=='create')requireRight(`plans.${x.op}`,previous);
+    }
+    if('input' in x){
+      const b=x.input;
+      const q=await previewScope(db,scope,{kind:b.kind,ids:b.ids,ownerId:org});
+      const targets=q.snapshot.map(r=>r.id);
+      if(q.ownerId!==org || !targets.length)deny();
+      if(b.kind==='owner' && ctx){
+        const all=await db.radiusMember.findMany({where:{network:{organizationId:org},router:{isActive:true,authMode:'radius'}}});
+        requireRight('plans.assign_all_owned',all.map(m=>m.routerId));
+        requireRight('plans.view',all.map(m=>m.routerId));
+      }
+      requireRight(b.kind==='owner'?'plans.assign_all_owned':b.kind==='networks'?'plans.assign_networks':'plans.assign_routers',targets);
+      requireRight(x.op==='edit'?'plans.edit':'plans.create',targets);
+      requireRight('plans.manage_pricing',targets);
+      requireRight('plans.manage_limits',targets);
+      if(b.fee || prior?.profile.resellerFee)requireRight('plans.manage_commission',targets);
+      if(b.startsAt || b.endsAt)requireRight('plans.manage_schedules',targets);
+      if(b.templateId){
+        for(const op of ['plans.manage_templates','templates.view','templates.assign'] as const)requireRight(op,targets);
+      }
+      const designId=await freezeDesign(db,b,targets,org);
+      const family=x.op==='edit'?prior!.family:randomUUID();
+      const latest=await db.planEdition.findFirst({where:{family},orderBy:{edition:'desc'}});
+      if(latest && (latest.profileId!==prior?.profileId || latest.status==='ARCHIVED'))deny();
+      const edition=(latest?.edition??0)+1;
+      const profileId='plan-'+randomUUID();
+      // Disabled for legacy catalogues, automatic store sales, import and local NAS sync.
+      const p=await db.hotspotProfile.create({data:{id:profileId,name:'P'+profileId.slice(5).replaceAll('-',''),
+        speed:b.up+'M/'+b.down+'M',sharedUsers:1,validityUnit:'DAYS',validityValue:b.days,
+        usageQuota:b.quota?BigInt(b.quota):null,usageDuration:b.minutes,usageDurationUnit:'MINUTES',
+        costPrice:b.price-b.fee,resellerFee:b.fee,sellingPrice:b.price,isActive:false,agentAccess:false,eVoucherAccess:false}});
+      await db.managementResource.create({data:{resourceId:profileId,organizationId:org,kind:'profile',proof:p.createdAt.toISOString()}});
+      const members=await db.radiusMember.findMany({where:{routerId:{in:targets},network:{organizationId:org}}});
+      if(members.length!==targets.length)deny();
+      await db.planEdition.create({data:{profileId,title:b.title,description:b.description,category:b.category,designId,
+        family,edition,createdBy:who,status:'DRAFT',startsAt:b.startsAt?new Date(b.startsAt):null,endsAt:b.endsAt?new Date(b.endsAt):null,
+        destinations:{createMany:{data:members.map(({routerId,networkId,assignedAt})=>({routerId,networkId,assignedAt}))}}}});
+      await audit(db,who,'PLAN_DRAFT',org,ctx?.member??null,profileId,{family,edition,targets,previous:prior?.profileId??null});
+      return {profileId,edition,revision:1,targets};
+    }
+    if(!prior)deny();
+    const {profileId,revision}=prior;
+    const action=x.op;
+    if(action==='delete'){
+      if(prior.status!=='DRAFT'||await db.planEdition.count({where:{family:prior.family}})!==1)deny();
+      await db.planEdition.delete({where:{profileId,revision}});
+      await db.hotspotProfile.delete({where:{id:profileId}});
+      await db.managementResource.delete({where:{kind_resourceId:{kind:'profile',resourceId:profileId}}});
+    }else{
+      const states={publish:'PUBLISHED',unpublish:'UNPUBLISHED',archive:'ARCHIVED',request_approval:'PENDING_APPROVAL',reject:'REJECTED'} as const;
+      if(prior.status==='ARCHIVED'||(action==='reject'&&prior.status!=='PENDING_APPROVAL')||
+        (action==='request_approval'&&!['DRAFT','REJECTED'].includes(prior.status))||
+        (action==='unpublish'&&prior.status!=='PUBLISHED'))deny();
+      if(action==='publish'){
+        if(!['DRAFT','PENDING_APPROVAL','UNPUBLISHED'].includes(prior.status) || (ctx && !within(prior,policy?.rules)) ||
+          (prior.endsAt && prior.endsAt<=new Date()) || previous.some(t=>!sites.some(s=>s.id===t&&s.linked)))deny();
+        const siblings=await db.planEdition.findMany({where:{family:prior.family,profileId:{not:profileId},status:'PUBLISHED'},include:current});
+        for(const s of siblings){
+          const other=s.destinations.map(d=>d.routerId);
+          if(s.edition>prior.edition || !pinned(s.destinations,org) || s.resource.organizationId!==org)deny();
+          requireRight('plans.unpublish',other);
+          await db.planEdition.update({where:{profileId:s.profileId,revision:s.revision},data:{status:'UNPUBLISHED',revision:{increment:1}}});
+        }
+      }
+      await db.planEdition.update({where:{profileId,revision},data:{status:states[action],revision:{increment:1}}});
+    }
+    await audit(db,who,'PLAN_'+action.toUpperCase(),org,ctx?.member??null,profileId,{revision,from:prior.status,reason:x.reason});
+    return {ok:true};
+  },{isolationLevel:'Serializable',timeout:20000});
+}

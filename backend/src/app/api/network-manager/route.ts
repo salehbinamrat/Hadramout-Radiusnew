@@ -96,6 +96,7 @@ export async function POST(req: NextRequest) {
           'logout',
           'switch',
           'read',
+          'plans',
           'options',
           'preview',
           'issue',
@@ -185,6 +186,9 @@ export async function POST(req: NextRequest) {
         break;
       case 'batches':
         result = await batchHistory(ctx, body.data);
+        break;
+      case 'plans':
+        result=await (await import('@/server/owners/plans')).managePlans({credential:credentials},body.data);
         break;
       case 'options':
         result = await options(ctx);

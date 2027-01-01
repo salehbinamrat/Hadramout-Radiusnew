@@ -346,12 +346,18 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
     }
 
     const profile = await tx.hotspotProfile.findUnique({ where: { id: profileId } });
-    if (!profile?.isActive) throw voucherInputError('الباقة غير موجودة أو موقوفة.', 'NOT_FOUND');
+    const {privateProfile,issuanceEdition}=await import('../owners/plan-access');
+    const edition=privateProfile(profileId) && scope?.ownerId && !agentId && routerId &&
+      (delegation || session?.user?.role==='SUPER_ADMIN')
+      ? await issuanceEdition(tx,profileId,scope.ownerId,[routerId,...extra]) : null;
+    if (!profile || (!profile.isActive && !edition)) throw voucherInputError('الباقة غير موجودة أو موقوفة.', 'NOT_FOUND');
     if (routerId && await tx.router.count({
       where:{id:{in:[routerId,...extra]},isActive:true,authMode:'radius'},
     }) !== extra.length+1) throw voucherInputError('اختر راوترات نشطة تعمل بنظام RADIUS.');
     const prices = snapshotVoucherPrices(profile);
-    const profileSnapshot = voucherProfileSnapshot(profile);
+    const snapshot = voucherProfileSnapshot(profile);
+    const profileSnapshot = edition ? JSON.stringify({...JSON.parse(snapshot),name:edition.title,
+      edition:edition.edition,profileId,designId:edition.designId}) : snapshot;
     if (batch.issued && batch.profileSnapshot !== profileSnapshot) {
       throw voucherInputError('تغيّرت الباقة أو أسعارها. حُفظت الأجزاء السابقة. راجع الباقة قبل متابعة الإصدار.');
     }
@@ -387,7 +393,7 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
     await tx.voucherIssueBatch.update({
       where: { batchCode },
       data: {
-        issued, profileSnapshot,
+        issued, profileSnapshot, ...(edition?.designId?{printDesignId:edition.designId}:{}),
         parts: [...parts, { number: part, count: result.count, issuedAt: new Date().toISOString() }],
       },
     });

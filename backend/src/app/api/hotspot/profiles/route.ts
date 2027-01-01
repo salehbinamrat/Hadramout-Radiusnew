@@ -36,6 +36,7 @@ export async function GET(request: Request) {
 
     if (new URL(request.url).searchParams.get('view') === 'picker') {
       const profiles = await prisma.hotspotProfile.findMany({
+        where:{edition:null},
         select: {
           id: true, name: true, sellingPrice: true, isActive: true, agentAccess: true,
           voucherTemplate: { select: { name: true } },
@@ -46,6 +47,7 @@ export async function GET(request: Request) {
     }
 
     const profiles = await prisma.hotspotProfile.findMany({
+      where:{edition:null},
       include: {
         voucherTemplate: {
           select: { id: true, name: true },
@@ -237,6 +239,7 @@ export async function PUT(request: Request) {
       }
     }
     const profile = await prisma.$transaction(async tx => {
+      if (await tx.planEdition.findUnique({where:{profileId:id}})) return null
       if (body.expectedImpact !== undefined) {
         const current = await profileImpact(tx, id)
         if (!current || current.snapshot !== body.expectedImpact) return null

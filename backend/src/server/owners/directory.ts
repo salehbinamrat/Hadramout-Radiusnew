@@ -294,7 +294,7 @@ export async function administer(actor: string, input: unknown) {
         }
         let proof: string;
         if (x.kind === 'profile') {
-          if (routerId) deny();
+          if (routerId && !await db.radiusMember.findFirst({where:{routerId,network:{organizationId:org}}})) deny();
           const row = await db.hotspotProfile.findUniqueOrThrow({ where: { id: resourceId, isActive: true } });
           proof = row.createdAt.toISOString();
         } else if (x.kind === 'antenna') {
