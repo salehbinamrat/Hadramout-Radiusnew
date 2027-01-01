@@ -490,6 +490,37 @@ async function main() {
     const reader=await adminFor('balanceop','vouchers.balance.view');
     const read=await call('balance',{card:pair[1].id,batchCode:two.batchCode},reader);
     assert.equal(read.status,200);assert.ok(!JSON.stringify(await read.json()).includes(pair[1].code));
+    const applyPlan = async (user, input, hard, retired) => {
+      const previewResponse = await call('removal',input,user);
+      assert.equal(previewResponse.status,200);
+      const result = await previewResponse.json();
+      assert.equal(result.hard,hard);
+      assert.equal(result.retired,retired);
+      const confirmed = await call('removal',{...input,action:'confirm',token:result.token},user);
+      assert.equal(confirmed.status,200);
+      const receipt=await confirmed.json();
+      assert.equal(receipt.hard,hard);
+      assert.equal(receipt.retired,retired);
+    };
+    await applyPlan(old,expired,0,1);
+    assert.ok((await db.hotspotVoucher.findUniqueOrThrow({where:{id:pair[1].id}})).retiredAt);
+    for(const scope of ['selected','batch']) {
+      const batchCode = 'BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
+      assert.equal((await issue(ctx,app,{...two,batchCode})).issued,2);
+      const ids=(await db.hotspotVoucher.findMany({where:{batchCode}})).map(row=>row.id);
+      assert.equal(ids.length,2);
+      if(scope==='selected'){
+        const disconnectOnly=await adminFor('disconnectonly','vouchers.disconnect');
+        assert.equal((await call('removal',{...single,ids:[ids[0]],filters:{batchCode}},disconnectOnly)).status,403);
+        await applyPlan(many,{...request,ids,filters:{batchCode}},2,0);
+        assert.equal(await db.hotspotVoucher.count({where:{batchCode}}),0);
+      }else{
+        await applyPlan(batchUser,{...expired,scope,filters:{batchCode}},0,2);
+        assert.equal(await db.hotspotVoucher.count({where:{batchCode,retiredAt:{not:null}}}),2);
+        scopeFixtures.push(...ids);
+      }
+    }
+    console.log('PASS C07 C08 C09 C11 separate grants confirmed bulk delete, expired and whole batch retire, disconnect alone denied');
     console.log('PASS C04-C09 C27 A46 single/bulk/batch/expired, retained unused card, masked balance and lost-response receipt');
   }
   const historyCard = { ...disposable, batchCode: 'BATCH-' + randomUUID().replaceAll('-', '').slice(0,24) };
@@ -628,7 +659,8 @@ async function main() {
   await assert.rejects(admin(changed));
   await assert.rejects(authority(db, app));
   await assert.rejects(issue(ctx, app, body));
-  assert.equal(await db.hotspotVoucher.count({where:{id:{in:scopeFixtures}}}),2);
+  assert.equal(scopeFixtures.length,4);
+  assert.equal(await db.hotspotVoucher.count({where:{id:{in:scopeFixtures},retiredAt:{not:null}}}),4);
   // The additional archive fixture survives revocation and must remain protected.
   assert.equal(await db.hotspotVoucher.count({where:{id:joint.id,retiredAt:{not:null},status:'SOLD'}}),1);
   assert.equal(await db.hotspotVoucher.count({where:{id:{notIn:[used.id,joint.id,...assignedIds,...scopeFixtures]}}}),10);
