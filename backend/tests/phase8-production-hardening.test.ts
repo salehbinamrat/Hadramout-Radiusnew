@@ -210,7 +210,7 @@ describe('Phase 8 — Final Production Hardening', () => {
       // a digit before '_' and reverses two same-day historical migrations.
       const qualified = JSON.parse(readFile(path.join(ROOT, '../deploy/migrations-v24.json')));
       expect(Object.keys(qualified).slice(0, 2)).toEqual(['0_init', '20261213_p0_central_radius_and_templates']);
-      expect(Object.keys(qualified)).toHaveLength(49);
+      expect(Object.keys(qualified)).toHaveLength(50);
       expect(Object.keys(qualified).slice(25)).toEqual([
         '20261226001000_phase24_voucher_composite_indexes',
         '20261226002000_phase30_radacct_archive',
@@ -236,6 +236,7 @@ describe('Phase 8 — Final Production Hardening', () => {
         '20270101000300_radius_remediation',
         '20270101000400_router_custody',
         '20270101000500_voucher_retirement',
+        '20270101000600_plan_editions',
       ]);
       expect(Object.keys(qualified).slice(12, 25)).toEqual(['20261220001000_v24_topup_requests', '20261220002000_v24_network_inventory', '20261220003000_v24_voucher_code_history','20261220004000_v24_starlink_links','20261220005000_v24_voucher_pause','20261220006000_v24_topup_retry','20261220007000_agent_distribution','20261220008000_agent_cash','20261220009000_agent_credit','20261220010000_agent_profile_access','20261220011000_agent_settlement','20261220012000_agent_login','20261220013000_airmax_monitoring']);
       expect(dirs.sort()).toEqual(Object.keys(qualified).sort());
