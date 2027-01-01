@@ -22,11 +22,11 @@ export function checkDelegationBoundary(target) {
   // Match all reviewed protected trees, including modes. Only the pinned
   // schema, deploy and service inputs can differ from the verified schema-45 control.
   for (const [dir, oid] of [
-    ['backend/prisma', 'd96a665e839ec82aa7bde9a2f6b484b626036cb0'],
+    ['backend/prisma', '3dd201300c239f5506dc96e6c3acca9813dc853b'],
     ['backend/src/server/services/radius', 'a44ebf3f7851841160d41e396904ac77ebee2ba7'],
     ['backend/src/server/services/network', '722fb216156e7357b946d4e43992661f8f6dfd6e'],
     ['backend/src/server/services/voucher-access.ts', '1428cb1b363a8188d423ad4e9f2940fb86299b13'],
-    ['deploy', 'f81fc600e913fd95abeea3883165116438964e0a'],
+    ['deploy', '31415f4cfe7fea6959ab71b2093467112b801d7a'],
   ]) assert.equal(git(['rev-parse', target + ':' + dir]), oid);
   assert.equal(git(['diff', '--no-renames', '--name-status', control, target, '--',
     'backend/prisma/migrations']), 'A\tbackend/prisma/migrations/20270101000200_network_delegation/migration.sql\nA\tbackend/prisma/migrations/20270101000300_radius_remediation/migration.sql');

@@ -276,6 +276,38 @@ async function main() {
     await db.voucherIssueBatch.findUniqueOrThrow({ where: { batchCode: body.batchCode } })
   ).printCount;
   assert.equal(printedAfterDelegation, 3);
+  // Revoke after PDFKit finishes the document and before the final claim.
+  // Use the real transaction and a second committed write, no fake decisions.
+  const race = await staff('revokedprinter',printing.map(op=>rule(op,['r1','r2','r3'])));
+  const PDFDocument = require('pdfkit');
+  const {fingerprint}=require('../src/server/owners/authority.ts');
+  const originalEnd=PDFDocument.prototype.end;
+  const originalTransaction=db.$transaction;
+  let rendered=false;
+  let interrupted=false;
+  try {
+    PDFDocument.prototype.end=function(...args){
+      const result=originalEnd.apply(this,args);
+      rendered=true;
+      return result;
+    };
+    db.$transaction=async function(...args){
+      if(rendered && !interrupted){
+        interrupted=true;
+        await db.managementSession.update({where:{digest:fingerprint(race)},data:{revokedAt:new Date()}});
+      }
+      return originalTransaction.apply(db,args);
+    };
+    const denied=await outputReceipt(race,true);
+    assert.ok(rendered && interrupted);
+    assert.equal(denied.status,403);
+    assert.ok(!denied.headers.get('content-type')?.includes('pdf'));
+  } finally {
+    db.$transaction=originalTransaction;
+    PDFDocument.prototype.end=originalEnd;
+  }
+  assert.equal((await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:body.batchCode}})).printCount,3);
+  console.log('PASS R22 revoked after PDF render, final transaction refused PDF and print count unchanged');
   assert.equal((await history(narrow)).batches.length, 0);
   assert.equal((await outputReceipt(narrow, true)).status, 403);
   assert.equal((await call('batches', { page: 1 }, issuer)).status, 403);

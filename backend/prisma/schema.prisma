@@ -4388,6 +4388,7 @@ model managementEvent {
 
 // Index of origin only. No copy of money, balances or payment status.
 model managementOrigin {
+  installerId String?
   areaId String?
   @@index([kind,routerId,recordId],map:"origin_site")
   kind String @db.VarChar(24)

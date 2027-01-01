@@ -15,7 +15,7 @@ echo '2cc427eb61a9fde4366f1cb8d1b5b63377e27748422e97c88f289fc5e5f5d166  backend/
 
 node scripts/delegation-boundary-lab.mjs "$GITHUB_SHA"
 echo '02375b1dc08c461f2dc5042724f0170d177ddd59e760060573b0049653010707  backend/prisma/migrations/20270101000200_network_delegation/migration.sql' | sha256sum -c -
-echo '3cc4121aba3bde5ae5d9327ab5c63f11842c1bb0db2326a60e65088faecc4cc0  backend/prisma/migrations/20270101000300_radius_remediation/migration.sql' | sha256sum -c -
+echo 'dfb3a70a4a280ecd36ad8f7aecebc12c9549328878cdeec0bb9b61e38414f90a  backend/prisma/migrations/20270101000300_radius_remediation/migration.sql' | sha256sum -c -
 if node scripts/verify-dell42-maintenance.mjs transition 903835eb662146e8b6b328b6c2bd9bce95645dda "$GITHUB_SHA" 2>/dev/null; then exit 1; fi
 
 # Reuse the real candidate build, Nginx, DB, API and FreeRADIUS fixture.

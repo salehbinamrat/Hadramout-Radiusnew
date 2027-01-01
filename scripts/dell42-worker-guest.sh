@@ -532,7 +532,7 @@ verify-success)
   echo "02375b1dc08c461f2dc5042724f0170d177ddd59e760060573b0049653010707  $sqlfile" | sha256sum -c -
   mariadb -uroot dell42_lab <"$sqlfile"
   sqlfile=/root/delegation-source/backend/prisma/migrations/20270101000300_radius_remediation/migration.sql
-  echo "3cc4121aba3bde5ae5d9327ab5c63f11842c1bb0db2326a60e65088faecc4cc0  $sqlfile" | sha256sum -c -
+  echo "dfb3a70a4a280ecd36ad8f7aecebc12c9549328878cdeec0bb9b61e38414f90a  $sqlfile" | sha256sum -c -
   mariadb -uroot dell42_lab <"$sqlfile"
   [[ $(sql "SELECT COUNT(*) FROM radius_service_intervals") == 0 ]]
   [[ $(sql "SELECT COUNT(*) FROM management_memberships") == 0 ]]

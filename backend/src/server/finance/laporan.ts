@@ -43,9 +43,10 @@ function scopeSql(scope: OperatorScope, router: string, installer: string, histo
     if (!restrictions.length) throw new ReportError(403, 'لا يوجد نطاق مسموح للتقرير.');
   }
   if (router && router !== 'all') restrictions.push(Prisma.sql`${site} = ${router}`);
+  const technician = historical ? Prisma.sql`o.installerId` : Prisma.sql`u.installer_id`;
   const filter = parseInstallerFilter(installer);
-  if (filter.kind === 'one') restrictions.push(Prisma.sql`u.installer_id = ${filter.id}`);
-  if (filter.kind === 'none') restrictions.push(Prisma.sql`u.installer_id IS NULL`);
+  if (filter.kind === 'one') restrictions.push(Prisma.sql`${technician} = ${filter.id}`);
+  if (filter.kind === 'none') restrictions.push(Prisma.sql`${technician} IS NULL`);
   return restrictions.length ? Prisma.join(restrictions, ' AND ') : Prisma.sql`1 = 1`;
 }
 
@@ -87,7 +88,8 @@ const groupedMetrics = Prisma.sql`
   SUM(r.totalAmount) AS totalAmount`;
 
 function queryFor(type: string, from: Date, until: Date, status: string, scope: Prisma.Sql, legacy: boolean, liveScope: Prisma.Sql) {
-  const installer = Prisma.sql`LEFT JOIN installers t ON t.id = u.installer_id`;
+  const installer = type==='customer' ? Prisma.sql`LEFT JOIN installers t ON t.id = u.installer_id`
+    : Prisma.sql`LEFT JOIN installers t ON t.id=o.installerId`;
   const customer = Prisma.sql`LEFT JOIN pppoe_users u ON u.id = i.userId`;
   const names = Prisma.sql`i.invoiceNumber, i.customerName, i.customerUsername, i.customerPhone, t.name AS installerName`;
   const namesVersion = Prisma.sql`r.invoiceNumber, r.customerName, r.customerUsername, r.customerPhone, r.installerName`;
@@ -122,7 +124,9 @@ function queryFor(type: string, from: Date, until: Date, status: string, scope: 
           CASE WHEN ${externalReceipt} THEN 'external' WHEN ${completedPayment} THEN 'internal'
             ELSE 'unsettled' END AS settlementKind
         FROM payments p JOIN invoices i ON i.id = p.invoiceId
-          LEFT JOIN management_origins o ON o.kind='receipt' AND o.recordId=p.id ${customer} ${installer}
+          LEFT JOIN management_origins o ON o.recordId=p.id AND
+          o.kind=IF(${completedPayment} OR EXISTS (SELECT 1 FROM management_origins settled
+            WHERE settled.kind='receipt' AND settled.recordId=p.id),'receipt','payment') ${customer} ${installer}
         WHERE ${scope} AND p.paidAt >= ${from} AND p.paidAt < ${until} ${filter}`,
       metrics: Prisma.sql`SUM(r.amount) AS totalAmount,
         SUM(IF(r.settlementKind = 'external', r.amount, 0)) AS collectedAmount,
@@ -170,7 +174,7 @@ function queryFor(type: string, from: Date, until: Date, status: string, scope: 
     rows: Prisma.sql`SELECT r.installerId, t.name AS installerName, t.isActive, SUM(r.customerCount) AS customers,
       ${invoiceMetrics}
       FROM (
-        SELECT u.installer_id AS installerId, i.id, i.status, i.amount, 0 AS customerCount ${billed}
+        SELECT o.installerId AS installerId, i.id, i.status, i.amount, 0 AS customerCount ${billed}
         UNION ALL
         SELECT u.installer_id, NULL, NULL, 0, 1 FROM pppoe_users u WHERE ${liveScope}
       ) r LEFT JOIN installers t ON t.id = r.installerId

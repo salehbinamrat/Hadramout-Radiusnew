@@ -43,21 +43,32 @@ WHERE (c.service IS NULL OR c.service IN ('hotspot','both')) AND
 -- Never look up a present-day customer assignment to backfill a historical
 -- area. Unknown rows remain outside all area-constrained reports.
 ALTER TABLE management_origins ADD COLUMN IF NOT EXISTS areaId VARCHAR(191),
+ ADD COLUMN IF NOT EXISTS installerId VARCHAR(191),
  ADD INDEX IF NOT EXISTS origin_site (kind,routerId,recordId);
 CREATE OR REPLACE TRIGGER capture_invoice_area AFTER INSERT ON invoices
 FOR EACH ROW FOLLOWS management_invoice_origin
  UPDATE management_origins o JOIN pppoe_users u ON u.id=NEW.userId
- SET o.areaId=u.areaId WHERE o.kind='invoice' AND o.recordId=NEW.id;
+ SET o.areaId=u.areaId,o.installerId=u.installer_id WHERE o.kind='invoice' AND o.recordId=NEW.id;
 CREATE OR REPLACE TRIGGER capture_receipt_area AFTER INSERT ON payments
 FOR EACH ROW FOLLOWS management_payment_origin
  UPDATE management_origins o JOIN invoices i ON i.id=NEW.invoiceId JOIN pppoe_users u ON u.id=i.userId
- SET o.areaId=u.areaId WHERE o.kind='receipt' AND o.recordId=NEW.id;
+ SET o.areaId=u.areaId,o.installerId=u.installer_id WHERE o.kind='receipt' AND o.recordId=NEW.id;
 CREATE OR REPLACE TRIGGER capture_settlement_area AFTER UPDATE ON payments
 FOR EACH ROW FOLLOWS management_completed_origin
  UPDATE management_origins o JOIN invoices i ON i.id=NEW.invoiceId JOIN pppoe_users u ON u.id=i.userId
- SET o.areaId=u.areaId WHERE o.kind='receipt' AND o.recordId=NEW.id
+ SET o.areaId=u.areaId,o.installerId=u.installer_id WHERE o.kind='receipt' AND o.recordId=NEW.id
  AND OLD.status NOT IN ('completed','paid','success') AND NEW.status IN ('completed','paid','success')
  AND o.areaId IS NULL AND o.routerId=u.routerId;
+
+-- A pending or reversed payment is still a financial record. It is not a
+-- receipt. Keep its creation context distinct from a later settlement.
+CREATE OR REPLACE TRIGGER capture_payment_origin AFTER INSERT ON payments
+FOR EACH ROW FOLLOWS capture_receipt_area
+ INSERT INTO management_origins(kind,recordId,organizationId,networkId,routerId,areaId,installerId)
+ SELECT 'payment',NEW.id,n.organizationId,n.id,u.routerId,u.areaId,u.installer_id
+ FROM invoices i LEFT JOIN pppoe_users u ON u.id=i.userId
+ LEFT JOIN radius_members r ON r.routerId=u.routerId LEFT JOIN radius_networks n ON n.id=r.networkId
+ WHERE i.id=NEW.invoiceId AND NEW.status NOT IN ('completed','paid','success');
 
 -- Verified observation policy, not a router provisioning instruction. A
 -- changed NAS identity automatically invalidates its old calibration.

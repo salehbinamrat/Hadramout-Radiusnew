@@ -10,7 +10,7 @@ test('Freeze, disconnect, retry and restore only the suspended balance', async t
   assert.equal(url.host,'127.0.0.1:3306');
   assert.equal(url.pathname,'/phase2_print');
   assert.equal(process.env.DATABASE_URL,process.env.TEST_DATABASE_URL);
-  const db = globalThis.prisma = new PrismaClient();
+  const db = globalThis.prisma = new PrismaClient(require('../prisma/lab-driver.ts').labDriver());
   const {changeVoucherAccess} = require('../src/server/services/voucher-access.ts');
   const {activateVoucher} = require('../src/server/services/radius/voucher-activation.ts');
   const {deleteVoucherSelection} = require('../src/server/services/voucher-deletion.ts');

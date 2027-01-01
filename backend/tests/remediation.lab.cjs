@@ -129,7 +129,13 @@ async function main() {
   const pre = await previewScope(db, sa, { ...intent, ownerId: org });
   const delegated = await review(db, ctx, intent, 'plan', 1).catch(() => null);
   console.log('R05 R06 targets with pending router', pre.snapshot.length, delegated?.snapshot.length ?? 'denied');
+  const pinned=await generate({...intent,ownerId:org});
+  assert.equal(await check(pinned,3),'deny');
   await seen('r3');
+  assert.equal(await check(pinned,3),'deny');
+  assert.equal(await check(pinned,2),'voucher');
+  assert.notEqual((await review(db,ctx,intent,'plan',1)).digest,delegated.digest);
+  console.log('R07 late link did not extend an issued scope and invalidated pending preview');
   const q = await review(db, ctx, intent, 'plan', 1);
   const body = { total: 1, profileId: 'plan', digest: q.digest, intent, part: 1, batchCode: batch() };
   await issue(ctx, app, body);
