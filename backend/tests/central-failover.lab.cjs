@@ -101,7 +101,25 @@ async function main(){
       proc.stdin.end(input);
     })));
   }
-  const request=port=>spawnSync('radclient',args(port),{input,encoding:'utf8',timeout:11000});
+  const request=port=>{
+    // Keep the full transcript off the log and independent of the debug
+    // pipe's buffering. Unlink before launch, bound reads, and still require
+    // the actual reply type, not just a successful process status.
+    const fs=require('node:fs');
+    const file=require('node:path').join(process.env.FR,'.reply-'+randomUUID());
+    const fd=fs.openSync(file,'wx+',0o600);
+    try {
+      fs.unlinkSync(file);
+      const result=spawnSync('radclient',args(port),{
+        input,encoding:'utf8',timeout:11000,stdio:['pipe',fd,'pipe'],
+      });
+      const bytes=fs.fstatSync(fd).size;
+      assert.ok(bytes<=1024*1024);
+      const data=Buffer.alloc(bytes);
+      assert.equal(fs.readSync(fd,data,0,bytes,0),bytes);
+      return {...result,stdout:data.toString('utf8')};
+    } finally { fs.closeSync(fd); }
+  };
   const began=performance.now();let reply=request(38152);
   if(!/Received (Access-Accept|Access-Reject|Accounting-Response)/.test(reply.stdout) && (primary.signalCode!==null || primary.exitCode!==null)){
    console.log('primary unavailable; authorized secondary');
@@ -109,9 +127,14 @@ async function main(){
   }
   const text=reply.stdout+reply.stderr;
   console.log('round trip',stage,Math.round(performance.now()-began),'ms');
-  if(!auth&&deny){assert.ok(!text.includes("Received Accounting-Response"));return}
+  if(!auth&&deny){
+    assert.ok(!text.includes("Received Accounting-Response"));
+    assert.ok(/No reply/i.test(text) && !reply.signal && !reply.error,'No validated accounting timeout');
+    return;
+  }
   if(!/Received (Access-Accept|Access-Reject|Accounting-Response)/.test(text)){
    console.error('RADIUS response missing',stage,{peer,status:reply.status,signal:reply.signal,
+     sent:/Sent Accounting-Request/.test(text),received:/Received/.test(text),
      timeout:/No reply|timeout/i.test(text),invalid:/invalid|malformed|failed/i.test(text),
      clientError:reply.error?.code,stdoutBytes:reply.stdout.length,stderrBytes:reply.stderr.length});
   }
