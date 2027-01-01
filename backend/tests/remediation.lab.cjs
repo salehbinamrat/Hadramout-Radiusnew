@@ -333,8 +333,71 @@ async function main() {
   }
   console.log('R28 legacy invoice and cash without organization visible to root only');
   assert.deepEqual(after.sort(), ['OK', 'SIMULTANEOUS_LIMIT']);
+  await testWorkerLoss(age);
 }
-main()
+
+// Use a separate process and a real MariaDB connection. Lose the worker
+// after one page commits and while the next page is still in flight.
+const replay = (client) => reconcileStaleSessions(client, async () => [], async () => [], 15, { routerIds: ['r2'] });
+async function stopInSecondPage() {
+  let pages = 0;
+  const worker = new Proxy(db, {
+    get(target, key) {
+      if (key !== '$transaction') return target[key];
+      return (work, options) => target.$transaction(async (tx) => {
+        const count = await work(tx);
+        pages++;
+        if (pages === 2 && count === 1) process.exit(75);
+        return count;
+      }, options);
+    },
+  });
+  await replay(worker);
+  assert.fail('Expected the worker to exit in an uncommitted transaction');
+}
+
+async function testWorkerLoss(age) {
+  const cards = Array.from({ length: 501 }, (_, i) => ({
+    code: randomUUID().replaceAll('-', '').slice(0, 16),
+    id: 'worker-' + i, profileId: 'plan', routerId: 'r2', createdAt: new Date(+age - 10000),
+  }));
+  await db.hotspotVoucher.createMany({ data: cards });
+  await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SET timestamp=UNIX_TIMESTAMP()-7200`;
+    try {
+      await tx.radacct.createMany({ data: cards.map(({code, id}) => ({
+        username: code, nasipaddress: ip(2), acctsessionid: id, acctuniqueid: id,
+        acctstarttime: age, acctupdatetime: age, acctsessiontime: 150,
+        acctinputoctets: 150n, acctoutputoctets: 100n, calledstationid: '',
+        callingstationid: '', acctterminatecause: '', framedipaddress: '',
+      })) });
+    } finally {
+      await tx.$executeRaw`SET timestamp=DEFAULT`;
+    }
+  }, { timeout: 30000 });
+  const where = { acctuniqueid: { startsWith: 'worker-' } };
+  const check = async (expected) => {
+    const rows = await db.radacct.findMany({ where, select: {
+      radacctid:true, acctstoptime:true, acctinputoctets:true, acctoutputoctets:true, acctsessiontime:true,
+    }});
+    assert.equal(rows.length, 501);
+    assert.equal(rows.filter((r) => r.acctstoptime).length, expected);
+    assert.ok(rows.every((r) => r.acctinputoctets === 150n && r.acctoutputoctets === 100n && Number(r.acctsessiontime) === 150));
+    const ids = new Set(rows.map((r) => String(r.radacctid)));
+    const logs = await db.activityLog.findMany({ where: { action:'SESSION_RECONCILED' }, select: { metadata:true } });
+    const settled = logs.flatMap((log) => JSON.parse(log.metadata).ids).filter((id) => ids.has(id));
+    assert.equal(settled.length, expected);
+    assert.equal(new Set(settled).size, expected);
+  };
+  const child = require('node:child_process').spawnSync(process.execPath, [...process.execArgv, __filename, '--drop-worker'], {timeout:60000});
+  assert.equal(child.status, 75, 'worker never reached the second transaction');
+  await check(500);
+  assert.equal((await replay(db)).closed, 1);
+  assert.equal((await replay(db)).closed, 0);
+  await check(501);
+  console.log('PASS R30 worker loss mid-transaction, 500 committed, 1 resumed, 0 repeated, unique audit and unchanged counters');
+}
+(process.argv.includes('--drop-worker') ? stopInSecondPage() : main())
   .catch((e) => {
     console.error(e);
     process.exitCode = 1;

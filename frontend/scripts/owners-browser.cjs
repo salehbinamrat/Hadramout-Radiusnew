@@ -100,6 +100,37 @@ module.exports = async function test({ handler, organizationId, verify }) {
     await snap('network-manager');
     await page.setViewportSize({ width: 390, height: 844 });
     await snap('network-manager-narrow');
+    // R36. Hold a real background refresh after decoding its response. This
+    // exercises the stale-result guard even when fetch itself cannot be aborted.
+    const network = page.getByLabel('الشبكة', { exact: true });
+    await network.selectOption({ label: 'نجم نت' });
+    await page.getByText('74 حسابًا').waitFor();
+    await page.evaluate(() => {
+      const decode = Response.prototype.json;
+      Response.prototype.json = async function () {
+        const body = await decode.call(this);
+        if (new URL(this.url).pathname === '/api/network-manager') {
+          Response.prototype.json = decode;
+          await new Promise((release) => { window.releaseOld = release; });
+          window.returnedOld = true;
+        }
+        return body;
+      };
+      window.dispatchEvent(new Event('online'));
+    });
+    await page.waitForFunction(() => typeof window.releaseOld === 'function');
+    await network.selectOption({ label: 'تريم' });
+    const pending = page.getByRole('heading', { name: /^بانتظار الربط · التغطية 0 من 0/ });
+    await pending.waitFor();
+    await page.evaluate(() => window.releaseOld());
+    await page.waitForFunction(() => window.returnedOld === true);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await pending.isVisible(), true);
+    assert.equal(await network.locator('option:checked').textContent(), 'تريم');
+    assert.doesNotMatch(await page.locator('body').innerText(), /74 حساب/);
+    await network.selectOption('');
+    await page.getByText('74 حسابًا').waitFor();
+    console.log('PASS R36 held refresh from Najm returned after Tarim, pending state and selection retained');
     await page.getByLabel('الراوتر', { exact: true }).selectOption('r2');
     await page.getByRole('heading', { name: /^بانتظار الربط · التغطية 0 من 0/ }).waitFor();
     assert.doesNotMatch(await page.locator('body').innerText(), /74 حساب/);
