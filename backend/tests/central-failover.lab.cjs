@@ -78,6 +78,18 @@ async function main(){
      'Acct-Session-Time = '+(oneWay?Math.floor(n/1048576):n),'Acct-Input-Octets = '+(n%4294967296),'Acct-Input-Gigawords = '+Math.floor(n/4294967296),'Acct-Output-Octets = '+(oneWay?0:2*n),'Framed-IP-Address = 192.0.2.8');
   const args=port=>['-d',process.env.FR,'-D',process.env.LAB_DICTIONARY,'-r','1','-t','4','-x','-S',process.env.LAB_SECRET_FILE+peer,'127.0.0.1:'+(port+(auth?0:1)),auth?'auth':'acct'];
   const input=lines.join('\n')+'\n';
+  if(dual && auth){
+    return new Promise((resolve,reject)=>{
+      const child=require('node:child_process').execFile('radclient',args(peer===1?38152:38252),{timeout:11000},(error,out)=>{
+        const result=out.match(/Received (Access-Accept|Access-Reject)/)?.[1];
+        if(!result) return reject(Error('Concurrent access reply missing'));
+        resolve({peer,result,admission:out.match(/\bClass = (0x[0-9a-f]+)/i)?.[1],
+          reason:out.match(/Reply-Message\s*=\s*"(HR\d{2})"/)?.[1]});
+      });
+      child.stdin.on('error',()=>{});
+      child.stdin.end(input);
+    });
+  }
   if(dual){
     assert.ok(!auth && !deny);
     return Promise.all([38152,38252].map(port=>new Promise((resolve,reject)=>{
@@ -98,6 +110,11 @@ async function main(){
   const text=reply.stdout+reply.stderr;
   console.log('round trip',stage,Math.round(performance.now()-began),'ms');
   if(!auth&&deny){assert.ok(!text.includes("Received Accounting-Response"));return}
+  if(!/Received (Access-Accept|Access-Reject|Accounting-Response)/.test(text)){
+   console.error('RADIUS response missing',stage,{peer,status:reply.status,signal:reply.signal,
+     timeout:/No reply|timeout/i.test(text),invalid:/invalid|malformed|failed/i.test(text),
+     clientError:reply.error?.code,stdoutBytes:reply.stdout.length,stderrBytes:reply.stderr.length});
+  }
   assert.equal(text.match(/Received ([\w-]+)/)?.[1],auth?(deny?'Access-Reject':'Access-Accept'):'Accounting-Response');
   if(deny){
     const tags=Array.from(text.matchAll(/Reply-Message\s*=\s*"(HR\d\d)"/g),m=>m[1]);
@@ -442,6 +459,24 @@ async function main(){
  assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
  packet(1,'auth',0,undefined,true);
  console.log('PASS removal 10 FreeRADIUS active retired, new login denied, two late Stops settled at 180 bytes and one sale');
+ if(process.env.V24_CONCURRENT==='yes'){
+   for(let round=0; round<5; round++){
+     await freshCard('one-slot-'+round,200*MiB);
+     const results=await Promise.all([1,2].map(peer=>packet(peer,'auth',0,undefined,false,true)));
+     assert.deepEqual(results.map(r=>r.result).sort(),['Access-Accept','Access-Reject']);
+     const winner=results.find(r=>r.result==='Access-Accept');
+     assert.ok(winner.admission);
+     assert.equal(results.find(r=>r.result==='Access-Reject').reason,'HR10');
+     packet(winner.peer,'Start',0,winner.admission);
+     packet(winner.peer,'Stop',180,winner.admission);
+     const settled=await db.radacct.findMany({where:{username:user}});
+     assert.equal(settled.length,1);
+     assert.ok(settled[0].acctstoptime);
+     assert.equal(settled[0].acctinputoctets,180n);
+     assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
+   }
+   console.log('PASS D12 five concurrent UDP access pairs, two FreeRADIUS listeners, one admission, HR10, 180 bytes and one sale per pair');
+ }
  await require('../src/server/middleware/rate-limit.ts').disconnectRateLimitStore();
  if (process.env.LAB_SCENARIO==='outage') {
    await freshCard('probe-off',200*MiB);
