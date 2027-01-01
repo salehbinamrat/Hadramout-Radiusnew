@@ -1,0 +1,62 @@
+{
+  "all": {
+    "state": "complete",
+    "registered": 3,
+    "linked": 1,
+    "waiting": 2,
+    "disabled": 0,
+    "ready": 1,
+    "disconnected": 0,
+    "failed": 0,
+    "canCount": true,
+    "measuredAt": "2027-01-01T08:50:51.650Z",
+    "confirmedAccounts": 74,
+    "confirmedSessions": 80,
+    "unconfirmed": 0
+  },
+  "waiting": {
+    "state": "waiting",
+    "registered": 1,
+    "linked": 0,
+    "waiting": 1,
+    "disabled": 0,
+    "ready": 0,
+    "disconnected": 0,
+    "failed": 0,
+    "canCount": false,
+    "measuredAt": "2027-01-01T08:50:52.190Z",
+    "confirmedAccounts": null,
+    "confirmedSessions": null,
+    "unconfirmed": 0
+  },
+  "partial": {
+    "state": "partial",
+    "registered": 3,
+    "linked": 2,
+    "waiting": 1,
+    "disabled": 0,
+    "ready": 1,
+    "disconnected": 0,
+    "failed": 1,
+    "canCount": true,
+    "measuredAt": "2027-01-01T08:50:52.153Z",
+    "confirmedAccounts": 74,
+    "confirmedSessions": 80,
+    "unconfirmed": 2
+  },
+  "unavailable": {
+    "state": "unavailable",
+    "registered": 1,
+    "linked": 1,
+    "waiting": 0,
+    "disabled": 0,
+    "ready": 0,
+    "disconnected": 0,
+    "failed": 1,
+    "canCount": false,
+    "measuredAt": "2027-01-01T08:50:52.068Z",
+    "confirmedAccounts": null,
+    "confirmedSessions": null,
+    "unconfirmed": 2
+  }
+}

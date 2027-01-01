@@ -1,0 +1,41 @@
+الرقم	المصدر	مصطلح المقارنة	نتيجة الفحص النصي
+1	https://openwisp.io/docs/26.09/users/user/basic-concepts.html	organization	URLError
+2	https://openwisp.io/docs/26.09/radius/user/simultaneous_use.html	simultaneous	URLError
+3	https://radiusdesk.com/wiki24/getting_started/admin_cloud	cloud	URLError
+4	https://netboxlabs.com/docs/netbox/administration/permissions/	constraints	URLError
+5	https://www.zabbix.com/documentation/current/en/manual/config/users_and_usergroups/usergroup	permissions	URLError
+6	https://github.com/lirantal/daloradius	operator	matched
+7	https://casbin.apache.org/docs/rbac-with-domains/	domain	URLError
+8	https://openfga.dev/docs/modeling/organization-context-authorization	organization	URLError
+9	https://csrc.nist.gov/pubs/sp/800/162/upd2/final	attributes	URLError
+10	https://cheatsheetseries.owasp.org/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.html	isolation	URLError
+11	https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html	every request	URLError
+12	https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/	authorization	URLError
+13	https://owasp.org/www-project-application-security-verification-standard/	verification	URLError
+14	https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html	access tokens	URLError
+15	https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html	generic	URLError
+16	https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html	invalidate	URLError
+17	https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html	allowlist	URLError
+18	https://docs.aws.amazon.com/whitepapers/latest/saas-architecture-fundamentals/tenant-isolation.html	isolation	URLError
+19	https://learn.microsoft.com/en-us/azure/architecture/guide/multitenant/considerations/tenancy-models	isolation	URLError
+20	https://nextjs.org/docs/app/guides/authentication	data access layer	URLError
+21	https://www.prisma.io/docs/orm/v6/prisma-client/queries/transactions	serializable	URLError
+22	https://mariadb.com/docs/server/architecture/server-constraints/foreign-key-constraints	restrict	URLError
+23	https://manual.mikrotik.com/docs/authentication-authorization-accounting/radius/	interim	URLError
+24	https://manual.mikrotik.com/docs/authentication-authorization-accounting/hotspot-captive-portal/hotspot-customisation/	errors.txt	URLError
+25	https://www.freeradius.org/documentation/	version	URLError
+26	https://www.rfc-editor.org/rfc/rfc2865.html	source IP address	URLError
+27	https://www.rfc-editor.org/rfc/rfc2866.html	Acct-Session-Id	URLError
+28	https://www.rfc-editor.org/rfc/rfc2869.html	Acct-Input-Gigawords	URLError
+29	https://www.rfc-editor.org/rfc/rfc5176.html	Disconnect-ACK	URLError
+30	https://starlink.com/is/support/article/4c00bc5d-558b-f6ef-76fe-928e19cdb10c	role	URLError
+31	https://github.com/Eitol/starlink-client/tree/c698c287ba12f935f06a3ed47686f1561b124138	license	matched
+32	https://github.com/larnold/StarlinkApiApp/tree/6f70e3165f5ad3ece2e06b30a9c0b91eae2ecbdf	license	unconfirmed
+33	https://developer.android.com/google/play/app-updates	application ID	URLError
+34	https://developer.android.com/studio/publish/app-signing	certificate	URLError
+35	https://docs.flutter.dev/deployment/android	versionCode	URLError
+36	https://docs.flutter.dev/testing/overview	integration	URLError
+37	https://docs.flutter.dev/testing/integration-tests	integration_test	URLError
+38	https://firebase.google.com/docs/cloud-messaging/manage-tokens	stale	URLError
+39	https://developer.android.com/develop/background-work/background-tasks/persistent/how-to/manage-work	cancel	URLError
+40	https://mas.owasp.org/MASVS/	storage	URLError

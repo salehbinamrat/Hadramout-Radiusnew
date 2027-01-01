@@ -1,5 +1,7 @@
 # حضرموت راديوس الحديث | متابعة تنفيذ الخطة
 
+على أساس c452211 يضيف الفرع المحلي work/network-owner-isolation ترحيل 46 ودور مسؤول الشبكة، وعزل المقبوضات وإصدار الكروت المقيّد. نجاح المختبر جزئي. التفعيل والرفع والنشر واعتماد الخادم معلقة. [الأدلة والمصفوفة](qualification/owners/README.md)
+
 **النسخة الموحّدة 24.0.15** تجمع طلبات [30](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/30) و[31](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/31) و[32](https://github.com/salehbinamrat/Hadramout-Radiusnew/pull/32). تصف تقارير المسودات أدلتها السابقة، ويحدّد [سجل التكامل](qualification/unified-24.0.15-ar.md) الترتيب الجديد للترحيلات وموانع النشر.
 
 نتائج فرع المراجعة المستقل للرصد والنطاقات متاحة في [تقرير التأهيل](qualification/p0-central/README.md). لا يوجد اعتماد ميداني أو إصدار منشور. سجلّ الحالات في [مصفوفة الفحص](qualification/p0-central/matrix.md).
