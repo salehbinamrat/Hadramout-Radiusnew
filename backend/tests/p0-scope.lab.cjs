@@ -103,7 +103,57 @@ async function main(){
  console.log('PASS 2001 cards, 2001 grants, interrupt, replay, permission checks, resume',Math.round(performance.now()-start),'ms')
  await db.adminUser.update({where:{id:'op'},data:{collectorRouterIds:['r1']}})
  await assert.rejects(generateVouchers(data,session))
- const added=Array.from({length:40},(_,i)=>nas('a'+i,i+4))
+ // Ten scopes across three owner networks and a foreign one. Only global cards grow.
+ async function extend(n){
+   const id='r'+n
+   await db.router.create({data:nas(id,n-1)})
+   await db.radiusNetwork.create({data:{id:'net'+n,name:'شبكة '+n,createdBy:'s',ownerId:'op',
+     members:{create:{routerId:id,assignedBy:'s'}}}})
+   const selectedIds=[...ids,'r5',...(n===6?['r6']:[])]
+   return buildOperatorScope(await db.adminUser.update({where:{id:'op'},data:{collectorRouterIds:selectedIds}}))
+ }
+ const three=await extend(5)
+ const records=[]
+ async function assertLabel({card,data},operator,reprint){
+   const pdf=await createBatchPdf(operator,{profileId:'prof',batchCode:data.batchCode,
+     templateId:reprint?'@original':'p',totalQuantity:1,reprint})
+   const parsed=await getDocumentProxy(new Uint8Array(pdf))
+   try{
+     const content=await (await parsed.getPage(1)).getTextContent()
+     const words=content.items.map(i=>i.str?.trim()).filter(Boolean)
+     assert.ok(words.includes(card.code),'missing code')
+     assert.equal(words.filter(t=>t!==card.code).join(' '),card.usageBinding.snapshot.label,
+       'Arabic scope must match the complete saved label, including word order and router IDs')
+   }finally{await parsed.loadingTask.destroy()}
+ }
+ for(const [kind,targets,allowed,operator,ownerId] of [
+   ['networks',['تريم'],[1,2],three],
+   ['networks',['المكلا'],[3],three],
+   ['networks',['net5'],[5],three],
+   ['networks',['تريم','المكلا'],[1,2,3],three],
+   ['routers',['r1'],[1],three],
+   ['routers',['r2'],[2],three],
+   ['routers',['r3'],[3],three],
+   ['routers',['r1','r3'],[1,3],three],
+   ['owner',[],[1,2,3,5],three,'op'],
+   ['system',[],[1,2,3,4,5],sa]
+ ]){
+   const item=await run(kind,targets,allowed,operator,ownerId)
+   assert.equal((await loginPolicy(db,item.card.code,ipa(5))).kind,allowed.includes(5)?'voucher':'deny')
+   await assertLabel(item,operator,false)
+   records.push({item,operator,kind})
+ }
+ assert.equal(new Set(records.map(r=>r.item.card.code)).size,10)
+ await extend(6)
+ await db.radiusNetwork.update({where:{id:'تريم'},data:{name:'اسم لاحق'}})
+ await db.router.update({where:{id:'r1'},data:{name:'اسم محدث'}})
+ for(const {item,operator,kind} of records){
+   assert.equal((await loginPolicy(db,item.card.code,ipa(6))).kind,kind==='system'?'voucher':'deny')
+   await assertLabel(item,operator,true)
+ }
+ console.log('PASS 60 decisions, 20 complete PDF labels, 4th network, renamed network and router')
+ await db.adminUser.update({where:{id:'op'},data:{collectorRouterIds:['r1']}})
+ const added=Array.from({length:38},(_,i)=>nas('a'+i,i+6))
  await db.router.createMany({data:added})
  await db.radiusMember.createMany({data:added.map(r=>({routerId:r.id,networkId:'تريم',assignedBy:'s'}))})
  assert.equal((await loginPolicy(db,owner.card.code,ipa(5))).kind,'deny')
