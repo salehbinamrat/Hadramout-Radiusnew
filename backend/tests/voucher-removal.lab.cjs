@@ -59,7 +59,7 @@ async function main(){
   await db.radacct.createMany({data:Array.from({length:47},(_,i)=>session(i))});
   await db.radacctUsageArchive.create({data:{username:card(500).code,archivedInputBytes:123n,archivedTotalBytes:123n,archivedSessionsCount:1}});
   await db.transactionCategory.create({data:{id:'lab',name:'lab',type:'INCOME'}});
-  await db.transaction.createMany({data:[0,501].map(i=>({id:'l'+i,categoryId:'lab',type:'INCOME',amount:10,description:'test',reference:'VOUCHER-'+card(i).code}))});
+  await db.transaction.createMany({data:[...Array.from({length:37},(_,i)=>i),501].map(i=>({id:'l'+i,categoryId:'lab',type:'INCOME',amount:10,description:'test',reference:'VOUCHER-'+card(i).code}))});
   await db.transaction.create({data:{id:'fee',categoryId:'lab',type:'EXPENSE',amount:2,description:'commission',reference:'COMMISSION-'+card(502).code}});
   const list=(q)=>listVouchers({operatorScope:admin,limit:1000,...q});
   if(process.env.VOUCHER_BENCHMARK==='yes')await compare(admin,listVouchers);
@@ -151,10 +151,31 @@ async function main(){
       balance:async id=>(await read(detail.GET(new Request('http://localhost'),{params:Promise.resolve({id})}))).balance,
     });
   }
+  const expiredLedger = () => db.transaction.findMany({
+    where:{reference:{in:Array.from({length:37},(_,i)=>'VOUCHER-'+card(i).code)}},
+    orderBy:{id:'asc'},
+  });
+  const financialRows=await expiredLedger();
+  assert.equal(financialRows.length,37);
+  assert.equal(new Set(financialRows.map(row=>row.reference)).size,37);
   const p=await preview(expired);
   assert.equal(p.hard,0); assert.equal(p.retired,37);
   assert.equal((await confirm(expired,p)).remaining,0);
   assert.equal((await list({status:'EXPIRED'})).total,0);
+  assert.deepEqual(await expiredLedger(),financialRows);
+  const audit=await db.activityLog.findMany({where:{module:'voucher',userId:'root',
+    action:{in:['VOUCHER_REMOVAL_PREVIEW','VOUCHER_REMOVED']}}});
+  const receipt=audit.find(row=>row.action==='VOUCHER_REMOVED' && JSON.parse(row.metadata).target===37);
+  assert.ok(receipt);
+  const meta=JSON.parse(receipt.metadata);
+  assert.deepEqual([meta.target,meta.hard,meta.retired,meta.pending],[37,0,37,0]);
+  assert.deepEqual(meta.networks,['n']);
+  assert.deepEqual(meta.routerIds,['r']);
+  assert.ok(audit.some(row=>row.action==='VOUCHER_REMOVAL_PREVIEW' &&
+    JSON.parse(row.metadata).snapshot===meta.snapshot));
+  assert.ok(!JSON.stringify(audit).includes(p.token));
+  assert.ok(!JSON.stringify(audit).includes(card(0).code));
+  console.log('PASS A24 A48 37 distinct income records unchanged, linked preview and confirmation, scoped audit without token or card');
   assert.deepEqual(await stock(),before);
   assert.equal((await loginPolicy(db,card(0).code,ip)).kind,'deny');
   await assert.rejects(changeVoucherAccess(admin,{id:'v0',revision:1,action:'resume',reason:'test'}));
@@ -175,6 +196,14 @@ async function main(){
   assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
   await assert.rejects(confirm(mixed,pm));
   assert.ok(await db.voucherCodeHistory.findUnique({where:{digest:codeDigest(card(503).code)}}));
+  const {excludeOccupiedCodes,claimCodes}=require('../src/server/services/voucher-issue.ts');
+  const removedCode=card(503).code;
+  const choices=new Map([[removedCode,removedCode.toUpperCase()]]);
+  await db.$transaction(tx=>excludeOccupiedCodes(tx,choices,[removedCode.toUpperCase()],'lab-'));
+  assert.equal(choices.size,0);
+  await assert.rejects(db.$transaction(tx=>claimCodes(tx,[removedCode])),{code:'P2002'});
+  assert.equal(await db.hotspotVoucher.count({where:{code:removedCode}}),0);
+  console.log('PASS A34 deleted code excluded case-insensitively and unique claim refused');
   const swap=selected(9501,9502);
   await db.voucherRadiusGrant.create({data:{voucherId:'v9501',ownerId:'root',routerId:'r'}});
   const allocation=await preview(swap);
