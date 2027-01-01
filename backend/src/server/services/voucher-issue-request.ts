@@ -57,6 +57,11 @@ export async function issueVoucherRequest(request: Request, session: Session, re
       body.scopeDigest=(await previewScope(prisma,operatorScope,body.scopeIntent)).digest;
     }
     await verifyScope(prisma,operatorScope.userId,body);
+    if(body.printLayout!==undefined && operatorScope.role!=='SUPER_ADMIN'){
+      const {hasPermission}=await import('@/server/auth/permissions');
+      if(!await hasPermission(operatorScope.userId,'vouchers.print'))
+        return NextResponse.json({error:'لا تملك صلاحية تجهيز ملفات الكروت.'},{status:403});
+    }
     if (body.agentId || body.previewAssignment) {
       // Both issuance routes already authenticate vouchers.generate. Check the
       // second grant against the active operator, without opening a second session.

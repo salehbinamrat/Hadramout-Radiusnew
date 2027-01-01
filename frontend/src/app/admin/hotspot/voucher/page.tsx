@@ -316,11 +316,16 @@ function VoucherList({ canReadBalance,canPrint,canExport,globalAdmin, cacheScope
   const [pdfTemplateId, setPdfTemplateId] = useState('')
   const [pdf, setPdf] = useState<{ draft: PdfDraft; url?: string; error?: string; busy: boolean }>()
   const preparing = useRef(false)
-  useEffect(() => {
-    const url = pdf?.url
-    return () => { if (url) URL.revokeObjectURL(url) }
-  }, [pdf?.url])
-
+  const [files,setFiles]=useState<{draft:PdfDraft;url?:string;error?:string}[]>([])
+  const links=useRef(new Set<string>())
+  useEffect(()=>{
+    const current=links.current
+    return ()=>{for(const url of current)URL.revokeObjectURL(url);current.clear()}
+  },[])
+  function clearFiles(){
+    for(const url of links.current)URL.revokeObjectURL(url)
+    links.current.clear();setFiles([]);setPdf(undefined)
+  }
   function reserveWindow() {
     try {
       const tab = window.open('', '_blank')
@@ -349,10 +354,13 @@ function VoucherList({ canReadBalance,canPrint,canExport,globalAdmin, cacheScope
       const blob = await response.blob()
       if (await blob.slice(0,5).text() !== '%PDF-') throw new Error('تعذّر التحقق من ملف الطباعة.')
       const url = URL.createObjectURL(blob)
+      links.current.add(url)
+      setFiles(prev=>[...prev.filter(f=>f.draft.batchCode!==draft.batchCode),{draft,url}])
       setPdf({ draft, busy: false, url })
       try { if (tab && !tab.closed) tab.location.replace(url) } catch { tab?.close() }
     } catch (error) {
       tab?.close()
+      setFiles(prev=>[...prev.filter(f=>f.draft.batchCode!==draft.batchCode),{draft,error:'تعذر تجهيز الملف. الكروت محفوظة.'}])
       setPdf({ draft, busy: false, error: error instanceof Error ? error.message : 'تعذّر تجهيز الملف.' })
     } finally { preparing.current = false; void refetchVouchers() }
   }
@@ -361,11 +369,11 @@ function VoucherList({ canReadBalance,canPrint,canExport,globalAdmin, cacheScope
     {templates.map(tpl => <option key={tpl.id} value={tpl.id}>{tpl.name}</option>)}
   </>
 
-  const runGeneration = async (draft: VoucherIssueDraft) => {
+  const runGeneration = async (draft: VoucherIssueDraft,open=true) => {
     if (!canIssue || issuing.current || !operatorId || draft.operatorId !== operatorId) return;
     if (preparing.current) return
     issuing.current = true;
-    const tab = draft.stockOnly ? null : reserveWindow()
+    const tab = draft.stockOnly || !open ? null : reserveWindow()
     const { batchCode: lastBatchCode, totalQuantity: total } = draft;
     const remember = (entry: VoucherIssueDraft) => {
       setDrafts(prev => [entry, ...prev.filter(d => d.batchCode !== entry.batchCode)]);
@@ -386,7 +394,7 @@ function VoucherList({ canReadBalance,canPrint,canExport,globalAdmin, cacheScope
       });
       forgetDraft(draft);
       setPdfTemplateId('')
-      if (!draft.stockOnly) void openBatchPdf(draft, tab)
+      if (!draft.stockOnly) await openBatchPdf(draft, tab)
       setStockOnly(false)
       clearFilters(); setFilterBatch(lastBatchCode);
       setGenOverlay(prev => ({ ...prev, phase: 'done', count: total }));
@@ -429,13 +437,19 @@ function VoucherList({ canReadBalance,canPrint,canExport,globalAdmin, cacheScope
       for(const target of targets){
         const q=await apiAdmin<{digest:string;label:string;primaryRouter:string|null;extra:string[];pending:string[];snapshot:Destination[];networks:string[]}>(
           '/api/hotspot/voucher/scope',{method:'POST',body:JSON.stringify(target.intent)});
+        const layout=canPrint&&!stockOnly ? await apiAdmin<{stamp:string;template:string;profile:string;price:number;width:number;height:number;cols:number;rows:number;capacity:number;pages:number;last:number}>(
+          '/api/hotspot/voucher/issue/pdf',{method:'POST',body:JSON.stringify({action:'layout',profileId:options.profileId,
+            routerId:q.primaryRouter,templateId:pdfTemplateId||null,quantity:target.qty,voucherType:options.voucherType})}):null;
         const system=target.intent.kind==='system';
         const issuer=directory.data?.routers.find(r=>r.id===q.primaryRouter);
         lines.push([target.qty+' كرت',issuer?.owner,q.label,!system&&q.networks.length+' شبكة · '+q.snapshot.length+' راوتر',
           !system&&q.snapshot.map(r=>r.name).join('، '),q.pending.length?'مستبعدة من الإصدار بانتظار الربط '+q.pending.join('، '):''].filter(Boolean).join(' · '));
+        if(layout)lines.push([layout.profile,layout.price+' ر.ي × '+target.qty+' = '+layout.price*target.qty+' ر.ي',layout.template,
+          layout.width+' × '+layout.height+' مم',layout.cols+' × '+layout.rows+' = '+layout.capacity+' كرتًا في الورقة',
+          'ملف PDF واحد · '+layout.pages+' صفحة · الأخيرة '+layout.last+' كرت'].join(' · '));
         const batchCode = 'BATCH-' + Array.from(crypto.getRandomValues(new Uint8Array(12)), n => n.toString(16).padStart(2, '0')).join('');
-        jobs.push({operatorId,batchCode,totalQuantity:target.qty,pdfTemplateId,stockOnly:!canPrint||!!quantities||stockOnly,confirmed:0,
-          options:{...options,routerId:q.primaryRouter||'',allRadius:system,extraRouterIds:q.extra,scopeDigest:q.digest,
+        jobs.push({operatorId,batchCode,totalQuantity:target.qty,pdfTemplateId,stockOnly:!canPrint||stockOnly,confirmed:0,
+          options:{...options,...(layout?{printLayout:{stamp:layout.stamp,templateId:pdfTemplateId||null}}:{}),routerId:q.primaryRouter||'',allRadius:system,extraRouterIds:q.extra,scopeDigest:q.digest,
             scopeIntent:{...target.intent,confirmSystem:system},codeLength:Number(codeLength)}});
       }
       if(!await showConfirm(lines.join('\n')+'\nالإجمالي '+totalQuantity+' كرت','تأكيد نطاق الاستخدام','تأكيد الإصدار'))return;
@@ -466,7 +480,7 @@ function VoucherList({ canReadBalance,canPrint,canExport,globalAdmin, cacheScope
         setDrafts(prev=>[...jobs,...prev]);
       }catch{return showError('تعذّر حفظ أرقام الدفعات للاستئناف.')}
     }
-    for(const job of jobs)if(!await runGeneration(job))break;
+    for(const [index,job] of jobs.entries())if(!await runGeneration(job,index===0))break;
   };
 
 
@@ -751,7 +765,16 @@ function VoucherList({ canReadBalance,canPrint,canExport,globalAdmin, cacheScope
           }}>اختيار قالب للدفعة</Button>
         </section>
       )}
-      {(canIssue || canReadProfiles) && pdf && pdf.draft.operatorId === operatorId && (
+      {canPrint&&files.some(f=>f.draft.batchCode!==pdf?.draft.batchCode)&&<section className="ao-card p-4 space-y-2">
+        <h3>ملفات الدفعات في هذه الجلسة</h3>
+        {files.filter(f=>f.draft.operatorId===operatorId&&f.draft.batchCode!==pdf?.draft.batchCode).map(f=><div key={f.draft.batchCode} className="flex flex-wrap gap-2">
+          <bdi className="break-all">{f.draft.batchCode}</bdi> · {f.draft.totalQuantity} كرت
+          {f.url?<><a href={f.url} rel="noopener" target="_blank">فتح PDF</a><a href={f.url} download={f.draft.batchCode+'.pdf'}>تنزيل</a></>:
+          <><span>{f.error}</span><button disabled={generating||pdf?.busy} onClick={()=>void openBatchPdf(f.draft,reserveWindow(),true)}>إعادة تجهيز PDF لنفس الدفعة</button></>}
+        </div>)}
+        <button disabled={generating||pdf?.busy} onClick={clearFiles}>إغلاق جميع الملفات</button>
+      </section>}
+      {canPrint && (canIssue || canReadProfiles) && pdf && pdf.draft.operatorId === operatorId && (
         <section className="ao-card p-4 space-y-2 text-sm" aria-live="polite">
           <p>صدرت الدفعة · <bdi className="break-all">{pdf.draft.batchCode}</bdi> · {pdf.draft.totalQuantity} كرت</p>
           {pdf.busy ? <p>جارٍ تجهيز ملف PDF…</p> : <>
@@ -1041,11 +1064,11 @@ function VoucherList({ canReadBalance,canPrint,canExport,globalAdmin, cacheScope
                       <span className="mt-1 block">{eligibleAgents.length ? 'اختيار الموزع يحدّد شبكته تلقائيًا.' : 'لا يوجد موزع متاح لهذه الشبكة والباقة.'}</span>
                     </label>}
                     <label className="flex items-center gap-2 text-sm">
-                      <input type="checkbox" checked={!canPrint||stockOnly||!!usage.quantities} disabled={!canPrint||!!usage.quantities} onChange={e => setStockOnly(e.target.checked)} />
+                      <input type="checkbox" checked={!canPrint||stockOnly} disabled={!canPrint} onChange={e => setStockOnly(e.target.checked)} />
                       إصدار الكروت دون تجهيز PDF
                     </label>
                   </div>
-                  {!canPrint||stockOnly||usage.quantities ? <p className="text-xs text-muted-foreground">{formData.agentId ? 'تُحفظ الدفعة للموزع بعد مراجعة الصافي.' : 'يمكن تخصيص المخزون لاحقًا من خيار تعديل الكروت.'}</p> :
+                  {!canPrint||stockOnly ? <p className="text-xs text-muted-foreground">{formData.agentId ? 'تُحفظ الدفعة للموزع بعد مراجعة الصافي.' : 'يمكن تخصيص المخزون لاحقًا من خيار تعديل الكروت.'}</p> :
                   <label className="block space-y-1 text-sm">قالب الصورة لملف PDF
                     <select aria-label="قالب الصورة لملف PDF" className="block w-full border rounded bg-background p-2"
                       value={pdfTemplateId} onChange={e => setPdfTemplateId(e.target.value)}>

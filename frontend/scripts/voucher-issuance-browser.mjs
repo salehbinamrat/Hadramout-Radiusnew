@@ -22,6 +22,11 @@ const fixtures={
   '@/lib/api':`
     export const buildUrl=p=>p;
     export const apiAdmin=async(p,o)=>{
+      if(p==='/api/hotspot/voucher/issue/pdf'){
+        const review=JSON.parse(o.body);
+        if(review.action!=='layout'||review.quantity!==4000||review.routerId!=='nas')throw Error('Unexpected print scope');
+        return {stamp:'b'.repeat(64),template:'قالب مختبري',profile:'باقة تجريبية',price:500,width:50,height:19,cols:4,rows:15,capacity:60,pages:67,last:40};
+      }
       if(p==='/api/hotspot/voucher/scope'){
         const request=JSON.parse(o.body);
         if(request.kind!=='routers'||JSON.stringify(request.ids)!=='["nas"]') throw Error('Unexpected scope');
@@ -141,6 +146,7 @@ try{
     const submit=dialog.locator('button[type=submit]').click();
     const preview=await confirmation;
     assert.match(preview.message(),/خاص براوتر الشبكة فقط/);
+    assert.match(preview.message(),/67 صفحة · الأخيرة 40/);
     await preview.accept();
     await submit;
     await page.getByText('انقطع الاتصال أثناء تأكيد الجزء الثاني').waitFor();
@@ -149,6 +155,7 @@ try{
     await page.getByRole('button',{name:'استئناف الدفعة'}).click();
     await page.getByText('تم إنشاء الكروت بنجاح!').waitFor();
     const calls=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('requests')));
+    assert.ok(calls.every(c=>c.printLayout.stamp==='b'.repeat(64)));
     assert.ok(calls.every(c=>c.routerId==='nas'&&c.scopeIntent.kind==='routers'&&c.scopeDigest==='a'.repeat(64)));
     await page.getByText('فتح PDF',{exact:true}).waitFor();
     assert.deepEqual(pdf,[{batchCode:calls[0].batchCode,profileId:'m07',totalQuantity:4000,templateId:null}]);

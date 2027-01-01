@@ -16,6 +16,17 @@ export async function POST(request: Request) {
   if (!slot.acquired) return Response.json({ error: slot.messageAr }, { status: 429 });
   try {
     const body = await request.json().catch(() => null);
+    if(body?.action==='layout'){
+      const {profileId,routerId,templateId,quantity,voucherType}=body;
+      if(typeof profileId!=='string'||typeof voucherType!=='string'||routerId!==null&&typeof routerId!=='string'||
+        !scope.isGlobal&&(!routerId||!scope.allowedRouterIds?.includes(routerId)))return Response.json({error:'نطاق غير مصرح به'},{status:403});
+      const {prisma}=await import('@/server/db/client');
+      const profile=await prisma.hotspotProfile.findFirst({where:{id:profileId,isActive:true,edition:null}});
+      if(!profile)return Response.json({error:'الباقة غير متاحة'},{status:409});
+      const {issueLayout}=await import('@/server/services/voucher-issue-layout');
+      const {summary}=await issueLayout(prisma,profile,routerId,templateId??null,quantity,voucherType);
+      return Response.json({...summary,profile:profile.name,price:profile.sellingPrice},{headers:{'Cache-Control':'private, no-store'}});
+    }
     const pdf = await createBatchPdf(scope, body);
     return new Response(new Uint8Array(pdf), { headers: {
       'Content-Type': 'application/pdf', 'Cache-Control': 'private, no-store',

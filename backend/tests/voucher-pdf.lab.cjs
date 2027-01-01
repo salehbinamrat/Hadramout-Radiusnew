@@ -30,7 +30,22 @@ test('Image PDF, credentials, eligibility and permanent code reservation', async
   try {
     await db.voucherTemplate.create({data:{id,name:id,htmlTemplate:'test',backgroundImage:'data:image/png;base64,' + image.toString('base64'),visualConfig}});
     await db.hotspotProfile.create({data:{id,name:'باقة '+id,costPrice:150,sellingPrice:200,resellerFee:50,speed:'1M/2M',validityUnit:'DAYS',validityValue:7,voucherTemplateId:id}});
-    await generateVouchers({...request,quantity:7,part:1,voucherType:'different',codeLength:10,codeType:'numeric'}, { user:{id,username:id,role:'ADMIN'} });
+    const {issueLayout}=require('../src/server/services/voucher-issue-layout.ts');
+    const profile=await db.hotspotProfile.findUniqueOrThrow({where:{id}});
+    const preview=()=>issueLayout(db,profile,null,null,7,'different');
+    const original=await preview();
+    assert.deepEqual([original.summary.capacity,original.summary.pages,original.summary.last],[6,2,1]);
+    const submit=stamp=>generateVouchers({...request,quantity:7,part:1,voucherType:'different',codeLength:10,codeType:'numeric',
+      printLayout:{templateId:null,stamp}}, {user:{id,username:id,role:'ADMIN'}});
+    await db.voucherTemplate.update({where:{id},data:{name:id+'-updated'}});
+    await assert.rejects(submit(original.summary.stamp),{code:'CONFLICT'});
+    assert.equal(await db.voucherIssueBatch.count({where:{batchCode}}),0);
+    const accepted=await preview();
+    await submit(accepted.summary.stamp);
+    assert.ok((await submit(accepted.summary.stamp)).replayed);
+    await db.voucherTemplate.update({where:{id},data:{name:id+'-later'}});
+    assert.equal((await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode}})).printDesignId,accepted.designId);
+    console.log('PASS L07 stale design rolled back, fresh layout and replay pinned exactly one batch');
     const stock = await db.hotspotVoucher.findMany({where:{batchCode}});
     codes = stock.map(v=>v.code);
     assert.equal(new Set(codes).size,7);

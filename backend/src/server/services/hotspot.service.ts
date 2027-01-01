@@ -160,6 +160,7 @@ export async function listVouchers(params: ListVouchersParams) {
 // ─── Generate ─────────────────────────────────────────────────────────────────
 
 export interface GenerateVouchersInput extends RequestedScope {
+  printLayout?:{templateId:string|null;stamp:string};
   quantity: number;
   profileId: string;
   routerId?: string;
@@ -311,9 +312,13 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
   const extra = [...(data.extraRouterIds ?? [])].sort();
   if (extra.length && (!routerId || agentId || extra.length>(data.scopeIntent?255:32) || new Set([routerId,...extra]).size!==extra.length+1))
     throw voucherInputError('راجع نطاق استخدام الكروت والشبكات المختارة.');
+  const layout=data.printLayout;
+  if(layout!==undefined&&(!layout||typeof layout.stamp!=='string'||!/^[0-9a-f]{64}$/.test(layout.stamp)||
+      (layout.templateId!==null&&typeof layout.templateId!=='string')||delegation))
+    throw voucherInputError('معاينة الطباعة غير صالحة.');
   const fingerprint = createHash('sha256').update(JSON.stringify([
     session?.user?.id, batchCode, total, perPart, profileId, routerId || null, agentId || null,
-    codeLength, normalizedPrefix, codeType, voucherType, _lockMac, ...extra, ...(data.scopeIntent?[data.scopeDigest]:[]), ...(independent?[independent.digest]:[]),
+    codeLength, normalizedPrefix, codeType, voucherType, _lockMac, ...extra, ...(data.scopeIntent?[data.scopeDigest]:[]), ...(independent?[independent.digest]:[]), ...(layout?[layout.stamp,layout.templateId]:[]),
   ])).digest('hex');
   // Preserve unoccupied candidates even if a concurrent write forces a transaction retry.
   const choices = new Map<string, string>();
@@ -354,10 +359,21 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
     if (routerId && await tx.router.count({
       where:{id:{in:[routerId,...extra]},isActive:true,authMode:'radius'},
     }) !== extra.length+1) throw voucherInputError('اختر راوترات نشطة تعمل بنظام RADIUS.');
+    if(!edition){
+      const binding=await tx.managementResource.findUnique({where:{kind_resourceId:{kind:'profile',resourceId:profileId}}});
+      if(binding&&(!scope||scope.ownerId!==binding.organizationId||agentId||
+        binding.proof!==profile.createdAt.toISOString()||binding.routerId&&(binding.routerId!==routerId||extra.length)))
+        throw voucherInputError('نطاق الباقة لا يطابق المالك والوجهات المختارة.','FORBIDDEN');
+    }
     const prices = snapshotVoucherPrices(profile);
     const snapshot = voucherProfileSnapshot(profile);
+    if(edition&&layout)throw voucherInputError('يجب استخدام قالب الإصدار المثبت.');
+    const designId=layout ? (batch.issued?batch.printDesignId:
+      (await (await import('./voucher-issue-layout')).issueLayout(tx,profile,routerId||null,layout.templateId,total,voucherType,layout.stamp)).designId)
+      : edition?.designId;
+    if(layout&&!designId)throw voucherInputError('تعذر إثبات تصميم الدفعة.');
     const profileSnapshot = edition ? JSON.stringify({...JSON.parse(snapshot),name:edition.title,
-      edition:edition.edition,profileId,designId:edition.designId}) : snapshot;
+      edition:edition.edition,profileId,designId}) : designId?JSON.stringify({...JSON.parse(snapshot),designId}):snapshot;
     if (batch.issued && batch.profileSnapshot !== profileSnapshot) {
       throw voucherInputError('تغيّرت الباقة أو أسعارها. حُفظت الأجزاء السابقة. راجع الباقة قبل متابعة الإصدار.');
     }
@@ -393,7 +409,7 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
     await tx.voucherIssueBatch.update({
       where: { batchCode },
       data: {
-        issued, profileSnapshot, ...(edition?.designId?{printDesignId:edition.designId}:{}),
+        issued, profileSnapshot, ...(designId?{printDesignId:designId}:{}),
         parts: [...parts, { number: part, count: result.count, issuedAt: new Date().toISOString() }],
       },
     });
