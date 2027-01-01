@@ -1,4 +1,5 @@
 الحالة	المسار	سبب التغيير
+M	.github/workflows/radius-p0-checks.yml	توليد عميل Prisma لاختبارات القبول في بيئة جديدة ضمن طلب 34
 A	backend/prisma/migrations/20270101000300_radius_remediation/migration.sql	ترحيل تصحيحي إضافي للملكية وحقوق الكروت وفواصل الرصد وأصل المقبوضات
 A	backend/prisma/migrations/20270101000400_router_custody/migration.sql	حفظ أزواج الحقوق عند النقل وتقييد عرض NAS دون إسناد رجعي
 M	backend/prisma/schema.prisma	علاقات حقوق النقل والإحالة إلى التدقيق
@@ -182,8 +183,9 @@ M	mobile/collector_app/lib/features/network/issue.dart	احترام نطاق ا�
 M	mobile/collector_app/lib/features/network/manager.dart	عرض مجاميع السجل المفوّض ضمن تطبيق المحصل الحالي
 M	scripts/central-failover.lab.sh	تحديث تسلسل الترحيلات وتجربة الحمل المختلط
 M	scripts/delegation-boundary-lab.mjs	تثبيت بصمات الشجرة والترحيل الإضافي مع استمرار رفض تصريح 45
-M	scripts/dell42-switch-lab.sh	تحديث ترتيب أو حصر ترحيلات المختبر حتى 48 مع حماية سجل المخطط السابق
+M	scripts/dell42-switch-lab.sh	فحص كل ملف ترحيل حتى 48 ببصمة ومسار مستقلين
 M	scripts/dell42-worker-guest.sh	تحديث ترتيب أو حصر ترحيلات المختبر حتى 48 مع حماية سجل المخطط السابق
 M	scripts/phase5a/populated-upgrade.py	تحديث ترتيب أو حصر ترحيلات المختبر حتى 48 مع حماية سجل المخطط السابق
 M	scripts/radiusplus-ci-summary.test.mjs	تحديث ترتيب أو حصر ترحيلات المختبر حتى 48 مع حماية سجل المخطط السابق
-M	scripts/radiusplus-switch-lab.sh	تحديث ترتيب أو حصر ترحيلات المختبر حتى 48 مع حماية سجل المخطط السابق
+M	scripts/radiusplus-switch-lab.sh	إدراج الترحيل 48 في التحقق من قائمة تغييرات المخطط والبصمات
+M	scripts/radiusplus-switch-plan.test.mjs	مطابقة إدراج كل ترحيل إضافي وبصمته في مختبري التحويل
