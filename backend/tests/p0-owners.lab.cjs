@@ -316,6 +316,140 @@ async function main() {
   const next = (await switched.json()).token;
   assert.equal((await call('logout', {}, next)).status, 200);
   assert.equal((await call('read', {}, next)).status, 403);
+  // A separate membership exercises per-operation data isolation through the HTTP facade.
+  const fixed = ['r1', 'r2', 'r5'];
+  let delegate;
+  async function replace(grants, extra = {}) {
+    delegate = await admin({
+      ...data,
+      ...(delegate
+        ? { userId: delegate.userId, version: delegate.version }
+        : { person: { ...person, username: 'operator' } }),
+      policy: { ...policy, grants, ...extra },
+    });
+  }
+  const start = (channel) => db.$transaction((tx) => newSession(tx, delegate.userId, delegate.id, channel));
+  const read = async (key, filter = {}) => {
+    const res = await call('read', { month: '2026-01', ...filter }, key);
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  let previous;
+  for (const n of [3, 2, 1]) {
+    const sites = fixed.slice(0, n);
+    await replace([rule('routers', sites)]);
+    if (previous) assert.equal((await call('read', {}, previous)).status, 403);
+    previous = await start('app');
+    const { info, values } = await read(previous);
+    assert.deepEqual(info.routers.map((r) => r.id).sort(), sites);
+    assert.equal(values.routers.length, n);
+    for (const routerId of fixed) {
+      const res = await call('read', { routerId }, previous);
+      assert.equal(res.status, sites.includes(routerId) ? 200 : 403);
+    }
+  }
+  console.log('PASS T02 fixed single network 3 -> 2 -> 1, previous tokens and removed routers denied');
+  for (const app of [true, false]) {
+    for (const web of [true, false]) {
+      await replace([rule('routers', fixed)], { app, web });
+      for (const channel of ['app', 'web']) {
+        if (!{ app, web }[channel]) await assert.rejects(start(channel));
+        else assert.equal((await authority(db, { token: await start(channel), channel })).channel, channel);
+      }
+    }
+  }
+  await replace([rule('routers', fixed)], {
+    endsAt: '2021-01-01T00:00:00.000Z',
+  });
+  await assert.rejects(start('app'));
+  await replace([rule('routers', fixed)], { active: false });
+  await assert.rejects(start('web'));
+  await replace([]);
+  const emptyKey = await start('app');
+  assert.deepEqual((await read(emptyKey)).values, {});
+  assert.equal((await call('read', { routerId: 'r1' }, emptyKey)).status, 403);
+  await db.adminUser.update({
+    where: { id: delegate.userId },
+    data: { isActive: false },
+  });
+  assert.equal((await call('read', {}, emptyKey)).status, 403);
+  await assert.rejects(start('app'));
+  console.log('PASS T09 T67 inactive, expired, empty and disabled, four channel combinations enforced');
+  const keys = [];
+  for (const [username, op] of [
+    ['observer', 'subscribers.count'],
+    ['cards', 'vouchers.count'],
+    ['service', 'routers'],
+    ['accounts', 'finance.receipts'],
+  ]) {
+    const who = await admin({
+      ...data,
+      person: { ...person, username },
+      policy: { ...policy, grants: [rule(op, [], [], true)] },
+    });
+    const key = await db.$transaction((tx) => newSession(tx, who.userId, who.id, 'app'));
+    const { values, info } = await read(key);
+    assert.deepEqual(Object.keys(values), [op]);
+    assert.ok(!info.routers.some((r) => r.id === 'r4'));
+    keys.push({ key, values, info });
+  }
+  await db.pppoeUser.create({
+    data: {
+      id: 'other',
+      name: 'other',
+      username: 'other',
+      phone: 'hidden2',
+      password: randomUUID(),
+      routerId: 'r4',
+    },
+  });
+  await invoice('other-payment', 750, 'other');
+  await pay('other-payment', 750);
+  await db.router.update({ where: { id: 'r4' }, data: { isActive: false } });
+  await db.router.create({
+    data: {
+      id: 'r6',
+      shortname: 'r6',
+      name: 'محطة جديدة',
+      nasname: '192.0.2.6',
+      ipAddress: '192.0.2.6',
+      authMode: 'radius',
+      secret: randomUUID(),
+    },
+  });
+  await network(b, 'محطة جديدة', ['r6']);
+  for (const row of keys) {
+    const after = await read(row.key);
+    assert.deepEqual(after.values, row.values);
+    assert.deepEqual(after.info, row.info);
+  }
+  console.log(
+    'PASS T05 T12 four distinct accounts unchanged by foreign subscriber, receipt and router status',
+  );
+  // New service after a move, distinct from the late settlement case above.
+  const month = new Date('2026-01-31T21:00:00Z');
+  await db.pppoeUser.update({
+    where: { id: 'test' },
+    data: { routerId: 'r1' },
+  });
+  await invoice('first-service', 1000);
+  await pay('first-service', 1000, 'cash', new Date(+month - 1));
+  await db.pppoeUser.update({
+    where: { id: 'test' },
+    data: { routerId: 'r3' },
+  });
+  await invoice('new-service', 500);
+  await pay('new-service', 500, 'cash', month);
+  const accountant = keys[3].key;
+  const report = async (month, routerId) =>
+    (await read(accountant, { month, routerId })).values['finance.receipts'].amount;
+  assert.equal(await report('2026-01', 'r1'), '2000');
+  assert.equal(await report('2026-02', 'r1'), '0');
+  assert.equal(await report('2026-02', 'r3'), '500');
+  assert.equal(await report('2026-02'), '500');
+  assert.equal(await report('2026-01'), '2500');
+  assert.equal(await report('2025-12'), '500');
+  console.log('PASS T18 T21 new service after transfer, receipt deltas 1000 and 500, month and year in Aden');
   process.env.NETWORK_MANAGER_ENABLED = 'false';
   await assert.rejects(authority(db, { token: second, channel: 'web' }));
   assert.equal((await loginPolicy(db, card.code, '192.0.2.1')).kind, 'voucher');
