@@ -269,6 +269,12 @@ async function main(){
  assert.ok(pairRows[0].acctstoptime);
  assert.equal(pairRows[0].acctinputoctets,BigInt(7*MiB));
  assert.equal(pairRows[1].acctstoptime,null);
+ // A Stop without the echoed Class cannot distinguish these two admissions.
+ // Assert no ACK, no third row, no change to either ledger or trusted receipt.
+ packet(1,'Stop',9*MiB,undefined,true);
+ const afterLostTag=await db.radacct.findMany({where:{username:user},orderBy:{radacctid:'asc'}});
+ assert.ok(require('node:util').isDeepStrictEqual(afterLostTag,pairRows),'ambiguous Stop changed a session');
+ console.log('PASS T36 reused NAS session ID with two admissions, untagged Stop not acknowledged, both rows unchanged');
  packet(1,'Stop',2*MiB,newClass);
  expectedLimit=91*MiB;
  packet(2,'auth');

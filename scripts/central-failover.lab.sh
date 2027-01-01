@@ -122,6 +122,13 @@ case "${LAB_SCENARIO:-failover}" in
     cmp "$T/phase_radsql.sha" "$T/phase_recovered.sha"
     echo 'PASS restored all synthetic rows, trigger count, NAS grants and receipt origins in separate schema'
     exit ;;
+  manager-activation)
+    # This branch exists only after the private DB and local-only guard above.
+    export NETWORK_MANAGER_ENABLED=true REDIS_URL=redis://127.0.0.1:1
+    export UPLOAD_DIR="$T/uploads" MANAGER_LAB_HOME="$T/manager"
+    mkdir -m 700 "$UPLOAD_DIR" "$MANAGER_LAB_HOME"
+    "${runNode[@]}" tests/manager-activation.lab.cjs
+    exit ;;
   owners-ui) "${runNode[@]}" tests/p0-owners-ui.lab.cjs; exit ;;
   presence|scope|owners) "${runNode[@]}" "tests/p0-${LAB_SCENARIO}.lab.cjs"; exit ;;
   failover|cohort|starlink-pressure|outage) ;;

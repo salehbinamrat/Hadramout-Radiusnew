@@ -119,6 +119,9 @@ class ApiClient {
 
   Future<dynamic> manager(String action, Object? data, String? token) {
     final preflight = action == 'preflight';
+    // A late response from the previous account (including a logout 401)
+    // must not reset the new manager's session or supply data to it.
+    if (preflight || action == 'login') uploads.invalidate();
     return _run(() => _dio.post(
       preflight ? '/api/admin/auth/pre-login' : '/api/network-manager',
       data: preflight ? data : {'action': action, 'data': data},
