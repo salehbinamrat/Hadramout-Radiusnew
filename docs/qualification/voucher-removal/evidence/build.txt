@@ -1,0 +1,36 @@
+Candidate app d022eca79dbff07d5d4981b1da91298b2bc333f8. Lab credentials and scratch paths omitted.
+Node 24.22.3, local disposable database only. No publish step.
+
+[backend-final] exit 0
+✓ Compiled successfully in 17.2s
+  Finished TypeScript in 41s ...
+[postbuild] verified standalone Arabic XLSX export and import
+
+[frontend-final] exit 0
+✓ Compiled successfully in 29.8s
+  Finished TypeScript in 42s ...
+
+[voucher-balance-final] exit 0
+Voucher balance, exact usage, errors, keyboard and refresh passed 360 styled
+Voucher balance, exact usage, errors, keyboard and refresh passed 768 styled
+Voucher balance, exact usage, errors, keyboard and refresh passed 1440 styled
+
+[voucher-issuance-final] exit 0
+PASS: 393px import review, edit and confirm.
+PASS: 393px required reason, stored frozen balance and resume.
+PASS: 393px pre-activation cutoff remains fixed.
+PASS: 393px RTL, lost part 2 acknowledgement, refresh, identical retry, completion and local draft removal.
+PASS: 1440px import review, edit and confirm.
+PASS: 1440px required reason, stored frozen balance and resume.
+PASS: 1440px pre-activation cutoff remains fixed.
+PASS: 1440px RTL, lost part 2 acknowledgement, refresh, identical retry, completion and local draft removal.
+
+[node --test backend/tests/voucher-removal.test.mjs] 39 passed, 0 failed, 0 skipped (new tests, included in pnpm test)
+[Dart formatter parser] 395 files parsed, 0 parse errors. No Flutter SDK, emulator or device test.
+[delegation-boundary-lab] verified schema 49 inputs, production schema 45 permit refused.
+
+[final retest]
+pnpm typecheck exit 0
+pnpm lint exit 0. One unused username warning at backend/src/app/api/network/remote-sites/[id]/route.ts:106 (unchanged)
+pnpm test exit 0. 1045 + 115 + 1 + 36 + 228 passed.
+LAB_SCENARIO=removal exit 0. NextAuth session supplied, real route handlers, live account, API and SQL assertions, Chromium, synthetic data.

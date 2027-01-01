@@ -1,0 +1,155 @@
+[bench-removal]
+PASS 01/02 500/453 and 9950/1000/950, alternating pages ms 129,140,126,226,141,146,129,142,136,148
+PASS 04/27 37/0/37/0 preserved {"ledger":{"_sum":{"amount":22},"_count":3},"sessions":{"_sum":{"acctinputoctets":"7050","acctsessiontime":7050},"_count":47},"sales":{"_sum":{"snapshotSellingPrice":470},"_count":47},"commissions":{"_sum":{"amount":2}},"archived":{"_sum":{"archivedTotalBytes":"123"}}}
+PASS grant change without changing union invalidates preview, PPPoE collision retained auth
+PASS 05/06/07/12/13/14/15/26 ledger, commission, archive, rollback, concurrency, drift, expiry, role
+PASS 03/11 1000 mixed preview/commit ms 213 341
+PASS disconnected NAS simulated, pending queue, no invented accounting; protected output and attempts
+PASS 08/09 simulated reconnected NAS, targeted ACK awaits Stop, NAK remains pending
+PASS 10 SQL late stop 150 -> 180 twice, delta 30, no synthetic Stop
+
+[browser-removal]
+PASS browser RTL light/dark table/cards navigation 360
+PASS browser RTL light/dark table/cards navigation 390
+PASS browser RTL light/dark table/cards navigation 412
+PASS browser RTL light/dark table/cards navigation 768
+PASS browser RTL light/dark table/cards navigation 1280
+PASS browser RTL light/dark table/cards navigation 1920
+PASS browser explicit single confirmation committed, refreshed and no longer in stock
+PASS browser 01, 18–25 15 cells, zero prefetch, one lazy lookup, no write, expired preview
+
+[run-owners]
+PASS R20 R21 independent history, print-only PDF, snapshot subset denied, issuer cannot print
+PASS removal 15–17 both networks required, no implicit grants or cross-session preview, withdrawal enforced
+PASS R20 networks authorized single batch, history, PDF and reprint, denied other batches and issue
+PASS R20 routers authorized single batch, history, PDF and reprint, denied other batches and issue
+PASS T17 T26 T28 persisted operator-issued shared voucher, no future expansion or foreign grant
+
+[run-owners-ui]
+PASS Chromium admin save, real web login/DB, no finance, 74/80, pending, 74/80 and logout
+
+[run-upgrade]
+PASS populated pre-migration schema
+PASS billing rows remain unverified through the 43 to 49 upgrade
+PASS isolated restore and comparison of accounting, receipts, stock and grants
+PASS preserved grants, unproven NULL denied, delete blocked, 850 -> 820 B, 90 -> 100 s
+PASS independent archive and current session counted once
+PASS freeze and resume 90 minutes after simulated two hours, no duplicate renewal
+
+[run-failover]
+PASS R32 simultaneous Start/Interim/Stop on two listeners, one session, one sale, 18874368 B
+PASS R25 two Node workers, same session 200 enabled and 403 disabled on both, RADIUS still active
+PASS T77 active manager HTTP 200 then 403, live AAA accepted on second NAS, one sale 7340032 B
+PASS removal 10 FreeRADIUS active retired, new login denied, two late Stops settled at 180 bytes and one sale
+
+[run-outage]
+PASS removal 10 FreeRADIUS active retired, new login denied, two late Stops settled at 180 bytes and one sale
+PASS R33 SQL unavailable no Accounting-Response, retransmit after restart, one closed row 2097152 B
+
+[run-voucher-access]
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3530.029195
+
+[run-voucher-pdf]
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2212.640213
+
+[run-voucher-export]
+PASS M09 same-count membership exchange / missing -> 0 / agent rename / login time refused with 409. Snapshot stable across pages and after nonmatching change.
+PASS M09 10001 cards: bounded list of 100 in 123 ms, both formats refused oversized scope with 413 before writing a file.
+PASS M09 MariaDB: 7 records -> 2 matched in list / PDF data / parsed ExcelJS workbook. Router, agent, batch, profile, status, literal SE_%, IDs, disabled and SOLD stock, snapshot 200 vs current 900 and missing price, 400/403/409 responses.
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5961.438194
+
+[run-agent-stock]
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3154.773524
+
+[run-import-stock]
+ℹ 2000 codes preview and commit in 1546ms
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6867.33352
+
+[test]
+ℹ tests 1045
+ℹ pass 1045
+ℹ fail 0
+ℹ skipped 0
+ℹ tests 115
+ℹ pass 115
+ℹ fail 0
+ℹ skipped 0
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ skipped 0
+ℹ tests 36
+ℹ pass 36
+ℹ fail 0
+ℹ skipped 0
+      Tests  228 passed (228)
+All local groups passed. External integration checks are separate.
+
+[standalone-removal]
+PASS 01/02 500/453 and 9950/1000/950, alternating pages ms 133,146,160,143,134,143,131,142,145,159
+PASS live route middleware 401 anonymous, 403 disabled, 409 legacy DELETE and unknown confirmation
+PASS 04/27 37/0/37/0 preserved {"ledger":{"_sum":{"amount":22},"_count":3},"sessions":{"_sum":{"acctinputoctets":"7050","acctsessiontime":7050},"_count":47},"sales":{"_sum":{"snapshotSellingPrice":470},"_count":47},"commissions":{"_sum":{"amount":2}},"archived":{"_sum":{"archivedTotalBytes":"123"}}}
+PASS grant change without changing union invalidates preview, PPPoE collision retained auth
+PASS 05/06/07/12/13/14/15/26 ledger, commission, archive, rollback, concurrency, drift, expiry, role
+PASS 03/11 1000 mixed preview/commit ms 210 343
+PASS disconnected NAS simulated, pending queue, no invented accounting; protected output and attempts
+PASS 08/09 simulated reconnected NAS, targeted ACK awaits Stop, NAK remains pending
+PASS 10 SQL late stop 150 -> 180 twice, delta 30, no synthetic Stop
+
+[owners-retest]
+PASS removal 15–17 both networks required, no implicit grants or cross-session preview, withdrawal enforced
+
+[final-removal]
+PASS 01/02 500/453 and 9950/1000/950, alternating pages ms 205,159,189,189,338,311,240,260,403,340
+PASS live route middleware 401 anonymous, 403 disabled, 409 legacy DELETE and unknown confirmation
+PASS browser RTL light/dark table/cards navigation 360
+PASS browser RTL light/dark table/cards navigation 390
+PASS browser RTL light/dark table/cards navigation 412
+PASS browser RTL light/dark table/cards navigation 768
+PASS browser RTL light/dark table/cards navigation 1280
+PASS browser RTL light/dark table/cards navigation 1920
+PASS browser explicit single confirmation committed, refreshed and no longer in stock
+PASS browser 01, 18–25 15 cells, zero prefetch, one lazy lookup, no write, expired preview
+PASS 04/27 37/0/37/0 preserved {"ledger":{"_sum":{"amount":22},"_count":3},"sessions":{"_sum":{"acctinputoctets":"7050","acctsessiontime":7050},"_count":47},"sales":{"_sum":{"snapshotSellingPrice":470},"_count":47},"commissions":{"_sum":{"amount":2}},"archived":{"_sum":{"archivedTotalBytes":"123"}}}
+PASS grant change without changing union invalidates preview, PPPoE collision retained auth
+PASS 05/06/07/12/13/14/15/26 ledger, commission, archive, rollback, concurrency, drift, expiry, role
+PASS 03/11 1000 mixed preview/commit ms 291 827
+PASS disconnected NAS simulated, pending queue, no invented accounting; protected output and attempts
+PASS 08/09 simulated reconnected NAS, targeted ACK awaits Stop, NAK remains pending
+PASS 10 SQL late stop 150 -> 180 twice, delta 30, no synthetic Stop
+PASS 11 whole batch 5/1/4/0 including sold, printed, expired, paused and unused. Aden date and distributor filter excluded the other agent
