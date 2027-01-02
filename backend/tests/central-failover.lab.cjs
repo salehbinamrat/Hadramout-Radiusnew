@@ -5,7 +5,15 @@ const {once}=require('node:events');
 const {setTimeout:sleep}=require('node:timers/promises');
 let primary,backup;
 async function start(dir){
- const child=spawn('freeradius',['-f','-l','stdout','-d',dir,'-D',process.env.LAB_DICTIONARY],{stdio:'ignore'});
+ const child=spawn('freeradius',['-f','-l','stdout','-d',dir,'-D',process.env.LAB_DICTIONARY],{stdio:['ignore','pipe','ignore']});
+ // Never include packet attributes, SQL arguments or credentials in diagnostics.
+ child.stdout.on('data',chunk=>{
+   for(const line of chunk.toString().split('\n')){
+     if(!/error|deadlock|lock wait/i.test(line))continue;
+     const kind=line.match(/deadlock|lock wait|Record has changed|duplicate entry|failed to execute|connection refused|timeout|SQLSTATE/i);
+     if(kind)console.log('RADIUS_EVENT',kind[0],line.match(/\b(1020|1062|1205|1213)\b/)?.[0]??'');
+   }
+ });
  await sleep(1000);
  assert.equal(child.exitCode,null);
  return child;
@@ -161,6 +169,140 @@ async function main(){
  return text.match(/\bClass = (0x[0-9a-f]+)/i)?.[1]
  };
 
+
+ // Same private issuance and accounting assertions as the full outage lab.
+ async function privateFlow(other,origin,destination,rootScope,design,image){
+   const MiB=1048576;
+   const intent={kind:'routers',ids:[origin]};
+   const {createBatchPdf}=require('../src/server/services/voucher-batch-pdf.ts');
+   const {getDocumentProxy}=await import('unpdf');
+   process.env.TENANT_PLANS_ENABLED='true';
+   const {managePlans}=require('../src/server/owners/plans.ts');
+   const plan=payload=>managePlans({root:actor.id,organizationId:other},payload);
+   const privateArt=await db.voucherTemplate.create({data:{id:'private-art',name:'نموذج الجهة',htmlTemplate:'test',
+     routerId:origin,backgroundImage:'data:image/png;base64,'+image.toString('base64'),visualConfig:design}});
+   const targets=[origin,destination];
+   const input={title:'مشترك',price:500,fee:0,quota:String(1000*MiB),minutes:null,days:7,up:1,down:4,
+     kind:'routers',ids:targets,templateId:privateArt.id,templateVersion:privateArt.updatedAt.toISOString()};
+   const draft=await plan({op:'create',input});
+   const publish=p=>plan({op:'publish',profileId:p.profileId,revision:1,reason:'اختبار مركزي'});
+   await publish(draft);
+   const shared={kind:'routers',ids:targets};
+   const accepted=await previewScope(db,rootScope,shared);
+   const batchCode='BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
+   const request={scopeIntent:shared,scopeDigest:accepted.digest,routerId:accepted.primaryRouter,
+     extraRouterIds:accepted.extra,profileId:draft.profileId,batchCode,quantity:1,codeLength:10,voucherType:'same'};
+   await generateVouchers(request,{user:actor});
+   user=(await db.hotspotVoucher.findFirstOrThrow({where:{batchCode}})).code;
+   expected=undefined;expectedLimit=1000*MiB;session=randomUUID();
+   packet(3,'auth',0,undefined,true);
+   let background;
+   const large={...request,batchCode:'BATCH-'+randomUUID().replaceAll('-','').slice(0,24),quantity:1000,totalQuantity:1000,part:1};
+   if(process.env.V24_CONCURRENT==='yes'){
+     const start=performance.now();
+     background=Promise.all([generateVouchers(large,{user:actor}),generateVouchers(large,{user:actor})])
+       .then(results=>{
+         assert.deepEqual(results.map(r=>!!r.replayed).sort(),[false,true]);
+         console.log('MEASURE concurrent issue 1000 + replay ms',Math.ceil(performance.now()-start));
+       });
+   }
+   const admitted=packet(1,'auth');
+   packet(2,'auth',0,undefined,true);
+   console.log('PASS D04 one Access-Accept before Start, other authorized NAS rejected, third NAS denied');
+   const issued=await db.hotspotVoucher.findUniqueOrThrow({where:{code:user}});
+   if(background){
+     await Promise.all([background,packet(1,'Start',0,admitted,false,true)]);
+     assert.equal(await db.hotspotVoucher.count({where:{batchCode:large.batchCode}}),1000);
+     console.log('PASS E03 1000 issued once across concurrent replay and dual Start');
+   }else packet(1,'Start',0,admitted);
+   if(background){
+     const started=performance.now();
+     const [pdf]=await Promise.all([createBatchPdf(rootScope,{profileId:draft.profileId,batchCode:large.batchCode,
+       totalQuantity:1000,reprint:false}),packet(1,'Interim-Update',300*MiB,admitted,false,true)]);
+     console.log('MEASURE 1000 PDF concurrent with dual Interim ms',Math.ceil(performance.now()-started),'bytes',pdf.length);
+     const proof=await getDocumentProxy(new Uint8Array(pdf));
+     try{
+       assert.equal(proof.numPages,167);
+       const codes=new Set((await db.hotspotVoucher.findMany({where:{batchCode:large.batchCode},select:{code:true}})).map(v=>v.code));
+       assert.equal(codes.size,1000);
+       for(let n=1;n<=proof.numPages;n++){
+         const words=(await (await proof.getPage(n)).getTextContent()).items.map(i=>i.str?.trim()).filter(Boolean);
+         assert.equal(words.filter(w=>codes.delete(w)).length,n===167?4:6);
+       }
+       assert.equal(codes.size,0);
+     }finally{await proof.loadingTask.destroy();}
+     console.log('PASS 1000 private PDF, 167 sheets of six, each original code once, concurrent dual Interim acknowledged');
+   }else packet(1,'Interim-Update',300*MiB,admitted);
+   packet(1,'Stop',300*MiB,admitted);
+   const newPlan=await plan({op:'edit',profileId:draft.profileId,revision:2,input:{...input,days:5,down:2,price:400,quota:String(600*MiB)}});
+   await publish(newPlan);
+   expectedLimit=700*MiB;session=randomUUID();
+   const roaming=packet(2,'auth');
+   packet(2,'Start',0,roaming);
+   packet(2,'Interim-Update',200*MiB,roaming);
+   packet(2,'Stop',200*MiB,roaming);
+   packet(2,'Stop',200*MiB,roaming);
+   expectedLimit=500*MiB;session=randomUUID();
+   if(background){
+     const firstUser=user;
+     const restricted=await plan({op:'create',input:{...input,ids:[origin],title:'مخصصة لنقطة واحدة'}});
+     await publish(restricted);
+     const narrow=await previewScope(db,rootScope,intent);
+     const single={...request,profileId:restricted.profileId,batchCode:'BATCH-'+randomUUID().replaceAll('-','').slice(0,24),
+       scopeIntent:intent,scopeDigest:narrow.digest,routerId:origin,extraRouterIds:[]};
+     await generateVouchers(single,{user:actor});
+     user=(await db.hotspotVoucher.findFirstOrThrow({where:{batchCode:single.batchCode}})).code;
+     const prepare=reprint=>createBatchPdf(rootScope,{profileId:single.profileId,batchCode:single.batchCode,totalQuantity:1,reprint});
+     const read=async bytes=>{
+       const doc=await getDocumentProxy(new Uint8Array(bytes));
+       try{
+         assert.equal(doc.numPages,1);
+         const values=(await (await doc.getPage(1)).getTextContent()).items.map(t=>t.str);
+         assert.ok(values.includes(user));
+         return values;
+       }finally{await doc.loadingTask.destroy();}
+     };
+     const before=await read(await prepare(false));
+     await plan({op:'archive',profileId:single.profileId,revision:2,reason:'اختبار إيقاف البيع'});
+     assert.deepEqual(await read(await prepare(true)),before);
+     assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),0);
+     session=randomUUID();expectedLimit=1000*MiB;
+     packet(2,'auth',0,undefined,true);
+     const active=packet(1,'auth');
+     packet(1,'Start',0,active);packet(1,'Stop',MiB,active);
+     assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
+     console.log('PASS L01 L09 private single NAS PDF and archived reprint retain code, no sale from output, second NAS denied, first allowed and one sale');
+     user=firstUser;session=randomUUID();expectedLimit=500*MiB;
+   }
+   process.env.TENANT_PLANS_ENABLED='false';
+   packet(1,'auth');
+   const retained=await db.hotspotVoucher.findUniqueOrThrow({where:{code:user},include:{profile:true}});
+   assert.ok(issued.expiresAt);
+   assert.deepEqual([retained.firstLoginAt,retained.expiresAt,retained.profileId,retained.profile.speed,retained.snapshotSellingPrice],
+     [issued.firstLoginAt,issued.expiresAt,draft.profileId,'1M/4M',500]);
+   assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
+   const consumed=await db.radacct.aggregate({where:{username:user},_sum:{acctinputoctets:true},_count:true});
+   assert.equal(consumed._sum.acctinputoctets,BigInt(500*MiB));
+   assert.equal(consumed._count,2);
+   console.log('PASS D02 immutable private edition, 1000 -> 700 -> 500 MiB, two sessions, one sale, expiry unchanged, new price 400 old 500');
+
+ }
+ if(process.env.LAB_SCENARIO==='plan-pressure'){
+   assert.equal(process.env.V24_CONCURRENT,'yes');
+   process.env.NETWORK_MANAGER_ENABLED='true';
+   oneWay=true;
+   const {administer}=require('../src/server/owners/directory.ts');
+   const admin=x=>administer(actor.id,x);
+   const org=(await admin({action:'createOrg',name:'جهة اختبار التزامن'})).id;
+   for(const networkId of scopeIntent.ids)await admin({action:'adopt',organizationId:org,
+     networkId,legacyOwnerId:actor.id,reason:'اختبار التزامن',confirm:true});
+   const image=await require('sharp')({create:{width:320,height:160,channels:3,background:'#deefff'}}).png().toBuffer();
+   const items=['username','usageScope'].map((field,i)=>({field,id:field,x:1,y:2+i*9,
+     width:78,height:8,fontPt:9,color:'#112233',bold:true,align:'center',text:''}));
+   await privateFlow(org,'loopback-lab','branch',buildOperatorScope(actor),
+     {size:{width:80,height:22},mode:'same',fit:'cover',items,a4:{columns:2,rows:3,marginMm:5,gapMm:2}},image);
+   return;
+ }
  expected='HR05';invalid=true;
  packet(1,'auth',0,undefined,true);
  invalid=false;expected='HR12';
@@ -584,115 +726,7 @@ async function main(){
    console.log('PASS R19 T23 AAA after transfer, 3 MiB two sessions one sale, historical 100 YER before and after, new organization 0');
    // The transferred NAS and the receiving organization's own NAS now
    // share an owner. Exercise the real post-auth lock before the first Start.
-   process.env.TENANT_PLANS_ENABLED='true';
-   const {managePlans}=require('../src/server/owners/plans.ts');
-   const plan=payload=>managePlans({root:actor.id,organizationId:other},payload);
-   const privateArt=await db.voucherTemplate.create({data:{id:'private-art',name:'نموذج الجهة',htmlTemplate:'test',
-     routerId:origin,backgroundImage:'data:image/png;base64,'+image.toString('base64'),visualConfig:design}});
-   const targets=[origin,destination];
-   const input={title:'مشترك',price:500,fee:0,quota:String(1000*MiB),minutes:null,days:7,up:1,down:4,
-     kind:'routers',ids:targets,templateId:privateArt.id,templateVersion:privateArt.updatedAt.toISOString()};
-   const draft=await plan({op:'create',input});
-   const publish=p=>plan({op:'publish',profileId:p.profileId,revision:1,reason:'اختبار مركزي'});
-   await publish(draft);
-   const shared={kind:'routers',ids:targets};
-   const accepted=await previewScope(db,rootScope,shared);
-   const batchCode='BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
-   const request={scopeIntent:shared,scopeDigest:accepted.digest,routerId:accepted.primaryRouter,
-     extraRouterIds:accepted.extra,profileId:draft.profileId,batchCode,quantity:1,codeLength:10,voucherType:'same'};
-   await generateVouchers(request,{user:actor});
-   user=(await db.hotspotVoucher.findFirstOrThrow({where:{batchCode}})).code;
-   expected=undefined;expectedLimit=1000*MiB;session=randomUUID();
-   packet(3,'auth',0,undefined,true);
-   let background;
-   const large={...request,batchCode:'BATCH-'+randomUUID().replaceAll('-','').slice(0,24),quantity:1000,totalQuantity:1000,part:1};
-   if(process.env.V24_CONCURRENT==='yes'){
-     const start=performance.now();
-     background=Promise.all([generateVouchers(large,{user:actor}),generateVouchers(large,{user:actor})])
-       .then(results=>{
-         assert.deepEqual(results.map(r=>!!r.replayed).sort(),[false,true]);
-         console.log('MEASURE concurrent issue 1000 + replay ms',Math.ceil(performance.now()-start));
-       });
-   }
-   const admitted=packet(1,'auth');
-   packet(2,'auth',0,undefined,true);
-   console.log('PASS D04 one Access-Accept before Start, other authorized NAS rejected, third NAS denied');
-   const issued=await db.hotspotVoucher.findUniqueOrThrow({where:{code:user}});
-   if(background){
-     await Promise.all([background,packet(1,'Start',0,admitted,false,true)]);
-     assert.equal(await db.hotspotVoucher.count({where:{batchCode:large.batchCode}}),1000);
-     console.log('PASS E03 1000 issued once across concurrent replay and dual Start');
-   }else packet(1,'Start',0,admitted);
-   if(background){
-     const started=performance.now();
-     const [pdf]=await Promise.all([createBatchPdf(rootScope,{profileId:draft.profileId,batchCode:large.batchCode,
-       totalQuantity:1000,reprint:false}),packet(1,'Interim-Update',300*MiB,admitted,false,true)]);
-     console.log('MEASURE 1000 PDF concurrent with dual Interim ms',Math.ceil(performance.now()-started),'bytes',pdf.length);
-     const proof=await getDocumentProxy(new Uint8Array(pdf));
-     try{
-       assert.equal(proof.numPages,167);
-       const codes=new Set((await db.hotspotVoucher.findMany({where:{batchCode:large.batchCode},select:{code:true}})).map(v=>v.code));
-       assert.equal(codes.size,1000);
-       for(let n=1;n<=proof.numPages;n++){
-         const words=(await (await proof.getPage(n)).getTextContent()).items.map(i=>i.str?.trim()).filter(Boolean);
-         assert.equal(words.filter(w=>codes.delete(w)).length,n===167?4:6);
-       }
-       assert.equal(codes.size,0);
-     }finally{await proof.loadingTask.destroy();}
-     console.log('PASS 1000 private PDF, 167 sheets of six, each original code once, concurrent dual Interim acknowledged');
-   }else packet(1,'Interim-Update',300*MiB,admitted);
-   packet(1,'Stop',300*MiB,admitted);
-   const newPlan=await plan({op:'edit',profileId:draft.profileId,revision:2,input:{...input,days:5,down:2,price:400,quota:String(600*MiB)}});
-   await publish(newPlan);
-   expectedLimit=700*MiB;session=randomUUID();
-   const roaming=packet(2,'auth');
-   packet(2,'Start',0,roaming);
-   packet(2,'Interim-Update',200*MiB,roaming);
-   packet(2,'Stop',200*MiB,roaming);
-   packet(2,'Stop',200*MiB,roaming);
-   expectedLimit=500*MiB;session=randomUUID();
-   if(background){
-     const firstUser=user;
-     const restricted=await plan({op:'create',input:{...input,ids:[origin],title:'مخصصة لنقطة واحدة'}});
-     await publish(restricted);
-     const narrow=await previewScope(db,rootScope,intent);
-     const single={...request,profileId:restricted.profileId,batchCode:'BATCH-'+randomUUID().replaceAll('-','').slice(0,24),
-       scopeIntent:intent,scopeDigest:narrow.digest,routerId:origin,extraRouterIds:[]};
-     await generateVouchers(single,{user:actor});
-     user=(await db.hotspotVoucher.findFirstOrThrow({where:{batchCode:single.batchCode}})).code;
-     const prepare=reprint=>createBatchPdf(rootScope,{profileId:single.profileId,batchCode:single.batchCode,totalQuantity:1,reprint});
-     const read=async bytes=>{
-       const doc=await getDocumentProxy(new Uint8Array(bytes));
-       try{
-         assert.equal(doc.numPages,1);
-         const values=(await (await doc.getPage(1)).getTextContent()).items.map(t=>t.str);
-         assert.ok(values.includes(user));
-         return values;
-       }finally{await doc.loadingTask.destroy();}
-     };
-     const before=await read(await prepare(false));
-     await plan({op:'archive',profileId:single.profileId,revision:2,reason:'اختبار إيقاف البيع'});
-     assert.deepEqual(await read(await prepare(true)),before);
-     assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),0);
-     session=randomUUID();expectedLimit=1000*MiB;
-     packet(2,'auth',0,undefined,true);
-     const active=packet(1,'auth');
-     packet(1,'Start',0,active);packet(1,'Stop',MiB,active);
-     assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
-     console.log('PASS L01 L09 private single NAS PDF and archived reprint retain code, no sale from output, second NAS denied, first allowed and one sale');
-     user=firstUser;session=randomUUID();expectedLimit=500*MiB;
-   }
-   process.env.TENANT_PLANS_ENABLED='false';
-   packet(1,'auth');
-   const retained=await db.hotspotVoucher.findUniqueOrThrow({where:{code:user},include:{profile:true}});
-   assert.ok(issued.expiresAt);
-   assert.deepEqual([retained.firstLoginAt,retained.expiresAt,retained.profileId,retained.profile.speed,retained.snapshotSellingPrice],
-     [issued.firstLoginAt,issued.expiresAt,draft.profileId,'1M/4M',500]);
-   assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
-   const consumed=await db.radacct.aggregate({where:{username:user},_sum:{acctinputoctets:true},_count:true});
-   assert.equal(consumed._sum.acctinputoctets,BigInt(500*MiB));
-   assert.equal(consumed._count,2);
-   console.log('PASS D02 immutable private edition, 1000 -> 700 -> 500 MiB, two sessions, one sale, expiry unchanged, new price 400 old 500');
+   await privateFlow(other,origin,destination,rootScope,design,image);
    await require('../src/server/middleware/rate-limit.ts').disconnectRateLimitStore();
  }
 

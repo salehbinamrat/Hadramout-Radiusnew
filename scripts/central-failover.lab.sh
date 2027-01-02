@@ -214,7 +214,7 @@ case "${LAB_SCENARIO:-failover}" in
     exit ;;
   owners-ui) "${runNode[@]}" tests/p0-owners-ui.lab.cjs; exit ;;
   presence|scope|owners) "${runNode[@]}" "tests/p0-${LAB_SCENARIO}.lab.cjs"; exit ;;
-  failover|cohort|starlink-pressure|outage) ;;
+  failover|cohort|starlink-pressure|outage|plan-pressure) ;;
   *) exit 2 ;;
 esac
 "${runNode[@]}" tests/central-handlers.lab.cjs > "$T/api.log" 2>&1 &
