@@ -363,6 +363,16 @@ async function run(){
       const eligible=(await managePlans(root(a),{op:'list',search:'Business500'})).plans.find(p=>p.mode==='same');
       const post=async data=>issueVoucherRequest(new Request('http://localhost/api/hotspot/voucher/issue/part',{
         method:'POST',body:JSON.stringify(data)}),{user},true);
+      if(process.env.PLAN_SHOTS){
+        const privateInput={...other,title:'RootProof',ids:['r1'],...await variant('r1','RootProof',4)};
+        const adminPlan=await make(root(a),privateInput);
+        await change(root(a),adminPlan,'publish');
+        await require('../../frontend/scripts/admin-edition-browser.cjs')({
+          org:a,profileId:adminPlan.profileId,send:cmd=>managePlans(root(a),cmd),
+          scope:body=>previewScope(db,viewer,body),issue:post,print:body=>createBatchPdf(viewer,body),
+        });
+        assert.equal(await db.hotspotVoucher.count({where:{profileId:adminPlan.profileId}}),1);
+      }
       const request={profileId:eligible.profileId,routerId:q.primaryRouter,scopeIntent:{...one,ownerId:a},scopeDigest:q.digest,
         editionRevision:eligible.revision,issueKey:randomUUID(),quantity:1,totalQuantity:1,part:1,voucherType:'same',codeLength:12};
       const issued=await post(request);

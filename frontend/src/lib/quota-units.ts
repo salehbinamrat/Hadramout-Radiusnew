@@ -11,7 +11,13 @@ export function quotaBytes(input:string, unit:string) {
   return bytes.toString();
 }
 export function exactQuota(bytes:string|number, preferred?:string|null) {
+  if(typeof bytes==='number'&&!Number.isSafeInteger(bytes))throw new RangeError('عدد البايتات غير دقيق');
   const b=BigInt(bytes);
+  if(preferred&&Object.hasOwn(units,preferred)&&b>0n){
+    const size=units[preferred as keyof typeof units];
+    const fraction=String(b%size * 10n**40n / size).padStart(40,'0').replace(/0+$/,'');
+    if(fraction.length<=19)return {value:String(b/size)+(fraction?'.'+fraction:''),unit:preferred};
+  }
   for(const unit of [preferred,'TiB','TB','GiB','GB','MiB','MB','KiB','KB','B']){
     if(unit && Object.hasOwn(units,unit)){
       const size=units[unit as keyof typeof units];

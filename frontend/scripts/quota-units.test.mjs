@@ -5,6 +5,8 @@ test('M25 M27 exact decimal and IEC quotas and lossless edits',()=>{
   assert.equal(quotaBytes('3000','MB'),'3000000000');
   assert.equal(quotaBytes('٣٠٠٠','MiB'),'3145728000');
   assert.equal(quotaBytes('٠٫٥','GiB'),'536870912');
+  assert.deepEqual(exactQuota('536870912','GiB'),{value:'0.5',unit:'GiB'});
+  assert.throws(()=>exactQuota(Number.MAX_SAFE_INTEGER+1));
   for(const unit of Object.keys(units)){
     const b=quotaBytes('12345',unit);
     assert.deepEqual(exactQuota(b,unit),{value:'12345',unit});

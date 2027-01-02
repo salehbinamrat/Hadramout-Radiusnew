@@ -9,7 +9,11 @@ const interval=(n:number|null,unit:string)=>n==null?'غير محدود':n+' '+(l
 const scales:Record<string,bigint>={B:1n,KB:1000n,MB:1000000n,GB:1000000000n,TB:1000000000000n,
   KiB:1024n,MiB:1048576n,GiB:1073741824n,TiB:1099511627776n};
 export function printedQuota(bytes:bigint|null,unit?:string|null){
-  if(bytes!==null&&unit&&Object.hasOwn(scales,unit)&&bytes%scales[unit]===0n)return bytes/scales[unit]+' '+unit;
+  if(bytes!==null&&unit&&Object.hasOwn(scales,unit)){
+    const scale=scales[unit];
+    const fraction=String(bytes%scale * 10n**40n / scale).padStart(40,'0').replace(/0+$/,'');
+    return String(bytes/scale)+(fraction?'.'+fraction:'')+' '+unit;
+  }
   return formatQuotaBytes(bytes);
 }
 

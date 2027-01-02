@@ -24,7 +24,6 @@ export interface ListVouchersParams {
 const joins = Prisma.sql`
   FROM hotspot_vouchers v
   LEFT JOIN hotspot_profiles p ON v.profileId = p.id
-  LEFT JOIN plan_editions pe ON pe.profileId=v.profileId
   LEFT JOIN nas r ON v.routerId = r.id
   LEFT JOIN agents a ON v.agentId = a.id`;
 
@@ -87,7 +86,7 @@ export async function voucherSummary(tx: Prisma.TransactionClient, selection: Se
       CAST(BIT_XOR(CAST(CONV(LEFT(SHA2(JSON_ARRAY(
         v.id, v.code, v.password, v.status, v.voucherType, v.codeType, v.batchCode,
         v.createdAt, v.updatedAt, v.firstLoginAt, v.expiresAt, v.lastUsedBy, v.orderId,
-        v.profileId, COALESCE(pe.title,p.name), p.validityValue, p.validityUnit, v.snapshot_selling_price,
+        v.profileId, p.name, p.validityValue, p.validityUnit, v.snapshot_selling_price,
         v.routerId, r.name, v.agentId, a.name
       ), 256), 16), 16, 10) AS UNSIGNED)) AS CHAR) AS revision
     ${selection.base} GROUP BY v.status ORDER BY v.status`;
@@ -128,5 +127,16 @@ export async function voucherRows(
     ${selection.rows} ${subset}
     ORDER BY CASE v.status WHEN 'ACTIVE' THEN 0 WHEN 'EXPIRED' THEN 1 WHEN 'WAITING' THEN 2 ELSE 9 END,
       v.createdAt DESC, v.id ASC LIMIT ${limit} OFFSET ${offset}`;
+  // Commercial titles are immutable for a profile ID. Resolve only those
+  // on the authorized page, never join the entire inventory to the catalog.
+  const keys=[...new Set(rows.flatMap(v=>typeof v.profileId==='string'&&/^plan-/i.test(v.profileId)?[v.profileId]:[]))];
+  if(keys.length){
+    const titles=new Map((await tx.planEdition.findMany({where:{profileId:{in:keys}},
+      select:{profileId:true,title:true}})).map(p=>[p.profileId,p.title]));
+    for(const row of rows){
+      if(typeof row.profileId==='string'&&/^plan-/i.test(row.profileId))
+        row['profile.name']=titles.get(row.profileId)??'غير موثق';
+    }
+  }
   return rows.map(mapVoucherListRow);
 }
