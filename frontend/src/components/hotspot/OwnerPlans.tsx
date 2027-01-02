@@ -23,6 +23,7 @@ type Plan = {
   targets: string[];
   template?: string;
   hasDesign?:boolean;
+  points?:{routerId:string;name:string;capacity:number}[];
   cost?:number|null;
   unitMargin?:number|null;
   mode?:string;
@@ -103,6 +104,7 @@ const init = (p?: Plan) => ({
   ids: p?.targets ?? ([] as string[]),
   startsAt: aden(p?.startsAt),
   endsAt: aden(p?.endsAt),
+  pointChoices: [] as {routerId:string; templateId:string; templateVersion:string}[],
   templateId: '',
 });
 const primary = 'rounded-lg bg-teal-700 px-4 py-2 text-white disabled:opacity-50';
@@ -147,7 +149,7 @@ export function OwnerPlans({
     },
     [file],
   );
-  async function showPdf(p: Plan) {
+  async function showPdf(p: Plan,pointId?:string) {
     if (!preview || busy) return;
     say('');
     lock(true);
@@ -161,7 +163,7 @@ export function OwnerPlans({
         tab = null;
       }
       const blob = await readVoucherFile(
-        await preview({ op: 'preview_pdf', profileId: p.profileId, revision: p.revision }),
+        await preview({ op: 'preview_pdf', pointId,profileId: p.profileId, revision: p.revision }),
         'pdf',
       );
       const url = URL.createObjectURL(blob);
@@ -252,13 +254,17 @@ export function OwnerPlans({
     const remove=d.templateId==='@remove';
     if(remove&&!window.confirm('إزالة تصميم الإصدار الجديد؟ لن تتاح طباعة كروته دون قالب معتمد. تبقى التصاميم السابقة محفوظة.'))return;
     if(!remove&&d.templateId&&!t)return say('أعد اختيار القالب من النتائج المتاحة.');
-    const {unit,...fields}=d;
+    const {unit,pointChoices,...fields}=d;
+    if(!remove && pointChoices.some(p=>p.templateId==='@remove') &&
+      !window.confirm('إزالة التخصيص المحدد والعودة إلى القالب الافتراضي في الإصدار الجديد؟'))return;
+    const pointChanges=remove||!pointChoices.length?undefined:pointChoices.map(p=>p.templateId==='@remove'
+      ?{routerId:p.routerId,action:'remove',confirm:true}:{...p,action:'replace'});
     void run(
       {
         op,
         ...(base ? { profileId: base.profileId, revision: base.revision } : {}),
         input: {
-          ...fields,
+          ...fields,pointChanges,
           templateAction:remove?'REMOVE_TEMPLATE':t?'REPLACE_TEMPLATE':'KEEP_EXISTING',
           confirmRemove:remove,
           templateId: t?.id,
@@ -280,7 +286,7 @@ export function OwnerPlans({
       1,
     );
   }
-  const field = (key: Exclude<keyof typeof draft, 'ids'|'prepareUnlinked'>, label: string, type = 'text') => (
+  const field = (key: Exclude<keyof typeof draft, 'ids'|'prepareUnlinked'|'pointChoices'>, label: string, type = 'text') => (
     <label className="grid min-w-0 gap-1">
       {label}
       <input
@@ -495,6 +501,32 @@ export function OwnerPlans({
                         </select>
                       </label>
                     )}
+                    {can('plans.manage_templates')&&can('templates.assign')&&can('templates.view')&&
+                      draft.templateId!=='@remove'&&(draft.templateId||base?.hasDesign)&&
+                      <details className="grid gap-2">
+                        <summary>تخصيص قالب نقطة البيع ضمن الوجهات المختارة</summary>
+                        <p>اختر قالبًا محليًا بنفس نمط الدخول. لا يغيّر الاختيار رصيد الكرت أو نطاق استخدامه.</p>
+                        {sites.filter(s=>targets.includes(s)||base?.points?.some(p=>p.routerId===s.id)).map(s=>{
+                          const saved=base?.points?.find(p=>p.routerId===s.id);
+                          const choice=draft.pointChoices.find(p=>p.routerId===s.id);
+                          return <label key={s.id} className="block">{s.name}
+                            <select value={choice?.templateId??''} onChange={e=>{
+                              const templateId=e.target.value;
+                              const rest=draft.pointChoices.filter(p=>p.routerId!==s.id);
+                              if(templateId)rest.push({routerId:s.id,templateId,
+                                templateVersion:data.templates.find(t=>t.id===templateId)?.updatedAt??''});
+                              update({...draft,pointChoices:rest});
+                            }}>
+                              <option value="">{saved?'الاحتفاظ · '+saved.name:'قالب الإصدار'}</option>
+                              {saved&&<option value="@remove">إلغاء التخصيص</option>}
+                              {choice&&choice.templateId!=='@remove'&&!data.templates.some(t=>t.id===choice.templateId)&&
+                                <option value={choice.templateId}>قالب مختار من صفحة أخرى</option>}
+                              {targets.includes(s)&&data.templates.filter(t=>t.routerId===s.id).map(t=>
+                                <option key={t.id} value={t.id}>{t.name}</option>)}
+                            </select>
+                          </label>;
+                        })}
+                      </details>}
                     <p>
                       {draft.title} · {draft.price} ر.ي ·{' '}
                       {draft.quota ? draft.quota + ' ' + draft.unit : 'بيانات غير محدودة'} · {draft.days} أيام ·{' '}
@@ -596,6 +628,10 @@ export function OwnerPlans({
                           معاينة PDF
                         </button>
                       )}
+                      {p.mayPreview&&preview&&p.points?.map(point=>
+                        <button className={secondary} key={point.routerId} onClick={()=>showPdf(p,point.routerId)}>
+                          معاينة {sites.find(s=>s.id===point.routerId)?.name} · {point.name} · {point.capacity} في الورقة
+                        </button>)}
                       {file?.id === p.profileId && (
                         <>
                           <a className={secondary} href={file.url} download="plan-preview.pdf">

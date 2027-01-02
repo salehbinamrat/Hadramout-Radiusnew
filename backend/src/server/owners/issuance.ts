@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import {editionTerms,effectiveMode} from './edition-terms';
+import {editionTerms,effectiveMode,selectedArtwork} from './edition-terms';
 import { plansEnabled, privateProfile, destinationProof, pinned, publication, issuanceEdition } from './plan-access';
 import { Prisma } from '@prisma/client';
 import { stockAvailable } from '@/server/services/voucher-evidence';
@@ -22,7 +22,7 @@ import {
 
 const intent = z.object({ kind: z.enum(['routers', 'networks', 'owner']), ids: z.array(id).max(256) }).strict();
 export const previewRequest = z
-  .object({ intent, profileId: id, total: z.number().int().min(1).max(25000) })
+  .object({ intent, pointId:id.optional(), profileId: id, total: z.number().int().min(1).max(25000) })
   .strict();
 // Old clients supply only batchCode. New previews return both identifiers.
 // Scope the server reference to the principal and operation. Do not include
@@ -60,6 +60,7 @@ export async function options(ctx: Authority) {
   const visible=sites.filter(s=>s.ownerId===org);
   const editions=plansEnabled()?await prisma.planEdition.findMany({where:{resource:{organizationId:org},status:'PUBLISHED'},
     include:{destinations:destinationProof,profile:{select:{sellingPrice:true}}}}):[];
+  const arts=await editionTerms(prisma,org,editions.map(v=>v.profileId));
   return {
     profiles: profiles
       .filter((p) => bindings.some((b) => b.resourceId === p.id && b.proof === p.createdAt.toISOString()))
@@ -67,13 +68,14 @@ export async function options(ctx: Authority) {
       .filter(p=>!p.targets||visible.some(s=>p.targets!.includes(s.id)))
       .concat(editions.filter(v=>publication(v)==='PUBLISHED'&&pinned(v.destinations,org)).map(v=>({
         id:v.profileId,name:v.title+' · v'+v.edition+' · '+v.profile.sellingPrice+' ر.ي',
+        points:arts.get(v.profileId)?.points.map(p=>p.routerId).filter(t=>visible.some(s=>s.id===t&&s.linked)),
         targets:v.destinations.map(d=>d.routerId).filter(t=>visible.some(s=>s.id===t&&s.linked)),
       })).filter(p=>p.targets.length>0)),
     sites: visible,
   };
 }
 
-export async function review(db: DB, ctx: Authority, input: Intent, profileId: string, total: number) {
+export async function review(db: DB, ctx: Authority, input: Intent, profileId: string, total: number, pointId?:string) {
   const scope = scoped(ctx, 'vouchers.issue');
   const org = ctx.member.organizationId;
   if (input.kind === 'system') deny();
@@ -90,6 +92,8 @@ export async function review(db: DB, ctx: Authority, input: Intent, profileId: s
   const edition=privateProfile(profileId)?await issuanceEdition(db,profileId,org,targets):null;
   const profile = edition?.profile ?? await db.hotspotProfile.findUniqueOrThrow({ where: { id: profileId, isActive: true } });
   if (profile.createdAt.toISOString() !== binding.proof) deny();
+  const terms=edition?(await editionTerms(db,org,[profileId])).get(profileId):undefined;
+  const designId=selectedArtwork(edition?.designId??null,terms,pointId,targets);
   const digest = fingerprint(
     JSON.stringify([
       q.digest,
@@ -98,14 +102,14 @@ export async function review(db: DB, ctx: Authority, input: Intent, profileId: s
       ctx.member.organization.version,
       profileId,
       profile.updatedAt,
-      ...(edition?[edition.revision,edition.designId]:[]),
+      ...(edition?[edition.revision,designId]:[]), ...(pointId?[pointId]:[]),
       total,
     ]),
   );
-  const design=edition?.designId?await db.voucherPrintDesign.findUnique({where:{id:edition.designId},
+  const design=designId?await db.voucherPrintDesign.findUniqueOrThrow({where:{id:designId},
     select:{name:true,visualConfig:true}}):null;
   const config=design?.visualConfig as {size:{width:number;height:number};a4?:Record<string,number>}|undefined;
-  const mode=edition?effectiveMode((await editionTerms(db,org,[profileId])).get(profileId),config):'same';
+  const mode=edition?effectiveMode(terms,config):'same';
   const grid=config&&(await import('@/lib/voucher-sheet')).sheetLayout(config.size.width,config.size.height,config.a4??{});
   if(design&&!grid?.valid)deny();
   const allowed=targets.every(r=>['vouchers.print','vouchers.codes','vouchers.qr'].every(k=>
@@ -114,14 +118,14 @@ export async function review(db: DB, ctx: Authority, input: Intent, profileId: s
     pages:Math.ceil(total/grid.capacity),last:1+(total-1)%grid.capacity}:null;
   return { ...q, digest,mode,print, summary:edition?q.label+' · '+edition.title+' · v'+edition.edition+
     ' · '+profile.sellingPrice+' × '+total+' = '+profile.sellingPrice*total+' ر.ي'+
-    (print?' · '+print.template+' · '+print.capacity+' كرتًا في الصفحة · '+print.pages+' صفحة · الأخيرة '+print.last:''):q.label };
+    (print?' · '+(pointId?'قالب نقطة البيع ':'قالب الإصدار ')+print.template+' · '+print.capacity+' كرتًا في الصفحة · '+print.pages+' صفحة · الأخيرة '+print.last:''):q.label };
 }
 
 export async function issue(ctx: Authority, credentials: Credential, request: z.infer<typeof issueRequest>) {
   const { generateVouchers } = await import('@/server/services/hotspot.service');
   const { batchCode, part, profileId, total, digest, intent } = request;
   if (request.issueKey && batchFor(ctx, false, request.issueKey) !== batchCode) deny();
-  const q = await review(prisma, ctx, intent, profileId, total);
+  const q = await review(prisma, ctx, intent, profileId, total,request.pointId);
   if (q.digest !== digest || !q.primaryRouter) deny();
   const result = await generateVouchers(
     {
@@ -130,6 +134,7 @@ export async function issue(ctx: Authority, credentials: Credential, request: z.
       profileId,
       quantity: Math.min(2000, total - (part - 1) * 2000),
       totalQuantity: total,
+      pointId:request.pointId,
       scopeIntent: intent,
       scopeDigest: digest,
       routerId: q.primaryRouter,
@@ -158,7 +163,7 @@ const splitInput = z
     kind: z.enum(['routers', 'networks']),
     profileId: id,
     lines: z
-      .array(z.object({ id, profileId:id.optional(), total: z.number().int().min(1).max(2000) }).strict())
+      .array(z.object({ id, pointId:id.optional(),profileId:id.optional(), total: z.number().int().min(1).max(2000) }).strict())
       .min(2)
       .max(64),
   })
@@ -185,11 +190,11 @@ async function planSplit(db: DB, ctx: Authority, request: z.infer<typeof splitIn
   const plans = [];
   for (const line of lines) {
     const intent = { kind, ids: [line.id] };
-    const q = await review(db, ctx, intent, line.profileId??profileId, line.total);
+    const q = await review(db, ctx, intent, line.profileId??profileId, line.total,line.pointId);
     if (!q.primaryRouter) deny();
     plans.push({
       intent,
-      profileId:line.profileId??profileId,
+      pointId:line.pointId,profileId:line.profileId??profileId,
       total: line.total,
       routerId: q.primaryRouter,
       extra: q.extra,
@@ -222,7 +227,7 @@ export async function split(ctx: Authority, credential: Credential, input: unkno
           {
             batchCode,
             part: 1,
-            profileId: q.profileId,
+            pointId:q.pointId,profileId: q.profileId,
             quantity: q.total,
             totalQuantity: q.total,
             scopeIntent: q.intent,

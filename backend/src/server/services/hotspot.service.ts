@@ -315,13 +315,15 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
   const extra = [...(data.extraRouterIds ?? [])].sort();
   if (extra.length && (!routerId || agentId || extra.length>(data.scopeIntent?255:32) || new Set([routerId,...extra]).size!==extra.length+1))
     throw voucherInputError('راجع نطاق استخدام الكروت والشبكات المختارة.');
+  if(data.pointId!==undefined && (typeof data.pointId!=='string'||!data.pointId||data.pointId.length>191))
+    throw voucherInputError('تحقق من نقطة البيع.');
   const layout=data.printLayout;
   if(layout!==undefined&&(!layout||typeof layout.stamp!=='string'||!/^[0-9a-f]{64}$/.test(layout.stamp)||
       (layout.templateId!==null&&typeof layout.templateId!=='string')||delegation))
     throw voucherInputError('معاينة الطباعة غير صالحة.');
   const fingerprint = createHash('sha256').update(JSON.stringify([
     session?.user?.id, batchCode, total, perPart, profileId, routerId || null, agentId || null,
-    codeLength, normalizedPrefix, codeType, voucherType, _lockMac, ...extra, ...(data.editionRevision!==undefined?[data.editionRevision]:[]), ...(data.scopeIntent?[data.scopeDigest]:[]), ...(independent?[independent.digest]:[]), ...(layout?[layout.stamp,layout.templateId]:[]),
+    codeLength, normalizedPrefix, codeType, voucherType, _lockMac, ...extra, ...(data.pointId?[{pointId:data.pointId}]:[]), ...(data.editionRevision!==undefined?[data.editionRevision]:[]), ...(data.scopeIntent?[data.scopeDigest]:[]), ...(independent?[independent.digest]:[]), ...(layout?[layout.stamp,layout.templateId]:[]),
   ])).digest('hex');
   // Preflight is read-only, without locking the NAS receipt rows. Re-authorize
   // again in the serializable transaction, including on a replay.
@@ -390,10 +392,11 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
         binding.proof!==profile.createdAt.toISOString()||binding.routerId&&(binding.routerId!==routerId||extra.length)))
         throw voucherInputError('نطاق الباقة لا يطابق المالك والوجهات المختارة.','FORBIDDEN');
     }
-    const {editionTerms,effectiveMode}=await import('../owners/edition-terms');
+    const {editionTerms,effectiveMode,selectedArtwork}=await import('../owners/edition-terms');
     const terms=edition?(await editionTerms(tx,edition.resource.organizationId,[profileId])).get(profileId):undefined;
+    const pinnedDesign=selectedArtwork(edition?.designId??null,terms,data.pointId,routerId?[routerId,...extra]:[]);
     if(edition){
-      const art=edition.designId?await tx.voucherPrintDesign.findUniqueOrThrow({where:{id:edition.designId},select:{visualConfig:true}}):null;
+      const art=pinnedDesign?await tx.voucherPrintDesign.findUniqueOrThrow({where:{id:pinnedDesign},select:{visualConfig:true}}):null;
       if(effectiveMode(terms,art?.visualConfig)!==voucherType)throw voucherInputError('نمط الدخول لا يطابق الإصدار المثبت.');
     }
     const prices = snapshotVoucherPrices(profile);
@@ -401,10 +404,10 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
     if(edition&&layout)throw voucherInputError('يجب استخدام قالب الإصدار المثبت.');
     const designId=layout ? (batch.issued?batch.printDesignId:
       (await (await import('./voucher-issue-layout')).issueLayout(tx,profile,routerId||null,layout.templateId,total,voucherType,layout.stamp)).designId)
-      : edition?.designId;
+      : pinnedDesign;
     if(layout&&!designId)throw voucherInputError('تعذر إثبات تصميم الدفعة.');
     const profileSnapshot = edition ? JSON.stringify({...JSON.parse(snapshot),name:edition.title,
-      edition:edition.edition,profileId,designId,...(terms?{unit:terms.unit,mode:terms.mode,ownerId:edition.resource.organizationId}:{} )}) : designId?JSON.stringify({...JSON.parse(snapshot),designId}):snapshot;
+      edition:edition.edition,profileId,designId,...(data.pointId?{pointId:data.pointId}:{}),...(terms?{unit:terms.unit,mode:terms.mode,ownerId:edition.resource.organizationId}:{} )}) : designId?JSON.stringify({...JSON.parse(snapshot),designId}):snapshot;
     if (batch.issued && batch.profileSnapshot !== profileSnapshot) {
       throw voucherInputError('تغيّرت الباقة أو أسعارها. حُفظت الأجزاء السابقة. راجع الباقة قبل متابعة الإصدار.');
     }

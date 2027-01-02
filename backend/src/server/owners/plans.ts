@@ -65,6 +65,10 @@ const draft = z
     confirmRemove: z.boolean().optional(),
     startsAt: windowTime.default(null),
     endsAt: windowTime.default(null),
+    pointChanges:z.array(z.discriminatedUnion('action',[
+      z.object({action:z.literal('replace'),routerId:id,templateId:id,templateVersion:z.string().datetime()}).strict(),
+      z.object({action:z.literal('remove'),routerId:id,confirm:z.literal(true)}).strict(),
+    ])).min(1).max(16).optional(),
     templateId: id.optional(),
     templateVersion: z.string().datetime().optional(),
     kind: z.enum(['routers', 'networks', 'owner']),
@@ -146,9 +150,10 @@ async function freezeDesign(db: DB, input: z.infer<typeof draft>, targets: strin
     mode,
     background: designImageFromDataUrl(t.backgroundImage),
   });
+  const grid=pdfGrid(d.size.width,d.size.height,(a4??{}) as Record<string,number>,false);
   if (
     !d.items.some((x) => x.field === 'username') ||
-    !pdfGrid(d.size.width, d.size.height, (a4 ?? {}) as Record<string, number>, false)
+    !grid
   )
     deny();
   const visualConfig = t.visualConfig as Prisma.InputJsonObject,
@@ -162,7 +167,7 @@ async function freezeDesign(db: DB, input: z.infer<typeof draft>, targets: strin
     create: { id: designId, name: t.name, visualConfig, backgroundImage },
     update: {},
   });
-  return {designId, artRouter:t.routerId,mode:artworkMode(visualConfig)};
+  return {designId, artRouter:t.routerId,mode:artworkMode(visualConfig),name:t.name,capacity:grid.cols*grid.rows};
 }
 
 export async function managePlans(
@@ -325,6 +330,8 @@ export async function managePlans(
               days: p.validityValue,
               speed: p.speed,
               hasDesign:!!v.designId,
+              ...(extra?.points.length && can('templates.view',targets)
+                ? {points:extra.points.map(({routerId,name,capacity})=>({routerId,name,capacity}))}:{}),
               template: can('templates.view',targets)?v.design?.name:undefined,
               mayPreview: !!grid && can('templates.view', targets) && can('templates.preview_pdf', targets),
               capacity: grid ? grid.rows * grid.cols : null,
@@ -431,6 +438,28 @@ export async function managePlans(
         const designMode=selected?.mode??(designId?artworkMode(prior!.design?.visualConfig):null);
         const mode=b.mode??designMode??old?.mode??'same';
         if(designMode&&mode!==designMode)deny();
+        const points=new Map((action==='REMOVE_TEMPLATE'?[]:old?.points??[]).map(p=>[p.routerId,p]));
+        if(b.pointChanges){
+          if(!designId||new Set(b.pointChanges.map(p=>p.routerId)).size!==b.pointChanges.length)deny();
+          for(const permission of ['plans.manage_templates','templates.view','templates.assign'] as const){
+            requireRight(permission,targets);
+            if(prior)requireRight(permission,previous);
+          }
+          for(const change of b.pointChanges){
+            if(change.action==='remove'){
+              if(!points.delete(change.routerId))deny();
+            }else{
+              const point=await freezeDesign(db,{...b,...change},targets,org);
+              if(point.artRouter!==change.routerId||point.mode!==mode)deny();
+              points.set(change.routerId,{routerId:change.routerId,designId:point.designId,
+                name:point.name,capacity:point.capacity});
+            }
+          }
+        }
+        if(points.size>16||Array.from(points.keys()).some(t=>!targets.includes(t)))deny();
+        // A change to the default login mode cannot invalidate a retained override.
+        if(old?.points.length&&points.size&&old.mode!==mode&&old.points.some(p=>
+          points.get(p.routerId)?.designId===p.designId))deny();
         const unit=b.quota==null?null:b.unit??(prior?.profile.usageQuota?.toString()===b.quota?old?.unit??null:null);
         const family = x.op === 'edit' ? prior!.family : randomUUID();
         const latest = await db.planEdition.findFirst({ where: { family }, orderBy: { edition: 'desc' } });
@@ -497,7 +526,7 @@ export async function managePlans(
           family,
           edition,
           targets,
-          previous: prior?.profileId ?? null, artRouter, mode, unit, cost, templateAction:action,
+          previous: prior?.profileId ?? null, artRouter, mode, unit, cost, templateAction:action, points:Array.from(points.values()),
         },termsId(profileId));
         return { profileId, edition, revision: 1, targets };
       }

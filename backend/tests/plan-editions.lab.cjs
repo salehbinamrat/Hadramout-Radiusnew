@@ -199,6 +199,52 @@ async function run(){
     await verifyFile(b.batchCode,out,quote.lines[i].print.pages,i?4:3);
   }
   console.log('PASS H08 L06 independent PDF per NAS, two editions, two templates, preview and actual page counts 1 and 2, matched all 7 codes');
+  {
+    const pos1=await variant('r1','نقطة تريم',2);
+    const pos2=await variant('r2','نقطة المكلا',3);
+    const points=[{routerId:'r1',action:'replace',...pos1},{routerId:'r2',action:'replace',...pos2}];
+    const specification={...input,title:'نقطتا بيع',pointChanges:points};
+    await assert.rejects(make(actor,{...specification,pointChanges:[{...points[0],...artB}]}));
+    await assert.rejects(make(actor,{...specification,pointChanges:[{...points[1],routerId:'r1'}]}));
+    const shared=await make(actor,specification);
+    await change(actor,shared,'publish');
+    const listed=(await managePlans(actor,{op:'list',search:specification.title})).plans[0];
+    assert.deepEqual(listed.points.map(p=>p.capacity),[2,3]);
+    assert.equal(listed.capacity,60);
+    const visible=(await options(await authority(db,part.credential))).profiles.find(p=>p.id===shared.profileId);
+    assert.deepEqual(visible.points,['r1']);
+    assert.equal((await review(db,ctx,both,shared.profileId,5)).print.capacity,60);
+    await assert.rejects(review(db,ctx,one,shared.profileId,5,'r2'));
+    await assert.rejects(review(db,ctx,both,shared.profileId,5,'r4'));
+    const designs=new Set();
+    for(const [index,pointId] of ['r1','r2'].entries()){
+      const q=await review(db,ctx,both,shared.profileId,5,pointId);
+      assert.equal(q.print.capacity,2+index);
+      const preview=await previewEdition(actor,{op:'preview_pdf',profileId:shared.profileId,revision:2,pointId});
+      assert.equal(preview.status,200);
+      const request={...issueReference(ctx,false),profileId:shared.profileId,intent:both,total:5,part:1,digest:q.digest,pointId};
+      await assert.rejects(issue(ctx,cred,{...request,pointId:index?'r1':'r2'}));
+      await issue(ctx,cred,request);
+      const {batchCode}=request;
+      const stored=await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode}});
+      designs.add(stored.printDesignId);
+      assert.equal(JSON.parse(stored.profileSnapshot).pointId,pointId);
+      assert.equal(await db.hotspotVoucher.count({where:{batchCode,profileId:shared.profileId,snapshotSellingPrice:500,
+        profile:{usageQuota:3000000000n,sharedUsers:1}}}),5);
+      assert.equal(await db.voucherUsageBinding.count({where:{batchCode}}),5);
+      const output=await pdf(ctx,cred,{batchCode,reprint:false});
+      await verifyFile(batchCode,output,index?2:3,5);
+      if(process.env.POINT_PROOFS)require('node:fs').writeFileSync(require('node:path').join(process.env.POINT_PROOFS,'point-'+(index+1)+'.pdf'),output);
+      await db.voucherTemplate.update({where:{id:points[index].templateId},data:{name:'نسخة معدلة'}});
+      await verifyFile(batchCode,await pdf(ctx,cred,{batchCode,reprint:true}),index?2:3,5);
+    }
+    assert.equal(designs.size,2);
+    const price=await managePlans(actor,{op:'edit',profileId:shared.profileId,revision:2,input:{...copyInput,title:specification.title}});
+    const latest=(await managePlans(actor,{op:'list',search:specification.title})).plans.find(p=>p.profileId===price.profileId);
+    assert.deepEqual(latest.points,listed.points);
+    await assert.rejects(managePlans(actor,{op:'edit',profileId:price.profileId,revision:1,input:{...copyInput,ids:['r1']}}));
+    console.log('PASS L02 one shared edition, two authorized point designs, restricted lookup, wrong point denied, 5+5 cards and 3+2 pages, immutable reprints and price edit');
+  }
   const cards=await db.hotspotVoucher.findMany({where:{batchCode:lot.batchCode},select:{id:true},take:3});
   await db.hotspotVoucher.update({where:{id:cards[0].id},data:{firstLoginAt:new Date(),status:'ACTIVE'}});
   for(const [i,c] of cards.slice(1).entries())await db.hotspotVoucher.update({where:{id:c.id},data:{pausedAt:new Date(),pauseFreeze:!!i}});

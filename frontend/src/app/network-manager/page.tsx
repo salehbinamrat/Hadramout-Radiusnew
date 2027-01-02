@@ -809,7 +809,7 @@ type Draft = {
 function Issuance({ rights }: { rights: Model['info']['rights'] }) {
   const [options, set] = useState<{
     sites: (Site & { linked: boolean })[];
-    profiles: { id: string; name: string; targets?:string[] }[];
+    profiles: { id: string; name: string; targets?:string[];points?:string[] }[];
   }>();
   const [ids, select] = useState<string[]>([]),
     [kind, choose] = useState<Intent['kind']>('routers');
@@ -842,7 +842,19 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
   const links=useRef(new Set<string>());
   useEffect(()=>{const all=links.current;return ()=>{for(const link of all)URL.revokeObjectURL(link);all.clear();};},[]);
   const eligible=(id:string)=>options?.profiles.filter(p=>!p.targets||options.sites.filter(s=>s.linked&&id===(kind==='routers'?s.id:s.networkId)).every(t=>p.targets!.includes(t.id)))??[];
-  const lines=ids.map(id=>({id,total:amounts[id]??quantity,profileId:selectedPlans[id]||plan}));
+  const [choices,pickPoint]=useState<Record<string,string>>({});
+  const points=(profileId:string,line?:string)=>options?.sites.filter(site=>destinationIds.includes(site.id)&&
+    (!line||line===(kind==='routers'?site.id:site.networkId))&&
+    options.profiles.find(p=>p.id===profileId)?.points?.includes(site.id))??[];
+  const pointId=(profileId:string,line?:string)=>points(profileId,line).find(site=>site.id===choices[line??''])?.id;
+  const choice=(profileId:string,line?:string)=>points(profileId,line).length>0&&
+    <select aria-label="تصميم نقطة البيع" value={pointId(profileId,line)??''}
+      onChange={e=>pickPoint({...choices,[line??'']:e.target.value})}>
+      <option value="">قالب الإصدار</option>
+      {points(profileId,line).map(s=><option key={s.id} value={s.id}>تصميم {s.name}</option>)}
+    </select>;
+  const lines=ids.map(id=>({id,total:amounts[id]??quantity,profileId:selectedPlans[id]||plan,
+    pointId:pointId(selectedPlans[id]||plan,id)}));
   const valid=separate?lines.every(line=>eligible(line.id).some(p=>p.id===line.profileId)):matching.some(p=>p.id===plan);
   async function openFile(batchCode:string,signal:AbortSignal,tab:Window|null){
     const res=await request('pdf',{batchCode,reprint:printed.includes(batchCode)},signal);
@@ -867,7 +879,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
         if(!valid)throw Error('اختر باقة تغطي الوجهات الحالية');
         const input = separate
           ? { kind, profileId: lines[0].profileId, lines }
-          : { intent: { ids, kind }, profileId: plan, total };
+          : { intent: { ids, kind }, profileId: plan, pointId:pointId(plan),total };
         const q = await json<{ issueKey:string;batchCode:string;print?:Batch['print'];lines?: Batch[]; pending?: string[]; label: string; digest: string }>(
           separate ? 'previewSplit' : 'preview',
           input,
@@ -1029,6 +1041,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
               </div>
             </>
           )}
+          {!separate&&choice(plan)}
           {separate && (
             <div>
               {lines.map((line) => (
@@ -1038,6 +1051,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
                     onChange={e=>pick({...selectedPlans,[line.id]:e.target.value})}>
                     <option value="">اختر باقة</option>{eligible(line.id).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
                   </select>
+                  {choice(line.profileId,line.id)}
                   <input
                     type="number"
                     min={1}

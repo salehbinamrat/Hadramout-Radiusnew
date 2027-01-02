@@ -200,7 +200,7 @@ export async function POST(req: NextRequest) {
         break;
       case 'preview': {
         const input = previewRequest.parse(body.data);
-        const staged = await review(prisma, ctx, input.intent, input.profileId, input.total);
+        const staged = await review(prisma, ctx, input.intent, input.profileId, input.total,input.pointId);
         result = {...staged, ...issueReference(ctx, false), label:staged.summary};
         break;
       }

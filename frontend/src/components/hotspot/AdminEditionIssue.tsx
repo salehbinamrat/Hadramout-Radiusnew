@@ -4,6 +4,7 @@ import {useEffect, useRef, useState} from 'react';
 import {readVoucherFile} from '@/lib/voucher-print-preview';
 
 type Edition = {
+  points?: {routerId:string;name:string;capacity:number}[];
   profileId: string; revision: number; title: string; edition: number; mode?: string;
   price: number; capacity?: number; template?: string; targets: string[];
 };
@@ -24,6 +25,10 @@ async function json<T>(path:string, body:unknown):Promise<T> {
 // The generic profile picker never enumerates private editions.
 export function AdminEditionIssue({org,plan,sites}:{org:string;plan:Edition;sites:Site[]}) {
   const [ids,select]=useState(plan.targets);
+  const [selectedPoint,pickPoint]=useState('');
+  const points=plan.points?.filter(p=>ids.includes(p.routerId))??[];
+  const point=points.find(p=>p.routerId===selectedPoint);
+  const capacity=point?.capacity??plan.capacity;
   const [count,change]=useState('1');
   const [stockOnly,stock]=useState(false);
   const [busy,lock]=useState(false);
@@ -36,7 +41,7 @@ export function AdminEditionIssue({org,plan,sites}:{org:string;plan:Edition;site
   useEffect(()=>{alive.current=true;return ()=>{alive.current=false}},[]);
   useEffect(()=>()=>{if(link) URL.revokeObjectURL(link)},[link]);
   async function run(){
-    if(!valid||working.current||(!stockOnly&&!plan.capacity))return;
+    if(!valid||working.current||(!stockOnly&&!capacity))return;
     if(!receipt&&!request.current&&!window.confirm('تأكيد إصدار '+quantity+' كرت من '+plan.title+' للوجهات المحددة بقيمة '+quantity*plan.price+' ر.ي؟')) return;
     working.current=true;lock(true);say('');
     let tab:Window|null=null;
@@ -50,7 +55,7 @@ export function AdminEditionIssue({org,plan,sites}:{org:string;plan:Edition;site
         request.current ||= crypto.randomUUID();
         const reply=await json<Receipt>('issue/part',{
           scopeIntent,scopeDigest:q.digest,routerId:q.primaryRouter,extraRouterIds:q.extra,
-          issueKey:request.current,editionRevision:plan.revision,profileId:plan.profileId,
+          pointId:point?.routerId,issueKey:request.current,editionRevision:plan.revision,profileId:plan.profileId,
           quantity,totalQuantity:quantity,part:1,voucherType:plan.mode,codeLength:12,
         });
         if(reply.count!==quantity||reply.issued!==quantity||reply.totalQuantity!==quantity||
@@ -77,14 +82,22 @@ export function AdminEditionIssue({org,plan,sites}:{org:string;plan:Edition;site
         <input type="checkbox" checked={ids.includes(s.id)} disabled={!s.linked}
           onChange={e=>select(e.target.checked?[...ids,s.id]:ids.filter(id=>id!==s.id))}/>
         {s.network} · {s.name}</label>)}
+      {points.length>0&&<label>تصميم نقطة البيع
+        <select value={point?.routerId??''} onChange={e=>pickPoint(e.target.value)}>
+          <option value="">قالب الإصدار</option>
+          {points.map(p=><option key={p.routerId} value={p.routerId}>
+            {sites.find(s=>s.id===p.routerId)?.name} · {p.name}
+          </option>)}
+        </select>
+      </label>}
       <label>الكمية حتى 2000 <input inputMode="numeric" value={count}
         onChange={e=>change(e.target.value.replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632)))}/></label>
       <label><input type="checkbox" checked={stockOnly} onChange={e=>stock(e.target.checked)}/> إصدار مخزون فقط</label>
     </fieldset>
-    <p>{plan.template||'لا يوجد تصميم مثبت'} · {plan.mode} · {valid?quantity*plan.price+' ر.ي':'راجع الكمية والوجهات'}</p>
-    {!stockOnly&&<p>{valid&&plan.capacity?plan.capacity+' في الورقة · '+Math.ceil(quantity/plan.capacity)+' صفحة':'يلزم تصميم صالح وكمية صحيحة للطباعة'}</p>}
+    <p>{point?.name||plan.template||'لا يوجد تصميم مثبت'} · {plan.mode} · {valid?quantity*plan.price+' ر.ي':'راجع الكمية والوجهات'}</p>
+    {!stockOnly&&<p>{valid&&capacity?capacity+' في الورقة · '+Math.ceil(quantity/capacity)+' صفحة':'يلزم تصميم صالح وكمية صحيحة للطباعة'}</p>}
     {receipt&&<p>حُفظ {receipt.issued} كرت · <bdi>{receipt.batchCode}</bdi></p>}
-    {(!receipt||!stockOnly)&&<button type="button" disabled={busy||!valid||(!stockOnly&&!plan.capacity)} onClick={run}>
+    {(!receipt||!stockOnly)&&<button type="button" disabled={busy||!valid||(!stockOnly&&!capacity)} onClick={run}>
       {busy?'جارٍ التحقق…':receipt?'إعادة تجهيز PDF لنفس الدفعة':request.current?'إعادة المحاولة بنفس المرجع':stockOnly?'إنشاء المخزون فقط':'إنشاء الكروت وفتح PDF'}
     </button>}
     {error&&<p role="alert">{error}</p>}
