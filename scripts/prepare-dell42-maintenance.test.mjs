@@ -41,7 +41,7 @@ test('offline package binds exact main and refuses missing or mismatched evidenc
   let jobId=1;
   for(const os of ['bookworm','trixie'])for(const [kind,passed] of Object.entries(checks))writeFileSync(join(evidence,kind+'-'+os+'.json'),JSON.stringify({...base,passed,
     environment:kind==='worker'?'disposable-debian-systemd-container':'disposable-debian-container',
-    ...(plans&&kind==='worker'?{candidate:target,candidateChecks:['valid-signature-wrong-migrations-denied','signed-43-to-50','legacy-radius-after-schema50','immutable-trigger-after-recovery','duplicate-stop-preserved']}:{}),
+    ...(plans&&kind==='worker'?{candidate:target,candidateChecks:['valid-signature-wrong-migrations-denied','signed-43-to-50','legacy-radius-after-schema50','immutable-trigger-after-recovery','duplicate-stop-preserved','retirement-blocks-rollback']}:{}),
     qualification:{runId:123,jobId:jobId++,os,kind}}),{mode:0o600});
   const bad=join(evidence,'worker-trixie.json'),good=readFileSync(bad);
   writeFileSync(bad,JSON.stringify({...JSON.parse(good),target:'0'.repeat(40)}));

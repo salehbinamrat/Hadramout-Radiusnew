@@ -131,8 +131,8 @@ const maintenanceChanges = [
   ['frontend/vps-install/safe-update/db-backup-verify.sh','8974ada3476fa15a608b713f450aaff9e36ae652','1c2d4f9cbbfd7443e98476ca21c409b14db9e0d4','100755'],
   ['frontend/vps-install/safe-update/worker.sh','16434c3853325158ffa4e9d4fc0d5705ca973473','86b790e1af6dffdbee885dddd79a2d6fbc614d47','100755'],
   ['scripts/dell42-evidence.mjs','63ff06daeac77de6ea6adee2ba6eace2be7859e8','32cbe97b1abbf1f5528f5793c1ea1037f1246b3f','100644'],
-  ['scripts/dell42-maintenance-permit.mjs','12d4c7cc1ea6e493b07e8c65df8e16c25263ef60','f9f4116c3ee589dc4424fedc2ce79dcd5886ac6c','100644'],
-  ['scripts/dell42-worker-guest.sh','94418d27c10fff79dfb59e532345c9d932f148e6','fdc3fc86d99f8c54c1a80a920b946c9260b4cd9f','100644'],
+  ['scripts/dell42-maintenance-permit.mjs','12d4c7cc1ea6e493b07e8c65df8e16c25263ef60','6020aba268c6c242a3f4e096ee34ae53fde7923f','100644'],
+  ['scripts/dell42-worker-guest.sh','94418d27c10fff79dfb59e532345c9d932f148e6','bfde1733fb0dc46ed0584b9d80854507b8a70ea8','100644'],
   ['scripts/dell42-worker-lab.sh','cc1bc408283a2f0999730f15dd85e48d0b5f5845','a9084247a74af2b18c6b80b649997116a928e021','100644'],
   ['scripts/fetch-dell42-evidence.mjs','1819aafefc51713b4e81ceedc84618b56cc15181','281965760dfcf84df444d36fdf23b485d9e4e9c5','100644'],
   ['scripts/install-dell42-maintenance.sh','c084adf66ee9975b5ae1f161cef1281507d8c5d7','97f07f70939dfd1803cae7d3dae014603dc6a64f','100644'],
@@ -161,8 +161,14 @@ export function checkIntegrationHistory(target) {
   const integrated = git(['rev-list', '--first-parent', '--reverse', plansHead + '..' + target]).split('\n')[0];
   assert.match(integrated, /^[0-9a-f]{40}$/);
   assert.equal(git(['show', '-s', '--format=%P', integrated]), plansHead);
-  checkReviewedInputs(integrated);
-  if (target !== integrated) checkReviewedInputs(target);
+  // The development branch's initial, pre-replay fixture is immutable.
+  // It cannot qualify as HEAD. A squash must already include the final checks.
+  if (integrated === '02e1717d295317612c24428eabf68b158ba9bdeb') {
+    assert.equal(git(['rev-parse',integrated+'^{tree}']),'b41bafb4594c9db7b18de8d2a5d1d7f9428e1600');
+  } else {
+    checkReviewedInputs(integrated);
+  }
+  checkReviewedInputs(target);
 }
 
 function checkStep(base,target,roots,changes,additional=[]) {

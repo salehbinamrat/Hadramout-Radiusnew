@@ -21,7 +21,7 @@ export const PLANS50=Object.freeze({
 export function checkPlansWorker(value,target) {
   if(value.candidate!==target||!Array.isArray(value.candidateChecks)||
      !['valid-signature-wrong-migrations-denied','signed-43-to-50','legacy-radius-after-schema50',
-       'immutable-trigger-after-recovery','duplicate-stop-preserved'].every(x=>value.candidateChecks.includes(x)))
+       'immutable-trigger-after-recovery','duplicate-stop-preserved','retirement-blocks-rollback'].every(x=>value.candidateChecks.includes(x)))
     throw Error('missing signed 50 worker proof');
 }
 const keys=['format','repository','baseline','target','tree','archiveSha256','archiveSize','fromVersion','version',

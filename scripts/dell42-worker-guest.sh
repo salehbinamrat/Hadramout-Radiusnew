@@ -570,13 +570,33 @@ verify-success)
   central_accounting Interim-Update 150 delegation46
   central_accounting Stop 180 delegation46
   if $plans; then central_accounting Stop 180 delegation46; fi
+  # Check the receipt flag again after the final replay, before reporting PASS.
+  [[ ! -e /opt/dell42-accounting-ack-hold ]]
   central_ledger
+  if $plans; then
+    # Simulate a pending rollback with a new retirement. The old executable
+    # must stay out of service and the durable recovery record must survive.
+    for service in salfanet-frontend salfanet-backend salfanet-cron salfanet-wa; do as_app pm2 stop "$service"; done
+    sql "UPDATE hotspot_vouchers SET pausedAt=NOW(3),retired_at=NOW(3) WHERE id='prior'"
+    [[ $(sql "SELECT COUNT(*) FROM hotspot_vouchers WHERE id='prior' AND retired_at IS NOT NULL") == 1 ]]
+    head -n 3 /opt/dell42-last-journal >"$private/swap.journal"
+    chmod 600 "$private/swap.journal"
+    install -m 600 /opt/dell42-signed-state "$private/dell42-maintenance.json"
+    echo '{"phase":"running"}' >"$state/status.json"
+    if bash "$lib/worker.sh" --recover boot; then
+      echo '::error::Unexpected recovery to a pre-retirement binary'
+      exit 1
+    fi
+    grep -q '"errorCode":"rollback"' "$state/status.json"
+    [[ -s $private/swap.journal && $(as_app git -C "$app" rev-parse HEAD) == "$target" ]]
+    central_ledger
+  fi
   node --input-type=module - <<'JS'
 import {readFileSync,writeFileSync} from 'node:fs';
 const plans=readFileSync('/opt/dell42-target','utf8').trim()===readFileSync('/opt/delegation-candidate','utf8').trim();
 writeFileSync('/opt/dell42-result.json',JSON.stringify({baseline:'9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7',target:readFileSync('/opt/dell42-target','utf8').trim(),node:process.versions.node,
  candidate:readFileSync('/opt/delegation-candidate','utf8').trim(),
- candidateChecks:plans?['valid-signature-wrong-migrations-denied','signed-43-to-50','legacy-radius-after-schema50','immutable-trigger-after-recovery','duplicate-stop-preserved']:['valid-signature-wrong-migrations-denied','schema46-sql-after-signed-recovery','schema47-sql-after-signed-recovery','schema48-sql-after-signed-recovery','schema49-sql-after-signed-recovery','legacy-radius-after-schema49'],
+ candidateChecks:plans?['valid-signature-wrong-migrations-denied','signed-43-to-50','legacy-radius-after-schema50','immutable-trigger-after-recovery','duplicate-stop-preserved','retirement-blocks-rollback']:['valid-signature-wrong-migrations-denied','schema46-sql-after-signed-recovery','schema47-sql-after-signed-recovery','schema48-sql-after-signed-recovery','schema49-sql-after-signed-recovery','legacy-radius-after-schema49'],
  environment:'disposable-debian-systemd-container',data:'synthetic',fromMigrations:43,toMigrations:plans?50:45,releaseApproved:false,
  passed:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage','legacy-request-barrier','committed-cleanup-recovery','radius-site-pinned','voucher-owner-preserved','legacy-billing-preserved','sql-failure-no-ack','rest-after-sql-recovery',
     'panel-boot-proof-preserved','unexpected-recovery-dropin-denied'],

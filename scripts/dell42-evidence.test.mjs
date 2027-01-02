@@ -60,7 +60,7 @@ test('plans50 requires signed recovery on the candidate on both Debian releases'
     const report=JSON.parse(notice.message.slice('DELL42_REPORT='.length));
     notice.message='PLAN50_LAB_REPORT='+JSON.stringify({...report,baseline:UNIFIED45.baseline,
       fromMigrations:43,toMigrations:50,candidate:target,passed:['voucher-owner-preserved','legacy-billing-preserved','radius-site-pinned'],
-      candidateChecks:['valid-signature-wrong-migrations-denied','signed-43-to-50','legacy-radius-after-schema50','immutable-trigger-after-recovery','duplicate-stop-preserved']});
+      candidateChecks:['valid-signature-wrong-migrations-denied','signed-43-to-50','legacy-radius-after-schema50','immutable-trigger-after-recovery','duplicate-stop-preserved','retirement-blocks-rollback']});
   }
   assert.equal(Object.keys(reports()).length,4);
   assert.throws(()=>qualificationReports(run,jobs,annotations,target,true));
