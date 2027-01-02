@@ -74,3 +74,12 @@ test('accepted commands do not imply a Stop and rejected commands are never retr
   assert.deepEqual([...accepted], ['a','b','c']);
   assert.deepEqual(outcomes, ['open','stop','administrative-stop','rejected']);
 });
+
+test('a serving operator cannot use a masked credential or override a denial from the current session page', async () => {
+  const row={id:'23',router:{id:'target'},username:'كرت مشترك',sessionId:'session1'};
+  assert.equal(canDisconnect(row),false);
+  assert.equal(canDisconnect({...row,username:'fixture',disconnectAllowed:false}),false);
+  let calls=0;
+  await disconnectSessions([{...row,username:'fixture',disconnectAllowed:false}],async()=>{calls++;});
+  assert.equal(calls,0);
+});

@@ -16,6 +16,7 @@ const sample = {
   ack: null,
   started: ago(30350),
   updated: ago(5000),
+  receivedAt: ago(5000),
   accounted: ago(29000),
   stopped: null,
   closed: null,
@@ -81,7 +82,7 @@ test('card evidence distinguishes missing, rejected, stale and administrative cl
     [{ closed: ago(3000), stopped: ago(2000) }, 'mismatch'],
     [{ stopped: ago(3000) }, 'mismatch'],
     [{ closed: ago(3000), stopped: ago(3000), ack: 0n }, 'ended'],
-    [{ time: ago(950000), started: ago(920000), updated: ago(900000), accounted: ago(915000) }, 'stale'],
+    [{ time: ago(950000), started: ago(920000), updated: ago(900000), receivedAt:ago(900000), accounted: ago(915000) }, 'stale'],
   ]) {
     const [row] = (await read({ ...sample, ...attrs })).samples;
     assert.equal(row.status, status);
@@ -105,5 +106,20 @@ test('field labels distinguish unrelated closures and incomplete administrative 
     assert.equal(row.ack,true);
     assert.equal(row.status,attrs.duplicateLink?'mismatch':'ended');
     assert.doesNotMatch(JSON.stringify(row),/User-Request|Admin-Reset|b{32}/);
+  }
+});
+
+test('field reports use the server receipt and calibrated HotSpot window, never the NAS clock or a missing receipt', async () => {
+  assert.equal((await read({...sample,interrupted:true})).samples[0].status,'stale');
+  const delayed={...sample,time:ago(500000),started:ago(500000),accounted:ago(480000),windowSeconds:180n};
+  for(const [receivedAt, updated, status] of [
+    [ago(300000),ago(100),'stale'],[ago(180000),ago(100),'stale'],
+    [ago(179999),ago(300000),'active'], [null,ago(100),'stale'],
+    [ago(-1),ago(100),'mismatch'],
+  ]){
+    const [e]=(await read({...delayed,receivedAt,updated})).samples;
+    assert.equal(e.status,status);
+    assert.equal(e.windowSeconds,180);
+    assert.equal(e.lastReading,status==='mismatch'?null:receivedAt);
   }
 });

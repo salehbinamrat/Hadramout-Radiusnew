@@ -435,3 +435,16 @@ test('router-scoped preview excludes unrelated and fresh rows, returns the commi
   assert.equal(calls,8);
   assert.deepEqual(rows.filter(r=>!r.acctstoptime).map(r=>r.username),['u502','u503','u504']);
 });
+
+test('session list eligibility is stricter than presence, and never grants control over a roaming or system card', () => {
+  const card={routerId:'nas',createdAt:new Date(+clock()-120000)};
+  const base={username:'TEST',acctsessionid:'S1',acctuniqueid:'U1',acctstarttime:clock()};
+  const reason=(voucher,ppp=null,control=true,unique=true,session=base)=>
+    target.sessionDisconnectReason(control,unique,'nas',session,ppp,voucher);
+  assert.equal(reason(card),null);
+  assert.equal(reason(null,card),null);
+  for(const denied of [reason({...card,routerId:null}),reason({...card,routerId:'other'}),reason(null),
+    reason(card,card),reason(card,null,false),reason(card,null,true,false),reason(card,null,true,true,{...base,acctstarttime:null})]){
+    assert.ok(denied && !denied.includes('TEST'));
+  }
+});

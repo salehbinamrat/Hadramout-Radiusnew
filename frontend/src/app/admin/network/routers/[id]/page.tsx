@@ -14,7 +14,7 @@ type Report={
   site:null|{id:string;tunnelIp:string;lastVerifiedAt:string|null;lastHandshakeAgeSec:number|null};
   authState:string;observedAt:string|null;decision?:string;accounting:string;ack?:boolean|null;accountingTime:string|null;
   managementHint?:string; attemptStatus?:string|null; lastNasAccountingAt?:string|null;
-  sessions:number|null;stale:number|null;lastReceipt?:string|null;receiptWindowMinutes?:number;
+  sessions:number|null;stale:number|null;lastReceipt?:string|null;receiptWindowMinutes?:number|null;minWindowSeconds?:number|null;maxWindowSeconds?:number|null;
   localProfiles?:boolean;
   apiManagement?:{expectedUpdatedAt:string}|null;
   packetEvidence?:{state:'OBSERVED'|'NOT_SEEN'|'UNAVAILABLE';source?:string;declared:'MATCH'|'DIFFERENT'|'UNKNOWN'};
@@ -155,7 +155,8 @@ export default function RouterDetails(){
           <Item label="محاسبة آخر محاولة" value={r.accounting} hint={accountingAdvice(r)}/>
           {r.lastNasAccountingAt&&<Item label="آخر حزمة محاسبة للراوتر" value={time(r.lastNasAccountingAt)} hint="تشمل جميع جلسات هذا الراوتر."/>}
           <Item label="جلسات RADIUS بتحديث حديث" value={r.sessions??'تعذر التحقق'}
-            hint={r.receiptWindowMinutes ? 'خلال آخر '+r.receiptWindowMinutes+' دقيقة' : undefined}/>
+            hint={r.minWindowSeconds && r.maxWindowSeconds ? 'مهلة إيصال الخادم بالثواني '+r.minWindowSeconds+
+                (r.minWindowSeconds!==r.maxWindowSeconds?'–'+r.maxWindowSeconds:'') : r.receiptWindowMinutes ? 'خلال آخر '+r.receiptWindowMinutes+' دقيقة' : undefined}/>
           {!!r.stale && <Item label={r.sessions===0&&r.lastReceipt?'انقطعت تحديثات جلسات RADIUS':'جلسات غير مؤكدة'}
             value={r.stale+' خارج عدد المتصلين'} hint={r.lastReceipt?'آخر تحديث بتوقيت عدن · '+new Date(r.lastReceipt).toLocaleString('ar-YE-u-nu-latn',{timeZone:'Asia/Aden'}):'لم يتوفر وقت استلام موثوق.'}/>}
           <Item label="إقرار الفصل لآخر محاولة" value={r.ack==null?'لم يتم اختباره':r.ack?'وصل الإقرار':'لم يتأكد'} hint="راجع نهاية الجلسة وعداداتها في الفحص الميداني."/>

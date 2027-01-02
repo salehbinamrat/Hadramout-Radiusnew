@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { isIP } from 'node:net';
+import { fallbackSeconds } from '../session-freshness.ts';
 import { outcomes } from './attempts.ts';
 import { accountingState, type AccountingEvidence, disconnectEvidence, disconnectLabels, readAck, type StoredAck } from './accounting-evidence.ts';
 
@@ -56,16 +57,20 @@ export async function fieldCheck(
       t.disconnect_ack AS ack,t.session_key AS sessionKey,
       r.acctstarttime AS started,r.acctupdatetime AS updated,r.acctstoptime AS closed,r.acctterminatecause AS cause,
       r.acctinputoctets AS inputBytes,r.acctoutputoctets AS outputBytes,
+      r.receivedAt,w.windowSeconds,
+      EXISTS(SELECT 1 FROM session_observations cut WHERE cut.router_id=t.router_id
+        AND cut.kind IN ('epoch','link-down') AND cut.read_at>=r.receivedAt) AS interrupted,
     EXISTS(SELECT 1 FROM radius_attempts other
       WHERE other.voucher_id=t.voucher_id AND other.source_ip=t.source_ip
         AND other.session_key=t.session_key AND other.id<>t.id
         AND other.created_at>=UTC_TIMESTAMP(3) - INTERVAL 24 HOUR) AS duplicateLink
     FROM (
-      SELECT id,source_ip,declared_ip,created_at,outcome,voucher_id,accounted_at,stopped_at,disconnect_ack,session_key
+      SELECT id,router_id,source_ip,declared_ip,created_at,outcome,voucher_id,accounted_at,stopped_at,disconnect_ack,session_key
       FROM radius_attempts WHERE router_id=${routerId} AND source_ip IN (${primary},${secondary})
         AND created_at > ${start} AND created_at <= ${now}
       ORDER BY created_at,id LIMIT 31
     ) t
+    LEFT JOIN radius_windows w ON w.routerId=t.router_id AND w.service='hotspot' AND w.verifiedAt<=UTC_TIMESTAMP(3)
     LEFT JOIN hotspot_vouchers v ON v.id=t.voucher_id
     LEFT JOIN radacct r ON r.acctuniqueid=t.session_key AND r.nasipaddress=t.source_ip
       AND BINARY r.username=BINARY v.code
@@ -74,7 +79,8 @@ export async function fieldCheck(
   const samples = scoped.slice(0, maxRows).map((row) => {
     const duplicate =
       !!row.sessionKey && scoped.some((other) => other !== row && other.sessionKey === row.sessionKey);
-    const status = state(row, now, duplicate);
+    const windowSeconds = Number(row.windowSeconds ?? fallbackSeconds);
+    const status = state({...row,windowSeconds}, now, duplicate);
     const ack = readAck(row.ack);
     const evidence = status === 'ended' && ack ? disconnectEvidence(row, ack, now, duplicate) : null;
     const linked = status === 'active' || status === 'ended' || status === 'stale';
@@ -89,7 +95,10 @@ export async function fieldCheck(
       ack,
       inputBytes: linked ? (row.inputBytes?.toString() ?? null) : null,
       outputBytes: linked ? (row.outputBytes?.toString() ?? null) : null,
-      lastReading: linked ? (row.closed ?? row.updated ?? row.started) : null,
+      lastReading: linked ? (row.receivedAt ?? null) : null,
+      clockSource: 'radacct.receivedAt',
+      windowSeconds,
+      windowVerified: row.windowSeconds != null,
     };
   });
   return { start, checkedAt: now, truncated: scoped.length > maxRows, samples };

@@ -107,6 +107,19 @@ test('a reachable API cannot turn unconfirmed RADIUS sessions into active ones',
   expect(report.radiusAccounting).toMatchObject({state:'degraded', activeSessionsCount:0, staleSessionsCount:98});
 });
 
+test('diagnostics report the observed service windows instead of a flat fallback', async () => {
+  const row = {ip:device.nasname, opened:2n, recent:0n, lastReceipt:new Date(Date.now() - 20 * 60000),
+    minWindowSeconds:180n, maxWindowSeconds:180n};
+  mocks.count.mockResolvedValue([row]);
+  const report = await run(false);
+  expect(report.connectionReport).toMatchObject({receiptWindowMinutes:3});
+  expect(check(report, 'accounting_health').detailAr).toContain('180');
+  mocks.count.mockResolvedValue([{...row,maxWindowSeconds:900n}]);
+  expect((await run(false)).connectionReport).toMatchObject({
+    receiptWindowMinutes:null, minWindowSeconds:180, maxWindowSeconds:900,
+  });
+});
+
 test('TCP alone proves neither API auth nor RADIUS auth or CoA readiness', async () => {
   const data = await run(false, 'basic');
   expect(data.api).toMatchObject({ tcpReachable: true, state: 'untested', authenticationVerified: false, lastSuccessAt: null });

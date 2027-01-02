@@ -15,6 +15,8 @@ import { canDisconnect } from '../disconnect';
 import { useSessionDisconnect } from '../useSessionDisconnect';
 
 interface Session {
+  disconnectAllowed?: boolean;
+  disconnectReason?: string|null;
   id: string;
   username: string;
   sessionId: string;
@@ -242,6 +244,7 @@ export default function PPPoESessionsPage() {
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{t('sessions.username')}:</span>
                     <span className="font-mono text-muted-foreground">{session.username}</span>
+                    {session.disconnectReason && <small className="block text-amber-700 dark:text-amber-300">{session.disconnectReason}</small>}
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{t('sessions.startTime')}:</span>
@@ -327,7 +330,9 @@ export default function PPPoESessionsPage() {
                     </td>
                     <td className="px-2 py-2 font-mono text-[11px] text-foreground">{session.user?.customerId || '-'}</td>
                     <td className="px-2 py-2 text-[11px] text-foreground">{session.user?.name || '-'}</td>
-                    <td className="px-2 py-2 font-mono text-[11px] text-muted-foreground">{session.username}</td>
+                    <td className="px-2 py-2 font-mono text-[11px] text-muted-foreground">{session.username}
+                        {session.disconnectReason && <small className="block whitespace-normal font-sans text-amber-700 dark:text-amber-300">{session.disconnectReason}</small>}
+                      </td>
                     <td className="px-2 py-2 text-[11px] text-muted-foreground whitespace-nowrap truncate overflow-hidden">{formatDateTime(session.startTime)}</td>
                     <td className="px-2 py-2 text-[11px] text-muted-foreground whitespace-nowrap truncate overflow-hidden">{formatDateTime(session.lastUpdate)}</td>
                     <td className="px-2 py-2 text-[11px] font-medium text-info">{formatUptime(liveDuration(session.duration))}</td>

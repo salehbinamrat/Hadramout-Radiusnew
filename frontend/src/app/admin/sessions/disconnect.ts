@@ -1,5 +1,7 @@
 // The table row id is unique, while a NAS may reuse another router's sessionId.
 export interface SessionRow {
+  disconnectAllowed?: boolean;
+  disconnectReason?: string|null;
   id: string;
   sessionId: string;
   username: string;
@@ -22,6 +24,7 @@ export interface DisconnectResponse {
 }
 
 export function canDisconnect(row: SessionRow) {
+  if ((row.disconnectAllowed!==undefined && row.disconnectAllowed!==true) || row.disconnectReason || row.username==='كرت مشترك') return false;
   const id = row.router?.id;
   return !!(row.id?.trim() && id?.trim() && id !== 'unknown' && row.sessionId?.trim() && row.username?.trim());
 }

@@ -2,7 +2,9 @@ export type RadiusReceipts = {
   recent: number;
   unconfirmed: number;
   lastReceipt: string | null;
-  windowMinutes: number;
+  windowMinutes: number | null;
+  minWindowSeconds?: number | null;
+  maxWindowSeconds?: number | null;
 };
 
 export function RadiusReceiptNotice({ value, partial = false }: {
@@ -18,6 +20,9 @@ export function RadiusReceiptNotice({ value, partial = false }: {
       <p>جلسات ضمن مهلة التحديث لكل خدمة <bdi>{value.recent}</bdi>
         {value.unconfirmed > 0 && <> · جلسات غير مؤكدة استُبعدت من المتصلين <bdi>{value.unconfirmed}</bdi></>}
       </p>
+      {value.minWindowSeconds && value.maxWindowSeconds && <p>مهلة وصول الإيصال إلى الخادم بالثواني{' '}
+        <bdi>{value.minWindowSeconds}{value.maxWindowSeconds!==value.minWindowSeconds && '–'+value.maxWindowSeconds}</bdi>
+      </p>}
       {last && Number.isFinite(+last) && <p>آخر تحديث لجلسة مفتوحة بتوقيت عدن{' '}
         <time dir="ltr" dateTime={last.toISOString()}>{last.toLocaleString('ar-YE-u-nu-latn', { timeZone: 'Asia/Aden' })}</time>
       </p>}

@@ -12,6 +12,8 @@ import { canDisconnect } from '../disconnect';
 import { useSessionDisconnect } from '../useSessionDisconnect';
 
 interface Session {
+  disconnectAllowed?: boolean;
+  disconnectReason?: string|null;
   id: string;
   username: string;
   sessionId: string;
@@ -265,6 +267,7 @@ export default function HotspotSessionsPage() {
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">{t('sessions.username')}:</span>
                       <span className="font-mono font-medium text-foreground">{session.username}</span>
+                    {session.disconnectReason && <small className="block text-amber-700 dark:text-amber-300">{session.disconnectReason}</small>}
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">{t('sessions.profile')}:</span>
@@ -347,7 +350,9 @@ export default function HotspotSessionsPage() {
                           className="rounded border-border w-3.5 h-3.5"
                         />
                       </td>
-                      <td className="px-2 py-2 font-mono text-[11px] text-foreground">{session.username}</td>
+                      <td className="px-2 py-2 font-mono text-[11px] text-foreground">{session.username}
+                        {session.disconnectReason && <small className="block whitespace-normal font-sans text-amber-700 dark:text-amber-300">{session.disconnectReason}</small>}
+                      </td>
                       <td className="px-2 py-2 text-[11px]">
                         {session.voucher?.profile || '-'}
                       </td>

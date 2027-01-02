@@ -1,4 +1,6 @@
 import { presencePlan, activeAddresses, samplePlan, summarizeCoverage } from '@/server/services/presence';
+import { sessionDisconnectReason } from '@/server/services/radius/target';
+import { hasAnyPermission } from '@/server/auth/permissions';
 import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
 import { radiusTargetsForScope } from '@/server/services/radius/access-policy';
@@ -16,7 +18,7 @@ import { parseUptime } from '@/server/services/mikrotik/active-sessions.service'
 
 function formatBytes(bytes: number): string {
   if (!bytes) return '0 B';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
   const exponent = Math.min(
     Math.floor(Math.log(bytes) / Math.log(1024)),
     units.length - 1,
@@ -96,12 +98,14 @@ export async function GET(request: NextRequest) {
     // Look up all usernames in pppoeUser and hotspotVoucher
     const allUsernames = [...new Set(activeSessions.map((s) => s.username))];
 
-    const [pppoeUsers, hotspotVouchers] = await Promise.all([
+    const control = operatorScope.role==='SUPER_ADMIN' ||
+      await hasAnyPermission(authCheck.userId,['customers.isolate','network.edit']).catch(()=>false);
+    const [pppoeUsers, hotspotVouchers, openIds] = await Promise.all([
       prisma.pppoeUser.findMany({
         where: { ...customerScope.where, username: { in: allUsernames } },
         select: {
           id: true,
-          username: true,
+          username: true, routerId:true, createdAt:true,
           customerId: true,
           name: true,
           phone: true,
@@ -113,7 +117,7 @@ export async function GET(request: NextRequest) {
         where: { ...cardScope.where, code: { in: allUsernames } },
         select: {
           id: true,
-          code: true,
+          code: true, routerId:true, createdAt:true,
           status: true,
           batchCode: true,
           firstLoginAt: true,
@@ -123,7 +127,22 @@ export async function GET(request: NextRequest) {
           router: { select: { id: true, name: true } },
         },
       }),
+      // Count collisions once for the page, including rows on other pages.
+      // Only keys are read here. No credentials outside inventory scope.
+      control && activeSessions.length ? prisma.radacct.findMany({
+        where:{acctstoptime:null,nasipaddress:{in:nasIpList},
+          acctsessionid:{in:[...new Set(activeSessions.map(a=>a.acctsessionid))]}},
+        select:{nasipaddress:true,acctsessionid:true},
+      }) : [],
     ]);
+    const keyFor = (id:string,session:string)=>JSON.stringify([id,session.toLowerCase()]);
+    const idCounts = new Map<string,number>();
+    for (const row of openIds) {
+      const router = routerByNasIp.get(row.nasipaddress);
+      if (!router) continue;
+      const key=keyFor(router.id,row.acctsessionid);
+      idCounts.set(key,(idCounts.get(key)??0)+1);
+    }
 
     const pppoeByUsername = new Map(pppoeUsers.map((u) => [u.username, u]));
     const voucherByCode = new Map(hotspotVouchers.map((v) => [v.code, v]));
@@ -149,7 +168,10 @@ export async function GET(request: NextRequest) {
       const uploadBytes   = Number(acct.acctinputoctets  ?? 0);
       const downloadBytes = Number(acct.acctoutputoctets ?? 0);
       const router = routerByNasIp.get(acct.nasipaddress) || { id: 'unknown', name: acct.nasipaddress };
+      const disconnectReason = sessionDisconnectReason(control,
+        idCounts.get(keyFor(router.id,acct.acctsessionid))===1,router.id,acct,pppoeUser,voucher);
       return {
+        disconnectAllowed: disconnectReason===null, disconnectReason,
         id: String(acct.radacctid),
         // A serving operator can count a roaming session without learning
         // a login credential belonging to someone else's inventory.
@@ -161,7 +183,7 @@ export async function GET(request: NextRequest) {
         macAddress: acct.callingstationid || '',
         calledStationId: acct.calledstationid || '-',
         startTime: effectiveStartTime,
-        lastUpdate: acct.acctupdatetime?.toISOString() ?? null,
+        lastUpdate: acct.receivedAt?.toISOString() ?? null,
         duration,
         durationFormatted: formatDuration(duration),
         uploadBytes,
@@ -239,7 +261,10 @@ export async function GET(request: NextRequest) {
       // Use a unique ID that includes sessionId/MAC to distinguish
       // multiple sessions from the same username (different devices).
       const uniqueSuffix = ms.sessionId || ms.macAddress || ms.ipAddress || '';
+      const disconnectReason = !control ? 'لا تملك صلاحية فصل الجلسات.'
+        : !ms.sessionId || !/^\*[0-9a-f]+$/i.test(ms.sessionId) ? 'تعذّر تحديد جلسة محلية للفصل.' : null;
       allSessions.push({
+        disconnectAllowed: disconnectReason===null, disconnectReason,
         id: `mt-${ms.routerId}-${ms.username}-${uniqueSuffix}`,
         username: ms.username,
         sessionId: ms.sessionId ? 'local:'+[ms.routerId,sessionType,ms.sessionId,ms.username].map(encodeURIComponent).join(':') : '',
@@ -278,6 +303,7 @@ export async function GET(request: NextRequest) {
     localSessions.sort((a,b)=>a.id.localeCompare(b.id));
     const stats = {
       total:radius.total+localSessions.length,
+      uniqueAccounts: radius.uniqueAccounts + new Set(localSessions.map(s=>JSON.stringify([s.router.id,s.type,s.username]))).size,
       pppoe:radius.pppoe+localSessions.filter(s=>s.type==='pppoe').length,
       hotspot:radius.hotspot+localSessions.filter(s=>s.type==='hotspot').length,
       totalUpload:radius.upload+localSessions.reduce((n,s)=>n+s.uploadBytes,0),

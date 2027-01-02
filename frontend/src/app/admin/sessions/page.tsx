@@ -15,6 +15,8 @@ import { canDisconnect } from './disconnect';
 import { useSessionDisconnect } from './useSessionDisconnect';
 
 interface Session {
+  disconnectAllowed?: boolean;
+  disconnectReason?: string|null;
   id: string;
   username: string;
   sessionId: string;
@@ -48,6 +50,7 @@ interface Pagination {
 }
 
 interface Stats {
+  uniqueAccounts?: number;
   total: number;
   pppoe: number;
   hotspot: number;
@@ -346,6 +349,7 @@ export default function SessionsPage() {
           <div className="ao-card p-2.5 sm:p-4">
             <div className="text-[13px] font-medium text-muted-foreground">{t('sessions.active')}</div>
             <div className="text-lg sm:text-2xl font-bold tabular-nums text-foreground mt-1">{activeCount(stats.total, incomplete)}</div>
+            {stats.uniqueAccounts!==undefined && <p className="text-xs text-muted-foreground">الحسابات الفريدة · {activeCount(stats.uniqueAccounts, incomplete)}</p>}
           </div>
           <div className="ao-card p-2.5 sm:p-4">
             <div className="text-xs text-brand-500 flex items-center gap-1">
@@ -514,6 +518,7 @@ export default function SessionsPage() {
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{t('sessions.username')}:</span>
                     <span className="font-mono font-medium text-foreground">{session.username}</span>
+                    {session.disconnectReason && <small className="block text-amber-700 dark:text-amber-300">{session.disconnectReason}</small>}
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{t('sessions.profile')}:</span>
@@ -612,7 +617,9 @@ export default function SessionsPage() {
                         {session.type.toUpperCase()}
                       </span>
                     </td>
-                    <td className="px-2 py-2 font-mono text-[11px] text-foreground">{session.username}</td>
+                    <td className="px-2 py-2 font-mono text-[11px] text-foreground">{session.username}
+                        {session.disconnectReason && <small className="block whitespace-normal font-sans text-amber-700 dark:text-amber-300">{session.disconnectReason}</small>}
+                      </td>
                     <td className="px-2 py-2 text-[11px] hidden md:table-cell">
                       {session.user?.profile || session.voucher?.profile || '-'}
                     </td>

@@ -1,12 +1,13 @@
 typedef SessionRow = Map<String, dynamic>;
 
 class SessionPage {
-  const SessionPage(this.sessions, this.page, this.totalPages, this.total, this.download, this.upload);
+  const SessionPage(this.sessions, this.page, this.totalPages, this.total, this.download, this.upload, [this.uniqueAccounts]);
 
   final List<SessionRow> sessions;
   final int page;
   final int totalPages;
   final int total;
+  final int? uniqueAccounts;
   final num download;
   final num upload;
 
@@ -23,11 +24,16 @@ class SessionPage {
       (stats['total'] ?? pagination['total']) as int,
       stats['totalDownload'] as num,
       stats['totalUpload'] as num,
+      stats['uniqueAccounts'] as int?,
     );
   }
 }
 
 bool canDisconnect(SessionRow row) {
+  if ((row.containsKey('disconnectAllowed') && row['disconnectAllowed'] != true) ||
+      row['disconnectReason'] != null || row['username'] == 'كرت مشترك') {
+    return false;
+  }
   final router = row['router'];
   if (router is! Map || router['id'] == 'unknown') return false;
   return [row['id'], row['username'], row['sessionId'], router['id']].every((value) => value is String && value.trim().isNotEmpty);

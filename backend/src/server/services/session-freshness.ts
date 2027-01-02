@@ -31,18 +31,27 @@ export function recentReceipt(now: Date) {
       WHERE (origin.nasname=a.nasipaddress OR path.routerId IS NULL AND origin.ipAddress=a.nasipaddress) AND cut.kind IN ('epoch','link-down') AND cut.read_at>=a.receivedAt))`;
 }
 
-export type ReceiptCounts = { opened: bigint; recent: bigint; lastReceipt: Date | null };
+export type ReceiptCounts = {
+  opened: bigint; recent: bigint; lastReceipt: Date | null;
+  minWindowSeconds?: bigint | null; maxWindowSeconds?: bigint | null;
+};
 export function receiptColumns(now: Date) {
   return Prisma.sql`COUNT(*) AS opened, COUNT(CASE WHEN ${recentReceipt(now)} THEN 1 END) AS recent,
+    MIN(${windowSeconds(now)}) AS minWindowSeconds,
+    MAX(${windowSeconds(now)}) AS maxWindowSeconds,
     MAX(CASE WHEN a.receivedAt <= ${now} THEN a.receivedAt END) AS lastReceipt`;
 }
 
 export function receiptSummary(row: ReceiptCounts) {
   const recent = Number(row.recent);
+  const minWindowSeconds = row.opened ? Number(row.minWindowSeconds ?? fallbackSeconds) : null;
+  const maxWindowSeconds = row.opened ? Number(row.maxWindowSeconds ?? fallbackSeconds) : null;
   return {
     recent, unconfirmed: Number(row.opened) - recent,
     lastReceipt: row.lastReceipt?.toISOString() ?? null,
-    windowMinutes: receiptWindowMinutes,
+    clockSource:'radacct.receivedAt',
+    minWindowSeconds, maxWindowSeconds,
+    windowMinutes: minWindowSeconds && minWindowSeconds===maxWindowSeconds ? minWindowSeconds/60 : null,
   };
 }
 
