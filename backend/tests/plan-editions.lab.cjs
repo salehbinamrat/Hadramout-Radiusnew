@@ -22,7 +22,7 @@ const admin=x=>administer('root',x);
 const root=organizationId=>({root:'root',organizationId});
 // Route-level comparison against the same MariaDB rows used by the PDF.
 // Substitute the session identity only, never the stock or export functions.
-async function compareExports(viewer,subset,evidence){
+function stockHandlers(viewer){
   const ts=require('typescript');
   const readRoute=child=>{
     const path='../src/app/api/hotspot/voucher/print-jobs/'+(child?'[id]/':'')+'route.ts';
@@ -36,7 +36,48 @@ async function compareExports(viewer,subset,evidence){
     new Function('exports','require',js)(route,key=>identity[key]??require(key));
     return route;
   };
-  const parent=readRoute(false),child=readRoute(true);
+  return {parent:readRoute(false),child:readRoute(true)};
+}
+async function checkLargeFiles(batchCode,total){
+  const {buildOperatorScope}=require('../src/server/auth/tenant-scope.ts');
+  const {parent,child}=stockHandlers(buildOperatorScope({id:'root',username:'root',role:'SUPER_ADMIN'}));
+  const {extractText}=await import('unpdf');
+  const issued=await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode}});
+  const ordered=issued.parts.flatMap(part=>part.rowIds);
+  assert.equal(ordered.length,total);
+  const start=performance.now(),before=process.memoryUsage().rss;
+  const created=await parent.POST({headers:new Headers(),json:async()=>({batchCode,format:'pdf',chunkSize:500})});
+  assert.equal(created.status,201);
+  const {job}=await created.json();
+  assert.equal(job.totalChunks,total/500);
+  const remaining=new Set(ordered);
+  let pages=0,bytes=0;
+  const times=[];
+  for(const chunk of job.chunks){
+    const at=performance.now();
+    const res=await child.GET({url:'http://localhost/?chunk='+chunk.index},{params:Promise.resolve({id:job.id})});
+    assert.equal(res.status,200);
+    const file=await res.arrayBuffer();
+    times.push(Math.round(performance.now()-at));
+    bytes+=file.byteLength;
+    const out=await extractText(new Uint8Array(file));
+    assert.equal(out.totalPages,9);
+    assert.equal(out.totalPages,chunk.pageCount);
+    pages+=out.totalPages;
+    const codes=out.text.join(' ').match(/[0-9]{12}/g)??[];
+    assert.equal(codes.length,500);
+    const actual=await db.hotspotVoucher.findMany({where:{batchCode,code:{in:codes}},select:{id:true}});
+    assert.equal(actual.length,500);
+    assert.ok(actual.every(r=>remaining.delete(r.id)),'repeated or foreign stock in PDF');
+  }
+  assert.equal(remaining.size,0);
+  const rank=q=>times.slice().sort((a,b)=>a-b)[Math.ceil(times.length*q)-1];
+  console.log('PASS H11',JSON.stringify({total,files:job.totalChunks,pages,bytes,elapsedMs:Math.round(performance.now()-start),
+    rssBefore:before,rssAfter:process.memoryUsage().rss,processPeakKiB:process.resourceUsage().maxRSS,
+    generationMs:{p50:rank(.5),p95:rank(.95),p99:rank(.99)}}));
+}
+async function compareExports(viewer,subset,evidence){
+  const {parent,child}=stockHandlers(viewer);
   const expected=subset.map(v=>[v.code,v.voucherType==='same'?v.code:v.password||'',v.voucherType,
     v.batchCode,'Business500',v.status,v.snapshotSellingPrice,evidence(v).serial]);
   for(const format of ['csv','xlsx']){
@@ -259,6 +300,7 @@ async function run(){
         assert.equal(await db.voucherUsageBinding.count({where}),total);
         if(total>2000)await assert.rejects(pdf(ctx,cred,{batchCode,reprint:false}));
         else await verifyFile(batchCode,await pdf(ctx,cred,{batchCode,reprint:false}),check.print.pages,total);
+        if(total===5000||total===10000)await checkLargeFiles(batchCode,total);
         console.log('PASS M37 actual stock, grants and PDF policy',total);
       }
     }
