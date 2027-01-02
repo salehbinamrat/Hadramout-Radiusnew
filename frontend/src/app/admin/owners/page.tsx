@@ -358,7 +358,7 @@ function Workspace() {
             </p>
           </section>
           <UnassignedLedger />
-          {selected?.active&&data.plansEnabled&&<OwnerPlans key={org+':plans:'+epoch} send={command=>api({action:'plans',organizationId:org,data:command})}
+          {selected?.active&&data.plansEnabled&&<OwnerPlans rootOrg={org} key={org+':plans:'+epoch} send={command=>api({action:'plans',organizationId:org,data:command})}
           preview={command=>fetch('/api/admin/owners',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'plans',organizationId:org,data:command})})}/>}
           {selected && <HistoricalLedger key={org+':history:'+epoch} org={org} />}
           {selected && data.terminals.filter(t=>t.digest && t.routerId && data.resources.some(

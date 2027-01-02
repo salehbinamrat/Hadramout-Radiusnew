@@ -875,6 +875,7 @@ function VoucherList({ canReadBalance,canPrint,canExport,globalAdmin, cacheScope
         </div>
         <nav aria-label="إدارة الهوتسبوت" className="flex flex-wrap gap-2 text-sm">
           <span aria-current="page" className="rounded-lg bg-primary px-3 py-2 text-primary-foreground">المستخدمون والكروت</span>
+          {globalAdmin&&<Link href="/admin/owners" className="rounded-lg border border-border px-3 py-2 hover:bg-muted">اختيار مالك وإصدار باقة خاصة</Link>}
           <Link href="/admin/sessions/hotspot" className="rounded-lg border border-border px-3 py-2 hover:bg-muted">الجلسات</Link>
           <Link href="/admin/hotspot/rekap-voucher" className="rounded-lg border border-border px-3 py-2 hover:bg-muted">ملخص الكروت</Link>
         </nav>

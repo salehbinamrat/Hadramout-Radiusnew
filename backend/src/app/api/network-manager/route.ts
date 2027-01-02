@@ -113,7 +113,7 @@ export async function POST(req: NextRequest) {
         data: z.unknown().optional(),
       })
       .strict()
-      .parse(await req.json());
+      .parse(await (await import('@/lib/read-bounded-json')).readBoundedJson(req,9*1024*1024));
     action = body.action;
     if (action === 'login') {
       if (await rateLimit(req, RateLimitPresets.auth))

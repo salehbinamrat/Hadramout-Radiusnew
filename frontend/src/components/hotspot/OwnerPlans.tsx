@@ -1,4 +1,6 @@
 'use client';
+import {PlanLibrary,savePlanData} from './PlanLibrary';
+import {AdminEditionIssue} from './AdminEditionIssue';
 import { useEffect, useState } from 'react';
 import {quotaBytes,exactQuota,units} from '@/lib/quota-units';
 import { readVoucherFile } from '@/lib/voucher-print-preview';
@@ -31,6 +33,7 @@ type Plan = {
   capacity?: number;
   cards?: number;
   mayPreview?: boolean;
+  mayHistory?:boolean;
   actions: string[];
   counts?: { status: string; count: number }[];
 };
@@ -108,8 +111,9 @@ const stages = ['البيانات الأساسية', 'شروط الخدمة', '�
 export function OwnerPlans({
   send,
   preview,
-  rights,
+  rights, rootOrg,
 }: {
+  rootOrg?:string;
   preview?: (command: unknown) => Promise<Response>;
   send: (command: unknown) => Promise<unknown>;
   rights?: Record<string, string[]>;
@@ -193,7 +197,8 @@ export function OwnerPlans({
             ]),
           ).values(),
         ];
-  async function run(command?: unknown, index = page) {
+  const [historyId,history]=useState('');
+  async function run(command?: unknown, index = page, family=historyId, exportPage=false) {
     if (busy) return;
     setFile(undefined);
     lock(true);
@@ -205,7 +210,13 @@ export function OwnerPlans({
         update(init());
         select(undefined);
       }
-      const result = (await send({ op: 'list', page: index, search: query, routerId:router||undefined,status:status||undefined })) as Results;
+      const result = (await send({ op:'list', page:index, search:family?'':query, routerId:family?undefined:router||undefined,status:family?undefined:status||undefined,historyId:family||undefined,exportPage })) as Results;
+      if(exportPage){
+        savePlanData(result.plans.map(({title,edition,status,price,quota,minutes,days,speed,targets,mode,unit,cost,fee,unitMargin})=>
+          ({title,edition,status,price,quota,minutes,days,speed,targets,mode,unit,cost,fee,unitMargin})),'plans-'+index+'.json');
+        return;
+      }
+      history(family);
       set(result);setTplPage(1);findArt('');
       go(index);
     } catch {
@@ -307,6 +318,17 @@ export function OwnerPlans({
       )}
       {data && (
         <fieldset className="min-w-0 space-y-4" disabled={busy}>
+          {step<0&&<>
+            <PlanLibrary sites={sites} templates={data.templates} rights={rights} send={send} update={run}/>
+            {can('templates.view')&&<div className="flex flex-wrap gap-2">
+              <input value={tplQuery} onChange={e=>findArt(e.target.value)} placeholder="بحث في المكتبة"/>
+              <button onClick={()=>loadArt(1)}>تصفية المكتبة</button>
+              {tplPage>1&&<button onClick={()=>loadArt(tplPage-1)}>السابق في المكتبة</button>}
+              {data.templateMore&&<button onClick={()=>loadArt(tplPage+1)}>التالي في المكتبة</button>}
+            </div>}
+            {historyId&&<button onClick={()=>run(undefined,1,'')}>الخروج من سجل الإصدارات</button>}
+            {can('plans.export')&&<button onClick={()=>run(undefined,page,historyId,true)}>تصدير صفحة الباقات المصرح بها</button>}
+          </>}
           {!rights && step < 0 && (
             <details key={data.policy?.revision}>
               <summary>حدود النشر المباشر لهذه الجهة</summary>
@@ -515,7 +537,7 @@ export function OwnerPlans({
                   value={query}
                   onChange={(e) => search(e.target.value)}
                 />
-                <button className={secondary} onClick={() => run(undefined, 1)}>
+                <button className={secondary} onClick={() => run(undefined, 1,'')}>
                   بحث
                 </button>
                 <select
@@ -568,6 +590,7 @@ export function OwnerPlans({
                       </p>
                     )}
                     <div className="flex flex-wrap gap-2">
+                      {!rights && rootOrg && p.status==="PUBLISHED" && <AdminEditionIssue key={p.revision} org={rootOrg} plan={p} sites={sites}/>}
                       {p.mayPreview && preview && (
                         <button className={secondary} onClick={() => showPdf(p)}>
                           معاينة PDF
@@ -583,6 +606,7 @@ export function OwnerPlans({
                           </a>
                         </>
                       )}
+                      {p.mayHistory&&<button onClick={()=>run(undefined,1,p.profileId)}>تاريخ الإصدارات</button>}
                       {p.actions.map((k) => (
                         <button
                           className={secondary}

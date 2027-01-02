@@ -16,9 +16,9 @@ const {changeVoucherAccess} = require('../src/server/services/voucher-access.ts'
 const {readVoucherBalance} = require('../src/server/services/radius/voucher-balance.ts');
 const ip='192.0.2.35';
 // Compare the three list modules on the same driver, schema and fixtures.
-async function compare(admin, current) {
+function inventoryBaseline(ref) {
   const ts=require('typescript'), {createRequire}=require('node:module');
-  const ref='013925a9af84ba382a09c82d35008035d280a904';
+
   function load(file,overrides={}) {
     const source=require('node:child_process').execFileSync('git',['show',ref+':backend/src/'+file],{encoding:'utf8'});
     const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
@@ -30,6 +30,10 @@ async function compare(admin, current) {
   const rows=load('lib/voucher-list-row.ts');
   const filters=load('server/services/voucher-list-filters.ts',{'@/lib/voucher-list-row':rows});
   const old=load('server/services/hotspot.service.ts',{'@/server/services/voucher-list-filters':filters});
+  return old;
+}
+async function compare(admin,current){
+  const old=inventoryBaseline('013925a9af84ba382a09c82d35008035d280a904');
   const runs={before:[],after:[],originalLarge:[],large:[]};
   for(let i=0;i<34;i++){
     for(const key of (i%2?['before','after','originalLarge','large']:['large','originalLarge','after','before'])){
@@ -473,6 +477,7 @@ async function main(){
     const status=async()=>Object.fromEntries((await db.$queryRawUnsafe(
       "SHOW GLOBAL STATUS WHERE Variable_name IN ('Innodb_row_lock_waits','Innodb_row_lock_time','Slow_queries','Threads_connected','Max_used_connections','Innodb_buffer_pool_reads','Queries')"
     )).map(row=>[row.Variable_name, Number(row.Value)]));
+    const baseline=process.env.VOUCHER_COMPARE==='yes'?inventoryBaseline('7fc99f05ede7aeb2f23cdc305352144afb9ed9a1'):null;
     let done=0;
     for(const count of [1000,10000,50000,100000]){
       while(done<count){
@@ -481,17 +486,23 @@ async function main(){
         done+=n;
       }
       const before=await status();
-      const cpu=process.cpuUsage(),times=[];
+      const cpu=process.cpuUsage(),times=[],prior=[];
+      const delay=require('node:perf_hooks').monitorEventLoopDelay({resolution:10});
+      delay.enable();
       let peakRss=0;
       for(let i=0;i<31;i++){
-        const t=performance.now();
-        const got=await list({page:1,limit:1000,batchCode:'volume'});
-        peakRss=Math.max(peakRss,process.memoryUsage().rss);
-        if(i>0)times.push(+(performance.now()-t).toFixed(2));
-        assert.equal(got.total,count);
-        assert.equal(got.vouchers.length,1000);
+        for(const old of baseline?(i%2?[true,false]:[false,true]):[false]){
+          const t=performance.now();
+          const query={page:1,limit:1000,batchCode:'volume'};
+          const got=await (old?baseline.listVouchers({operatorScope:admin,...query}):list(query));
+          peakRss=Math.max(peakRss,process.memoryUsage().rss);
+          if(i>0)(old?prior:times).push(+(performance.now()-t).toFixed(2));
+          assert.equal(got.total,count);
+          assert.equal(got.vouchers.length,1000);
+        }
       }
-      console.log('SCALE',JSON.stringify({count,times,cpu:process.cpuUsage(cpu),peakRss,before,after:await status()}));
+      delay.disable();
+      console.log('SCALE',JSON.stringify({count,times,prior,loop95ms:delay.percentile(95)/1e6,cpu:process.cpuUsage(cpu),peakRss,before,after:await status()}));
     }
   }
 }

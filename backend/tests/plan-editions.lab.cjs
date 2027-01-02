@@ -265,6 +265,10 @@ async function run(){
   }
   {
     const cred=await staff('expanded',['r1','r2','r3']),actor={credential:cred},ctx=await authority(db,cred);
+    const pending=await make(actor,{...other,ids:['r3'],prepareUnlinked:true});
+    await assert.rejects(change(root(a),pending,'publish'));
+    assert.equal((await db.planEdition.findUniqueOrThrow({where:{profileId:pending.profileId}})).status,'DRAFT');
+    console.log('PASS M22 unlinked draft allowed and even root cannot publish before linkage');
     // A previously linked, silent NAS keeps its rights. A later first
     // observation must never widen an existing all-owner edition.
     await db.sessionObservation.updateMany({where:{routerId:'r2'},data:{readAt:new Date(Date.now()-86400000)}});
@@ -289,6 +293,134 @@ async function run(){
     assert.equal(await db.hotspotVoucher.count({where:{batchCode:existing.batchCode,snapshotSellingPrice:500}}),1);
     const replacement=await create(replaced,1,one,ctx,cred);
     assert.equal(await db.hotspotVoucher.count({where:{batchCode:replacement.batchCode,snapshotSellingPrice:750}}),1);
+    const {extractText}=await import('unpdf');
+    const {outputEvidence}=require('../src/server/services/voucher-output.ts');
+    for(const mode of ['username_only','same','different']){
+      const item=(field,y)=>({...template.visualConfig.items[0],field,id:field,height:4,fontPt:7,y});
+      const modeTemplate=async(missing=false)=>{
+        const t=await db.voucherTemplate.create({data:{id:randomUUID(),routerId:'r1',name:'mode-'+mode,
+          htmlTemplate:'fixture',backgroundImage:template.backgroundImage,visualConfig:{...template.visualConfig,
+          mode:mode==='username_only'?'username-only':mode,
+          items:[item('username',1),item('serial',6),item('profile',10),...(mode==='different'&&!missing?[item('password',14)]:[])]}}});
+        return {templateId:t.id,templateVersion:t.updatedAt.toISOString()};
+      };
+      if(mode==='different')await assert.rejects(make(actor,{...other,mode,ids:['r1'],...await modeTemplate(true)}));
+      const plan=await make(actor,{...other,title:'Business500',mode,unit:'MB',cost:225,ids:['r1'],...await modeTemplate()});
+      await change(actor,plan,'publish');
+      const sample=await previewEdition(actor,{op:'preview_pdf',profileId:plan.profileId,revision:2});
+      assert.equal(sample.status,200);
+      const req=await create(plan,30,one,ctx,cred);
+      const output=await pdf(ctx,cred,{batchCode:req.batchCode,reprint:false});
+      const text=(await extractText(new Uint8Array(output))).text.join(' ');
+      const record=await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:req.batchCode}});
+      const rows=await db.hotspotVoucher.findMany({where:{batchCode:req.batchCode}});
+      const matches=record.parts[0].rowIds.map(id=>rows.find(v=>v.id===id));
+      const selected=[matches[29],matches[2],matches[11]];
+      const evidence=await outputEvidence(selected);
+      assert.deepEqual(selected.map(v=>evidence(v).position),[30,3,12]);
+      assert.ok(text.includes(evidence(selected[0]).serial)&&text.includes('Business500'));
+      assert.equal(evidence(selected[0]).fields.quota,'3000 MB');
+      const {buildOperatorScope}=require('../src/server/auth/tenant-scope.ts');
+      const viewer=buildOperatorScope({id:'root',username:'root',role:'SUPER_ADMIN'});
+      const {printVoucherHtml}=require('../src/server/services/voucher-print.service.ts');
+      const {designDigest}=require('../src/lib/print-sheet.ts');
+      const {preparePrintStock}=require('../src/server/services/voucher-print-stock.ts');
+      for(const subset of [selected.slice(0,1),selected]){
+        const codes=subset.map(r=>r.code);
+        const stock=await preparePrintStock({format:'pdf',codes,voucherIds:subset.map(r=>r.id)},viewer,null);
+        const result=await printVoucherHtml({codes,paper:'a4'},undefined,viewer,{
+          jobId:'pj_0123456789abcdef',part:1,totalParts:1,startOffset:0,copy:1,routerId:null,pdf:true,
+          designVersion:designDigest(codes.map(code=>stock.designs.get(code))),
+        });
+        assert.equal(result.status,200);
+        assert.equal(result.headers.get('x-pdf-pages'),'1');
+        const bytes=Buffer.from(await result.arrayBuffer());
+        const words=(await extractText(new Uint8Array(bytes))).text.join(' ');
+        assert.ok(subset.every(row=>words.includes(evidence(row).serial)&&words.includes(row.code)));
+        assert.ok(words.includes('Business500')&&!words.includes(matches[0].code));
+        assert.deepEqual(subset.map(v=>words.indexOf(v.code)),subset.map(v=>words.indexOf(v.code)).sort((a,b)=>a-b));
+        if(process.env.SHEET_PROOFS&&subset.length===1&&mode==='same')require('node:fs').writeFileSync(require('node:path').join(process.env.SHEET_PROOFS,'serial-0030.pdf'),bytes);
+      }
+      const checks=await db.radcheck.findMany({where:{username:{in:rows.map(v=>v.code)}}});
+      assert.ok(rows.every(v=>checks.some(r=>r.username===v.code&&(mode==='username_only'?
+        r.attribute==='Auth-Type'&&r.value==='Accept':r.attribute==='Cleartext-Password'&&r.value===(mode==='same'?v.code:v.password)))));
+      console.log('PASS M09 M10 M12 selected PDF original serial, title, order and matching central credentials',mode);
+      assert.ok(rows.every(v=>v.voucherType===mode&&text.includes(v.code)));
+      if(mode==='different')assert.ok(rows.every(v=>v.password&&v.password!==v.code&&text.includes(v.password)));
+      const cost=(await managePlans(actor,{op:'list',search:'Business500'})).plans.find(p=>p.profileId===plan.profileId);
+      assert.equal(cost.unitMargin,275);
+      assert.ok((await managePlans(reader,{op:'list',search:'Business500'})).plans.every(p=>!('cost' in p)&&!('unitMargin' in p)));
+      if(process.env.SHEET_PROOFS)require('node:fs').writeFileSync(require('node:path').join(process.env.SHEET_PROOFS,'login-'+mode+'.pdf'),output);
+      console.log('PASS private mode, serial 30/3/12, title, price and hidden cost',mode);
+    }
+    {
+      const {issueVoucherRequest}=require('../src/server/services/voucher-issue-request.ts');
+      const {previewScope}=require('../src/server/services/voucher-scope.ts');
+      const {buildOperatorScope}=require('../src/server/auth/tenant-scope.ts');
+      const {createBatchPdf}=require('../src/server/services/voucher-batch-pdf.ts');
+      const user={id:'root',username:'root',role:'SUPER_ADMIN'},viewer=buildOperatorScope(user);
+      const q=await previewScope(db,viewer,{...one,ownerId:a});
+      const eligible=(await managePlans(root(a),{op:'list',search:'Business500'})).plans.find(p=>p.mode==='same');
+      const post=async data=>issueVoucherRequest(new Request('http://localhost/api/hotspot/voucher/issue/part',{
+        method:'POST',body:JSON.stringify(data)}),{user},true);
+      const request={profileId:eligible.profileId,routerId:q.primaryRouter,scopeIntent:{...one,ownerId:a},scopeDigest:q.digest,
+        editionRevision:eligible.revision,issueKey:randomUUID(),quantity:1,totalQuantity:1,part:1,voucherType:'same',codeLength:12};
+      const issued=await post(request);
+      assert.equal(issued.status,201);
+      const saved=await issued.json();
+      assert.match(saved.batchCode,/^BATCH-[a-f0-9]{24}$/);
+      assert.equal((await (await post(request)).json()).batchCode,saved.batchCode);
+      assert.equal((await post({...request,quantity:2,totalQuantity:2})).status,409);
+      assert.equal((await db.hotspotVoucher.count({where:{batchCode:saved.batchCode}})),1);
+      assert.equal((await post({...request,issueKey:randomUUID(),editionRevision:0})).status,409);
+      const legacy='APP-1782188812345678-12345-2';
+      assert.equal((await post({...request,issueKey:undefined,batchCode:legacy})).status,201);
+      const count=await inventory();
+      for(const batchCode of [legacy,saved.batchCode]){
+        const args={profileId:eligible.profileId,batchCode,totalQuantity:1};
+        const first=await createBatchPdf(viewer,args);
+        const again=await createBatchPdf(viewer,{...args,reprint:true});
+        assert.equal(first.subarray(0,5).toString(),'%PDF-');
+        assert.deepEqual((await extractText(new Uint8Array(first))).text,(await extractText(new Uint8Array(again))).text);
+      }
+      assert.deepEqual(await inventory(),count);
+      console.log('PASS root scoped issue API, M15 M16 M39 recorded APP and server BATCH, changed payload and stale edition denied');
+    }
+    const command=(task,body={})=>({op:'template',routerId:'r1',task,...body});
+    const art=await managePlans(actor,command('create',{name:'Plain'}));
+    const source={templateId:art.id,version:art.version};
+    const exported=await managePlans(actor,command('export',source));
+    const clonedArt=await managePlans(actor,command('clone',{...source,name:'Copy'}));
+    const changed=await managePlans(actor,command('edit',{...source,name:'Edited'}));
+    const layout=await managePlans(actor,command('manage_layout',{...source,version:changed.version,layout:{...exported.design.a4,rows:9}}));
+    assert.equal((await db.voucherTemplate.findUniqueOrThrow({where:{id:clonedArt.id}})).visualConfig.a4.rows,15);
+    await assert.rejects(managePlans(actor,command('import',{design:{...exported.design,ownerId:b}})));
+    const imported=await managePlans(actor,command('import',{design:exported.design}));
+    assert.notEqual(imported.id,art.id);
+    for(const task of ['export','delete','edit','clone','manage_layout']){
+      await assert.rejects(managePlans(reader,command(task,{...source,version:layout.version,name:'Bad'})));
+      await assert.rejects(managePlans(root(b),command(task,{...source,version:layout.version,name:'Bad'})));
+    }
+    await managePlans(actor,command('delete',{...source,version:layout.version}));
+    assert.equal((await db.voucherTemplate.findUniqueOrThrow({where:{id:art.id}})).isActive,false);
+    await assert.rejects(managePlans(reader,{op:'list',historyId:replaced.profileId}));
+    await assert.rejects(managePlans(reader,{op:'list',exportPage:true}));
+    const history=await managePlans(actor,{op:'list',historyId:replaced.profileId,exportPage:true});
+    assert.deepEqual(history.plans.map(p=>p.profileId),[replaced.profileId,wide.profileId]);
+    console.log('PASS server library create, clone, edit, layout, export, import, retire, deny foreign and reader, family history and export');
+    const indexed=await make(actor,{...other,title:'search-41',ids:['r1']});
+    for(let i=0;i<40;i++)await make(actor,{...other,title:'recent',ids:['r2']});
+    const after=await managePlans(actor,{op:'list',page:2});
+    assert.ok(after.plans.some(p=>p.profileId===indexed.profileId));
+    assert.equal((await managePlans(actor,{op:'list',search:'search-41',routerId:'r1',status:'DRAFT'})).plans[0].profileId,indexed.profileId);
+    await db.voucherTemplate.createMany({data:Array.from({length:301},(_,i)=>({
+      id:'search-'+String(i+1).padStart(3,'0'),routerId:'r1',name:'sample-'+String(i+1).padStart(3,'0'),htmlTemplate:'fixture',
+      backgroundImage:template.backgroundImage,visualConfig:template.visualConfig}))});
+    const query={op:'list',templateSearch:'sample-'};
+    assert.equal((await managePlans(actor,query)).templates.length,300);
+    assert.equal((await managePlans(actor,{...query,templatePage:2})).templates[0].id,'search-301');
+    assert.equal((await managePlans(actor,{op:'list',templateSearch:'sample-301'})).templates[0].id,'search-301');
+    console.log('PASS M23 M24 edition 41, template 301 and search before pagination');
     console.log('PASS C05 edition, price and coverage changed, two stale attempts produced no cards, new reviewed batch issued once');
   }
   process.env.TENANT_PLANS_ENABLED='false';

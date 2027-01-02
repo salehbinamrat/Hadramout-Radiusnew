@@ -20,7 +20,8 @@ export async function issueVoucherRequest(request: Request, session: Session, re
     }
     // A client request key survives retries. Never mint a second batch on
     // payload changes: generateVouchers checks the persisted request digest.
-    if (body.issueKey !== undefined) {
+    body.keyedIssue = body.issueKey !== undefined;
+    if (body.keyedIssue) {
       if (!requireParts || body.batchCode != null || typeof body.issueKey !== 'string' ||
           !/^[A-Za-z0-9_-]{16,96}$/.test(body.issueKey) || !session.user.id || body.agentId)
         return badRequest('مفتاح إعادة الطلب غير صالح.');

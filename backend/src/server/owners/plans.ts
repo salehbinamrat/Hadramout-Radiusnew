@@ -1,3 +1,4 @@
+import {library,templateRequest,validateImport} from './template-library';
 import {artworkMode, editionTerms, loginModes, quotaUnits, termsId} from './edition-terms';
 import { randomUUID, createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -75,9 +76,11 @@ const draft = z
   );
 const version = { profileId: id, revision: integer };
 const request = z.discriminatedUnion('op', [
+  templateRequest,
   z
     .object({
       op: z.literal('list'),
+      historyId:id.optional(),exportPage:z.boolean().optional(),
       page: integer.max(10000).default(1),
       templatePage:integer.max(10000).default(1),
       templateSearch:z.string().trim().max(80).default(''),
@@ -169,6 +172,7 @@ export async function managePlans(
   enabled();
   if (!plansEnabled()) deny();
   const x = request.parse(payload);
+  const imported=x.op==='template'?await validateImport(x):undefined;
   return prisma.$transaction(
     async (db) => {
       const ctx = 'credential' in actor ? await authority(db, actor.credential, true) : null;
@@ -207,7 +211,20 @@ export async function managePlans(
         await audit(db, who, 'PLAN_POLICY', org, null, org, { revision: x.revision + 1, rules: x.rules });
         return { ok: true };
       }
+      if(x.op==='template')return library(db,x,ids,requireRight,imported,async(resource,before,after)=>{
+        await audit(db,who,'ART_'+x.task.toUpperCase(),org,ctx?.member??null,resource,{router:x.routerId,before,after,source:x.templateId??null});
+      });
       if (x.op === 'list') {
+        const focus=x.historyId?await db.planEdition.findFirst({where:{profileId:x.historyId,resource:{organizationId:org}},
+          include:{destinations:destinationProof}}):null;
+        if(x.historyId){
+          if(!focus||focus.profileId!==x.historyId||!pinned(focus.destinations,org))deny();
+          const linked=focus.destinations.map(t=>t.routerId);
+          requireRight('plans.view',linked);
+          requireRight('plans.view_history',linked);
+        }
+        const readable=ids.filter(t=>(!focus||can('plans.view_history',[t]))&&(!x.exportPage||can('plans.export',[t])));
+        if(x.exportPage&&!readable.length)deny();
         const now=new Date();
         const state: Prisma.planEditionWhereInput=x.status==='SCHEDULED'
           ? {status:'PUBLISHED',startsAt:{gt:now}}
@@ -218,8 +235,8 @@ export async function managePlans(
         const found = await db.planEdition.findMany({
           where: {
             resource: { organizationId: org },
-            ...state, title: { contains: x.search },
-            destinations: { some: {routerId:x.routerId}, every: { routerId: { in: ids } } },
+            family:focus?.family, ...state, title: { contains: x.search },
+            destinations: { some: {routerId:x.routerId}, every: { routerId: { in: readable } } },
           },
           include: current,
           orderBy: [{ createdAt: 'desc' }, { profileId: 'desc' }],
@@ -227,6 +244,7 @@ export async function managePlans(
           skip: (x.page - 1) * 40,
         });
         const visible = found.slice(0, 40).filter((v) => pinned(v.destinations, org));
+        if(x.exportPage)await audit(db,who,'PLAN_EXPORT',org,ctx?.member??null,null,{page:x.page,profiles:visible.map(v=>v.profileId)});
         const stored=await editionTerms(db,org,visible.map(p=>p.profileId));
         const stats = await db.hotspotVoucher.groupBy({
           by: ['profileId', 'status'],
@@ -248,7 +266,7 @@ export async function managePlans(
           where: {
             isActive: true, name:{contains:x.templateSearch},
             visualConfig: { not: Prisma.DbNull },
-            routerId: { in: ids.filter((t) => can('templates.view', [t]) && can('templates.assign', [t])) },
+            routerId: { in: ids.filter((t) => can('templates.view', [t])) },
           },
           select: { id: true, name: true, routerId: true, updatedAt: true },
           take: 301, skip:(x.templatePage-1)*300,
@@ -289,7 +307,7 @@ export async function managePlans(
               offer('plans.delete', v.status === 'DRAFT' && v.edition === 1);
             }
             return {
-              actions,
+              actions,mayHistory:can('plans.view_history',targets),
               profileId: v.profileId,
               title: v.title,
               description: v.description,

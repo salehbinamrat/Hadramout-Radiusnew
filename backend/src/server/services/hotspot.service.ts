@@ -161,6 +161,8 @@ export async function listVouchers(params: ListVouchersParams) {
 // ─── Generate ─────────────────────────────────────────────────────────────────
 
 export interface GenerateVouchersInput extends RequestedScope {
+  editionRevision?: number;
+  keyedIssue?: boolean;
   printLayout?:{templateId:string|null;stamp:string};
   quantity: number;
   profileId: string;
@@ -319,7 +321,7 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
     throw voucherInputError('معاينة الطباعة غير صالحة.');
   const fingerprint = createHash('sha256').update(JSON.stringify([
     session?.user?.id, batchCode, total, perPart, profileId, routerId || null, agentId || null,
-    codeLength, normalizedPrefix, codeType, voucherType, _lockMac, ...extra, ...(data.scopeIntent?[data.scopeDigest]:[]), ...(independent?[independent.digest]:[]), ...(layout?[layout.stamp,layout.templateId]:[]),
+    codeLength, normalizedPrefix, codeType, voucherType, _lockMac, ...extra, ...(data.editionRevision!==undefined?[data.editionRevision]:[]), ...(data.scopeIntent?[data.scopeDigest]:[]), ...(independent?[independent.digest]:[]), ...(layout?[layout.stamp,layout.templateId]:[]),
   ])).digest('hex');
   // Preflight is read-only, without locking the NAS receipt rows. Re-authorize
   // again in the serializable transaction, including on a replay.
@@ -342,7 +344,7 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
     // observations. A rejected scope rolls back even the empty receipt row.
     const batch = await tx.voucherIssueBatch.findUniqueOrThrow({ where: { batchCode } });
     if (batch.fingerprint !== fingerprint || batch.total !== total) {
-      throw voucherInputError('رقم الدفعة مستخدم لطلب آخر. راجع بيانات الإصدار الأصلية.');
+      throw voucherInputError('رقم الدفعة مستخدم لطلب آخر. راجع بيانات الإصدار الأصلية.',data.keyedIssue?'CONFLICT':'VALIDATION');
     }
     const parts = batch.parts as { number: number; count: number; issuedAt: string }[];
     if (await tx.hotspotVoucher.count({ where: { batchCode } }) !== batch.issued) {
@@ -376,6 +378,8 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
     const edition=privateProfile(profileId) && scope?.ownerId && !agentId && routerId &&
       (delegation || session?.user?.role==='SUPER_ADMIN')
       ? await issuanceEdition(tx,profileId,scope.ownerId,[routerId,...extra]) : null;
+    if(data.editionRevision!==undefined&&(!edition||edition.revision!==data.editionRevision))
+      throw voucherInputError('تغيّر الإصدار. راجع الباقة والنطاق قبل التأكيد.','CONFLICT');
     if (!profile.isActive && !edition) throw voucherInputError('الباقة غير موجودة أو موقوفة.', 'NOT_FOUND');
     if (routerId && await tx.router.count({
       where:{id:{in:[routerId,...extra]},isActive:true,authMode:'radius'},
