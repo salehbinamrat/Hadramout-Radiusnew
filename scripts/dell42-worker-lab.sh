@@ -25,6 +25,10 @@ git bundle create "$lab/source.bundle" HEAD
 git bundle verify "$lab/source.bundle"
 printf '%s\n' "$GITHUB_SHA" >"$lab/target"
 touch "$lab/isolated"
+# Run the old positive control and the candidate in different guests.
+# Each receives a fresh key, baseline installation and database.
+for schema in 45 50; do
+echo "::notice::Starting signed 43 to $schema on $os"
 # Privilege is confined to a disposable hosted runner/container, with no shared
 # host mounts. Private cgroup namespace supports systemd without a host cgroup bind.
 docker run -d --name "$name" --hostname hadramout-dell42-lab --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock --memory=6g "$name"
@@ -32,6 +36,7 @@ docker cp "$lab/source.bundle" "$name:/opt/source.bundle"
 docker cp "$lab/target" "$name:/opt/dell42-target"
 docker cp "$lab/isolated" "$name:/opt/dell42-isolated"
 docker cp scripts/dell42-worker-guest.sh "$name:/opt/guest.sh"
+if [[ $schema == 50 ]]; then docker cp "$lab/isolated" "$name:/opt/plans50-isolated"; fi
 docker exec "$name" bash /opt/guest.sh setup
 docker exec "$name" bash /opt/guest.sh interrupt
 docker exec "$name" test -f /opt/dell42-cut-ready
@@ -42,4 +47,7 @@ docker start "$name"
 docker exec "$name" bash /opt/guest.sh verify-recovery
 docker exec "$name" bash /opt/guest.sh verify-success
 mkdir -p artifacts/dell42-worker
-docker cp "$name:/opt/dell42-result.json" "artifacts/dell42-worker/worker-$os.json"
+docker cp "$name:/opt/dell42-result.json" "artifacts/dell42-worker/worker-$os-$schema.json"
+if [[ $schema == 45 ]]; then docker rm -f "$name" >/dev/null; fi
+done
+cp "artifacts/dell42-worker/worker-$os-50.json" "artifacts/dell42-worker/worker-$os.json"

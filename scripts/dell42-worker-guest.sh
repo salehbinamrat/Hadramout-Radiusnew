@@ -5,6 +5,9 @@ umask 077
 [[ $EUID == 0 && -e /.dockerenv && $(hostname) == hadramout-dell42-lab && $(ps -p 1 -o comm=) == systemd ]]
 [[ -f /opt/dell42-isolated && -f /etc/debian_version ]]
 root=/root/dell42-source
+plans=false
+expected_schema=45
+if [[ -f /opt/plans50-isolated ]]; then plans=true; expected_schema=50; fi
 app=/var/www/salfanet-radius
 lib=/usr/local/lib/hadramout-update
 state=/var/lib/hadramout-update
@@ -76,6 +79,11 @@ central_accounting() {
   [[ $(sql "SELECT COUNT(*) FROM radacct WHERE acctsessionid='$session' AND username='dell42-central' AND nasipaddress='127.0.0.1' AND COALESCE(acctinputoctets,0)=$expected AND (acctstoptime IS NOT NULL)=$closed") == 1 ]]
   echo "::notice::Synthetic SQL receipt verified: stage=$kind rows=1 inputBytes=$expected closed=$closed"
 }
+check_plans() {
+  [[ $(sql "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL") == 50 ]]
+  [[ $(sql "SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema=DATABASE() AND trigger_name IN ('immutable_plan_terms','keep_voucher_retired')") == 2 ]]
+  [[ $(sql 'SELECT EXISTS(SELECT 1 FROM plan_editions) OR EXISTS(SELECT 1 FROM plan_destinations) OR EXISTS(SELECT 1 FROM plan_policies)') == 0 ]]
+}
 check_site() {
   for path in /etc/freeradius/3.0/sites-{enabled,available}/default; do
     [[ ! -L $path && $(stat -c '%U:%G:%a' "$path") == freerad:freerad:640 ]]
@@ -138,6 +146,7 @@ setup)
   git -C /root/delegation-source remote set-url origin https://github.com/salehbinamrat/Hadramout-Radiusnew.git
   chmod 700 /root/delegation-source
   target=c45221113e0d653cb1bd027f7307bec41bd06634
+  if $plans; then target=$candidate; fi
   printf '%s\n' "$target" >/opt/dell42-target
   git -C "$root" checkout -B main "$target"
   git -C "$root" update-ref refs/remotes/origin/main "$target"
@@ -294,11 +303,14 @@ NGINX
 import {generateKeyPairSync,createHash,sign} from 'node:crypto';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
-import {maintenanceMessage,UNIFIED45} from './scripts/dell42-maintenance-permit.mjs';
+import * as permits from './scripts/dell42-maintenance-permit.mjs';
+import {existsSync} from 'node:fs';
+const {maintenanceMessage,UNIFIED45,PLANS50}=permits;
+const plans=existsSync('/opt/plans50-isolated');
 const pair=generateKeyPairSync('ed25519'),pem=pair.publicKey.export({type:'spki',format:'pem'});
 const git=(...args)=>execFileSync('git',args).toString().trim();
 const archive=execFileSync('git',['archive','--format=tar','HEAD'],{maxBuffer:256*1024*1024});
-const value={...UNIFIED45,repository:'salehbinamrat/Hadramout-Radiusnew',
+const value={...(plans?PLANS50:UNIFIED45),repository:'salehbinamrat/Hadramout-Radiusnew',
  target:git('rev-parse','HEAD'),tree:git('rev-parse','HEAD^{tree}'),archiveSha256:createHash('sha256').update(archive).digest('hex'),archiveSize:archive.length,
  publisherSha256:createHash('sha256').update(pem).digest('hex'),expiresAt:Date.now()+86400000};
 const put=(p,x)=>writeFileSync(p,x,{mode:0o600});
@@ -307,7 +319,8 @@ put('/etc/hadramout-update/publisher.pem',pem);
 // at transition validation, not due to a corrupt signature or archive.
 const candidate=readFileSync('/opt/delegation-candidate','utf8').trim();
 const trial=execFileSync('git',['archive','--format=tar',candidate],{maxBuffer:256*1024*1024});
-const wrongChain={...value,target:candidate,tree:git('rev-parse',candidate+'^{tree}'),
+const wrongChain={...UNIFIED45,repository:value.repository,publisherSha256:value.publisherSha256,expiresAt:value.expiresAt,
+  target:candidate,tree:git('rev-parse',candidate+'^{tree}'),
   archiveSha256:createHash('sha256').update(trial).digest('hex'),archiveSize:trial.length};
 put('/root/delegation-negative/maintenance.json',JSON.stringify(wrongChain));
 put('/root/delegation-negative/maintenance.sig',sign(null,Buffer.from(maintenanceMessage(wrongChain)),pair.privateKey));
@@ -446,7 +459,8 @@ verify-recovery)
   done
   $found
   [[ $(as_app git -C "$app" rev-parse HEAD) == "$base" ]]
-  [[ $(sql "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL") == 45 ]]
+  [[ $(sql "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL") == "$expected_schema" ]]
+  if $plans; then check_plans; fi
   check_presence
   [[ $(sql "SELECT balance FROM pppoe_users WHERE id='p5-user'") == 4050 ]]
   [[ $(sql "SELECT value FROM radreply WHERE username='dell42-post-switch'") == retained ]]
@@ -528,6 +542,9 @@ verify-success)
   # database. Keep the signed control active to prove rollback compatibility.
   candidate=$(cat /opt/delegation-candidate)
   [[ $(git -C /root/delegation-source rev-parse HEAD) == "$candidate" ]]
+  if $plans; then
+    check_plans
+  else
   sqlfile=/root/delegation-source/backend/prisma/migrations/20270101000200_network_delegation/migration.sql
   echo "02375b1dc08c461f2dc5042724f0170d177ddd59e760060573b0049653010707  $sqlfile" | sha256sum -c -
   mariadb -uroot dell42_lab <"$sqlfile"
@@ -540,6 +557,7 @@ verify-success)
   sqlfile=/root/delegation-source/backend/prisma/migrations/20270101000500_voucher_retirement/migration.sql
   echo "866f256bc6bc70e05fa43093d0ecb4809afaa021c1c70aed0a07320f9a051060  $sqlfile" | sha256sum -c -
   mariadb -uroot dell42_lab <"$sqlfile"
+  fi
   [[ $(sql "SELECT COUNT(*) FROM hotspot_vouchers WHERE retired_at IS NOT NULL") == 0 ]]
   [[ $(sql "SELECT COUNT(*) FROM voucher_transfer_rights") == 0 ]]
   [[ $(sql "SELECT COUNT(*) FROM radius_service_intervals") == 0 ]]
@@ -551,17 +569,19 @@ verify-success)
   central_accounting Start 0 delegation46
   central_accounting Interim-Update 150 delegation46
   central_accounting Stop 180 delegation46
+  if $plans; then central_accounting Stop 180 delegation46; fi
   central_ledger
   node --input-type=module - <<'JS'
 import {readFileSync,writeFileSync} from 'node:fs';
+const plans=readFileSync('/opt/dell42-target','utf8').trim()===readFileSync('/opt/delegation-candidate','utf8').trim();
 writeFileSync('/opt/dell42-result.json',JSON.stringify({baseline:'9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7',target:readFileSync('/opt/dell42-target','utf8').trim(),node:process.versions.node,
  candidate:readFileSync('/opt/delegation-candidate','utf8').trim(),
- candidateChecks:['valid-signature-wrong-migrations-denied','schema46-sql-after-signed-recovery','schema47-sql-after-signed-recovery','schema48-sql-after-signed-recovery','schema49-sql-after-signed-recovery','legacy-radius-after-schema49'],
- environment:'disposable-debian-systemd-container',data:'synthetic',fromMigrations:43,toMigrations:45,releaseApproved:false,
+ candidateChecks:plans?['valid-signature-wrong-migrations-denied','signed-43-to-50','legacy-radius-after-schema50','immutable-trigger-after-recovery','duplicate-stop-preserved']:['valid-signature-wrong-migrations-denied','schema46-sql-after-signed-recovery','schema47-sql-after-signed-recovery','schema48-sql-after-signed-recovery','schema49-sql-after-signed-recovery','legacy-radius-after-schema49'],
+ environment:'disposable-debian-systemd-container',data:'synthetic',fromMigrations:43,toMigrations:plans?50:45,releaseApproved:false,
  passed:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage','legacy-request-barrier','committed-cleanup-recovery','radius-site-pinned','voucher-owner-preserved','legacy-billing-preserved','sql-failure-no-ack','rest-after-sql-recovery',
     'panel-boot-proof-preserved','unexpected-recovery-dropin-denied'],
  notVerified:['physical-kernel-reboot','production-radius-accounting-load','physical-cloud-path','production-signing-key','real-GitHub-release-transport']},null,2)+'\n');
-console.log('::notice::DELEGATION46_WORKER_LAB='+JSON.stringify(JSON.parse(readFileSync('/opt/dell42-result.json','utf8'))));
+console.log((plans?'::notice::PLAN50_LAB_REPORT=':'::notice::DELEGATION46_WORKER_LAB=')+JSON.stringify(JSON.parse(readFileSync('/opt/dell42-result.json','utf8'))));
 JS
   ;;
 *) exit 2;;

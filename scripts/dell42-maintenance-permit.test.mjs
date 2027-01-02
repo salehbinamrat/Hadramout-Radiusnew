@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,generateKeyPairSync,sign} from 'node:crypto';
-import {maintenanceMessage,verifyMaintenancePermit,UNIFIED45,DELL42_BASE,DELL42_MIGRATION} from './dell42-maintenance-permit.mjs';
+import {maintenanceMessage,verifyMaintenancePermit,PLANS50,UNIFIED45,DELL42_BASE,DELL42_MIGRATION} from './dell42-maintenance-permit.mjs';
 // Ephemeral fixture keys only; never read the publisher's real key.
 const pair=generateKeyPairSync('ed25519');
 const pem=pair.publicKey.export({type:'spki',format:'pem'});
@@ -69,4 +69,17 @@ test('unified 45 is a separate signature domain for the exact 24.0.12 installati
   }
   assert.throws(()=>maintenanceMessage({...permit,version:'24.0.16'}));
   assert.equal(check(permit,signed,pem,installed,permit.expiresAt),false);
+});
+
+test('schema 50 binds the complete manifest, archive and an independent signature domain',()=>{
+  const permit={...value,...PLANS50};
+  const signed=sign(null,Buffer.from(maintenanceMessage(permit)),pair.privateKey);
+  const installed={...expected,installedCommit:PLANS50.baseline};
+  assert.equal(check(permit,signed,pem,installed),true);
+  const old=sign(null,Buffer.from(maintenanceMessage({...value,...UNIFIED45})),pair.privateKey);
+  assert.equal(check(permit,old,pem,installed),false);
+  assert.equal(check(permit,signed,pem,installed,permit.expiresAt),false);
+  for(const patch of [{toMigrations:49},{manifestSha256:'1'.repeat(64)},{migrationSha256:'2'.repeat(64)},
+    {target:'f'.repeat(40)},{archiveSize:42},{format:UNIFIED45.format},{extra:true}])
+    assert.equal(check({...permit,...patch},signed,pem,installed),false);
 });

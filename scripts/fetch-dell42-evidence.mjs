@@ -17,11 +17,13 @@ async function api(path) {
 try {
   const [runId,out]=process.argv.slice(2);
   const presence=process.argv[4]==='--unified45';
-  if(process.argv.length!==(presence?5:4)||!/^\d{1,16}$/.test(runId||'')||!out?.startsWith('/'))throw Error('arguments');
+  const plans=process.argv[4]==='--plans50';
+  if(process.argv.length!==((presence||plans)?5:4)||!/^\d{1,16}$/.test(runId||'')||!out?.startsWith('/'))throw Error('arguments');
   const root=resolve(import.meta.dirname,'..'),output=resolve(out),parent=realpathSync(dirname(output));
   const st=lstatSync(parent);
   if(st.uid!==process.getuid()||(st.mode&0o022)||parent!==dirname(output)||output===root||output.startsWith(root+'/'))throw Error('output directory');
   const target=execFileSync('git',['--no-replace-objects','rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
+  if(plans&&(await api('/git/ref/heads/main')).object?.sha!==target)throw Error('stale main');
   const run=await api('/actions/runs/'+runId);
   const listing=await api('/actions/runs/'+runId+'/jobs?filter=latest&per_page=100');
   if(run.id!==Number(runId)||listing.total_count!==7||listing.jobs?.length!==7)throw Error('job count');
@@ -31,7 +33,7 @@ try {
     if(/^(exact-baseline|signed-maintenance-worker) \((bookworm|trixie)\)$/.test(job.name))
       annotations[job.id]=await api('/check-runs/'+job.id+'/annotations?per_page=100');
   }
-  const reports=qualificationReports(run,listing.jobs,annotations,target,presence);
+  const reports=qualificationReports(run,listing.jobs,annotations,target,presence,plans);
   mkdirSync(output,{mode:0o700});
   for(const [file,value] of Object.entries(reports))writeFileSync(join(output,file),JSON.stringify(value,null,2)+'\n',{mode:0o600,flag:'wx'});
   writeFileSync(join(output,'github-source.json'),JSON.stringify({runId,target,url:run.html_url,reportSource:'GitHub check annotations',jobs:listing.jobs.map(j=>({id:j.id,name:j.name,url:j.check_run_url}))},null,2)+'\n',{mode:0o600,flag:'wx'});

@@ -23,6 +23,10 @@ export function checkDelegationBoundary(target) {
   assert.equal(denied.stderr.trim(), 'DELL42_MAINTENANCE_HOLD');
   git(['merge-base', '--is-ancestor', reviewed49, target]);
   checkIntegrationHistory(target);
+  const qualified = spawnSync(process.execPath, [
+    'scripts/verify-dell42-maintenance.mjs', 'transition50', UNIFIED45.baseline, target,
+  ], {encoding:'utf8'});
+  assert.equal(qualified.status, 0, qualified.stderr);
 }
 
 // First re-validate the entire #36 boundary against the schema-45 control.
@@ -66,7 +70,7 @@ finalRoots.set('backend/src/server/services/radius','24984c219d9907c55bd4c539006
 
 // Every checkout must match the entire two-stage delta from the reviewed
 // main commit, including old and new blob identities and modes.
-export function checkReviewedInputs(target) {
+export function checkPlansInputs(target) {
   assert.match(target, /^[0-9a-f]{40}$/);
   checkSchema49(reviewed49);
   checkStep(reviewed49, target, [...finalRoots], [...protectedChanges, ...editionChanges]);
@@ -77,8 +81,8 @@ function checkStages(checkpoint, target) {
   checkStep(checkpoint, target, [...finalRoots], editionChanges);
 }
 
-export function checkIntegrationHistory(target) {
-  checkReviewedInputs(target);
+export function checkPlansHistory(target) {
+  checkPlansInputs(target);
   const history = git(['rev-list', reviewed49 + '..' + target]).split('\n');
   if (history.includes(qualified49)) {
     git(['merge-base', '--is-ancestor', qualified49, target]);
@@ -91,7 +95,7 @@ export function checkIntegrationHistory(target) {
     reviewed49 + '..' + target]).split('\n')[0];
   assert.match(integrated, /^[0-9a-f]{40}$/);
   assert.equal(git(['show', '-s', '--format=%P', integrated]), reviewed49);
-  checkReviewedInputs(integrated);
+  checkPlansInputs(integrated);
 
   // Reconstruct the intermediate protected trees from #36 and the nine
   // reviewed entries of the integration commit. All are disjoint from the
@@ -120,14 +124,55 @@ export function checkIntegrationHistory(target) {
   }
 }
 
-function checkStep(base,target,roots,changes) {
+// The original controls and every #36 -> #37 review run on their actual
+// integrated tree. Only this additional, closed delta may follow #37.
+export const plansHead = 'ea72cd49dad3d2d29ca41896d0140b787bcaa75c';
+const maintenanceChanges = [
+  ['frontend/vps-install/safe-update/db-backup-verify.sh','8974ada3476fa15a608b713f450aaff9e36ae652','1c2d4f9cbbfd7443e98476ca21c409b14db9e0d4','100755'],
+  ['frontend/vps-install/safe-update/worker.sh','16434c3853325158ffa4e9d4fc0d5705ca973473','86b790e1af6dffdbee885dddd79a2d6fbc614d47','100755'],
+  ['scripts/dell42-evidence.mjs','63ff06daeac77de6ea6adee2ba6eace2be7859e8','32cbe97b1abbf1f5528f5793c1ea1037f1246b3f','100644'],
+  ['scripts/dell42-maintenance-permit.mjs','12d4c7cc1ea6e493b07e8c65df8e16c25263ef60','f9f4116c3ee589dc4424fedc2ce79dcd5886ac6c','100644'],
+  ['scripts/dell42-worker-guest.sh','94418d27c10fff79dfb59e532345c9d932f148e6','fdc3fc86d99f8c54c1a80a920b946c9260b4cd9f','100644'],
+  ['scripts/dell42-worker-lab.sh','cc1bc408283a2f0999730f15dd85e48d0b5f5845','a9084247a74af2b18c6b80b649997116a928e021','100644'],
+  ['scripts/fetch-dell42-evidence.mjs','1819aafefc51713b4e81ceedc84618b56cc15181','281965760dfcf84df444d36fdf23b485d9e4e9c5','100644'],
+  ['scripts/install-dell42-maintenance.sh','c084adf66ee9975b5ae1f161cef1281507d8c5d7','97f07f70939dfd1803cae7d3dae014603dc6a64f','100644'],
+  ['scripts/prepare-dell42-maintenance.mjs','2d2245ba3ea5cd338316f466dc3b26493f3e484a','3ef34cbf88f34dbcd9938f241fa5717a85ec48a5','100644'],
+  ['scripts/sign-dell42-maintenance.sh','4ce11f7acceb317eef8c78b0566d4b6cdd9ec218','c22e2e6d9eaad2696a2657482f96155148e17011','100644'],
+  ['scripts/verify-dell42-maintenance.mjs','a04fc1a0ec980dd20fe8e08a2a5c4de47610c298','7f34694347fdf1b23902f255b0256717f89e0c5b','100644'],
+];
+
+export function checkReviewedInputs(target) {
+  assert.match(target, /^[0-9a-f]{40}$/);
+  checkPlansInputs(plansHead);
+  checkStep(plansHead, target, [...finalRoots], maintenanceChanges,
+    [...maintenanceChanges.map(([path]) => path), 'scripts/dell42-supervisor-exchange.py', 'scripts/dell42-radius-site.py']);
+}
+
+export function checkIntegrationHistory(target) {
+  checkPlansHistory(plansHead);
+  // A pull_request checkout is a synthetic merge. Verify the full second
+  // parent and require its tree to be byte-identical to the tested merge.
+  const parents = git(['show','-s','--format=%P',target]).split(' ');
+  if (parents.length === 2) {
+    assert.equal(parents[0], plansHead);
+    assert.equal(git(['rev-parse',parents[1]+'^{tree}']),git(['rev-parse',target+'^{tree}']));
+    target = parents[1];
+  }
+  const integrated = git(['rev-list', '--first-parent', '--reverse', plansHead + '..' + target]).split('\n')[0];
+  assert.match(integrated, /^[0-9a-f]{40}$/);
+  assert.equal(git(['show', '-s', '--format=%P', integrated]), plansHead);
+  checkReviewedInputs(integrated);
+  if (target !== integrated) checkReviewedInputs(target);
+}
+
+function checkStep(base,target,roots,changes,additional=[]) {
   for (const [dir, oid] of roots) assert.equal(git(['rev-parse', target + ':' + dir]), oid, dir);
   const raw = git(['diff', '--raw', '--no-abbrev', '--no-renames', base, target, '--',
     ...roots.map(([path]) => path), ...unchanged, 'deploy', 'backend/src/server/services/network',
     'scripts/publisher-repository.mjs', 'scripts/dell42-worker-guest.sh',
-    'scripts/dell42-switch-lab.sh', 'scripts/panel-switch-lab.mjs']);
-  const expected = changes.map(([path, before, after]) =>
-    `:${before ? '100644' : '000000'} 100644 ${before ?? '0'.repeat(40)} ${after} ${before ? 'M' : 'A'}\t${path}`);
+    'scripts/dell42-switch-lab.sh', 'scripts/panel-switch-lab.mjs', ...additional]);
+  const expected = changes.map(([path, before, after, mode='100644']) =>
+    `:${before ? mode : '000000'} ${mode} ${before ?? '0'.repeat(40)} ${after} ${before ? 'M' : 'A'}\t${path}`);
   assert.deepEqual(raw.split('\n').sort(), expected.sort(), 'Unreviewed protected input or mode');
 }
 

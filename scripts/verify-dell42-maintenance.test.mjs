@@ -95,3 +95,22 @@ test('24.0.12 recovery validates every original checksum and only the pinned pre
   git(repo,'-c','user.name=Presence fixture','-c','user.email=presence@example.invalid','commit','-m','unapproved worker');
   assert.notEqual(invoke(['transition',published,git(repo,'rev-parse','HEAD')]).status,0);
 });
+
+test('plans recovery only accepts the exact original 43 or all 50 checksums',t=>{
+  const {repo,invoke,lib}=fixture(t);
+  git(repo,'checkout','--detach',published);
+  for(const name of ['check-migration-history.mjs','migrations-v24.json'])
+    copyFileSync(join(root,'deploy',name),join(lib,name));
+  const verify=(count,input=rows.slice(0,count))=>invoke(['history50',repo,String(count)],input.join('\n')+'\n').status;
+  for(const count of [43,50])assert.equal(verify(count),0);
+  for(const count of [42,44,45,46,47,48,49,51])assert.notEqual(verify(count),0);
+  for(const index of [0,42,43,44,45,46,47,48,49]){
+    const altered=rows.slice();
+    altered[index]=altered[index].replace(Object.values(manifest)[index],'0'.repeat(64));
+    assert.notEqual(verify(50,altered),0);
+  }
+  assert.notEqual(verify(50,rows.slice(0,49)),0);
+  assert.notEqual(verify(50,[...rows,rows[49]]),0);
+  appendFileSync(join(lib,'migrations-v24.json'),' ');
+  assert.notEqual(verify(50),0);
+});

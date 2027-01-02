@@ -5,6 +5,8 @@ umask 077
 mode=()
 if [[ $# == 4 && $4 == --unified45 ]]; then
   mode=(--unified45)
+elif [[ $# == 4 && $4 == --plans50 ]]; then
+  mode=(--plans50)
 else
   [[ $# == 3 ]]
 fi
