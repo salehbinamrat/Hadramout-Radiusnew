@@ -41,7 +41,7 @@ function stockHandlers(viewer){
 async function checkLargeFiles(batchCode,total){
   const {buildOperatorScope}=require('../src/server/auth/tenant-scope.ts');
   const {parent,child}=stockHandlers(buildOperatorScope({id:'root',username:'root',role:'SUPER_ADMIN'}));
-  const {extractText}=await import('unpdf');
+  const {getDocumentProxy}=await import('unpdf');
   const issued=await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode}});
   const ordered=issued.parts.flatMap(part=>part.rowIds);
   assert.equal(ordered.length,total);
@@ -60,11 +60,18 @@ async function checkLargeFiles(batchCode,total){
     const file=await res.arrayBuffer();
     times.push(Math.round(performance.now()-at));
     bytes+=file.byteLength;
-    const out=await extractText(new Uint8Array(file));
-    assert.equal(out.totalPages,9);
-    assert.equal(out.totalPages,chunk.pageCount);
-    pages+=out.totalPages;
-    const codes=out.text.join(' ').match(/[0-9]{12}/g)??[];
+    const doc=await getDocumentProxy(new Uint8Array(file));
+    const codes=[];
+    try{
+      assert.equal(doc.numPages,9);
+      assert.equal(doc.numPages,chunk.pageCount);
+      pages+=doc.numPages;
+      for(let i=1;i<=doc.numPages;i++){
+        const page=await doc.getPage(i);
+        const text=await page.getTextContent();
+        for(const item of text.items)if(item.str?.trim())codes.push(item.str);
+      }
+    }finally{await doc.loadingTask.destroy();}
     assert.equal(codes.length,500);
     const actual=await db.hotspotVoucher.findMany({where:{batchCode,code:{in:codes}},select:{id:true}});
     assert.equal(actual.length,500);
