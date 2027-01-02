@@ -162,10 +162,36 @@ jobs:
         shell: bash
         run: bash scripts/tenant-plans-ci.sh
 
+  voucher-viewer:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, msedge, firefox]
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+      - name: Check the native preview, download, and fake PDF rejection
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          npm install --prefix "$tmp" --no-audit --no-fund --no-save --package-lock=false esbuild@0.25.12 playwright@1.58.2 pngjs@7.0.0
+          if [[ "${{ matrix.browser }}" == firefox ]]; then
+            "$tmp/node_modules/.bin/playwright" install firefox
+          fi
+          cp frontend/scripts/voucher-native-viewer.mjs "$tmp/check.mjs"
+          node "$tmp/check.mjs" "${{ matrix.browser }}"
+
   # A skipped dependency by itself can satisfy GitHub's required checks.
   qualify-agent-vouchers:
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
-    needs: [agent-session-browser, agent, tenant-plans]
+    needs: [agent-session-browser, agent, tenant-plans, voucher-viewer]
     permissions: {}
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -174,4 +200,4 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
-          jq -e 'keys == (["agent-session-browser", "agent", "tenant-plans"] | sort) and all(.[]; .result == "success")' <<< "$RESULTS"
+          jq -e 'keys == (["agent-session-browser", "agent", "tenant-plans", "voucher-viewer"] | sort) and all(.[]; .result == "success")' <<< "$RESULTS"
