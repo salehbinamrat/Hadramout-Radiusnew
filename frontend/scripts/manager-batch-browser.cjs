@@ -1,0 +1,104 @@
+// Called only by the isolated plan-editions lab. Serve the actual Next handler,
+// using a synthetic web session, and observe generated pages and inventory.
+const {build}=require('esbuild');
+const {chromium}=require('playwright');
+const path=require('node:path');
+const fs=require('node:fs');
+const assert=require('node:assert/strict');
+module.exports=async function check({handler,checkStock,first,second,unprinted}){
+  const frontend=path.resolve(__dirname,'..');
+  const bundle=await build({
+    stdin:{contents:`import {createRoot} from 'react-dom/client';
+      import Page from './src/app/network-manager/page';
+      createRoot(document.getElementById('root')).render(<Page/>);`,loader:'tsx',resolveDir:frontend},
+    bundle:true,jsx:'automatic',write:false,tsconfig:path.join(frontend,'tsconfig.json'),
+    define:{'process.env.NODE_ENV':'"production"'},
+  });
+  const css=fs.readFileSync(process.env.OWNERS_CSS,'utf8');
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+  try{
+    for(const mode of ['ready','mixed','closed','blocked']){
+      const mixed=mode==='mixed';
+      const page=await browser.newPage({viewport:{width:360,height:850}});
+      page.setDefaultTimeout(9500);
+      const errors=[],pdfs=[],batches=[];
+      let writes=0,resolvePopup;
+      const opened=new Promise(resolve=>{resolvePopup=resolve;});
+      page.on('popup',async child=>{
+        if(mode==='closed')await child.close();
+        resolvePopup(child);
+      });
+      page.on('pageerror',err=>errors.push(err.name));
+      await page.route('**/*',async route=>{
+        const req=route.request(),url=new URL(req.url());
+        if(url.origin!=='https://lab.invalid')return route.abort();
+        if(url.pathname==='/api/network-manager'){
+          const {action,data}=req.postDataJSON();
+          if(action==='issueSplit')writes++;
+          if(mode==='closed'&&action==='pdf')await opened;
+          const response=await handler(req);
+          if(!response.ok)errors.push([action,response.status]);
+          if(action==='issueSplit'&&response.ok)batches.push(...(await response.clone().json()).batches);
+          if(action==='pdf'&&response.ok)pdfs.push(data.batchCode);
+          return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),
+            body:Buffer.from(await response.arrayBuffer())});
+        }
+        return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="ar" dir="rtl"><meta charset="UTF-8"><style>'+css+'</style><div id="root"></div></html>'});
+      });
+      await page.goto('https://lab.invalid/network-manager');
+      await page.evaluate(blocked=>{
+        const open=window.open.bind(window);
+        window.opens=0;
+        window.open=(...args)=>{window.opens++;return blocked?null:open(...args);};
+      },mode==='blocked');
+      await page.addScriptTag({content:bundle.outputFiles[0].text});
+      const form=page.locator('fieldset').filter({hasText:'إصدار كروت مركزية'}).last();
+      const click=name=>form.getByRole('button',{name,exact:true}).click();
+      await click('تحميل الباقات والوجهات');
+      await form.getByLabel('نوع الإصدار').selectOption('split');
+      await form.getByRole('checkbox',{name:/محطة r1/}).check();
+      await form.getByRole('checkbox',{name:/محطة r2/}).check();
+      const plans=form.getByLabel('باقة الوجهة');
+      await plans.nth(0).selectOption(mixed?unprinted:first);
+      await plans.nth(1).selectOption(second);
+      await click('معاينة النطاق');
+      if(mixed){
+        await form.getByText(/لا يوجد تصميم مثبت للإصدار/).waitFor();
+        await form.getByRole('alert').waitFor();
+        assert.equal(writes,0);
+      }
+      await click(mixed?'تأكيد إصدار الجميع وفتح الملفات المؤهلة فقط':'تأكيد الإصدار وفتح PDF');
+      const links=form.getByRole('link',{name:'فتح PDF',exact:true});
+      const expected=mixed?1:2;
+      await links.nth(expected-1).waitFor();
+      assert.deepEqual(errors,[]);
+      assert.equal(writes,1);
+      assert.equal(batches.length,2);
+      assert.deepEqual(pdfs,batches.slice(mixed?1:0).map(b=>b.batchCode));
+      assert.equal(await page.evaluate(()=>window.opens),1);
+      const downloads=form.getByRole('link',{name:'تنزيل الملف',exact:true});
+      for(let i=0;i<expected;i++){
+        const href=await links.nth(i).getAttribute('href');
+        assert.equal(href,await downloads.nth(i).getAttribute('href'));
+        assert.equal(await page.evaluate(async url=>(await (await fetch(url)).text()).slice(0,5),href),'%PDF-');
+      }
+      if(mode==='ready'||mixed){
+        const child=await opened;
+        await child.waitForURL(/^blob:/,{waitUntil:'commit',timeout:8000});
+        assert.equal(child.url(),await links.first().getAttribute('href'));
+        await child.close();
+      }else{
+        const [download]=await Promise.all([page.waitForEvent('download'),downloads.first().click()]);
+        assert.equal(fs.readFileSync(await download.path()).subarray(0,5).toString(),'%PDF-');
+        const [reopened]=await Promise.all([page.waitForEvent('popup'),links.first().click()]);
+        await reopened.waitForURL(/^blob:/,{waitUntil:'commit',timeout:8000});
+        await reopened.close();
+      }
+      assert.equal(writes,1);
+      await checkStock(batches,mixed);
+      await form.screenshot({path:path.join(process.env.PLAN_SHOTS,'batches-'+mode+'.png')});
+      await page.close();
+      console.log('PASS manager browser',mode,'one confirmation, stock 2, files',expected,'real web session, scoped PDF and recovery');
+    }
+  }finally{await browser.close();}
+};

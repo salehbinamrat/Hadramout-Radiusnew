@@ -118,7 +118,9 @@ export async function review(db: DB, ctx: Authority, input: Intent, profileId: s
     ctx.rights.get(k as import('./authority').Operation)?.includes(r)));
   const print=total<=2000&&allowed&&design&&grid?.capacity?{template:design.name,capacity:grid.capacity,
     pages:Math.ceil(total/grid.capacity),last:1+(total-1)%grid.capacity}:null;
-  return { ...q, digest,mode,print, summary:edition?q.label+' · '+edition.title+' · v'+edition.edition+
+  const unavailable=total>2000?'تجاوز حد الطباعة المفوضة':!allowed?'راجع صلاحية الطباعة والأكواد وQR':
+    !design?'لا يوجد تصميم مثبت للإصدار':undefined;
+  return { ...q, digest,mode,print,unavailable, summary:edition?q.label+' · '+edition.title+' · v'+edition.edition+
     ' · '+profile.sellingPrice+' × '+total+' = '+profile.sellingPrice*total+' ر.ي'+
     (print?' · '+(pointId?'قالب نقطة البيع ':'قالب الإصدار ')+print.template+' · '+print.capacity+' كرتًا في الصفحة · '+print.pages+' صفحة · الأخيرة '+print.last:''):q.label };
 }
@@ -207,7 +209,7 @@ async function planSplit(db: DB, ctx: Authority, request: z.infer<typeof splitIn
       total: line.total,
       routerId: q.primaryRouter,
       extra: q.extra,
-      label: q.summary,print:q.print,mode:q.mode,
+      label: q.summary,print:q.print,mode:q.mode,unavailable:q.unavailable,
       digest: q.digest,
     });
   }
@@ -218,7 +220,7 @@ async function planSplit(db: DB, ctx: Authority, request: z.infer<typeof splitIn
 export async function split(ctx: Authority, credential: Credential, input: unknown, commit: boolean) {
   if (!commit) {
     const { plans, total, digest } = await planSplit(prisma, ctx, splitInput.parse(input));
-    return { ...issueReference(ctx, true), total, digest, lines: plans.map(({ total, label, print, mode }) => ({ total, label, print, mode })) };
+    return { ...issueReference(ctx, true), total, digest, lines: plans.map(({ total, label, print, mode, unavailable }) => ({ total, label, print, mode, unavailable })) };
   }
   const request = confirmedSplit.parse(input);
   if (request.issueKey && batchFor(ctx, true, request.issueKey) !== request.batchCode) deny();

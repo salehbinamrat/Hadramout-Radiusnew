@@ -619,7 +619,7 @@ export default function NetworkManager() {
   );
 }
 type Intent = { kind: 'routers' | 'networks' | 'owner'; ids: string[] };
-type Batch = { print?:{pages:number}|null; label: string; total: number; batchCode: string };
+type Batch = { unavailable?:string; print?:{pages:number}|null; label: string; total: number; batchCode: string };
 type HistoryRow = Batch & { remaining:number;removed:number;printed:number;reason?:string;createdAt: string; issued: number; reprint: boolean; printable: boolean };
 function BatchHistory({ showStock }: { showStock: boolean }) {
   const [data, set] = useState<{ page: number; more: boolean; batches: HistoryRow[] }>();
@@ -801,7 +801,7 @@ function Stock({ batchCode }: { batchCode: string }) {
 type Draft = {
   pending?: string[];
   payload: object;
-  lines: Pick<Batch, 'label' | 'total' | 'print'>[];
+  lines: Pick<Batch, 'label' | 'total' | 'print' | 'unavailable'>[];
   batchCode: string;
   total: number;
   split: boolean;
@@ -863,10 +863,14 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
     const url=URL.createObjectURL(blob);links.current.add(url);
     files(prev=>({...prev,[batchCode]:url}));
     mark(prev=>[...prev,batchCode]);
-    if(tab&&!tab.closed)tab.location.replace(url);
+    try { if(tab&&!tab.closed)tab.location.replace(url); }
+    catch { tab?.close(); }
   }
   const total = separate ? lines.reduce((sum, line) => sum + line.total, 0) : quantity;
+  const processing=useRef(false);
   async function run(action: string, batch?: Batch) {
+    if(processing.current)return;
+    processing.current=true;
     lock(true);
     say('');
     const ctl = (controller.current = new AbortController());
@@ -880,7 +884,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
         const input = separate
           ? { kind, profileId: lines[0].profileId, lines }
           : { intent: { ids, kind }, profileId: plan, pointId:pointId(plan),total };
-        const q = await json<{ issueKey:string;batchCode:string;print?:Batch['print'];lines?: Batch[]; pending?: string[]; label: string; digest: string }>(
+        const q = await json<{ issueKey:string;batchCode:string;unavailable?:string;print?:Batch['print'];lines?: Batch[]; pending?: string[]; label: string; digest: string }>(
           separate ? 'previewSplit' : 'preview',
           input,
           ctl.signal,
@@ -894,7 +898,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
           split: separate,
           total,
           batchCode,
-          lines: q.lines ?? [{ label: q.label, total, print:q.print }],
+          lines: q.lines ?? [{ label: q.label, total, print:q.print,unavailable:q.unavailable }],
         });
       }
       if (action === 'issue' && draft) {
@@ -903,14 +907,19 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
           draft.payload,
           ctl.signal,
         );
-        const created=result.batches?.map((b,i)=>({...b,print:draft.lines[i]?.print}))??[{...draft.lines[0],batchCode:draft.batchCode}];
+        const created=result.batches?.map((b,i)=>({...b,print:draft.lines[i]?.print,unavailable:draft.lines[i]?.unavailable}))??[{...draft.lines[0],batchCode:draft.batchCode}];
         save(created);issued(true);
         if(auto){
-          for(const [i,item] of created.filter(b=>b.print).entries()){
+          for(const item of created.filter(b=>b.print)){
             if(ctl.signal.aborted)break;
-            try{await openFile(item.batchCode,ctl.signal,i===0?tab:null);}
-            catch{if(i===0)tab?.close();say('حُفظت الكروت. تعذّر تجهيز بعض الملفات، أعد تجهيز الدفعة المعنية فقط.');}
+            try{
+              await openFile(item.batchCode,ctl.signal,tab);
+              tab=null;
+            }catch{
+              say('حُفظت الكروت. تعذّر تجهيز بعض الملفات، أعد تجهيز الدفعة المعنية فقط.');
+            }
           }
+          tab?.close();
         }
       }
       if(action==='pdf'&&batch)await openFile(batch.batchCode,ctl.signal,tab);
@@ -918,6 +927,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
       tab?.close();
       say('تعذّر إتمام العملية. راجع صلاحية الوجهات وربطها ثم أعد المحاولة.');
     } finally {
+      processing.current=false;
       lock(false);
     }
   }
@@ -939,7 +949,8 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
                   {batch.label} · {batch.total} · <bdi>{batch.batchCode}</bdi>
                   {ready[batch.batchCode]&&<a className="underline mx-3" href={ready[batch.batchCode]} target="_blank" rel="noopener">فتح PDF</a>}
                   {ready[batch.batchCode]&&<a className="underline" href={ready[batch.batchCode]} download={batch.batchCode+'.pdf'}>تنزيل الملف</a>}
-                  {rights['vouchers.print'] &&
+                  {!batch.print&&<span> · مخزون فقط · {batch.unavailable}</span>}
+                  {batch.print && rights['vouchers.print'] &&
                     rights['vouchers.qr'] &&
                     rights['vouchers.codes'] &&
                     (!printed.includes(batch.batchCode) || rights['vouchers.reprint']) && (
@@ -954,7 +965,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
             <>
               {draft.lines.map((line, i) => (
                 <p key={i}>
-                  {line.label} · {line.total} {!line.print&&' · مخزون فقط، تعذّرت معاينة تصميم مثبت ضمن صلاحيات الطباعة'}
+                  {line.label} · {line.total} {!line.print&&(' · مخزون فقط · '+(line.unavailable??'تعذّرت معاينة تصميم مثبت ضمن صلاحيات الطباعة'))}
                 </p>
               ))}
               {draft.lines.some(l=>!l.print)&&<p role="alert">لن يُجهز ملف للبنود المعلّمة بمخزون فقط. راجع القوالب والصلاحيات قبل المتابعة.</p>}
@@ -971,6 +982,9 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
               issued(false);
               save([]);
               mark([]);
+              files({});
+              for(const link of links.current)URL.revokeObjectURL(link);
+              links.current.clear();
             }}
           >
             {done ? 'دفعة جديدة' : 'تعديل'}

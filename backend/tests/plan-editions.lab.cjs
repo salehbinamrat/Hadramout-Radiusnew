@@ -287,6 +287,27 @@ async function run(){
     await verifyFile(b.batchCode,out,quote.lines[i].print.pages,i?4:3);
   }
   console.log('PASS H08 L06 independent PDF per NAS, two editions, two templates, preview and actual page counts 1 and 2, matched all 7 codes');
+  if(process.env.PLAN_SHOTS){
+    const staffWeb=await staff('split-browser',['r1','r2']);
+    const member=(await authority(db,staffWeb)).member;
+    const token=await db.$transaction(tx=>newSession(tx,member.userId,member.id,'web'));
+    const {NextRequest}=require('next/server');
+    const {POST}=require('../src/app/api/network-manager/route.ts');
+    const noArt=await make(actor,{...other,ids:['r1'],title:'مخزون تجريبي'});
+    await change(actor,noArt,'publish');
+    await require('../../frontend/scripts/manager-batch-browser.cjs')({
+      first:discount.profileId,second:separate.profileId,unprinted:noArt.profileId,
+      handler:request=>POST(new NextRequest(request.url(),{method:'POST',body:request.postData(),
+        headers:{...request.headers(),cookie:'__Host-hr-network='+token}})),
+      checkStock:async(batches,mixed)=>{
+        for(const [i,{batchCode}] of batches.entries()){
+          assert.equal(await db.hotspotVoucher.count({where:{batchCode,routerId:i?'r2':'r1'}}),1);
+          const saved=await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode}});
+          assert.equal(saved.printCount,mixed&&!i?0:1);
+        }
+      },
+    });
+  }
   {
     const pos1=await variant('r1','نقطة تريم',2);
     const pos2=await variant('r2','نقطة المكلا',3);
