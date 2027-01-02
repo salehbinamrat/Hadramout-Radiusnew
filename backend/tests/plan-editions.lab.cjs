@@ -82,11 +82,11 @@ async function run(){
   await assert.rejects(review(db,ctx,one,foreign.profileId,1));
   await assert.rejects(review(db,ctx,{kind:'routers',ids:[]},solo.profileId,1));
   console.log('PASS A01 A04 B01 B02 B05 two owners, three 500 editions, no empty or extra target, scoped approval');
-  const create=async(p,total,intent)=>{
-    const q=await review(db,ctx,intent,p.profileId,total);
+  const create=async(p,total,intent,live=ctx,session=cred)=>{
+    const q=await review(db,live,intent,p.profileId,total);
     const req={batchCode:batch(),intent,profileId:p.profileId,total,digest:q.digest};
-    for(let part=1;part<=Math.ceil(total/2000);part++)await issue(ctx,cred,{...req,part});
-    assert.equal((await issue(ctx,cred,{...req,part:1})).replayed,true);
+    for(let part=1;part<=Math.ceil(total/2000);part++)await issue(live,session,{...req,part});
+    assert.equal((await issue(live,session,{...req,part:1})).replayed,true);
     return req;
   };
   const {previewEdition}=require('../src/server/owners/plan-preview.ts');
@@ -104,7 +104,20 @@ async function run(){
   if(process.env.SHEET_PROOFS)require('node:fs').writeFileSync(require('node:path').join(process.env.SHEET_PROOFS,'edition-preview.pdf'),sample);
   console.log('PASS F02 F04 F06 F07 private edition PDF, rejected wrong owner and partial grant, unchanged card, ledger, RADIUS, batch counts');
   const small=await create(first,3,one);
+  const counter=async()=> (await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:small.batchCode}})).printCount;
+  const afterIssue=await inventory();
+  assert.equal(await counter(),0);
+  process.env.VOUCHER_PDF_ENABLED='false';
+  await assert.rejects(pdf(ctx,cred,{batchCode:small.batchCode,reprint:false}),/PDF/);
+  assert.deepEqual(await inventory(),afterIssue);
+  assert.equal(await counter(),0);
+  delete process.env.VOUCHER_PDF_ENABLED;
   const file=await pdf(ctx,cred,{batchCode:small.batchCode,reprint:false});
+  assert.equal(await counter(),1);
+  await previewEdition(part,requestPdf);
+  assert.equal(await counter(),1);
+  assert.deepEqual(await inventory(),afterIssue);
+  console.log('PASS F07 J01 PDF disabled after issue preserved inventory and zero preparations, same batch recovered, preview did not increment one');
   assert.equal(file.subarray(0,5).toString(),'%PDF-');
   const {extractText,getDocumentProxy}=await import('unpdf');
   async function verifyFile(batchCode,bytes,pages,count){
@@ -225,6 +238,34 @@ async function run(){
     await require('../../frontend/scripts/tenant-plans-browser.cjs')(cmd=>managePlans(ui,cmd),Object.fromEntries(live.rights),cmd=>previewEdition(ui,cmd));
     const saved=(await managePlans(ui,{op:'list'})).plans.find(p=>p.title==='أسبوع تريم');
     assert.ok(saved&&saved.capacity===60&&saved.quota==='3000000000');
+  }
+  {
+    const cred=await staff('expanded',['r1','r2','r3']),actor={credential:cred},ctx=await authority(db,cred);
+    // A previously linked, silent NAS keeps its rights. A later first
+    // observation must never widen an existing all-owner edition.
+    await db.sessionObservation.updateMany({where:{routerId:'r2'},data:{readAt:new Date(Date.now()-86400000)}});
+    await change(actor,wide,'publish');
+    const priorReview=await review(db,ctx,both,wide.profileId,1);
+    const existing=await create(wide,1,both,ctx,cred);
+    await db.sessionObservation.create({data:{routerId:'r3',kind:'acct-insert',readAt:new Date()}});
+    const added={kind:'routers',ids:['r3']};
+    const expanded=await make(actor,{...other,kind:'owner',ids:[]});
+    assert.deepEqual(expanded.targets.sort(),['r1','r2','r3']);
+    await assert.rejects(review(db,ctx,added,wide.profileId,1));
+    await assert.rejects(admin(move));
+    assert.equal((await db.radiusMember.findFirstOrThrow({where:{routerId:'r1'}})).networkId,tarim);
+    console.log('PASS B06 B07 previously linked silent NAS retained, new link only in new all-owner edition, cross-owner move refused');
+    const replaced=await managePlans(actor,{op:'edit',profileId:wide.profileId,revision:2,input:{
+      ...other,ids:['r1'],price:750}});
+    await change(actor,replaced,'publish');
+    const stale={intent:both,total:1,part:1,batchCode:batch(),profileId:wide.profileId,digest:priorReview.digest};
+    for(let i=0;i<2;i++)await assert.rejects(issue(ctx,cred,stale));
+    await assert.rejects(review(db,ctx,both,replaced.profileId,1));
+    assert.equal(await db.hotspotVoucher.count({where:{batchCode:stale.batchCode}}),0);
+    assert.equal(await db.hotspotVoucher.count({where:{batchCode:existing.batchCode,snapshotSellingPrice:500}}),1);
+    const replacement=await create(replaced,1,one,ctx,cred);
+    assert.equal(await db.hotspotVoucher.count({where:{batchCode:replacement.batchCode,snapshotSellingPrice:750}}),1);
+    console.log('PASS C05 edition, price and coverage changed, two stale attempts produced no cards, new reviewed batch issued once');
   }
   process.env.TENANT_PLANS_ENABLED='false';
   await assert.rejects(review(db,ctx,one,solo.profileId,1));
