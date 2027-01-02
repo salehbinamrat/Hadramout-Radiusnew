@@ -1,0 +1,4 @@
+[
+  {"title":"متجر تريم","edition":1,"price":500,"quantity":2,"days":7,"speed":"1M/4M","quota":"3000000000","unit":"MB","mode":"username_only"},
+  {"title":"متجر تريم","edition":1,"price":500,"quantity":2,"days":7,"speed":"1M/4M","quota":"3145728000","unit":"MiB","mode":"username_only"}
+]

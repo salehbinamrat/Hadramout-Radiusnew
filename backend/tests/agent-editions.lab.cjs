@@ -334,7 +334,17 @@ module.exports=async function privateSale(db,api,stubs,history){
     assert.equal(await db.hotspotVoucher.count({where:{profileId:only.id,routerId,
       voucherType:'username_only',usageBinding:{snapshot:{ownerId:organizationId}}}}),2);
     console.log('PASS private import restricted to root and opted edition, mode mismatch and revocation denied, 2 concurrent retries, 2 original rows and design retained');
-    await require('./store-editions.lab.cjs')(db,managePlans,actor,input,stranger);
+    const storeTemplate=await db.voucherTemplate.create({data:{id:randomUUID(),routerId,name:'نسخة المتجر',htmlTemplate:'fixture',
+      backgroundImage:template.backgroundImage,
+      visualConfig:{...template.visualConfig,items:template.visualConfig.items.map((item,i)=>({
+        ...item,field:['username','price','quota'][i],
+      }))}}});
+    for(const rights of require('../../mobile/collector_app/test/fixtures/store-rights.json')){
+      await require('./store-editions.lab.cjs')(db,managePlans,actor,{
+        ...input,templateId:storeTemplate.id,templateVersion:storeTemplate.updatedAt.toISOString(),
+        unit:rights.unit,quota:rights.quota,
+      },stranger,rights);
+    }
     console.log('PASS private wallet: owner proof, channel, mode, replay, pinned batch, debit 465 once, income 500 commission 35 once, unpublish');
   }finally{
     auth.requireAgentAuth=old;

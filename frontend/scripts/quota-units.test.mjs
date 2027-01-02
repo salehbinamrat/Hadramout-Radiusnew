@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {quotaBytes,exactQuota,units} from '../src/lib/quota-units.ts';
@@ -13,4 +14,12 @@ test('M25 M27 exact decimal and IEC quotas and lossless edits',()=>{
   }
   assert.equal(quotaBytes('9223372036854775807','B'),'9223372036854775807');
   for(const bad of ['9223372036854775808','0','-1','0.1','NaN','','1e4'])assert.equal(quotaBytes(bad,'B'),null);
+});
+
+test('C07 M25 store and network manager use identical paid edition quotas',()=>{
+  const fixture=new URL('../../mobile/collector_app/test/fixtures/store-rights.json',import.meta.url);
+  for(const offer of JSON.parse(readFileSync(fixture,'utf8'))){
+    assert.deepEqual(exactQuota(offer.quota,offer.unit),{value:'3000',unit:offer.unit});
+    assert.equal(quotaBytes('3000',offer.unit),offer.quota);
+  }
 });

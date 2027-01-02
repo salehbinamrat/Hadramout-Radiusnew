@@ -114,6 +114,12 @@ class _PlansState extends State<PlansPanel> {
     return [
       Text(!p.containsKey('quota') ? 'الحصة غير معروفة' : p['quota']==null ?
           'بيانات غير محدودة' : "${q.$1} ${q.$2} · ${p['quota']} بايت"),
+      if (p['mode'] != null) Text(switch (p['mode']) {
+        'username_only' => 'الدخول برقم الكرت فقط',
+        'same' => 'كلمة المرور مطابقة لرقم الكرت',
+        'different' => 'كلمة مرور مستقلة',
+        _ => 'نمط الدخول غير موثق',
+      }),
       if (p['minutes'] != null) Text("وقت الاستخدام ${p['minutes']} دقيقة"),
       if (p.containsKey('cost') && all('view_cost')) Text("التكلفة ${p['cost'] ?? 'غير معروفة'}"),
       if (p.containsKey('fee') && all('manage_commission')) Text("العمولة ${p['fee']}"),

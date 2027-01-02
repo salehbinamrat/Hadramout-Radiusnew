@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show File;
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -10,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Portal implements HttpClientAdapter {
+  Map<String,dynamic>? offer;
   final calls = <String>[];
   @override
   void close({bool force = false}) {}
@@ -28,6 +30,9 @@ class _Portal implements HttpClientAdapter {
     return ResponseBody.fromString(
       jsonEncode({
         if (options.data['action'] == 'plans') 'plans': [
+          if (offer != null)
+            {...offer!, 'profileId':'p', 'targets':['r1'], 'actions':[], 'cards':offer!['quantity']}
+          else
           {'title':'خطة تريم','edition':1,'profileId':'p','targets':['r1'],'actions':[],
            'quota':'3145728000','unit':'MiB','price':500,'cost':300,'fee':35,'unitMargin':165},
         ],
@@ -89,6 +94,25 @@ class _DelayedLogout implements HttpClientAdapter {
 }
 
 void main() {
+  final rights = jsonDecode(File('test/fixtures/store-rights.json').readAsStringSync()) as List;
+  for (final plan in rights.cast<Map<String,dynamic>>()) {
+    testWidgets("C07 M25 paid offer in manager list ${plan['unit']}", (tester) async {
+      final portal = _Portal()..offer = plan;
+      ApiClient.instance.initForTest(portal);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: ListView(children: [
+        PlansPanel(token:'fixture',rights:{
+          'plans.view':['r1'],'plans.view_statistics':['r1'],
+        }),
+      ]))));
+      await tester.tap(find.text('باقاتي'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('متجر تريم · v1'),findsOneWidget);
+      expect(find.text('500 ر.ي · 7 أيام · 1M/4M'),findsOneWidget);
+      expect(find.text('الدخول برقم الكرت فقط'),findsOneWidget);
+      expect(find.text('الكروت الصادرة 2'),findsOneWidget);
+      expect(find.text("3000 ${plan['unit']} · ${plan['quota']} بايت"),findsOneWidget);
+    });
+  }
   testWidgets('M19 clear cost immediately and reject stale cost on a fresh list', (tester) async {
     final portal = _Portal();
     ApiClient.instance.initForTest(portal);

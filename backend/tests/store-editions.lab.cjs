@@ -6,7 +6,7 @@ const {resolve}=require('node:path');
 const {randomBytes}=require('node:crypto');
 const assert=require('node:assert/strict');
 const ts=require('typescript');
-module.exports=async function storeCase(db,managePlans,actor,input,foreign){
+module.exports=async function storeCase(db,managePlans,actor,input,foreign,rights){
   assert.equal(process.env.V24_DISPOSABLE_DB,'yes');
   assert.equal(new URL(process.env.DATABASE_URL).pathname,'/phase2_agent');
   const {createVoucherOrder}=require('../src/server/services/evoucher-order.ts');
@@ -23,6 +23,27 @@ module.exports=async function storeCase(db,managePlans,actor,input,foreign){
     const publicOffers=await storeEditions(db);
     assert.deepEqual(publicOffers.map(o=>o.view.name),['متجر تريم']);
     assert.ok(!('cost' in publicOffers[0].view));
+    const {quantity,...terms}=rights;
+    const {plans}=await managePlans(actor,{op:'list',status:'PUBLISHED',search:terms.title});
+    const plan=plans.find(p=>p.profileId===profileId);
+    assert.ok(plan);
+    assert.deepEqual(plan.targets,input.ids);
+    assert.deepEqual(Object.fromEntries(Object.keys(terms).map(k=>[k,plan[k]])),terms);
+    const publicResponse=await require('../src/app/api/evoucher/profiles/route.ts').GET();
+    assert.equal(publicResponse.status,200);
+    const offer=(await publicResponse.json()).profiles.find(p=>p.id===profileId);
+    assert.deepEqual({
+      title:offer.name,edition:offer.edition,price:offer.sellingPrice,days:offer.validityValue,speed:offer.speed,
+      quota:offer.usageQuota,unit:offer.unit,mode:offer.mode,
+    },terms);
+    assert.equal(offer.destinations.length,1);
+    const {previewEdition}=require('../src/server/owners/plan-preview');
+    const {extractText}=await import('unpdf');
+    const preview=await previewEdition(actor,{op:'preview_pdf',profileId,revision:plan.revision});
+    const sheet=await extractText(new Uint8Array(await preview.arrayBuffer()));
+    const quota='3000 '+terms.unit;
+    assert.equal(sheet.totalPages,1);
+    assert.equal(sheet.text.join(' ').split(quota).length-1,60);
     const client={profileId,customerName:'Fixture',customerPhone:'',customerEmail:'demo@example.invalid',
       quantity:2,expectedSellingPrice:500,requestKey:randomBytes(32).toString('hex')};
     const order=(input=client)=>createVoucherOrder(db,input,'https://store.invalid');
@@ -112,9 +133,38 @@ module.exports=async function storeCase(db,managePlans,actor,input,foreign){
     const cards=await db.hotspotVoucher.findMany({where:{orderId:saved.id,profileId},
       include:{usageBinding:{include:{snapshot:true}}}});
     assert.equal(cards.length,2);
+    assert.equal(cards.length,quantity);
+    const {readVoucherBalance}=require('../src/server/services/radius/voucher-balance');
+    const {outputEvidence}=require('../src/server/services/voucher-output');
+    const {renderCardPdf}=require('../src/server/services/voucher-batch-pdf');
+    const batch=await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:saved.orderNumber}});
+    const template=await db.voucherPrintDesign.findUniqueOrThrow({where:{id:batch.printDesignId}});
+    const evidence=await outputEvidence(cards);
+    for(const voucher of cards){
+      const balance=await readVoucherBalance(db,{isDenied:false,isGlobal:true,allowedRouterIds:null},voucher.id);
+      assert.equal(balance.limitBytes,terms.quota);
+      const {fields}=evidence(voucher);
+      assert.equal(fields.profile,terms.title);
+      assert.equal(fields.quota,quota);
+      assert.equal(voucher.snapshotSellingPrice,terms.price);
+      assert.equal(voucher.voucherType,terms.mode);
+    }
+    const {bytes}=await renderCardPdf(cards.map(voucher=>{
+      const {serial,fields}=evidence(voucher);
+      return {template,voucher,serial,common:{...fields,network:offer.destinations[0],agentContact:''}};
+    }),'a4');
+    const printed=await extractText(new Uint8Array(bytes));
+    const text=printed.text.join(' ');
+    assert.equal(text.split(quota).length-1,quantity);
+    assert.ok(text.includes(String(terms.price)));
+    for(const voucher of cards)assert.equal(text.split(voucher.code).length,2);
+    console.log('PASS C07 M25 owner list, store API, paid stock, live balance, 60 previews, actual two-card PDF, 500 YER, 7 days, 1M/4M, username_only, '+quota+' = '+terms.quota);
+
     assert.deepEqual(read.vouchers.map(c=>c.code).sort(),cards.map(c=>c.code).sort());
     assert.ok(cards.every(c=>c.usageBinding.snapshot.ownerId===actor.organizationId&&
       c.routerId===input.ids[0]&&c.voucherType==='username_only'&&c.snapshotSellingPrice===500));
+    const after=await managePlans(actor,{op:'list',search:terms.title});
+    assert.equal(after.plans.find(p=>p.profileId===profileId).cards,quantity);
     const {activateVoucher}=require('@/server/services/radius/voucher-activation');
     assert.equal(await activateVoucher(db,cards[0].code,new Date()),'activated');
     await submit(1000);
