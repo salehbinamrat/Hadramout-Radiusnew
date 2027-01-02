@@ -12,7 +12,10 @@ const git=(cwd,...args)=>execFileSync('git',['-c','core.hooksPath=/dev/null',...
 // Keep the old positive control pinned to the last released tree. Even matching
 // synthetic evidence must not authorize migrations beyond either signed interval.
 const unified45Tree='c45221113e0d653cb1bd027f7307bec41bd06634';
-for (const [rev,allowed,presence=false,plans=false] of [['9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7',true],['HEAD',false],[unified45Tree,true,true],['HEAD',false,true],['HEAD',true,false,true]])
+// PR #38 is the only qualified plans50 application tree. Check both that
+// exact positive control and denial of this new, not-yet-authorized tree.
+const plans50Tree='7fc99f05ede7aeb2f23cdc305352144afb9ed9a1';
+for (const [rev,allowed,presence=false,plans=false] of [['9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7',true],['HEAD',false],[unified45Tree,true,true],['HEAD',false,true],[plans50Tree,true,false,true],['HEAD',false,false,true]])
 test('offline package binds exact main and refuses missing or mismatched evidence before writing — '+rev+(plans?' plans50':presence?' presence':''),t=>{
   const folder=mkdtempSync(join(tmpdir(),'dell42-package-'));
   t.after(()=>rmSync(folder,{recursive:true,force:true}));
