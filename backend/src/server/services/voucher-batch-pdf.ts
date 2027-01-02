@@ -168,11 +168,21 @@ const arabicOptions: PDFKit.Mixins.TextOptions = {
 };
 
 function drawArabicLabel(doc: PDFKit.PDFDocument, text: string, x: number, y: number,
-  w: number, h: number, fontPt: number, alignment: number, scope: boolean) {
+  w: number, h: number, fontPt: number, alignment: number, scope: boolean, advances: Map<string, number>) {
   // Names may contain LTR router identifiers, addresses and multi-digit numbers.
   // Preserve their logical order, including the separators in a list of IDs.
   const split = (line:string) => line.split(/([\p{Script=Latin}\p{N}]+(?:[-./:+،,_ ]+[\p{Script=Latin}\p{N}]+)*)/u).filter(Boolean);
-  const measure = (run: string) => doc.widthOfString(run, arabicOptions);
+  // All runs here use Cairo at identical shaping settings. Cache advances
+  // per document only. Never store voucher credentials or share tenant data.
+  let pointSize = fontPt;
+  const measure = (run: string) => {
+    const key = pointSize + '/' + run;
+    const previous = advances.get(key);
+    if (previous !== undefined) return previous;
+    const value = doc.widthOfString(run, arabicOptions);
+    if (advances.size < 512) advances.set(key, value);
+    return value;
+  };
   const inset = scope ? Math.min(0.5 * mm, w / 20) : 0;
   const contentWidth = w - 2 * inset;
   const lineHeight = doc.currentLineHeight();
@@ -203,7 +213,8 @@ function drawArabicLabel(doc: PDFKit.PDFDocument, text: string, x: number, y: nu
       if (ratio>scale) {scale=ratio;lines=candidate;}
     }
   }
-  doc.fontSize(fontPt * scale);
+  pointSize = fontPt * scale;
+  doc.fontSize(pointSize);
   const step = doc.currentLineHeight();
   const top = y + (h - step * lines.length) / 2;
   lines.forEach((line, row) => {
@@ -227,6 +238,7 @@ export async function renderCardPdf(cards: PdfCard[], paper: string) {
   const font = await readFile('public/fonts/Cairo-Regular.ttf').catch(() => readFile('backend/public/fonts/Cairo-Regular.ttf'));
   const doc = new PDFDocument({ autoFirstPage: false, margin: 0 });
   doc.registerFont('Arabic', font);
+  const advances = new Map<string, number>();
   const chunks: Buffer[] = [];
   let bytes = 0;
   doc.on('data', (chunk: Buffer) => {
@@ -278,7 +290,7 @@ export async function renderCardPdf(cards: PdfCard[], paper: string) {
         const alignment = item.align === 'center' ? .5 : item.align === 'right' ? 1 : 0;
         if (/\p{Script=Arabic}/u.test(text) && item.field !== 'username' && item.field !== 'password') {
           doc.save().rect(x, y, w, h).clip().fillColor(item.color);
-          drawArabicLabel(doc, text, x, y, w, h, item.fontPt, alignment, item.field === 'usageScope');
+          drawArabicLabel(doc, text, x, y, w, h, item.fontPt, alignment, item.field === 'usageScope', advances);
           doc.restore();
           continue;
         }
