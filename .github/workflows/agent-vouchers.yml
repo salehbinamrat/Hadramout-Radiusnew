@@ -118,9 +118,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # The two isolated P0 jobs use a new signing secret for synthetic fixtures only.
+          # Sign private import previews and P0 fixtures with a fresh lab-only secret.
           case "${{ matrix.lab }}" in
-            p0-presence|p0-scope)
+            p0-presence|p0-scope|agent-quote)
               NEXTAUTH_SECRET=$(openssl rand -hex 32)
               export NEXTAUTH_SECRET
               ;;
