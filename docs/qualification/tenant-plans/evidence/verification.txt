@@ -1,0 +1,545 @@
+Hadramout-Radiusnew / private plans and native PDF / isolated lab
+UTC from lab clock. Selected, sanitized lines from each local run. No credentials or voucher lists.
+Linux Debian 13 / Node 24.22.3 / pnpm 11.21.0 / Prisma 6.19.3 (client engine) / Next 16.5.3
+MariaDB 11.8.9 / FreeRADIUS 3.2.7, gated by freeradius -C / synthetic NAS only.
+For working-tree runs, revision denotes committed content of exercised paths, not a signed build.
+Base main 013925a9af84ba382a09c82d35008035d280a904, starting local work f45acab46671ad975e843809c4184efc74085c92.
+
+[install] 2027-01-01T23:08:37+00:00 f45acab46671ad975e843809c4184efc74085c92
+pnpm install --frozen-lockfile
+Done in 998ms using pnpm v11.21.0
+
+[gen-retry] 2027-01-01T23:08:59+00:00 474ed6e951897dbb134f25e240bbe48697789cc0
+CLI BLOCKED during setup, checksum download refused. No checksum override.
+Error: Failed to fetch sha256 checksum at https://binaries.prisma.sh/all_commits/c2990dca591cba766e3b7ef5d9e8a84796e47ab7/debian-openssl-3.0.x/schema-engine.gz.sha256 - 403 Forbidden
+
+[validate-retry] 2027-01-01T23:27:25+00:00 474ed6e951897dbb134f25e240bbe48697789cc0
+CLI BLOCKED during setup, checksum download refused. No checksum override.
+Error: Failed to fetch sha256 checksum at https://binaries.prisma.sh/all_commits/c2990dca591cba766e3b7ef5d9e8a84796e47ab7/debian-openssl-3.0.x/schema-engine.gz.sha256 - 403 Forbidden
+
+[localgen] 2027-01-01T23:11:42+00:00 474ed6e951897dbb134f25e240bbe48697789cc0
+Client generated with local Prisma internals on the working schema subsequently committed as 474ed6e. See schema validation and real DB runs below.
+
+[validate5] 2027-01-02T00:29:13+00:00 8d5b0e51172d9d62cabe37a2179a46a163434b18
+schema ok
+
+[migrations5] 2027-01-02T00:29:14+00:00 8d5b0e51172d9d62cabe37a2179a46a163434b18
+ملفات الهجرات مطابقة 50
+
+[check8] 2027-01-02T00:29:14+00:00 8d5b0e51172d9d62cabe37a2179a46a163434b18
+ملفات الهجرات مطابقة 50
+اكتمل فحص 327 ملفًا أساسيًا للإصدار 24.0.15 وتطبيقات الجوال الخمسة.
+
+[guard8] 2027-01-02T00:29:17+00:00 8d5b0e51172d9d62cabe37a2179a46a163434b18
+PASS positive control, actual HEAD reviewed, production maintenance denied
+PASS reject stale HEAD
+PASS reject unreviewed input backend/src/server/services/retirement-queue.ts
+PASS reject unreviewed input backend/src/server/services/voucher-access.ts
+PASS reject unreviewed input backend/src/server/services/radius/extra.ts
+PASS reject unreviewed input backend/src/server/services/radius/coa.service.ts
+PASS reject unreviewed input backend/src/server/services/radius/verified-disconnect.ts
+PASS reject unreviewed input backend/src/app/api/radius/accounting/route.ts
+PASS reject unreviewed input backend/prisma/seeds/permissions.ts
+PASS reject unreviewed input backend/prisma/migrations/20270101000500_voucher_retirement/migration.sql
+PASS reject unreviewed input backend/freeradius-config/extra.conf
+PASS reject unreviewed input scripts/verify-dell42-maintenance.mjs
+PASS reject unreviewed input scripts/dell42-worker-guest.sh
+PASS reject unreviewed input deploy/migrations-v24.json
+PASS reject unreviewed input deploy/check-migration-history.mjs
+PASS reject unreviewed input backend/prisma/schema.prisma
+PASS reject unreviewed input backend/prisma/migrations/20270101000600_plan_editions/migration.sql
+PASS reject unreviewed input scripts/dell42-switch-lab.sh
+PASS reject unreviewed input backend/src/server/services/radius/stock-audit.ts
+
+[verify8.status] 2027-01-02T00:30:41+00:00 8d5b0e51172d9d62cabe37a2179a46a163434b18
+8d5b0e51172d9d62cabe37a2179a46a163434b18
+validate5 0
+migrations5 0
+check8 0
+guard8 0
+type8.final 0
+lint8.final 0
+test8.final 0
+
+[type8.final] 2027-01-02T00:29:29+00:00 8d5b0e51172d9d62cabe37a2179a46a163434b18
+backend typecheck$ tsc --noEmit
+frontend typecheck$ tsc --noEmit
+frontend typecheck: Done
+backend typecheck: Done
+
+[lint8.final] 2027-01-02T00:29:46+00:00 8d5b0e51172d9d62cabe37a2179a46a163434b18
+frontend lint: Done
+backend lint: backend/src/app/api/network/remote-sites/[id]/route.ts
+backend lint:   106:10  warning  'username' is assigned a value but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+backend lint: ✖ 1 problem (0 errors, 1 warning)
+backend lint: Done
+
+[test8.final] 2027-01-02T00:30:41+00:00 8d5b0e51172d9d62cabe37a2179a46a163434b18
+ℹ tests 1058
+ℹ pass 1058
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 46593.902045
+ℹ tests 115
+ℹ pass 115
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 297.223205
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 395.741634
+ℹ tests 36
+ℹ pass 36
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2112.78064
+Tests  228 passed (228)
+All local groups passed. External integration checks are separate.
+
+[build3] 2027-01-02T00:20:40+00:00 120f0510fb2422d6f129bf82b4a1a46794dc927a
+pnpm build exit 0. Subsequent changes only tests and qualification records.
+backend build: ▲ Next.js 16.5.3 (Turbopack)
+packages/shared-types build: Done
+frontend build: ▲ Next.js 16.5.3 (Turbopack)
+frontend build: ✓ Compiled successfully in 49s
+backend build: ✓ Compiled successfully in 51s
+backend build:   Finished TypeScript in 50s ...
+frontend build:   Finished TypeScript in 63s ...
+frontend build: Done
+frontend postbuild: [postbuild] public/ copied to standalone/frontend/public/
+frontend postbuild: [postbuild] .next/static copied to standalone/frontend/.next/static/
+frontend postbuild: Done
+backend build: Done
+
+[dart5] 2027-01-02T00:15:59+00:00 477aa13ad926eec2a00163b1c53b99ea001e3700
+Tree-sitter parsing of identical mobile tree only. No Flutter SDK.
+mobile/admin_app Dart files parsed 132
+mobile/agent_app Dart files parsed 55
+mobile/collector_app Dart files parsed 51
+mobile/customer_app Dart files parsed 81
+mobile/technician_app Dart files parsed 46
+Syntax errors 0
+
+[upgrade3.log] 2027-01-02T00:07:29+00:00 2f357b2fec28dbc7fe1f9408495e02258ffe8e59
+PASS populated pre-migration schema
+PASS restored checkpoint 45 to 50 without auto-retiring fixtures or changing usage, grants or inventory
+PASS restored checkpoint 46 to 50 without auto-retiring fixtures or changing usage, grants or inventory
+PASS restored checkpoint 47 to 50 without auto-retiring fixtures or changing usage, grants or inventory
+PASS interrupted DDL 49, duplicate column detected, fresh restore of 48
+PASS restored checkpoint 48 to 50 without auto-retiring fixtures or changing usage, grants or inventory
+PASS DDL 50 partial creation, resume, second replay, same legacy inventory and accounting totals, no automatic owner assignments
+profiles	1	assigned	0	unassigned_review	1
+legacy_multiple_routers_review	0
+cards	2	retired	0	activated	0	expiry	0	paused	0	frozen	0	complete_prices	0	snapshot_value	NULL	commission_terms	NULL
+historical_price_differs_review	0
+scope_review	0
+orders	0	order_amount	NULL
+designs	0
+batches	0	prepared	NULL	pinned	0	invalid_snapshot_review	0
+templates	0	legacy_html	0	incomplete_sheet_review	0	fill	0
+access	2
+ledger_rows	0
+current	1	140	10	90
+details_only_count	0
+summaries_only_count	0
+PASS restored checkpoint 49 to 50 without auto-retiring fixtures or changing usage, grants or inventory
+PASS restored checkpoint 50 to 50 without auto-retiring fixtures or changing usage, grants or inventory
+PASS billing rows remain unverified through the 43 to 50 upgrade
+PASS isolated restore and comparison of accounting, receipts, stock and grants
+PASS preserved grants, unproven NULL denied, delete blocked, 850 -> 820 B, 90 -> 100 s
+PASS independent archive and current session counted once
+PASS freeze and resume 90 minutes after simulated two hours, no duplicate renewal
+
+[scale1.log] 2027-01-01T23:58:11+00:00 93acda8bed98556f9c977a85bc6a1e776d7e67bb
+Voucher list benchmark. Same list paths before and after 23a5ccc. Samples in measurements.json.
+PLAN all [{"table":"v","type":"range","key":"voucher_retired_status","rows":"9950","Extra":"Using index condition; Using filesort"},{"table":"p","type":"eq_ref","key":"PRIMARY","rows":"1","Extra":""},{"table":"r","type":"eq_ref","key":"PRIMARY","rows":"1","Extra":"Using where"},{"table":"a","type":"eq_ref","key":"PRIMARY","rows":"1","Extra":"Using where"},{"table":"b","type":"eq_ref","key":"PRIMARY","rows":"1","Extra":""},{"table":"s","type":"eq_ref","key":"PRIMARY","rows":"1","Extra":""},{"table":"totals","type":"eq_ref","key":"PRIMARY","rows":"1","Extra":"Using where"},{"table":"detail","type":"ref","key":"idx_radacct_archive_user_stop","rows":"1","Extra":"Using where; Using index"},{"table":"live","type":"ref","key":"radacct_username_idx","rows":"47","Extra":"Using where; Using index"},{"table":"totals","type":"eq_ref","key":"PRIMARY","rows":"1","Extra":"Using where"},{"table":"detail","type":"ref","key":"idx_radacct_archive_user_stop","rows":"1","Extra":"Using where; Using index"},{"table":"live","type":"ref","key":"radacct_username_idx","rows":"47","Extra":"Using where; Using index"},{"table":"s","type":"ref","key":"agent_sales_voucherCode_idx","rows":"1","Extra":""},{"table":"other","type":"ref","key":"agent_sales_voucherCode_idx","rows":"1","Extra":"Using where"},{"table":"own","type":"eq_ref","key":"PRIMARY","rows":"1","Extra":"Using where"},{"table":"sale","type":"eq_ref","key":"PRIMARY","rows":"1","Extra":"Using where"},{"table":"sale","type":"ref","key":"agent_sales_voucherCode_idx","rows":"1","Extra":"Using index"},{"table":"ppp","type":"eq_ref","key":"pppoe_users_username_key","rows":"1","Extra":"Using index"},{"table":"rc","type":"ref","key":"radcheck_username_attribute_nas_identifier_key","rows":"1","Extra":"Using index condition; Using where"}]
+PLAN EXPIRED [{"table":"v","type":"ref","key":"hotspot_vouchers_status_idx","rows":"37","Extra":"Using index condition; Using where; Using filesort"},{"table":"p","type":"eq_ref","key":"PRIMARY","rows":"1","Extra":""},{"table":"r","type":"eq_ref","key":"PRIMARY","rows":"1","Extra":"Using where"},{"table":"a","type":"eq_ref","key":"PRIMARY","rows":"1","Extra":"Using where"},{"table":"b","type":"eq_ref","key":"PRIMARY","rows":"1","Extra":""},{"table":"s","type":"eq_ref","key":"PRIMARY","rows":"1","Extra":""},{"table":"totals","type":"eq_ref","key":"PRIMARY","rows":"1","Extra":"Using where"},{"table":"detail","type":"ref","key":"idx_radacct_archive_user_stop","rows":"1","Extra":"Using where; Using index"},{"table":"live","type":"ref","key":"radacct_username_idx","rows":"47","Extra":"Using where; Using index"},{"table":"totals","type":"eq_ref","key":"PRIMARY","rows":"1","Extra":"Using where"},{"table":"detail","type":"ref","key":"idx_radacct_archive_user_stop","rows":"1","Extra":"Using where; Using index"},{"table":"live","type":"ref","key":"radacct_username_idx","rows":"47","Extra":"Using where; Using index"},{"table":"s","type":"ref","key":"agent_sales_voucherCode_idx","rows":"1","Extra":""},{"table":"other","type":"ref","key":"agent_sales_voucherCode_idx","rows":"1","Extra":"Using where"},{"table":"own","type":"eq_ref","key":"PRIMARY","rows":"1","Extra":"Using where"},{"table":"sale","type":"eq_ref","key":"PRIMARY","rows":"1","Extra":"Using where"},{"table":"sale","type":"ref","key":"agent_sales_voucherCode_idx","rows":"1","Extra":"Using index"},{"table":"ppp","type":"eq_ref","key":"pppoe_users_username_key","rows":"1","Extra":"Using index"},{"table":"rc","type":"ref","key":"radcheck_username_attribute_nas_identifier_key","rows":"1","Extra":"Using index condition; Using where"}]
+PASS A01-A11 five page sizes and 9950 identical creation timestamps, no missing or repeated identifiers
+PASS 01/02 500/453 and 9950/1000/950, alternating pages ms 151,159,143,167,167,333,180,153,142,151
+PASS live route middleware 401 anonymous, 403 disabled, 409 legacy DELETE and unknown confirmation
+PASS C30 traditional voucher list reader 403, explicit balance grant 200, revoked 403, no role grants
+PASS A24 A48 37 distinct income records unchanged, linked preview and confirmation, scoped audit without token or card
+PASS 04/27 37/0/37/0 preserved {"ledger":{"_sum":{"amount":382},"_count":39},"sessions":{"_sum":{"acctinputoctets":"7050","acctsessiontime":7050},"_count":47},"sales":{"_sum":{"snapshotSellingPrice":470},"_count":47},"commissions":{"_sum":{"amount":2}},"archived":{"_sum":{"archivedTotalBytes":"123"}}}
+PASS A34 deleted code excluded case-insensitively and unique claim refused
+PASS grant change without changing union invalidates preview, PPPoE collision retained auth
+PASS 05/06/07/12/13/14/15/26 ledger, commission, archive, rollback, concurrency, drift, expiry, role
+PASS 03/11 1000 mixed preview/commit ms 299 534
+PASS D30-D34 two workers, abandoned claim, bounded retry to review, audited requeue
+PASS disconnected NAS simulated, pending queue, no invented accounting; protected output and attempts
+PASS 08/09 simulated reconnected NAS, targeted ACK awaits Stop, NAK remains pending
+PASS 10 SQL late stop 150 -> 180 twice, delta 30, no synthetic Stop
+PASS retirement changed session id held for review without dispatch
+PASS A49 each filter independently restricts the intersection, only one eligible in Aden window
+PASS 11 whole batch 5/1/4/0 including sold, printed, expired, paused and unused. Aden date and distributor filter excluded the other agent
+PASS B02 historical detail alone protects unmarked stock and survives retirement
+PASS B04-B09 one session counted once across three stores, incomplete or inconsistent evidence held for review
+PASS A22 A29 A31 A32 A42 retained frozen, order, transfer and settlement, new session invalidates hard delete
+PASS B12 B13 B14 confirmed zero, absent, incomplete and unlimited counters are distinct
+PASS summary-only high water overlaps live rows, review required
+PASS E29 retired unused voucher denied at both print preparation and final revalidation
+PASS A11 1005 equal timestamps, two disjoint pages
+
+[owners-ui2.log] 2027-01-02T00:07:02+00:00 2f357b2fec28dbc7fe1f9408495e02258ffe8e59
+PASS R36 held refresh from Najm returned after Tarim, pending state and selection retained
+PASS A05 T46 R31 Chromium pending, unavailable, scoped alert, partial, empty, disconnected, recovered 74/80
+PASS R17 same subscriber moved, admin + manager Chromium, exported CSV, Tarim 1000, Mukalla 500, total 1500
+PASS T14 Chromium preview invalidated on edit, confirmed move, history unchanged
+PASS Chromium admin save, real web login/DB, no finance, 74/80, pending, 74/80 and logout
+PASS R11 Chromium stale queue masked card, four service reads in two rounds, 1 audited close, 80 fresh kept
+
+[owners6.log] 2027-01-02T00:25:23+00:00 0f018c2307291dd7236d4bba9a912f274d5b0eaa
+PASS F10 existing collector using valid fixture credentials denied manager membership and login via web and app
+PASS T11 signed NextAuth cookie, scoped delegation refused search, map settings, locations, nodes, connections, proofs, backup, three exports and private file
+PASS T11 separate staff JWT boundary, live root allowed, active delegated account denied
+PASS T01 T06 T09 T13 T64 role, stored membership, channel, restricted API and atomic rejection
+PASS T03 T07 T08 stats-only, one of two financial networks, same names
+PASS T19 T21 T22 old invoice, separate collection, wallet exclusion, Aden boundary, unknown ownership
+PASS T11 foreign template refused before first PDF or print claim
+PASS R22 revoked after PDF render, final transaction refused PDF and print count unchanged
+PASS R20 R21 independent history, print-only PDF, snapshot subset denied, issuer cannot print
+PASS T39 delegated PDF and reprint from authenticated HTTP
+PASS delegated masked inventory, freeze/resume, stale revision, printed protection and unused deletion
+PASS removal 15–17 both networks required, no implicit grants or cross-session preview, withdrawal enforced
+PASS C10 delete-only operator allowed eligible individual preview, no active removal or disconnect
+PASS C25 no implicit history, explicit masked audit, shared destination and foreign membership refused
+PASS C07 C08 C09 C11 separate grants confirmed bulk delete, expired and whole batch retire, disconnect alone denied
+PASS C04-C09 C27 A46 single/bulk/batch/expired, retained unused card, masked balance and lost-response receipt
+PASS T38 printed and used protected, unused deleted, expired stock archived once with original row intact
+PASS R20 networks authorized single batch, history, PDF and reprint, denied other batches and issue
+PASS T29 independent networks atomic mixed denial, replay, distinct cards 3
+PASS R20 routers authorized single batch, history, PDF and reprint, denied other batches and issue
+PASS T29 independent routers atomic mixed denial, replay, distinct cards 6
+PASS V03 composite delegation, two owners, rejected foreign issuance and assignment, delegated batch hidden after distributor allocation, no PDF or code
+PASS T17 T26 T28 persisted operator-issued shared voucher, no future expansion or foreign grant
+PASS T15 prior and renewed finance-only sessions cannot reprint after revocation
+PASS T02 fixed single network 3 -> 2 -> 1, previous tokens and removed routers denied
+PASS T09 permission load failed closed, HTTP 503, no inventory or fallback grants
+PASS T09 T67 inactive, expired, empty and disabled, four channel combinations enforced
+PASS T05 T12 four distinct accounts unchanged by foreign subscriber, receipt and router status
+PASS T18 T21 new service after transfer, receipt deltas 1000 and 500, month and year in Aden
+PASS T16 PDF and local device command revoked in flight, no download, no device write, interrupted events retained
+PASS R26 T58 pending local probe, revocation before response, new delegate reads dish, same ownership proof
+PASS F25 F27 F28 local register, duplicate and stale edits denied, monitor isolated, detach without provider
+PASS T14 unauthorized reassignment and duplicate ownership denied, foreign directory unchanged
+PASS F20 queued scoped read, revoked before worker dispatch, audited denial with zero transport calls
+PASS F19 F22 F29 local approved enrollment, canceled, superseded, wrong owner and replay denied, unsupported has no metrics, no raw credentials in response or audit
+PASS F26 synthetic dish transport, wrong role, endpoint injection, mismatched device and revoked in-flight read denied, one verified reading only
+PASS T06 two local device commands denied to finance, device operators and observer refused financial export
+PASS T04 T60 T61 similar names and identical IP, restricted local detach, audit retained, no change to neighboring devices
+PASS T59 two organizations and terminals, two lines on one account, unallocated shared bill withheld, sibling profile unchanged
+PASS T60 reviewed local detach 2 jobs cancelled, old probe refused, 2 profiles and shared account, invoice, sibling task and finished job preserved
+PASS T03 Tarim / Mukalla counts 3:1 then 3:4, financial origin 2000/500, aggregate 2500
+PASS R31 accept without accounting after grace, one alert per source, no inferred usage, recovery cleared, details separately authorized
+PASS T10 T69 membership changed mid-delivery, previous and foreign alert links denied, details revoked
+PASS T40 generated legacy CSV, stale commit denied, replay, original scoped card assigned to local agent, switched template, foreign print denied, no usage
+MEASURE 2 tenants 4 readers 100 reads duration ms 1625 p50/p95/p99 ms 58.80 117.97 130.57
+PASS C13 Ghail site exact three routers, other tenant stock and foreign routers denied
+PASS T10 T15 T18 T41 T67 T77 stale access denied, 1000 + 500 = 1500, subscriber policy independent
+
+[plans18.log] 2027-01-02T00:28:59+00:00 8d5b0e51172d9d62cabe37a2179a46a163434b18
+PASS cross-organization transfer with bound artwork denied
+PASS A01 A04 B01 B02 B05 two owners, three 500 editions, no empty or extra target, scoped approval
+PASS F02 F04 F06 F07 private edition PDF, rejected wrong owner and partial grant, unchanged card, ledger, RADIUS, batch counts
+PASS F07 J01 PDF disabled after issue preserved inventory and zero preparations, same batch recovered, preview did not increment one
+PASS L03 same title and price, disjoint owner credentials, codes and PDF results, capacities 60 and 2
+MEASURE 10000 cards, five parts plus replay ms 8446
+PASS B03 B04 scoped batch and two independent profile IDs, quantities and replay
+PASS H08 L06 independent PDF per NAS, two editions, two templates, preview and actual page counts 1 and 2, matched all 7 codes
+PASS C03 old price 500 and fee 0 preserved on 10000 cards, new price 650 and fee 35, distinct pinned artworks
+PASS C01 C02 L04 original 10000 x 3000MB 7 days 4M, new 2000MB 5 days 2M, pinned reprint
+PASS scheduled successor preserves active sales until exact exclusive cutover
+PASS C04 scheduled offer suppressed, draft deleted, archived edition retained, full owner excludes never linked
+PASS A02 L05 revoked manager cannot list, issue or print; read-only cannot access cost, commission or management
+PASS scoped saved edition PDF, blocked popup and verified downloadable blob
+PASS Chromium RTL 360/1280 delegated draft, Arabic digits, no-link exclusion and scoped template persisted
+PASS B06 B07 previously linked silent NAS retained, new link only in new all-owner edition, cross-owner move refused
+PASS C05 edition, price and coverage changed, two stale attempts produced no cards, new reviewed batch issued once
+PASS C05 stale preview denied, publication kill switch preserves stock
+
+[pressure2.locks] 2027-01-02T00:12:58+00:00 b60ebb81604c3070ebc3d5f54802ad011f3bdd62
+FAILED concurrent Start. Sanitized InnoDB lock records, fixed in 70a0728.
+*** (1) TRANSACTION:
+TRANSACTION 2516, ACTIVE 0 sec starting index read
+*** WAITING FOR THIS LOCK TO BE GRANTED:
+RECORD LOCKS space id 27 page no 12 n bits 72 index radacct_username_idx of table `phase_radsql`.`radacct` trx id 2516 lock mode S waiting
+*** CONFLICTING WITH:
+RECORD LOCKS space id 27 page no 12 n bits 72 index radacct_username_idx of table `phase_radsql`.`radacct` trx id 2518 lock_mode X locks rec but not gap
+*** (2) TRANSACTION:
+TRANSACTION 2518, ACTIVE 0 sec inserting
+*** WAITING FOR THIS LOCK TO BE GRANTED:
+RECORD LOCKS space id 259 page no 3 n bits 320 index PRIMARY of table `phase_radsql`.`session_observations` trx id 2518 lock_mode X locks gap before rec insert intention waiting
+*** CONFLICTING WITH:
+RECORD LOCKS space id 259 page no 3 n bits 72 index PRIMARY of table `phase_radsql`.`session_observations` trx id 2516 lock mode S
+*** WE ROLL BACK TRANSACTION (2)
+
+[pressure3.log] 2027-01-02T00:13:53+00:00 70a07280e1b216d2b2e35dea01d57de4d5e1ff87
+PASS D04 one Access-Accept before Start, other authorized NAS rejected, third NAS denied
+prisma:error Record has changed since last read in table 'session_observations'; try restarting transaction
+prisma:error Record has changed since last read in table 'session_observations'; try restarting transaction
+Raw query failed. Code: `1020`. Message: `Record has changed since last read in table 'voucher_issue_batches'; try restarting transaction`
+MEASURE concurrent issue 1000 + replay ms 2769
+PASS E03 1000 issued once across concurrent replay and dual Start
+MEASURE 1000 PDF concurrent with dual Interim ms 1117 bytes 174813
+PASS 1000 private PDF, 167 sheets of six, each original code once, concurrent dual Interim acknowledged
+PASS L01 L09 private single NAS PDF and archived reprint retain code, no sale from output, second NAS denied, first allowed and one sale
+PASS D02 immutable private edition, 1000 -> 700 -> 500 MiB, two sessions, one sale, expiry unchanged, new price 400 old 500
+
+[outage9.log] 2027-01-02T00:16:30+00:00 70a07280e1b216d2b2e35dea01d57de4d5e1ff87
+PASS single voucher, authorized roaming and denied overlap, denied unassigned NAS, one sale, 2 closed sessions, same session ID, 240+480=720 B
+PASS T53 legacy scope HR15, simulated policy store failure HR16, paused between stages HR17, no activation or sale
+PASS 1000 -> 700 -> 500 MiB, 524288000 B, 500 seconds, one sale and activation
+PASS RADIUS Gigawords 4299161600 B
+PASS R32 simultaneous Start/Interim/Stop on two listeners, one session, one sale, 18874368 B
+PASS A15 both listeners down then restored, delayed Interim kept session closed and quota 82 MiB
+PASS T36 reused NAS session ID with two admissions, untagged Stop not acknowledged, both rows unchanged
+PASS R12 R13 simulated 2h and two empty reads, real re-entry 95 MiB, reused ID distinct Class, duplicate late Stop, 91 MiB and one sale
+PASS native, no Class, unauthorized NAS ignored
+PASS V01 routers 1 preview + PDF + three RADIUS decisions, one sale
+PASS V01 networks 1 preview + PDF + three RADIUS decisions, one sale
+PASS V01 networks 2 preview + PDF + three RADIUS decisions, one sale
+PASS V01 owner 0 preview + PDF + three RADIUS decisions, one sale
+PASS V01 system 0 preview + PDF + three RADIUS decisions, one sale
+PASS paused, cancelled and calendar expiry, wrong password protected
+PASS stale slot, same-device limit, duration expiry across retries
+PASS restricted NAS in same network
+PASS R25 two Node workers, same session 200 enabled and 403 disabled on both, RADIUS still active
+PASS T77 active manager HTTP 200 then 403, live AAA accepted on second NAS, one sale 7340032 B
+PASS B22 late Start after Stop retained session identity, terminal timestamp, time and output counters
+PASS removal 10 FreeRADIUS active retired, new login denied, two late Stops settled at 180 bytes and one sale
+PASS D12 five concurrent UDP access pairs, two FreeRADIUS listeners, one admission, HR10, 180 bytes and one sale per pair
+PASS R33 SQL unavailable no Accounting-Response, retransmit after restart, one closed row 2097152 B
+PASS R19 T23 AAA after transfer, 3 MiB two sessions one sale, historical 100 YER before and after, new organization 0
+PASS D04 one Access-Accept before Start, other authorized NAS rejected, third NAS denied
+prisma:error Record has changed since last read in table 'session_observations'; try restarting transaction
+prisma:error Record has changed since last read in table 'session_observations'; try restarting transaction
+Raw query failed. Code: `1020`. Message: `Record has changed since last read in table 'voucher_issue_batches'; try restarting transaction`
+MEASURE concurrent issue 1000 + replay ms 2756
+PASS E03 1000 issued once across concurrent replay and dual Start
+MEASURE 1000 PDF concurrent with dual Interim ms 1030 bytes 174678
+PASS 1000 private PDF, 167 sheets of six, each original code once, concurrent dual Interim acknowledged
+PASS L01 L09 private single NAS PDF and archived reprint retain code, no sale from output, second NAS denied, first allowed and one sale
+PASS D02 immutable private edition, 1000 -> 700 -> 500 MiB, two sessions, one sale, expiry unchanged, new price 400 old 500
+
+[pressure4.log] 2027-01-02T00:21:37+00:00 22f6677c51721b6b2bc55f989cbba62402735726
+PASS D04 one Access-Accept before Start, other authorized NAS rejected, third NAS denied
+prisma:error Record has changed since last read in table 'session_observations'; try restarting transaction
+prisma:error Record has changed since last read in table 'session_observations'; try restarting transaction
+Raw query failed. Code: `1020`. Message: `Record has changed since last read in table 'voucher_issue_batches'; try restarting transaction`
+MEASURE concurrent issue 1000 + replay ms 3996
+PASS E03 1000 issued once across concurrent replay and dual Start
+MEASURE 1000 PDF concurrent with dual Interim ms 1492 bytes 174861
+PASS 1000 private PDF, 167 sheets of six, each original code once, concurrent dual Interim acknowledged
+PASS L01 L09 private single NAS PDF and archived reprint retain code, no sale from output, second NAS denied, first allowed and one sale
+PASS D02 immutable private edition, 1000 -> 700 -> 500 MiB, two sessions, one sale, expiry unchanged, new price 400 old 500
+
+[outage10.log] 2027-01-02T00:28:02+00:00 51109e0a2929708581abd44a3ccf23a782beb3e1
+PASS single voucher, authorized roaming and denied overlap, denied unassigned NAS, one sale, 2 closed sessions, same session ID, 240+480=720 B
+PASS T53 legacy scope HR15, simulated policy store failure HR16, paused between stages HR17, no activation or sale
+PASS 1000 -> 700 -> 500 MiB, 524288000 B, 500 seconds, one sale and activation
+PASS RADIUS Gigawords 4299161600 B
+PASS R32 simultaneous Start/Interim/Stop on two listeners, one session, one sale, 18874368 B
+PASS A15 both listeners down then restored, delayed Interim kept session closed and quota 82 MiB
+PASS T36 reused NAS session ID with two admissions, untagged Stop not acknowledged, both rows unchanged
+PASS R12 R13 simulated 2h and two empty reads, real re-entry 95 MiB, reused ID distinct Class, duplicate late Stop, 91 MiB and one sale
+PASS native, no Class, unauthorized NAS ignored
+PASS V01 routers 1 preview + PDF + three RADIUS decisions, one sale
+PASS V01 networks 1 preview + PDF + three RADIUS decisions, one sale
+PASS V01 networks 2 preview + PDF + three RADIUS decisions, one sale
+PASS V01 owner 0 preview + PDF + three RADIUS decisions, one sale
+PASS V01 system 0 preview + PDF + three RADIUS decisions, one sale
+PASS paused, cancelled and calendar expiry, wrong password protected
+PASS stale slot, same-device limit, duration expiry across retries
+PASS restricted NAS in same network
+PASS R25 two Node workers, same session 200 enabled and 403 disabled on both, RADIUS still active
+PASS T77 active manager HTTP 200 then 403, live AAA accepted on second NAS, one sale 7340032 B
+PASS B22 late Start after Stop retained session identity, terminal timestamp, time and output counters
+PASS removal 10 FreeRADIUS active retired, new login denied, two late Stops settled at 180 bytes and one sale
+PASS D12 five concurrent UDP access pairs, two FreeRADIUS listeners, one admission, HR10, 180 bytes and one sale per pair
+PASS R33 SQL unavailable no Accounting-Response, retransmit after restart, one closed row 2097152 B
+PASS R19 T23 AAA after transfer, 3 MiB two sessions one sale, historical 100 YER before and after, new organization 0
+PASS D04 one Access-Accept before Start, other authorized NAS rejected, third NAS denied
+prisma:error Record has changed since last read in table 'session_observations'; try restarting transaction
+prisma:error Record has changed since last read in table 'session_observations'; try restarting transaction
+Raw query failed. Code: `1020`. Message: `Record has changed since last read in table 'voucher_issue_batches'; try restarting transaction`
+MEASURE concurrent issue 1000 + replay ms 2577
+PASS E03 1000 issued once across concurrent replay and dual Start
+MEASURE 1000 PDF concurrent with dual Interim ms 672 bytes 174778
+PASS 1000 private PDF, 167 sheets of six, each original code once, concurrent dual Interim acknowledged
+PASS L01 L09 private single NAS PDF and archived reprint retain code, no sale from output, second NAS denied, first allowed and one sale
+PASS D02 immutable private edition, 1000 -> 700 -> 500 MiB, two sessions, one sale, expiry unchanged, new price 400 old 500
+
+[pressure6.log] 2027-01-02T00:29:36+00:00 8d5b0e51172d9d62cabe37a2179a46a163434b18
+PASS D01 unregistered central NAS and registered out-of-scope NAS denied without activation or sale, known NAS accepted
+PASS D04 one Access-Accept before Start, other authorized NAS rejected, third NAS denied
+prisma:error Record has changed since last read in table 'session_observations'; try restarting transaction
+Raw query failed. Code: `1020`. Message: `Record has changed since last read in table 'voucher_issue_batches'; try restarting transaction`
+MEASURE concurrent issue 1000 + replay ms 3405
+PASS E03 1000 issued once across concurrent replay and dual Start
+MEASURE 1000 PDF concurrent with dual Interim ms 1074 bytes 174824
+PASS 1000 private PDF, 167 sheets of six, each original code once, concurrent dual Interim acknowledged
+PASS L01 L09 private single NAS PDF and archived reprint retain code, no sale from output, second NAS denied, first allowed and one sale
+PASS D02 immutable private edition, 1000 -> 700 -> 500 MiB, two sessions, one sale, expiry unchanged, new price 400 old 500
+PASS D06 private 5 GiB limit, 4100 MiB accounting across 32 bits, 1020 MiB on second NAS, unlimited has no data cap on either
+PASS D07 data exhausted first, time exhausted first, simulated calendar expiry first, distinct rejections and one sale each
+
+[pdf4] 2027-01-02T00:18:17+00:00 120f0510fb2422d6f129bf82b4a1a46794dc927a
+PASS sheet-21 pages 1 codes 21 bytes 8303 generation ms 106.5
+PASS sheet-36 pages 1 codes 36 bytes 8124 generation ms 54.8
+PASS sheet-45 pages 1 codes 45 bytes 9319 generation ms 49.2
+PASS sheet-56 pages 1 codes 56 bytes 8984 generation ms 39.8
+PASS sheet-60 pages 1 codes 60 bytes 9064 generation ms 47.4
+PASS batch-1 pages 1 codes 1 bytes 6665 generation ms 34.1
+PASS batch-59 pages 1 codes 59 bytes 9031 generation ms 39.5
+PASS batch-60 pages 1 codes 60 bytes 9064 generation ms 51.8
+PASS batch-61 pages 2 codes 61 bytes 9780 generation ms 65.1
+PASS batch-1000 pages 17 codes 1000 bytes 57731 generation ms 229.0
+PASS batch-500 pages 9 codes 500 bytes 32218 generation ms 245.4
+PASS part-two pages 9 codes 500 bytes 32184 generation ms 114.1
+PASS mixed-templates pages 3 codes 39 bytes 13099 generation ms 38.4
+PASS preview-equivalent pages 1 codes 60 bytes 42599 generation ms 78.7
+PASS preview same text and positions, initial zeroes and QR, invalid dimensions and extra data rejected
+PASS large-5000 pages 84 codes 5000 bytes 264340 generation ms 764.6
+PASS large-10000 pages 167 codes 10000 bytes 522138 generation ms 1497.9
+
+[qr4] 2027-01-02T00:18:23+00:00 120f0510fb2422d6f129bf82b4a1a46794dc927a
+Decoded 60 of 60 QR
+PASS search, selection, word bounds and no overlap 21
+PASS search, selection, word bounds and no overlap 36
+PASS search, selection, word bounds and no overlap 45
+PASS search, selection, word bounds and no overlap 56
+PASS search, selection, word bounds and no overlap 60
+PASS QRx60 decoded at 300 DPI from PDF by ZXing. No physical printer.
+
+[editor5] 2027-01-02T00:25:00+00:00 51109e0a2929708581abd44a3ccf23a782beb3e1
+PASS G11 immediate capacity, overflow correction and auto layout for all six controls in Chromium
+CHECK: image decoded; select accessible preview mode
+CHECK: export portable image design
+CHECK: malformed import preserves the current image and name
+CHECK: restore valid image design
+CHECK: reload a saved server background and export the same bytes
+CHECK: save locks edits and rejects an unrelated template response
+PASS: real Chromium image editor: local raster, width and mode, export, rejection preserving preview, import and password-field visibility.
+
+[issues5] 2027-01-02T00:22:57+00:00 785f4720bb6ffb40a77fb4f4d32b428bcb1d759e
+PASS: 393px import review, edit and confirm.
+PASS J01-J03 J05 J06 393px recovery, blocked/closed popup, session expiry and false PDF without additional issue
+PASS: 393px required reason, stored frozen balance and resume.
+PASS: 393px pre-activation cutoff remains fixed.
+PASS: 393px RTL, lost part 2 acknowledgement, refresh, identical retry, completion and local draft removal.
+PASS: 1440px import review, edit and confirm.
+PASS J01-J03 J05 J06 1440px recovery, blocked/closed popup, session expiry and false PDF without additional issue
+PASS J04 two same-frame confirmations, one batch, only the unacknowledged part replayed
+PASS: 1440px required reason, stored frozen balance and resume.
+PASS: 1440px pre-activation cutoff remains fixed.
+PASS: 1440px RTL, lost part 2 acknowledgement, refresh, identical retry, completion and local draft removal.
+
+[remove6.log] 2027-01-02T00:22:48+00:00 22f6677c51721b6b2bc55f989cbba62402735726
+PASS A01-A11 five page sizes and 9950 identical creation timestamps, no missing or repeated identifiers
+PASS 01/02 500/453 and 9950/1000/950, alternating pages ms 138,150,141,145,479,168,141,223,172,149
+PASS live route middleware 401 anonymous, 403 disabled, 409 legacy DELETE and unknown confirmation
+PASS C30 traditional voucher list reader 403, explicit balance grant 200, revoked 403, no role grants
+PASS E08 delayed balance v37 after v38 ignored
+PASS browser RTL light/dark table/cards navigation 360
+PASS E09 E10 RTL horizontal scroll contained and header pinned after vertical scroll
+PASS browser RTL light/dark table/cards navigation 390
+PASS browser RTL light/dark table/cards navigation 412
+PASS browser RTL light/dark table/cards navigation 768
+PASS browser RTL light/dark table/cards navigation 1280
+PASS browser RTL light/dark table/cards navigation 1920
+PASS A12 A13 A14 selection reset by network, router and search
+PASS browser explicit single confirmation committed, refreshed and no longer in stock
+PASS E04 E05 read-only table 14 columns, empty spans 15 and 14
+PASS browser 01, 18–25 15 cells, zero prefetch, one lazy lookup, no write, expired preview
+PASS A24 A48 37 distinct income records unchanged, linked preview and confirmation, scoped audit without token or card
+PASS 04/27 37/0/37/0 preserved {"ledger":{"_sum":{"amount":382},"_count":39},"sessions":{"_sum":{"acctinputoctets":"7050","acctsessiontime":7050},"_count":47},"sales":{"_sum":{"snapshotSellingPrice":470},"_count":47},"commissions":{"_sum":{"amount":2}},"archived":{"_sum":{"archivedTotalBytes":"123"}}}
+PASS A34 deleted code excluded case-insensitively and unique claim refused
+PASS grant change without changing union invalidates preview, PPPoE collision retained auth
+PASS 05/06/07/12/13/14/15/26 ledger, commission, archive, rollback, concurrency, drift, expiry, role
+PASS 03/11 1000 mixed preview/commit ms 325 525
+PASS D30-D34 two workers, abandoned claim, bounded retry to review, audited requeue
+PASS disconnected NAS simulated, pending queue, no invented accounting; protected output and attempts
+PASS 08/09 simulated reconnected NAS, targeted ACK awaits Stop, NAK remains pending
+PASS 10 SQL late stop 150 -> 180 twice, delta 30, no synthetic Stop
+PASS retirement changed session id held for review without dispatch
+PASS A49 each filter independently restricts the intersection, only one eligible in Aden window
+PASS 11 whole batch 5/1/4/0 including sold, printed, expired, paused and unused. Aden date and distributor filter excluded the other agent
+PASS B02 historical detail alone protects unmarked stock and survives retirement
+PASS B04-B09 one session counted once across three stores, incomplete or inconsistent evidence held for review
+PASS A22 A29 A31 A32 A42 retained frozen, order, transfer and settlement, new session invalidates hard delete
+PASS B12 B13 B14 confirmed zero, absent, incomplete and unlimited counters are distinct
+PASS summary-only high water overlaps live rows, review required
+PASS E29 retired unused voucher denied at both print preparation and final revalidation
+PASS A11 1005 equal timestamps, two disjoint pages
+
+[stock6] 2027-01-02T00:24:00+00:00 22f6677c51721b6b2bc55f989cbba62402735726
+PASS profile-impact
+PASS voucher-pdf
+PASS print-stock
+PASS voucher-issue
+PASS agent-quote
+PASS voucher-export
+
+[profile-impact.log] 2027-01-02T00:22:56+00:00 22f6677c51721b6b2bc55f989cbba62402735726
+ok 1 - Preview profile edits, reject stale counts and retain records on incomplete local cleanup
+# tests 1
+# pass 1
+# fail 0
+# skipped 0
+
+[voucher-pdf.log] 2027-01-02T00:23:03+00:00 22f6677c51721b6b2bc55f989cbba62402735726
+ok 1 - Image PDF, credentials, eligibility and permanent code reservation
+# tests 1
+# pass 1
+# fail 0
+# skipped 0
+
+[print-stock.log] 2027-01-02T00:23:15+00:00 22f6677c51721b6b2bc55f989cbba62402735726
+ok 1 - tests/print-stock.lab.cjs
+# tests 1
+# pass 1
+# fail 0
+# skipped 0
+
+[voucher-issue.log] 2027-01-02T00:23:28+00:00 22f6677c51721b6b2bc55f989cbba62402735726
+ok 1 - M07 | resumable 2 × 2,000 numeric vouchers with collisions and lost acknowledgements
+# tests 1
+# pass 1
+# fail 0
+# skipped 0
+
+[agent-quote.log] 2027-01-02T00:23:48+00:00 22f6677c51721b6b2bc55f989cbba62402735726
+ok 1 - 10 × 150 from 1700, floor 300 shows 100 shortfall and blocks all writes
+ok 2 - invalid quantity, unavailable profile, changed price or changed minimum require a fresh quote
+ok 3 - failure after posting the receipt rolls back debit, sales, cards and RADIUS together
+ok 4 - parallel retries produce 10 cards, one charge of 1500 and balance 200
+ok 5 - read-only recovery preserves creator and excludes unavailable stock
+ok 6 - replay after repricing and balance replenishment preserves issued amounts, then blocks changed stock
+ok 7 - 500 numeric cards, exact minimum and bounded collision replacement
+ok 8 - independent agents can issue concurrently without crossing balances or receipts
+ok 9 - distributor inherits suspension, issues against own wallet and respects both caps
+ok 10 - cash receipt survives retry and activation without another debit or ledger entry
+ok 11 - credit cap serializes competing quotes and splits a single fee across three levels
+ok 12 - reserved credit and wallet settle once on the reviewed event, with unused reversal
+ok 13 - T02 and T04 | 10 percent credit, print recovery, cash and activation share a single receipt
+ok 1 - M15 | one reviewed agent quote, charge and batch
+# tests 14
+# pass 14
+# fail 0
+# skipped 0
+
+[voucher-export.log] 2027-01-02T00:24:00+00:00 22f6677c51721b6b2bc55f989cbba62402735726
+ok 1 - tests/voucher-export.lab.cjs
+# tests 1
+# pass 1
+# fail 0
+# skipped 0
