@@ -105,6 +105,8 @@ export async function POST(request: Request) {
     } = body
 
     const usage = parseProfileUsageDuration(usageDuration, usageDurationUnit)
+    if (Number(sharedUsers) > 1 && (usageQuota != null || usage?.duration != null))
+      return NextResponse.json({error:'الحصة أو وقت الاستخدام المحدود يتطلب جلسة واحدة لمنع منح الرصيد نفسه لجهازين.'},{status:422})
     if (!usage) return NextResponse.json({ error: 'مدة الاستخدام أو وحدتها غير صالحة' }, { status: 400 })
     const speed = parseHotspotSpeed(speedMode, requestedSpeed)
     // Validation
@@ -229,6 +231,8 @@ export async function PUT(request: Request) {
       sellingPrice:Number(body.costPrice)+Number(body.resellerFee || 0), commissionBps:null }
 
     const usage = parseProfileUsageDuration(usageDuration, usageDurationUnit)
+    if (Number(sharedUsers) > 1 && (usageQuota != null || usage?.duration != null))
+      return NextResponse.json({error:'الحصة أو وقت الاستخدام المحدود يتطلب جلسة واحدة لمنع منح الرصيد نفسه لجهازين.'},{status:422})
     if (!usage) return NextResponse.json({ error: 'مدة الاستخدام أو وحدتها غير صالحة' }, { status: 400 })
     const speed = parseHotspotSpeed(speedMode, requestedSpeed)
     if (speed === null) return NextResponse.json({ error: 'إعدادات السرعة غير صالحة؛ اختر سرعة مفتوحة أو حدد الرفع والتنزيل' }, { status: 400 })

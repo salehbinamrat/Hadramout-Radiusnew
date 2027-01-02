@@ -249,6 +249,8 @@ export default function HotspotProfilePage() {
         ? parseInt(formData.usageDuration)
         : null
 
+      if (Number(formData.sharedUsers) > 1 && (usageQuotaBytes || usageDurationMinutes))
+        throw new Error('اختر جلسة واحدة للباقة محدودة البيانات أو زمن الاستخدام لضمان سلامة الرصيد.')
       const url = '/api/hotspot/profiles'
       const method = editingProfile ? 'PUT' : 'POST'
       const body = {
