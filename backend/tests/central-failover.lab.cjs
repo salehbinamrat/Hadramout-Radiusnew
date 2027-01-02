@@ -259,6 +259,42 @@ async function main(){
        assert.equal(codes.size,0);
      }finally{await proof.loadingTask.destroy();}
      console.log('PASS 1000 private PDF, 167 sheets of six, each original code once, concurrent dual Interim acknowledged');
+     if(process.env.LAB_DELAYED_START==='yes' && process.env.LAB_SCENARIO==='plan-pressure'){
+       // One clock per accepted voucher. Wait for real UDP Start delays, do
+       // not age the database. Verify the other NAS cannot consume the slot.
+       const original={user,session,expectedLimit};
+       const delayed={...request,batchCode:'BATCH-'+randomUUID().replaceAll('-','').slice(0,24),quantity:4};
+       await generateVouchers(delayed,{user:actor});
+       const probes=await db.hotspotVoucher.findMany({where:{batchCode:delayed.batchCode},select:{code:true}});
+       assert.equal(probes.length,4);
+       const pending=probes.map(({code},i)=>{
+         user=code;
+         session=randomUUID();
+         expectedLimit=1000*MiB;
+         const tag=packet(1,'auth');
+         assert.ok(tag);
+         const delay=[14,16,30,60][i];
+         return {code,session,tag,delay,due:performance.now()+delay*1000};
+       });
+       for(const entry of pending){
+         user=entry.code;
+         while(performance.now()<entry.due)await new Promise(r=>setTimeout(r,entry.due-performance.now()));
+         session=randomUUID();packet(2,'auth',0,undefined,true);
+         session=entry.session;
+         const overrunMs=Math.round(performance.now()-entry.due);
+         assert.ok(overrunMs>=0&&overrunMs<2000);
+         packet(1,'Start',0,entry.tag);
+         packet(2,'auth',0,undefined,true);
+         packet(1,'Stop',MiB,entry.tag);
+         const rows=await db.radacct.findMany({where:{username:user},select:{acctinputoctets:true,acctstoptime:true}});
+         assert.equal(rows.length,1);
+         assert.ok(rows[0].acctstoptime);
+         assert.equal(rows[0].acctinputoctets,BigInt(MiB));
+         assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
+         console.log('PASS M28 real delayed Start seconds',entry.delay,'overrun ms',overrunMs,'second NAS denied before and after Start, 1 MiB, 1 sale');
+       }
+       ({user,session,expectedLimit}=original);
+     }
      if(process.env.PLAN_SUSTAINED && process.env.LAB_SCENARIO==='plan-pressure'){
        const original={user,session,expectedLimit};
        const loadBatch={...large,batchCode:'BATCH-'+randomUUID().replaceAll('-','').slice(0,24)};
@@ -285,6 +321,20 @@ async function main(){
    expectedLimit=700*MiB;session=randomUUID();
    const roaming=packet(2,'auth');
    packet(2,'Start',0,roaming);
+   if(background){
+     const job={profileId:draft.profileId,batchCode:large.batchCode,totalQuantity:1000,reprint:true};
+     const count=async()=>(await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:job.batchCode}})).printCount;
+     const before=await count();
+     process.env.VOUCHER_PDF_ENABLED='false';
+     try{
+       await assert.rejects(createBatchPdf(rootScope,job),/PDF/);
+       packet(2,'Interim-Update',100*MiB,roaming);
+       assert.equal(await count(),before);
+       const live=await db.radacct.findMany({where:{username:user,acctstoptime:null},select:{acctinputoctets:true}});
+       assert.deepEqual(live,[{acctinputoctets:BigInt(100*MiB)}]);
+     }finally{delete process.env.VOUCHER_PDF_ENABLED;}
+     console.log('PASS M36 real PDF denial during active session, unchanged output count and acknowledged 100 MiB Interim');
+   }
    packet(2,'Interim-Update',200*MiB,roaming);
    packet(2,'Stop',200*MiB,roaming);
    packet(2,'Stop',200*MiB,roaming);
@@ -321,7 +371,12 @@ async function main(){
      user=firstUser;session=randomUUID();expectedLimit=500*MiB;
    }
    process.env.TENANT_PLANS_ENABLED='false';
-   packet(1,'auth');
+   await assert.rejects(plan({op:'create',input}),/MANAGEMENT_DENIED/);
+   const disabledRef='BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
+   await assert.rejects(generateVouchers({...request,profileId:newPlan.profileId,batchCode:disabledRef},{user:actor}));
+   assert.equal(await db.voucherIssueBatch.count({where:{batchCode:disabledRef}}),0);
+   const fallbackTag=packet(1,'auth');
+   assert.ok(fallbackTag);
    const retained=await db.hotspotVoucher.findUniqueOrThrow({where:{code:user},include:{profile:true}});
    assert.ok(issued.expiresAt);
    assert.deepEqual([retained.firstLoginAt,retained.expiresAt,retained.profileId,retained.profile.speed,retained.snapshotSellingPrice],
@@ -332,6 +387,13 @@ async function main(){
    assert.equal(consumed._count,2);
    console.log('PASS D02 immutable private edition, 1000 -> 700 -> 500 MiB, two sessions, one sale, expiry unchanged, new price 400 old 500');
    if(process.env.LAB_SCENARIO==='plan-pressure'){
+     packet(1,'Start',0,fallbackTag);
+     packet(1,'Stop',MiB,fallbackTag);
+     const latest=await db.radacct.aggregate({where:{username:user},_sum:{acctinputoctets:true},_count:true});
+     assert.equal(latest._sum.acctinputoctets,BigInt(501*MiB));
+     assert.equal(latest._count,3);
+     assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
+     console.log('PASS M35 no new edition or stock with plans disabled, prior 500 MiB authorization, Start and Stop retained, 501 MiB consumption and one sale');
      process.env.TENANT_PLANS_ENABLED='true';
      async function admit(quota,minutes){
        const edition=await plan({op:'create',input:{...input,quota:quota===null?null:String(quota),minutes}});

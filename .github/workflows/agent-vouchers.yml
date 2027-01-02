@@ -139,10 +139,33 @@ jobs:
         working-directory: backend
         run: node --conditions=react-server --import tsx --test tests/gateway-flow.lab.cjs
 
+  tenant-plans:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    timeout-minutes: 20
+    steps:
+      - name: Install disposable database and RADIUS 3 modules
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y git ca-certificates openssl mariadb-server mariadb-client freeradius freeradius-mysql freeradius-rest freeradius-utils
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @salfanet/shared-types build
+      - run: pnpm --filter @salfanet/backend db:generate:js
+      - name: Check private editions, selected artwork and delayed Start on disposable loopback
+        shell: bash
+        run: bash scripts/tenant-plans-ci.sh
+
   # A skipped dependency by itself can satisfy GitHub's required checks.
   qualify-agent-vouchers:
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
-    needs: [agent-session-browser, agent]
+    needs: [agent-session-browser, agent, tenant-plans]
     permissions: {}
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -151,4 +174,4 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
-          jq -e 'keys == (["agent-session-browser", "agent"] | sort) and all(.[]; .result == "success")' <<< "$RESULTS"
+          jq -e 'keys == (["agent-session-browser", "agent", "tenant-plans"] | sort) and all(.[]; .result == "success")' <<< "$RESULTS"
