@@ -57,7 +57,9 @@ async function main(){
  await db.transactionCategory.create({data:{id:'cat-income-hotspot',name:'Hotspot',type:'INCOME'}});
  const {generateVouchers}=require(process.cwd()+'/src/server/services/hotspot.service.ts');
  await db.hotspotProfile.create({data:{id:'test-profile',name:'LabTest',sellingPrice:100,costPrice:50,speed:'2M/2M',validityValue:1,validityUnit:'DAYS',sharedUsers:1,usageQuota:720n}});
- for (const [id,n] of [['branch',2],['unassigned',3]])await db.router.create({data:{id,name:id,shortname:id,ipAddress:'127.0.0.'+n,nasname:'127.0.0.'+n,secret:randomUUID(),isActive:true,authMode:'radius'}});
+ const addLabNas=(id,n)=>db.router.create({data:{id,name:id,shortname:id,ipAddress:'127.0.0.'+n,nasname:'127.0.0.'+n,secret:randomUUID(),isActive:true,authMode:'radius'}});
+ await addLabNas('branch',2);
+ if(process.env.LAB_SCENARIO!=='plan-pressure')await addLabNas('unassigned',3);
  const actor=await db.adminUser.create({data:{id:'fixture',username:'fixture',password:randomUUID(),role:'SUPER_ADMIN',name:'lab'}})
  for(const [name,id] of [['تريم','loopback-lab'],['المكلا','branch']]){
    await db.radiusNetwork.create({data:{id,name,ownerId:actor.id,createdBy:actor.id,members:{create:{routerId:id,assignedBy:actor.id}}}})
@@ -164,7 +166,10 @@ async function main(){
   const cap=text.match(/Mikrotik-Total-Limit\s*=\s*(\d+)/i)?.[1];
   console.log('NAS',peer,'remaining',cap);
   const high=Number(text.match(/Mikrotik-Total-Limit-Gigawords\s*=\s*(\d+)/i)?.[1]||0)
-  assert.equal(Number(cap)+high*4294967296,expectedLimit??(peer===1?720:180));
+  if(expectedLimit==='unlimited'){
+    assert.equal(cap,undefined);
+    assert.doesNotMatch(text,/Mikrotik-Total-Limit-Gigawords\s*=/i);
+  }else assert.equal(Number(cap)+high*4294967296,expectedLimit??(peer===1?720:180));
  }
  return text.match(/\bClass = (0x[0-9a-f]+)/i)?.[1]
  };
@@ -195,7 +200,17 @@ async function main(){
    await generateVouchers(request,{user:actor});
    user=(await db.hotspotVoucher.findFirstOrThrow({where:{batchCode}})).code;
    expected=undefined;expectedLimit=1000*MiB;session=randomUUID();
+   if(process.env.LAB_SCENARIO==='plan-pressure'){
+     // A configured local FreeRADIUS client is not sufficient proof of
+     // a known central NAS. First withhold registration, then register
+     // the same client without a membership in this edition.
+     assert.equal(await db.router.count({where:{nasname:'127.0.0.3'}}),0);
+     packet(3,'auth',0,undefined,true);
+     await addLabNas('unassigned',3);
+   }
    packet(3,'auth',0,undefined,true);
+   assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),0);
+   assert.equal((await db.hotspotVoucher.findUniqueOrThrow({where:{code:user}})).firstLoginAt,null);
    let background;
    const large={...request,batchCode:'BATCH-'+randomUUID().replaceAll('-','').slice(0,24),quantity:1000,totalQuantity:1000,part:1};
    if(process.env.V24_CONCURRENT==='yes'){
@@ -207,6 +222,7 @@ async function main(){
        });
    }
    const admitted=packet(1,'auth');
+   if(process.env.LAB_SCENARIO==='plan-pressure')console.log('PASS D01 unregistered central NAS and registered out-of-scope NAS denied without activation or sale, known NAS accepted');
    packet(2,'auth',0,undefined,true);
    console.log('PASS D04 one Access-Accept before Start, other authorized NAS rejected, third NAS denied');
    const issued=await db.hotspotVoucher.findUniqueOrThrow({where:{code:user}});
@@ -285,6 +301,40 @@ async function main(){
    assert.equal(consumed._sum.acctinputoctets,BigInt(500*MiB));
    assert.equal(consumed._count,2);
    console.log('PASS D02 immutable private edition, 1000 -> 700 -> 500 MiB, two sessions, one sale, expiry unchanged, new price 400 old 500');
+   if(process.env.LAB_SCENARIO==='plan-pressure'){
+     process.env.TENANT_PLANS_ENABLED='true';
+     async function admit(quota,minutes){
+       const edition=await plan({op:'create',input:{...input,quota:quota===null?null:String(quota),minutes}});
+       await publish(edition);
+       const ref='BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
+       await generateVouchers({...request,profileId:edition.profileId,batchCode:ref},{user:actor});
+       user=(await db.hotspotVoucher.findFirstOrThrow({where:{batchCode:ref}})).code;
+       expected=undefined;session=randomUUID();expectedLimit=quota??'unlimited';
+       const tag=packet(1,'auth');
+       assert.ok(tag);
+       packet(1,'Start',0,tag);
+       return tag;
+     }
+     const size=5120*MiB;
+     const high=await admit(size,null);
+     packet(1,'Stop',4100*MiB,high);
+     expectedLimit=1020*MiB;session=randomUUID();
+     packet(2,'auth');
+     const uncapped=await admit(null,null);
+     packet(1,'Stop',100*MiB,uncapped);
+     session=randomUUID();packet(2,'auth');
+     console.log('PASS D06 private 5 GiB limit, 4100 MiB accounting across 32 bits, 1020 MiB on second NAS, unlimited has no data cap on either');
+     for(const [quota,minutes,used,reason] of [[2,60,2,'HR02'],[100,1,60,'HR03'],[100,60,1,'HR04']]){
+       const tag=await admit(quota*MiB,minutes);
+       packet(1,'Stop',used*MiB,tag);
+       if(reason==='HR04')await db.hotspotVoucher.update({where:{code:user},data:{expiresAt:new Date(Date.now()-60000)}});
+       expected=reason;session=randomUUID();
+       packet(2,'auth',0,undefined,true);
+       assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
+     }
+     console.log('PASS D07 data exhausted first, time exhausted first, simulated calendar expiry first, distinct rejections and one sale each');
+   }
+
 
  }
  if(process.env.LAB_SCENARIO==='plan-pressure'){

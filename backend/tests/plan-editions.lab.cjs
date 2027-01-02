@@ -174,20 +174,24 @@ async function run(){
   for(const [i,c] of cards.slice(1).entries())await db.hotspotVoucher.update({where:{id:c.id},data:{pausedAt:new Date(),pauseFreeze:!!i}});
   await db.voucherTemplate.update({where:{id:'art'},data:{name:'معدل'}});
   await assert.rejects(make(actor,input));
-  const next=await managePlans(actor,{op:'edit',profileId:first.profileId,revision:3,input:{...input,quota:'2000000000',days:5,down:2,templateId:undefined,templateVersion:undefined}});
+  const next=await managePlans(actor,{op:'edit',profileId:first.profileId,revision:3,input:{...input,price:650,fee:35,quota:'2000000000',days:5,down:2,...await variant('r1','جديد',2)}});
   await change(actor,next,'publish');
   await assert.rejects(review(db,ctx,one,first.profileId,1));
   await assert.rejects(db.hotspotProfile.update({where:{id:first.profileId},data:{speed:'1M/1M'}}));
-  assert.equal(await db.hotspotVoucher.count({where:{batchCode:lot.batchCode,snapshotSellingPrice:500,
+  assert.equal(await db.hotspotVoucher.count({where:{batchCode:lot.batchCode,snapshotSellingPrice:500,snapshotResellerFee:0,
     profile:{id:first.profileId,sharedUsers:1,usageQuota:3000000000n,validityValue:7,speed:'1M/4M'}}}),10000);
   const fresh=await create(next,1,both);
-  assert.equal(await db.hotspotVoucher.count({where:{batchCode:fresh.batchCode,
+  assert.equal(await db.hotspotVoucher.count({where:{batchCode:fresh.batchCode,snapshotSellingPrice:650,snapshotResellerFee:35,
     profile:{id:next.profileId,usageQuota:2000000000n,validityValue:5,speed:'1M/2M'}}}),1);
   await change(actor,first,'archive',4);
   const again=await pdf(ctx,cred,{batchCode:small.batchCode,reprint:true});
   assert.deepEqual((await extractText(new Uint8Array(file))).text,(await extractText(new Uint8Array(again))).text);
   const old=await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:small.batchCode}});
   assert.equal(old.printCount,2);
+  const newest=await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:fresh.batchCode}});
+  assert.ok(newest.printDesignId&&newest.printDesignId!==old.printDesignId);
+  assert.equal((await db.voucherPrintDesign.findUniqueOrThrow({where:{id:newest.printDesignId}})).name,'جديد');
+  console.log('PASS C03 old price 500 and fee 0 preserved on 10000 cards, new price 650 and fee 35, distinct pinned artworks');
   assert.equal((await db.voucherPrintDesign.findUniqueOrThrow({where:{id:old.printDesignId}})).name,'تصميم أصلي');
   if(process.env.SHEET_PROOFS)require('node:fs').writeFileSync(require('node:path').join(process.env.SHEET_PROOFS,'historic-reprint.pdf'),again);
   console.log('PASS C01 C02 L04 original 10000 x 3000MB 7 days 4M, new 2000MB 5 days 2M, pinned reprint');
