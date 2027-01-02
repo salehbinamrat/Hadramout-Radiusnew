@@ -35,6 +35,7 @@ module.exports = async function sustained({db,scope,actor,generate,print,request
   const reference=()=> 'BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
   const report=(v)=>console.log('SUSTAINED '+JSON.stringify(v));
   report({smoke,period,budget,profile:'two NAS, two listeners, two issue requests, one replay, import five public cards, print 1000'});
+  const retries=require('node:diagnostics_channel').channel('hadramout.voucher.transaction.retry');
   let count=0, totalErrors=0;
   const phase=async(name,seconds,pdf)=>{
     const baseline=await status();
@@ -42,6 +43,9 @@ module.exports = async function sustained({db,scope,actor,generate,print,request
     const started=performance.now();
     const times={};
     let peakRSS=0, cycles=0, issued=0, imported=0, documents=0, bytes=0, errors=0, retransmits=0;
+    let retryCount=0;
+    const countRetry=()=>{retryCount++;};
+    retries.subscribe(countRetry);
     delay.enable();
     const timed=async(key,fn)=>{
       const start=performance.now();
@@ -119,10 +123,10 @@ module.exports = async function sustained({db,scope,actor,generate,print,request
       }
       // Timers can wake just before the scheduled deadline.
       while(performance.now()-started<seconds*1000)await wait(1);
-    }finally{delay.disable();}
+    }finally{delay.disable();retries.unsubscribe(countRetry);}
     const elapsed=performance.now()-started;
     const stats=Object.fromEntries(Object.entries(times).map(([t,values])=>[t,distribution(values)]));
-    report({name,smoke,elapsedMs:Math.round(elapsed),cycles,issued,imported,documents,bytes,errors,retransmits,stats,
+    report({name,smoke,elapsedMs:Math.round(elapsed),cycles,issued,imported,documents,bytes,errors,retransmits,retryCount,stats,
       eventLoopP95ms:delay.percentile(95)/1e6,cpu:process.cpuUsage(cpu),peakRSS,before:baseline,after:await status()});
     delay.reset();
     return stats;
