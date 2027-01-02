@@ -13,7 +13,7 @@ const {prisma:db}=require('../src/server/db/client.ts');
 const {administer}=require('../src/server/owners/directory.ts');
 const {authority,newSession,operations}=require('../src/server/owners/authority.ts');
 const {managePlans}=require('../src/server/owners/plans.ts');
-const {options,review,issue,split,pdf}=require('../src/server/owners/issuance.ts');
+const {options,review,issue,issueReference,split,pdf}=require('../src/server/owners/issuance.ts');
 const batch=()=> 'BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
 const admin=x=>administer('root',x);
 const root=organizationId=>({root:'root',organizationId});
@@ -84,7 +84,8 @@ async function run(){
   console.log('PASS A01 A04 B01 B02 B05 two owners, three 500 editions, no empty or extra target, scoped approval');
   const create=async(p,total,intent,live=ctx,session=cred)=>{
     const q=await review(db,live,intent,p.profileId,total);
-    const req={batchCode:batch(),intent,profileId:p.profileId,total,digest:q.digest};
+    const req={...issueReference(live,false),intent,profileId:p.profileId,total,digest:q.digest};
+    await assert.rejects(issue(live,session,{...req,part:1,batchCode:batch()}));
     for(let part=1;part<=Math.ceil(total/2000);part++)await issue(live,session,{...req,part});
     assert.equal((await issue(live,session,{...req,part:1})).replayed,true);
     return req;
@@ -180,12 +181,21 @@ async function run(){
   await change(actor,separate,'publish');
   const lineInput={kind:'routers',profileId:discount.profileId,lines:[{id:'r1',total:3},{id:'r2',total:4,profileId:separate.profileId}]};
   const quote=await split(ctx,cred,lineInput,false);
-  const receipt=await split(ctx,cred,{...lineInput,digest:quote.digest,batchCode:batch()},true);
+  const confirmed={...lineInput,digest:quote.digest,batchCode:quote.batchCode,issueKey:quote.issueKey};
+  assert.match(quote.issueKey,/^[a-f0-9]{32}$/);
+  assert.match(quote.batchCode,/^BATCH-[a-f0-9]{24}$/);
+  await assert.rejects(split(ctx,cred,{...confirmed,batchCode:batch()},true));
+  const receipt=await split(ctx,cred,confirmed,true);
+  const againSplit=await split(ctx,cred,confirmed,true);
+  assert.deepEqual(againSplit.batches.map(b=>b.batchCode),receipt.batches.map(b=>b.batchCode));
+  assert.ok(againSplit.batches.every(b=>b.replayed));
+  console.log('PASS manager split server references, mismatched batch refused, original receipts replayed');
   for(const [i,b] of receipt.batches.entries())assert.equal(await db.hotspotVoucher.count({where:{batchCode:b.batchCode,profileId:i?separate.profileId:discount.profileId,snapshotSellingPrice:i?500:200}}),i?4:3);
   console.log('PASS B03 B04 scoped batch and two independent profile IDs, quantities and replay');
   assert.deepEqual(quote.lines.map(q=>q.print.pages),[1,2]);
   for(const [i,b] of receipt.batches.entries()){
     const out=await pdf(ctx,cred,{batchCode:b.batchCode,reprint:false});
+    if(process.env.SHEET_PROOFS)require("node:fs").writeFileSync(require("node:path").join(process.env.SHEET_PROOFS,"independent-router-"+(i+1)+".pdf"),out);
     await verifyFile(b.batchCode,out,quote.lines[i].print.pages,i?4:3);
   }
   console.log('PASS H08 L06 independent PDF per NAS, two editions, two templates, preview and actual page counts 1 and 2, matched all 7 codes');

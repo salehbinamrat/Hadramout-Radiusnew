@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import {editionTerms,effectiveMode} from './edition-terms';
 import { plansEnabled, privateProfile, destinationProof, pinned, publication, issuanceEdition } from './plan-access';
 import { Prisma } from '@prisma/client';
@@ -23,7 +24,21 @@ const intent = z.object({ kind: z.enum(['routers', 'networks', 'owner']), ids: z
 export const previewRequest = z
   .object({ intent, profileId: id, total: z.number().int().min(1).max(25000) })
   .strict();
+// Old clients supply only batchCode. New previews return both identifiers.
+// Scope the server reference to the principal and operation. Do not include
+// quantity or destinations here: changed input must collide and be rejected.
+const key = z.string().regex(/^[a-f0-9]{32}$/).optional();
+function batchFor(ctx: Authority, split: boolean, issueKey: string) {
+  return 'BATCH-' + fingerprint(JSON.stringify([
+    'manager-issue', ctx.member.organizationId, ctx.member.id, split, issueKey,
+  ])).slice(0, 24);
+}
+export function issueReference(ctx: Authority, split: boolean) {
+  const issueKey = randomBytes(16).toString('hex');
+  return { issueKey, batchCode: batchFor(ctx, split, issueKey) };
+}
 export const issueRequest = previewRequest.extend({
+  issueKey: key,
   part: z.number().int().min(1).max(13),
   digest: z.string().regex(/^[0-9a-f]{64}$/),
   batchCode: z.string().regex(/^BATCH-[a-f0-9]{24}$/),
@@ -105,6 +120,7 @@ export async function review(db: DB, ctx: Authority, input: Intent, profileId: s
 export async function issue(ctx: Authority, credentials: Credential, request: z.infer<typeof issueRequest>) {
   const { generateVouchers } = await import('@/server/services/hotspot.service');
   const { batchCode, part, profileId, total, digest, intent } = request;
+  if (request.issueKey && batchFor(ctx, false, request.issueKey) !== batchCode) deny();
   const q = await review(prisma, ctx, intent, profileId, total);
   if (q.digest !== digest || !q.primaryRouter) deny();
   const result = await generateVouchers(
@@ -148,6 +164,7 @@ const splitInput = z
   })
   .strict();
 const confirmedSplit = splitInput.extend({
+  issueKey: key,
   batchCode: issueRequest.shape.batchCode,
   digest: issueRequest.shape.digest,
 });
@@ -187,9 +204,10 @@ async function planSplit(db: DB, ctx: Authority, request: z.infer<typeof splitIn
 export async function split(ctx: Authority, credential: Credential, input: unknown, commit: boolean) {
   if (!commit) {
     const { plans, total, digest } = await planSplit(prisma, ctx, splitInput.parse(input));
-    return { total, digest, lines: plans.map(({ total, label,print }) => ({ total, label,print })) };
+    return { ...issueReference(ctx, true), total, digest, lines: plans.map(({ total, label, print, mode }) => ({ total, label, print, mode })) };
   }
   const request = confirmedSplit.parse(input);
+  if (request.issueKey && batchFor(ctx, true, request.issueKey) !== request.batchCode) deny();
   const { generateVouchers } = await import('@/server/services/hotspot.service');
   return prisma.$transaction(
     async (tx) => {

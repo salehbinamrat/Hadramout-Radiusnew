@@ -1,4 +1,3 @@
-import 'dart:math';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
@@ -24,14 +23,54 @@ class _IssueState extends State<IssuePanel> {
   List batches = [];
   bool get independent => split && kind != 'owner';
 
-  bool matches(dynamic p) {
+  final perDestination = <String,String>{};
+  bool stockOnly = false;
+
+  @override
+  void didUpdateWidget(IssuePanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.token == widget.token) return;
+    options = preview = request = null;
+    done = split = stockOnly = false;
+    error = profile = null;
+    ids.clear();
+    quantities.clear();
+    perDestination.clear();
+    batches = [];
+    printed.clear();
+    kind = 'routers';
+    count = '1';
+    query = '';
+  }
+
+  bool matches(dynamic p, [String? destination]) {
     if (p['targets']==null) return true;
     for(final s in options?['sites']??[]){
       if(s['linked']!=true)continue;
-      if((kind=='owner'||ids.contains(s[kind=='routers'?'id':'networkId']))&&
+      final id = s[kind=='routers'?'id':'networkId'];
+      if((destination == null ? kind=='owner'||ids.contains(id) : destination == id)&&
         !p['targets'].contains(s['id']))return false;
     }
     return true;
+  }
+
+  String? selected(String id) {
+    final choice = perDestination[id] ?? profile;
+    return options!['profiles'].any((p)=>p['id']==choice && matches(p,id)) ? choice : null;
+  }
+
+  List get reviewed => independent ? preview!['lines'] as List : [preview!];
+  bool get canPrepare => reviewed.any((l)=>l['print'] != null);
+
+  Future<void> showPdf(String code, String token) async {
+    final bytes = await ApiClient.instance.manager('pdf', {
+      'batchCode': code,
+      'reprint': printed.contains(code),
+    }, token);
+    if (!mounted || widget.token != token) return;
+    printed.add(code);
+    final file = Uint8List.fromList(List<int>.from(bytes as List));
+    await Printing.layoutPdf(onLayout: (_) async => file);
   }
 
   Future<void> run(String action, [String? batchCode]) async {
@@ -40,38 +79,39 @@ class _IssueState extends State<IssuePanel> {
       busy = true;
       error = null;
     });
-    Future<dynamic> call(Object data) =>
-        ApiClient.instance.manager(action, data, widget.token);
+    final token = widget.token;
     try {
       if (action == 'options') {
-        options = await call({});
+        final loaded = await ApiClient.instance.manager(action, {}, token);
+        if (!mounted || widget.token != token) return;
+        options = loaded;
       } else if (action == 'preview') {
         final total = int.tryParse(count);
         if (total == null ||
             total < 1 ||
             total > 2000 ||
-            profile == null ||
-            !options!['profiles'].any((p)=>p['id']==profile && matches(p)) ||
+            (!independent && (profile == null ||
+            !options!['profiles'].any((p)=>p['id']==profile && matches(p)))) ||
             (kind != 'owner' && ids.isEmpty)) {
           error = 'اختر الباقة والوجهات وحدد كمية من 1 إلى 2000.';
           return;
         }
         final lines = [
           for (final id in ids)
-            {'id': id, 'total': int.tryParse(quantities[id] ?? count) ?? 0},
+            {'id': id, 'profileId': selected(id), 'total': int.tryParse(quantities[id] ?? count) ?? 0},
         ];
         if (independent &&
             (ids.length < 2 ||
                 ids.length > 64 ||
-                lines.any((l) => (l['total'] as int) < 1) ||
+                lines.any((l) => l['profileId'] == null || (l['total'] as int) < 1) ||
                 lines.fold<int>(0, (sum, l) => sum + (l['total'] as int)) >
                     2000)) {
           error =
-              'اختر من وجهتين إلى 64 وجهة وحدد كمية موجبة لكل وجهة بإجمالي لا يتجاوز 2000.';
+              'اختر من وجهتين إلى 64 وجهة وحدد باقة وكمية موجبة لكل وجهة بإجمالي لا يتجاوز 2000.';
           return;
         }
         final data = <String, dynamic>{
-          'profileId': profile,
+          'profileId': independent ? lines.first['profileId'] : profile,
           if (independent) ...{
             'kind': kind,
             'lines': lines,
@@ -80,28 +120,33 @@ class _IssueState extends State<IssuePanel> {
             'intent': {'kind': kind, 'ids': ids.toList()},
           },
         };
-        preview = await ApiClient.instance.manager(
+        final quote = await ApiClient.instance.manager(
           independent ? 'previewSplit' : 'preview',
           data,
-          widget.token,
+          token,
         );
-        final random = Random.secure();
-        final suffix = List.generate(
-          12,
-          (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-        ).join();
+        if (!mounted || widget.token != token) return;
+        if (quote is! Map || !RegExp(r'^BATCH-[0-9a-f]{24}$').hasMatch('${quote['batchCode']}') ||
+            !RegExp(r'^[0-9a-f]{32}$').hasMatch('${quote['issueKey']}')) {
+          error = 'تعذر التحقق من مرجع الدفعة. تأكد من توافق إصدار الخادم.';
+          return;
+        }
+        preview = quote;
+        stockOnly = false;
         request = {
           ...data,
-          'digest': preview!['digest'],
-          'batchCode': 'BATCH-$suffix',
+          'digest': quote['digest'],
+          'batchCode': quote['batchCode'],
+          'issueKey': quote['issueKey'],
           if (!independent) 'part': 1,
         };
       } else if (action == 'issue') {
         final output = await ApiClient.instance.manager(
           independent ? 'issueSplit' : 'issue',
           request!,
-          widget.token,
+          token,
         );
+        if (!mounted || widget.token != token) return;
         batches = independent
             ? output['batches']
             : [
@@ -111,24 +156,18 @@ class _IssueState extends State<IssuePanel> {
                 },
               ];
         done = true;
-      } else if (action == 'pdf' && batchCode != null) {
-        final bytes = await call({
-          'batchCode': batchCode,
-          'reprint': printed.contains(batchCode),
-        });
-        if (!mounted) return;
-        if(bytes is! List<int> || String.fromCharCodes(bytes.take(5))!='%PDF-') {
-          throw const FormatException('PDF');
+        final first = reviewed.indexWhere((l)=>l['print'] != null);
+        if (!stockOnly && first >= 0) {
+          await showPdf(batches[first]['batchCode'] as String, token);
         }
-        printed.add(batchCode);
-        await Printing.layoutPdf(
-          onLayout: (_) async =>
-              Uint8List.fromList(List<int>.from(bytes as List)),
-        );
+      } else if (action == 'pdf' && batchCode != null) {
+        await showPdf(batchCode, token);
       }
     } catch (_) {
-      error =
-          'تعذّر تأكيد النتيجة. راجع الصلاحية والاتصال وأعد محاولة الدفعة نفسها.';
+      if (!mounted || widget.token != token) return;
+      error = done
+          ? 'حُفظ المخزون وتعذّر فتح PDF. استخدم رقم الدفعة نفسه من سجل الدفعات.'
+          : 'تعذّر تأكيد النتيجة. راجع صلاحية الطلب والاتصال وأعد محاولة الدفعة نفسها.';
     } finally {
       if (mounted)
         setState(() {
@@ -160,7 +199,7 @@ class _IssueState extends State<IssuePanel> {
               child: const Text('تحميل الباقات والوجهات'),
             )
           else if (preview == null) ...[
-            DropdownButtonFormField<String>(
+            if (!independent) DropdownButtonFormField<String>(
               key:ValueKey((profile,kind,ids.join(','))),
               initialValue:options!['profiles'].any((p)=>p['id']==profile&&matches(p))?profile:null,
               isExpanded: true,
@@ -206,6 +245,7 @@ class _IssueState extends State<IssuePanel> {
               onChanged: (v) => setState(() {
                 kind = v!;
                 quantities.clear();
+                perDestination.clear();
                 ids.clear();
                 query = '';
               }),
@@ -243,7 +283,22 @@ class _IssueState extends State<IssuePanel> {
                 ),
             ],
             if (independent)
-              for (final id in ids)
+              for (final id in ids) ...[
+                DropdownButtonFormField<String>(
+                  key: ValueKey((kind, id, selected(id))),
+                  initialValue: selected(id),
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: 'باقة ${targets[id]}'),
+                  items: [
+                    for (final p in options!['profiles'])
+                      if (matches(p,id)) DropdownMenuItem<String>(
+                        value: p['id'], child: Text(p['name']),
+                      ),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setState(() => perDestination[id] = v);
+                  },
+                ),
                 TextFormField(
                   key: ValueKey((id, count)),
                   initialValue: quantities[id] ?? count,
@@ -251,6 +306,7 @@ class _IssueState extends State<IssuePanel> {
                   onChanged: (value) => quantities[id] = value,
                   decoration: InputDecoration(labelText: 'كمية ${targets[id]}'),
                 ),
+              ],
             FilledButton(
               onPressed: () => run('preview'),
               child: const Text('معاينة النطاق'),
@@ -266,12 +322,21 @@ class _IssueState extends State<IssuePanel> {
               Text(
                 "استُبعدت وجهات بانتظار الربط · ${(preview!['pending'] as List).join('، ')}",
               ),
-            if (!done)
+            if (!done) ...[
+              for (final line in reviewed)
+                if (line['print'] == null)
+                  Text("${line['label']} · مخزون فقط، تحقق من القالب وصلاحيات الطباعة."),
+              if (canPrepare) SwitchListTile(
+                title: const Text('إصدار المخزون فقط دون تجهيز PDF'),
+                value: stockOnly,
+                onChanged: (v)=>setState(()=>stockOnly=v),
+              ),
               FilledButton(
                 onPressed: () => run('issue'),
-                child: const Text('تأكيد الإصدار'),
-              )
-            else ...[
+                child: Text(stockOnly || !canPrepare ? 'تأكيد إصدار المخزون فقط'
+                  : 'تأكيد الإصدار وفتح أول ملف PDF مؤهل'),
+              ),
+            ] else ...[
               for (final b in batches) ...[
                 Text("${b['label']} · ${b['batchCode']}"),
                 if ([

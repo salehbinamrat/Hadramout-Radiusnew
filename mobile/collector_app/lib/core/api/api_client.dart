@@ -132,7 +132,17 @@ class ApiClient {
         },
         responseType: action == 'pdf' ? ResponseType.bytes : ResponseType.json,
       ),
-    ));
+    ).then((res) {
+      if (action == 'pdf' && res.statusCode == 200) {
+        final bytes = res.data;
+        final type = res.headers.value(Headers.contentTypeHeader)?.split(';').first.trim().toLowerCase();
+        if (type != 'application/pdf' || bytes is! List<int> ||
+            String.fromCharCodes(bytes.take(5)) != '%PDF-') {
+          throw ApiException('ملف PDF غير صالح.');
+        }
+      }
+      return res;
+    }));
   }
 
   // ── Collector auth flow ────────────────────────────────────────────

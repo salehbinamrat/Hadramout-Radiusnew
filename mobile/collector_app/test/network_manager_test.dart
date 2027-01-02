@@ -84,6 +84,17 @@ class _DelayedLogout implements HttpClientAdapter {
 }
 
 void main() {
+  test('J06 reject JSON in place of an issued PDF without repeating issuance', () async {
+    final portal = _Portal();
+    final api = ApiClient.instance;
+    api.initForTest(portal);
+    await expectLater(
+      api.manager('pdf', {'batchCode':'BATCH-000000000000000000000001','reprint':false}, 'fixture'),
+      throwsA(isA<ApiException>()),
+    );
+    expect(portal.calls, ['pdf']);
+  });
+
   test('T71 late logout 401 cannot reset a new login', () async {
     final portal = _DelayedLogout();
     final api = ApiClient.instance;

@@ -26,6 +26,7 @@ import {
   batchHistory,
   previewRequest,
   issueRequest,
+  issueReference,
   issue,
   review,
   printRequest,
@@ -200,7 +201,7 @@ export async function POST(req: NextRequest) {
       case 'preview': {
         const input = previewRequest.parse(body.data);
         const staged = await review(prisma, ctx, input.intent, input.profileId, input.total);
-        result = {...staged,label:staged.summary};
+        result = {...staged, ...issueReference(ctx, false), label:staged.summary};
         break;
       }
       case 'previewSplit':

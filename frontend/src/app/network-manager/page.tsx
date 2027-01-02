@@ -865,18 +865,19 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
       if (action === 'options') set(await json('options', {}, ctl.signal));
       if (action === 'preview') {
         if(!valid)throw Error('اختر باقة تغطي الوجهات الحالية');
-        const batchCode = 'BATCH-' + crypto.randomUUID().replaceAll('-', '').slice(0, 24);
         const input = separate
           ? { kind, profileId: lines[0].profileId, lines }
           : { intent: { ids, kind }, profileId: plan, total };
-        const q = await json<{ print?:Batch['print'];lines?: Batch[]; pending?: string[]; label: string; digest: string }>(
+        const q = await json<{ issueKey:string;batchCode:string;print?:Batch['print'];lines?: Batch[]; pending?: string[]; label: string; digest: string }>(
           separate ? 'previewSplit' : 'preview',
           input,
           ctl.signal,
         );
+        const { batchCode, issueKey } = q;
+        if(!/^BATCH-[0-9a-f]{24}$/.test(batchCode)||!/^[0-9a-f]{32}$/.test(issueKey))throw Error('مرجع الدفعة');
         stock(false);
         preview({
-          payload: { ...input, digest: q.digest, batchCode, ...(separate ? {} : { part: 1 }) },
+          payload: { ...input, digest: q.digest, batchCode, issueKey, ...(separate ? {} : { part: 1 }) },
           pending: q.pending,
           split: separate,
           total,
