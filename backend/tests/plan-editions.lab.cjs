@@ -28,8 +28,8 @@ async function run(){
   const tarim=await network(a,['r1'],'تريم'),mukalla=await network(a,['r2','r3'],'المكلا');
   const away=await network(b,ids.slice(3),'غيل بن يمين');
   await db.sessionObservation.createMany({data:ids.filter(i=>i!=='r3').map(routerId=>({routerId,kind:'acct-insert',readAt:new Date()}))});
-  async function staff(username,routers,rights=operations.filter(k=>k.startsWith('plans.')||k.startsWith('vouchers.')||k.startsWith('templates.'))){
-    const member=await admin({action:'save',organizationId:a,person:{username,name:'مشرف',password:randomUUID()},futureConfirmed:true,
+  async function staff(username,routers,rights=operations.filter(k=>k.startsWith('plans.')||k.startsWith('vouchers.')||k.startsWith('templates.')),organizationId=a){
+    const member=await admin({action:'save',organizationId,person:{username,name:'مشرف',password:randomUUID()},futureConfirmed:true,
       policy:{web:true,app:true,active:true,startsAt:'2020-01-01T00:00:00.000Z',endsAt:null,
         grants:rights.map(operation=>({operation,routers,networks:[],all:false}))}});
     return {channel:'app',token:await db.$transaction(tx=>newSession(tx,member.userId,member.id,'app'))};
@@ -55,7 +55,14 @@ async function run(){
   await assert.rejects(make(actor,other));
   await assert.rejects(make(actor,{...input,ids:[]}));
   await assert.rejects(make(actor,{...input,ids:['r3']}));
-  const foreign=await make(root(b),other);
+  const variant=async(routerId,name,columns)=>{
+    const t=await db.voucherTemplate.create({data:{id:randomUUID(),routerId,name,htmlTemplate:'fixture',backgroundImage:template.backgroundImage,
+      visualConfig:{...template.visualConfig,a4:{columns,rows:1,marginMm:5,gapMm:0}}}});
+    return {templateId:t.id,templateVersion:t.updatedAt.toISOString()};
+  };
+  const artB=await variant('r4','غيل بن يمين',2);
+  await assert.rejects(make(actor,{...input,...artB}));
+  const foreign=await make(root(b),{...other,...artB});
   assert.notEqual(foreign.profileId,first.profileId);
   await change(root(b),foreign,'publish');
   await assert.rejects(change(part,first,'publish'));
@@ -99,16 +106,56 @@ async function run(){
   const small=await create(first,3,one);
   const file=await pdf(ctx,cred,{batchCode:small.batchCode,reprint:false});
   assert.equal(file.subarray(0,5).toString(),'%PDF-');
+  const {extractText,getDocumentProxy}=await import('unpdf');
+  async function verifyFile(batchCode,bytes,pages,count){
+    const result=await extractText(new Uint8Array(bytes));
+    assert.equal(result.totalPages,pages);
+    const codes=(await db.hotspotVoucher.findMany({where:{batchCode},select:{code:true}})).map(c=>c.code);
+    assert.equal(codes.length,count);
+    // extractText concatenates adjacent labels. Require one native text
+    // object per credential and match the DB, without logging any code.
+    const doc=await getDocumentProxy(new Uint8Array(bytes));
+    const found=[];
+    try{
+      for(let i=1;i<=doc.numPages;i++){
+        const page=await doc.getPage(i);
+        for(const item of (await page.getTextContent()).items)if(item.str?.trim())found.push(item.str);
+      }
+    }finally{await doc.loadingTask.destroy();}
+    assert.ok(found.length===count&&new Set(found).size===count&&codes.every(v=>found.includes(v)));
+    return codes;
+  }
+  const secondCred=await staff('other-manager',['r4'],undefined,b);
+  const second=await authority(db,secondCred);
+  const foreignIntent={kind:'routers',ids:['r4']};
+  const fq=await review(db,second,foreignIntent,foreign.profileId,3);
+  assert.equal(fq.print.capacity,2);
+  const otherBatch=batch();
+  await issue(second,secondCred,{batchCode:otherBatch,intent:foreignIntent,profileId:foreign.profileId,total:3,digest:fq.digest,part:1});
+  await assert.rejects(pdf(second,secondCred,{batchCode:small.batchCode,reprint:true}));
+  await assert.rejects(pdf(ctx,cred,{batchCode:otherBatch,reprint:false}));
+  const otherPdf=await pdf(second,secondCred,{batchCode:otherBatch,reprint:false});
+  const left=await verifyFile(small.batchCode,file,1,3),right=await verifyFile(otherBatch,otherPdf,2,3);
+  assert.equal(new Set([...left,...right]).size,6);
+  console.log('PASS L03 same title and price, disjoint owner credentials, codes and PDF results, capacities 60 and 2');
   const start=Date.now();
   const lot=await create(first,10000,both);
   console.log('MEASURE 10000 cards, five parts plus replay ms',Date.now()-start);
   const discount=await make(actor,{...input,title:'200',price:200,ids:['r1']});
   await change(actor,discount,'publish');
-  const lineInput={kind:'routers',profileId:discount.profileId,lines:[{id:'r1',total:3},{id:'r2',total:4,profileId:first.profileId}]};
+  const separate=await make(actor,{...input,ids:['r2'],...await variant('r2','المكلا',3)});
+  await change(actor,separate,'publish');
+  const lineInput={kind:'routers',profileId:discount.profileId,lines:[{id:'r1',total:3},{id:'r2',total:4,profileId:separate.profileId}]};
   const quote=await split(ctx,cred,lineInput,false);
   const receipt=await split(ctx,cred,{...lineInput,digest:quote.digest,batchCode:batch()},true);
-  for(const [i,b] of receipt.batches.entries())assert.equal(await db.hotspotVoucher.count({where:{batchCode:b.batchCode,profileId:i?first.profileId:discount.profileId,snapshotSellingPrice:i?500:200}}),i?4:3);
+  for(const [i,b] of receipt.batches.entries())assert.equal(await db.hotspotVoucher.count({where:{batchCode:b.batchCode,profileId:i?separate.profileId:discount.profileId,snapshotSellingPrice:i?500:200}}),i?4:3);
   console.log('PASS B03 B04 scoped batch and two independent profile IDs, quantities and replay');
+  assert.deepEqual(quote.lines.map(q=>q.print.pages),[1,2]);
+  for(const [i,b] of receipt.batches.entries()){
+    const out=await pdf(ctx,cred,{batchCode:b.batchCode,reprint:false});
+    await verifyFile(b.batchCode,out,quote.lines[i].print.pages,i?4:3);
+  }
+  console.log('PASS H08 L06 independent PDF per NAS, two editions, two templates, preview and actual page counts 1 and 2, matched all 7 codes');
   const cards=await db.hotspotVoucher.findMany({where:{batchCode:lot.batchCode},select:{id:true},take:3});
   await db.hotspotVoucher.update({where:{id:cards[0].id},data:{firstLoginAt:new Date(),status:'ACTIVE'}});
   for(const [i,c] of cards.slice(1).entries())await db.hotspotVoucher.update({where:{id:c.id},data:{pausedAt:new Date(),pauseFreeze:!!i}});
@@ -125,7 +172,6 @@ async function run(){
     profile:{id:next.profileId,usageQuota:2000000000n,validityValue:5,speed:'1M/2M'}}}),1);
   await change(actor,first,'archive',4);
   const again=await pdf(ctx,cred,{batchCode:small.batchCode,reprint:true});
-  const {extractText}=await import('unpdf');
   assert.deepEqual((await extractText(new Uint8Array(file))).text,(await extractText(new Uint8Array(again))).text);
   const old=await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:small.batchCode}});
   assert.equal(old.printCount,2);
