@@ -156,8 +156,10 @@ export async function POST(request: NextRequest) {
               if (updated.count !== 1) return NextResponse.json({ error: 'Voucher changed; retry accounting' }, { status: 503 });
             }
 
-            // Actively disconnect ongoing session on Interim-Update / Alive and log verified NAS ACK/NAK
-            if (normalizedStatus === "interim-update" || normalizedStatus === "alive") {
+            // EXPIRED plus an open accounting row is a persistent job. Stop
+            // can consume the last byte while another seat is still live.
+            // The minute worker recovers the same job if this callback dies.
+            {
               const enforceExpiry = async () => {
                 const sessions = await prisma.radacct.findMany({
                   where: { username: voucher.code, acctstoptime: null },
@@ -170,7 +172,7 @@ export async function POST(request: NextRequest) {
                     return false;
                   const current = await prisma.hotspotVoucher.findFirst({
                     where: { id: voucher.id, code: voucher.code, routerId: voucher.routerId,
-                      status: 'EXPIRED', pausedAt: null, profile: { updatedAt: voucher.profile.updatedAt } },
+                      status: 'EXPIRED', pausedAt: null, retiredAt:null, createdAt:voucher.createdAt, pauseRevision:voucher.pauseRevision, profile: { updatedAt: voucher.profile.updatedAt } },
                     select: { code: true },
                   });
                   return current?.code === voucher.code;

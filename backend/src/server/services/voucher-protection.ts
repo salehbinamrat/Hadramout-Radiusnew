@@ -63,7 +63,9 @@ export async function protectionPlan(tx:Tx, selection:Prisma.Sql, requestedIds:s
     EXISTS (SELECT 1 FROM radpostauth l WHERE l.username=v.code) AS authLog,
     EXISTS (SELECT 1 FROM radacct ac WHERE ac.username=v.code AND ac.acctstoptime IS NULL) AS openSession,
     EXISTS (SELECT 1 FROM radius_attempts t WHERE t.voucher_id=v.id AND t.outcome IN ('PENDING','ACCEPT')
-      AND t.stopped_at IS NULL AND t.created_at>UTC_TIMESTAMP(3) - INTERVAL 5 MINUTE) AS admitting
+      AND t.stopped_at IS NULL AND TIMESTAMPADD(SECOND, COALESCE((
+        SELECT GREATEST(300,i.seconds)+GREATEST(30,i.margin) FROM radius_service_intervals i
+        WHERE i.routerId=t.router_id AND i.service='hotspot'),330), t.created_at)>UTC_TIMESTAMP(3)) AS admitting
     ${selection} ORDER BY v.id LIMIT 2001`;
   if (evidence.length > 2000) throw voucherInputError('تجاوز النطاق 2000 كرت. ضيّق الفلاتر أو استخدم الصفحات.');
   if (!evidence.length) throw voucherInputError('لا توجد كروت مطابقة في المخزون.', 'CONFLICT');
