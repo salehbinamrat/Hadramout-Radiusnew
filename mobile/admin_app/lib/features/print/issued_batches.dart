@@ -3,6 +3,7 @@ import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/api/voucher_share.dart';
 import '../../core/push/push_service.dart';
 import '../auth/auth_provider.dart';
 
@@ -62,7 +63,7 @@ class _OutputState extends State<_Output> {
       if (!current) return;
       if (pages != batch.pages) throw const FormatException();
       final filename = '${batch.batch}.pdf';
-      final ok = share ? await Printing.sharePdf(bytes:bytes,filename:filename)
+      final ok = share ? await shareVoucherPdf(bytes:bytes,filename:filename)
           : await Printing.layoutPdf(name:filename,dynamicLayout:false,onLayout:(_) {
               if (!current) throw const FormatException();
               return bytes;

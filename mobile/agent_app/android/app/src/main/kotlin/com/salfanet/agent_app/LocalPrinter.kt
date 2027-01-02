@@ -1,5 +1,6 @@
 package com.salfanet.agent_app
 
+import com.salfanet.print.VoucherShareProvider
 import android.app.Activity
 import android.app.PendingIntent
 import android.content.*

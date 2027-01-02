@@ -10,6 +10,7 @@ import 'package:cookie_jar/cookie_jar.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../storage/app_storage.dart';
+import 'voucher_share.dart';
 
 /// Every Hadramout RADIUS installation runs on its own operator-chosen domain
 /// — there is no single production host this app can be built for. This is
@@ -114,7 +115,7 @@ class ApiClient {
   /// Clears the session cookie — used on logout.
   Future<void> clearSession() {
     uploads.invalidate();
-    return _cookieJar.deleteAll();
+    return Future.wait<void>([_cookieJar.deleteAll(), clearVoucherShare()]).then<void>((_) {});
   }
 
   // ── NextAuth credential flow ─────────────────────────────────────────
@@ -135,6 +136,7 @@ class ApiClient {
   Future<void> _submitCredentials(Map<String, String> fields) async {
     uploads.invalidate();
     final generation = uploads.generation;
+    await clearVoucherShare();
     final csrfToken = await _fetchCsrfToken();
     if (generation != uploads.generation) throw ApiException('تغيّرت جلسة الدخول.');
     final res = await _dio.post(
@@ -204,6 +206,7 @@ class ApiClient {
   Future<void> signOut() async {
     uploads.invalidate();
     final generation = uploads.generation;
+    await clearVoucherShare();
     try {
       final csrfToken = await _fetchCsrfToken();
       if (generation != uploads.generation) return;

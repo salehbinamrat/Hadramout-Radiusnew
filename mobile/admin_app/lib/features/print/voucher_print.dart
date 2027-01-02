@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:salfanet_shared_ui/salfanet_shared_ui.dart' show VoucherPrintJob;
 
 import '../../core/api/api_client.dart';
+import '../../core/api/voucher_share.dart';
 import '../auth/auth_provider.dart';
 import '../../core/formatters.dart';
 import '../../core/theme/app_theme.dart';
@@ -194,12 +195,25 @@ class _PrintSheetState extends State<_PrintSheet> {
       if (pages != part.pages) throw const FormatException();
       _checkSession();
       final name = 'vouchers-${i+1}-of-$count.pdf';
-      final ok = share ? await Printing.sharePdf(bytes:part.bytes,filename:name)
+      final ok = share ? await shareVoucherPdf(bytes:part.bytes,filename:name)
           : await Printing.layoutPdf(name:name,dynamicLayout:false,onLayout:(_){
               _checkSession();
               return part.bytes;
             });
       if (!ok) return;
+      if (share && i + 1 < count) {
+        if (!mounted) return;
+        _checkSession();
+        final next = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
+          title: Text('الجزء ${i+1} من $count'),
+          content: const Text('تأكد من استلام الملف. مشاركة الجزء التالي تلغي رابط الجزء الحالي.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('توقف')),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('الجزء التالي')),
+          ],
+        ));
+        if (next != true) return;
+      }
     }
   }
 
