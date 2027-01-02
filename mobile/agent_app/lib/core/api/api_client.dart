@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:salfanet_shared_ui/salfanet_shared_ui.dart' show PrivateUploadSession, hadramoutApiError, hadramoutTransportAllowed, HadramoutEndpoint, HadramoutPathMonitor, HadramoutPaths;
 import 'package:dio/dio.dart';
 
@@ -137,6 +138,24 @@ class ApiClient {
   Future<dynamic> put(String path, {Object? data}) => _run(() => _dio.put(path, data: data));
 
   Future<dynamic> delete(String path, {Object? data, Map<String, dynamic>? query}) => _run(() => _dio.delete(path, data: data, queryParameters: query));
+
+  Future<Uint8List> firstCashPdf(String id, String nonce) async {
+    late Response<List<int>> response;
+    await _run(() async {
+      response = await _dio.post<List<int>>('/api/agent/vouchers/sell',
+        data: {'action': 'prepare', 'voucherId': id, 'nonce': nonce},
+        options: Options(responseType: ResponseType.bytes, followRedirects: false));
+      return response;
+    });
+    final bytes = response.data;
+    if (response.statusCode != 200 || bytes == null ||
+        response.headers.value('x-cash-receipt') != 'cash-$id' ||
+        response.headers.value('content-type')?.split(';').first.trim() != 'application/pdf' ||
+        bytes.length < 5 || String.fromCharCodes(bytes.take(5)) != '%PDF-') {
+      throw ApiException('تعذر التحقق من ملف الإيصال.');
+    }
+    return Uint8List.fromList(bytes);
+  }
 
   String _errorMessage(dynamic res) => hadramoutApiError(res.statusCode as int?);
 

@@ -20,6 +20,7 @@ import '../../core/widgets/underline_tabs.dart';
 import '../auth/auth_provider.dart';
 import '../print/voucher_print.dart';
 import 'agent_quote.dart';
+import 'cash_delivery.dart';
 import 'batch_history.dart';
 
 /// Daftar voucher agen dengan tab status (Semua / Menunggu / Aktif / Kedaluwarsa),
@@ -215,7 +216,7 @@ class _VouchersScreenState extends State<VouchersScreen> {
     if (done == true) _load();
   }
 
-  Future<void> _sell(Map<String, dynamic> v) async {
+  Future<void> _sell(Map<String, dynamic> v, {bool delivery = false}) async {
     if (_selling || !_canSell) return;
     final generation = ApiClient.instance.uploads.generation;
     final price = numOf(v, 'sellingPrice');
@@ -224,9 +225,15 @@ class _VouchersScreenState extends State<VouchersScreen> {
     _selling = true;
     try {
       final accepted = await confirmAction(context, title: 'تسجيل بيع نقدي',
-        message: 'هل استلمت ${formatCurrency(price)}؟ تأكد من تسليم الكرت قبل التسجيل. لن تتاح طباعته بعد البيع.',
+        message: delivery
+          ? 'هل استلمت ${formatCurrency(price)}؟ سيُسجل البيع قبل تجهيز PDF. لديك خمس دقائق في هذه الجلسة لتسليم الكرت. لا تغلق التطبيق قبل التسليم.'
+          : 'هل استلمت ${formatCurrency(price)}؟ تأكد من تسليم الكرت قبل التسجيل. لن تتاح طباعته بعد البيع.',
         confirmLabel: 'استلمت المبلغ');
       if (!mounted || !accepted || generation != ApiClient.instance.uploads.generation) return;
+      if (delivery) {
+        await deliverCashVoucher(context, id, price, generation);
+        return;
+      }
       final receipt = await ApiClient.instance.post('/api/agent/vouchers/sell', data: {
         'voucherId': id, 'expectedPrice': price, 'idempotencyKey': 'cash-$id',
       });
@@ -363,6 +370,12 @@ class _VouchersScreenState extends State<VouchersScreen> {
                   onPressed: () { Navigator.pop(ctx); _sell(v); },
                   icon: const Icon(Icons.payments_outlined),
                   label: const Text('تسجيل بيع نقدي'),
+                ),
+              if (_canPrint && _canSell && v['cashDelivery'] == true && status == 'WAITING' && numOf(v, 'sellingPrice') > 0)
+                OutlinedButton.icon(
+                  onPressed: () { Navigator.pop(ctx); _sell(v, delivery: true); },
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  label: const Text('بيع نقدي وتسليم PDF الآن'),
                 ),
               if (_canPrint && status == 'WAITING') ...[
                 const SizedBox(height: Gap.sm),

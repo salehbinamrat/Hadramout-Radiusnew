@@ -108,6 +108,21 @@ export async function GET(request: NextRequest) {
       take: limit,
     });
     
+    const candidates=allVouchers.flatMap(v=>
+      v.status==='WAITING' && v.batchCode?.startsWith('AGENT-') && v.profile.edition &&
+      !v.agentPrintCount && !v.pausedAt && !v.soldAt && v.fundingSource==='WALLET' && v.settlementPoint==='ISSUE'
+        ?[v.batchCode]:[]);
+    const eligible=new Set<string>();
+    if (access.canSell && access.canPrint && candidates.length && process.env.TENANT_CASH_DELIVERY_ENABLED==='true') {
+      const {handoffEnabled}=await import('@/server/finance/cash-delivery');
+      if(handoffEnabled()){
+        const rows=await prisma.voucherIssueBatch.findMany({
+          where:{batchCode:{in:candidates},printCount:0,total:1,issued:1,printDesignId:{not:null}},
+          select:{batchCode:true},
+        });
+        for(const row of rows)eligible.add(row.batchCode);
+      }
+    }
     const now = new Date();
     const stats = listOnly ? undefined : await (async () => {
       // V23 B09/B10/B11 + C01/C03: Database-side grouped aggregation using immutable
@@ -276,6 +291,7 @@ export async function GET(request: NextRequest) {
         id: v.id,
         code: v.code,
         batchCode: v.batchCode, soldAt:v.soldAt,
+        ...(v.batchCode && eligible.has(v.batchCode) && {cashDelivery:true}),
         status: v.status, settlementPoint:v.settlementPoint,settledAt:v.settledAt,fundingSource:v.fundingSource,cancelledAt:v.cancelledAt, agentPrintCount:v.agentPrintCount, agentPrintedAt:v.agentPrintedAt,
         online:routerStatus?.state==='ready'&&routerStatus.services.includes('hotspot')?(online.get(v.code) ?? 0) >= v.createdAt.getTime():null, pausedAt:v.pausedAt, pauseRevision:v.pauseRevision,
         pauseFreeze:v.pauseFreeze, disconnectState:v.disconnectState,

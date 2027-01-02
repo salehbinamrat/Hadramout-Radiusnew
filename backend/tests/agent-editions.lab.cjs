@@ -169,10 +169,70 @@ module.exports=async function privateSale(db,api,stubs,history){
       const purchase=await post();
       assert.equal(purchase.status,200);
       const [cash]=(await purchase.json()).vouchers;
-      const buyer=()=>registerCashSale(db,agentId,cash.id,500);
-      const receipt=(await buyer()).id;
-      assert.equal((await buyer()).replayed,true);
+      const ts=require('typescript'),sale={};
+      new Function('exports','require',ts.transpileModule(
+        require('node:fs').readFileSync('src/app/api/agent/vouchers/sell/route.ts','utf8'),
+        {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}},
+      ).outputText)(sale,k=>stubs[k]??require(k));
+      const nonce=require('node:crypto').randomBytes(32).toString('hex');
+      const session=randomUUID();
+      const request=(fields,token=session)=>sale.POST(new Request('http://localhost/api/agent/vouchers/sell',{
+        method:'POST',headers:{authorization:'Bearer '+token},body:JSON.stringify({voucherId:cash.id,nonce,...fields})}));
+      const receipt='cash-'+cash.id;
+      const checkout={expectedPrice:500,idempotencyKey:receipt};
+      const prepare={action:'prepare'};
+      const cashBatch='AGENT-'+latest.id;
+      const printed=async()=>(await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:cashBatch}})).printCount;
+      const journalEntries=()=>db.transaction.findMany({where:{reference:receipt},orderBy:{type:'asc'}});
+      assert.equal((await request(checkout)).status,403);
+      assert.equal((await journalEntries()).length,0);
+      process.env.TENANT_CASH_DELIVERY_ENABLED='true';
+      assert.equal((await request(checkout)).status,200);
+      assert.equal((await (await request(checkout)).json()).replayed,true);
+      assert.equal((await request({...checkout,nonce:'f'.repeat(64)})).status,409);
+      assert.equal((await request({...prepare,voucherId:v.id})).status,403);
+      const originalEntries=await journalEntries();
+      assert.deepEqual(originalEntries.map(e=>[e.type,e.amount]).sort(),[['EXPENSE',35],['INCOME',500]]);
       assert.equal(await account(),70);
+      assert.equal(await printed(),0);
+      process.env.VOUCHER_PDF_ENABLED='false';
+      assert.equal((await request(prepare)).status,403);
+      delete process.env.VOUCHER_PDF_ENABLED;
+      assert.equal((await request({...prepare,nonce:'0'.repeat(64)})).status,403);
+      assert.equal((await request(prepare,randomUUID())).status,403);
+      const saved=auth.requireAgentAuth;
+      auth.requireAgentAuth=()=>({authorized:true,agentId,sessionVersion:1});
+      assert.equal((await request(prepare)).status,403);
+      auth.requireAgentAuth=saved;
+      await db.agent.update({where:{id:agentId},data:{canPrint:false}});
+      assert.equal((await request(prepare)).status,403);
+      await db.agent.update({where:{id:agentId},data:{canPrint:true}});
+      const sharp=require('sharp'),original=sharp.prototype.toBuffer;
+      try{
+        sharp.prototype.toBuffer=async()=>{throw new Error('forced PDF raster failure')};
+        assert.equal((await request(prepare)).status,409);
+      }finally{sharp.prototype.toBuffer=original;}
+      assert.equal(await printed(),0);
+      // Simulate loss of the first good HTTP acknowledgement. Re-fetching
+      // must not record a second preparation or mutate the financial receipt.
+      const retried=await Promise.all([request(prepare),request(prepare)]);
+      assert.deepEqual(retried.map(r=>r.status).sort(),[200,429]);
+      const recovered=await request(prepare);
+      assert.equal(recovered.status,200);
+      assert.equal(recovered.headers.get('x-cash-receipt'),receipt);
+      assert.equal(recovered.headers.get('content-type'),'application/pdf');
+      const output=await extractText(new Uint8Array(await recovered.arrayBuffer()));
+      assert.equal(output.totalPages,1);
+      assert.ok(output.text.join('').includes(cash.code));
+      assert.equal(await printed(),1);
+      assert.equal((await request({action:'close'})).status,200);
+      assert.equal((await request(prepare)).status,403);
+      assert.equal(await db.hotspotVoucher.count({where:{batchCode:cashBatch}}),1);
+      assert.equal(await db.agentSale.count({where:{voucherCode:cash.code,amount:35}}),1);
+      assert.equal(await account(),70);
+      assert.deepEqual(await journalEntries(),originalEntries);
+      delete process.env.TENANT_CASH_DELIVERY_ENABLED;
+      console.log('PASS L08 one private cash sale 500, share 35, wallet debit 465, forced PDF failure, revoked authorization, lost response, identical credentials recovered, one preparation, closed handoff denied');
       const base={organizationId,receipt}, review={...base,operation:'review'};
       await assert.rejects(journal(root,review));
       process.env.TENANT_CASH_REVIEW_ENABLED='true';
