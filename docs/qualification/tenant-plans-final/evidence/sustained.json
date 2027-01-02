@@ -1,0 +1,335 @@
+{
+  "revision": "813a543f8b33d6cb7afc722a3ae19c41a0693db6",
+  "command": "PLAN_SUSTAINED=yes V24_CONCURRENT=yes LAB_SCENARIO=plan-pressure bash scripts/central-failover.lab.sh",
+  "local": "disposable MariaDB 11.8.9 + FreeRADIUS 3.2.7, shared CPU",
+  "settings": {
+    "smoke": false,
+    "period": 5000,
+    "budget": {
+      "auth": 1500,
+      "accounting": 1200,
+      "cycle": 5000,
+      "print": 4500,
+      "errors": 0
+    },
+    "profile": "two NAS, two listeners, two issue requests, one replay, import five public cards, print 1000"
+  },
+  "phases": [
+    {
+      "name": "warmup",
+      "smoke": false,
+      "elapsedMs": 30002,
+      "cycles": 6,
+      "issued": 20,
+      "imported": 5,
+      "documents": 1,
+      "bytes": 174234,
+      "errors": 0,
+      "retransmits": 0,
+      "retryCount": 5,
+      "stats": {
+        "auth": {
+          "n": 6,
+          "p50": 75,
+          "p95": 111,
+          "p99": 111,
+          "max": 111
+        },
+        "accounting": {
+          "n": 24,
+          "p50": 45,
+          "p95": 73,
+          "p99": 87,
+          "max": 87
+        },
+        "session": {
+          "n": 6,
+          "p50": 246,
+          "p95": 426,
+          "p99": 426,
+          "max": 426
+        },
+        "print": {
+          "n": 1,
+          "p50": 730,
+          "p95": 730,
+          "p99": 730,
+          "max": 730
+        },
+        "import": {
+          "n": 1,
+          "p50": 765,
+          "p95": 765,
+          "p99": 765,
+          "max": 765
+        },
+        "issuance": {
+          "n": 1,
+          "p50": 878,
+          "p95": 878,
+          "p99": 878,
+          "max": 878
+        }
+      },
+      "eventLoopP95ms": 20.381695,
+      "cpu": {
+        "user": 1083368,
+        "system": 296469
+      },
+      "peakRSS": 399093760,
+      "before": {
+        "Innodb_deadlocks": 0,
+        "Innodb_row_lock_time": 888,
+        "Innodb_row_lock_waits": 1,
+        "Max_used_connections": 24,
+        "Queries": 1130,
+        "Slow_queries": 0,
+        "Threads_connected": 24
+      },
+      "after": {
+        "Innodb_deadlocks": 1,
+        "Innodb_row_lock_time": 1629,
+        "Innodb_row_lock_waits": 10,
+        "Max_used_connections": 24,
+        "Queries": 2626,
+        "Slow_queries": 0,
+        "Threads_connected": 24
+      }
+    },
+    {
+      "name": "baseline",
+      "smoke": false,
+      "elapsedMs": 180001,
+      "cycles": 36,
+      "issued": 120,
+      "imported": 30,
+      "documents": 0,
+      "bytes": 0,
+      "errors": 0,
+      "retransmits": 2,
+      "retryCount": 32,
+      "stats": {
+        "auth": {
+          "n": 36,
+          "p50": 63,
+          "p95": 114,
+          "p99": 118,
+          "max": 118
+        },
+        "accounting": {
+          "n": 144,
+          "p50": 40,
+          "p95": 64,
+          "p99": 310,
+          "max": 317
+        },
+        "session": {
+          "n": 36,
+          "p50": 243,
+          "p95": 477,
+          "p99": 507,
+          "max": 507
+        },
+        "import": {
+          "n": 6,
+          "p50": 320,
+          "p95": 443,
+          "p99": 443,
+          "max": 443
+        },
+        "issuance": {
+          "n": 6,
+          "p50": 425,
+          "p95": 469,
+          "p99": 469,
+          "max": 469
+        }
+      },
+      "eventLoopP95ms": 20.414463,
+      "cpu": {
+        "user": 2961516,
+        "system": 1217529
+      },
+      "peakRSS": 403677184,
+      "before": {
+        "Innodb_deadlocks": 1,
+        "Innodb_row_lock_time": 1629,
+        "Innodb_row_lock_waits": 10,
+        "Max_used_connections": 24,
+        "Queries": 2627,
+        "Slow_queries": 0,
+        "Threads_connected": 24
+      },
+      "after": {
+        "Innodb_deadlocks": 3,
+        "Innodb_row_lock_time": 2270,
+        "Innodb_row_lock_waits": 43,
+        "Max_used_connections": 24,
+        "Queries": 11617,
+        "Slow_queries": 0,
+        "Threads_connected": 24
+      }
+    },
+    {
+      "name": "with-pdf",
+      "smoke": false,
+      "elapsedMs": 1800002,
+      "cycles": 360,
+      "issued": 1200,
+      "imported": 300,
+      "documents": 60,
+      "bytes": 10454040,
+      "errors": 0,
+      "retransmits": 2,
+      "retryCount": 261,
+      "stats": {
+        "auth": {
+          "n": 360,
+          "p50": 56,
+          "p95": 108,
+          "p99": 178,
+          "max": 1468
+        },
+        "accounting": {
+          "n": 1440,
+          "p50": 38,
+          "p95": 66,
+          "p99": 102,
+          "max": 1410
+        },
+        "session": {
+          "n": 360,
+          "p50": 215,
+          "p95": 387,
+          "p99": 825,
+          "max": 2472
+        },
+        "print": {
+          "n": 60,
+          "p50": 629,
+          "p95": 832,
+          "p99": 1124,
+          "max": 1124
+        },
+        "issuance": {
+          "n": 60,
+          "p50": 767,
+          "p95": 1013,
+          "p99": 1206,
+          "max": 1206
+        },
+        "import": {
+          "n": 60,
+          "p50": 657,
+          "p95": 885,
+          "p99": 1247,
+          "max": 1247
+        }
+      },
+      "eventLoopP95ms": 20.398079,
+      "cpu": {
+        "user": 54724533,
+        "system": 12859914
+      },
+      "peakRSS": 416874496,
+      "before": {
+        "Innodb_deadlocks": 3,
+        "Innodb_row_lock_time": 2270,
+        "Innodb_row_lock_waits": 43,
+        "Max_used_connections": 24,
+        "Queries": 11618,
+        "Slow_queries": 0,
+        "Threads_connected": 24
+      },
+      "after": {
+        "Innodb_deadlocks": 19,
+        "Innodb_row_lock_time": 26885,
+        "Innodb_row_lock_waits": 387,
+        "Max_used_connections": 24,
+        "Queries": 100013,
+        "Slow_queries": 0,
+        "Threads_connected": 24
+      }
+    },
+    {
+      "name": "recovery",
+      "smoke": false,
+      "elapsedMs": 60001,
+      "cycles": 12,
+      "issued": 40,
+      "imported": 10,
+      "documents": 0,
+      "bytes": 0,
+      "errors": 0,
+      "retransmits": 0,
+      "retryCount": 10,
+      "stats": {
+        "auth": {
+          "n": 12,
+          "p50": 53,
+          "p95": 92,
+          "p99": 92,
+          "max": 92
+        },
+        "accounting": {
+          "n": 48,
+          "p50": 36,
+          "p95": 46,
+          "p99": 70,
+          "max": 70
+        },
+        "session": {
+          "n": 12,
+          "p50": 204,
+          "p95": 267,
+          "p99": 267,
+          "max": 267
+        },
+        "import": {
+          "n": 2,
+          "p50": 292,
+          "p95": 330,
+          "p99": 330,
+          "max": 330
+        },
+        "issuance": {
+          "n": 2,
+          "p50": 432,
+          "p95": 449,
+          "p99": 449,
+          "max": 449
+        }
+      },
+      "eventLoopP95ms": 20.283391,
+      "cpu": {
+        "user": 762467,
+        "system": 400399
+      },
+      "peakRSS": 410480640,
+      "before": {
+        "Innodb_deadlocks": 19,
+        "Innodb_row_lock_time": 26885,
+        "Innodb_row_lock_waits": 387,
+        "Max_used_connections": 24,
+        "Queries": 100014,
+        "Slow_queries": 0,
+        "Threads_connected": 24
+      },
+      "after": {
+        "Innodb_deadlocks": 19,
+        "Innodb_row_lock_time": 27105,
+        "Innodb_row_lock_waits": 392,
+        "Max_used_connections": 24,
+        "Queries": 102953,
+        "Slow_queries": 0,
+        "Threads_connected": 24
+      }
+    }
+  ],
+  "completed": {
+    "completed": true,
+    "smoke": false,
+    "count": 414
+  },
+  "raw1020MessagesAllPhases": 75
+}

@@ -1,0 +1,3 @@
+agent (phase2_agent, agent-quote)	9a2a45014f99a4bc60f8ba8a11bce651c09cdc56	53265022589	success	2027-01-02T07:17:17Z	2027-01-02T07:18:41Z	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53265022589/job/164952398537
+tenant-plans	9a2a45014f99a4bc60f8ba8a11bce651c09cdc56	53265022589	success	2027-01-02T07:16:23Z	2027-01-02T07:18:45Z	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53265022589/job/164952398451
+agent (phase_radsql, p0-presence)	9a2a45014f99a4bc60f8ba8a11bce651c09cdc56	53265022589	success	2027-01-02T07:17:36Z	2027-01-02T07:18:55Z	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53265022589/job/164952398459
