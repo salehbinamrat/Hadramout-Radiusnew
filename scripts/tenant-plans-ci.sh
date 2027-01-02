@@ -26,7 +26,11 @@ for scenario in plans plan-pressure; do
       V24_DISPOSABLE_DB=yes LAB_TMPDIR="$work" V24_CONCURRENT=yes LAB_DELAYED_START=yes \
       LAB_SCENARIO="$scenario" bash scripts/central-failover.lab.sh >"$transcript" 2>&1; then
     grep -E '^(configured|handlers_ready|PASS |LAB_FAILED )' "$transcript" | tail -4 || :
-    echo "::error::Disposable $scenario failed. Raw packet and SQL transcripts withheld."
+    # Extract only static step numbers, assertion locations and known error classes.
+    steps=$(grep -Eo '^LAB_STEP_FAILED [0-9]+' "$transcript" | tail -2 | paste -sd, || :)
+    testloc=$(grep -Eo '(plan-editions|central-failover|plan-sustained)\.lab\.cjs:[0-9]+' "$transcript" | head -2 | paste -sd, || :)
+    reason=$(grep -Eo 'EACCES|ENOENT|EADDRINUSE|ERR_[A-Z_]+|Permission denied|not found|P20[0-9]{2}|ERROR [0-9]{4}|MANAGEMENT_DENIED|configured|handlers_ready' "$transcript" | tail -3 | paste -sd, || :)
+    echo "::error::Disposable $scenario failed. $steps $testloc $reason. Raw packet and SQL transcripts withheld."
     exit 1
   fi
   grep -E '^PASS ' "$transcript"

@@ -2,6 +2,8 @@
 # Disposable lab only. Supply an unpacked Debian FreeRADIUS 3 template and optional package root.
 set -euo pipefail
 umask 077
+# Never include shell commands in diagnostics: fixture credentials are interpolated.
+trap 'echo "LAB_STEP_FAILED $LINENO" >&2' ERR
 [[ ${V24_DISPOSABLE_DB:-} == yes && $EUID != 0 && -z ${DATABASE_URL:-} ]] || exit 2
 [[ -f backend/tests/central-failover.lab.cjs && -f ${FR_TEMPLATE:?}/radiusd.conf ]] || exit 2
 P=${LAB_ROOT:-}

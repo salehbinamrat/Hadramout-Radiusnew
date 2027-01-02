@@ -146,7 +146,8 @@ export async function POST(request: NextRequest) {
       // A stock purchase need not have printable artwork. Never record a
       // different NAS's default or latest template as this receipt's design.
       const template = distributionAccess(agent).canPrint
-        ? await resolvePrintTemplate(tx, profile, agent.routerId, null).catch((error: unknown) => {
+        ? await resolvePrintTemplate({routerProfileTemplate:tx.routerProfileTemplate,
+            voucherTemplate:tx.voucherTemplate}, profile, agent.routerId, null).catch((error: unknown) => {
             if ((error as {code?:string}|null)?.code !== 'VALIDATION') throw error;
             return null;
           })
