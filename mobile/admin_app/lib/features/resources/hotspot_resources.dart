@@ -920,6 +920,26 @@ CrudConfig vouchersConfig({
     },
     canEdit: (_) => false,
     itemActions: [
+      CrudAction('استرجاع PDF للدفعة', Icons.restore_page_outlined, (ctx, v) async {
+        final generation = _api.uploads.generation;
+        final batch = str(v, 'batchCode') ?? '';
+        try {
+          final receipt = await _api.recoverBatch(batch);
+          if (!ctx.mounted || generation != _api.uploads.generation || !canOpenIssuedPdf()) return false;
+          final confirmed = await confirmAction(ctx, title: 'تجهيز الدفعة الأصلية',
+            message: '$batch · ${receipt.total} كرت · ${receipt.pages} صفحة. راجع النسخ السابقة. لن تُصدر كروت جديدة.',
+            confirmLabel: receipt.reprint ? 'إعادة تجهيز PDF' : 'فتح PDF');
+          if (!confirmed || !ctx.mounted || generation != _api.uploads.generation) return false;
+          await openIssuedBatches([(batch:batch, profile:receipt.profile, total:receipt.total,
+            pages:receipt.pages,label:'التصميم المثبت')], generation, reprint:receipt.reprint);
+        } catch (_) {
+          if (ctx.mounted && generation == _api.uploads.generation) {
+            ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('تعذر استرجاع الدفعة. راجع المخزون والتصميم والصلاحية.')));
+          }
+        }
+        return false;
+      }, anyPermission:const ['vouchers.print'], visible:(v) =>
+        v['pausedAt']==null && v['status']=='WAITING' && ApiClient.knownBatch(str(v,'batchCode')??'')),
       CrudAction('إزالة الكرت', Icons.delete_outline_rounded,
         (ctx,v)=>removeStock(ctx,'selected',{},[v['id']]),kind:ActionKind.danger,anyPermission:const ['global']),
       control('pause', 'تعليق وتجميد المدة', Icons.pause_circle_outline),

@@ -1,7 +1,7 @@
 import { requirePermission } from '@/server/middleware/api-auth';
 import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scope';
 import { workloadGuard } from '@/server/runtime/workload-guard';
-import { createBatchPdf } from '@/server/services/voucher-batch-pdf';
+import { createBatchPdf, recoverBatchLayout } from '@/server/services/voucher-batch-pdf';
 
 export const maxDuration = 300;
 
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
       const {summary}=await issueLayout(prisma,profile,routerId,templateId??null,quantity,voucherType);
       return Response.json({...summary,profile:profile.name,price:profile.sellingPrice},{headers:{'Cache-Control':'private, no-store'}});
     }
-    const pdf = await createBatchPdf(scope, body,async()=>{
+    const revalidate=async()=>{
       const allowed=await requirePermission('vouchers.print');
       const view=await requirePermission('vouchers.view');
       if(!allowed.authorized||!view.authorized||allowed.userId!==auth.userId||view.userId!==auth.userId)
@@ -36,7 +36,14 @@ export async function POST(request: Request) {
       if(live.isDenied||live.role!==scope.role||live.isGlobal!==scope.isGlobal||
          JSON.stringify(live.allowedRouterIds)!==JSON.stringify(scope.allowedRouterIds))
         throw Object.assign(new Error('تغيّر النطاق'),{code:'FORBIDDEN'});
-    });
+    };
+    if(body?.action==='recover'){
+      const receipt=await recoverBatchLayout(scope,body.batchCode);
+      await revalidate();
+      return Response.json(receipt,{headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+    }
+    const pdf = await createBatchPdf(scope,body,revalidate);
+
     return new Response(new Uint8Array(pdf), { headers: {
       'Content-Type': 'application/pdf','X-Content-Type-Options':'nosniff', 'Cache-Control': 'private, no-store',
       'Content-Disposition': 'inline; filename="' + body.batchCode + '.pdf"',

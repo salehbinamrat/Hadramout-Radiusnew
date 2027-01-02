@@ -66,28 +66,41 @@ void main() {
     final fixture = await lab.read();
     final api = ApiClient.instance;
     api.initForTest(lab);
-    final config = vouchersConfig(
-      reviewBatch: (title, message) async => message.isNotEmpty,
-      chooseQuantity: (label, proposed) async => proposed,
-    );
-    final key = config.fields!(null).singleWhere((f) => f.key == 'issueKey');
-    await config.create!({
-      'issueKey': key.initial,
-      'profileId': fixture['id'],
-      'quantity': 2,
-      'codeLength': 10,
-      'codeType': 'numeric',
-      'voucherType': 'same',
-      'stockOnly': true,
-      'destinations': ['system:*'],
-    });
+    final reopen = Platform.environment['V24_BRIDGE_REOPEN'] == 'yes';
+    if (!reopen) {
+      final config = vouchersConfig(
+        reviewBatch: (title, message) async => message.isNotEmpty,
+        chooseQuantity: (label, proposed) async => proposed,
+      );
+      final key = config.fields!(null).singleWhere((f) => f.key == 'issueKey');
+      await config.create!({
+        'issueKey': key.initial,
+        'profileId': fixture['id'],
+        'quantity': 2,
+        'codeLength': 10,
+        'codeType': 'numeric',
+        'voucherType': 'same',
+        'stockOnly': true,
+        'destinations': ['system:*'],
+      });
+    }
+    // Discard the previous active generation. Rebuild the whole receipt
+    // from the inventory reference without resubmitting create.
+    api.uploads.invalidate();
+    api.initForTest(lab);
+    final batch = fixture['webBatch'] as String;
+    final receipt = await api.recoverBatch(batch);
+    expect(receipt.pages, 1);
+    expect(receipt.total, 2);
+    expect(receipt.reprint, isTrue);
     final bytes = await api.issuedVoucherPdf(
-      fixture['webBatch'] as String, fixture['id'] as String, 2, true,
+      batch, receipt.profile, receipt.total, receipt.reprint,
     );
     expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
     expect(lab.calls, [
-      '/api/hotspot/voucher/scope',
-      '/api/hotspot/voucher/issue/part',
+      if (!reopen) '/api/hotspot/voucher/scope',
+      if (!reopen) '/api/hotspot/voucher/issue/part',
+      '/api/hotspot/voucher/issue/pdf',
       '/api/hotspot/voucher/issue/pdf',
     ]);
     process.stdin.writeln('done');

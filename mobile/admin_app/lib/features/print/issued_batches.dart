@@ -22,15 +22,16 @@ bool canOpenIssuedPdf() {
 
 /// This widget has no issuance callback. Even when a native viewer fails it
 /// can only request an already committed batch again, under live authorization.
-Future<void> openIssuedBatches(List<IssuedBatch> batches, int generation) async {
+Future<void> openIssuedBatches(List<IssuedBatch> batches, int generation, {bool reprint = false}) async {
   final ctx = _context;
   if (ctx == null || !ctx.mounted || batches.isEmpty ||
       generation != ApiClient.instance.uploads.generation || !canOpenIssuedPdf()) return;
-  await showDialog<void>(context:ctx,builder:(_)=>_Output(batches,generation));
+  await showDialog<void>(context:ctx,builder:(_)=>_Output(batches,generation,reprint));
 }
 
 class _Output extends StatefulWidget {
-  const _Output(this.batches,this.generation);
+  const _Output(this.batches,this.generation,this.reprint);
+  final bool reprint;
   final List<IssuedBatch> batches;
   final int generation;
   @override
@@ -45,6 +46,7 @@ class _OutputState extends State<_Output> {
   @override
   void initState() {
     super.initState();
+    if (widget.reprint) tried.addAll(widget.batches.map((b) => b.batch));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) deliver(widget.batches.first);
     });

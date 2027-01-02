@@ -37,6 +37,28 @@ function drawQr(doc: PDFKit.PDFDocument, value: string, x: number, y: number, w:
   doc.fill('#000000');
 }
 
+// Reconstruct only an existing, intact, printable receipt after a client
+// restart. The caller never supplies the profile, quantity or a new design.
+export async function recoverBatchLayout(scope:OperatorScope,batchCode:unknown) {
+  const blocked=()=>voucherInputError('الدفعة غير متاحة أو لم يعد كل مخزونها صالحًا للطباعة.','CONFLICT');
+  if (typeof batchCode!=='string'||!recognizedBatch.test(batchCode)||scope.isDenied||scope.role==='AGENT') throw blocked();
+  const stock=await readPrintStock({batchCode},scope,null);
+  if(!stock.rows.length)throw blocked();
+  const profileId=stock.rows[0].profileId;
+  const batch=await prisma.voucherIssueBatch.findUnique({where:{batchCode}});
+  if(!batch?.printDesignId || batch.batchCode!==batchCode || batch.total!==batch.issued ||
+    batch.total!==stock.rows.length || batch.total!==stock.stockVersions.size ||
+    stock.rows.some(v=>v.profileId!==profileId||v.batchCode!==batchCode||v.agentId))throw blocked();
+  const s=JSON.parse(batch.profileSnapshot);
+  if(s.transferred||(s.profileId&&s.profileId!==profileId)||(s.designId&&s.designId!==batch.printDesignId)||
+    (profileId.startsWith('plan-')&&!s.designId))throw blocked();
+  const design=await prisma.voucherPrintDesign.findUnique({where:{id:batch.printDesignId},select:{visualConfig:true}});
+  const config=design?.visualConfig as {size?:{width:number;height:number};a4?:Parameters<typeof pdfGrid>[2]}|null;
+  const grid=config?.size&&pdfGrid(config.size.width,config.size.height,config.a4??{},false);
+  if(!grid)throw blocked();
+  return {batchCode,profileId,totalQuantity:batch.total,pages:Math.ceil(batch.total/(grid.cols*grid.rows)),reprint:batch.printCount>0};
+}
+
 export async function createBatchPdf(scope: OperatorScope, body: Record<string, unknown> | null, revalidate?: (db:import('@prisma/client').Prisma.TransactionClient)=>Promise<void>, authorizedContact='') {
   const { batchCode, totalQuantity, profileId, templateId } = body ?? {};
   const agent=scope.role==='AGENT';

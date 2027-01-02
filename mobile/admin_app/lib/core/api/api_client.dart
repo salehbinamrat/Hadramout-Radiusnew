@@ -304,8 +304,22 @@ class ApiClient {
     }
   }
 
+  static bool knownBatch(String batch) =>
+      RegExp(r'^(?:BATCH-[a-f0-9]{24}|APP-[0-9]{10,20}-[0-9]{1,10}(?:-[0-9]{1,5})?)$').hasMatch(batch);
+
+  Future<({String profile, int total, int pages, bool reprint})> recoverBatch(String batch) async {
+    if (!knownBatch(batch)) throw const FormatException();
+    final r = await post('/api/hotspot/voucher/issue/pdf', data: {'action':'recover','batchCode':batch});
+    if (r is! Map || r['batchCode'] != batch || r['profileId'] is! String || r['reprint'] is! bool ||
+        r['totalQuantity'] is! int || r['pages'] is! int) throw const FormatException();
+    final total = r['totalQuantity'] as int;
+    final pages = r['pages'] as int;
+    if (total < 1 || total > 25000 || pages < 1 || pages > total) throw const FormatException();
+    return (profile:r['profileId'] as String,total:total,pages:pages,reprint:r['reprint'] as bool);
+  }
+
   Future<Uint8List> issuedVoucherPdf(String batch, String profile, int total, bool reprint) async {
-    if (!RegExp(r'^BATCH-[a-f0-9]{24}$').hasMatch(batch) || total < 1 || total > 25000 ||
+    if (!knownBatch(batch) || total < 1 || total > 25000 ||
         profile.isEmpty) throw const FormatException();
     final generation = uploads.generation;
     final res = await _dio.post<List<int>>('/api/hotspot/voucher/issue/pdf',data:{

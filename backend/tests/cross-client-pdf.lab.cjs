@@ -1,7 +1,7 @@
 // Private stdin/stdout transport for the Flutter admin test. No HTTP listener,
 // no production identity and no PDFs on disk. Use a fresh, disposable schema.
 const {randomUUID,randomBytes}=require('node:crypto');
-const {readFileSync}=require('node:fs');
+const {readFileSync,writeFileSync}=require('node:fs');
 const assert=require('node:assert/strict');
 const {createInterface}=require('node:readline');
 const ts=require('typescript');
@@ -19,7 +19,11 @@ async function run(){
   const {issueVoucherParts}=require('../../frontend/src/lib/voucher-issuance.ts');
   const {readVoucherFile}=require('../../frontend/src/lib/voucher-print-preview.ts');
   const {extractText}=await import('unpdf');
-  const id='bridge'+randomBytes(5).toString('hex');
+  const file=process.env.V24_BRIDGE_RECEIPT;
+  const reopen=process.env.V24_BRIDGE_REOPEN==='yes';
+  const saved=reopen?JSON.parse(readFileSync(file,'utf8')):null;
+  const id=reopen?saved.id:'bridge'+randomBytes(5).toString('hex');
+  assert.match(id,/^bridge[a-f0-9]{10}$/);
   const session={user:{id,username:id,role:'SUPER_ADMIN'}};
   const root='/api/hotspot/voucher/';
   function load(route){
@@ -51,25 +55,41 @@ async function run(){
   };
   try{
     const salesBefore=await db.transaction.count();
-    await db.adminUser.create({data:{id,username:id,name:'Fixture',role:'SUPER_ADMIN',password:'disabled-fixture'}});
-    const image=await require('sharp')({create:{width:60,height:30,channels:3,background:'#fefefa'}}).png().toBuffer();
-    const item={id:'code',field:'username',text:'',x:5,y:7,width:50,height:12,color:'#103355',align:'center',fontPt:14,bold:true};
-    const visualConfig={size:{width:60,height:30},fit:'fill',mode:'same',items:[item],a4:{columns:3,rows:7,gapMm:3,marginMm:6}};
-    await db.voucherTemplate.create({data:{id,name:id,htmlTemplate:'fixture',visualConfig,backgroundImage:'data:image/png;base64,'+image.toString('base64')}});
-    await db.hotspotProfile.create({data:{id,name:id,costPrice:150,sellingPrice:200,resellerFee:50,speed:'1M/2M',
-      validityUnit:'DAYS',validityValue:7,voucherTemplateId:id}});
-    const checked=await (await server(root+'scope',system)).json();
-    const webBatch='BATCH-'+randomBytes(12).toString('hex');
-    const options={profileId:id,routerId:'',agentId:'',prefix:'',codeLength:10,voucherType:'same',codeType:'numeric',
-      scopeIntent:{...system,confirmSystem:true},scopeDigest:checked.digest,allRadius:true,extraRouterIds:[]};
-    await issueVoucherParts({operatorId:id,batchCode:webBatch,confirmed:0,totalQuantity:2,options},
-      async data=>(await server(root+'issue/part',data)).json(),receipt=>assert.equal(receipt.confirmed,2));
+    const recover=async batchCode=>server(root+'issue/pdf',{action:'recover',batchCode});
+    const webBatch=reopen?saved.mobileBatch:'BATCH-'+randomBytes(12).toString('hex');
+    assert.match(webBatch,/^BATCH-[a-f0-9]{24}$/);
     const open=async batch=>verify(await server(root+'issue/pdf',{batchCode:batch,profileId:id,totalQuantity:2,templateId:id}),batch);
-    await open(webBatch);
-    let mobileBatch,delivered=false;
+    let options;
+    if(!reopen){
+      await db.adminUser.create({data:{id,username:id,name:'Fixture',role:'SUPER_ADMIN',password:'disabled-fixture'}});
+      const image=await require('sharp')({create:{width:60,height:30,channels:3,background:'#fefefa'}}).png().toBuffer();
+      const item={id:'code',field:'username',text:'',x:5,y:7,width:50,height:12,color:'#103355',align:'center',fontPt:14,bold:true};
+      const visualConfig={size:{width:60,height:30},fit:'fill',mode:'same',items:[item],a4:{columns:3,rows:7,gapMm:3,marginMm:6}};
+      await db.voucherTemplate.create({data:{id,name:id,htmlTemplate:'fixture',visualConfig,backgroundImage:'data:image/png;base64,'+image.toString('base64')}});
+      await db.hotspotProfile.create({data:{id,name:id,costPrice:150,sellingPrice:200,resellerFee:50,speed:'1M/2M',
+        validityUnit:'DAYS',validityValue:7,voucherTemplateId:id}});
+      const checked=await (await server(root+'scope',system)).json();
+
+      options={profileId:id,routerId:'',agentId:'',prefix:'',codeLength:10,voucherType:'same',codeType:'numeric',
+        scopeIntent:{...system,confirmSystem:true},scopeDigest:checked.digest,allRadius:true,extraRouterIds:[]};
+      await issueVoucherParts({operatorId:id,batchCode:webBatch,confirmed:0,totalQuantity:2,options},
+        async data=>(await server(root+'issue/part',data)).json(),receipt=>assert.equal(receipt.confirmed,2));
+      await open(webBatch);
+      await assert.rejects(recover('APP-1234567890-0'));
+      await assert.rejects(recover('BATCH-'+randomBytes(12).toString('hex')));
+    }
+    let mobileBatch=reopen?saved.webBatch:undefined,delivered=false,recovered=false;
     async function call(path,data){
       if(path===root+'issue/pdf'){
         assert.equal(data.batchCode,webBatch);
+        if(data.action==='recover'){
+          const response=await recover(webBatch);
+          assert.deepEqual(await response.clone().json(),{
+            batchCode:webBatch,profileId:id,totalQuantity:2,pages:1,reprint:true,
+          });
+          recovered=true;
+          return response;
+        }
         assert.equal(data.reprint,true);
         const response=await server(path,data);
         await verify(response,webBatch);
@@ -90,7 +110,8 @@ async function run(){
       return server(path,data);
     }
     if(process.argv.includes('--self-test')){
-      await call(root+'issue/part',{...options,part:1,issueKey:randomUUID(),quantity:2,totalQuantity:2});
+      if(!reopen)await call(root+'issue/part',{...options,part:1,issueKey:randomUUID(),quantity:2,totalQuantity:2});
+      await call(root+'issue/pdf',{batchCode:webBatch,action:'recover'});
       await call(root+'issue/pdf',{batchCode:webBatch,profileId:id,totalQuantity:2,templateId:'@original',reprint:true});
     }else{
       const write=data=>process.stdout.write('LAB:'+JSON.stringify(data)+'\n');
@@ -103,15 +124,24 @@ async function run(){
         write({status:res.status,headers:Object.fromEntries(res.headers),bytes:Buffer.from(await res.arrayBuffer()).toString('base64')});
       }
     }
-    assert.ok(mobileBatch&&delivered);
+    assert.ok(mobileBatch&&delivered&&recovered);
     assert.equal(await count(),4);
-    for(const [batchCode,printCount] of [[mobileBatch,1],[webBatch,2]]){
+    for(const [batchCode,printCount] of [[mobileBatch,reopen?2:1],[webBatch,2]]){
       const batch=await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode}});
       assert.equal(batch.issued,2);
       assert.equal(batch.printCount,printCount);
       assert.ok(batch.printDesignId);
     }
     assert.equal(await db.transaction.count(),salesBefore);
+    if(!reopen && file){
+      // Only opaque references. The new process must recover the template,
+      // scope and intact stock from the authenticated database lookup.
+      writeFileSync(file,JSON.stringify({id,mobileBatch,webBatch}),{flag:'wx',mode:0o600});
+    }
+    const first=await db.hotspotVoucher.findFirstOrThrow({where:{batchCode:webBatch}});
+    await db.hotspotVoucher.update({where:{id:first.id},data:{pausedAt:new Date()}});
+    await assert.rejects(recover(webBatch));
+    assert.equal(await count(),4);
   }finally{await db.$disconnect();}
 }
 run().then(()=>{process.exitCode=0;},error=>{

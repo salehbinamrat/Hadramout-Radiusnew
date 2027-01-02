@@ -146,14 +146,17 @@ jobs:
           channel: stable
           flutter-version: '3.47.9'
           cache: true
-      - name: M13 M14 isolated Flutter and web PDF handoff
+      - name: M13 M14 M45 isolated Flutter and web PDF handoff
         if: matrix.lab == 'voucher-issue'
         working-directory: mobile/admin_app
         run: |
           set -euo pipefail
           export NEXTAUTH_SECRET="$(openssl rand -hex 32)"
           bash ../scripts/ci-flutter-check.sh install
+          scratch=$(mktemp -d)
+          export V24_BRIDGE_RECEIPT="$scratch/reference.json"
           bash ../scripts/ci-flutter-test.sh --no-pub test/lab/cross_client.dart
+          V24_BRIDGE_REOPEN=yes bash ../scripts/ci-flutter-test.sh --no-pub test/lab/cross_client.dart
 
   tenant-plans:
     runs-on: ubuntu-latest
