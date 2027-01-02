@@ -876,7 +876,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
     catch { tab?.close(); }
   }
   const total = separate ? lines.reduce((sum, line) => sum + line.total, 0) : quantity;
-  async function useReadyFile(batchCode:string,purpose:'open'|'download'){
+  async function deliverReadyFile(batchCode:string,purpose:'open'|'download'){
     const file=ready[batchCode];
     if(!file||processing.current)return;
     processing.current=true;
@@ -994,8 +994,8 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
                   <p className="text-sm">الكمية {batch.total}</p>
                   <bdi dir="ltr" className="block font-mono text-xs break-all">{batch.batchCode}</bdi>
                   <div className="flex flex-wrap items-center gap-3">
-                  {ready[batch.batchCode]&&<button type="button" className="underline whitespace-nowrap" onClick={()=>useReadyFile(batch.batchCode,'open')}>فتح PDF</button>}
-                  {ready[batch.batchCode]&&<button type="button" className="underline whitespace-nowrap" onClick={()=>useReadyFile(batch.batchCode,'download')}>تنزيل الملف</button>}
+                  {ready[batch.batchCode]&&<button type="button" className="underline whitespace-nowrap" onClick={()=>deliverReadyFile(batch.batchCode,'open')}>فتح PDF</button>}
+                  {ready[batch.batchCode]&&<button type="button" className="underline whitespace-nowrap" onClick={()=>deliverReadyFile(batch.batchCode,'download')}>تنزيل الملف</button>}
                   {!batch.print&&<span className="text-sm">مخزون فقط · {batch.unavailable}</span>}
                   {batch.print && rights['vouchers.print'] &&
                     rights['vouchers.qr'] &&

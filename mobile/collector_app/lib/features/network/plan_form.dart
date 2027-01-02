@@ -100,7 +100,7 @@ class _PlanFormState extends State<PlanForm> {
         if (mayFee && text('fee').isNotEmpty) 'fee':int.parse(text('fee')),
         if (mayCost) 'cost':int.tryParse(text('cost')),
         for (final k in ['startsAt','endsAt'])
-          k: text(k) == _aden(p?[k]) ? p?[k] : _utc(text(k)),
+          k: p != null && text(k) == _aden(p[k]) ? p[k] : _utc(text(k)),
         'kind':'routers','ids':selected.toList(),
         'prepareUnlinked':widget.sites.any((s) => selected.contains(s['id']) && s['linked'] != true),
         'templateAction':template == null ? 'KEEP_EXISTING' : 'REPLACE_TEMPLATE',
