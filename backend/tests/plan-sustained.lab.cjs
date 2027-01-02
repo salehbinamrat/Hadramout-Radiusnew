@@ -35,7 +35,7 @@ module.exports = async function sustained({db,scope,actor,generate,print,request
   const reference=()=> 'BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
   const report=(v)=>console.log('SUSTAINED '+JSON.stringify(v));
   report({smoke,period,budget,profile:'two NAS, two listeners, two issue requests, one replay, import five public cards, print 1000'});
-  let count=0;
+  let count=0, totalErrors=0;
   const phase=async(name,seconds,pdf)=>{
     const baseline=await status();
     const cpu=process.cpuUsage();
@@ -57,7 +57,9 @@ module.exports = async function sustained({db,scope,actor,generate,print,request
       issued+=20;
     };
     const ingest=async()=>{
-      const cards=Array.from({length:5},()=>randomUUID().replaceAll('-','').slice(0,14));
+      // A bare hex digest can look like an exponential spreadsheet value.
+      // Keep the importer's rejection of ambiguous numeric notation intact.
+      const cards=Array.from({length:5},()=>'L'+randomUUID().replaceAll('-','').slice(0,14));
       const source=await readVoucherFile('fixture.txt',Buffer.from(cards.join('\n')),'username_only');
       const req={profileId:'test-profile',routerId:'loopback-lab',batchCode:'IMPORT-'+randomUUID(),action:'preview'};
       const preview=await importStock(scope,req,source);
@@ -106,9 +108,9 @@ module.exports = async function sustained({db,scope,actor,generate,print,request
         ]);
         const failed=all.filter(v=>v.status==='rejected');
         errors+=failed.length;
-        if(errors){
+        if(failed.length){
           report({name,cycles,errors,failures:all.flatMap((r,i)=>r.status==='rejected'?[{slot:i,sql:r.reason?.meta?.driverAdapterError?.cause?.originalCode??r.reason?.meta?.code,code:r.reason?.code??'error',type:r.reason?.constructor?.name,importLine:r.reason?.stack?.match(/import-stock.ts:(\d+)/)?.[1],line:r.reason?.stack?.match(/sustained.lab.cjs:(\d+)/)?.[1]}]:[])});
-          throw Error('Sustained lab refused a missing acknowledgement or inconsistent result');
+          totalErrors+=failed.length;
         }
         peakRSS=Math.max(peakRSS,process.memoryUsage().rss);
         cycles++;
@@ -129,6 +131,9 @@ module.exports = async function sustained({db,scope,actor,generate,print,request
   const normal=await phase('baseline',smoke?1:180,false);
   const loaded=await phase('with-pdf',smoke?1:1800,true);
   await phase('recovery',smoke?1:60,false);
+  // Complete all measurement windows even on failed cycles. Losing a
+  // receipt or a ledger mismatch always fails the entire qualification.
+  assert.equal(totalErrors,0,'failed cycles in the sustained lab');
   if(!smoke){
     for(const result of [normal,loaded]){
       assert.ok(result.auth.p95<=budget.auth && result.accounting.p95<=budget.accounting);
