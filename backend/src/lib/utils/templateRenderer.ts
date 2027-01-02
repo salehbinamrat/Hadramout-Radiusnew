@@ -11,7 +11,8 @@ interface VoucherData {
     name?: string
     validityValue?: number
     validityUnit?: string
-    usageQuota?: number | null
+    usageQuota?: bigint | number | null
+    printedQuota?: string
     usageDuration?: number | null
   }
   router?: {
@@ -62,7 +63,7 @@ export function renderVoucherTemplate(
     html = html.replace(/\{\$vs\['validity'\]\}/g, validityFormatted)
 
     // Replace quota and duration
-    const quotaFormatted = formatQuota(vs.profile?.usageQuota)
+    const quotaFormatted = formatQuota(vs.profile?.usageQuota, vs.profile?.printedQuota)
     const durationFormatted = formatDuration(vs.profile?.usageDuration)
     html = html.replace(/\{\$vs\['quota'\]\}/g, quotaFormatted)
     html = html.replace(/\{\$vs\['duration'\]\}/g, durationFormatted)
@@ -119,12 +120,14 @@ function formatValidity(value: number, unit: string): string {
 /**
  * Format quota display (bytes to GB/MB)
  */
-function formatQuota(bytes: number | null | undefined): string {
-  if (!bytes) return 'Unlimited'
-  const gb = bytes / (1024 * 1024 * 1024)
-  if (gb >= 1) return `${gb.toFixed(2)} GB`
-  const mb = bytes / (1024 * 1024)
-  return `${mb.toFixed(2)} MB`
+function formatQuota(bytes: bigint | number | null | undefined, printed?: string): string {
+  // Use the same historical output as PDFKit. Never insert arbitrary HTML.
+  if (printed !== undefined) {
+    return typeof printed === 'string' && /^(?:غير محدود|غير موثق|[0-9]{1,19}(?:\.[0-9]{1,40})? (?:[KMGT]i?)?B)$/.test(printed) ? printed : 'غير موثق'
+  }
+  if (bytes === null) return 'غير محدود'
+  if (bytes === undefined || bytes < 0 || (typeof bytes !== 'bigint' && !Number.isSafeInteger(bytes))) return 'غير موثق'
+  return String(bytes) + ' B'
 }
 
 /**

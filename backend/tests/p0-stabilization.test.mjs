@@ -55,6 +55,20 @@ test('M25 distinguish missing quota, explicit unlimited, exhausted and exact his
   assert.equal(fields('3000000000','MB').quota,'3000 MB');
   assert.equal(fields('3145728000','MiB').quota,'3000 MiB');
   assert.equal(fields('9223372036854775807','B').quota,'9223372036854775807 B');
+  const {renderVoucherTemplate}=load('backend/src/lib/utils/templateRenderer.ts');
+  const legacy=(printedQuota,usageQuota)=>renderVoucherTemplate("{$vs['quota']}",[{
+    code:'0000000001',total:500,profile:{printedQuota,usageQuota},
+  }]).trim();
+  for(const [value,unit] of [['3000000000','MB'],['3145728000','MiB'],['9223372036854775807','B']]){
+    const label=fields(value,unit).quota;
+    assert.equal(legacy(label),label);
+  }
+  assert.equal(legacy(undefined,9223372036854775807n),'9223372036854775807 B');
+  assert.equal(legacy(undefined,0n),'0 B');
+  assert.equal(legacy(undefined,null),'غير محدود');
+  assert.equal(legacy(undefined,Number.MAX_SAFE_INTEGER+1),'غير موثق');
+  assert.equal(legacy('<img onerror=alert(1)>'),'غير موثق');
+
 });
 
 test('local writes deny absent ownership, missing scope, missing RADIUS classification and RADIUS accounts', () => {

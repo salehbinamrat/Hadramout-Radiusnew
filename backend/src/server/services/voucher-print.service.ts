@@ -288,8 +288,8 @@ export async function printVoucherHtml(
         }
         return renderVoucherTemplate(template.htmlTemplate, [{
           code: escapeHtml(v.code), secret: escapeHtml(passwordDisplay), total: v.snapshotSellingPrice ?? null,
-          profile: { name: escapeHtml(v.profile.name), validityValue: v.profile.validityValue,
-            validityUnit: v.profile.validityUnit, usageQuota: v.profile.usageQuota == null ? null : Number(v.profile.usageQuota),
+          profile: { name: escapeHtml(evidence(v).fields?.profile ?? v.profile.name), validityValue: v.profile.validityValue,
+            validityUnit: v.profile.validityUnit, printedQuota: evidence(v).fields?.quota ?? 'غير موثق',
             usageDuration: v.profile.usageDuration ?? undefined },
           router: v.router ? { name: escapeHtml(v.router.name), shortname: escapeHtml((v.router as { shortname?: string }).shortname || '') } : undefined,
         }], { currencyCode: 'YER', companyName: escapeHtml(networkName) });
