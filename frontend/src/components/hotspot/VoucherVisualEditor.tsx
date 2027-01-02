@@ -18,6 +18,7 @@ import {
   cardImageDimensionsAllowed,
   compileVisualDesignToHtml,
   recoverLegacyLayout,
+  innerRasterBounds,
   type A4PrintSettings,
   type CardElement,
   type CardField,
@@ -105,6 +106,37 @@ export default function VoucherVisualEditor({
 
   const fileLock = useRef(false);
   const imageRef = useRef<string | null>(null);
+  const raster = useRef<HTMLImageElement>(null);
+  const [border, setBorder] = useState<ReturnType<typeof innerRasterBounds>>(null);
+  const [beforeCrop, keepOriginal] = useState<string | null>(null);
+  function inspectBackground(source: HTMLImageElement) {
+    try { setBorder(innerRasterBounds(source)); }
+    catch { setBorder(null); }
+  }
+
+  function cropBackground() {
+    const source=raster.current;
+    if (!border || !source?.complete || !backgroundDataUrl || fileLock.current) return;
+    const {left,top,width,height}=border;
+    try {
+      const output=document.createElement('canvas');
+      output.width=width;
+      output.height=height;
+      const context=output.getContext('2d');
+      if(!context)throw new Error('canvas');
+      context.drawImage(source,left,top,width,height,0,0,width,height);
+      const cropped=output.toDataURL('image/png');
+      designImageFromDataUrl(cropped);
+      keepOriginal(backgroundDataUrl);
+      setBorder(null);
+      setImage(cropped);
+      setBackgroundDataUrl(cropped);
+      setError('');
+    } catch {
+      setError('تعذّر قص الخلفية ضمن حد الصورة 5 MB. بقيت الخلفية الأصلية.');
+    }
+  }
+
   const imageGeneration = useRef(0);
   const serial = useRef(2);
   const canvas = useRef<HTMLDivElement>(null);
@@ -255,6 +287,7 @@ export default function VoucherVisualEditor({
       designImageFromDataUrl(dataUrl);
       if (imageRef.current?.startsWith('blob:')) URL.revokeObjectURL(imageRef.current);
       imageRef.current = candidate;
+      keepOriginal(null); setBorder(null);
       setImage(candidate);
       setBackgroundDataUrl(dataUrl);
     } catch {
@@ -270,6 +303,7 @@ export default function VoucherVisualEditor({
     imageGeneration.current++;
     if (imageRef.current?.startsWith('blob:')) URL.revokeObjectURL(imageRef.current);
     imageRef.current = null;
+    keepOriginal(null); setBorder(null);
     setImage(null);
     setBackgroundDataUrl(null);
     setError('');
@@ -598,6 +632,7 @@ export default function VoucherVisualEditor({
       drag.current = null;
       if (imageRef.current?.startsWith('blob:')) URL.revokeObjectURL(imageRef.current);
       imageRef.current = url;
+      keepOriginal(null); setBorder(null);
       setImage(url);
       setBackgroundDataUrl(importedDataUrl);
       url = null;
@@ -816,6 +851,17 @@ export default function VoucherVisualEditor({
                 </label>
               </div>
 
+              {beforeCrop ? <button type="button" className={button} onClick={()=>{
+                setImage(beforeCrop);setBackgroundDataUrl(beforeCrop);keepOriginal(null);
+              }}>تراجع عن قص الخلفية</button> : border && (
+                <div className="rounded-lg border border-amber-500 p-3 text-sm">
+                  للصورة حواف بيضاء داخل التصميم. القص الاختياري يُبقي أبعاد الكرت والملاءمة كما اخترتها.
+                  <button type="button" className={button} onClick={cropBackground}>
+                    قص الحواف البيضاء إلى {border.width} × {border.height} بكسل
+                  </button>
+                </div>
+              )}
+
               {/* A4 Sheet settings */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-lg border border-border p-2.5">
                 <MeasurementSelect label="الأعمدة (A4)" min={1} max={12} value={a4.distribution==='auto'?layout?.cols||1:a4.columns} whole onChange={columns=>setA4({...a4,columns,distribution:'manual'})}/>
@@ -841,7 +887,7 @@ export default function VoucherVisualEditor({
                   style={{ width: '100%', maxWidth: Math.min(700, size.width * 8), aspectRatio: `${size.width}/${size.height}` }}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {image && <img src={image} alt="خلفية الكرت" className="pointer-events-none absolute inset-0 h-full w-full" style={{ objectFit: fit }} />}
+                  {image && <img ref={raster} src={image} onLoad={event=>inspectBackground(event.currentTarget)} alt="خلفية الكرت" className="pointer-events-none absolute inset-0 h-full w-full" style={{ objectFit: fit }} />}
                   {visibleItems.map((item) => (
                     <button
                       key={item.id}

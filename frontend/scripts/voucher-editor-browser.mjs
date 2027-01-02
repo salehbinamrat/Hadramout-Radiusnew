@@ -99,6 +99,25 @@ try{
  console.log('PASS G11 immediate capacity, overflow correction and auto layout for all six controls in Chromium');
  // Use Chromium's own encoder to create a valid raster image, no remote asset.
  const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=180;c.height=70;const ctx=c.getContext('2d');ctx.fillStyle='#176e61';ctx.fillRect(0,0,180,70);return c.toDataURL('image/png').split(',')[1];});
+ const bordered=await page.evaluate(()=>{
+   const c=document.createElement('canvas');c.width=180;c.height=70;
+   const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,180,70);
+   ctx.fillStyle='#176e61';ctx.fillRect(3,4,170,61);
+   return c.toDataURL().split(',')[1];
+ });
+ const fit=page.getByRole('combobox',{name:'ملاءمة الصورة'});
+ await fit.selectOption('fill');
+ await upload.setInputFiles({name:'border.png',mimeType:'image/png',buffer:Buffer.from(bordered,'base64')});
+ const crop=page.getByRole('button',{name:/قص الحواف البيضاء إلى 170 × 61/});
+ await crop.waitFor();
+ assert.equal(await image.evaluate(img=>img.naturalWidth),180);
+ await crop.click();
+ await page.waitForFunction(()=>document.querySelector('img')?.naturalWidth===170);
+ assert.deepEqual([await fit.inputValue(),await width.inputValue(),await height.inputValue()],['fill','90','19']);
+ await page.getByRole('button',{name:'تراجع عن قص الخلفية'}).click();
+ await crop.waitFor();
+ assert.equal(await image.evaluate(img=>img.naturalWidth),180);
+ console.log('PASS original raster untouched until explicit trim, undo restores pixels without changing size or fill');
  await upload.setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
  await image.waitFor({state:'visible'});
  console.log('CHECK: image decoded; select accessible preview mode');

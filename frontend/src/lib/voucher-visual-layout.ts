@@ -260,3 +260,38 @@ export function recoverLegacyLayout(html: string) {
   const roundTrip = compileVisualDesignToHtml({ ...draft, backgroundDataUrl: 'placeholder', backgroundPlaceholder: true });
   return roundTrip === html ? draft : null;
 }
+
+// Inspect only the original raster. Never capture the editor, text or QR.
+// Scan in strips so detection does not allocate another full-size bitmap.
+export function innerRasterBounds(image: HTMLImageElement) {
+  const w=image.naturalWidth,h=image.naturalHeight;
+  if (!cardImageDimensionsAllowed(w,h)) return null;
+  const strip=document.createElement('canvas');
+  strip.width=w;
+  strip.height=Math.min(64,h);
+  const ctx=strip.getContext('2d',{willReadFrequently:true});
+  if (!ctx) return null;
+  let left=w,right=-1,top=h,bottom=-1;
+  for(let y=0;y<h;y+=strip.height){
+    const height=Math.min(strip.height,h-y);
+    ctx.clearRect(0,0,w,height);
+    ctx.drawImage(image,0,y,w,height,0,0,w,height);
+    const pixels=ctx.getImageData(0,0,w,height).data;
+    for(let row=0;row<height;row++){
+      const white=(x:number)=>{
+        const start=4*(row*w+x);
+        return pixels[start]===255 && pixels[start+1]===255 && pixels[start+2]===255 && pixels[start+3]===255;
+      };
+      let first=0,last=w-1;
+      while(first<w && white(first))first++;
+      if(first===w)continue;
+      while(last>first && white(last))last--;
+      if(top===h)top=y+row;
+      bottom=y+row;
+      left=Math.min(left,first);
+      right=Math.max(right,last);
+    }
+  }
+  if(right<left || (!left&&!top&&right===w-1&&bottom===h-1))return null;
+  return {left,top,width:right-left+1,height:bottom-top+1};
+}
