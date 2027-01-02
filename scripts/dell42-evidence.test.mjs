@@ -82,3 +82,29 @@ test('two signed guests reserve GitHub step notices for their final reports', as
   const commands=scripts.join('\n').match(/::notice::[A-Za-z0-9_]+/g);
   assert.deepEqual(commands?.sort(),['::notice::DELEGATION46_WORKER_LAB','::notice::HISTORICAL_PLAN50_CONTROL']);
 });
+
+test('isolated negative worker fixtures sign distinct canonical 45 and 50 messages before transition denial', async () => {
+  const {readFileSync} = await import('node:fs');
+  const {runInNewContext} = await import('node:vm');
+  const {createHash,generateKeyPairSync,sign,verify} = await import('node:crypto');
+  const {PLANS50,maintenanceMessage} = await import('./dell42-maintenance-permit.mjs');
+  const source = readFileSync(new URL('./dell42-worker-guest.sh',import.meta.url),'utf8');
+  const begin=source.indexOf('const wrongChain=');
+  const end=source.indexOf("put('/root/dell42-bundle/maintenance.json'",begin);
+  assert.ok(begin>0 && end>begin);
+  const pair=generateKeyPairSync('ed25519');
+  const value={repository:'salehbinamrat/Hadramout-Radiusnew',publisherSha256:'c'.repeat(64),expiresAt:Date.now()+60000};
+  const writes=new Map();
+  runInNewContext(source.slice(begin,end),{
+    UNIFIED45,PLANS50,value,plans:true,pair,sign,createHash,maintenanceMessage,Buffer,
+    candidate:target,trial:Buffer.from('fixture'),git:()=>'b'.repeat(40),put:(path,data)=>writes.set(path,data),
+  });
+  for (const [folder,format] of [['delegation-negative',UNIFIED45],['plan-tree-negative',PLANS50]]) {
+    const prefix='/root/'+folder+'/maintenance.';
+    const permit=JSON.parse(writes.get(prefix+'json'));
+    assert.equal(permit.format,format.format);
+    assert.equal(permit.target,target);
+    assert.ok(verify(null,Buffer.from(maintenanceMessage(permit)),pair.publicKey,writes.get(prefix+'sig')));
+    assert.throws(()=>maintenanceMessage({...permit,unrecognized:true}));
+  }
+});

@@ -34,13 +34,6 @@ expect_dropin_denial() {
     exit 1
   fi
   grep -qx MAINTENANCE_RECOVERY_DROPIN_HOLD /opt/dell42-denied.log
-  if $plans; then
-    if bash /root/delegation-source/scripts/install-dell42-maintenance.sh /root/plan-tree-negative >/opt/deny-plan-tree.log 2>&1; then
-      echo '::error::A new application tree reused historical plans50 approval'
-      exit 1
-    fi
-    grep -qx DELL42_MAINTENANCE_HOLD /opt/deny-plan-tree.log
-  fi
   sha256sum -c /opt/dell42-worker-before
   [[ ! -e $private/dell42-install.pending && ! -e $private/dell42-maintenance.json ]]
 }
@@ -335,7 +328,10 @@ const wrongChain={...UNIFIED45,repository:value.repository,publisherSha256:value
   target:candidate,tree:git('rev-parse',candidate+'^{tree}'),
   archiveSha256:createHash('sha256').update(trial).digest('hex'),archiveSize:trial.length};
 if (plans) {
-  const wrongTree={...wrongChain,...PLANS50};
+  // Keep the envelope only. Schema 45 has an extra billing digest which
+  // would make the 50 permit invalid before testing the tree boundary.
+  const {repository,publisherSha256,expiresAt,target,tree,archiveSha256,archiveSize}=wrongChain;
+  const wrongTree={...PLANS50,repository,publisherSha256,expiresAt,target,tree,archiveSha256,archiveSize};
   put('/root/plan-tree-negative/maintenance.json',JSON.stringify(wrongTree));
   put('/root/plan-tree-negative/maintenance.sig',sign(null,Buffer.from(maintenanceMessage(wrongTree)),pair.privateKey));
 }
@@ -379,6 +375,13 @@ DIAGNOSTIC
     exit 1
   fi
   grep -qx DELL42_MAINTENANCE_HOLD /opt/deny46.log || { echo '::error::Did not reach the schema 46 transition denial'; exit 1; }
+  if $plans; then
+    if bash /root/delegation-source/scripts/install-dell42-maintenance.sh /root/plan-tree-negative >/opt/deny-plan-tree.log 2>&1; then
+      echo '::error::A new application tree reused historical plans50 approval'
+      exit 1
+    fi
+    grep -qx DELL42_MAINTENANCE_HOLD /opt/deny-plan-tree.log
+  fi
   sha256sum -c /opt/dell42-worker-before
   [[ ! -e $private/dell42-install.pending && ! -e $private/dell42-maintenance.json ]]
   [[ $(sql 'SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL') == 43 ]]

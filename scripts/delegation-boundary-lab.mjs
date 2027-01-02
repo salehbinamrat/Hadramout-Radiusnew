@@ -37,7 +37,7 @@ export function checkDelegationBoundary(target) {
   next.set('backend/src/server/services/radius','6d4ec0b163d264a0765c77868ce16152ecb8b721');
   checkStep(release50,target,[...next],[
     ['backend/src/server/services/radius/attempts.ts','c7dc10e7af586694dbc816d71fc376978402dc70','3c2311741562ad76cadefdfd64d2371be73df3f0'],
-    ['scripts/dell42-worker-guest.sh','6355a038bedc3b430512926e71946bff0527a412','5798bbb9eeceeafdda7833ae0747b69cc06625cc'],
+    ['scripts/dell42-worker-guest.sh','6355a038bedc3b430512926e71946bff0527a412','04d21f809537865246caa39b800dfebc3a757b82'],
   ],[...maintenanceChanges.map(([path])=>path),'scripts/dell42-supervisor-exchange.py','scripts/dell42-radius-site.py']);
   const hold=spawnSync(process.execPath,[
     'scripts/verify-dell42-maintenance.mjs','transition50',UNIFIED45.baseline,target,
