@@ -130,7 +130,7 @@ async function run(){
   console.log('PASS A01 A04 B01 B02 B05 two owners, three 500 editions, no empty or extra target, scoped approval');
   const create=async(p,total,intent,live=ctx,session=cred)=>{
     const q=await review(db,live,intent,p.profileId,total);
-    const req={...issueReference(live,false),intent,profileId:p.profileId,total,digest:q.digest};
+    const req={...issueReference(live,false),intent,profileId:p.profileId,total,digest:q.digest,stockOnly:total>2000};
     await assert.rejects(issue(live,session,{...req,part:1,batchCode:batch()}));
     for(let part=1;part<=Math.ceil(total/2000);part++)await issue(live,session,{...req,part});
     assert.equal((await issue(live,session,{...req,part:1})).replayed,true);
@@ -221,6 +221,48 @@ async function run(){
   const start=Date.now();
   const lot=await create(first,10000,both);
   console.log('MEASURE 10000 cards, five parts plus replay ms',Date.now()-start);
+  {
+    const {issueRequest,previewRequest}=require('../src/server/owners/issuance.ts');
+    const candidate=total=>({intent:one,profileId:solo.profileId,total});
+    assert.equal(previewRequest.safeParse(candidate(25001)).success,false);
+    await assert.rejects(review(db,ctx,one,solo.profileId,25001));
+    for(const total of [1999,2000,2001,5000,10000,25000]){
+      const input=previewRequest.parse(candidate(total));
+      const check=await review(db,ctx,one,solo.profileId,total);
+      const ref=issueReference(ctx,false);
+      const data={...input,...ref,digest:check.digest,part:1};
+      if(total>2000){
+        assert.equal(check.print,null);
+        await assert.rejects(issue(ctx,cred,issueRequest.parse(data)));
+        await assert.rejects(issue(ctx,cred,issueRequest.parse({...data,stockOnly:false})));
+        assert.equal(await db.voucherIssueBatch.count({where:{batchCode:ref.batchCode}}),0);
+      }else{
+        assert.equal(check.print.pages,Math.ceil(total/60));
+        assert.equal(check.print.last,1+(total-1)%60);
+      }
+      if(total===2001){
+        const send=part=>issue(ctx,cred,issueRequest.parse({...data,stockOnly:true,part}));
+        for(const part of [1,2]){
+          const pair=await Promise.all([send(part),send(part)]);
+          assert.equal(pair.filter(r=>r.replayed).length,1);
+        }
+        const where={batchCode:ref.batchCode};
+        assert.equal(await db.hotspotVoucher.count({where}),2001);
+        assert.equal(await db.voucherUsageBinding.count({where}),2001);
+        await assert.rejects(pdf(ctx,cred,{...where,reprint:false}));
+        console.log('PASS M38 manager authorized parallel requests per part, 2000+1 unique rows and bindings, delegated PDF denied');
+      }else if(process.env.PLAN_FULL_LIMITS==='yes'){
+        const {batchCode}=await create(solo,total,one);
+        const where={batchCode};
+        assert.equal(await db.hotspotVoucher.count({where}),total);
+        assert.equal(await db.voucherUsageBinding.count({where}),total);
+        if(total>2000)await assert.rejects(pdf(ctx,cred,{batchCode,reprint:false}));
+        else await verifyFile(batchCode,await pdf(ctx,cred,{batchCode,reprint:false}),check.print.pages,total);
+        console.log('PASS M37 actual stock, grants and PDF policy',total);
+      }
+    }
+    console.log('PASS M37 limits 1999 2000 2001 5000 10000 25000 25001, summaries and stock-only preconditions');
+  }
   const discount=await make(actor,{...input,title:'200',price:200,ids:['r1']});
   await change(actor,discount,'publish');
   const separate=await make(actor,{...input,ids:['r2'],...await variant('r2','المكلا',3)});

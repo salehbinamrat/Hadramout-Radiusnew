@@ -39,6 +39,7 @@ export function issueReference(ctx: Authority, split: boolean) {
 }
 export const issueRequest = previewRequest.extend({
   issueKey: key,
+  stockOnly: z.boolean().optional(),
   part: z.number().int().min(1).max(13),
   digest: z.string().regex(/^[0-9a-f]{64}$/),
   batchCode: z.string().regex(/^BATCH-[a-f0-9]{24}$/),
@@ -76,6 +77,7 @@ export async function options(ctx: Authority) {
 }
 
 export async function review(db: DB, ctx: Authority, input: Intent, profileId: string, total: number, pointId?:string) {
+  if (!Number.isSafeInteger(total) || total < 1 || total > 25000) deny();
   const scope = scoped(ctx, 'vouchers.issue');
   const org = ctx.member.organizationId;
   if (input.kind === 'system') deny();
@@ -127,6 +129,13 @@ export async function issue(ctx: Authority, credentials: Credential, request: z.
   if (request.issueKey && batchFor(ctx, false, request.issueKey) !== batchCode) deny();
   const q = await review(prisma, ctx, intent, profileId, total,request.pointId);
   if (q.digest !== digest || !q.primaryRouter) deny();
+  if (total > 2000 && request.stockOnly !== true) {
+    // Older clients may finish an existing stock receipt. The transaction
+    // still verifies actor, request fingerprint, grant and original quantity.
+    if (request.stockOnly === false || !(await prisma.voucherIssueBatch.findFirst({
+      where: {batchCode, total, issued: {gt: 0}}, select: {batchCode: true},
+    }))) deny();
+  }
   const result = await generateVouchers(
     {
       batchCode,

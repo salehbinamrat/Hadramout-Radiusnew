@@ -201,7 +201,8 @@ export async function POST(req: NextRequest) {
       case 'preview': {
         const input = previewRequest.parse(body.data);
         const staged = await review(prisma, ctx, input.intent, input.profileId, input.total,input.pointId);
-        result = {...staged, ...issueReference(ctx, false), label:staged.summary};
+        result = {...staged, ...issueReference(ctx, false), stockOnlyRequired:input.total>2000,
+          label:staged.summary+(input.total>2000?' · مخزون فقط، الطباعة المفوضة حتى 2000 كرت':'')};
         break;
       }
       case 'previewSplit':
