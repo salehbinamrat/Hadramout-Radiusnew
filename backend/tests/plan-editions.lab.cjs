@@ -655,6 +655,39 @@ async function run(){
     const history=await managePlans(actor,{op:'list',historyId:replaced.profileId,exportPage:true});
     assert.deepEqual(history.plans.map(p=>p.profileId),[replaced.profileId,wide.profileId]);
     console.log('PASS server library create, clone, edit, layout, export, import, retire, deny foreign and reader, family history and export');
+    {
+      const value={...other,ids:['r1'],title:'CostAudit',cost:305,fee:30};
+      const subject=await make(actor,value);
+      const previous={credential:await staff('cost-reader',['r1','r2'])};
+      const {member}=await authority(db,previous.credential);
+      const query={op:'list',search:value.title,exportPage:true};
+      const read=async who=>(await managePlans(who,query)).plans;
+      const initial=(await read(previous))[0];
+      assert.deepEqual([initial.cost,initial.fee,initial.unitMargin],[305,30,165]);
+      const updated=await admin({action:'save',organizationId:a,userId:member.userId,
+        version:member.version,futureConfirmed:true,
+        policy:{active:true,web:true,app:true,startsAt:'2020-01-01T00:00:00.000Z',endsAt:null,
+          grants:member.grants.map(grant=>['plans.view_cost','plans.manage_commission'].includes(grant.operation)
+            ? {...grant,routers:['r2']} : grant)}});
+      await assert.rejects(read(previous));
+      const base={...value,cost:undefined,fee:undefined,description:'تعديل الوصف'};
+      const edit=(who,patch)=>managePlans(who,{op:'edit',profileId:subject.profileId,revision:1,input:{...base,...patch}});
+      for(const channel of ['web','app']){
+        const who={credential:{channel,token:await db.$transaction(tx=>newSession(tx,updated.userId,updated.id,channel))}};
+        const rows=await read(who);
+        assert.equal(rows.length,1);
+        assert.ok(!('fee' in rows[0])&&!('cost' in rows[0])&&!('unitMargin' in rows[0]));
+        for(const patch of [{fee:30},{fee:31},{cost:305},{cost:304},{cost:null},{ids:['r2']}]){
+          await assert.rejects(edit(who,patch));
+        }
+        if(channel==='app'){
+          const successor=await edit(who,{});
+          const saved=(await read(root(a))).find(p=>p.profileId===successor.profileId);
+          assert.deepEqual([saved.cost,saved.fee,saved.unitMargin],[305,30,165]);
+        }
+      }
+      console.log('PASS M19 live policy revoke, old session denied, app/web export redacted, supplied hidden fields denied, unchanged values preserved');
+    }
     const indexed=await make(actor,{...other,title:'search-41',ids:['r1']});
     for(let i=0;i<40;i++)await make(actor,{...other,title:'recent',ids:['r2']});
     const after=await managePlans(actor,{op:'list',page:2});

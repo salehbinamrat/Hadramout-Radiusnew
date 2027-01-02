@@ -396,7 +396,6 @@ export async function managePlans(
       if ('input' in x) {
         const old=prior?(await editionTerms(db,org,[prior.profileId])).get(prior.profileId):undefined;
         const b={...x.input,fee:x.input.fee??prior?.profile.resellerFee??0};
-        if(b.fee>b.price)deny();
         const q = await previewScope(db, scope, { kind: b.kind, ids: b.ids, ownerId: org },b.prepareUnlinked===true);
         const targets = q.snapshot.map((r) => r.id);
         if (q.ownerId !== org || !targets.length) deny();
@@ -424,15 +423,20 @@ export async function managePlans(
         requireRight(x.op === 'edit' ? 'plans.edit' : 'plans.create', targets);
         requireRight('plans.manage_pricing', targets);
         requireRight('plans.manage_limits', targets);
-        const cost=b.cost===undefined?old?.cost??null:b.cost;
-        if(b.cost!==undefined && cost!==(old?.cost??null)){
-          requireRight('plans.view_cost',targets);
-          if(prior)requireRight('plans.view_cost',previous);
+        // Check supplied fields before comparing with hidden values. Equality
+        // must not authorize a write or disclose the previous cost/commission.
+        // Also prevent copying hidden values to a more readable destination.
+        const moved = prior && (targets.length !== previous.length || targets.some(t => !previous.includes(t)));
+        if (b.cost !== undefined || moved) {
+          requireRight('plans.view_cost', targets);
+          if (prior) requireRight('plans.view_cost', previous);
         }
-        if(b.fee!==(prior?.profile.resellerFee??0) || x.op==='clone' && b.fee) {
+        if (moved || (prior ? x.input.fee !== undefined || x.op === 'clone' : b.fee !== 0)) {
           requireRight('plans.manage_commission', targets);
-          if(prior)requireRight('plans.manage_commission',previous);
+          if (prior) requireRight('plans.manage_commission', previous);
         }
+        const cost = b.cost === undefined ? old?.cost ?? null : b.cost;
+        if (b.fee > b.price) deny();
         if (b.startsAt || b.endsAt) requireRight('plans.manage_schedules', targets);
         if (x.op === 'edit') {
           if (prior?.startsAt || prior?.endsAt) requireRight('plans.manage_schedules', previous);

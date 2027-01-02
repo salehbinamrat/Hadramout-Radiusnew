@@ -191,6 +191,10 @@ export function OwnerPlans({
     );
   const can = (key: string) =>
     !rights || (!!rights[key]?.length && targets.every((s) => rights[key].includes(s.id)));
+  const moved = base && (targets.length !== base.targets.length || targets.some(s => !base.targets.includes(s.id)));
+  const canTransfer = (key: string) => can(key) && (!rights || !base || base.targets.every(id => rights[key]?.includes(id)));
+  const blockedMove = moved && (!canTransfer('plans.view_cost') || !canTransfer('plans.manage_commission'));
+  const moveWarning = 'نقل الشروط المالية يحتاج إلى صلاحية عرض التكلفة وإدارة العمولة في الوجهات القديمة والجديدة.';
   const choices =
     draft.kind === 'routers'
       ? sites
@@ -246,6 +250,7 @@ export function OwnerPlans({
     say('');
   }
   function save() {
+    if (blockedMove) return say(moveWarning);
     const d = draft,
       t = data?.templates.find((t) => t.id === d.templateId);
     if (
@@ -476,6 +481,7 @@ export function OwnerPlans({
                           {!s.linked && ' · بانتظار الربط'}
                         </label>
                       ))}
+                    {blockedMove && targets.length > 0 && <p role="alert">{moveWarning}</p>}
                     <p>النطاق الفعلي · {targets.map((s) => s.name).join('، ') || 'لم تختر وجهة'}</p>
                   </>
                 )}
