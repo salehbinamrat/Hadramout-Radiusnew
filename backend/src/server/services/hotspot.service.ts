@@ -320,6 +320,12 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
     session?.user?.id, batchCode, total, perPart, profileId, routerId || null, agentId || null,
     codeLength, normalizedPrefix, codeType, voucherType, _lockMac, ...extra, ...(data.scopeIntent?[data.scopeDigest]:[]), ...(independent?[independent.digest]:[]), ...(layout?[layout.stamp,layout.templateId]:[]),
   ])).digest('hex');
+  // Preflight is read-only, without locking the NAS receipt rows. Re-authorize
+  // again in the serializable transaction, including on a replay.
+  const checkScope=async (db:Prisma.TransactionClient,phase:'review'|'commit')=>data.scopeIntent
+    ? (await import('./voucher-scope')).verifyScope(db,session?.user?.id??'',data,delegation,phase)
+    : null;
+  if(data.scopeIntent&&!independent)await checkScope(prisma,'review');
   // Preserve unoccupied candidates even if a concurrent write forces a transaction retry.
   const choices = new Map<string, string>();
   const write = async (tx:Prisma.TransactionClient) => {
@@ -333,7 +339,6 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
     // Serialize identical requests *before* reading live NAS evidence. A replay
     // waiting on another writer must not hold shared locks on the accounting
     // observations. A rejected scope rolls back even the empty receipt row.
-    const scope=data.scopeIntent ? await (await import('./voucher-scope')).verifyScope(tx,session?.user?.id??'',data,delegation):null;
     const batch = await tx.voucherIssueBatch.findUniqueOrThrow({ where: { batchCode } });
     if (batch.fingerprint !== fingerprint || batch.total !== total) {
       throw voucherInputError('رقم الدفعة مستخدم لطلب آخر. راجع بيانات الإصدار الأصلية.');
@@ -344,6 +349,7 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
     }
     const prior = parts[part - 1];
     if (prior?.number === part && prior.count === quantity) {
+      await checkScope(tx,'commit');
       return { count: prior.count, issued: batch.issued, replayed: true, profileName: '' };
     }
     if (agentId && (!session?.user?.id || !routerId || !data.assignmentSnapshot || total !== quantity || total > 500)) {
@@ -354,11 +360,22 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
     }
 
     const profile = await tx.hotspotProfile.findUnique({ where: { id: profileId } });
+    if (!profile) throw voucherInputError('الباقة غير موجودة أو موقوفة.', 'NOT_FOUND');
+    // MariaDB's receipt trigger locks radacct first, session_observations
+    // second. A serializable SELECT in the opposite order can deadlock a
+    // real Accounting-Start. Reserve candidates under the same lock order.
+    // Failed scope or tariff verification rolls back the reservation.
+    const profileName = profile.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const groupPrefix = 'hotspot-' + profileName + '-';
+    if (groupPrefix.length + codeLength > 64) throw voucherInputError('اسم مجموعة الباقة مع رقم الكرت يتجاوز 64 حرفًا.');
+    await reserveFreeCodes(tx, choices, quantity, groupPrefix,
+      () => generateVoucherCode(codeLength, normalizedPrefix, codeType));
+    const scope=await checkScope(tx,'commit');
     const {privateProfile,issuanceEdition}=await import('../owners/plan-access');
     const edition=privateProfile(profileId) && scope?.ownerId && !agentId && routerId &&
       (delegation || session?.user?.role==='SUPER_ADMIN')
       ? await issuanceEdition(tx,profileId,scope.ownerId,[routerId,...extra]) : null;
-    if (!profile || (!profile.isActive && !edition)) throw voucherInputError('الباقة غير موجودة أو موقوفة.', 'NOT_FOUND');
+    if (!profile.isActive && !edition) throw voucherInputError('الباقة غير موجودة أو موقوفة.', 'NOT_FOUND');
     if (routerId && await tx.router.count({
       where:{id:{in:[routerId,...extra]},isActive:true,authMode:'radius'},
     }) !== extra.length+1) throw voucherInputError('اختر راوترات نشطة تعمل بنظام RADIUS.');
@@ -380,11 +397,6 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
     if (batch.issued && batch.profileSnapshot !== profileSnapshot) {
       throw voucherInputError('تغيّرت الباقة أو أسعارها. حُفظت الأجزاء السابقة. راجع الباقة قبل متابعة الإصدار.');
     }
-    const profileName = profile.name.toLowerCase().replace(/[^a-z0-9]/g, '');
-    const groupPrefix = 'hotspot-' + profileName + '-';
-    if (groupPrefix.length + codeLength > 64) throw voucherInputError('اسم مجموعة الباقة مع رقم الكرت يتجاوز 64 حرفًا.');
-    await reserveFreeCodes(tx, choices, quantity, groupPrefix,
-      () => generateVoucherCode(codeLength, normalizedPrefix, codeType));
     const voucherData: Prisma.hotspotVoucherCreateManyInput[] = Array.from(choices.values(), code => ({
       id: crypto.randomUUID(), code, password: voucherType === 'different' ? generatePassword(codeLength, codeType, code) : null,
       profileId, routerId: routerId || null, agentId: null, voucherType, codeType, batchCode,

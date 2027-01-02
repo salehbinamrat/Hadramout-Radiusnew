@@ -86,16 +86,16 @@ export async function previewScope(db:DB,actor:OperatorScope,input:Intent) {
     pending:excluded.map(r=>r.name),extra:selected.filter(r=>r!==primary).map(r=>r.id),networks};
 }
 export type RequestedScope={scopeIntent?:Intent;scopeDigest?:string;routerId?:string;extraRouterIds?:string[];allRadius?:boolean;agentId?:string};
-export async function verifyScope(db:DB,userId:string,body:RequestedScope&{profileId?:string;totalQuantity?:number;batchCode?:string;part?:number},delegation?:import('../owners/authority').Credential) {
+export async function verifyScope(db:DB,userId:string,body:RequestedScope&{profileId?:string;totalQuantity?:number;batchCode?:string;part?:number},delegation?:import('../owners/authority').Credential, phase:'review'|'commit'='commit') {
   if(delegation){
     const {authority,deny,audit}=await import('../owners/authority');
-    const ctx=await authority(db,delegation,true);
+    const ctx=await authority(db,delegation,phase==='commit');
     if(ctx.member.userId!==userId||!body.scopeIntent||!body.totalQuantity||!body.profileId||body.allRadius||body.agentId)return deny();
     const {review}=await import('../owners/issuance');
     const q=await review(db,ctx,body.scopeIntent,body.profileId,body.totalQuantity);
     const {extra,pending:_pending,networks:_networks,summary:_summary,print:_print,...record}=q;
     if(q.digest!==body.scopeDigest||q.primaryRouter!==body.routerId||JSON.stringify(extra)!==JSON.stringify(body.extraRouterIds))return deny();
-    await audit(db,userId,'ISSUE_PART',ctx.member.organizationId,ctx.member,body.batchCode,{part:body.part??1});
+    if(phase==='commit')await audit(db,userId,'ISSUE_PART',ctx.member.organizationId,ctx.member,body.batchCode,{part:body.part??1});
     return record;
   }
   const user=await db.adminUser.findUnique({where:{id:userId},select:{id:true,username:true,isActive:true,role:true,areaId:true,collectorRouterIds:true}});
