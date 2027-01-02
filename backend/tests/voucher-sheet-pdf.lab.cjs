@@ -144,6 +144,8 @@ async function run(){
    assert.equal(out.pages,3);
    const lines=(await extractText(new Uint8Array(out.bytes))).text.join(' ').split(/\s+/);
    assert.ok(multiple.every(card=>lines.includes(card.voucher.code)));
+   const embedded=out.bytes.toString('latin1');
+   for(const weight of ['Regular','Bold'])assert.ok(embedded.includes('+Cairo-'+weight),'missing distinct embedded Cairo '+weight);
    save('typography',out.bytes);
    console.log('PASS 29 case-sensitive codes 4..32 with two matching editor font binaries and adjacent mixed labels, logo, date, price and QR');
  }

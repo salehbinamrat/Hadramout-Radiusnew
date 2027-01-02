@@ -65,6 +65,44 @@ for f in sorted(p.glob("*.pdf")):
   assert len(doc[0].search_for(username))==1
   entry.update(qr_match=True,login=mode,length=int(length))
   print('PASS QR payload and searchable code',mode,length)
+ if f.stem=='typography':
+  entries=[]
+  assert len(doc)==3
+  for page in doc:
+   fonts={font[3].split('+')[-1] for font in page.get_fonts()}
+   assert fonts=={'Cairo-Regular','Cairo-Bold'}
+   spans=[s for block in page.get_text('dict',flags=0)['blocks'] for line in block['lines'] for s in line['spans']]
+   for artwork in page.get_image_info():
+    x,y,_,_=artwork['bbox']
+    def box(left,top,width,height):
+     return fitz.Rect(x+left/mm,y+top/mm,x+(left+width)/mm,y+(top+height)/mm)
+    fields=[box(24,1,70,8),box(24,9,70,8),box(24,17,70,10),box(24,28,18,9),box(44,28,50,9)]
+    qr=box(1,16,22,22)
+    logo=box(6,2,12,12)
+    rects=[]
+    labels=[]
+    for field in fields:
+     values=[s for s in spans if field.contains(fitz.Rect(s['bbox']))]
+     assert len(values)==1
+     labels.append(values[0])
+     rect=fitz.Rect(values[0]['bbox'])
+     assert not any(rect.intersects(r) for r in [logo,qr,*rects])
+     rects.append(rect)
+    code='0A7b'+'3'*len(entries)
+    assert labels[2]['text']==code and labels[3]['text']=='500' and labels[4]['text']=='2027/01/02'
+    assert page.get_textbox(rects[2]+(-.1,-.1,.1,.1)).strip()==code
+    for i,weight in enumerate(['Regular','Bold']):
+     label=labels[i]
+     assert label['font']=='Cairo-'+weight and abs(label['size']-10)<.01
+     assert 'حضرموت' in label['text'] and 'WiFi-42 + 500' in label['text']
+    assert rects[0].width!=rects[1].width
+    raster=page.get_pixmap(colorspace=fitz.csGRAY,clip=qr,dpi=300)
+    decoded=zxingcpp.read_barcodes(Image.frombytes('L',(raster.width,raster.height),raster.samples),formats=zxingcpp.BarcodeFormat.QRCode)
+    assert [v.text for v in decoded]==[code+':'+code]
+    entries.append(dict(length=len(code),page=page.number+1,bounds_mm=[measures(r) for r in rects],qr_match=True))
+  assert len(entries)==29
+  entry.update(mixed_labels=True,fonts=sorted(fonts),cards=entries)
+  print('PASS I05 I06 M40 Cairo-Regular and Cairo-Bold mixed Arabic, Latin and symbols, 29 isolated codes, adjacent price, date, logo and QR')
  if f.stem=='serial-0030':
   assert '-0030' in doc[0].get_text() and 'Business500' in doc[0].get_text()
  doc.close()
