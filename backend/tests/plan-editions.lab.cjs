@@ -805,6 +805,7 @@ async function run(){
       }
       console.log('PASS M19 live policy revoke, old session denied, app/web export redacted, supplied hidden fields denied, unchanged values preserved');
     }
+    await require('./edition-permissions.lab.cjs')({db,admin,root,staff,organizationId:a,input:other});
     const indexed=await make(actor,{...other,title:'search-41',ids:['r1']});
     for(let i=0;i<40;i++)await make(actor,{...other,title:'recent',ids:['r2']});
     const after=await managePlans(actor,{op:'list',page:2});
