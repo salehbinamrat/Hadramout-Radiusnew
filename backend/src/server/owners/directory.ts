@@ -185,6 +185,7 @@ export async function directory(actor: string) {
     events,
     review,
     templates,
+    cashReview:process.env.TENANT_CASH_REVIEW_ENABLED==='true',
     plansEnabled: process.env.TENANT_PLANS_ENABLED==='true',
     operations,
   };

@@ -1,4 +1,5 @@
 'use client';
+import {CashJournal} from '@/components/hotspot/CashJournal';
 import {OwnerPlans} from '@/components/hotspot/OwnerPlans';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -21,6 +22,7 @@ type Directory = {
   people: (Item & { username: string; lastLogin?: string })[];
   members: Member[];
   plansEnabled?:boolean;
+  cashReview?:boolean;
   operations: string[];
   templates: Record<string, string[]>;
   sessions: { id: string; membershipId: string; channel: string; expiresAt: string }[];
@@ -358,6 +360,8 @@ function Workspace() {
             </p>
           </section>
           <UnassignedLedger />
+          {selected?.active&&data.cashReview&&<CashJournal key={org+':cash:'+epoch} organizationId={org}
+            send={data=>api({action:'cashJournal',data})}/>}
           {selected?.active&&data.plansEnabled&&<OwnerPlans rootOrg={org} key={org+':plans:'+epoch} send={command=>api({action:'plans',organizationId:org,data:command})}
           preview={command=>fetch('/api/admin/owners',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'plans',organizationId:org,data:command})})}/>}
           {selected && <HistoricalLedger key={org+':history:'+epoch} org={org} />}

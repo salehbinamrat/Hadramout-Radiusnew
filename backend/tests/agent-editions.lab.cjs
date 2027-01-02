@@ -157,6 +157,71 @@ module.exports=async function privateSale(db,api,stubs,history){
     assert.equal(await db.activityLog.count({where:{id:'void_sale_'+unused.id,action:'AGENT_VOID'}}),1);
     assert.equal(await activateVoucher(db,unused.code,new Date()),'changed');
     console.log('PASS private unused reversal, one AGENT_VOID, commission cancelled, duplicate blocked, original sale intact');
+    {
+      const {privateCashJournal:journal}=require('../src/server/finance/private-cash-journal.ts');
+      const latest=(await (await quote()).json()).quote;
+      const post=()=>api.POST({json:async()=>({profileId,agentId,quote:latest,quantity:1,voucherType:'username_only',codeLength:12})});
+      const purchase=await post();
+      assert.equal(purchase.status,200);
+      const [cash]=(await purchase.json()).vouchers;
+      const buyer=()=>registerCashSale(db,agentId,cash.id,500);
+      const receipt=(await buyer()).id;
+      assert.equal((await buyer()).replayed,true);
+      assert.equal(await account(),70);
+      const base={organizationId,receipt}, review={...base,operation:'review'};
+      await assert.rejects(journal(root,review));
+      process.env.TENANT_CASH_REVIEW_ENABLED='true';
+      await assert.rejects(journal(agentId,review));
+      await assert.rejects(journal(root,{...review,organizationId:stranger}));
+      const before=await journal(root,review);
+      assert.deepEqual([before.price,before.fee,before.cost,before.ledgerNet,before.unitMargin],[500,35,300,465,165]);
+      assert.equal(before.settled,false);
+      const settle={...base,operation:'settle',digest:before.digest,document:'OFF-2027-1001',confirmed:true};
+      await assert.rejects(journal(root,{...settle,confirmed:false}));
+      const pair=async body=>{
+        const results=await Promise.all([journal(root,body),journal(root,body)]);
+        assert.equal(results.filter(r=>r.replayed).length,1);
+        assert.equal(results[0].eventId,results[1].eventId);
+      };
+      await pair(settle);
+      await assert.rejects(journal(root,{...settle,document:'OTHER-1001'}));
+      const settled=await journal(root,review);
+      assert.equal(settled.settled,true);
+      assert.equal(await account(),70);
+      const refund={...base,operation:'refund',reason:'RETURN',digest:settled.digest,document:'RET-2027-1001',confirmed:true};
+      await assert.rejects(journal(root,refund)); // No confirmed central stop yet.
+      await changeVoucherAccess(scope,{id:cash.id,action:'stop',revision:0,reason:'استرداد نقدي قبل الاستخدام'});
+      await assert.rejects(journal(root,refund)); // The preview predates the stop.
+      const eligible=await journal(root,review);
+      assert.equal(eligible.canReturn,true);
+      refund.digest=eligible.digest;
+      const testAttempt={id:randomUUID().replaceAll('-',''),sourceIp:'192.0.2.72',voucherId:cash.id,
+        routerId,outcome:'PENDING',createdAt:new Date()};
+      await db.radiusAttempt.create({data:testAttempt});
+      await assert.rejects(journal(root,refund));
+      assert.equal(await account(),70);
+      await db.radiusAttempt.update({where:{id:testAttempt.id},data:{outcome:'AUTH'}});
+      await pair(refund);
+      const after=await journal(root,review);
+      assert.equal(after.ledgerNet,0);
+      assert.equal(after.refunded,true);
+      assert.equal(after.unitMargin,null);
+      assert.equal(await account(),535);
+      assert.equal(await activateVoucher(db,cash.code,new Date()),'changed');
+      await assert.rejects(changeVoucherAccess(scope,{id:cash.id,action:'resume',revision:2,reason:'لا يستأنف المسترد'}));
+      assert.equal((await post()).status,409);
+      await assert.rejects(journal(root,{...refund,reason:'ISSUE_ERROR'}));
+      const shares=await db.agentSale.findMany({where:{id:'sale_'+cash.id}});
+      assert.deepEqual(shares.map(s=>[s.paymentStatus,s.amount,s.paidAmount]),[['PAID',35,35]]);
+      const entries=await db.transaction.findMany({where:{reference:{in:[receipt,'return-'+cash.id]}}});
+      assert.equal(entries.length,4);
+      assert.equal(entries.reduce((s,r)=>s+(r.type==='INCOME'?1:-1)*r.amount,0),0);
+      assert.equal(await db.managementEvent.count({where:{resource:cash.id,action:'AGENT_REFUND'}}),1);
+      assert.equal(await db.hotspotVoucher.count({where:{batchCode:'AGENT-'+latest.id}}),1);
+      assert.equal(await account(),535);
+      delete process.env.TENANT_CASH_REVIEW_ENABLED;
+      console.log('PASS M47 C03 cash 500, retained 35, cost 300, wallet 535/70/535, two concurrent offsets and returns, four immutable entries net zero, stale/unauthorized/active admission blocked');
+    }
     await managePlans(actor,{op:'unpublish',profileId,revision:2,reason:'انتهاء العرض'});
     assert.equal((await quote()).status,403);
     assert.equal((await listed()).length,0);

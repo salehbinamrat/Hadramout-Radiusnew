@@ -233,7 +233,14 @@ class _VouchersScreenState extends State<VouchersScreen> {
       if (receipt is! Map || receipt['id'] != 'cash-$id' || receipt['price'] != price) {
         throw ApiException('راجع حالة الكرت قبل تكرار الطلب.');
       }
-      showToast(context, receipt['replayed'] == true ? 'البيع مسجّل مسبقًا.' : 'تم تسجيل البيع النقدي.');
+      await showDialog<void>(context: context, builder: (dialog) => AlertDialog(
+        title: Text(receipt['replayed'] == true ? 'البيع مسجّل مسبقًا.' : 'تم تسجيل البيع النقدي.'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('مرجع إيصال البيع للمراجعة المالية'),
+          SelectableText('cash-$id', textDirection: TextDirection.ltr),
+        ]),
+        actions: [TextButton(onPressed: () => Navigator.of(dialog).pop(), child: const Text('تم'))],
+      ));
     } on ApiException catch (e) {
       if (mounted) showToast(context, e.message);
     } finally {
