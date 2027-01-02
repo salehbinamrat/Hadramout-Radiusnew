@@ -62,7 +62,18 @@ try {
       acctterminatecause: 'User-Request', acctstoptime: new Date(),
       acctsessiontime: 30, acctinputoctets: 1024n, acctoutputoctets: 2048n,
     } });
-    await prisma.radacctUsageArchive.create({ data: { username: id, archivedSessionTime: 29 } });
+    // An aggregate with non-zero usage and zero sessions is contradictory.
+    // Require fail-closed before testing the valid legacy aggregate boundary.
+    await prisma.radacctUsageArchive.create({ data: {
+      username: id, archivedSessionTime: 29, archivedSessionsCount: 0,
+    } });
+    const inconsistent = await authorize(id);
+    assert.equal(inconsistent['control:Auth-Type'], 'Reject');
+    assert.ok(!Object.hasOwn(inconsistent, 'control:Cleartext-Password'));
+    assert.equal((await card(id)).status, 'ACTIVE');
+    await prisma.radacctUsageArchive.update({
+      where: { username: id }, data: { archivedSessionsCount: 1 },
+    });
   }
   const full = await authorize(legacy);
   assert.equal(full['control:Cleartext-Password'], legacy);
