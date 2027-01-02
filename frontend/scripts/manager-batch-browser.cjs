@@ -21,7 +21,8 @@ module.exports=async function check({handler,adjustPermission,revoke,checkStock,
       const policy=mode==='initial'||mode==='restored'||mode.startsWith('plans.');
       if(policy)await adjustPermission(mode);
       const mixed=mode==='mixed';
-      const page=await browser.newPage({viewport:{width:360,height:850}});
+      const context=await browser.newContext({viewport:{width:360,height:850}});
+      const page=await context.newPage();
       page.setDefaultTimeout(9500);
       const errors=[],pdfs=[],batches=[],checks=[];
       let writes=0,resolvePopup;
@@ -82,7 +83,7 @@ module.exports=async function check({handler,adjustPermission,revoke,checkStock,
           }
         }
         assert.deepEqual(errors,[]);
-        await page.close();
+        await context.close();
         console.log('PASS A02 manager browser 360, verified action visibility after server policy change',mode);
         continue;
       }
@@ -113,7 +114,7 @@ module.exports=async function check({handler,adjustPermission,revoke,checkStock,
         await checkStock([batches[0]],true,2001);
         assert.equal(await page.evaluate(()=>window.opens),0);
         assert.equal(pdfs.length,0);
-        await page.close();
+        await context.close();
         console.log('PASS M37 M38 Chromium 360 through real API, bounds 1999..25001, explicit stock 2001, first receipt lost, parts 1/1/2, one batch, no PDF');
         continue;
       }
@@ -181,7 +182,7 @@ module.exports=async function check({handler,adjustPermission,revoke,checkStock,
       await page.waitForFunction(async()=> (await Promise.all(window.proofs.map(
         url=>fetch(url).then(()=>false,()=>true)))).every(Boolean));
       assert.equal(writes,1);
-      await page.close();
+      await context.close();
       console.log('PASS manager browser',mode,'one confirmation, stock 2, files',expected,'real web session, scoped PDF and recovery');
     }
   }finally{await browser.close();}
