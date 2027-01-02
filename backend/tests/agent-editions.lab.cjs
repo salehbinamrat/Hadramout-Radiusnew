@@ -144,10 +144,41 @@ module.exports=async function privateSale(db,api,stubs,history){
     await managePlans(actor,{op:'unpublish',profileId,revision:2,reason:'انتهاء العرض'});
     assert.equal((await quote()).status,403);
     assert.equal((await listed()).length,0);
+    const {importStock}=require('@/server/services/radius/import-stock');
+    const {readVoucherFile}=require('@/server/services/radius/voucher-file');
+    const {importEditions}=require('@/server/owners/import-editions');
+    process.env.TENANT_IMPORT_ENABLED='true';
+    const separate=await managePlans(actor,{op:'create',input:{...input,agentIds:[],
+      agentChannel:false,allowImport:true,fee:0,title:'استيراد تريم'}});
+    await managePlans(actor,{op:'publish',profileId:separate.profileId,revision:1,reason:'تجربة الاستيراد'});
+    const [only]=await importEditions(db,scope,routerId);
+    assert.equal(only.id,separate.profileId);
+    const values=Buffer.from(['A','B'].map(k=>k+randomUUID().slice(0,8)).join('\n'));
+    const source=await readVoucherFile('fixture.txt',values,'username_only');
+    const req={profileId:only.id,routerId,batchCode:'IMPORT-'+randomUUID(),action:'preview'};
+    await assert.rejects(importStock({...scope,userId:agentId},req,source));
+    await assert.rejects(importStock(scope,{...req,profileId},source));
+    await assert.rejects(importStock(scope,req,await readVoucherFile('fixture.txt',values,'same')));
+    const check=await importStock(scope,req,source);
+    assert.equal(check.count,2);
+    const commit={...req,action:'commit',snapshot:check.snapshot};
+    process.env.TENANT_IMPORT_ENABLED='false';
+    await assert.rejects(importStock(scope,commit,source));
+    assert.equal(await db.hotspotVoucher.count({where:{profileId:only.id}}),0);
+    process.env.TENANT_IMPORT_ENABLED='true';
+    const issued=await Promise.all([importStock(scope,commit,source),importStock(scope,commit,source)]);
+    assert.equal(issued.filter(x=>x.replayed).length,1);
+    const record=await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:req.batchCode}});
+    assert.equal(record.printDesignId,only.designId);
+    assert.equal(record.parts[0].rowIds.length,2);
+    assert.equal(await db.hotspotVoucher.count({where:{profileId:only.id,routerId,
+      voucherType:'username_only',usageBinding:{snapshot:{ownerId:organizationId}}}}),2);
+    console.log('PASS private import restricted to root and opted edition, mode mismatch and revocation denied, 2 concurrent retries, 2 original rows and design retained');
     await require('./store-editions.lab.cjs')(db,managePlans,actor,input,stranger);
     console.log('PASS private wallet: owner proof, channel, mode, replay, pinned batch, debit 465 once, income 500 commission 35 once, unpublish');
   }finally{
     auth.requireAgentAuth=old;
+    delete process.env.TENANT_IMPORT_ENABLED;
     delete process.env.TENANT_AGENT_SALES_ENABLED;
     delete process.env.TENANT_PLANS_ENABLED;
     delete process.env.NETWORK_MANAGER_ENABLED;

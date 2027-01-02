@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ClipboardPaste, FileSpreadsheet, Loader2, Upload } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -20,8 +20,9 @@ const modes = [
   ['paste', 'لصق الكروت', ClipboardPaste],
 ] as const
 
-export function VoucherImport({ profiles, routers, onClose, onSaved }: {
-  profiles: Option[]; routers: Option[]; onClose: () => void
+type Offer={id:string;name:string;owner:string;edition:number;mode:string}
+export function VoucherImport({ globalAdmin,profiles, routers, onClose, onSaved }: {
+  globalAdmin?:boolean; profiles: Option[]; routers: Option[]; onClose: () => void
   onSaved: (batchCode: string, count: number) => void
 }) {
   const networks = routers.filter(r => r.isActive === true && r.authMode === 'radius')
@@ -35,6 +36,16 @@ export function VoucherImport({ profiles, routers, onClose, onSaved }: {
   const [preview, setPreview] = useState<Preview>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [offers,setOffers]=useState<Offer[]>([])
+  useEffect(()=>{
+    if(!globalAdmin||!routerId)return
+    let active=true
+    apiAdmin<{offers:Offer[]}>(endpoint+'?editionsFor='+encodeURIComponent(routerId))
+      .then(data=>{if(active)setOffers(data.offers)})
+      .catch(()=>{if(active)setError('تعذّر تحميل إصدارات الاستيراد لهذه الوجهة.')})
+    return ()=>{active=false}
+  },[globalAdmin,routerId])
+  const offer=offers.find(x=>x.id===profileId)
   const ready = routerId && profileId && (mode === 'file' ? file : text.trim())
 
   async function send() {
@@ -48,7 +59,7 @@ export function VoucherImport({ profiles, routers, onClose, onSaved }: {
     body.append('routerId', routerId)
     body.append('voucherType', voucherType)
     body.append('action', preview ? 'commit' : 'preview')
-    if (batch.trim() && !preview) body.append('batchCode', batch.trim())
+    if (!offer && batch.trim() && !preview) body.append('batchCode', batch.trim())
     if (preview) {
       body.append('batchCode', preview.batchCode)
       body.append('snapshot', preview.snapshot)
@@ -74,13 +85,20 @@ export function VoucherImport({ profiles, routers, onClose, onSaved }: {
       <fieldset disabled={busy} hidden={!!preview} className="min-w-0 space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <label>الباقة
-            <select value={profileId} className={input} onChange={e => setProfile(e.target.value)}>
+            <select value={profileId} className={input} onChange={e => {
+              const next=offers.find(x=>x.id===e.target.value)
+              setProfile(e.target.value)
+              if(next){setBatch('');setType(next.mode==='username_only'?'username_only':'same')}
+            }}>
               <option value="">اختر الباقة</option>
+              {!!offers.length&&<optgroup label="الباقات الخاصة المأذون باستيرادها">
+                {offers.map(p=><option key={p.id} value={p.id}>{p.owner} · {p.name} · الإصدار {p.edition} · {p.mode==='same'?'متطابق':p.mode==='different'?'كلمة مستقلة':'الرقم فقط'}</option>)}
+              </optgroup>}
               {profiles.filter(p => p.isActive !== false).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </label>
           <label>الراوتر
-            <select value={routerId} className={input} onChange={e => setRouter(e.target.value)}>
+            <select value={routerId} className={input} onChange={e => {setOffers([]);setRouter(e.target.value);if(offer)setProfile('')}}>
               <option value="">اختر راوتر RADIUS</option>
               {networks.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
@@ -109,13 +127,13 @@ export function VoucherImport({ profiles, routers, onClose, onSaved }: {
         </label>}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block">عند غياب كلمة المرور
-            <select className={input} value={voucherType} onChange={e => setType(e.target.value)}>
+            <select className={input} value={voucherType} disabled={!!offer} onChange={e => setType(e.target.value)}>
               <option value="same">كلمة المرور هي رقم الكرت</option>
               <option value="username_only">الدخول بالرقم فقط</option>
             </select>
           </label>
           <label>رمز الدفعة (اختياري)
-            <input className={input} dir="ltr" placeholder="تلقائي" value={batch} maxLength={64} onChange={e => setBatch(e.target.value)} />
+            <input className={input} dir="ltr" placeholder="تلقائي" value={batch} disabled={!!offer} maxLength={64} onChange={e => setBatch(e.target.value)} />
           </label>
         </div>
         <p className="text-xs text-muted-foreground">حتى 2000 كرت. استخدم «رقم الكرت» أو username و«كلمة المرور» أو password عند وجود أعمدة أخرى. نعتمد الباقة المختارة لجميع الصفوف.</p>

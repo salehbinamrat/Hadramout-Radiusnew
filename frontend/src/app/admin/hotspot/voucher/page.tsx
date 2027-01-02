@@ -1482,7 +1482,7 @@ function VoucherList({ canReadBalance,canPrint,canExport,globalAdmin, cacheScope
         selection={printSelection}
       />
 
-      {canIssue && isImportDialogOpen && <VoucherImport profiles={profiles} routers={routers}
+      {canIssue && isImportDialogOpen && <VoucherImport globalAdmin={globalAdmin} profiles={profiles} routers={routers}
         onClose={() => setIsImportDialogOpen(false)}
         onSaved={(batchCode, count) => {
           setIsImportDialogOpen(false)

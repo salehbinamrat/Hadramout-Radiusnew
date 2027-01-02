@@ -1,3 +1,4 @@
+import {privateImportEnabled} from './import-editions';
 import {storeEnabled} from './store-editions';
 import {agentChannel,boundAgents} from './agent-editions';
 import {library,templateRequest,validateImport} from './template-library';
@@ -62,6 +63,7 @@ const draft = z
     unit: quotaUnits.optional(),
     cost: money.nullable().optional(),
     mode: loginModes.optional(),
+    allowImport:z.boolean().optional(),
     store:z.boolean().optional(),
     agentChannel:z.boolean().optional(),
     agentIds:z.array(id).max(128).optional(),
@@ -285,6 +287,7 @@ export async function managePlans(
         const authorized=ids.filter(t=>can('plans.manage_agents',[t])&&can('plans.manage_channels',[t]));
         const agents=await boundAgents(db,org,authorized);
         return {
+          ...(privateImportEnabled()&&ids.some(t=>can('plans.manage_channels',[t]))?{importEnabled:true}:{}),
           ...(storeEnabled(org)&&ids.some(t=>can('plans.manage_channels',[t]))?{storeEnabled:true}:{}),
           ...(agentChannel()&&authorized.length?{agents}:{}),
           sites,
@@ -340,7 +343,7 @@ export async function managePlans(
               speed: p.speed,
               ...(agentChannel()&&targets.every(t=>authorized.includes(t))
                 ? {agentIds:extra?.agentIds??[]}:{}),
-              ...(can('plans.manage_channels',targets)?{store:!!extra?.store}:{}),
+              ...(can('plans.manage_channels',targets)?{store:!!extra?.store,allowImport:!!extra?.allowImport}:{}),
               hasDesign:!!v.designId,
               ...(extra?.points.length && can('templates.view',targets)
                 ? {points:extra.points.map(({routerId,name,capacity})=>({routerId,name,capacity}))}:{}),
@@ -474,6 +477,12 @@ export async function managePlans(
           points.get(p.routerId)?.designId===p.designId))deny();
         // A new commercial identity never inherits a distribution grant.
         // A successor cannot silently drop, expand or reprice an authorized channel.
+        const allowImport=b.allowImport??(x.op==='edit'&&!!old?.allowImport);
+        if(b.allowImport!==undefined||allowImport){
+          requireRight('plans.manage_channels',targets);
+          if(prior)requireRight('plans.manage_channels',previous);
+          if(allowImport&&(!designId||!privateImportEnabled()))deny();
+        }
         const store=b.store??(x.op==='edit'&&!!old?.store);
         if(b.store!==undefined||store){
           requireRight('plans.manage_channels',targets);
@@ -562,7 +571,7 @@ export async function managePlans(
           family,
           edition,
           targets,
-          previous: prior?.profileId ?? null, artRouter, mode, unit, cost, store, agentIds,templateAction:action, points:Array.from(points.values()),
+          previous: prior?.profileId ?? null, artRouter, mode, unit, cost, allowImport, store, agentIds,templateAction:action, points:Array.from(points.values()),
         },termsId(profileId));
         return { profileId, edition, revision: 1, targets };
       }

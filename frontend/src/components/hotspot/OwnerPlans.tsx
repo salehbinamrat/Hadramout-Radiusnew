@@ -22,7 +22,7 @@ type Plan = {
   fee?: number;
   targets: string[];
   template?: string;
-  hasDesign?:boolean; store?:boolean; agentIds?:string[];
+  hasDesign?:boolean; store?:boolean; allowImport?:boolean; agentIds?:string[];
   points?:{routerId:string;name:string;capacity:number}[];
   cost?:number|null;
   unitMargin?:number|null;
@@ -49,6 +49,7 @@ const defaults = {
   allowUnlimited: false,
 };
 type Results = {
+  importEnabled?:boolean;
   storeEnabled?:boolean;
   agents?:{id:string;routerId:string;name:string}[];
   sites: Site[];
@@ -106,6 +107,7 @@ const init = (p?: Plan) => ({
   ids: p?.targets ?? ([] as string[]),
   startsAt: aden(p?.startsAt),
   endsAt: aden(p?.endsAt),
+  allowImport:!!p?.allowImport,
   store:!!p?.store,
   selectedAgents:p?.agentIds??([] as string[]),
   pointChoices: [] as {routerId:string; templateId:string; templateVersion:string}[],
@@ -236,7 +238,7 @@ export function OwnerPlans({
     }
   }
   function start(key: string, p?: Plan) {
-    update({...init(p),store:key==='edit'&&!!p?.store,selectedAgents:key==='edit'?p?.agentIds??[]:[]});
+    update({...init(p),allowImport:key==='edit'&&!!p?.allowImport,store:key==='edit'&&!!p?.store,selectedAgents:key==='edit'?p?.agentIds??[]:[]});
     move(0);
     select(p);
     action(key);
@@ -258,7 +260,7 @@ export function OwnerPlans({
     const remove=d.templateId==='@remove';
     if(remove&&!window.confirm('إزالة تصميم الإصدار الجديد؟ لن تتاح طباعة كروته دون قالب معتمد. تبقى التصاميم السابقة محفوظة.'))return;
     if(!remove&&d.templateId&&!t)return say('أعد اختيار القالب من النتائج المتاحة.');
-    const {unit,pointChoices,selectedAgents,store,...fields}=d;
+    const {unit,pointChoices,selectedAgents,store,allowImport,...fields}=d;
     if(store&&(remove||(!t&&!base?.hasDesign)||+d.fee!==0||+d.price<=0||d.mode==='different'))
       return say('يتطلب المتجر قالبًا وسعرًا موجبًا وعمولة صفرًا ورقمًا فقط أو كلمة مطابقة.');
     const hadAgents=op==='edit'&&!!base?.agentIds?.length;
@@ -277,6 +279,7 @@ export function OwnerPlans({
         ...(base ? { profileId: base.profileId, revision: base.revision } : {}),
         input: {
           ...fields,pointChanges,
+          ...(allowImport||(op==='edit'&&base?.allowImport)?{allowImport}:{}),
           ...(store||(op==='edit'&&base?.store)?{store}:{}),
           ...(hadAgents||selectedAgents.length?{agentChannel:!!selectedAgents.length,agentIds:selectedAgents}:{}),
           templateAction:remove?'REMOVE_TEMPLATE':t?'REPLACE_TEMPLATE':'KEEP_EXISTING',
@@ -300,7 +303,7 @@ export function OwnerPlans({
       1,
     );
   }
-  const field = (key: Exclude<keyof typeof draft, 'ids'|'prepareUnlinked'|'pointChoices'|'selectedAgents'|'store'>, label: string, type = 'text') => (
+  const field = (key: Exclude<keyof typeof draft, 'ids'|'prepareUnlinked'|'pointChoices'|'selectedAgents'|'store'|'allowImport'>, label: string, type = 'text') => (
     <label className="grid min-w-0 gap-1">
       {label}
       <input
@@ -487,6 +490,12 @@ export function OwnerPlans({
                       </>
                     )}
                     <p>المتجر العام مغلق للباقات الخاصة.</p>
+                    {(data.importEnabled||base?.allowImport)&&can('plans.manage_channels')&&
+                      <label className="flex gap-2 items-start text-sm">
+                        <input type="checkbox" checked={draft.allowImport} disabled={!data.importEnabled&&!draft.allowImport}
+                          onChange={e=>update({...draft,allowImport:e.target.checked})}/>
+                        السماح للمدير العام باستيراد أرقام جديدة لهذه الباقة ضمن وجهاتها وبنمط القالب المثبت
+                      </label>}
                     {(data.storeEnabled||base?.store)&&can('plans.manage_channels')&&
                       <label className="flex gap-2 items-start text-sm">
                         <input type="checkbox" checked={draft.store} disabled={!data.storeEnabled&&!draft.store}
