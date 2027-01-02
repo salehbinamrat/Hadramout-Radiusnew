@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { routineUpgrade, protectedPaths } from '../backend/src/server/update-readiness.ts';
 import { switchPlan } from './radiusplus-switch-plan.mjs';
@@ -137,4 +138,19 @@ test('both switch labs pin each migration after schema 43 by exact path and dige
       assert.equal(lines.filter(line => line === pin).length, 1, script + ' ' + paths[index]);
     }
   }
+});
+
+test('schema 50 report checks the completed count and preserves the reviewed switch and rollback checks byte for byte', () => {
+  const lab = readFileSync(new URL('dell42-switch-lab.sh', import.meta.url), 'utf8');
+  const count = Object.keys(manifest).length;
+  assert.equal(count, 50);
+  // Reconstruct the prior fixture solely for fingerprint verification, never execution.
+  const prior = lab.replace([
+    'completed=$(sql "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL")',
+    '[[ "$completed" == ' + count + ' ]]',
+    'COMPLETED="$completed" ',
+  ].join('\n'), '').replace('toMigrations:Number(process.env.COMPLETED),', 'toMigrations:48,')
+    .replace('PLAN50_LAB_REPORT=', 'DELEGATION46_LAB_REPORT=').replace('Prisma50,', 'Prisma48,');
+  assert.equal(execFileSync('git', ['hash-object','--stdin'], {input:prior,encoding:'utf8'}).trim(),
+    '2128edda8e07b4f5cc40a1a25d8b970fef5b6209');
 });

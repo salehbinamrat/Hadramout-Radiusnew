@@ -50,7 +50,7 @@ const editionChanges = [
   ['backend/src/server/services/radius/stock-audit.ts','87eaa503c6af229ccd2a4b663d8d8701ff407e31','c021597fb8e2de02d6284dc150aab4a954143b2e'],
   ['deploy/check-migration-history.mjs','d39da9c83124bf9073de900a1745fedff54a1c57','35a546cf8b8affd9a5e2d393f39fe0f0b670ac86'],
   ['deploy/migrations-v24.json','eefe74facd1df54884a9acb2c4b41d9e90afe51a','9e80cd0fd5c3bb16b9640a3ab948de1e1e4be65d'],
-  ['scripts/dell42-switch-lab.sh','3c5ab81e6ea561d5a8e090ae9945ebc66c59d3fa','2128edda8e07b4f5cc40a1a25d8b970fef5b6209'],
+  ['scripts/dell42-switch-lab.sh','3c5ab81e6ea561d5a8e090ae9945ebc66c59d3fa','03af6836300ea6bb0afcba9dbf10aa2325bfdb6c'],
 ];
 
 const roots = [

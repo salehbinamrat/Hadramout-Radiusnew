@@ -155,10 +155,12 @@ history complete
 [[ $(sql "SELECT COUNT(*) FROM voucher_nas_access WHERE voucherId='prior' AND routerId='owner44'") == 1 ]]
 [[ $(sql "SELECT COUNT(*) FROM hotspot_vouchers WHERE id='prior' AND routerId='owner44' AND status='WAITING'") == 1 ]]
 mkdir -p "$ROOT/artifacts/dell42"
-BASE="$base" TARGET="$GITHUB_SHA" node --input-type=module - <<'JS'
+completed=$(sql "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL")
+[[ "$completed" == 50 ]]
+COMPLETED="$completed" BASE="$base" TARGET="$GITHUB_SHA" node --input-type=module - <<'JS'
 import {writeFileSync,readFileSync} from 'node:fs';
 writeFileSync('artifacts/dell42/result.json', JSON.stringify({
-  baseline:process.env.BASE,target:process.env.TARGET,fromMigrations:43,toMigrations:48,
+  baseline:process.env.BASE,target:process.env.TARGET,fromMigrations:43,toMigrations:Number(process.env.COMPLETED),
   environment:'disposable-debian-container',node:process.versions.node,data:'synthetic',
   passed:['baseline-build','candidate-build','prisma-migrate-deploy','schema-parity',
     'original-columns-preserved','voucher-owner-preserved','legacy-billing-preserved','backup-restored','switch','failed-health',
@@ -166,6 +168,6 @@ writeFileSync('artifacts/dell42/result.json', JSON.stringify({
   notVerified:['signed-dashboard-worker','reboot-during-upgrade','physical-router',
     'cloud-path-on-Dell','production-accounting-load'],releaseApproved:false
 },null,2)+'\n');
-console.log('::notice::DELEGATION46_LAB_REPORT='+JSON.stringify(JSON.parse(readFileSync('artifacts/dell42/result.json','utf8'))));
+console.log('::notice::PLAN50_LAB_REPORT='+JSON.stringify(JSON.parse(readFileSync('artifacts/dell42/result.json','utf8'))));
 JS
-echo 'PASS: exact Dell 24.0.12 baseline, Prisma48, build switch, failed health, rollback and reapply. Not signed dashboard or reboot qualification.'
+echo 'PASS: exact Dell 24.0.12 baseline, Prisma50, build switch, failed health, rollback and reapply. Not signed dashboard or reboot qualification.'
