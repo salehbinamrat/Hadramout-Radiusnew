@@ -1,4 +1,5 @@
 "use client"
+import { requestId } from '@/lib/request-id';
 
 import { useState, useEffect, useCallback, useRef } from "react"
 import {
@@ -164,10 +165,7 @@ const CHUNK_META: Record<
 }
 
 function makeIdempotencyKey(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return `bpj-${crypto.randomUUID()}`
-  }
-  return `bpj-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  return `bpj-${requestId()}`
 }
 
 export function BatchPrintJobModal({

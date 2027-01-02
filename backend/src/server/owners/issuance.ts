@@ -47,6 +47,40 @@ export const issueRequest = previewRequest.extend({
 export const printRequest = z
   .object({ batchCode: z.string().regex(/^(?:BATCH-[a-f0-9]{24}|APP-\d{10,20}-\d{1,10}(?:-\d{1,5})?)$/), reprint: z.boolean() })
   .strict();
+// Project only the original request, never row IDs, codes, passwords or
+// template data. Membership, the immutable scope and the request digest are
+// verified again in verifyScope before each new or replayed part.
+async function unfinished(ctx: Authority) {
+  const rows = await prisma.$queryRaw<{batchCode:string;total:number;issued:number;payload:string}[]>`
+    SELECT b.batch_code AS batchCode,b.total,b.issued,
+      CAST(JSON_EXTRACT(b.parts,'$[0].resume') AS CHAR) AS payload
+    FROM voucher_issue_batches b JOIN voucher_usage_scopes s ON s.batchCode=b.batch_code
+    WHERE s.ownerId=${ctx.member.organizationId}
+      AND b.total>2000 AND b.issued>0 AND b.issued<b.total AND MOD(b.issued,2000)=0
+      AND EXISTS (SELECT 1 FROM management_events e WHERE e.actorId=${ctx.member.userId}
+        AND e.organizationId=s.ownerId AND e.membershipId=${ctx.member.id} AND e.version=${ctx.member.version}
+        AND e.action='ISSUE_PART' AND e.resource=b.batch_code)
+      AND JSON_EXTRACT(b.parts,'$[0].resume') IS NOT NULL
+    ORDER BY b.updated_at DESC,b.batch_code LIMIT 20`;
+  const pending = [];
+  for (const row of rows) {
+    const payload = issueRequest.safeParse({...JSON.parse(row.payload), batchCode:row.batchCode,
+      part:1+row.issued/2000,total:row.total,stockOnly:true});
+    if (!payload.success || !payload.data.issueKey ||
+        batchFor(ctx,false,payload.data.issueKey)!==row.batchCode) continue;
+    const data = payload.data;
+    try {
+      checkBatch(ctx,row.batchCode);
+      const q=await review(prisma,ctx,data.intent,data.profileId,data.total,data.pointId);
+      if (q.digest===data.digest) pending.push({payload:data,issued:row.issued,label:q.summary});
+    } catch (err) {
+      // Stale or unauthorized requests must not expose former site labels.
+      if (err instanceof Prisma.PrismaClientKnownRequestError) throw err;
+    }
+  }
+  return pending;
+}
+
 export async function options(ctx: Authority) {
   const scope = scoped(ctx, 'vouchers.issue');
   const bindings = await prisma.managementResource.findMany({
@@ -73,6 +107,7 @@ export async function options(ctx: Authority) {
         targets:v.destinations.map(d=>d.routerId).filter(t=>visible.some(s=>s.id===t&&s.linked)),
       })).filter(p=>p.targets.length>0)),
     sites: visible,
+    unfinished: await unfinished(ctx),
   };
 }
 
@@ -116,9 +151,9 @@ export async function review(db: DB, ctx: Authority, input: Intent, profileId: s
   if(design&&!grid?.valid)deny();
   const allowed=targets.every(r=>['vouchers.print','vouchers.codes','vouchers.qr'].every(k=>
     ctx.rights.get(k as import('./authority').Operation)?.includes(r)));
-  const print=total<=2000&&allowed&&design&&grid?.capacity?{template:design.name,capacity:grid.capacity,
+  const print=process.env.VOUCHER_PDF_ENABLED!=='false'&&total<=2000&&allowed&&design&&grid?.capacity?{template:design.name,capacity:grid.capacity,
     pages:Math.ceil(total/grid.capacity),last:1+(total-1)%grid.capacity}:null;
-  const unavailable=total>2000?'تجاوز حد الطباعة المفوضة':!allowed?'راجع صلاحية الطباعة والأكواد وQR':
+  const unavailable=process.env.VOUCHER_PDF_ENABLED==='false'?'تجهيز PDF متوقف مؤقتًا':total>2000?'تجاوز حد الطباعة المفوضة':!allowed?'راجع صلاحية الطباعة والأكواد وQR':
     !design?'لا يوجد تصميم مثبت للإصدار':undefined;
   return { ...q, digest,mode,print,unavailable, summary:edition?q.label+' · '+edition.title+' · v'+edition.edition+
     ' · '+profile.sellingPrice+' × '+total+' = '+profile.sellingPrice*total+' ر.ي'+
@@ -143,6 +178,7 @@ export async function issue(ctx: Authority, credentials: Credential, request: z.
       batchCode,
       part,
       profileId,
+      managerKey: request.issueKey,
       quantity: Math.min(2000, total - (part - 1) * 2000),
       totalQuantity: total,
       pointId:request.pointId,
@@ -324,7 +360,7 @@ export async function batchHistory(ctx: Authority, data: unknown) {
       AND JSON_CONTAINS(s.snapshot,JSON_OBJECT('id',s.primaryRouter))
     ORDER BY b.created_at DESC, b.batch_code DESC LIMIT 21 OFFSET ${(page - 1) * 20}`;
   const counts = await batchStock(prisma,rows.slice(0,20).map(b=>b.batchCode));
-  const batches = rows.slice(0, 20).map(({ targets, ...batch }) => {
+  const summaries = rows.slice(0, 20).map(({ targets, ...batch }) => {
     checkBatch(ctx, batch.batchCode);
     const ids = z.array(id).min(1).parse(JSON.parse(targets));
     scoped(ctx, 'vouchers.batch_history', ids);
@@ -340,7 +376,13 @@ export async function batchHistory(ctx: Authority, data: unknown) {
     const complete=batchReady(batch,eligible);
     const reason=batch.issued!==batch.total?'لم يكتمل الإصدار':remaining!==batch.total?'سُحبت كروت من الدفعة':
       eligible!==batch.total?'توجد كروت غير مؤهلة للطباعة':batch.total>2000?'تجاوزت الدفعة حد الطباعة المفوضة':null;
-    return {...batch,remaining,removed:Math.max(0,batch.issued-remaining),printed,reason,reprint,printable:permitted && complete};
+    return {...batch,remaining,removed:Math.max(0,batch.issued-remaining),printed,reason:!permitted?'لا توجد صلاحية الطباعة المطلوبة':reason,reprint,printable:permitted && complete};
+  });
+  const { batchPdfReasons } = await import('@/server/services/voucher-batch-readiness');
+  const reasons = await batchPdfReasons(prisma, summaries.filter(b=>b.printable).map(b=>b.batchCode));
+  const batches = summaries.map(b => {
+    const reason = b.reason ?? reasons.get(b.batchCode) ?? null;
+    return { ...b, reason, printable: b.printable && !reason };
   });
   return { page, batches, more: rows.length > 20 };
 }

@@ -1,4 +1,5 @@
 'use client';
+import { requestId } from '@/lib/request-id';
 import {issueStockParts} from '@/lib/manager-issue-parts';
 import {readVoucherFile} from '@/lib/voucher-print-preview';
 import {OwnerPlans} from '@/components/hotspot/OwnerPlans';
@@ -164,7 +165,7 @@ export default function NetworkManager() {
       if (signal.aborted) return;
       if (action==='login' || action==='switch') {
         // No identity or credential is shared. Other tabs must discard old files.
-        try { localStorage.setItem(changeKey, crypto.randomUUID()); } catch { /* storage unavailable */ }
+        try { localStorage.setItem(changeKey, requestId()); } catch { /* storage unavailable */ }
       }
       if (action === 'logout') {
         mode('login');
@@ -814,6 +815,7 @@ type Draft = {
 };
 function Issuance({ rights }: { rights: Model['info']['rights'] }) {
   const [options, set] = useState<{
+    unfinished?: {payload:{batchCode:string;total:number};issued:number;label:string}[];
     sites: (Site & { linked: boolean })[];
     profiles: { id: string; name: string; targets?:string[];points?:string[] }[];
   }>();
@@ -951,6 +953,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
         }
         const created=result.batches?.map((b,i)=>({...b,print:draft.lines[i]?.print,unavailable:draft.lines[i]?.unavailable}))??[{...draft.lines[0],batchCode:draft.batchCode}];
         save(created);issued(true);
+        set(prev=>prev && ({...prev,unfinished:prev.unfinished?.filter(x=>x.payload.batchCode!==draft.batchCode)}));
         if(auto){
           for(const item of created.filter(b=>b.print)){
             if(ctl.signal.aborted)break;
@@ -1042,6 +1045,16 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
         </>
       ) : (
         <>
+          {options.unfinished?.map(({payload,issued:confirmed,label}) =>
+            <article className="space-y-2 rounded-lg border p-3" key={payload.batchCode}>
+              <p>{label}</p><bdi className="break-all">{payload.batchCode}</bdi>
+              <p>مخزون غير مكتمل · ثُبّت {confirmed} من {payload.total} كرتًا</p>
+              <button type="button" className={button} onClick={()=>{
+                stock(true); progress(confirmed); issued(false); say('');
+                preview({payload,total:payload.total,batchCode:payload.batchCode,split:false,
+                  lines:[{total:payload.total,label,unavailable:'استئناف المخزون الأصلي فقط'}]});
+              }}>مراجعة استكمال {payload.total-confirmed} كرتًا بنفس المرجع</button>
+            </article>)}
           {!separate&&<select aria-label="الباقة" value={matching.some(p=>p.id===plan)?plan:''} onChange={(e) => profile(e.target.value)}>
             <option value="">اختر باقة</option>
             {matching.map((p) => (

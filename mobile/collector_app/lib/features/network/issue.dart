@@ -25,6 +25,7 @@ class _IssueState extends State<IssuePanel> {
   bool get independent => split && kind != 'owner';
 
   final perDestination = <String,String>{};
+  final pointIds = <String, String>{};
   bool stockOnly = false;
   int acknowledged = 0;
 
@@ -39,6 +40,7 @@ class _IssueState extends State<IssuePanel> {
     ids.clear();
     quantities.clear();
     perDestination.clear();
+    pointIds.clear();
     batches = [];
     printed.clear();
     kind = 'routers';
@@ -60,6 +62,59 @@ class _IssueState extends State<IssuePanel> {
   String? selected(String id) {
     final choice = perDestination[id] ?? profile;
     return options!['profiles'].any((p)=>p['id']==choice && matches(p,id)) ? choice : null;
+  }
+
+  // Point choices must be inside both the selected edition and this
+  // line's granted destination. Ignore a stale selection on any scope edit.
+  Map<String, String> points([String? line]) {
+    final plan = line == null ? profile : selected(line);
+    final result = <String, String>{};
+    for (final p in options?['profiles'] ?? []) {
+      if (p['id'] != plan || !matches(p, line)) continue;
+      for (final site in options?['sites'] ?? []) {
+        final key = site[kind == 'routers' ? 'id' : 'networkId'];
+        if (site['linked'] != true || p['points'] is! List ||
+            !(p['points'] as List).contains(site['id'])) continue;
+        if (line == null ? kind != 'owner' && !ids.contains(key) : key != line) continue;
+        result[site['id'] as String] = "${site['network']} · ${site['name']}";
+      }
+    }
+    return result;
+  }
+
+  String? point([String? line]) {
+    final value = pointIds[line ?? ''];
+    return points(line).containsKey(value) ? value : null;
+  }
+
+  Widget pointChoice([String? line]) {
+    final sites = points(line);
+    if (sites.isEmpty) return const SizedBox.shrink();
+    return DropdownButtonFormField<String>(
+      key: ValueKey(('point', line, point(line), sites.keys.join(','))),
+      initialValue: point(line) ?? '',
+      decoration: const InputDecoration(labelText: 'تصميم نقطة البيع'),
+      isExpanded: true,
+      items: [
+        const DropdownMenuItem(value: '', child: Text('تصميم الإصدار')),
+        for (final site in sites.entries)
+          DropdownMenuItem(value: site.key, child: Text(site.value)),
+      ],
+      onChanged: (v) => setState(() => pointIds[line ?? ''] = v ?? ''),
+    );
+  }
+
+  void resume(Map receipt) {
+    final payload = Map<String, dynamic>.from(receipt['payload'] as Map);
+    setState(() {
+      split = done = false;
+      request = payload;
+      preview = {...payload, 'label': receipt['label']};
+      count = payload['total'].toString();
+      acknowledged = receipt['issued'] as int;
+      stockOnly = true;
+      error = null;
+    });
   }
 
   List get reviewed => independent ? preview!['lines'] as List : [preview!];
@@ -102,7 +157,7 @@ class _IssueState extends State<IssuePanel> {
         }
         final lines = [
           for (final id in ids)
-            {'id': id, 'profileId': selected(id), 'total': int.tryParse(quantities[id] ?? count) ?? 0},
+            {'id': id, 'profileId': selected(id), if (point(id) != null) 'pointId': point(id), 'total': int.tryParse(quantities[id] ?? count) ?? 0},
         ];
         if (independent &&
             (ids.length < 2 ||
@@ -122,6 +177,7 @@ class _IssueState extends State<IssuePanel> {
           } else ...{
             'total': total,
             'intent': {'kind': kind, 'ids': ids.toList()},
+            if (point() != null) 'pointId': point(),
           },
         };
         final quote = await ApiClient.instance.manager(
@@ -221,6 +277,12 @@ class _IssueState extends State<IssuePanel> {
               child: const Text('تحميل الباقات والوجهات'),
             )
           else if (preview == null) ...[
+            for (final r in options?['unfinished'] ?? [])
+              if (!batches.any((b) => b['batchCode'] == r['payload']['batchCode']))
+                OutlinedButton(
+                  onPressed: () => resume(r as Map),
+                  child: Text("مراجعة استكمال الدفعة · ${r['label']} · ثُبّت ${r['issued']} من ${r['payload']['total']}"),
+                ),
             if (!independent) DropdownButtonFormField<String>(
               key:ValueKey((profile,kind,ids.join(','))),
               initialValue:options!['profiles'].any((p)=>p['id']==profile&&matches(p))?profile:null,
@@ -268,6 +330,7 @@ class _IssueState extends State<IssuePanel> {
                 kind = v!;
                 quantities.clear();
                 perDestination.clear();
+    pointIds.clear();
                 ids.clear();
                 query = '';
               }),
@@ -304,6 +367,7 @@ class _IssueState extends State<IssuePanel> {
                   }),
                 ),
             ],
+            if (!independent) pointChoice(),
             if (independent)
               for (final id in ids) ...[
                 DropdownButtonFormField<String>(
@@ -321,6 +385,7 @@ class _IssueState extends State<IssuePanel> {
                     if (v != null) setState(() => perDestination[id] = v);
                   },
                 ),
+                pointChoice(id),
                 TextFormField(
                   key: ValueKey((id, count)),
                   initialValue: quantities[id] ?? count,
