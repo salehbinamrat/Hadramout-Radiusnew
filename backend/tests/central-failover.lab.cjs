@@ -88,32 +88,41 @@ async function main(){
      'Acct-Session-Time = '+(oneWay?Math.floor(n/1048576):n),'Acct-Input-Octets = '+(n%4294967296),'Acct-Input-Gigawords = '+Math.floor(n/4294967296),'Acct-Output-Octets = '+(oneWay?0:2*n),'Framed-IP-Address = 192.0.2.8');
   const args=port=>['-d',process.env.FR,'-D',process.env.LAB_DICTIONARY,'-r','1','-t','4','-x','-S',process.env.LAB_SECRET_FILE+peer,'127.0.0.1:'+(port+(auth?0:1)),auth?'auth':'acct'];
   const input=lines.join('\n')+'\n';
-  if(dual && auth){
-    return new Promise((resolve,reject)=>{
-      const child=require('node:child_process').execFile('radclient',args(peer===1?38152:38252),{timeout:11000},(error,out)=>{
-        const result=out.match(/Received (Access-Accept|Access-Reject)/)?.[1];
-        if(!result) return reject(Error('Concurrent access reply missing'));
-        resolve({peer,result,admission:out.match(/\bClass = (0x[0-9a-f]+)/i)?.[1],
-          reason:out.match(/Reply-Message\s*=\s*"(HR\d{2})"/)?.[1]});
-      });
-      child.stdin.on('error',()=>{});
-      child.stdin.end(input);
-    });
-  }
+  // Use a private, unlinked transcript per child for both listeners.
+  // radclient may exit successfully with an incomplete debug pipe under load.
+  // Keep the explicit receipt assertion, even on status zero.
   if(dual){
-    assert.ok(!auth && !deny);
-    return Promise.all([38152,38252].map(port=>new Promise((resolve,reject)=>{
-      const proc=require('node:child_process').execFile('radclient',args(port),{timeout:11000},(err,out)=>{
-        if(err||!out.includes('Received Accounting-Response')){
-          console.error('DUAL_RECEIPT_FAILURE',{stage,port,clientStatus:err?.code,timeout:/No reply|timeout/i.test(out),
-            sent:out.includes('Sent Accounting-Request'),received:out.includes('Received Accounting-Response')});
-          reject(Error('missing dual accounting response'));
+    const fs=require('node:fs');
+    const capture=async port=>{
+      const path=require('node:path').join(process.env.FR,'.concurrent-'+randomUUID());
+      const fd=fs.openSync(path,'wx+',0o600);
+      try{
+        fs.unlinkSync(path);
+        const task=spawn('radclient',args(port),{stdio:['pipe',fd,fd],timeout:11000});
+        task.stdin.on('error',()=>{});
+        task.stdin.end(input);
+        const [exit,signal]=await once(task,'close');
+        const size=fs.fstatSync(fd).size;
+        assert.ok(size>0&&size<=1024*1024);
+        const data=Buffer.alloc(size);
+        assert.equal(fs.readSync(fd,data,0,size,0),size);
+        const out=data.toString('utf8');
+        if(auth){
+          const result=out.match(/Received (Access-Accept|Access-Reject)/)?.[1];
+          if(!result||signal)throw Error('Concurrent access reply missing');
+          return {peer,result,admission:out.match(/\bClass = (0x[0-9a-f]+)/i)?.[1],
+            reason:out.match(/Reply-Message\s*=\s*"(HR\d{2})"/)?.[1]};
         }
-        else resolve();
-      });
-      proc.stdin.on('error',()=>{});
-      proc.stdin.end(input);
-    })));
+        if(exit!==0||signal||!out.includes('Received Accounting-Response')){
+          console.error('DUAL_RECEIPT_FAILURE',{stage,port,exit,signal,size,
+            sent:out.includes('Sent Accounting-Request'),received:out.includes('Received Accounting-Response')});
+          throw Error('missing dual accounting response');
+        }
+      }finally{fs.closeSync(fd);}
+    };
+    if(auth)return capture(peer===1?38152:38252);
+    assert.ok(!deny);
+    return Promise.all([38152,38252].map(capture));
   }
   const request=port=>{
     // Keep the full transcript off the log and independent of the debug

@@ -69,7 +69,7 @@ module.exports = async function sustained({db,scope,actor,generate,print,request
       imported+=5;
     };
     try{
-      while(performance.now()-started<seconds*1000){
+      while(cycles*period<seconds*1000){
         const heavy=cycles%6===0;
         const peer=count%2+1;
         const identity=await prepare(count++);
@@ -105,6 +105,8 @@ module.exports = async function sustained({db,scope,actor,generate,print,request
         if(cycles%12===0)report({name,cycles,issued,imported,documents,errors});
         await wait(Math.max(0,Math.min(seconds*1000,cycles*period)-(performance.now()-started)));
       }
+      // Timers can wake just before the scheduled deadline.
+      while(performance.now()-started<seconds*1000)await wait(1);
     }finally{delay.disable();}
     const elapsed=performance.now()-started;
     const stats=Object.fromEntries(Object.entries(times).map(([t,values])=>[t,distribution(values)]));
