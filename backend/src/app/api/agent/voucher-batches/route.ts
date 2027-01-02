@@ -110,9 +110,11 @@ export async function POST(request: Request) {
     },async tx=>{
       const latest=await agentBatchAccess(tx,agentId,sessionVersion,batchCode);
       if(!latest||latest.stamp!==proof.stamp)throw Object.assign(new Error(),{code:'FORBIDDEN'});
-    });
-    const live=await requireAgentAuth(request);
+    },proof.contact);
+    const live=await requireAgentAuth(request,'print');
     if(!live.authorized||live.agentId!==agentId||live.sessionVersion!==sessionVersion)return refused();
+    const delivery=await agentBatchAccess(prisma,agentId,sessionVersion,batchCode);
+    if(!delivery||delivery.stamp!==proof.stamp)return refused();
     return new Response(new Uint8Array(bytes),{headers:{...headers,
       'Content-Type':'application/pdf','X-Content-Type-Options':'nosniff',
       'Content-Disposition':'inline; filename="'+batchCode+'.pdf"'}});

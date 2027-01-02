@@ -8,6 +8,7 @@ export async function previewPdf(
   raw: unknown,
   length: number,
   plan?: {
+    network?:string;
     price: number;
     profile: string;
     quota: string;
@@ -31,7 +32,7 @@ export async function previewPdf(
     validity: plan?.validity ?? '7 أيام',
     quota: plan?.quota ?? '3 GB',
     duration: plan?.duration ?? '120 دقيقة',
-    network: 'شبكة الاختبار',
+    network: plan?.network ?? 'شبكة الاختبار',
     usageScope: plan?.usageScope ?? 'خاص بشبكة الاختبار',
     agentContact: 'الموزع التجريبي',
   };

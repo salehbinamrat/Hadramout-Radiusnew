@@ -22,20 +22,23 @@ module.exports=async function privateSale(db,api,stubs,history){
     const organizationId=(await admin({action:'createOrg',name:'مختبر الموزع'})).id;
     const stranger=(await admin({action:'createOrg',name:'مالك آخر'})).id;
     const actor={root,organizationId};
-    await db.router.create({data:{id:routerId,name:'تريم',shortname:routerId,nasname:'192.0.2.72',
+    await db.router.create({data:{id:routerId,name:'POS-TARIM',shortname:routerId,nasname:'192.0.2.72',
       ipAddress:'192.0.2.72',secret:randomUUID(),authMode:'radius'}});
     await admin({action:'network',organizationId,name:'تريم',routerIds:[routerId],confirm:true});
     await db.sessionObservation.create({data:{routerId,kind:'acct-insert',readAt:new Date()}});
-    await db.agent.create({data:{id:agentId,routerId,name:'موزع',phone:agentId,balance:1000,canSell:true}});
+    await db.agent.create({data:{id:agentId,routerId,name:'PartnerLab',phone:'0000123400',balance:1000,canSell:true}});
     const img=await require('sharp')({create:{width:24,height:16,channels:3,background:'#ffffff'}}).png().toBuffer();
     const template=await db.voucherTemplate.create({data:{id:randomUUID(),routerId,name:'نقطة التوزيع',htmlTemplate:'fixture',
       backgroundImage:'data:image/png;base64,'+img.toString('base64'),
       visualConfig:{size:{width:50,height:19},mode:'username-only',fit:'fill',a4:{columns:4,rows:15,marginMm:5,gapMm:0},
-        items:[{id:'n',field:'username',x:1,y:3,width:48,height:10,fontPt:12,color:'#112233',bold:true,align:'center',text:''}]}}});
+        items:['username','network','agentContact'].map((field,i)=>({id:'n'+i,field,x:1,y:i*6,width:48,height:6,
+          fontPt:i?8:11,color:'#112233',bold:true,align:'center',text:''}))}}});
     const input={title:'باقة 500',price:500,fee:35,cost:300,quota:'3000000000',unit:'MB',
       days:7,minutes:null,up:1,down:4,kind:'routers',ids:[routerId],agentIds:[agentId],agentChannel:true,
       templateId:template.id,templateVersion:template.updatedAt.toISOString()};
-    const make=()=>managePlans(actor,{op:'create',input});
+    const make=()=>managePlans(actor,{op:'create',input:{...input,pointChanges:[{
+      action:'replace',routerId,templateId:template.id,templateVersion:input.templateVersion,
+    }]}});
     await assert.rejects(make(),/MANAGEMENT_DENIED/);
     const bind={action:'bind',kind:'agent',organizationId,resourceId:agentId,routerId,confirm:true};
     await assert.rejects(admin({...bind,organizationId:stranger}),/MANAGEMENT_DENIED/);
@@ -47,6 +50,13 @@ module.exports=async function privateSale(db,api,stubs,history){
     assert.equal((await listed()).length,0);
     await managePlans(actor,{op:'publish',profileId,revision:1,reason:'للتجربة'});
     assert.equal((await listed()).length,1);
+    const {previewEdition}=require('../src/server/owners/plan-preview.ts');
+    const {extractText}=await import('unpdf');
+    const preview=await previewEdition(actor,{op:'preview_pdf',profileId,revision:2,pointId:routerId});
+    assert.equal(preview.status,200);
+    const previewText=(await extractText(new Uint8Array(await preview.arrayBuffer()))).text.join('');
+    assert.equal(previewText.split('POS-TARIM').length-1,60);
+    assert.ok(!previewText.includes('PartnerLab')&&!previewText.includes('0000123400'));
     const result=await quote();
     assert.equal(result.status,200);
     const q=(await result.json()).quote;
@@ -97,21 +107,27 @@ module.exports=async function privateSale(db,api,stubs,history){
     await db.agent.update({where:{id:agentId},data:{canPrint:false}});
     assert.equal((await print()).status,403);
     await db.agent.update({where:{id:agentId},data:{canPrint:true}});
-    for(const reprint of [false,true]){
+    await db.router.update({where:{id:routerId},data:{name:'NEW-POS'}});
+    for(const [reprint,printContact] of [[false,false],[true,true],[true,false]]){
+      await db.agent.update({where:{id:agentId},data:{printContact}});
       const response=await print(reprint);
       assert.equal(response.status,200);
       assert.equal(response.headers.get('content-type'),'application/pdf');
       assert.match(response.headers.get('cache-control'),/no-store/);
       const file=Buffer.from(await response.arrayBuffer());
       assert.equal(file.subarray(0,5).toString(),'%PDF-');
-      const {extractText}=await import('unpdf');
       const extracted=await extractText(new Uint8Array(file));
-      assert.ok(extracted.totalPages===1&&extracted.text.join('').includes(v.code));
+      const text=extracted.text.join('');
+      assert.ok(extracted.totalPages===1&&text.includes(v.code));
+      assert.ok(text.includes('POS-TARIM')&&!text.includes('NEW-POS'));
+      assert.equal(text.includes('PartnerLab'),printContact);
+      assert.equal(text.includes('0000123400'),printContact);
       assert.equal(await account(),535);
       assert.equal(await db.hotspotVoucher.count({where:{batchCode}}),1);
       assert.equal(await db.agentSale.count({where:{agentId}}),1);
     }
-    assert.equal(await count(),2);
+    assert.equal(await count(),3);
+    console.log('PASS M42 point preview uses authorized label, no private contact, frozen point after rename, live contact off/on/revoked');
     console.log('PASS agent PDF disabled then grant revoked then original and reprint, one exact credential, 1 debit, 1 commission');
     const sell=()=>registerCashSale(db,agentId,v.id,500);
     const sold=await Promise.all([sell(),sell()]);

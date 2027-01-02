@@ -19,7 +19,7 @@ export function printedQuota(bytes:bigint|null,unit?:string|null){
 }
 
 type OutputRow={id:string;profileId:string;batchCode:string|null;voucherType:string};
-type Snapshot={name:string;profileId?:string;transferred?:boolean;unit?:string;mode?:string;
+type Snapshot={name:string;pointId?:string;ownerId?:string;profileId?:string;transferred?:boolean;unit?:string;mode?:string;
   usage:[string|null,number|null,string]; validity:[number,string]};
 // JSON null is the explicit unlimited sentinel in the stored usage tuple.
 // Missing, malformed or lossy historical numbers cannot establish that right.
@@ -40,6 +40,7 @@ export function printFields(snapshot:Snapshot){
 // unchanged batch in the original full-PDF (createdAt,id) order.
 export async function outputEvidence(rows:readonly OutputRow[]){
   const codes=[...new Set(rows.flatMap(r=>r.batchCode?[r.batchCode]:[]))];
+  const pointNames=new Map<string,string>();
   const byBatch=new Map<string,Snapshot>(),position=new Map<string,number>();
   const ids=new Map(rows.map(r=>[r.id,r.batchCode]));
   for(let i=0;i<codes.length;i+=32){
@@ -62,6 +63,22 @@ export async function outputEvidence(rows:readonly OutputRow[]){
       }
       if(ordinal!==b.issued)throw voucherInputError('ترتيب الدفعة غير مكتمل.');
     }
+    // Only load a scope snapshot once per batch, not for every card. A
+    // secondary sale point must never be printed as the primary access NAS.
+    const points=batches.filter(b=>byBatch.get(b.batchCode)?.pointId).map(b=>b.batchCode);
+    if(points.length){
+      const scopes=await prisma.voucherUsageScope.findMany({
+        where:{batchCode:{in:points}},select:{batchCode:true,ownerId:true,snapshot:true},
+      });
+      for(const scope of scopes){
+        const s=byBatch.get(scope.batchCode);
+        if(!s?.ownerId||s.ownerId!==scope.ownerId||!Array.isArray(scope.snapshot))continue;
+        for(const point of scope.snapshot){
+          if(point&&typeof point==='object'&&!Array.isArray(point)&&point.id===s.pointId&&typeof point.name==='string')
+            pointNames.set(scope.batchCode,point.name);
+        }
+      }
+    }
     const wanted=rows.filter(r=>r.batchCode&&legacy.includes(r.batchCode)).map(r=>r.id);
     if(wanted.length){
       const ranked=await prisma.$queryRaw<{id:string;pos:bigint}[]> `
@@ -79,6 +96,7 @@ export async function outputEvidence(rows:readonly OutputRow[]){
     if((s?.profileId&&s.profileId!==row.profileId)||(s?.mode&&s.mode!==row.voucherType))
       throw voucherInputError('تعارض بيانات الإصدار المثبتة.');
     const n=position.get(row.id);
-    return {serial:n?row.batchCode+'-'+String(n).padStart(4,'0'):'غير موثق',position:n,fields:s?printFields(s):null};
+    const pointName=s?.pointId?pointNames.get(row.batchCode!)??'غير موثق':undefined;
+    return {pointName,serial:n?row.batchCode+'-'+String(n).padStart(4,'0'):'غير موثق',position:n,fields:s?printFields(s):null};
   };
 }

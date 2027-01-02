@@ -119,7 +119,10 @@ export async function agentBatchAccess(db:DB,agentId:string,sessionVersion:numbe
   const count=await db.hotspotVoucher.count({where:{agentId,routerId,profileId:s.profileId,batchCode,
     router:{isActive:true,authMode:'radius'},usageBinding:{batchCode,snapshot:{ownerId:s.ownerId,issuedBy:agentId,primaryRouter:routerId}}}});
   if(count!==batch.issued)return null;
-  return {scope:{userId:agent.id,username:agent.name,role:'AGENT',isDenied:false,isGlobal:false,
+  // A historical design cannot restore a withdrawn contact grant. Bind this
+  // decision to the current session without persisting the contact in a receipt.
+  const contact=agent.printContact?[agent.name,agent.phone].join(' · '):'';
+  return {contact,scope:{userId:agent.id,username:agent.name,role:'AGENT',isDenied:false,isGlobal:false,
     allowedAreaId:null,allowedRouterIds:[routerId]},profileId:row.profileId,total:batch.total,
-    stamp:fingerprint(JSON.stringify([batch.fingerprint,batch.printDesignId,agentId,routerId,chain,sessionVersion]))};
+    stamp:fingerprint(JSON.stringify([batch.fingerprint,batch.printDesignId,agentId,routerId,chain,sessionVersion,contact]))};
 }

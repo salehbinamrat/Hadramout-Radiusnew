@@ -191,7 +191,7 @@ export async function printVoucherHtml(
       const pdf = await renderCardPdf(resolved.map(({ v, template }) => ({
         template: template!, voucher: v, serial: evidence(v).serial,
         common: {
-          usageScope:v.usageBinding?.snapshot.label??'',agentContact: '', network: v.router?.name || company?.name || 'حضرموت راديوس', profile: evidence(v).fields?.profile??v.profile.name,
+          usageScope:v.usageBinding?.snapshot.label??'',agentContact: '', network: evidence(v).pointName ?? (v.router?.name || company?.name || 'حضرموت راديوس'), profile: evidence(v).fields?.profile??v.profile.name,
           quota: evidence(v).fields?.quota??'غير موثق',
           duration: evidence(v).fields?.duration??(v.profile.usageDuration ? v.profile.usageDuration + ' ' + (unitAr[v.profile.usageDurationUnit] || v.profile.usageDurationUnit) : 'غير محدود'),
           validity: evidence(v).fields?.validity??v.profile.validityValue + ' ' + (unitAr[v.profile.validityUnit] || v.profile.validityUnit),
@@ -262,7 +262,7 @@ export async function printVoucherHtml(
       const slice = resolved.slice(offset, offset + QR_BATCH_SIZE);
       const renderedSlice = await Promise.all(slice.map(async ({ v, idx, template: tpl, cred }) => {
         const template = tpl!;
-        const networkName = v.router?.name || company?.name || 'حضرموت راديوس';
+        const networkName = evidence(v).pointName ?? (v.router?.name || company?.name || 'حضرموت راديوس');
         const isUserOnly = cred.mode === 'username_only';
         const passwordDisplay = cred.passwordDisplay;
         if (template.htmlTemplate.includes('class="hr-voucher-card"')) {

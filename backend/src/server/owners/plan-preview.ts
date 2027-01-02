@@ -52,11 +52,12 @@ export async function previewEdition(actor: Actor, value: unknown) {
         }
         const terms=(await editionTerms(db,org,[profileId])).get(profileId);
         const designId=selectedArtwork(row.designId,terms,pointId,row.destinations.map(t=>t.routerId));
+        const point=pointId?await db.router.findUniqueOrThrow({where:{id:pointId},select:{name:true}}):null;
         return {
-          who,terms,designId,
+          who,terms,designId,point,
           stamp: JSON.stringify([
             org,
-            designId,pointId,row.revision,
+            designId,pointId,point?.name,row.revision,
             ctx?.member.id,
             ctx?.member.version,
             ctx?.member.organization.version,
@@ -66,7 +67,7 @@ export async function previewEdition(actor: Actor, value: unknown) {
       },
       { isolationLevel: 'Serializable' },
     );
-  const { who, stamp, row,terms,designId } = await access();
+  const { who, stamp, row,terms,designId,point } = await access();
   const slot = workloadGuard.acquire('voucher_print', who);
   if (!slot.acquired) deny();
   try {
@@ -86,6 +87,7 @@ export async function previewEdition(actor: Actor, value: unknown) {
       },
       12,
       {
+        network:point?.name,
         price: p.sellingPrice,
         profile: row.title,
         quota: printedQuota(p.usageQuota,terms?.unit),

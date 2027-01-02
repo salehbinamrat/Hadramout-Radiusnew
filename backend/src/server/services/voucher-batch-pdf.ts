@@ -37,7 +37,7 @@ function drawQr(doc: PDFKit.PDFDocument, value: string, x: number, y: number, w:
   doc.fill('#000000');
 }
 
-export async function createBatchPdf(scope: OperatorScope, body: Record<string, unknown> | null, revalidate?: (db:import('@prisma/client').Prisma.TransactionClient)=>Promise<void>) {
+export async function createBatchPdf(scope: OperatorScope, body: Record<string, unknown> | null, revalidate?: (db:import('@prisma/client').Prisma.TransactionClient)=>Promise<void>, authorizedContact='') {
   const { batchCode, totalQuantity, profileId, templateId } = body ?? {};
   const agent=scope.role==='AGENT';
   if (typeof batchCode !== 'string' ||
@@ -85,12 +85,12 @@ export async function createBatchPdf(scope: OperatorScope, body: Record<string, 
   const router = routerId && await prisma.router.findUnique({ where: { id: routerId }, select: { name: true } });
   const network = (router && router.name) || (await prisma.company.findFirst({ select: { name: true } }))?.name || 'حضرموت راديوس';
   // Administrative PDF jobs have no authenticated agent to disclose.
-  const common = {agentContact:'',network,...printFields(snapshot)};
+  const common = {agentContact:agent?authorizedContact:'',network,...printFields(snapshot)};
   const evidence=await outputEvidence(first.rows);
   const records=first.rows.map(voucher=>({voucher,...evidence(voucher)}));
   records.sort((a,b)=>(a.position??0)-(b.position??0));
-  const { bytes, design } = await renderCardPdf(records.map(({voucher,serial}) => ({
-    voucher,template,common:{...common,usageScope:voucher.usageBinding?.snapshot.label??''},serial,
+  const { bytes, design } = await renderCardPdf(records.map(({voucher,serial,pointName}) => ({
+    voucher,template,common:{...common,network:pointName??network,usageScope:voucher.usageBinding?.snapshot.label??''},serial,
   })), 'a4');
   const last = await stock();
   if (last.rows.length !== totalQuantity ||
