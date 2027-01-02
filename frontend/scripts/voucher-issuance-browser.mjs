@@ -151,7 +151,10 @@ try{
     await preview.waitFor();
     assert.match(await preview.textContent(),/خاص براوتر الشبكة فقط/);
     await shot('pages');
-    await confirm.click();
+    if(width===1440){
+      // Dispatch both activations before the browser can paint a disabled state.
+      await confirm.evaluate(button=>{button.click();button.click();});
+    }else await confirm.click();
     await page.getByText('انقطع الاتصال أثناء تأكيد الجزء الثاني').waitFor();
     assert.equal(pdf.length,0);
     await page.reload();
@@ -183,6 +186,8 @@ try{
     console.log('PASS J01-J03 J05 J06 '+width+'px recovery, blocked/closed popup, session expiry and false PDF without additional issue');
     assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('requests')).length),3);
     assert.deepEqual(calls.map(c=>c.part),[1,2,2]);
+    assert.equal(new Set(calls.map(c=>c.batchCode)).size,1);
+    if(width===1440)console.log('PASS J04 two same-frame confirmations, one batch, only the unacknowledged part replayed');
     assert.ok(calls.every(c => !('lockMac' in c)));
     assert.deepEqual(calls[1],calls[2]);
     assert.equal(calls[0].batchCode,calls[2].batchCode);
