@@ -120,6 +120,12 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'انتهت صلاحية هذا الطلب أو تم إلغاؤه. يرجى إنشاء طلب جديد.' }, { status: 400 });
       }
 
+      if(/^plan-/i.test(order.profileId)){
+        const {storeReceipt}=await import('@/server/owners/store-editions');
+        const proof=await storeReceipt(prisma,order,'payment');
+        if(!proof)return NextResponse.json({error:'لم تعد هذه الباقة متاحة للدفع.'},{status:409});
+        order.profile.name=proof.offer.view.name;
+      }
       if (gateway === 'qris_own') {
         try {
           const qris = await createQrisPayment({

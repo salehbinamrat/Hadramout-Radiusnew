@@ -13,6 +13,7 @@ const pointDesign=z.object({
   name:z.string(), capacity:z.number().int().positive(),
 });
 const terms=z.object({
+  store:z.boolean().default(false),
   agentIds:z.array(z.string().min(1)).max(128).default([]),
   points:z.array(pointDesign).max(16).default([]),
   mode:loginModes, unit:quotaUnits.nullable(), cost:z.number().int().nonnegative().nullable(),

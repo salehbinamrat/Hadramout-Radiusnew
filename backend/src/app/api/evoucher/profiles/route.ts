@@ -25,7 +25,9 @@ export async function GET(_request: NextRequest) {
       },
     });
 
-    return NextResponse.json({ profiles },{headers:{'Cache-Control':'private, no-store'}});
+    const {storeEditions}=await import('@/server/owners/store-editions');
+    const offers=await storeEditions(prisma);
+    return NextResponse.json({ profiles:[...profiles,...offers.map(x=>x.view)] },{headers:{'Cache-Control':'private, no-store'}});
   } catch (error) {
     logError('Get e-voucher profiles error:', error);
     return NextResponse.json(

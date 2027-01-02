@@ -22,7 +22,7 @@ type Plan = {
   fee?: number;
   targets: string[];
   template?: string;
-  hasDesign?:boolean; agentIds?:string[];
+  hasDesign?:boolean; store?:boolean; agentIds?:string[];
   points?:{routerId:string;name:string;capacity:number}[];
   cost?:number|null;
   unitMargin?:number|null;
@@ -49,6 +49,7 @@ const defaults = {
   allowUnlimited: false,
 };
 type Results = {
+  storeEnabled?:boolean;
   agents?:{id:string;routerId:string;name:string}[];
   sites: Site[];
   plans: Plan[];
@@ -105,6 +106,7 @@ const init = (p?: Plan) => ({
   ids: p?.targets ?? ([] as string[]),
   startsAt: aden(p?.startsAt),
   endsAt: aden(p?.endsAt),
+  store:!!p?.store,
   selectedAgents:p?.agentIds??([] as string[]),
   pointChoices: [] as {routerId:string; templateId:string; templateVersion:string}[],
   templateId: '',
@@ -234,7 +236,7 @@ export function OwnerPlans({
     }
   }
   function start(key: string, p?: Plan) {
-    update({...init(p),selectedAgents:key==='edit'?p?.agentIds??[]:[]});
+    update({...init(p),store:key==='edit'&&!!p?.store,selectedAgents:key==='edit'?p?.agentIds??[]:[]});
     move(0);
     select(p);
     action(key);
@@ -256,7 +258,9 @@ export function OwnerPlans({
     const remove=d.templateId==='@remove';
     if(remove&&!window.confirm('إزالة تصميم الإصدار الجديد؟ لن تتاح طباعة كروته دون قالب معتمد. تبقى التصاميم السابقة محفوظة.'))return;
     if(!remove&&d.templateId&&!t)return say('أعد اختيار القالب من النتائج المتاحة.');
-    const {unit,pointChoices,selectedAgents,...fields}=d;
+    const {unit,pointChoices,selectedAgents,store,...fields}=d;
+    if(store&&(remove||(!t&&!base?.hasDesign)||+d.fee!==0||+d.price<=0||d.mode==='different'))
+      return say('يتطلب المتجر قالبًا وسعرًا موجبًا وعمولة صفرًا ورقمًا فقط أو كلمة مطابقة.');
     const hadAgents=op==='edit'&&!!base?.agentIds?.length;
     if(hadAgents&&!selectedAgents.length&&!window.confirm('إغلاق قناة الموزعين في الإصدار الجديد؟'))return;
     if(selectedAgents.some(a=>!data?.agents?.some(item=>item.id===a&&targets.some(s=>s.id===item.routerId))))
@@ -273,6 +277,7 @@ export function OwnerPlans({
         ...(base ? { profileId: base.profileId, revision: base.revision } : {}),
         input: {
           ...fields,pointChanges,
+          ...(store||(op==='edit'&&base?.store)?{store}:{}),
           ...(hadAgents||selectedAgents.length?{agentChannel:!!selectedAgents.length,agentIds:selectedAgents}:{}),
           templateAction:remove?'REMOVE_TEMPLATE':t?'REPLACE_TEMPLATE':'KEEP_EXISTING',
           confirmRemove:remove,
@@ -295,7 +300,7 @@ export function OwnerPlans({
       1,
     );
   }
-  const field = (key: Exclude<keyof typeof draft, 'ids'|'prepareUnlinked'|'pointChoices'|'selectedAgents'>, label: string, type = 'text') => (
+  const field = (key: Exclude<keyof typeof draft, 'ids'|'prepareUnlinked'|'pointChoices'|'selectedAgents'|'store'>, label: string, type = 'text') => (
     <label className="grid min-w-0 gap-1">
       {label}
       <input
@@ -482,6 +487,12 @@ export function OwnerPlans({
                       </>
                     )}
                     <p>المتجر العام مغلق للباقات الخاصة.</p>
+                    {(data.storeEnabled||base?.store)&&can('plans.manage_channels')&&
+                      <label className="flex gap-2 items-start text-sm">
+                        <input type="checkbox" checked={draft.store} disabled={!data.storeEnabled&&!draft.store}
+                          onChange={e=>update({...draft,store:e.target.checked})}/>
+                        عرض الباقة ووجهاتها علنًا في متجر الجهة. يلزم قالب وسعر موجب وعمولة صفر ونمط رقم فقط أو كلمة مطابقة.
+                      </label>}
                     {data.agents&&can('plans.manage_channels')&&can('plans.manage_agents')&&
                       <fieldset className="rounded-lg border p-3">
                         <legend>قناة الموزعين · مغلقة ما لم تحدد حسابًا</legend>

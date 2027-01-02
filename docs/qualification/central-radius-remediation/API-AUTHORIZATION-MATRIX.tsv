@@ -176,6 +176,7 @@ POST	/api/agent/tickets/[id]	backend/src/app/api/agent/tickets/[id]/route.ts	م�
 POST	/api/agent/tickets/upload	backend/src/app/api/agent/tickets/upload/route.ts	مؤشرات ساكنة فقط requireAgentAuth	NOT_RUN لكل نقطة مستقلة
 POST	/api/agent/verify-otp	backend/src/app/api/agent/verify-otp/route.ts	مؤشرات ساكنة فقط يحتاج تتبع المعالج المستورد	NOT_RUN لكل نقطة مستقلة
 GET	/api/agent/voucher-batches	backend/src/app/api/agent/voucher-batches/route.ts	مؤشرات ساكنة فقط requireAgentAuth	NOT_RUN لكل نقطة مستقلة
+POST	/api/agent/voucher-batches	backend/src/app/api/agent/voucher-batches/route.ts	requireAgentAuth وagentBatchAccess قبل الطباعة وعند التسليم	PARTIAL مختبر الموزع بهوية بديلة
 GET	/api/agent/voucher-templates	backend/src/app/api/agent/voucher-templates/route.ts	مؤشرات ساكنة فقط requireAgentAuth	NOT_RUN لكل نقطة مستقلة
 POST	/api/agent/vouchers/access	backend/src/app/api/agent/vouchers/access/route.ts	مؤشرات ساكنة فقط requireAgentAuth	NOT_RUN لكل نقطة مستقلة
 POST	/api/agent/vouchers/sell	backend/src/app/api/agent/vouchers/sell/route.ts	مؤشرات ساكنة فقط requireAgentAuth	NOT_RUN لكل نقطة مستقلة

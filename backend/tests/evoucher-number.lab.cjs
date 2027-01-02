@@ -14,7 +14,7 @@ test('M13 | independent daily numbering, cleanup, concurrency and retry', async 
   assert.equal(url.host, '127.0.0.1:3306');
   assert.equal(url.pathname, '/phase2_orders');
   assert.equal(url.search, '');
-  const db = new PrismaClient();
+  const db = new PrismaClient(require('../prisma/lab-driver.ts').labDriver());
   const id = 'demo-order-' + crypto.randomUUID();
   const today = '20261219', tomorrow = '20261220', imported = '20261221';
   const days = [today, tomorrow, imported];

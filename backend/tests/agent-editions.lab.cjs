@@ -144,6 +144,7 @@ module.exports=async function privateSale(db,api,stubs,history){
     await managePlans(actor,{op:'unpublish',profileId,revision:2,reason:'انتهاء العرض'});
     assert.equal((await quote()).status,403);
     assert.equal((await listed()).length,0);
+    await require('./store-editions.lab.cjs')(db,managePlans,actor,input,stranger);
     console.log('PASS private wallet: owner proof, channel, mode, replay, pinned batch, debit 465 once, income 500 commission 35 once, unpublish');
   }finally{
     auth.requireAgentAuth=old;

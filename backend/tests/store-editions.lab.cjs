@@ -1,0 +1,104 @@
+// Only imported from agent-editions.lab.cjs on a disposable local MariaDB.
+// No real payment network, SMTP, push or WhatsApp requests leave this lab.
+const {createRequire}=require('node:module');
+const {readFileSync}=require('node:fs');
+const {resolve}=require('node:path');
+const {randomBytes}=require('node:crypto');
+const assert=require('node:assert/strict');
+const ts=require('typescript');
+module.exports=async function storeCase(db,managePlans,actor,input,foreign){
+  assert.equal(process.env.V24_DISPOSABLE_DB,'yes');
+  assert.equal(new URL(process.env.DATABASE_URL).pathname,'/phase2_agent');
+  const {createVoucherOrder}=require('../src/server/services/evoucher-order.ts');
+  const {storeEditions,storeReceipt}=require('../src/server/owners/store-editions.ts');
+  process.env.TENANT_STORE_ORGANIZATION_ID=actor.organizationId;
+  process.env.TENANT_STORE_ENABLED='true';
+  const create=fee=>managePlans(actor,{op:'create',input:{...input,fee,store:true,
+    agentChannel:false,agentIds:[],title:'متجر تريم'}});
+  try{
+    await assert.rejects(create(35),/MANAGEMENT_DENIED/);
+    const {profileId}=await create(0);
+    assert.equal((await storeEditions(db)).length,0);
+    await managePlans(actor,{op:'publish',profileId,revision:1,reason:'إتاحة العرض'});
+    const publicOffers=await storeEditions(db);
+    assert.deepEqual(publicOffers.map(o=>o.view.name),['متجر تريم']);
+    assert.ok(!('cost' in publicOffers[0].view));
+    const client={profileId,customerName:'Fixture',customerPhone:'',customerEmail:'demo@example.invalid',
+      quantity:2,expectedSellingPrice:500,requestKey:randomBytes(32).toString('hex')};
+    const order=(input=client)=>createVoucherOrder(db,input,'https://store.invalid');
+    process.env.TENANT_STORE_ORGANIZATION_ID=foreign;
+    assert.equal((await storeEditions(db)).length,0);
+    await assert.rejects(order(),e=>e.status===403);
+    assert.equal(await db.voucherOrder.count({where:{profileId}}),0);
+    process.env.TENANT_STORE_ORGANIZATION_ID=actor.organizationId;
+    const replies=await Promise.all([order(),order()]);
+    const saved=replies[0].order;
+    assert.equal(replies.filter(r=>r.replayed).length,1);
+    assert.equal(replies[1].order.id,saved.id);
+    assert.equal(saved.profile.name,'متجر تريم');
+    await assert.rejects(order({...client,quantity:1}),e=>e.status===409);
+    assert.ok(await storeReceipt(db,saved,'payment'));
+    await managePlans(actor,{op:'unpublish',profileId,revision:2,reason:'إغلاق العرض بعد الدفع'});
+    assert.equal(await storeReceipt(db,saved,'payment'),null);
+    const path=resolve('src/server/services/payment/order-settlement.service.ts');
+    const local=createRequire(path);
+    const js=ts.transpileModule(readFileSync(path,'utf8'),{compilerOptions:{
+      target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText;
+    const settlement={};
+    let notifications=0;
+    const stubs={
+      '@/server/db/client':{prisma:db},
+      '@/server/services/notifications/voucher-order-notify.service':{sendVoucherOrderMessage:async(kind,receipt,codes)=>{
+        assert.equal(receipt.profile.name,'متجر تريم');
+        if(kind==='purchase'&&codes.length===2)notifications++;
+        throw Error('OUTAGE_AFTER_COMMIT');
+      }},
+      '@/server/services/notifications/dispatcher.service':{NotificationService:{notifyPaymentReceived:async()=>{}}},
+      '@/server/services/payment/invoice-payment.service':{},
+      '@/server/services/notifications/whatsapp.service':{},
+      '@/server/services/notifications/admin-notification.service':{},
+      '@/server/services/agent-notification.service':{},
+    };
+    new Function('exports','require',js)(settlement,k=>stubs[k]??local(k));
+    const submit=amount=>settlement.settleOrder(saved.orderNumber,'settlement','fixture','test',new Date(),'fixture',amount);
+    await assert.rejects(submit(990),/AMOUNT_MISMATCH/);
+    await assert.rejects(submit(undefined),/STORE_RECONCILIATION/);
+    assert.equal(await db.hotspotVoucher.count({where:{profileId}}),0);
+    await Promise.all([submit(1000),submit(1000)]);
+    assert.equal(notifications,1);
+    const ordersPath=resolve('src/app/api/evoucher/order/[token]/route.ts');
+    const api={};
+    const route=ts.transpileModule(readFileSync(ordersPath,'utf8'),{compilerOptions:{
+      target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText;
+    const mocks={...stubs,'next/server':{NextResponse:Response},
+      '@/server/services/payment/qris-own.service':{qrisOwnOption:async()=>null}};
+    new Function('exports','require',route)(api,k=>mocks[k]??createRequire(ordersPath)(k));
+    const recover=()=>api.GET({}, {params:Promise.resolve({token:saved.paymentToken})});
+    const response=await recover();
+    assert.equal(response.status,200);
+    assert.match(response.headers.get('Cache-Control'),/no-store/);
+    const {order:read}=await response.json();
+    assert.equal(read.profile.name,'متجر تريم');
+    assert.ok(!('snapshotCostPrice' in read)&&!('customerEmail' in read)&&!('paymentToken' in read));
+    const cards=await db.hotspotVoucher.findMany({where:{orderId:saved.id,profileId},
+      include:{usageBinding:{include:{snapshot:true}}}});
+    assert.equal(cards.length,2);
+    assert.deepEqual(read.vouchers.map(c=>c.code).sort(),cards.map(c=>c.code).sort());
+    assert.ok(cards.every(c=>c.usageBinding.snapshot.ownerId===actor.organizationId&&
+      c.routerId===input.ids[0]&&c.voucherType==='username_only'&&c.snapshotSellingPrice===500));
+    const {activateVoucher}=require('@/server/services/radius/voucher-activation');
+    assert.equal(await activateVoucher(db,cards[0].code,new Date()),'activated');
+    await submit(1000);
+    assert.equal(await db.transaction.count({where:{reference:saved.orderNumber,amount:1000}}),1);
+    assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+cards[0].code}}),0);
+    assert.equal(await db.voucherIssueBatch.count({where:{batchCode:saved.orderNumber,issued:2}}),1);
+    assert.ok(await storeReceipt(db,saved,'delivery'));
+    process.env.TENANT_STORE_ORGANIZATION_ID=foreign;
+    assert.equal(await storeReceipt(db,saved,'delivery'),null);
+    assert.equal((await recover()).status,403);
+    console.log('PASS private store authorized edition, wrong tenant denied, payment after offer close, 2 cards, 3 callbacks, 1 income 1000, 1 failed notification, exact token recovery, no duplicate on activation');
+  }finally{
+    delete process.env.TENANT_STORE_ORGANIZATION_ID;
+    delete process.env.TENANT_STORE_ENABLED;
+  }
+};

@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client';
 
-type Order = { id: string; orderNumber: string; status: string; paidAt: Date | null; vouchers: unknown[] };
+type Order = { profileId?:string; id: string; orderNumber: string; status: string; paidAt: Date | null; vouchers: unknown[] };
 type History = Pick<Prisma.TransactionClient, 'hotspotVoucher' | 'transaction' | 'webhookLog' | 'qrisPending'>;
 
 // Use the same policy for the list and the serializable delete. Older sales can
@@ -8,7 +8,7 @@ type History = Pick<Prisma.TransactionClient, 'hotspotVoucher' | 'transaction' |
 // Preserve even pending gateway attempts so delayed callbacks remain traceable.
 export async function removableOrderIds(db: History, orders: Order[]) {
   const candidates = orders.filter(o =>
-    !o.paidAt && !o.vouchers.length && (o.status === 'CANCELLED' || o.status === 'EXPIRED'),
+    !/^plan-/i.test(o.profileId??'') && !o.paidAt && !o.vouchers.length && (o.status === 'CANCELLED' || o.status === 'EXPIRED'),
   );
   const allowed = new Set<string>();
   for (let offset = 0; offset < candidates.length; offset += 200) {

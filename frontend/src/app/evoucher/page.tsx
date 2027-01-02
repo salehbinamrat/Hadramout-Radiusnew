@@ -13,6 +13,10 @@ interface Profile {
   validityValue: number;
   validityUnit: string;
   eVoucherAccess: boolean;
+  destinations?:string[];
+  mode?:string;
+  edition?:number;
+  usageQuota?:string|null;
 }
 
 export default function EVoucherPage() {
@@ -153,6 +157,7 @@ export default function EVoucherPage() {
                           {formatValidity(profile.validityValue, profile.validityUnit)}
                         </span>
                         <h3 className="text-base font-bold text-foreground line-clamp-1 mb-1 ">{profile.name}</h3>
+                        {profile.destinations&&<p className="text-xs">الإصدار {profile.edition} · {profile.destinations.join('، ')}</p>}
                         <div className="flex items-center text-xs text-muted-foreground mt-1">
                           <Wifi className="w-3.5 h-3.5 me-1 text-primary" />
                           <bdi dir="ltr">{profile.speed}</bdi>
@@ -197,6 +202,11 @@ export default function EVoucherPage() {
                     <p className="text-base font-bold text-foreground mb-1 ">{selectedProfile.name}</p>
                     <p className="text-xs text-muted-foreground">
                       {formatValidity(selectedProfile.validityValue, selectedProfile.validityUnit)}
+                      {selectedProfile.destinations&&<span className="block">
+                        الإصدار {selectedProfile.edition} · {selectedProfile.destinations.join('، ')} ·
+                        {selectedProfile.mode==='same'?' كلمة المرور مطابقة للرقم':' رقم الكرت فقط'} ·
+                        {selectedProfile.usageQuota===null?' غير محدود':' '+selectedProfile.usageQuota+' بايت'}
+                      </span>}
                     </p>
                     <div className="pt-3 mt-3 border-t-2 border-border flex justify-between items-baseline">
                       <span className="text-xs text-primary font-semibold">الإجمالي المستحق</span>

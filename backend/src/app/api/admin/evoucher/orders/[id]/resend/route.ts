@@ -21,7 +21,7 @@ export async function POST(
       },
     });
 
-    if (!order) {
+    if (!order || (/^plan-/i.test(order.profileId)&&auth.session.user.role!=='SUPER_ADMIN')) {
       return NextResponse.json(
         { success: false, error: 'Order not found' },
         { status: 404 }
@@ -42,6 +42,12 @@ export async function POST(
       );
     }
 
+    if(/^plan-/i.test(order.profileId)){
+      const {storeReceipt}=await import('@/server/owners/store-editions');
+      const proof=await storeReceipt(prisma,order,'delivery');
+      if(!proof)return NextResponse.json({error:'يلزم التحقق من تفويض المتجر.'},{status:403});
+      order.profile.name=proof.offer.view.name;
+    }
     const sent = await sendVoucherOrderMessage('purchase', order, order.vouchers.map(v => v.code));
     const label = { sent: 'تم الإرسال', failed: 'فشل', skipped: 'لا توجد وسيلة تواصل' } as const;
     const summary = `WhatsApp ${label[sent.whatsapp]}, email ${label[sent.email]}`;

@@ -1,3 +1,4 @@
+import {storeEnabled} from './store-editions';
 import {agentChannel,boundAgents} from './agent-editions';
 import {library,templateRequest,validateImport} from './template-library';
 import {artworkMode, editionTerms, loginModes, quotaUnits, termsId} from './edition-terms';
@@ -61,6 +62,7 @@ const draft = z
     unit: quotaUnits.optional(),
     cost: money.nullable().optional(),
     mode: loginModes.optional(),
+    store:z.boolean().optional(),
     agentChannel:z.boolean().optional(),
     agentIds:z.array(id).max(128).optional(),
     prepareUnlinked: z.boolean().optional(),
@@ -283,6 +285,7 @@ export async function managePlans(
         const authorized=ids.filter(t=>can('plans.manage_agents',[t])&&can('plans.manage_channels',[t]));
         const agents=await boundAgents(db,org,authorized);
         return {
+          ...(storeEnabled(org)&&ids.some(t=>can('plans.manage_channels',[t]))?{storeEnabled:true}:{}),
           ...(agentChannel()&&authorized.length?{agents}:{}),
           sites,
           templates:templates.slice(0,300), templateMore:templates.length>300,
@@ -337,6 +340,7 @@ export async function managePlans(
               speed: p.speed,
               ...(agentChannel()&&targets.every(t=>authorized.includes(t))
                 ? {agentIds:extra?.agentIds??[]}:{}),
+              ...(can('plans.manage_channels',targets)?{store:!!extra?.store}:{}),
               hasDesign:!!v.designId,
               ...(extra?.points.length && can('templates.view',targets)
                 ? {points:extra.points.map(({routerId,name,capacity})=>({routerId,name,capacity}))}:{}),
@@ -470,6 +474,12 @@ export async function managePlans(
           points.get(p.routerId)?.designId===p.designId))deny();
         // A new commercial identity never inherits a distribution grant.
         // A successor cannot silently drop, expand or reprice an authorized channel.
+        const store=b.store??(x.op==='edit'&&!!old?.store);
+        if(b.store!==undefined||store){
+          requireRight('plans.manage_channels',targets);
+          if(prior)requireRight('plans.manage_channels',previous);
+          if(store&&(!designId||!storeEnabled(org)||b.fee!==0||b.price<=0||mode==='different'))deny();
+        }
         const activeAgents=x.op==='edit'?old?.agentIds??[]:[];
         const agentIds=b.agentIds??activeAgents;
         if(b.agentChannel!==undefined||b.agentIds!==undefined||activeAgents.length){
@@ -552,7 +562,7 @@ export async function managePlans(
           family,
           edition,
           targets,
-          previous: prior?.profileId ?? null, artRouter, mode, unit, cost, agentIds,templateAction:action, points:Array.from(points.values()),
+          previous: prior?.profileId ?? null, artRouter, mode, unit, cost, store, agentIds,templateAction:action, points:Array.from(points.values()),
         },termsId(profileId));
         return { profileId, edition, revision: 1, targets };
       }

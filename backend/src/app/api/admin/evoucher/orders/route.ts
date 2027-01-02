@@ -11,11 +11,13 @@ export async function GET() {
     if (!authCheck.authorized) return authCheck.response;
     const scope = await resolveSessionOperatorScope(authCheck.session);
 
+    if(scope.isDenied)return NextResponse.json({error:'تعذّر إثبات التفويض.'},{status:403});
     const orders = await prisma.voucherOrder.findMany({
+      where:scope.isGlobal?{}:{profile:{edition:null}},
       include: {
         profile: {
           select: {
-            name: true,
+            name: true,edition:{select:{title:true}},
             speed: true,
             validityValue: true,
             validityUnit: true,
@@ -38,10 +40,14 @@ export async function GET() {
     return NextResponse.json({
       success: true,
       orders: orders.map(order => ({
-        ...order,
+        id:order.id,orderNumber:order.orderNumber,profileId:order.profileId,customerName:order.customerName,
+        customerPhone:order.customerPhone,customerEmail:order.customerEmail,profile:{...order.profile,
+          name:order.profile.edition?.title??order.profile.name,edition:undefined},
+        status:order.status,createdAt:order.createdAt,updatedAt:order.updatedAt,paidAt:order.paidAt,
+        totalAmount:order.totalAmount,quantity:order.quantity,vouchers:scope.isGlobal?order.vouchers:order.vouchers.map(({id,status})=>({id,status})),
         canDelete: eligible.has(order.id),
       })),
-    });
+    },{headers:{'Cache-Control':'private, no-store'}});
   } catch (error: unknown) {
     logError('Get orders error:', error);
     return NextResponse.json(
