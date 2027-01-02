@@ -76,6 +76,16 @@ module.exports = async function check(send, rights, preview) {
       '%PDF-',
     );
     await shot('saved-preview');
+    await row.getByRole('button',{name:'إصدار جديد',exact:true}).click();
+    for(let i=0;i<4;i++)await click('التالي');
+    const artwork=page.getByLabel(/قالب الإصدار/);
+    await artwork.selectOption('@remove');
+    let warning='';
+    page.once('dialog',async dialog=>{warning=dialog.message();await dialog.dismiss();});
+    await click('حفظ مسودة');
+    assert.match(warning,/لن تتاح طباعة/);
+    assert.equal(await artwork.inputValue(),'@remove');
+    console.log('PASS M03 Chromium explicit loss-of-print warning and cancelled removal');
     console.log('PASS scoped saved edition PDF, blocked popup and verified downloadable blob');
     assert.deepEqual(errors, []);
     console.log(

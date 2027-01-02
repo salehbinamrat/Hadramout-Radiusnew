@@ -169,6 +169,7 @@ async function run(){
   await assert.rejects(managePlans(actor,{op:'clone',profileId:newEdition.profileId,revision:2,input:{...copyInput,templateAction:'REMOVE_TEMPLATE'}}));
   const cleared=await managePlans(actor,{op:'clone',profileId:newEdition.profileId,revision:2,input:{...copyInput,templateAction:'REMOVE_TEMPLATE',confirmRemove:true}});
   assert.equal((await db.planEdition.findUniqueOrThrow({where:{profileId:cleared.profileId}})).designId,null);
+  await assert.rejects(previewEdition(actor,{op:'preview_pdf',profileId:cleared.profileId,revision:1}));
   console.log('PASS M01 M02 M03 M04 price 500 to 650 clone, scope denial, retained 60-up PDF and explicit removal');
   const small=await create(first,3,one);
   const counter=async()=> (await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:small.batchCode}})).printCount;
