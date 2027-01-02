@@ -507,6 +507,7 @@ test('HRN 6 identical private addresses must have distinct sealed routes, sites 
     const before=sources.length
     const first=await db.antennaNode.findUniqueOrThrow({where:{id:items[0]}})
     await db.radiusMember.update({where:{routerId:routers[0]},data:{assignedAt:new Date(0)}})
+    assert.deepEqual((await cards(db,scoped,true)).items,[])
     const {guard}=require(base+'store')
     await assert.rejects(guard(db,first,first.config),{status:409})
     process.env.ANTENNA_SITE_ROUTES=JSON.stringify({...paths,[routers[1]]:paths[routers[0]]})

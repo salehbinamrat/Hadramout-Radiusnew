@@ -147,3 +147,43 @@ test('HRN 7 and 8 blocked state and stale management proof override successful I
   assert.equal(messages.size,7)
   assert.throws(()=>failedConnection(Error('sensitive fixture')),(e)=>!e.message.includes('sensitive'))
 })
+
+test('HRN 6 owner telemetry expires with the binding, sample or heartbeat and suppresses AP and blocked RSSI', async () => {
+  const {ownerReading}=await import('../src/server/antennas/health.ts')
+  const now=12_000_000
+  const m={mode:'Station',associated:true,signal:-58,ssh:true,collectedAt:now,raw:'never-return'}
+  const read=({changes={},state='ONLINE',since=now,beat=now,time=now}={})=>
+    ownerReading({...m,...changes},new Date(since),state,{poll:60},beat,time)
+  assert.deepEqual(read(),{at:new Date(now),metrics:{signal:-58}})
+  assert.deepEqual(read({changes:{mode:'AP'}}).metrics,{})
+  assert.deepEqual(read({changes:{associated:false}}).metrics,{})
+  assert.equal(read({since:now+1}),null)
+  assert.equal(read({beat:now-45000}),null)
+  assert.equal(read({beat:now+90001,time:now+90001}),null)
+  assert.equal(read({state:'BLOCKED'}),null)
+})
+
+test('HRN 6 transfer and route removal hide a sealed site from delegated users without adding legacy grants', async () => {
+  const {delegatedRows,routeStamp}=await import('../src/server/antennas/sites.ts')
+  const original=process.env.ANTENNA_SITE_ROUTES
+  try {
+    process.env.ANTENNA_SITE_ROUTES=JSON.stringify({r1:{source:'10.21.1.5',device:'lab1'}})
+    const assignedAt=new Date('2027-01-01T00:00:00Z')
+    const live={routerId:'r1',networkId:'n1',network:{organizationId:'o1'},assignedAt}
+    const db={radiusMember:{findMany:async()=>[live]}}
+    const item={routerId:'r1',config:{routeStamp:routeStamp('r1','n1','o1',assignedAt)}}
+    assert.deepEqual(await delegatedRows(db,[item]),[item])
+    live.network.organizationId='o2'
+    assert.deepEqual(await delegatedRows(db,[item]),[])
+    live.network.organizationId='o1'
+    live.assignedAt=new Date(0)
+    assert.deepEqual(await delegatedRows(db,[item]),[])
+    live.assignedAt=assignedAt
+    delete process.env.ANTENNA_SITE_ROUTES
+    assert.deepEqual(await delegatedRows(db,[item]),[])
+    assert.deepEqual(await delegatedRows(db,[]),[])
+  } finally {
+    if(original===undefined) delete process.env.ANTENNA_SITE_ROUTES
+    else process.env.ANTENNA_SITE_ROUTES=original
+  }
+})

@@ -1,3 +1,5 @@
+import { ownerReading } from '@/server/antennas/health';
+import { delegatedRows } from '@/server/antennas/sites';
 import { enabled as monitoring } from '@/server/antennas/runtime';
 import { historicalTotals } from './history';
 import { notifications } from './notifications';
@@ -83,27 +85,11 @@ export async function receipts(ctx: Authority, ids: string[], month?: string) {
   };
 }
 
-// Only an authenticated measurement can supply telemetry. Expose neither
-// peer identifiers nor the raw device response to a delegated viewer.
-function antennaReading(value:Prisma.JsonValue,since:Date){
-  if(!value || typeof value!=='object'||Array.isArray(value))return null;
-  const at=value.collectedAt;
-  if(typeof at!=='number'||!Number.isFinite(at)||at<+since||at>Date.now())return null;
-  const ssh=value.ssh===true;
-  if(!ssh && !(value.snmp===true && value.snmpFallback===true))return null;
-  const metrics:Record<string,number>={};
-  for(const field of (ssh?['signal','noise','ccq','quality','capacity','txRate','rxRate','txMbps','rxMbps','uptime']:['snmpSignal','snmpNoise','uptime'])){
-    const n=value[field];
-    if(typeof n==='number'&&Number.isFinite(n)) metrics[field]=n;
-  }
-  return {at:new Date(at),metrics};
-}
-
-function probeResult(value:Prisma.JsonValue,since:Date) {
+function probeResult(value:Prisma.JsonValue,since:Date,liveAt?:Date) {
   if(!value || typeof value!=='object' || Array.isArray(value)) return null;
   const at=value.checkedAt;
   if(typeof at!=='number' || !Number.isFinite(at) || at<+since || at>Date.now()) return null;
-  const verified=value.collectedAt===at && (value.ssh===true || (value.snmp===true && value.snmpFallback===true));
+  const verified=liveAt?.getTime()===at;
   const state=verified?'verified':value.issue==='UNSUPPORTED'?'unsupported':
     value.reach===true?'reachOnly':'unconfirmed';
   return {at:new Date(at),state};
@@ -126,35 +112,42 @@ async function devices(ctx: Authority, ids: string[], kind: 'antenna' | 'termina
         name: true,
         state: true,
         lastSeen: true,
-        latest: true, request:true, lease:true,
+        latest: true, request:true, lease:true,config:true,
         revision: true,
         fingerprint: true,
         createdAt: true,
       },
     });
-    return rows
+    const pulse = monitoring() ? await prisma.appFlag.findUnique({where:{key:'antennas.heartbeat'}}) : null;
+    const heartbeat = Date.parse(pulse?.value ?? '');
+    const now = Date.now();
+    return (await delegatedRows(prisma,rows))
       .filter(
         (r) =>
           r.state !== 'ARCHIVED' &&
           proof.get(r.id)?.proof === r.fingerprint + '@' + r.createdAt.toISOString() &&
           (r.routerId === 'airOS-local' || r.routerId === proof.get(r.id)?.routerId),
       )
-      .map(({ id, name, state, lastSeen, revision, latest, request, lease, routerId }) => ({
-        name, state, lastSeen,
-        ...(ctx.rights.get('antennas.monitor')?.includes(proof.get(id)!.routerId!) ?
-          {reading:antennaReading(latest,proof.get(id)!.createdAt),diagnostic:probeResult(latest,proof.get(id)!.createdAt)}:{}),
-        ...(monitoring() && routerId===proof.get(id)?.routerId && state!=='BLOCKED' &&
-          ctx.rights.get('antennas.monitor')?.includes(routerId) &&
-          ctx.rights.get('antennas.testConnection')?.includes(routerId) ?
-          {checking:!!(lease||request),...(!lease && !request &&
-            (!latest || typeof latest!=='object' || Array.isArray(latest) ||
-             typeof latest.checkedAt!=='number' || Date.now()-latest.checkedAt>=30_000)
-            ? {check:{kind:'checkAntenna',id,revision}}:{})}:{}),
-        ...(ctx.rights.get('antennas.update')?.includes(proof.get(id)!.routerId!) ?
-          {edit:{kind,id,revision}}:{}),
-        ...(ctx.rights.get('antennas.remove')?.includes(proof.get(id)!.routerId!) ?
-          { removal: { kind, id, revision } } : {}),
-      }));
+      .map(({ id, name, state, lastSeen, revision, latest, request, lease, routerId, config }) => {
+        const since=proof.get(id)!.createdAt;
+        const reading=ownerReading(latest,since,state,config,heartbeat,now);
+        return {
+          name, state, lastSeen,
+          ...(ctx.rights.get('antennas.monitor')?.includes(proof.get(id)!.routerId!) ?
+            {reading,diagnostic:probeResult(latest,since,reading?.at)}:{}),
+          ...(monitoring() && routerId===proof.get(id)?.routerId && state!=='BLOCKED' &&
+            ctx.rights.get('antennas.monitor')?.includes(routerId) &&
+            ctx.rights.get('antennas.testConnection')?.includes(routerId) ?
+            {checking:!!(lease||request),...(!lease && !request &&
+              (!latest || typeof latest!=='object' || Array.isArray(latest) ||
+               typeof latest.checkedAt!=='number' || Date.now()-latest.checkedAt>=30_000)
+              ? {check:{kind:'checkAntenna',id,revision}}:{})}:{}),
+          ...(ctx.rights.get('antennas.update')?.includes(proof.get(id)!.routerId!) ?
+            {edit:{kind,id,revision}}:{}),
+          ...(ctx.rights.get('antennas.remove')?.includes(proof.get(id)!.routerId!) ?
+            { removal: { kind, id, revision } } : {}),
+        };
+      });
   }
   const rows = await prisma.starlinkTerminal.findMany({
     where,
@@ -302,8 +295,8 @@ export async function summary(
     if(!pending.length) return [];
     const offers=new Map(pending.map(p=>[p.resourceId,p]));
     const nodes=await prisma.antennaNode.findMany({where:{id:{in:[...offers.keys()]},state:{not:'ARCHIVED'}},
-      select:{id:true,routerId:true,name:true,revision:true,fingerprint:true,createdAt:true}});
-    return nodes.flatMap(node=>{
+      select:{id:true,routerId:true,name:true,revision:true,fingerprint:true,createdAt:true,config:true}});
+    return (await delegatedRows(prisma,nodes)).flatMap(node=>{
       const offer=offers.get(node.id);
       if(!offer || node.routerId!==offer.routerId ||
         offer.proof!=='offer:'+node.revision+':'+node.fingerprint+'@'+node.createdAt.toISOString()) return [];

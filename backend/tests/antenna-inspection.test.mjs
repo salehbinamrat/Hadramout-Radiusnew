@@ -232,3 +232,24 @@ test('HRN 7 lengthless JSON is measured in bytes, cross-origin and forged length
   assert.equal((await request(raw)).status,200)
   assert.equal(writes,2)
 })
+
+test('HRN 6 isolated site cannot be bypassed via legacy discovery or browser handoff', async () => {
+  const routes = process.env.ANTENNA_SITE_ROUTES
+  const config = node.config
+  try {
+    process.env.ANTENNA_SITE_ROUTES = JSON.stringify({west:{source:'10.21.1.5',device:'lab1'}})
+    scope.isGlobal=true
+    assert.equal((await post('discover', registration)).status,409)
+    node.config = {...config,routeStamp:'a'.repeat(64)}
+    const intent = {id:node.id,revision:node.revision,operation:'reboot',recoveryConfirmed:true,snapshot:'copy',mac:'test'}
+    const response = await post('native',intent)
+    assert.equal(response.status,409)
+    assert.doesNotMatch(JSON.stringify(await response.json()),/10\.5|fixture/)
+    assert.equal(writes,0)
+    assert.equal(lookups,0)
+  } finally {
+    node.config = config
+    if (routes === undefined) delete process.env.ANTENNA_SITE_ROUTES
+    else process.env.ANTENNA_SITE_ROUTES = routes
+  }
+})

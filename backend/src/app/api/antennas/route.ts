@@ -98,6 +98,8 @@ async function handle(req: NextRequest) {
     if (e instanceof Denied || e instanceof InterfaceInspectionUnavailable)
       return reply({ error: e.message }, e.status)
     if (e instanceof ZodError) return reply({ error: 'راجع العنوان والحقول المطلوبة' }, 400)
+    if ((e as { code?: string })?.code === 'P2034')
+      return reply({ error: 'تزامن تعديل آخر. حدّث القائمة وراجع إسناد الجهاز.' }, 409)
     if ((e as { code?: string })?.code === 'P2002')
       return reply({ error: 'هوية أو عنوان مسجّل ضمن الشبكة' }, 409)
     return reply({ error: 'تعذر إتمام العملية بأمان' }, 503)

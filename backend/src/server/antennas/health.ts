@@ -49,3 +49,45 @@ export function managementReady(
     now - m.collectedAt <= Math.min(90000, cfg.poll * 1500)
   )
 }
+
+// Project only an authenticated sample newer than this owner's binding. Never
+// expose device identifiers, raw output or an AP client's RSSI as radio RSSI.
+export function ownerReading(
+  value: unknown,
+  since: Date,
+  state: string,
+  config: unknown,
+  heartbeat: number,
+  now: number,
+) {
+  if (!alive(heartbeat, now) || !value || typeof value !== 'object' || Array.isArray(value)) return null
+  const m = value as Record<string, unknown>
+  const at = m.collectedAt
+  const poll = (config as { poll?: unknown } | null)?.poll ?? 60
+  if (
+    typeof poll !== 'number' ||
+    !Number.isInteger(poll) ||
+    poll < 30 ||
+    poll > 3600 ||
+    typeof at !== 'number' ||
+    !Number.isFinite(at) ||
+    at < +since ||
+    at > now ||
+    now - at > poll * 1500
+  )
+    return null
+  const ssh = m.ssh === true && state === 'ONLINE' && !m.issue
+  const fallback = state === 'DEGRADED' && m.ssh === false && m.snmp === true && m.snmpFallback === true
+  if (!ssh && !fallback) return null
+  const metrics: Record<string, number> = {}
+  for (const field of ssh
+    ? ['signal', 'noise', 'ccq', 'quality', 'capacity', 'txRate', 'rxRate', 'txMbps', 'rxMbps', 'uptime']
+    : ['snmpSignal', 'snmpNoise', 'uptime']) {
+    const n = m[field]
+    if (typeof n !== 'number' || !Number.isFinite(n)) continue
+    if (field === 'signal' && (m.mode !== 'Station' || m.associated !== true)) continue
+    if ((field === 'signal' || field === 'snmpSignal') && (n >= 0 || n < -130)) continue
+    metrics[field] = n
+  }
+  return { at: new Date(at), metrics }
+}

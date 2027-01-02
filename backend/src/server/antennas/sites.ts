@@ -15,8 +15,7 @@ const routes = z.record(
 )
 // Operator-provisioned source routing only. Never install routes or accept
 // an interface, source IP, gateway or a shell command from a client.
-export function routeFor(routerId: string, raw = process.env.ANTENNA_SITE_ROUTES) {
-  if (routerId === independentNetwork) return
+function configured(raw = process.env.ANTENNA_SITE_ROUTES) {
   let input: unknown
   try {
     input = JSON.parse(raw ?? '{}')
@@ -24,14 +23,19 @@ export function routeFor(routerId: string, raw = process.env.ANTENNA_SITE_ROUTES
     input = null
   }
   const config = routes.safeParse(input)
+  ensure(config.success, 'تعذر التحقق من مسارات الإدارة على الخادم.', 409)
+  return config.data
+}
+export function assertLegacyRoute(routerId: string) {
+  ensure(!Object.hasOwn(configured(), routerId), 'يلزم اعتماد موقع الجهاز من نموذج إدارة الانتينات.', 409)
+}
+export function routeFor(routerId: string, raw = process.env.ANTENNA_SITE_ROUTES) {
+  if (routerId === independentNetwork) return
+  const config = configured(raw)
+  ensure(Object.hasOwn(config, routerId), 'لم يُثبّت مسار قياس لهذا الموقع على الخادم.', 409)
+  const path = config[routerId]
   ensure(
-    config.success && Object.hasOwn(config.data, routerId),
-    'لم يُثبّت مسار قياس لهذا الموقع على الخادم.',
-    409,
-  )
-  const path = config.data[routerId]
-  ensure(
-    !Object.entries(config.data).some(
+    !Object.entries(config).some(
       ([key, value]) => key !== routerId && (value.source === path.source || value.device === path.device),
     ),
     'مسار الموقع مشترك. يلزم مصدر وواجهة معزولان.',
@@ -119,4 +123,31 @@ export async function enrollmentSite(db: Tx, routerId: string, stamp: string) {
     409,
   )
   return { routerId, areaId: 'network:' + member.networkId, organizationId: org.id }
+}
+
+// Scope by router first. A transferred router ID alone cannot carry a device,
+// its samples or an enrollment offer into a new owner's delegated view.
+export async function delegatedRows<T extends { routerId: string; config: unknown }>(db: Tx, rows: T[]) {
+  const stamp = (row: T) => (row.config as { routeStamp?: unknown } | null)?.routeStamp
+  const ids = [...new Set(rows.filter((row) => stamp(row) != null).map((row) => row.routerId))]
+  if (!ids.length) return rows
+  const active = await db.radiusMember.findMany({
+    where: { routerId: { in: ids }, router: { isActive: true }, network: { organization: { active: true } } },
+    select: {
+      routerId: true,
+      assignedAt: true,
+      networkId: true,
+      network: { select: { organizationId: true } },
+    },
+  })
+  const expected = new Map<string, string>()
+  for (const m of active) {
+    if (!m.network.organizationId) continue
+    try {
+      expected.set(m.routerId, routeStamp(m.routerId, m.networkId, m.network.organizationId, m.assignedAt))
+    } catch {
+      /* Defer scoped access until the configured route is restored. */
+    }
+  }
+  return rows.filter((row) => stamp(row) == null || stamp(row) === expected.get(row.routerId))
 }

@@ -1,5 +1,6 @@
 import { subscribe, subscriptionPanel } from './subscriptions.ts'
 import { independentNetwork, managementKey, managementRules, managementPanel, saveManagement } from './management.ts'
+import { assertLegacyRoute, delegatedRows } from './sites.ts'
 import { alignmentAvailable } from './runtime.ts'
 import { fleetHistory } from './report.ts'
 import { randomUUID } from 'node:crypto'
@@ -105,6 +106,18 @@ const baseQuery = z.strictObject({
   events: z.coerce.number().int().min(1).max(10000).default(1),
 })
 export async function readPanel(db: Db, a: Access, params: URLSearchParams) {
+  // The advanced view also returns router-wide aggregates and audit entries.
+  // Remove any transferred site before building either SQL or Prisma filters.
+  if (!a.scope.isGlobal) {
+    const scoped = await db.antennaNode.findMany({
+      where: { ...allow(a), areaId: a.scope.allowedAreaId ?? { startsWith: 'network:' } },
+      select: { routerId: true, config: true },
+    })
+    const allowed = new Set(await delegatedRows(db, scoped))
+    const stale = new Set(scoped.filter(n => !allowed.has(n)).map(n => n.routerId))
+    const allowedRouterIds = a.scope.allowedRouterIds?.filter(id => !stale.has(id)) ?? []
+    a = { ...a, scope: { ...a.scope, allowedRouterIds } }
+  }
   const where: Prisma.antennaNodeWhereInput = { ...allow(a), state: { not: 'ARCHIVED' } }
   const { id: which, days, from, to, page, events, q, notifications } = baseQuery.parse(Object.fromEntries(params))
   const term = q.replace(/[\%_]/g, '\\$&')
@@ -361,6 +374,7 @@ export async function execute(db: Db, a: Access, action: string, data: unknown) 
         (a.scope.allowedRouterIds?.includes(v.routerId) &&
           (!a.scope.allowedAreaId || a.scope.allowedAreaId === v.areaId)),
     )
+    assertLegacyRoute(v.routerId)
     const defaults = config.parse({ site: c.site })
     if (
       !c.alerts ||
@@ -440,6 +454,7 @@ export async function execute(db: Db, a: Access, action: string, data: unknown) 
     const nodeId = z.object({ id }).parse(data).id
     const n = await tx.antennaNode.findFirst({ where: { ...where, id: nodeId } })
     ensure(n, 'الجهاز غير متاح', 404)
+    if (!a.scope.isGlobal) ensure((await delegatedRows(tx, [n])).length === 1, 'الجهاز غير متاح', 404)
     if (n.routerId === independentNetwork) {
       ensure(['archive', 'probe', 'ack'].includes(action), 'هذه العملية غير مدعومة للانتينا المستقلة', 409)
     }
@@ -510,6 +525,9 @@ export async function execute(db: Db, a: Access, action: string, data: unknown) 
       const v = native.parse(data)
       allow(a, 'monitor', 'backup', v.operation)
       ensure(n.revision === revision && !n.request && n.state === 'ONLINE', 'حدّث حالة الجهاز أولًا', 409)
+      // A browser cannot inherit the worker's per-site source address. Do
+      // not hand it a potentially overlapping private IP as a management URL.
+      ensure(!c.routeStamp, 'الموقع يتطلب مسار الإدارة المثبّت. تعذّر اعتماد مسار المتصفح.', 409)
       await guard(tx, n, c)
       const last = n.latest as Last | null
       const identity = n.identity as unknown as Identity | null

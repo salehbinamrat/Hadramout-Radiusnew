@@ -1,5 +1,5 @@
 import { alive, fault, failedConnection, managementReady } from './health.ts'
-import { enrollmentSite, siteChoices } from './sites.ts'
+import { delegatedRows, enrollmentSite, siteChoices } from './sites.ts'
 import { subscriptionPanel } from './subscriptions.ts'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -84,7 +84,7 @@ export async function cards(db: Db, a: Access, withSites = false) {
     management,
     global: a.scope.isGlobal,
     grants: a.grants,
-    items: rows.map((n) => {
+    items: (a.scope.isGlobal ? rows : await delegatedRows(db, rows)).map((n) => {
       const c = storedConfig.parse(n.config)
       const m = (n.latest ?? {}) as Last
       const s = n.rebootSchedule
@@ -378,5 +378,5 @@ export async function enroll(db: Db, a: Access, data: unknown, renew?: () => Pro
       reassigned: !!old && assign,
     })
     return { id: nodeId }
-  })
+  }, { isolationLevel: 'Serializable' })
 }

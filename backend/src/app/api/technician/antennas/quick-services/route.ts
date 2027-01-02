@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { delegatedRows } from '@/server/antennas/sites'
 import { alive, fault } from '@/server/antennas/health'
 import { evidence } from '@/server/antennas/cards'
 import { storedConfig } from '@/server/antennas/policy'
@@ -135,6 +136,7 @@ export async function GET(request: NextRequest) {
         name: true,
         address: true,
         config: true,
+        routerId: true,
         latest: true,
         state: true,
         rebootSchedule: true,
@@ -149,7 +151,7 @@ export async function GET(request: NextRequest) {
         serverTime: now,
         online,
         grants: ['view'],
-        items: nodes.map((n) => {
+        items: (await delegatedRows(prisma, nodes)).map((n) => {
           const m = (n.latest ?? {}) as Parameters<typeof evidence>[0] & { checkedAt?: number }
           const at = m.checkedAt ?? m.collectedAt
           const fresh = online && at && at <= now && now - at < 95000
