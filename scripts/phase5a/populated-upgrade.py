@@ -22,8 +22,9 @@ PRE_PRESENCE = '9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7'
 PRE_DELEGATION = 'c45221113e0d653cb1bd027f7307bec41bd06634'
 PRE_REMEDIATION = '27928ee428f844dd0a8ce6469d4ebca961f0a613'
 PRE_RETIREMENT = 'd846c60734c932d574ca52f3ebb8c1a52eef7de7'
-HISTORY = {48:'beforeRetirement',46:'beforeRemediation',45:'beforeDelegation',43:'beforeUnified',36: '24.0.9', 40: 'beforeRouters', 42: 'beforeDevices'}
-PENDING = ['20261227000100_radius_evidence', '20261227000200_map_defaults', '20261227000300_preserve_radacct_closure', '20261227000400_radacct_receipt', '20261229000100_router_connections', '20261229000200_site_prefix', '20261230000100_antenna_starlink', '20261231000100_starlink_billing','20270101000100_central_presence', '20270101000200_network_delegation', '20270101000300_radius_remediation','20270101000400_router_custody','20270101000500_voucher_retirement']
+PRE_PLANS = '013925a9af84ba382a09c82d35008035d280a904'
+HISTORY = {49:'beforePlans',48:'beforeRetirement',46:'beforeRemediation',45:'beforeDelegation',43:'beforeUnified',36: '24.0.9', 40: 'beforeRouters', 42: 'beforeDevices'}
+PENDING = ['20261227000100_radius_evidence', '20261227000200_map_defaults', '20261227000300_preserve_radacct_closure', '20261227000400_radacct_receipt', '20261229000100_router_connections', '20261229000200_site_prefix', '20261230000100_antenna_starlink', '20261231000100_starlink_billing','20270101000100_central_presence', '20270101000200_network_delegation', '20270101000300_radius_remediation','20270101000400_router_custody','20270101000500_voucher_retirement','20270101000600_plan_editions']
 MARK = 'hr_lab_interrupted'
 SPEC = importlib.util.spec_from_file_location('restore', Path(__file__).with_name('database-restore.py'))
 db = importlib.util.module_from_spec(SPEC)
@@ -194,7 +195,7 @@ def rehearse(tmp, local, sha, base, count):
     require(sample == ['4000','P5-001\tPAID\t3000\t3000\t3000','P5-002\tPENDING\t1200\t0\t0',
                        'P5-TEST-A\tWAITING\t125\t150','P5-TEST-B\tEXPIRED\t125\t150',
                        '1\t3600\tp5-lab\t4294967303\t8589934599'], 'invalid baseline balances')
-    if base in (PRE_REMEDIATION, PRE_RETIREMENT):
+    if base in (PRE_REMEDIATION, PRE_RETIREMENT, PRE_PLANS):
         require(db.query(seed, """SELECT kind,recordId FROM management_origins ORDER BY kind,recordId""") ==
                 ['invoice\tp5-i1','invoice\tp5-i2','receipt\tp5-payment'], 'missing historical origins')
     before,structure = business_rows(seed),db.structure(seed)
@@ -209,7 +210,7 @@ def rehearse(tmp, local, sha, base, count):
             history(target,HISTORY[count])
     recover(failed)
     apply(failed,fail_dir,local,pending,pending[0])
-    created = {BASE: 'radius_attempts', PRE_ROUTERS: 'router_connections', PRE_DEVICES: 'starlink_browsers', PRE_PRESENCE:'starlink_bills', PRE_DELEGATION:'management_organizations', PRE_REMEDIATION:'radius_adoptions', PRE_RETIREMENT:'voucher_retirements'}[base]
+    created = {BASE: 'radius_attempts', PRE_ROUTERS: 'router_connections', PRE_DEVICES: 'starlink_browsers', PRE_PRESENCE:'starlink_bills', PRE_DELEGATION:'management_organizations', PRE_REMEDIATION:'radius_adoptions', PRE_RETIREMENT:'voucher_retirements', PRE_PLANS:'plan_editions'}[base]
     require(db.query(failed,f"SHOW TABLES LIKE '{created}'")==[created] and
             business_rows(failed)==before,'partial DDL or business rows not as expected')
     recover(restored)
@@ -221,6 +222,15 @@ def rehearse(tmp, local, sha, base, count):
                    '--to-schema-datamodel','prisma/schema.prisma','--exit-code')
         require(db.query(target, 'SELECT COUNT(*) FROM router_connections UNION ALL SELECT COUNT(*) FROM router_provisions')
                 == ['0', '0'], 'unrequested router provisioning')
+        # A legacy profile must not acquire inferred ownership, grants or policies.
+        require(db.query(target, '''SELECT COUNT(*) FROM plan_editions
+                UNION ALL SELECT COUNT(*) FROM plan_destinations
+                UNION ALL SELECT COUNT(*) FROM plan_policies''') == ['0', '0', '0'],
+                'unexpected plan adoption')
+        require(db.query(target, '''SELECT COUNT(*) FROM information_schema.triggers
+                WHERE trigger_schema=DATABASE() AND trigger_name='immutable_plan_terms'
+                  AND event_object_table='hotspot_profiles' AND action_timing='BEFORE'
+                  AND event_manipulation='UPDATE' ''') == ['1'], 'plan terms protection missing')
         require(db.sample(target)==sample and business_rows(target)==before,'balance or row drift')
         db.query(target, """
             UPDATE radacct SET acctupdatetime=acctstoptime+INTERVAL 2 SECOND,
@@ -247,6 +257,6 @@ if __name__=='__main__':
     local = sys.argv[1]=='--local-sql'
     sha = git('rev-parse','HEAD')
     guard(local,sha)
-    for base, count in ((BASE, 36), (PRE_ROUTERS, 40), (PRE_DEVICES, 42), (PRE_PRESENCE,43), (PRE_DELEGATION,45), (PRE_REMEDIATION,46), (PRE_RETIREMENT,48)):
+    for base, count in ((BASE, 36), (PRE_ROUTERS, 40), (PRE_DEVICES, 42), (PRE_PRESENCE,43), (PRE_DELEGATION,45), (PRE_REMEDIATION,46), (PRE_RETIREMENT,48), (PRE_PLANS,49)):
         with tempfile.TemporaryDirectory(prefix='hr-upgrade-') as directory:
             rehearse(Path(directory),local,sha,base,count)
