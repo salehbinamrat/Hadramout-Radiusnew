@@ -80,7 +80,16 @@ async function main(){
  const reserve=i=>reserveAdmission(db,attempt('r'+i,ipa(i),ipa(i),Date.now()),{id:card.id,routerId:'r1'},card.code)
  assert.equal(await reserve(4),'CHANGED')
  const slots=await Promise.all([reserve(1),reserve(3)])
- assert.deepEqual(slots.sort(),['OK','SIMULTANEOUS_LIMIT'])
+ assert.deepEqual([...slots].sort(),['OK','SIMULTANEOUS_LIMIT'])
+ // Move only the synthetic receipt clock. A second NAS must not get the
+ // same quota before the first delayed Start, even after a worker restart.
+ for(const seconds of [14,16,30,60]){
+   assert.equal(await db.$executeRaw`UPDATE radius_attempts SET created_at=TIMESTAMPADD(SECOND,${-seconds},UTC_TIMESTAMP(3)), outcome='ACCEPT' WHERE voucher_id=${card.id}`,1)
+   assert.equal(await reserve(slots[0]==='OK'?3:1),'SIMULTANEOUS_LIMIT','delayed start '+seconds)
+ }
+ await db.$executeRaw`UPDATE radius_attempts SET created_at=UTC_TIMESTAMP(3)-INTERVAL 91 SECOND WHERE voucher_id=${card.id}`
+ assert.deepEqual((await Promise.all([reserve(3),reserve(1)])).sort(),['OK','SIMULTANEOUS_LIMIT'])
+ console.log('PASS M28 M29 delayed Start, expiry, one replacement slot across two NAS')
  await db.hotspotProfile.update({where:{id:'prof'},data:{sharedUsers:2}})
  const multi=i=>reserveAdmission(db,attempt('r'+i,ipa(i),ipa(i),Date.now()),{id:owner.card.id,routerId:owner.card.routerId},owner.card.code)
  assert.deepEqual(await Promise.all([multi(1),multi(3)]),['OK','OK'])
