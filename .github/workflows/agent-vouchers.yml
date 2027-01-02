@@ -139,6 +139,22 @@ jobs:
         working-directory: backend
         run: node --conditions=react-server --import tsx --test tests/gateway-flow.lab.cjs
 
+      - name: Set up Flutter for isolated batch handoff
+        if: matrix.lab == 'voucher-issue'
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: '3.47.9'
+          cache: true
+      - name: M13 M14 isolated Flutter and web PDF handoff
+        if: matrix.lab == 'voucher-issue'
+        working-directory: mobile/admin_app
+        run: |
+          set -euo pipefail
+          export NEXTAUTH_SECRET="$(openssl rand -hex 32)"
+          bash ../scripts/ci-flutter-check.sh install
+          flutter test --no-pub lab/cross_client_test.dart
+
   tenant-plans:
     runs-on: ubuntu-latest
     container: debian:trixie
