@@ -354,6 +354,7 @@ export async function execute(db: Db, a: Access, action: string, data: unknown) 
     allow(a, 'create', 'manage_credentials', 'monitor')
     const v = registration.parse(data),
       c = v.config
+    ensure(c.routeStamp===undefined)
     ensure(v.routerId !== independentNetwork, 'استخدم نموذج إضافة الانتينا', 409)
     ensure(
       a.scope.isGlobal ||
@@ -552,6 +553,7 @@ export async function execute(db: Db, a: Access, action: string, data: unknown) 
         'أعد إدخال الاعتماد عند تغيير بصمة الثقة',
         400,
       )
+      ensure(c.routeStamp === v.config.routeStamp, 'تغيير مسار الموقع يحتاج إسنادًا موثقًا',409)
       await guard(tx, n, v.config)
       validateCredentials(v.config, v.credentials ?? keys(n))
       change = {
@@ -589,7 +591,9 @@ export async function execute(db: Db, a: Access, action: string, data: unknown) 
         change = await prepareArchive(tx, n, actor, now)
       } else if (['probe', 'align', 'backup'].includes(action)) {
         allow(a, 'monitor')
-        ensure(n.state !== 'BLOCKED', 'صحّح الاعتماد أو الهوية قبل إعادة الفحص', 409)
+        const recoverPolicy = n.state==='BLOCKED' && action==='probe' && (n.latest as Last|null)?.issue==='POLICY'
+        ensure(n.state !== 'BLOCKED' || recoverPolicy, 'صحّح الاعتماد أو الهوية قبل إعادة الفحص', 409)
+        if (recoverPolicy) await guard(tx,n,config.parse(n.config))
         if (action === 'backup') {
           allow(a, 'backup')
           ensure(n.mac, 'يلزم اكتشاف الهوية أولاً', 409)
@@ -598,8 +602,9 @@ export async function execute(db: Db, a: Access, action: string, data: unknown) 
           allow(a, 'diagnostics')
           ensure(n.mac && alignmentAvailable(), 'تحقّق من هوية الجهاز وسياسة المحاذاة أولًا', 409)
         }
-        ensure(!n.request && (!n.lastSeen || +now - +n.lastSeen >= 2000), 'يوجد طلب أو قياس حديث', 409)
+        ensure(!n.request && (recoverPolicy || !n.lastSeen || +now - +n.lastSeen >= 2000), 'يوجد طلب أو قياس حديث', 409)
         change = {
+          ...(recoverPolicy ? {state:'PENDING'} : {}),
           request: action,
           requestedBy: actor,
           nextCheck: now,

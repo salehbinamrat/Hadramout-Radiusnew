@@ -56,7 +56,13 @@ function read(client: Client, command: Command): Promise<string> {
     })
   })
 }
-export type Target = { address: string; fingerprint: string; config: Settings; credentials: Credentials }
+export type Target = {
+  address: string
+  source?: string
+  fingerprint: string
+  config: Settings
+  credentials: Credentials
+}
 export function fingerprint(key: Buffer) {
   return 'SHA256:' + createHash('sha256').update(key).digest('base64').replace(/=+$/, '')
 }
@@ -120,23 +126,47 @@ async function inspect(client: Client, backup: boolean, expectedMac?: string | n
 }
 type Readings = Awaited<ReturnType<typeof inspect>>
 // Reject the handshake before authentication. No secret is supplied to this connection.
-export function observeKey(address: string, port: number): Promise<string> {
+function connectionFault(error: NodeJS.ErrnoException) {
+  if (error.code === 'ECONNREFUSED') return 'REFUSED'
+  if (error.code === 'ETIMEDOUT' || (error as { level?: string }).level === 'client-timeout') return 'TIMEOUT'
+  if (['EHOSTUNREACH', 'ENETUNREACH', 'EADDRNOTAVAIL'].includes(error.code ?? '')) return 'ROUTE'
+  return 'SSH'
+}
+export function observeKey(address: string, port: number, source?: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const client = new Client()
-    const stop = () => {clearTimeout(timer); client.destroy(); reject(Error('SSH'))}
-    const timer = setTimeout(stop, 6000)
-    client.on('error', stop).once('close', () => {clearTimeout(timer); reject(Error('SSH'))})
-    client.connect({host:address, port, username:'probe', readyTimeout:5000, hostVerifier(key: Buffer) {
+    const stop = (e: NodeJS.ErrnoException) => {
       clearTimeout(timer)
-      resolve(fingerprint(key))
-      return false
-    }})
+      reject(Error(connectionFault(e)))
+      client.destroy()
+    }
+    const timer = setTimeout(() => stop({ name: 'timeout', message: 'timeout', code: 'ETIMEDOUT' }), 6000)
+    client.on('error', stop).once('close', () => {
+      clearTimeout(timer)
+      reject(Error('SSH'))
+    })
+    client.connect({
+      host: address,
+      port,
+      localAddress: source,
+      username: 'probe',
+      readyTimeout: 5000,
+      hostVerifier(key: Buffer) {
+        clearTimeout(timer)
+        resolve(fingerprint(key))
+        return false
+      },
+    })
   })
 }
 
 // Authorize and journal a single fixed operation on the same pinned, identified connection.
-export function ssh(target: Target, backup = false, expectedMac?: string | null,
-  authorizeReboot?: (uptime:number|null)=>Promise<void>): Promise<Readings> {
+export function ssh(
+  target: Target,
+  backup = false,
+  expectedMac?: string | null,
+  authorizeReboot?: (uptime: number | null) => Promise<void>,
+): Promise<Readings> {
   return new Promise((resolve, reject) => {
     const client = new Client()
     const { address, credentials: k, config: c } = target
@@ -156,7 +186,7 @@ export function ssh(target: Target, backup = false, expectedMac?: string | null,
     }
     const timer = setTimeout(() => finish('TIMEOUT'), 18000)
     client.on('error', (e: Error & { level?: string }) =>
-      finish(e.level === 'client-authentication' ? 'AUTH' : 'SSH'),
+      finish(e.level === 'client-authentication' ? 'AUTH' : connectionFault(e)),
     )
     client.once('close', () => finish('SSH'))
     client.once('connect', () => client.setNoDelay(true))
@@ -165,17 +195,20 @@ export function ssh(target: Target, backup = false, expectedMac?: string | null,
         (v) => {
           if (!authorizeReboot) return finish('', v)
           if (done || !expectedMac || v.identity.mac !== expectedMac) return finish('IDENTITY')
-          void authorizeReboot(v.radio.uptime).then(() => {
-            if (done) return
-            client.exec('reboot', (err, stream) => {
-              if (err) return finish('CHANNEL')
-              stream.on('error', () => finish('SSH'))
-              stream.resume()
-              stream.stderr.resume()
-              stream.once('close', (code:number|null) =>
-                code === 0 ? finish('', v) : finish(code == null ? 'SSH' : 'REJECTED'))
+          void authorizeReboot(v.radio.uptime)
+            .then(() => {
+              if (done) return
+              client.exec('reboot', (err, stream) => {
+                if (err) return finish('CHANNEL')
+                stream.on('error', () => finish('SSH'))
+                stream.resume()
+                stream.stderr.resume()
+                stream.once('close', (code: number | null) =>
+                  code === 0 ? finish('', v) : finish(code == null ? 'SSH' : 'REJECTED'),
+                )
+              })
             })
-          }).catch(() => finish('DENIED'))
+            .catch(() => finish('DENIED'))
         },
         (err) =>
           finish(['IDENTITY', 'UNSUPPORTED', 'TIMEOUT'].includes(err.message) ? err.message : 'STATUS'),
@@ -185,6 +218,7 @@ export function ssh(target: Target, backup = false, expectedMac?: string | null,
       client.connect({
         host: address,
         port: c.port,
+        localAddress: target.source,
         username: k.username,
         ...(k.privateKey ? { privateKey: k.privateKey, passphrase: k.passphrase } : { password: k.password }),
         readyTimeout: 6000,
@@ -200,13 +234,17 @@ export function ssh(target: Target, backup = false, expectedMac?: string | null,
   })
 }
 const run = promisify(execFile)
-export async function ping(address: string) {
+export async function ping(address: string, source?: string) {
   try {
-    const { stdout } = await run('/usr/bin/ping', ['-n', '-c', '1', '-W', '1', address], {
-      timeout: 2200,
-      maxBuffer: 4096,
-      env: { NODE_ENV: process.env.NODE_ENV, LC_ALL: 'C' },
-    })
+    const { stdout } = await run(
+      '/usr/bin/ping',
+      ['-n', '-c', '1', '-W', '1', ...(source ? ['-I', source] : []), address],
+      {
+        timeout: 2200,
+        maxBuffer: 4096,
+        env: { NODE_ENV: process.env.NODE_ENV, LC_ALL: 'C' },
+      },
+    )
     const latency = stdout.match(/time[=<]([0-9.]+)\s*ms/)
     return { ok: true, latency: latency ? Number(latency[1]) : null }
   } catch (e) {
@@ -241,11 +279,21 @@ export function snmpValues(text: string) {
 // one response. IF-MIB ifPhysAddress must match the pinned device on the same
 // index. hrSystemUptime is host uptime, unlike the SNMP agent's sysUpTime.
 export function snmpFallbackValues(text: string, expectedMac: string) {
-  const rows = text.trim().split(/\r?\n/).map((s) => s.trim())
+  const rows = text
+    .trim()
+    .split(/\r?\n/)
+    .map((s) => s.trim())
   function mac(value: string) {
-    const hex = value.replace(/^"([^"]+)"$/, '$1').trim().replace(/ +/g, ':').toUpperCase()
+    const hex = value
+      .replace(/^"([^"]+)"$/, '$1')
+      .trim()
+      .replace(/ +/g, ':')
+      .toUpperCase()
     return /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(hex) &&
-      hex !== '00:00:00:00:00:00' && !(parseInt(hex.slice(0, 2), 16) & 1) ? hex : null
+      hex !== '00:00:00:00:00:00' &&
+      !(parseInt(hex.slice(0, 2), 16) & 1)
+      ? hex
+      : null
   }
   if (rows.length !== 6 || mac(rows[0]) !== expectedMac.toUpperCase()) throw Error('SNMP_IDENTITY')
   const [, ticks, mode, oper, ap, dbm] = rows
@@ -269,14 +317,16 @@ export async function snmp(target: Target, expectedMac?: string) {
       '-r',
       '0',
       'udp:' + target.address + ':' + c.snmpPort,
-      ...(expectedMac ? [
-        '.1.3.6.1.2.1.2.2.1.6.' + c.ifIndex,
-        '.1.3.6.1.2.1.25.1.1.0',
-        '.1.3.6.1.4.1.41112.1.4.1.1.2.' + c.ifIndex,
-        '.1.3.6.1.2.1.2.2.1.8.' + c.ifIndex,
-        '.1.3.6.1.4.1.41112.1.4.5.1.4.' + c.ifIndex,
-        '.1.3.6.1.4.1.41112.1.4.5.1.5.' + c.ifIndex,
-      ] : [5, 8].map((n) => '.1.3.6.1.4.1.41112.1.4.5.1.' + n + '.' + c.ifIndex)),
+      ...(expectedMac
+        ? [
+            '.1.3.6.1.2.1.2.2.1.6.' + c.ifIndex,
+            '.1.3.6.1.2.1.25.1.1.0',
+            '.1.3.6.1.4.1.41112.1.4.1.1.2.' + c.ifIndex,
+            '.1.3.6.1.2.1.2.2.1.8.' + c.ifIndex,
+            '.1.3.6.1.4.1.41112.1.4.5.1.4.' + c.ifIndex,
+            '.1.3.6.1.4.1.41112.1.4.5.1.5.' + c.ifIndex,
+          ]
+        : [5, 8].map((n) => '.1.3.6.1.4.1.41112.1.4.5.1.' + n + '.' + c.ifIndex)),
     ]
     const { stdout } = await run('/usr/bin/snmpget', args, {
       timeout: 3500,
@@ -296,12 +346,13 @@ export async function snmp(target: Target, expectedMac?: string) {
   }
 }
 // No redirects, fallback to plaintext, or automatic submission of SSH credentials.
-export function httpsStatus(address: string, port: number) {
+export function httpsStatus(address: string, port: number, source?: string) {
   return new Promise<ReturnType<typeof status>>((resolve, reject) => {
     const req = request(
       {
         host: address,
         port,
+        localAddress: source,
         path: '/status.cgi',
         method: 'GET',
         rejectUnauthorized: true,
@@ -312,7 +363,9 @@ export function httpsStatus(address: string, port: number) {
         if (res.statusCode !== 200) {
           // Record an authenticated TLS endpoint separately from valid metrics.
           // Never follow a redirect or transmit credentials.
-          const login = res.statusCode === 401 || res.statusCode === 403 ||
+          const login =
+            res.statusCode === 401 ||
+            res.statusCode === 403 ||
             ([301, 302, 303, 307, 308].includes(res.statusCode ?? 0) &&
               /^\/login(?:\.cgi)?(?:\?|$)/.test(res.headers.location ?? ''))
           reject(Error(login ? 'HTTPS_LOGIN' : 'HTTPS'))

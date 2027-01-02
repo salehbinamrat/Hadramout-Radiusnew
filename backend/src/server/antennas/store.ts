@@ -1,3 +1,4 @@
+import { sourceFor } from './sites.ts'
 import { independentNetwork, managementKey, managementRules } from './management.ts'
 import { createHash } from 'node:crypto'
 import type { Prisma, PrismaClient, antennaNode } from '@prisma/client'
@@ -27,17 +28,27 @@ export function withWorkerCredentials<T>(run: (read: ReadCredentials) => Promise
     run(async (row) => credentials.parse(unpack(row.id, await decrypt(row.vault)))),
   )
 }
-export async function guard(db: Tx, row: { address: string; routerId: string; areaId: string }, c: Settings) {
+export async function guard(
+  db: Tx,
+  row: { id?: string; address: string; routerId: string; areaId: string },
+  c: Settings,
+) {
   // Check the live policy in one snapshot. Never cache an allowed device,
   // or read router credentials into the worker.
-  const allowed = await db.$queryRaw<{ allowed: number; policy: string | null }[]>`
-    SELECT 1 AS allowed, (SELECT value FROM app_flags WHERE \x60key\x60 = ${managementKey(row.routerId)}) AS policy
+  const allowed = await db.$queryRaw<{ allowed: number; policy: string | null; overlap?: number }[]>`
+    SELECT 1 AS allowed, (SELECT value FROM app_flags WHERE \x60key\x60 = ${managementKey(row.routerId)}) AS policy,
+      EXISTS(SELECT 1 FROM antenna_nodes WHERE address=${row.address} AND id<>${row.id ?? ''} AND routerId<>${row.routerId}
+        AND state<>'ARCHIVED' AND (${!c.routeStamp || c.routeStamp === 'local'} = 1
+          OR COALESCE(JSON_VALUE(config,'$.routeStamp'),'local')='local')) AS overlap
     WHERE (${row.routerId === independentNetwork && row.areaId === independentNetwork} = 1
       OR (EXISTS (SELECT 1 FROM nas WHERE id = ${row.routerId} AND isActive = 1)
-      AND EXISTS (SELECT 1 FROM pppoe_areas WHERE id = ${row.areaId} AND isActive = 1)))
+      AND (EXISTS (SELECT 1 FROM pppoe_areas WHERE id = ${row.areaId} AND isActive = 1)
+        OR (${!!c.routeStamp} = 1 AND EXISTS(SELECT 1 FROM radius_members WHERE routerId=${row.routerId} AND CONCAT('network:',networkId)=${row.areaId})))) )
       AND NOT EXISTS (SELECT 1 FROM nas WHERE ipAddress = ${row.address} OR nasname = ${row.address})`
   ensure(allowed.length === 1, 'مسار الإدارة غير متاح أو العنوان مسجل للراوتر')
   authorizeAddress(row.routerId, row.address, c, managementRules(row.routerId, allowed[0].policy))
+  ensure(!Number(allowed[0].overlap), 'العنوان مرتبط بمسار آخر غير معزول. راجع إسناد الموقع.', 409)
+  return sourceFor(db, row, c)
 }
 export function audit(
   tx: Tx,

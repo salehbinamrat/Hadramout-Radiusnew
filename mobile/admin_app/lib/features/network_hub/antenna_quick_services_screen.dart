@@ -12,7 +12,8 @@ class AntennaQuickServicesScreen extends StatefulWidget {
 }
 
 class _Antennas extends State<AntennaQuickServicesScreen> {
-  List<_Node> rows = [];
+  List<_Node> rows = [], sites = [];
+  int? heartbeat;
   List grants = [];
   bool busy = false, loading = false, global = false;
   String message = '', query = '';
@@ -44,6 +45,8 @@ class _Antennas extends State<AntennaQuickServicesScreen> {
       if (!mounted) return;
       setState(() {
         rows = (r['items'] as List).cast<_Node>();
+        sites = (r['sites'] as List? ?? const []).cast<_Node>();
+        heartbeat = r['heartbeat'] as int?;
         server = DateTime.fromMillisecondsSinceEpoch(r['serverTime'] as int);
         elapsed
           ..reset()
@@ -56,6 +59,10 @@ class _Antennas extends State<AntennaQuickServicesScreen> {
       if (mounted)
         setState(() {
           rows = [];
+          grants = [];
+          global = false;
+          sites = [];
+          heartbeat = null;
           message = 'تعذر تحميل الأجهزة';
         });
     } finally {
@@ -98,6 +105,7 @@ class _Antennas extends State<AntennaQuickServicesScreen> {
       var r = await post();
       if (r['verify'] != null) {
         if (!await confirm(
+          (r['changed']==true ? 'إعادة اعتماد هوية محظورة أو متغيرة.\n' : 'اعتماد أول لهوية الجهاز.\n') +
           'طابق هوية الجهاز مع سجل موثوق قبل الاعتماد\n${r['verify']}',
         ))
           return;
@@ -110,6 +118,8 @@ class _Antennas extends State<AntennaQuickServicesScreen> {
         'FAILED' => 'تعذر تنفيذ إعادة التشغيل',
         _ => action == 'probe' ? 'الفحص قيد الانتظار' : 'تم الحفظ',
       };
+    } on ApiException catch (e) {
+      message = e.message;
     } catch (_) {
       message =
           'تعذر تنفيذ الطلب. تحقق من الصلاحية وهوية الجهاز ونطاق الإدارة.';
@@ -125,7 +135,9 @@ class _Antennas extends State<AntennaQuickServicesScreen> {
     final data = <String, dynamic>{
       if (r != null) ...{'id': r['id'], 'revision': r['revision']},
       'port': r?['port'] ?? 22,
+      'link': r?['link'] ?? 'unknown',
     };
+    final choices = List<_Node>.of(sites);
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
@@ -134,6 +146,46 @@ class _Antennas extends State<AntennaQuickServicesScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (r == null || r['assignable'] == true)
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'موقع الإدارة'),
+                  items: [
+                    if (r != null) const DropdownMenuItem(value: '', child: Text('احتفظ بالموقع الحالي')),
+                    for (final site in choices)
+                      DropdownMenuItem<String>(
+                        value: site['id'] as String,
+                        enabled: site['stamp'] != null,
+                        child: Text(
+                          "${site['name']}${site['stamp'] == null ? ' · المسار غير مهيأ' : ''}",
+                        ),
+                      ),
+                  ],
+                  onChanged: (id) {
+                    if (id == null || id.isEmpty) {
+                      data.remove('siteId');
+                      data.remove('siteStamp');
+                      data.remove('assign');
+                    } else {
+                      data['siteId'] = id;
+                      data['siteStamp'] = choices.firstWhere((s) => s['id'] == id)['stamp'];
+                      data['assign'] = r != null;
+                    }
+                  },
+                ),
+              DropdownButtonFormField<String>(
+                initialValue: data['link'] as String,
+                decoration: const InputDecoration(labelText: 'نمط الربط'),
+                items: const [
+                  DropdownMenuItem(value: 'unknown', child: Text('غير معروف')),
+                  DropdownMenuItem(value: 'PtP', child: Text('PtP')),
+                  DropdownMenuItem(value: 'PtMP', child: Text('PtMP')),
+                ],
+                onChanged: (v) => data['link'] = v,
+              ),
+              Text(r != null && r['pingOnly'] != true
+                ? 'اترك بيانات SSH فارغة للاحتفاظ بالاعتماد. تغيير الموقع يتطلب إعادة التحقق.'
+                : 'دون اعتماد SSH ستُراقب استجابة Ping فقط.'),
               for (final entry in {
                 'name': 'اسم الانتينا',
                 'address': 'عنوان IP',
@@ -175,7 +227,16 @@ class _Antennas extends State<AntennaQuickServicesScreen> {
         ],
       ),
     );
-    if (ok == true) await send('enroll', data);
+    if (ok != true || !mounted) return;
+    if (r == null && data['siteId'] == null) {
+      setState(() => message = 'اختر موقع إدارة بمسار مثبت.');
+      return;
+    }
+    if (data['siteId'] != null) {
+      final site = choices.firstWhere((s) => s['id'] == data['siteId']);
+      if (!await confirm("اعتماد الموقع ${site['name']} للجهاز ${data['name']}؟ لا تتغير مسارات الشبكة.")) return;
+    }
+    await send('enroll', data);
   }
 
   Future<void> timer(_Node row) async {
@@ -274,7 +335,7 @@ class _Antennas extends State<AntennaQuickServicesScreen> {
               onPressed: () => Navigator.pop(c),
               child: const Text('إغلاق'),
             ),
-            if (row['rule'] != null)
+            if (row['rule'] != null && (row['next'] != null || row['managed'] == true))
               TextButton(
                 onPressed: () =>
                     Navigator.pop(c, row['next'] == null ? 'resume' : 'pause'),
@@ -285,10 +346,11 @@ class _Antennas extends State<AntennaQuickServicesScreen> {
                 onPressed: () => Navigator.pop(c, 'cancel'),
                 child: const Text('إلغاء المؤقت'),
               ),
-            FilledButton(
-              onPressed: () => Navigator.pop(c, 'save'),
-              child: const Text('تفعيل المؤقت'),
-            ),
+            if (row['managed'] == true)
+              FilledButton(
+                onPressed: () => Navigator.pop(c, 'save'),
+                child: const Text('تفعيل المؤقت'),
+              ),
           ],
         ),
       ),
@@ -312,12 +374,16 @@ class _Antennas extends State<AntennaQuickServicesScreen> {
   Widget build(BuildContext context) {
     const states = {
       'ONLINE': 'متصل',
+      'BLOCKED': 'محظور',
+      'DEGRADED': 'إدارة غير مؤكدة',
       'OFFLINE': 'غير متصل',
       'UNKNOWN': 'تعذر التحقق',
       'REBOOTING': 'جارٍ إعادة التشغيل',
     };
     const colors = {
       'ONLINE': Colors.green,
+      'BLOCKED': Colors.red,
+      'DEGRADED': Colors.orange,
       'OFFLINE': Colors.red,
       'UNKNOWN': Colors.grey,
       'REBOOTING': Colors.blue,
@@ -336,6 +402,7 @@ class _Antennas extends State<AntennaQuickServicesScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
         children: [
+          if (heartbeat != null) Text('آخر نبضة للعامل ${DateTime.fromMillisecondsSinceEpoch(heartbeat!)}'),
           Text('الإجمالي ${rows.length}'),
           Wrap(
             children: [
@@ -371,8 +438,17 @@ class _Antennas extends State<AntennaQuickServicesScreen> {
                     subtitle: Text(
                       [
                         states[n['state']],
-                        n['address'],
+                        "${n['address']}:${n['port']}",
+                        for (final site in sites)
+                          if (site['id'] == n['routerId']) site['name'],
                         n['area'],
+                        if (n['link'] != 'unknown') n['link'],
+                        n['model'],
+                        n['firmware'],
+                        n['mode'],
+                        n['detail'],
+                        if (n['ping'] != null) n['ping'] == true ? 'استجاب Ping' : 'لم يستجب Ping',
+                        if (n['managed'] == true) 'إدارة موثّقة',
                         if (n['linked'] != null)
                           n['linked'] == true ? 'الربط قائم' : 'الربط منقطع',
                         if (n['signal'] != null) "${n['signal']} dBm",
@@ -415,6 +491,8 @@ class _Antennas extends State<AntennaQuickServicesScreen> {
                   ),
                   Wrap(
                     children: [
+                      if (n['fingerprint'] != null && can('manage_credentials'))
+                        SelectableText(n['fingerprint'] as String, textDirection: TextDirection.ltr),
                       if (can('reboot') && n['managed'] == true)
                         TextButton(
                           onPressed: () async {
@@ -435,7 +513,8 @@ class _Antennas extends State<AntennaQuickServicesScreen> {
                           onPressed: () => timer(n),
                           child: const Text('ضبط المؤقت'),
                         ),
-                      if (can('monitor'))
+                      if (can('monitor') && n['pending'] != true &&
+                          (n['state'] != 'BLOCKED' || n['issue'] == 'POLICY'))
                         TextButton(
                           onPressed: () => send('probe', {
                             'id': n['id'],

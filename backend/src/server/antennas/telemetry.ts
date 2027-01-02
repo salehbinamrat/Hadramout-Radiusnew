@@ -87,6 +87,13 @@ export function radio(w: Fields) {
     uploadCapacity: num(w.upload_capacity_mbps),
   }
 }
+// mca-status emits flat key/value strings as well as JSON. Do not
+// coerce arbitrary truthy strings, arrays or missing fields to a link.
+function association(value: unknown) {
+  if (value === true || value === 1 || value === '1' || value === 'true') return true
+  if (value === false || value === 0 || value === '0' || value === 'false') return false
+  return null
+}
 export function status(raw: string) {
   const d = object(raw),
     w = { ...d, ...map(d.wireless) },
@@ -111,7 +118,7 @@ export function status(raw: string) {
     temperature: num(host.temperature ?? d.temperature, -50, 140),
     ethernetMbps: num(eth.speed ?? d.eth_speed, 1, 100000),
     ethernetUp: typeof eth.link === 'boolean' ? eth.link : null,
-    associated: typeof w.associated === 'boolean' ? w.associated : null,
+    associated: association(w.associated),
     count: num(w.sta_count ?? w.connections ?? w.stations, 0, 4096),
     uptime: num(host.uptime ?? d.uptime),
   }
@@ -170,9 +177,12 @@ export function rate(a: Counter | null | undefined, b: Counter | null | undefine
     return none
   // Cached JSON from an older collector may lack a timestamp or contain
   // an invalid counter. Treat the interval as unknown, never as zero.
-  if (![a.at, b.at, a.uptime, b.uptime, maxGap].every(v => Number.isFinite(v) && v >= 0) ||
-      (a.bits !== undefined && a.bits !== 32 && a.bits !== 64) ||
-      [a.rx, a.tx, b.rx, b.tx].some(v => stationBytes(v) === null)) return none
+  if (
+    ![a.at, b.at, a.uptime, b.uptime, maxGap].every((v) => Number.isFinite(v) && v >= 0) ||
+    (a.bits !== undefined && a.bits !== 32 && a.bits !== 64) ||
+    [a.rx, a.tx, b.rx, b.tx].some((v) => stationBytes(v) === null)
+  )
+    return none
   const dt = (b.at - a.at) / 1000
   if (
     dt <= 0 ||

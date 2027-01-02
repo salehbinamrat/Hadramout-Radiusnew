@@ -77,6 +77,9 @@ try {
           json: {
             success: true,
             online: true,
+            sites:[{id:'airOS-local',stamp:'local',name:'موقع الإدارة المحلي'}],
+            management:{external:false,policies:[{routerId:'airOS-local',revision:'a'.repeat(64),
+              policy:{cidrs:['192.168.10.10/32'],ssh:[22],https:[8443],snmp:[1161],isolatedV2:true}}]},
             serverTime: now,
             global: true,
             alerts: { external: true, networks: [] },
@@ -171,6 +174,8 @@ try {
       'password',
       'port',
     ])
+    await form.locator('[name=siteId]').selectOption('airOS-local')
+    await form.locator('[name=link]').selectOption('PtP')
     await page.getByLabel('اسم الانتينا').fill('محطة')
     await page.locator('[name=address]').fill('192.168.10.10')
     await capture('enroll')
@@ -178,6 +183,13 @@ try {
     await form.waitFor({ state: 'hidden' })
     assert.equal(posts.at(-1).data.port, 22)
     assert.equal(posts.at(-1).data.area, '')
+    assert.equal(posts.at(-1).data.siteStamp,'local')
+    assert.equal(posts.at(-1).data.link,'PtP')
+    await page.locator('summary').filter({hasText:'نطاق الإدارة المسموح'}).click()
+    await page.locator('[name=ports]').fill('2222')
+    await click('حفظ النطاق')
+    for(let n=0;n<50 && posts.at(-1)?.action!=='management';n++) await page.waitForTimeout(20)
+    assert.deepEqual(posts.at(-1).data.policy,{cidrs:['192.168.10.10/32'],ssh:[2222],https:[8443],snmp:[1161],isolatedV2:true})
     await click('ضبط المؤقت')
     await page.locator('select[aria-label="التكرار"]').selectOption('weekly')
     await click('تفعيل المؤقت')
