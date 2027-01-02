@@ -17,6 +17,16 @@ FROM hotspot_vouchers;
 SELECT 'historical_price_differs_review',COUNT(*) FROM hotspot_vouchers v
 JOIN hotspot_profiles p ON p.id=v.profileId
 WHERE v.snapshot_selling_price<>p.sellingPrice OR v.snapshot_cost_price<>p.costPrice OR v.snapshot_reseller_fee<>p.resellerFee;
+-- Distinguish missing evidence from differences between issued snapshots.
+-- Neither a differing amount nor a missing amount authorizes a backfill.
+SELECT 'incomplete_snapshots_review',COUNT(*) FROM hotspot_vouchers
+WHERE snapshot_selling_price IS NULL OR snapshot_cost_price IS NULL OR snapshot_reseller_fee IS NULL;
+SELECT 'inconsistent_snapshots_review',COUNT(*) FROM (
+  SELECT profileId FROM hotspot_vouchers GROUP BY profileId
+  HAVING MIN(snapshot_selling_price) <> MAX(snapshot_selling_price)
+      OR MIN(snapshot_cost_price) <> MAX(snapshot_cost_price)
+      OR MIN(snapshot_reseller_fee) <> MAX(snapshot_reseller_fee)
+) AS history;
 SELECT 'scope_review',COUNT(*) FROM hotspot_vouchers v JOIN management_resources m
 ON m.kind='profile' AND m.resourceId=v.profileId
 WHERE m.routerId IS NOT NULL AND NOT(m.routerId <=> v.routerId);

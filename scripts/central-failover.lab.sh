@@ -84,7 +84,7 @@ for x in "${migrations[@]}"; do
     mariadb-dump --no-defaults --socket="$DB/lab.sock" --user="$(id -un)" --single-transaction --triggers phase_radsql > "$T/p0-backup.sql"
     local_sql -e 'CREATE DATABASE phase_restore CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
     local_sql phase_restore < "$T/p0-backup.sql"
-    audit='SELECT acctuniqueid,receivedAt,acctinputoctets,acctoutputoctets,acctsessiontime FROM radacct ORDER BY radacctid; SELECT id,routerId,firstLoginAt,expiresAt,status FROM hotspot_vouchers ORDER BY id; SELECT * FROM voucher_radius_grants ORDER BY voucher_id,router_id;'
+    audit='SELECT id,usageQuota,sellingPrice,costPrice,resellerFee FROM hotspot_profiles ORDER BY id; SELECT id,profileId,snapshot_selling_price,snapshot_cost_price,snapshot_reseller_fee FROM hotspot_vouchers ORDER BY id; SELECT acctuniqueid,receivedAt,acctinputoctets,acctoutputoctets,acctsessiontime FROM radacct ORDER BY radacctid; SELECT id,routerId,firstLoginAt,expiresAt,status FROM hotspot_vouchers ORDER BY id; SELECT * FROM voucher_radius_grants ORDER BY voucher_id,router_id;'
     local_sql -N phase_restore -e "$audit" > "$T/restored"
   fi
   local_sql phase_radsql < "$x"
@@ -120,6 +120,8 @@ for x in "${migrations[@]}"; do
       local_sql "$schema" < "${migrations[49]}"
       local_sql -NB "$schema" < scripts/plan-inventory-audit.sql > "$T/plan-after"
       cmp "$T/plan-before" "$T/plan-after"
+      grep -Fxq $'inconsistent_snapshots_review\t3' "$T/plan-after"
+      grep -Fxq $'incomplete_snapshots_review\t5' "$T/plan-after"
       [[ $(local_sql -N "$schema" -e "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME='immutable_plan_terms'") == 1 ]]
       [[ $(local_sql -N "$schema" -e 'SELECT (SELECT COUNT(*) FROM plan_editions)+(SELECT COUNT(*) FROM plan_destinations)+(SELECT COUNT(*) FROM plan_policies)') == 0 ]]
       echo 'PASS DDL 50 partial creation, resume, second replay, same legacy inventory and accounting totals, no automatic owner assignments'

@@ -112,6 +112,41 @@ async function run(){
  await assert.rejects(previewPdf({...d,background:null},10));
  await assert.rejects(previewPdf({...d,routerId:'foreign'},10));
  console.log('PASS preview same text and positions, initial zeroes and QR, invalid dimensions and extra data rejected');
+ // A registration mark is deliberately placed just beside the credentials.
+ // Exercise all supported lengths with text, a real QR and two Cairo weights.
+ {
+   const {readFileSync}=require('node:fs');
+   const {resolve}=require('node:path');
+   for(const weight of ['Regular','Bold']){
+     const font='Cairo-'+weight+'.ttf';
+     assert.ok(readFileSync(resolve(__dirname,'../public/fonts',font)).equals(
+       readFileSync(resolve(__dirname,'../../frontend/src/app/fonts',font))),'editor/PDF font binary mismatch');
+   }
+   const logo=await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1152" height="480"><rect width="1152" height="480" fill="#ffffff"/><circle cx="144" cy="96" r="72" fill="#12493f"/><path d="M120 96h48M144 72v48" stroke="#fff" stroke-width="12"/></svg>')).png().toBuffer();
+   const base=design(96,40,2,7,5,true);
+   const field=(id,field,x,y,width,height,bold,text='')=>({
+     id,field,x,y,width,height,fontPt:10,color:'#123d48',fontFamily:'Cairo, sans-serif',bold,align:'center',text,
+   });
+   const custom={...base,items:[
+     field('regular','custom',24,1,70,8,false,'حضرموت WiFi-42 + 500'),
+     field('bold','custom',24,9,70,8,true,'حضرموت WiFi-42 + 500'),
+     field('username','username',24,17,70,10,true),
+     field('price','price',24,28,18,9,false),
+     field('date','custom',44,28,50,9,false,'2027/01/02'),
+     field('qr','qr',1,16,22,22,false)
+   ]};
+   const multiple=cards(custom,29,'typography');
+   for(const [i,card] of multiple.entries()){
+     card.voucher.code='0A7b'+'3'.repeat(i);
+     card.template.backgroundImage='data:image/png;base64,'+logo.toString('base64');
+   }
+   const out=await renderCardPdf(multiple,'a4');
+   assert.equal(out.pages,3);
+   const lines=(await extractText(new Uint8Array(out.bytes))).text.join(' ').split(/\s+/);
+   assert.ok(multiple.every(card=>lines.includes(card.voucher.code)));
+   save('typography',out.bytes);
+   console.log('PASS 29 case-sensitive codes 4..32 with two matching editor font binaries and adjacent mixed labels, logo, date, price and QR');
+ }
  if(process.env.LARGE_PDF_LAB==='yes')for(const n of [5000,10000])await confirm('large-'+n,cards(d,n),sheetPages(n,60).pages,false);
 }
 run().catch(e=>{console.error(String(e.message).slice(0,210),e.stack.split('\n').find(l=>l.includes('.cjs:')));process.exitCode=1});

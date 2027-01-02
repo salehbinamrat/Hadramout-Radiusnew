@@ -79,11 +79,11 @@ async function main(){
  let user=rows[0].code;
  assert.equal(user.length,10);
  let session=randomUUID(),expectedLimit=null,oneWay=false;
- let invalid=false,expected,pap=false;
+ let invalid=false,expected,pap=false,password=null;
  const packet=(peer,stage,n,tag,deny=false,dual=false)=>{
   const auth=stage==='auth';
   const lines=['Packet-Src-IP-Address = 127.0.0.'+peer,'User-Name = "'+user+'"','NAS-Port = 8','Calling-Station-Id = 02:00:00:00:00:0'+peer,'NAS-IP-Address = 127.0.0.'+peer,'Message-Authenticator = 0x00'];
-  if(auth)lines.push((pap?'User':'CHAP')+'-Password = "'+(invalid?'invalid-lab':user)+'"');
+  if(auth)lines.push((pap?'User':'CHAP')+'-Password = "'+(invalid?'invalid-lab':(password??user))+'"');
   else lines.push('Acct-Session-Id = "'+session+'"','Acct-Status-Type = '+stage,...(tag?['Class = '+tag]:[]),
      'Acct-Session-Time = '+(oneWay?Math.floor(n/1048576):n),'Acct-Input-Octets = '+(n%4294967296),'Acct-Input-Gigawords = '+Math.floor(n/4294967296),'Acct-Output-Octets = '+(oneWay?0:2*n),'Framed-IP-Address = 192.0.2.8');
   const args=port=>['-d',process.env.FR,'-D',process.env.LAB_DICTIONARY,'-r','1','-t','4','-x','-S',process.env.LAB_SECRET_FILE+peer,'127.0.0.1:'+(port+(auth?0:1)),auth?'auth':'acct'];
@@ -425,6 +425,102 @@ async function main(){
        assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
      }
      console.log('PASS D07 data exhausted first, time exhausted first, simulated calendar expiry first, distinct rejections and one sale each');
+     // Keep the control and loaded measurement intervals independent of
+     // this extra suite of new post-measurement fixtures.
+     if(!process.env.PLAN_SUSTAINED){
+       for(const expired of [false,true]){
+         const tag=await admit(60*MiB,1);
+         packet(1,'Stop',60*MiB,tag);
+         if(expired)await db.hotspotVoucher.update({where:{code:user},data:{expiresAt:new Date(Date.now()-60000)}});
+         expected=expired?'HR04':'HR02';
+         packet(2,'auth',0,undefined,true);
+         packet(1,'Stop',60*MiB,tag);
+         assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
+         const current=await db.hotspotVoucher.findUniqueOrThrow({where:{code:user}});
+         assert.equal(current.status,'EXPIRED');
+         if(expired){
+           const {voucherRemoval}=require('../src/server/services/voucher-removal.ts');
+           const remove=action=>voucherRemoval(db,{admin:rootScope},{scope:'selected',filters:{},ids:[current.id],...action});
+           const preview=await remove({action:'preview'});
+           assert.equal(preview.retired,1);
+           await remove({action:'confirm',token:preview.token});
+           expected=undefined;
+           packet(1,'Stop',60*MiB,tag);
+           packet(1,'Interim-Update',59*MiB,tag);
+           packet(2,'auth',0,undefined,true);
+           const after=await db.hotspotVoucher.findUniqueOrThrow({where:{id:current.id}});
+           assert.ok(after.retiredAt&&after.pausedAt);
+           assert.equal(after.status,'EXPIRED');
+           assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
+           assert.equal(await db.radacct.count({where:{username:user,acctstoptime:null}}),0);
+           console.log('PASS M33 late Stop and Interim after expiry and administrative retirement: no access, no reopening or second sale');
+         }
+       }
+       console.log('PASS D07 combined data/time HR02, calendar/data/time HR04, one ledger row per denied account');
+       const {previewEdition}=require('../src/server/owners/plan-preview.ts');
+       const {extractText}=await import('unpdf');
+       for(const mode of ['username_only','same','different']){
+         const field=(name,x,y,width,height)=>({...design.items[0],id:name,field:name,x,y,width,height});
+         const items=[field('username',24,2,54,7),field('qr',1,1,20,20)];
+         if(mode==='different')items.push(field('password',24,12,54,7));
+         const art=await db.voucherTemplate.create({data:{id:randomUUID(),name:'نقطة التوزيع',htmlTemplate:'test',
+           routerId:destination,backgroundImage:privateArt.backgroundImage,visualConfig:{...design,
+             a4:{...design.a4,columns:1,rows:1},mode:mode==='username_only'?'username-only':mode,items}}});
+         const point={templateId:art.id,templateVersion:art.updatedAt.toISOString()};
+         const edition=await plan({op:'create',input:{...input,mode,...point,pointChanges:[
+           {...point,routerId:destination,action:'replace'}]}});
+         const profileId=edition.profileId;
+         await publish(edition);
+         const data=await previewEdition({root:actor.id,organizationId:other},
+           {op:'preview_pdf',profileId,revision:2,pointId:destination});
+         assert.equal(data.status,200);
+         const preview=Buffer.from(await data.arrayBuffer());
+         const ref='BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
+         await generateVouchers({...request,profileId,batchCode:ref,voucherType:mode,pointId:destination,codeLength:12},{user:actor});
+         const card=await db.hotspotVoucher.findFirstOrThrow({where:{batchCode:ref}});
+         const receipt=await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:ref}});
+         const snapshot=JSON.parse(receipt.profileSnapshot);
+         assert.equal(snapshot.pointId,destination);
+         assert.equal(snapshot.ownerId,other);
+         assert.equal(card.voucherType,mode);
+         assert.equal(card.code.length,12);
+         assert.equal(!!card.password,mode==='different');
+         user=card.code;
+         const output=reprint=>createBatchPdf(rootScope,{profileId,batchCode:ref,totalQuantity:1,reprint});
+         for(const [bytes,code,secret] of [[preview,'000000000001','000000009000'],
+           [await output(false),user,card.password],[await output(true),user,card.password]]){
+           const text=(await extractText(new Uint8Array(bytes))).text.join(' ');
+           assert.ok(text.includes(code));
+           if(mode==='different')assert.ok(code!==secret&&text.includes(secret));
+           if(process.env.LAB_QR==='yes'){
+             const value=mode==='username_only'?code:code+':'+(mode==='different'?secret:code);
+             const qr=spawnSync('python3',['tests/verify-printed-qr.py'],{input:Buffer.concat([Buffer.from(value+'\n'),bytes]),timeout:15000});
+             assert.equal(qr.status,0,'independent one-card QR mismatch');
+           }
+         }
+         assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),0);
+         session=randomUUID();expected=undefined;expectedLimit=1000*MiB;
+         if(mode!=='username_only'){
+           invalid=true;
+           packet(1,'auth',0,undefined,true);
+           invalid=false;
+         }
+         // The login page supplies the code as the CHAP secret in single-field mode.
+         password=card.password;
+         const tag=packet(1,'auth');
+         packet(1,'Start',0,tag);packet(1,'Stop',12*MiB,tag);
+         session=randomUUID();expectedLimit=988*MiB;
+         const next=packet(2,'auth');
+         packet(2,'Start',0,next);packet(2,'Stop',5*MiB,next);
+         password=null;
+         const ledger=await db.transaction.findMany({where:{reference:'VOUCHER-'+user},select:{amount:true,type:true}});
+         assert.deepEqual(ledger,[{amount:500,type:'INCOME'}]);
+         const usage=await db.radacct.findMany({where:{username:user},orderBy:{nasipaddress:'asc'},select:{nasipaddress:true,acctinputoctets:true}});
+         assert.deepEqual(usage.map(r=>[r.nasipaddress,r.acctinputoctets]),[['127.0.0.1',BigInt(12*MiB)],['127.0.0.2',BigInt(5*MiB)]]);
+         assert.equal((await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:ref}})).profileSnapshot,receipt.profileSnapshot);
+         console.log('PASS M48 point Mukalla, first use Tarim 12 MiB then Mukalla 5 MiB, one 500 sale, mode',mode,'preview, issue, reprint, central login, QR decoded:',process.env.LAB_QR==='yes');
+       }
+     }
    }
 
 

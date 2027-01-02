@@ -407,6 +407,27 @@ async function run(){
     await assert.rejects(managePlans(actor,{op:'edit',profileId:price.profileId,revision:1,input:{...copyInput,ids:['r1']}}));
     console.log('PASS L02 one shared edition, two authorized point designs, restricted lookup, wrong point denied, 5+5 cards and 3+2 pages, immutable reprints and price edit');
   }
+  // Drive actual lifecycle services alongside the much larger seeded sample.
+  const {activateVoucher}=require('../src/server/services/radius/voucher-activation.ts');
+  const {changeVoucherAccess}=require('../src/server/services/voucher-access.ts');
+  const operator={userId:'root',username:'root',role:'SUPER_ADMIN',isGlobal:true,isDenied:false,allowedRouterIds:null,allowedAreaId:null};
+  await db.transactionCategory.create({data:{id:"cat-income-hotspot",name:"Hotspot",type:"INCOME"}});
+  const lifecycle=await create(first,3,one);
+  const states=()=>db.hotspotVoucher.findMany({where:{batchCode:lifecycle.batchCode},orderBy:{id:'asc'},
+    select:{id:true,code:true,profileId:true,firstLoginAt:true,expiresAt:true,status:true,pausedAt:true,pauseDeadline:true,
+      pauseFreeze:true,pauseRevision:true,snapshotSellingPrice:true,snapshotResellerFee:true,
+      profile:{select:{usageQuota:true,speed:true,validityValue:true}}}});
+  const live=await states();
+  assert.equal(live.length,3);
+  for(const card of live)assert.equal(await activateVoucher(db,card.code,new Date()),'activated');
+  const access=(i,action,revision)=>changeVoucherAccess(operator,{id:live[i].id,action,revision,reason:'اختبار ثبات الشروط'});
+  await access(1,'pause',0);
+  await access(2,'stop',0);
+  const savedStates=await states();
+  assert.equal(savedStates[0].status,'ACTIVE');
+  assert.ok(savedStates[1].pausedAt&&savedStates[1].pauseFreeze&&savedStates[1].pauseDeadline);
+  assert.ok(savedStates[2].pausedAt&&!savedStates[2].pauseFreeze&&savedStates[2].expiresAt);
+  const savedLedger=await db.transaction.count();
   const cards=await db.hotspotVoucher.findMany({where:{batchCode:lot.batchCode},select:{id:true},take:3});
   await db.hotspotVoucher.update({where:{id:cards[0].id},data:{firstLoginAt:new Date(),status:'ACTIVE'}});
   for(const [i,c] of cards.slice(1).entries())await db.hotspotVoucher.update({where:{id:c.id},data:{pausedAt:new Date(),pauseFreeze:!!i}});
@@ -422,6 +443,23 @@ async function run(){
   assert.equal(await db.hotspotVoucher.count({where:{batchCode:fresh.batchCode,snapshotSellingPrice:650,snapshotResellerFee:35,
     profile:{id:next.profileId,usageQuota:2000000000n,validityValue:5,speed:'1M/2M'}}}),1);
   await change(actor,first,'archive',4);
+  assert.ok(require('node:util').isDeepStrictEqual(await states(),savedStates),'old rights changed');
+  for(const i of [1,2]){
+    assert.equal(await activateVoucher(db,live[i].code,new Date()),'changed');
+    await access(i,'resume',1);
+  }
+  for(const [i,r] of (await states()).entries()){
+    assert.equal(r.status,'ACTIVE');
+    assert.equal(r.profileId,first.profileId);
+    assert.equal(r.snapshotSellingPrice,500);
+    assert.equal(+r.firstLoginAt,+savedStates[i].firstLoginAt);
+    if(i===1)assert.ok(+r.expiresAt>=+savedStates[i].pauseDeadline);
+    else assert.equal(+r.expiresAt,+savedStates[i].expiresAt);
+    assert.equal(r.profile.usageQuota,3000000000n);
+    assert.equal(await activateVoucher(db,r.code,new Date()),'active');
+  }
+  assert.equal(await db.transaction.count(),savedLedger);
+  console.log('PASS C02 real activation, freeze, stop, new edition, archive and resume; original terms, dates and sale count intact');
   const again=await pdf(ctx,cred,{batchCode:small.batchCode,reprint:true});
   assert.deepEqual((await extractText(new Uint8Array(file))).text,(await extractText(new Uint8Array(again))).text);
   const old=await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:small.batchCode}});
@@ -465,6 +503,57 @@ async function run(){
   assert.ok((await managePlans(reader,{op:'list'})).plans.every(p=>p.actions.length===0&&!('cost' in p)&&!('fee' in p)));
   await assert.rejects(make(reader,{...other,ids:['r1']}));
   await assert.rejects(change(reader,solo,'unpublish',2));
+  {
+    const {NextRequest}=require('next/server');
+    const {POST}=require('../src/app/api/network-manager/route.ts');
+    const call=(session,action,data)=>POST(new NextRequest('https://lab.invalid/api/network-manager',
+      {method:'POST',headers:{'content-type':'application/json','x-hr-channel':'app',authorization:'Bearer '+session.token},
+      body:JSON.stringify({action,data})}));
+    const original=await staff('session-audit',['r1']);
+    const initial=await authority(db,original);
+    const foreign=await admin({action:'save',organizationId:b,userId:initial.member.userId,futureConfirmed:true,
+      policy:{active:true,web:true,app:true,startsAt:'2020-01-01T00:00:00.000Z',endsAt:null,
+        grants:initial.member.grants.map(rule=>({...rule,routers:['r4']}))}});
+    const check=await call(original,'preview',{intent:one,total:1,profileId:solo.profileId});
+    assert.equal(check.status,200);
+    const reviewData=await check.json();
+    const order={...issueReference(initial,false),intent:one,total:1,profileId:solo.profileId,digest:reviewData.digest,part:1};
+    assert.match(order.digest,/^[a-f0-9]{64}$/);
+    const switched=await call(original,'switch',foreign.id);
+    assert.equal(switched.status,200);
+    const recipient={channel:'app',token:(await switched.json()).token};
+    assert.equal((await call(recipient,'plans',{op:'list'})).status,200);
+    for(const session of [original,recipient]){
+      assert.equal((await call(session,'issue',order)).status,403);
+      assert.equal((await call(session,'pdf',{batchCode:small.batchCode,reprint:true})).status,403);
+      assert.equal((await call(session,'plans',requestPdf)).status,403);
+    }
+    assert.equal(await db.voucherIssueBatch.count({where:{batchCode:order.batchCode}}),0);
+    console.log('PASS A05 real switch after preview: old and new credentials denied previous issue, PDF and preview');
+    const expiring=await staff('pdf-expiry',['r1']);
+    const active=await authority(db,expiring);
+    const {batchCode}=await create(solo,1,one,active,expiring);
+    const prototype=require('pdfkit').prototype;
+    const end=prototype.end;
+    let expired=false;
+    // Insert a deterministic barrier between drawing and stream completion.
+    // Keep both the real renderer and the real transactional authorization.
+    prototype.end=function(...args){
+      db.managementSession.update({where:{id:active.sessionId},data:{expiresAt:new Date(Date.now()-1000)}})
+        .then(()=>{expired=true;end.apply(this,args);},err=>this.emit('error',err));
+    };
+    let result;
+    try{result=await call(expiring,'pdf',{batchCode,reprint:false});}finally{prototype.end=end;}
+    assert.ok(expired);
+    assert.equal(result.status,403);
+    assert.match(result.headers.get('content-type'),/application\/json/);
+    assert.equal((await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode}})).printCount,0);
+    assert.equal(await db.hotspotVoucher.count({where:{batchCode}}),1);
+    const retrieved=await call(cred,'pdf',{batchCode,reprint:false});
+    assert.equal(retrieved.status,200);
+    assert.equal(Buffer.from(await retrieved.arrayBuffer()).subarray(0,5).toString(),'%PDF-');
+    console.log('PASS J05 session expired in PDFKit, 403 JSON, no claim; another authorized session recovered the one original card');
+  }
   const guarded=await review(db,ctx,one,solo.profileId,1);
   const beforeRevoke=await create(solo,1,one);
   await db.adminUser.update({where:{id:ctx.member.userId},data:{isActive:false}});
@@ -708,6 +797,34 @@ async function run(){
     assert.equal((await managePlans(actor,{...query,templatePage:2})).templates[0].id,'search-301');
     assert.equal((await managePlans(actor,{op:'list',templateSearch:'sample-301'})).templates[0].id,'search-301');
     console.log('PASS M23 M24 edition 41, template 301 and search before pagination');
+    {
+    await change(actor,expanded,'publish');
+    const grant=await create(expanded,1,added,ctx,cred);
+    const transferred=await db.hotspotVoucher.findFirstOrThrow({where:{batchCode:grant.batchCode}});
+    const lookup=()=>db.$queryRaw`SELECT voucherId,routerId FROM voucher_nas_access WHERE routerId='r3' ORDER BY voucherId`;
+    const previous=await lookup();
+    assert.equal(previous.length,1);
+    assert.equal(previous[0].voucherId,transferred.id);
+    const request={...move,sourceNetworkId:mukalla,routerIds:['r3']};
+    const preview=await admin(request);
+    assert.equal(preview.rights,1);
+    const permit={...request,approval:{previewId:preview.previewId,confirm:true}};
+    await assert.rejects(admin({...permit,reason:'تعديل بعد المعاينة'}));
+    const result=await admin(permit);
+    assert.equal(result.moved,1);
+    await assert.rejects(admin(permit));
+    assert.deepEqual(await lookup(),previous);
+    assert.equal((await db.radiusMember.findFirstOrThrow({where:{routerId:'r3'}})).networkId,away);
+    assert.equal((await db.voucherUsageScope.findUniqueOrThrow({where:{batchCode:grant.batchCode}})).ownerId,a);
+    assert.ok(require('node:util').isDeepStrictEqual(
+      await db.hotspotVoucher.findUniqueOrThrow({where:{id:transferred.id}}),transferred),'transferred commercial rights');
+    await assert.rejects(authority(db,cred));
+    const target=await staff('transferred',['r3'],undefined,b);
+    const receiving=await authority(db,target);
+    await assert.rejects(review(db,receiving,added,expanded.profileId,1));
+    await assert.rejects(pdf(receiving,target,{batchCode:grant.batchCode,reprint:true}));
+    console.log('PASS B07 reviewed transfer after issuance: immutable right kept, stale approval and original sessions denied, no commercial grant transferred');
+    }
     console.log('PASS C05 edition, price and coverage changed, two stale attempts produced no cards, new reviewed batch issued once');
   }
   process.env.TENANT_PLANS_ENABLED='false';
