@@ -1,0 +1,145 @@
+المسار	التغيير	الغرض
+backend/public/fonts/Cairo-Bold.ttf	A	نسخة القاهرة العريضة وفق الترخيص المحلي
+backend/src/app/api/hotspot/profiles/route.ts	M	إدارة المالك والباقة والتفويض والوجهات
+backend/src/app/api/hotspot/voucher/bulk/route.ts	M	تثبيت الإصدار وبيانات الترتيب والطباعة واستعادة الدفعة
+backend/src/app/api/hotspot/voucher/export/route.ts	M	تثبيت الإصدار وبيانات الترتيب والطباعة واستعادة الدفعة
+backend/src/app/api/hotspot/voucher/issue/pdf/route.ts	M	تثبيت الإصدار وبيانات الترتيب والطباعة واستعادة الدفعة
+backend/src/app/api/hotspot/voucher/print-jobs/[id]/route.ts	M	تثبيت الإصدار وبيانات الترتيب والطباعة واستعادة الدفعة
+backend/src/app/api/network-manager/route.ts	M	إدارة المالك والباقة والتفويض والوجهات
+backend/src/lib/radius-quota.ts	M	تحويل دقيق لوحدات الحصة دون إعادة تسمية القيمة المخزنة
+backend/src/lib/voucher-design-file.ts	M	تخطيط الورقة والتصميم والخط المثبت
+backend/src/lib/voucher-list-row.ts	M	العنوان التجاري للصفحة المأذونة
+backend/src/lib/voucher-sheet.ts	M	تخطيط الورقة والتصميم والخط المثبت
+backend/src/server/owners/authority.ts	M	إدارة المالك والباقة والتفويض والوجهات
+backend/src/server/owners/edition-terms.ts	A	إدارة المالك والباقة والتفويض والوجهات
+backend/src/server/owners/issuance.ts	M	إدارة المالك والباقة والتفويض والوجهات
+backend/src/server/owners/plan-preview.ts	M	إدارة المالك والباقة والتفويض والوجهات
+backend/src/server/owners/plans.ts	M	إدارة المالك والباقة والتفويض والوجهات
+backend/src/server/owners/template-library.ts	A	إدارة المالك والباقة والتفويض والوجهات
+backend/src/server/services/hotspot.service.ts	M	تثبيت الإصدار وبيانات الترتيب والطباعة واستعادة الدفعة
+backend/src/server/services/radius/attempts.ts	M	منع منافسة الدخول قبل المحاسبة
+backend/src/server/services/voucher-batch-pdf.ts	M	تثبيت الإصدار وبيانات الترتيب والطباعة واستعادة الدفعة
+backend/src/server/services/voucher-issue-request.ts	M	تثبيت الإصدار وبيانات الترتيب والطباعة واستعادة الدفعة
+backend/src/server/services/voucher-list-filters.ts	M	العنوان التجاري للصفحة المأذونة
+backend/src/server/services/voucher-output.ts	A	تثبيت الإصدار وبيانات الترتيب والطباعة واستعادة الدفعة
+backend/src/server/services/voucher-print-stock.ts	M	تثبيت الإصدار وبيانات الترتيب والطباعة واستعادة الدفعة
+backend/src/server/services/voucher-print.service.ts	M	تثبيت الإصدار وبيانات الترتيب والطباعة واستعادة الدفعة
+backend/src/server/services/voucher-scope.ts	M	تثبيت الإصدار وبيانات الترتيب والطباعة واستعادة الدفعة
+backend/src/server/services/voucher-workbook.ts	M	تثبيت الإصدار وبيانات الترتيب والطباعة واستعادة الدفعة
+backend/tests/p0-scope.lab.cjs	M	اختبار انحدار أو تكامل للمسار المعدل
+backend/tests/p0-stabilization.test.mjs	M	اختبار انحدار أو تكامل للمسار المعدل
+backend/tests/plan-editions.lab.cjs	M	اختبار انحدار أو تكامل للمسار المعدل
+backend/tests/voucher-removal.lab.cjs	M	اختبار انحدار أو تكامل للمسار المعدل
+backend/tests/voucher-sheet-pdf.lab.cjs	M	اختبار انحدار أو تكامل للمسار المعدل
+docs/RADIUSPLUS-PROGRESS-AR.md	M	حضرموت راديوس الحديث | متابعة تنفيذ الخطة
+docs/qualification/tenant-plans-final/ACCEPTANCE-156.tsv	A	تتبع اختبارات ومخرجات التأهيل
+docs/qualification/tenant-plans-final/CENTRAL-RADIUS-VERIFICATION-AR.md	A	التحقق من مركزية الراديوس
+docs/qualification/tenant-plans-final/CHANGED-FILES.tsv	A	تتبع اختبارات ومخرجات التأهيل
+docs/qualification/tenant-plans-final/ENGINEERING-REFERENCES-AR.md	A	سجل المراجع في 2 يناير 2027
+docs/qualification/tenant-plans-final/FIELD-ACCEPTANCE-AR.md	A	إجراءات التأهيل الميداني
+docs/qualification/tenant-plans-final/FINAL-IMPLEMENTATION-AR.md	A	التأهيل الهندسي للباقات والطباعة | 2 يناير 2027
+docs/qualification/tenant-plans-final/FINANCIAL-RECONCILIATION-AR.md	A	المطابقة المالية
+docs/qualification/tenant-plans-final/MIGRATION-AND-ROLLBACK-AR.md	A	الترحيل والتراجع
+docs/qualification/tenant-plans-final/MOBILE-COMPATIBILITY-AR.md	A	توافق التطبيقات
+docs/qualification/tenant-plans-final/PDF-LAYOUT-MEASUREMENTS.json	A	تتبع اختبارات ومخرجات التأهيل
+docs/qualification/tenant-plans-final/PERFORMANCE-RESULTS-AR.md	A	قياس المخزون والضغط
+docs/qualification/tenant-plans-final/PLAN-OWNERSHIP-AND-RBAC-AR.md	A	الملكية والصلاحيات
+docs/qualification/tenant-plans-final/PLAN-VERSIONING-AR.md	A	ثبات الإصدار
+docs/qualification/tenant-plans-final/QUOTA-UNITS-VERIFICATION-AR.md	A	الحصص
+docs/qualification/tenant-plans-final/RELEASE-READINESS-AR.md	A	قرار التأهيل
+docs/qualification/tenant-plans-final/REMAINING-ISSUES-AR.md	A	سجل المخاطر المتبقية
+docs/qualification/tenant-plans-final/REQUIREMENTS-MATRIX.tsv	A	تتبع اختبارات ومخرجات التأهيل
+docs/qualification/tenant-plans-final/SECURITY-AND-ISOLATION-AR.md	A	فحص العزل
+docs/qualification/tenant-plans-final/VOUCHER-PDF-VERIFICATION-AR.md	A	دليل التصميم والطباعة والاستعادة
+docs/qualification/tenant-plans-final/evidence/browser.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/flutter.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/inventory.json	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/local.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/measure.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/outage.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/owners.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/panel.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/pdf.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/pdf/batch-1.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/batch-1000.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/batch-500.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/batch-59.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/batch-60.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/batch-61.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/draft-preview.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/edition-preview.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/editor-unsaved.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/historic-reprint.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/independent-router-1.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/independent-router-2.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/login-different.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/login-same.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/login-username_only.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/mixed-templates.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/part-two.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/qr-different-10.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/qr-different-32.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/qr-different-4.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/qr-same-10.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/qr-same-32.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/qr-same-4.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/qr-username-only-10.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/qr-username-only-32.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/qr-username-only-4.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/serial-0030.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/sheet-21.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/sheet-36.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/sheet-45.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/sheet-56.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/sheet-60.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/plans.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/pressure.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/quota.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/regressions.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/removal.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/scope.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/stock.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/ui/auto.png	A	دليل واجهة المختبر في Chromium
+docs/qualification/tenant-plans-final/evidence/ui/issued-1440.png	A	دليل واجهة المختبر في Chromium
+docs/qualification/tenant-plans-final/evidence/ui/issued-393.png	A	دليل واجهة المختبر في Chromium
+docs/qualification/tenant-plans-final/evidence/ui/new-plan.png	A	دليل واجهة المختبر في Chromium
+docs/qualification/tenant-plans-final/evidence/ui/pages-1440.png	A	دليل واجهة المختبر في Chromium
+docs/qualification/tenant-plans-final/evidence/ui/pages-393.png	A	دليل واجهة المختبر في Chromium
+docs/qualification/tenant-plans-final/evidence/ui/plans.png	A	دليل واجهة المختبر في Chromium
+docs/qualification/tenant-plans-final/evidence/ui/preview.png	A	دليل واجهة المختبر في Chromium
+docs/qualification/tenant-plans-final/evidence/ui/root-receipt.png	A	دليل واجهة المختبر في Chromium
+docs/qualification/tenant-plans-final/evidence/ui/root-review.png	A	دليل واجهة المختبر في Chromium
+docs/qualification/tenant-plans-final/evidence/ui/saved-preview.png	A	دليل واجهة المختبر في Chromium
+docs/qualification/tenant-plans-final/evidence/ui/targets.png	A	دليل واجهة المختبر في Chromium
+docs/qualification/tenant-plans-final/evidence/ui/template.png	A	دليل واجهة المختبر في Chromium
+docs/qualification/tenant-plans-final/evidence/upgrade.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/worker.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/measure.py	A	قياس مستقل للحجوم والمواضع وفك QR
+frontend/scripts/admin-edition-browser.cjs	A	اختبار انحدار أو تكامل للمسار المعدل
+frontend/scripts/quota-units.test.mjs	A	اختبار انحدار أو تكامل للمسار المعدل
+frontend/scripts/voucher-sheet.test.mjs	M	اختبار انحدار أو تكامل للمسار المعدل
+frontend/src/app/admin/hotspot/profile/page.tsx	M	تحويل دقيق لوحدات الحصة دون إعادة تسمية القيمة المخزنة
+frontend/src/app/admin/hotspot/voucher/page.tsx	M	تثبيت الإصدار وبيانات الترتيب والطباعة واستعادة الدفعة
+frontend/src/app/admin/owners/page.tsx	M	إدارة المالك والباقة والتفويض والوجهات
+frontend/src/app/network-manager/page.tsx	M	إدارة المالك والباقة والتفويض والوجهات
+frontend/src/components/hotspot/AdminEditionIssue.tsx	A	إدارة المالك والباقة والتفويض والوجهات
+frontend/src/components/hotspot/OwnerPlans.tsx	M	إدارة المالك والباقة والتفويض والوجهات
+frontend/src/components/hotspot/PlanLibrary.tsx	A	إدارة المالك والباقة والتفويض والوجهات
+frontend/src/components/hotspot/SheetCapacity.tsx	M	تخطيط الورقة والتصميم والخط المثبت
+frontend/src/components/hotspot/VoucherVisualEditor.tsx	M	تخطيط الورقة والتصميم والخط المثبت
+frontend/src/lib/quota-units.ts	A	تحويل دقيق لوحدات الحصة دون إعادة تسمية القيمة المخزنة
+frontend/src/lib/voucher-design-file.ts	M	تخطيط الورقة والتصميم والخط المثبت
+frontend/src/lib/voucher-sheet.ts	M	تخطيط الورقة والتصميم والخط المثبت
+frontend/src/lib/voucher-visual-layout.ts	M	تخطيط الورقة والتصميم والخط المثبت
+mobile/admin_app/lib/core/api/api_client.dart	M	استقبال PDF أصلي ومطابقة المرجع وإعادة المحاولة
+mobile/admin_app/lib/features/print/voucher_print.dart	M	استقبال PDF أصلي ومطابقة المرجع وإعادة المحاولة
+mobile/admin_app/lib/features/resources/hotspot_resources.dart	M	استقبال PDF أصلي ومطابقة المرجع وإعادة المحاولة
+mobile/admin_app/test/voucher_issuance_test.dart	M	اختبار انحدار أو تكامل للمسار المعدل
+mobile/collector_app/lib/core/api/api_client.dart	M	شروط الخطة والإصدار لكل وجهة والتحقق من الملف
+mobile/collector_app/lib/features/network/issue.dart	M	شروط الخطة والإصدار لكل وجهة والتحقق من الملف
+mobile/collector_app/lib/features/network/plans.dart	M	شروط الخطة والإصدار لكل وجهة والتحقق من الملف
+mobile/collector_app/test/network_manager_test.dart	M	اختبار انحدار أو تكامل للمسار المعدل
+scripts/delegation-boundary-lab.mjs	M	التمييز بين إذن 38 التاريخي ورفض الشجرة المعدلة في المختبر
+scripts/dell42-evidence.test.mjs	M	التمييز بين إذن 38 التاريخي ورفض الشجرة المعدلة في المختبر
+scripts/dell42-worker-guest.sh	M	التمييز بين إذن 38 التاريخي ورفض الشجرة المعدلة في المختبر
+scripts/prepare-dell42-maintenance.test.mjs	M	التمييز بين إذن 38 التاريخي ورفض الشجرة المعدلة في المختبر

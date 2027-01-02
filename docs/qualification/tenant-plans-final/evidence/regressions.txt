@@ -1,0 +1,5 @@
+2027-01-02 UTC | before changes at 7fc99f0 | fixes covered by plans.txt & scope.txt
+Negative controls from the disposable lab
+
+AssertionError ERR_ASSERTION delayed start 16
+AssertionError [ERR_ASSERTION]: M02 original design lost on clone

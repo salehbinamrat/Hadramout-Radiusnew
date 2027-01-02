@@ -1,0 +1,10 @@
+2027-01-02 UTC | b5601c76783be21e30583f4c569d383b12f2058e
+ LAB_SCENARIO=scope bash scripts/central-failover.lab.sh
+
+PASS M28 M29 delayed Start, expiry, one replacement slot across two NAS
+PASS concurrent single and double device slots
+PASS 2001 cards, 2001 grants, interrupt, replay, permission checks, resume 1903 ms
+PASS 60 decisions, 20 complete PDF labels, 4th network, renamed network and router
+PASS API registration create-only, direct scope denial, legacy single snapshot and replay
+PASS V05 snapshot 43, moved two routers, grant removal 42 and rollback 43, no access to foreign or new destination
+PASS scope, 43 devices, authorization, concurrency, revoked permission, ownership, explicit global

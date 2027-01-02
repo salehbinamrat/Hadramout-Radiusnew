@@ -1,0 +1,19 @@
+2027-01-02 UTC | 0220f0ea5019d2b3390c8a31681d4883b573f250
+python3 docs/qualification/tenant-plans-final/measure.py
+
+PASS search, selection, word bounds and no overlap 21
+PASS search, selection, word bounds and no overlap 36
+PASS search, selection, word bounds and no overlap 45
+PASS search, selection, word bounds and no overlap 56
+PASS search, selection, word bounds and no overlap 60
+PASS QRx60 decoded at 300 DPI from PDF by ZXing. No physical printer.
+PASS QR payload and searchable code different 10
+PASS QR payload and searchable code different 32
+PASS QR payload and searchable code different 4
+PASS QR payload and searchable code same 10
+PASS QR payload and searchable code same 32
+PASS QR payload and searchable code same 4
+PASS QR payload and searchable code username-only 10
+PASS QR payload and searchable code username-only 32
+PASS QR payload and searchable code username-only 4
+PASS all A4 pages, RTL original background coordinates within 0.02 mm, page split and selected serial 30

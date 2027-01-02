@@ -1,0 +1,29 @@
+2027-01-02 UTC | e6bb14f584a97936a96343db466fe787b48d79c5
+VOUCHER_SCALE=yes VOUCHER_COMPARE=yes V24_RECOVERY=yes LAB_SCENARIO=removal bash scripts/central-failover.lab.sh
+
+PASS A01-A11 five page sizes and 9950 identical creation timestamps, no missing or repeated identifiers
+PASS 01/02 500/453 and 9950/1000/950, alternating pages ms 171,159,137,145,138,142,139,147,131,145
+PASS live route middleware 401 anonymous, 403 disabled, 409 legacy DELETE and unknown confirmation
+PASS C30 traditional voucher list reader 403, explicit balance grant 200, revoked 403, no role grants
+PASS A24 A48 37 distinct income records unchanged, linked preview and confirmation, scoped audit without token or card
+PASS 04/27 37/0/37/0 preserved {"ledger":{"_sum":{"amount":382},"_count":39},"sessions":{"_sum":{"acctinputoctets":"7050","acctsessiontime":7050},"_count":47},"sales":{"_sum":{"snapshotSellingPrice":470},"_count":47},"commissions":{"_sum":{"amount":2}},"archived":{"_sum":{"archivedTotalBytes":"123"}}}
+PASS A34 deleted code excluded case-insensitively and unique claim refused
+PASS grant change without changing union invalidates preview, PPPoE collision retained auth
+PASS 05/06/07/12/13/14/15/26 ledger, commission, archive, rollback, concurrency, drift, expiry, role
+PASS 03/11 1000 mixed preview/commit ms 269 425
+PASS D30-D34 two workers, abandoned claim, bounded retry to review, audited requeue
+PASS disconnected NAS simulated, pending queue, no invented accounting; protected output and attempts
+PASS 08/09 simulated reconnected NAS, targeted ACK awaits Stop, NAK remains pending
+PASS 10 SQL late stop 150 -> 180 twice, delta 30, no synthetic Stop
+PASS retirement changed session id held for review without dispatch
+PASS A49 each filter independently restricts the intersection, only one eligible in Aden window
+PASS 11 whole batch 5/1/4/0 including sold, printed, expired, paused and unused. Aden date and distributor filter excluded the other agent
+PASS B02 historical detail alone protects unmarked stock and survives retirement
+PASS B04-B09 one session counted once across three stores, incomplete or inconsistent evidence held for review
+PASS A22 A29 A31 A32 A42 retained frozen, order, transfer and settlement, new session invalidates hard delete
+PASS B12 B13 B14 confirmed zero, absent, incomplete and unlimited counters are distinct
+PASS summary-only high water overlaps live rows, review required
+PASS E29 retired unused voucher denied at both print preparation and final revalidation
+PASS A11 1005 equal timestamps, two disjoint pages
+PASS D33 D34 121 tasks, oldest 7200s, 100 visible, 120 distinct simulated NAKs, one leased. drain ms 6302
+PASS D30 D31 D32 child killed after claim, lease simulated expiry two workers, one resend, no accounting changes

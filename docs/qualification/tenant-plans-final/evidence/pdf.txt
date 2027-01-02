@@ -1,0 +1,24 @@
+2027-01-02 UTC | 0220f0ea5019d2b3390c8a31681d4883b573f250
+LARGE_PDF_LAB=yes node --conditions=react-server --import tsx tests/voucher-sheet-pdf.lab.cjs
+
+PASS sheet-21 pages 1 codes 21 bytes 8322 generation ms 91.9
+PASS sheet-36 pages 1 codes 36 bytes 8153 generation ms 138.1
+PASS sheet-45 pages 1 codes 45 bytes 9340 generation ms 68.4
+PASS sheet-56 pages 1 codes 56 bytes 9015 generation ms 56.1
+PASS sheet-60 pages 1 codes 60 bytes 9096 generation ms 134.4
+PASS batch-1 pages 1 codes 1 bytes 6684 generation ms 39.2
+PASS batch-59 pages 1 codes 59 bytes 9062 generation ms 95.6
+PASS batch-60 pages 1 codes 60 bytes 9096 generation ms 85.3
+PASS batch-61 pages 2 codes 61 bytes 9811 generation ms 147.9
+PASS batch-1000 pages 17 codes 1000 bytes 57957 generation ms 477.9
+PASS batch-500 pages 9 codes 500 bytes 32342 generation ms 340.6
+PASS part-two pages 9 codes 500 bytes 32309 generation ms 152.9
+PASS mixed-templates pages 3 codes 39 bytes 13121 generation ms 130.0
+PASS preview-equivalent pages 1 codes 60 bytes 42618 generation ms 105.3
+PASS QR fixture and text length username-only 3
+PASS QR fixture and text length same 29
+PASS QR fixture and text length different 3
+PASS preview same text and positions, initial zeroes and QR, invalid dimensions and extra data rejected
+PASS large-5000 pages 84 codes 5000 bytes 265397 generation ms 1326.5
+PASS large-10000 pages 167 codes 10000 bytes 524234 generation ms 2296.3
+MEASURE process RSS KiB 428292 CPU user s 15.181449 system s 0.8380879999999999

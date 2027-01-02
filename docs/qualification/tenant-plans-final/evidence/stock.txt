@@ -1,0 +1,53 @@
+2027-01-02 UTC | 0220f0ea5019d2b3390c8a31681d4883b573f250
+Disposable MariaDB per scenario | node --conditions=react-server --import tsx --test
+
+print-stock.lab.cjs
+PASS E21 E33 E34 E35 cancelled response and interrupted HTTP after 4 bytes, same job, PDF reopened with one scoped card and one output record
+PASS E23-E27 exact ordered 1000, two PDF chunks, existing job replay, foreign network excluded, moved router denied, ms 1663
+100 selected vouchers, borderless HTML, A4/58/80 PDF, XLSX order, retry and conflict passed.
+PASS: stock handoff revalidates versions and scope. Thermal selection is per card.
+PASS M14: thermal admin/agent text and HTML use live owner and voucher ID. Cross-agent access and stale IDs denied. CSV reports the issue price.
+PASS M14: 501 = 500 + 1. Card 501 activated after preparation blocked HTML, direct output, CSV, unified CSV, preview and retry. Part 1 remained confirmed once.
+PASS M14: original issue price 200 after tariff changed to 400. Part 2 serial 0501. Restored status, reused code, mismatched ID and disabled stock rejected.
+PASS M14: explicit reprint v2 recorded separately. Stale confirmations rejected. No extra vouchers or duplicate completed parts.
+# pass 1
+# fail 0
+# skipped 0
+voucher-issue.lab.cjs
+PASS: controlled intra-part, prior-part and archive collisions; rollback after RADIUS; concurrent retry; 4,000 distinct 6-digit cards; radcheck 4,000 / radusergroup 4,000 / radgroupreply 12,000; both price snapshots 200 after change to 999.
+PASS: admin request validation, inactive operator, numbered mobile retry, legacy conflict and no excess stock.
+# pass 1
+# fail 0
+# skipped 0
+voucher-access.lab.cjs
+PASS scoped reject, two sessions, partial ACK, pending retry, stale/concurrent resume, freeze, unused credential, independent ban, foreign NAS.
+# pass 11
+# fail 0
+# skipped 0
+voucher-export.lab.cjs
+PASS M09 same-count membership exchange / missing -> 0 / agent rename / login time refused with 409. Snapshot stable across pages and after nonmatching change.
+PASS frozen PDF row and 3600 seconds in Excel.
+PASS M09 10001 cards: bounded list of 100 in 177 ms, both formats refused oversized scope with 413 before writing a file.
+PASS M09 MariaDB: 7 records -> 2 matched in list / PDF data / parsed ExcelJS workbook. Router, agent, batch, profile, status, literal SE_%, IDs, disabled and SOLD stock, snapshot 200 vs current 900 and missing price, 400/403/409 responses.
+# pass 1
+# fail 0
+# skipped 0
+voucher-pdf.lab.cjs
+PASS L07 stale design rolled back, fresh layout and replay pinned exactly one batch
+PASS P37-6 router mapping changed during PDF, no output claim, original artwork pinned on retry and reprint
+# pass 1
+# fail 0
+# skipped 0
+profile-impact.lab.cjs
+# pass 1
+# fail 0
+# skipped 0
+agent-quote.lab.cjs
+# pass 14
+# fail 0
+# skipped 0
+agent-stock.lab.cjs
+PASS T20 YER sale 1000, 3 shares = 100, expense 50, 10000 cash reversed once, internal wallet and discount excluded, net 850
+# pass 8
+# fail 0
+# skipped 0

@@ -1,0 +1,12 @@
+2027-01-02 UTC | b2439e4
+test M25 distinguish | before on 0220f0e then after change
+
+  + 'غير محدود'
+  - 'غير موثق'
+    actual: 'غير محدود',
+    expected: 'غير موثق',
+✔ M25 distinguish missing quota, explicit unlimited, exhausted and exact historical print values (31.699161ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
