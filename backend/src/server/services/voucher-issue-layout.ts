@@ -8,6 +8,16 @@ import { voucherInputError } from './voucher-deletion';
 type DB = Prisma.TransactionClient;
 type Inputs = Pick<hotspotProfile, 'id' | 'voucherTemplateId' | 'updatedAt'>;
 
+// A single precedence for a live request and for grouped history lookups.
+// A configured but unavailable override must not fall back to a different owner.
+export async function selectLiveTemplate<T>(
+  id:string|null|undefined,routerId:string|null,linked:string|null|undefined,
+  byId:(key:string)=>Promise<T|null>,defaultFor:(key:string|null)=>Promise<T|null>,
+){
+  return id ? byId(id) : ((routerId ? await defaultFor(routerId) : null) ??
+    (linked ? byId(linked) : defaultFor(null)));
+}
+
 export async function resolvePrintTemplate(
   db: Pick<DB, 'routerProfileTemplate' | 'voucherTemplate'>,
   profile: Pick<Inputs, 'id' | 'voucherTemplateId'>,
@@ -28,10 +38,7 @@ export async function resolvePrintTemplate(
       orderBy: { id: 'asc' },
     });
   const byId = (id: string) => db.voucherTemplate.findUnique({ where: { id } });
-  const template = id
-    ? await byId(id)
-    : ((routerId ? await defaultFor(routerId) : null) ??
-      (profile.voucherTemplateId ? await byId(profile.voucherTemplateId) : await defaultFor(null)));
+  const template = await selectLiveTemplate(id,routerId,profile.voucherTemplateId,byId,defaultFor);
   if (!template?.isActive || (template.routerId && template.routerId !== routerId))
     throw voucherInputError('اختر قالبًا نشطًا ينتمي للراوتر المحدد أو قالبًا عامًا.');
   return template;
