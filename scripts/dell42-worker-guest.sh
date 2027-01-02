@@ -77,7 +77,9 @@ central_accounting() {
   if [[ $kind == Stop ]]; then closed=1; fi
   [[ $(sql "SELECT COUNT(*) FROM radacct WHERE acctsessionid='$session'") == 1 ]]
   [[ $(sql "SELECT COUNT(*) FROM radacct WHERE acctsessionid='$session' AND username='dell42-central' AND nasipaddress='127.0.0.1' AND COALESCE(acctinputoctets,0)=$expected AND (acctstoptime IS NOT NULL)=$closed") == 1 ]]
-  echo "::notice::Synthetic SQL receipt verified: stage=$kind rows=1 inputBytes=$expected closed=$closed"
+  # Repeated receipts belong in the log. GitHub caps step annotations,
+  # so reserve notices for the two machine-readable reports.
+  echo "Synthetic SQL receipt verified: stage=$kind rows=1 inputBytes=$expected closed=$closed"
 }
 check_plans() {
   [[ $(sql "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL") == 50 ]]
@@ -117,7 +119,7 @@ SQL
   central_accounting Stop 2000 dell42-denied
   [[ $(wc -l <"$log") == $((before+2)) ]]
   [[ $(tail -2 "$log" | grep -cx 'POST 204') == 2 ]]
-  echo '::notice::SQL failure and no-write packets denied. REST received successful Start and Stop after storage recovery.'
+  echo 'SQL failure and no-write packets denied. REST received successful Start and Stop after storage recovery.'
 }
 central_ledger() {
   [[ $(sql "SELECT COUNT(*) FROM radacct WHERE acctsessionid='dell42-maintenance-outage' AND username='dell42-central' AND nasipaddress='127.0.0.1' AND acctinputoctets=4294969296 AND acctstoptime IS NOT NULL") == 1 ]]
@@ -529,7 +531,7 @@ verify-success)
     central_ledger
     central_auth Access-Accept
   done
-  echo '::notice::Independent signed switch, boot recovery and committed cleanup checks completed'
+  echo 'Independent signed switch, boot recovery and committed cleanup checks completed'
   check_site
   test_sql_failure
   central_ledger

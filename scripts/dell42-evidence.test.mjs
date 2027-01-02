@@ -73,3 +73,10 @@ test('plans50 requires signed recovery on the candidate on both Debian releases'
     notice.message=good;
   }
 });
+
+test('two signed guests reserve GitHub step notices for their final reports', async()=>{
+  const {readFileSync}=await import('node:fs');
+  const scripts=['dell42-worker-lab.sh','dell42-worker-guest.sh'].map(name=>readFileSync(new URL(name,import.meta.url),'utf8'));
+  const commands=scripts.join('\n').match(/::notice::[A-Za-z0-9_]+/g);
+  assert.deepEqual(commands?.sort(),['::notice::DELEGATION46_WORKER_LAB','::notice::PLAN50_LAB_REPORT']);
+});

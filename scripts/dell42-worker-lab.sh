@@ -28,7 +28,7 @@ touch "$lab/isolated"
 # Run the old positive control and the candidate in different guests.
 # Each receives a fresh key, baseline installation and database.
 for schema in 45 50; do
-echo "::notice::Starting signed 43 to $schema on $os"
+echo "Starting signed 43 to $schema on $os"
 # Privilege is confined to a disposable hosted runner/container, with no shared
 # host mounts. Private cgroup namespace supports systemd without a host cgroup bind.
 docker run -d --name "$name" --hostname hadramout-dell42-lab --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock --memory=6g "$name"
