@@ -91,6 +91,10 @@ module.exports=async function storeCase(db,managePlans,actor,input,foreign){
     await submit(1000);
     assert.equal(await db.transaction.count({where:{reference:saved.orderNumber,amount:1000}}),1);
     assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+cards[0].code}}),0);
+    const report=await managePlans(actor,{op:'ledger',channel:'store',profileId,batch:saved.orderNumber});
+    assert.ok(report.matched);
+    assert.deepEqual([report.units,report.gross,report.net,report.commission],['2','1000','1000','0']);
+    console.log('PASS E04 store, two cards, one payment, exactly 1000 income after concurrent settlement retry and activation');
     assert.equal(await db.voucherIssueBatch.count({where:{batchCode:saved.orderNumber,issued:2}}),1);
     assert.ok(await storeReceipt(db,saved,'delivery'));
     process.env.TENANT_STORE_ORGANIZATION_ID=foreign;

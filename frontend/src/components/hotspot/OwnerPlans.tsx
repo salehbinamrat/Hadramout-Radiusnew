@@ -1,5 +1,6 @@
 'use client';
 import {PlanLibrary,savePlanData} from './PlanLibrary';
+import {EditionLedger} from './EditionLedger';
 import {AdminEditionIssue} from './AdminEditionIssue';
 import { useEffect, useState } from 'react';
 import {quotaBytes,exactQuota,units} from '@/lib/quota-units';
@@ -26,6 +27,7 @@ type Plan = {
   points?:{routerId:string;name:string;capacity:number}[];
   cost?:number|null;
   unitMargin?:number|null;
+  mayReconcile?:boolean;
   mode?:string;
   unit?:string|null;
   speed: string;
@@ -668,6 +670,9 @@ export function OwnerPlans({
                     </p>
                     {p.cost!==undefined&&<p>التكلفة المثبتة {p.cost??'غير معروفة'} · هامش الوحدة المتوقع {p.unitMargin??'غير متاح'}</p>}
                     <p>{p.template ? p.template + ' · ' + p.capacity + ' كرتًا في الصفحة' : p.hasDesign?'تصميم مثبت':'دون قالب مثبت'}</p>
+                    {p.mayReconcile && <EditionLedger key={p.profileId+':'+p.revision} profileId={p.profileId} send={send}
+                      agents={(data.agents??[]).filter(a=>p.agentIds?.includes(a.id))}
+                      points={sites.filter(s=>p.targets.includes(s.id))}/>}
                     {p.cards != null && (
                       <p>
                         الكروت المسجلة {p.cards} · {p.counts?.map((c) => c.status + ' ' + c.count).join(' · ')}

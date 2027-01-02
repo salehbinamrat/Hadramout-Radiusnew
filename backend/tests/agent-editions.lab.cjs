@@ -219,6 +219,20 @@ module.exports=async function privateSale(db,api,stubs,history){
       assert.equal(await db.managementEvent.count({where:{resource:cash.id,action:'AGENT_REFUND'}}),1);
       assert.equal(await db.hotspotVoucher.count({where:{batchCode:'AGENT-'+latest.id}}),1);
       assert.equal(await account(),535);
+      const report={op:'ledger',profileId,channel:'agent',point:routerId,agent:agentId};
+      await assert.rejects(managePlans({root,organizationId:stranger},report));
+      await assert.rejects(managePlans(actor,{...report,agent:randomUUID()}));
+      const sums=await managePlans(actor,report);
+      assert.deepEqual(sums,{matched:true,units:'2',gross:'1000',commission:'70',settled:'35',
+        refunds:'500',returnedFees:'35',returned:'1',net:'465',cost:'300',margin:'165',gaps:'0'});
+      assert.equal((await managePlans(actor,{...report,batch:batchCode})).units,'1');
+      assert.equal((await managePlans(actor,{...report,month:'2000-01'})).units,'0');
+      // A second ledger entry must block totals, never double the displayed sale.
+      const duplicate='test-'+randomUUID();
+      await db.transaction.create({data:{id:duplicate,reference:receipt,type:'INCOME',amount:500,
+        description:'اختبار التعارض',categoryId:'cat-income-hotspot'}});
+      assert.deepEqual(await managePlans(actor,report),{matched:false,gaps:'1'});
+      console.log('PASS E04 single agent + point + batch, two sales 1000, returned 500, retained fee 35, cost 300, margin 165, duplicate blocks totals');
       delete process.env.TENANT_CASH_REVIEW_ENABLED;
       console.log('PASS M47 C03 cash 500, retained 35, cost 300, wallet 535/70/535, two concurrent offsets and returns, four immutable entries net zero, stale/unauthorized/active admission blocked');
     }

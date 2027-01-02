@@ -183,7 +183,7 @@
 | [`/api/admin/tracking/live`](../backend/src/app/api/admin/tracking/live/route.ts) | `GET` ويب<br>`POST` — |
 | [`/api/admin/tracking/trail`](../backend/src/app/api/admin/tracking/trail/route.ts) | `GET` — |
 | [`/api/admin/owners`](../backend/src/app/api/admin/owners/route.ts) | `GET` `POST` المدير العام، وتسوية إيصال الموزع وعكسه عند تفويض القناة |
-| [`/api/network-manager`](../backend/src/app/api/network-manager/route.ts) | `POST` مسؤول الشبكة بالعضوية والقناة |
+| [`/api/network-manager`](../backend/src/app/api/network-manager/route.ts) | `POST` مسؤول الشبكة بالعضوية والقناة. تتطلب مطابقة دفتر الإصدار كل الوجهات وصلاحيات المالية والتكلفة والعمولة والأرباح والإحصائيات والموزعين |
 | [`/api/admin/users`](../backend/src/app/api/admin/users/route.ts) | `GET` ويب، إ<br>`POST` ويب، إ |
 | [`/api/admin/users/[id]`](../backend/src/app/api/admin/users/%5Bid%5D/route.ts) | `DELETE` ويب<br>`PUT` ويب، إ |
 | [`/api/admin/users/[id]/permissions`](../backend/src/app/api/admin/users/%5Bid%5D/permissions/route.ts) | `DELETE` —<br>`GET` ويب، إ<br>`PUT` — |

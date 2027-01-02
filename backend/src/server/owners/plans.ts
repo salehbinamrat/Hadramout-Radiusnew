@@ -1,3 +1,4 @@
+import { editionLedger, ledgerPermissions, ledgerRequest } from './edition-ledger';
 import {privateImportEnabled} from './import-editions';
 import {storeEnabled} from './store-editions';
 import {agentChannel,boundAgents} from './agent-editions';
@@ -87,6 +88,7 @@ const draft = z
   );
 const version = { profileId: id, revision: integer };
 const request = z.discriminatedUnion('op', [
+  ledgerRequest,
   templateRequest,
   z.object({op:z.literal('share_template'),templateId:id,version:z.string().datetime(),allow:z.boolean()}).strict(),
   z
@@ -233,6 +235,17 @@ export async function managePlans(
       if(x.op==='template')return library(db,org,x,ids,requireRight,imported,async(resource,before,after)=>{
         await audit(db,who,'ART_'+x.task.toUpperCase(),org,ctx?.member??null,resource,{router:x.routerId,before,after,source:x.templateId??null});
       });
+      if (x.op === 'ledger') {
+        const row=await db.planEdition.findFirst({
+          where:{profileId:x.profileId,resource:{organizationId:org}},
+          include:{destinations:destinationProof,resource:true,profile:{select:{createdAt:true}}},
+        });
+        if(!row||row.profileId!==x.profileId||row.resource.proof!==row.profile.createdAt.toISOString()||
+          !pinned(row.destinations,org))deny();
+        const targets=row.destinations.map(d=>d.routerId);
+        for(const permission of ledgerPermissions)requireRight(permission,targets);
+        return editionLedger(db,org,targets,x);
+      }
       if (x.op === 'list') {
         const focus=x.historyId?await db.planEdition.findFirst({where:{profileId:x.historyId,resource:{organizationId:org}},
           include:{destinations:destinationProof}}):null;
@@ -333,6 +346,7 @@ export async function managePlans(
               offer('plans.delete', v.status === 'DRAFT' && v.edition === 1);
             }
             return {
+              mayReconcile:!!extra&&ledgerPermissions.every(permission=>can(permission,targets)),
               actions,mayHistory:can('plans.view_history',targets),
               profileId: v.profileId,
               title: v.title,

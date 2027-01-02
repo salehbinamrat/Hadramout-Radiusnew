@@ -459,6 +459,13 @@ async function run(){
     assert.equal(await activateVoucher(db,r.code,new Date()),'active');
   }
   assert.equal(await db.transaction.count(),savedLedger);
+  const filter={op:'ledger',profileId:first.profileId,batch:lifecycle.batchCode};
+  const checked=await managePlans(root(a),filter);
+  assert.equal(checked.matched,true);
+  assert.deepEqual([checked.units,checked.net,checked.margin],['3','1500',null]);
+  await assert.rejects(managePlans(actor,filter));
+  await assert.rejects(managePlans(root(b),filter));
+  console.log('PASS E04 activation ledger 3 original sales, no invented profit; manager lacking finance permission and other owner denied');
   console.log('PASS C02 real activation, freeze, stop, new edition, archive and resume; original terms, dates and sale count intact');
   const again=await pdf(ctx,cred,{batchCode:small.batchCode,reprint:true});
   assert.deepEqual((await extractText(new Uint8Array(file))).text,(await extractText(new Uint8Array(again))).text);
