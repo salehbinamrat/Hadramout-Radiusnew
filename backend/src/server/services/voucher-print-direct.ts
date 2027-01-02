@@ -45,7 +45,7 @@ export async function directVoucherPrint(body: Record<string, unknown>, scope: O
         if (!cred.valid) return outdated();
         cards.push({
           id: v.id, code: v.code, password: cred.passwordDisplay, sellingPrice: v.snapshotSellingPrice,
-          profileName: v.profile.name, speed: v.profile.speed,
+          profileName: v.profile.edition?.title ?? v.profile.name, speed: v.profile.speed,
           validity: `${v.profile.validityValue} ${v.profile.validityUnit}`,
         });
       }

@@ -2,7 +2,7 @@ import { retryVoucherTransaction } from '../services/voucher-transaction';
 import { accrueVoucher, shareKeys } from './agent-accrual';
 import type { PrismaClient } from '@prisma/client';
 import { distributionAccess, tree } from '@/server/auth/agent-distribution';
-import { agentInventory } from '@/server/auth/agent-inventory';
+import { agentStockContext } from '@/server/owners/agent-editions';
 import { availableVouchers } from '@/server/services/voucher-availability';
 
 export class SaleConflict extends Error {
@@ -21,7 +21,7 @@ export async function registerCashSale(db: PrismaClient, agentId: string, vouche
       throw new SaleConflict(403,'البيع النقدي غير مصرح به.');
     }
     const v = await tx.hotspotVoucher.findFirst({
-      where:{...agentInventory(agentId,agent.routerId),id:voucherId},
+      where:{...(await agentStockContext(tx,agent)).where,id:voucherId},
     });
     if (!v || v.id !== voucherId) throw new SaleConflict(404,'الكرت غير متاح.');
     const {profileIds} = distributionAccess(agent);

@@ -1,3 +1,4 @@
+import {agentInventory} from '@/server/auth/agent-inventory';
 import type { Prisma } from '@prisma/client';
 import {distributionAccess, parentSelection, tree} from '@/server/auth/agent-distribution';
 import {catalogue, previewScope} from '@/server/services/voucher-scope';
@@ -33,20 +34,38 @@ export async function boundAgents(db:DB,organizationId:string,routers:string[],i
 }
 
 type Account=Prisma.agentGetPayload<{select:typeof parentSelection & typeof tree}>;
+// A previous quote is not a bearer capability. Check the commercial binding
+// on every inventory read, sale and handoff, even after sales have closed.
+export async function agentStockContext(db:DB,agent:Account){
+  const {routerId,id}=agent;
+  const where=agentInventory(id,routerId);
+  const access=distributionAccess(agent);
+  if(!routerId||!access.active)return {where:{...where,id:{in:[]}},org:null};
+  const grant=await db.managementResource.findUnique({
+    where:{kind_resourceId:{kind:'agent',resourceId:id}},
+    select:{organizationId:true,routerId:true,organization:{select:{active:true}}},
+  });
+  let org:string|null=null;
+  if(grant?.organization.active&&grant.routerId===routerId){
+    const chain=[id,...(agent.parentAgent?[agent.parentAgent.id]:[]),
+      ...(agent.parentAgent?.parentAgent?[agent.parentAgent.parentAgent.id]:[])];
+    const bound=await boundAgents(db,grant.organizationId,[routerId],chain,true);
+    if(chain.every(member=>bound.some(b=>b.id===member)))org=grant.organizationId;
+  }
+  where.OR=[{profile:{edition:null},NOT:{profileId:{startsWith:'plan-'}}}];
+  if(org)where.OR.push({
+    profile:{edition:{resource:{organizationId:org},destinations:{some:{routerId}}}},
+    usageBinding:{snapshot:{ownerId:org,issuedBy:id,primaryRouter:routerId}},
+  });
+  return {where,org};
+}
+
 export async function agentEditions(db:DB,agent:Account,profileId?:string){
   const {routerId}=agent;
   const policy=distributionAccess(agent);
   if(!agentChannel()||!routerId||!policy.canIssue||!policy.canSell)return [];
-  const owner=await db.managementResource.findUnique({
-    where:{kind_resourceId:{kind:'agent',resourceId:agent.id}},
-  });
-  if(!owner||owner.resourceId!==agent.id||owner.routerId!==routerId)return [];
-  const org=owner.organizationId;
-  // Every payee in the hierarchy must have an independent grant to this NAS.
-  const chain=[agent.id,...(agent.parentAgent?[agent.parentAgent.id]:[]),
-    ...(agent.parentAgent?.parentAgent?[agent.parentAgent.parentAgent.id]:[])];
-  const granted=await boundAgents(db,org,[routerId],chain);
-  if(!chain.every(id=>granted.some(g=>g.id===id)))return [];
+  const {org}=await agentStockContext(db,agent);
+  if(!org)return [];
   const actor={userId:agent.id,username:agent.name,role:'AGENT',allowedAreaId:null,
     isDenied:false,isGlobal:false,allowedRouterIds:[routerId]};
   const sites=await catalogue(db,actor);

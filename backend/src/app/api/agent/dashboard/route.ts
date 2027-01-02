@@ -3,7 +3,7 @@ import { routerPresence, currentSessionWhere } from '@/server/services/presence'
 import { logError } from '@/server/logger';
 import { distributionAccess, tree } from '@/server/auth/agent-distribution';
 import { agentOperations, agentStatement } from '@/server/services/agent-operations';
-import { agentInventory } from '@/server/auth/agent-inventory';
+import { agentStockContext } from '@/server/owners/agent-editions';
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { agentStock } from '@/server/services/agent-stock';
@@ -70,9 +70,9 @@ export async function GET(request: NextRequest) {
         headers:{'Cache-Control':'private, no-store'},
       });
     }
-    const scope = agentInventory(agentId, agent.routerId);
+    const {where:scope} = await agentStockContext(prisma,agent);
     // Preserve the sales history of retired cards while excluding them from stock.
-    const salesScope = {...scope,retiredAt:undefined};
+    const salesScope = {AND:[{...scope,retiredAt:undefined}]};
     const voucherWhere: Prisma.hotspotVoucherWhereInput = { ...scope,
       ...(access.profileIds && {AND:{profileId:{in:access.profileIds}}}) };
     if (status === 'PAUSED') {

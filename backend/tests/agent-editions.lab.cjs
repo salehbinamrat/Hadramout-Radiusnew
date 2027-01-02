@@ -78,6 +78,15 @@ module.exports=async function privateSale(db,api,stubs,history){
     await db.transactionCategory.createMany({data:[
       {id:'cat-income-hotspot',type:'INCOME',name:'دخل مختبر الوكيل'},
       {id:'cat-expense-komisi',type:'EXPENSE',name:'عمولة مختبر الوكيل'}],skipDuplicates:true});
+    const getStock=()=>history.GET(new Request('http://localhost/api/agent/voucher-batches?batchCode='+batchCode));
+    assert.equal((await (await getStock()).json()).vouchers[0].id,v.id);
+    const binding={kind_resourceId:{kind:'agent',resourceId:agentId}};
+    const stored=await db.managementResource.findUniqueOrThrow({where:binding});
+    await db.managementResource.update({where:binding,data:{proof:'expired'}});
+    assert.equal((await getStock()).status,403);
+    await assert.rejects(registerCashSale(db,agentId,v.id,500),e=>e.status===404);
+    assert.equal(await account(),535);
+    await db.managementResource.update({where:binding,data:{proof:stored.proof}});
     const print=(reprint=false)=>history.POST(new Request('http://localhost/api/agent/voucher-batches',
       {method:'POST',body:JSON.stringify({batchCode,reprint})}));
     const count=async()=>(await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode}})).printCount;
@@ -112,6 +121,26 @@ module.exports=async function privateSale(db,api,stubs,history){
     const ledger=await db.transaction.findMany({where:{reference:{in:['cash-'+v.id,'VOUCHER-'+v.code,'COMMISSION-'+v.code]}},select:{amount:true,type:true}});
     assert.deepEqual(ledger.map(r=>[r.type,r.amount]).sort(),[['EXPENSE',35],['INCOME',500]]);
     assert.equal(await account(),535);
+    const {requestVoucherAccess}=require('@/server/services/agent-access-request');
+    const {changeVoucherAccess}=require('@/server/services/voucher-access');
+    const scope={userId:root,username:'fixture',role:'SUPER_ADMIN',isGlobal:true,isDenied:false,allowedRouterIds:null,allowedAreaId:null};
+    const nextQuote=(await (await quote()).json()).quote;
+    const next=await api.POST({json:async()=>({profileId,agentId,quote:nextQuote,quantity:1,
+      voucherType:'username_only',codeLength:12})});
+    assert.equal(next.status,200);
+    const [unused]=(await next.json()).vouchers;
+    assert.equal(await account(),70);
+    const {id:requestId}=await requestVoucherAccess(agentId,unused.id,'stop',0);
+    const cancel=cancelAmount=>changeVoucherAccess(scope,{id:unused.id,action:'stop',
+      revision:0,requestId,cancelAmount,reason:'طلب إلغاء كرت غير مستخدم'});
+    await assert.rejects(cancel(466),{code:'CONFLICT'});
+    await cancel(465);
+    await assert.rejects(cancel(465),{code:'CONFLICT'});
+    assert.equal(await account(),535);
+    assert.equal((await db.agentSale.findUniqueOrThrow({where:{id:'sale_'+unused.id}})).paymentStatus,'CANCELLED');
+    assert.equal(await db.activityLog.count({where:{id:'void_sale_'+unused.id,action:'AGENT_VOID'}}),1);
+    assert.equal(await activateVoucher(db,unused.code,new Date()),'changed');
+    console.log('PASS private unused reversal, one AGENT_VOID, commission cancelled, duplicate blocked, original sale intact');
     await managePlans(actor,{op:'unpublish',profileId,revision:2,reason:'انتهاء العرض'});
     assert.equal((await quote()).status,403);
     assert.equal((await listed()).length,0);

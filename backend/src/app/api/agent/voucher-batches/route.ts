@@ -1,13 +1,14 @@
 import { distributionAccess, tree } from '@/server/auth/agent-distribution';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { agentInventory } from '@/server/auth/agent-inventory';
+import { agentStockContext } from '@/server/owners/agent-editions';
 import { prisma } from '@/server/db/client';
 import { requireAgentAuth } from '@/server/middleware/agent-auth';
 import { availableVouchers } from '@/server/services/voucher-availability';
 import { agentVoucherQuoteSchema } from '@/features/agents/schemas';
 
 const receipt = z.object({
+  organizationId:z.string().optional(),
   agentId: z.string(),
   batchCode: z.string(),
   quote: agentVoucherQuoteSchema,
@@ -37,6 +38,12 @@ export async function GET(request: Request) {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: batch ? 1 : 21, skip: batch ? 0 : (page - 1) * 20,
     });
+    if(!logs.length)return batch
+      ? NextResponse.json({error:'الدفعة غير متاحة'},{status:404,headers})
+      : NextResponse.json({batches:[],page,hasMore:false},{headers});
+    const agent = await prisma.agent.findUniqueOrThrow({where:{id:agentId},include:tree});
+    const policy = distributionAccess(agent);
+    const {org,where}=await agentStockContext(prisma,agent);
     const batches = [];
     for (const log of logs.slice(0, 20)) {
       const data = receipt.parse(JSON.parse(log.metadata ?? 'null'));
@@ -44,6 +51,12 @@ export async function GET(request: Request) {
       if (data.agentId !== agentId || quote.agentId !== agentId || batchCode !== 'AGENT-' + quote.id ||
           log.id !== 'agent_issue_' + quote.id || voucherIds.length !== quote.quantity) {
         throw new Error('Invalid receipt');
+      }
+      if (!policy.active || agent.routerId!==quote.routerId ||
+          (policy.profileIds && !policy.profileIds.includes(quote.profileId)) ||
+          (/^plan-/i.test(quote.profileId)&&(!org||org!==data.organizationId))) {
+        if(!batch) continue;
+        return NextResponse.json({error:'راجع صلاحيات الباقة.'},{status:403,headers});
       }
       const summary = {
         batchCode, createdAt: log.createdAt, creatorName: log.username,
@@ -55,14 +68,9 @@ export async function GET(request: Request) {
         batches.push(summary);
         continue;
       }
-      const agent = await prisma.agent.findUniqueOrThrow({where:{id:agentId},include:tree});
-      const policy = distributionAccess(agent);
-      if (!policy.active || (policy.profileIds && !policy.profileIds.includes(quote.profileId))) {
-        return NextResponse.json({error:'راجع صلاحيات الباقة.'},{status:403,headers});
-      }
       const rows = await prisma.hotspotVoucher.findMany({
         where: {
-          ...agentInventory(agentId, quote.routerId), batchCode, profileId: quote.profileId,
+          ...where, batchCode, profileId: quote.profileId,
           id: { in: voucherIds }, status: 'WAITING',
         },
         orderBy: { id: 'asc' },

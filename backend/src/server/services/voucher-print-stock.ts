@@ -1,7 +1,7 @@
 import { pdfGrid, type DesignVersion } from '../../lib/print-sheet';
 import { distributionAccess, parentSelection, tree } from '@/server/auth/agent-distribution';
 import { availableVouchers } from './voucher-availability';
-import { agentInventory } from '@/server/auth/agent-inventory';
+import { agentStockContext } from '@/server/owners/agent-editions';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/server/db/client';
 import { intersectRouterScope, type OperatorScope } from '@/server/auth/tenant-scope';
@@ -14,7 +14,7 @@ const fields = {
   id: true, usageBinding:{select:{snapshot:{select:{label:true}}}}, code: true, updatedAt: true, createdAt: true, batchCode: true, routerId: true,
   agentId: true, profileId: true, snapshotSellingPrice: true, voucherType: true,
   pausedAt: true, password: true, expiresAt: true, status: true, firstLoginAt: true, orderId: true, lastUsedBy: true,
-  profile: { select: { voucherTemplateId:true, name: true, speed: true, validityValue: true, validityUnit: true } },
+  profile: { select: { edition:{select:{title:true}}, voucherTemplateId:true, name: true, speed: true, validityValue: true, validityUnit: true } },
 } as const;
 type Row = Prisma.hotspotVoucherGetPayload<{ select: typeof fields }>;
 const changed = () => voucherInputError(
@@ -184,7 +184,7 @@ export async function currentPrintStock(scope: OperatorScope | { agentId: string
       throw voucherInputError('لا تملك صلاحية طباعة كروت هذه الشبكة.', 'FORBIDDEN');
     }
     const {profileIds} = distributionAccess(agent);
-    where = {...agentInventory(scope.agentId,agent.routerId), ...(profileIds && {profileId:{in:profileIds}})};
+    where = {...(await agentStockContext(prisma,agent)).where, ...(profileIds && {profileId:{in:profileIds}})};
   } else {
     where = scopedWhere(scope, routerId);
   }
