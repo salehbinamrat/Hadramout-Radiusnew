@@ -59,16 +59,18 @@ export async function createBatchPdf(scope: OperatorScope, body: Record<string, 
   if (snapshot.transferred) throw voucherInputError('نُقلت كروت من الدفعة. استخدم الطباعة حسب الباقة الحالية من قائمة المخزون.');
   const profile = await prisma.hotspotProfile.findUniqueOrThrow({ where: { id: profileId } });
   const routerId = first.rows[0].routerId;
+  const { resolvePrintTemplate } = await import('./voucher-issue-layout');
+  const explicit = typeof templateId === 'string' ? templateId : null;
   const original = templateId === '@original' || !!snapshot.designId || batch.printCount > 0;
   if(original&&templateId&&templateId!=='@original'){
     // Explicit reprint requests must refer to an accessible current template.
     // The immutable design still wins, including after a template revision.
-    await (await import('./voucher-issue-layout')).resolvePrintTemplate(prisma,profile,routerId,String(templateId));
+    await resolvePrintTemplate(prisma, profile, routerId, explicit);
   }
   if (snapshot.designId && snapshot.designId!==batch.printDesignId) throw changed();
   const template = original
     ? batch.printDesignId ? await prisma.voucherPrintDesign.findUnique({ where: { id: batch.printDesignId } }) : null
-    : await (await import('./voucher-issue-layout')).resolvePrintTemplate(prisma,profile,routerId,typeof templateId==='string'?templateId:null);
+    : await resolvePrintTemplate(prisma, profile, routerId, explicit);
   // A default from a different NAS must not supply another owner's artwork.
   if (!scope.isGlobal && template && 'routerId' in template && template.routerId &&
       (template.routerId !== routerId || !scope.allowedRouterIds?.includes(template.routerId))) {
@@ -95,14 +97,21 @@ export async function createBatchPdf(scope: OperatorScope, body: Record<string, 
   const designId = createHash('sha256').update(JSON.stringify([template.name, visualConfig])).update(backgroundImage).digest('hex');
   await prisma.$transaction(async tx => {
     if(revalidate)await revalidate(tx);
-    await protectOutput(tx,last.rows);
-    if (!scope.isGlobal && 'routerId' in template) {
-      const matching = await tx.voucherTemplate.findFirst({
-        where: { id: template.id, isActive: true, routerId: template.routerId, updatedAt: template.updatedAt },
-        select: { id: true },
+    if ('routerId' in template) {
+      // Live artwork only. A NAS override or default can change while rendering
+      // without changing the original template's row. Re-resolve precedence
+      // under the same transaction that claims output, even for a global user.
+      const current = await tx.hotspotProfile.findUniqueOrThrow({
+        where: { id: profileId }, select: { id: true, voucherTemplateId: true },
       });
-      if (!matching) throw changed();
+      const effective = await resolvePrintTemplate({
+        routerProfileTemplate: tx.routerProfileTemplate,
+        voucherTemplate: tx.voucherTemplate,
+      }, current, routerId, explicit);
+      if (effective.id !== template.id || effective.routerId !== template.routerId ||
+          +effective.updatedAt !== +template.updatedAt) throw changed();
     }
+    await protectOutput(tx,last.rows);
     if (!batch.printDesignId) await tx.voucherPrintDesign.upsert({
       where: { id: designId }, update: {},
       create: { id: designId, name: template.name, backgroundImage, visualConfig },
@@ -117,7 +126,7 @@ export async function createBatchPdf(scope: OperatorScope, body: Record<string, 
       module: 'voucher', action: batch.printCount ? 'VOUCHER_PDF_REPRINT' : 'VOUCHER_PDF',
       description: 'تجهيز ملف كروت', metadata: JSON.stringify({ batchCode, designId:batch.printDesignId??designId, totalQuantity, attempt: batch.printCount + 1 }),
     }});
-  }, {timeout: 20000});
+  }, {timeout: 20000, isolationLevel: 'Serializable'});
   return bytes;
 }
 

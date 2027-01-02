@@ -9,7 +9,7 @@ type DB = Prisma.TransactionClient;
 type Inputs = Pick<hotspotProfile, 'id' | 'voucherTemplateId' | 'updatedAt'>;
 
 export async function resolvePrintTemplate(
-  db: DB,
+  db: Pick<DB, 'routerProfileTemplate' | 'voucherTemplate'>,
   profile: Pick<Inputs, 'id' | 'voucherTemplateId'>,
   routerId: string | null,
   explicit: string | null,
