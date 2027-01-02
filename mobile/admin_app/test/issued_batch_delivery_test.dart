@@ -34,6 +34,7 @@ class _BatchReply implements HttpClientAdapter {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test('M14 M46 repeat only PDF delivery, reject stale account, HTML and another batch', () async {
     final fixture = _BatchReply();
     final api = ApiClient.instance;
@@ -46,8 +47,11 @@ void main() {
     fixture.body = '<html>login</html>';
     await expectLater(open(true),throwsFormatException);
     fixture.body = '%PDF-1.7\n';
+    // The shared session interceptor cancels a response from the old
+    // generation before the PDF parser can see its bytes.
     fixture.expired = true;
-    await expectLater(open(true),throwsFormatException);
+    await expectLater(open(true),throwsA(isA<DioException>()
+        .having((e)=>e.type,'type',DioExceptionType.cancel)));
     expect(fixture.calls,[false,true,true,true]);
   });
 }

@@ -43,6 +43,7 @@ class _Receipts implements HttpClientAdapter {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test('Voucher list shows the router name and supports filtering by creation day', () {
     final config = vouchersConfig();
     final card = <String, dynamic>{
