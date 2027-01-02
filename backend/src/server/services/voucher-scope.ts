@@ -85,6 +85,11 @@ export async function previewScope(db:DB,actor:OperatorScope,input:Intent, draft
   return {kind,ownerId,issuedBy:actor.userId,primaryRouter,label,snapshot,digest,
     pending:excluded.map(r=>r.name),extra:selected.filter(r=>r!==primary).map(r=>r.id),networks};
 }
+// The preview also contains UI-only eligibility, print and pricing details.
+// Persist only the reviewed scope, irrespective of the issuing channel.
+function scopeRecord({kind,ownerId,issuedBy,primaryRouter,label,snapshot,digest}: Awaited<ReturnType<typeof previewScope>>) {
+  return {kind,ownerId,issuedBy,primaryRouter,label,snapshot,digest};
+}
 export type RequestedScope={pointId?:string;scopeIntent?:Intent;scopeDigest?:string;routerId?:string;extraRouterIds?:string[];allRadius?:boolean;agentId?:string};
 export async function verifyScope(db:DB,userId:string,body:RequestedScope&{profileId?:string;totalQuantity?:number;batchCode?:string;part?:number},delegation?:import('../owners/authority').Credential, phase:'review'|'commit'='commit') {
   if(delegation){
@@ -93,10 +98,10 @@ export async function verifyScope(db:DB,userId:string,body:RequestedScope&{profi
     if(ctx.member.userId!==userId||!body.scopeIntent||!body.totalQuantity||!body.profileId||body.allRadius||body.agentId)return deny();
     const {review}=await import('../owners/issuance');
     const q=await review(db,ctx,body.scopeIntent,body.profileId,body.totalQuantity,body.pointId);
-    const {extra,pending:_pending,networks:_networks,summary:_summary,mode:_mode,print:_print,...record}=q;
+    const {extra}=q;
     if(q.digest!==body.scopeDigest||q.primaryRouter!==body.routerId||JSON.stringify(extra)!==JSON.stringify(body.extraRouterIds))return deny();
     if(phase==='commit')await audit(db,userId,'ISSUE_PART',ctx.member.organizationId,ctx.member,body.batchCode,{part:body.part??1});
-    return record;
+    return scopeRecord(q);
   }
   const user=await db.adminUser.findUnique({where:{id:userId},select:{id:true,username:true,isActive:true,role:true,areaId:true,collectorRouterIds:true}});
   if(!user?.isActive||!body.scopeIntent)invalidScope();
@@ -107,11 +112,11 @@ export async function verifyScope(db:DB,userId:string,body:RequestedScope&{profi
     if(!permitted)invalidScope();
   }
   const check=await previewScope(db,buildOperatorScope(user),body.scopeIntent);
-  const {extra,pending:_pending,networks:_networks,...record}=check;
+  const {extra}=check;
   if(check.digest!==body.scopeDigest||check.primaryRouter!==(body.routerId||null)||
     extra.length!==(body.extraRouterIds??[]).length||extra.some(id=>!body.extraRouterIds?.includes(id))||
     (body.allRadius===true)!==(check.kind==='system')||
     check.kind==='system'&&!body.scopeIntent.confirmSystem||
     body.agentId&&(extra.length||check.kind!=='routers'))invalidScope();
-  return record;
+  return scopeRecord(check);
 }
