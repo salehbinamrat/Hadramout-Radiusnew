@@ -301,6 +301,23 @@ class ApiClient {
     }
   }
 
+  Future<Uint8List> issuedVoucherPdf(String batch, String profile, int total, bool reprint) async {
+    if (!RegExp(r'^BATCH-[a-f0-9]{24}$').hasMatch(batch) || total < 1 || total > 25000 ||
+        profile.isEmpty) throw const FormatException();
+    final generation = uploads.generation;
+    final res = await _dio.post<List<int>>('/api/hotspot/voucher/issue/pdf',data:{
+      'batchCode':batch,'profileId':profile,'totalQuantity':total,'reprint':reprint,'templateId':'@original',
+    },options:Options(responseType:ResponseType.bytes,followRedirects:false,receiveTimeout:const Duration(minutes:5)));
+    final data = res.data;
+    if (generation != uploads.generation || res.statusCode != 200 ||
+        res.headers.value('content-type')?.split(';').first.trim() != 'application/pdf' ||
+        res.headers.value('content-disposition') != 'inline; filename="$batch.pdf"' ||
+        data == null || data.length < 8 || String.fromCharCodes(data.take(5)) != '%PDF-') {
+      throw const FormatException();
+    }
+    return Uint8List.fromList(data);
+  }
+
   Future<({Uint8List bytes,int pages})> voucherPdf(String job, int index) async {
     if (!RegExp(r'^pj_[0-9a-f]{16}$').hasMatch(job) || index < 0) throw const FormatException();
     final res = await _dio.get<List<int>>('/api/hotspot/voucher/print-jobs/$job?chunk=$index',

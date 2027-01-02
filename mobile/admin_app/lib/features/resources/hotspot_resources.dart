@@ -19,6 +19,7 @@ import '../../core/widgets/dialogs.dart';
 import '../../core/widgets/entity_tile.dart';
 import '../../core/guides/guides.dart';
 import '../print/voucher_print.dart';
+import '../print/issued_batches.dart';
 
 final _api = ApiClient.instance;
 
@@ -752,6 +753,8 @@ CrudConfig vouchersConfig({
     fields: (_) => [
       FieldSpec('profileId', 'الباقة', type: FieldType.select, required: true, loadOptions: Lookups.hotspotProfiles),
       // The form retains this value when a request times out and the operator retries.
+      if (canOpenIssuedPdf())
+        const FieldSpec('stockOnly', 'إصدار المخزون فقط دون فتح PDF',type:FieldType.toggle,initial:false),
       FieldSpec('issueKey', 'مرجع إعادة الطلب', readOnly: true,
         initial: 'APP-${DateTime.now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(1 << 30)}',
         helper: 'عند انقطاع الاتصال أعد الإرسال من هذا النموذج حتى لا يتكرر الإصدار.'),
@@ -798,6 +801,14 @@ CrudConfig vouchersConfig({
     createLabel: 'إنشاء كروت',
     create: (v) async {
       if (v['lockMac'] == true) throw ApiException('ربط الكرت بأول جهاز غير مدعوم في خدمة الإصدار الحالية.');
+      final generation = _api.uploads.generation;
+      final pdf = v['stockOnly'] == false;
+      void checkSession() {
+        if (generation != _api.uploads.generation || (pdf && !canOpenIssuedPdf())) {
+          throw ApiException('تغيّرت الجلسة. راجع سجل الدفعات قبل المتابعة.');
+        }
+      }
+      checkSession();
       final choices = v['destinations'];
       if (choices is! List || choices.isEmpty) throw ApiException('حدّد نطاق استخدام الكروت.');
       final parts = choices.cast<String>();
@@ -816,6 +827,8 @@ CrudConfig vouchersConfig({
       if (independent && parts.length < 2) throw ApiException('حدّد وجهتين على الأقل للدفعات المستقلة.');
       final ids = parts.map((s) => s.substring(kind.length + 1)).toList()..sort();
       final selections = independent ? ids.map((id) => [id]).toList() : [ids];
+      final layouts = <String, Json>{};
+      final ready = <IssuedBatch>[];
       final jobs = <({Json intent, Json preview, int total, String batch})>[];
       final lines = <String>[];
       var sum = 0;
@@ -824,7 +837,9 @@ CrudConfig vouchersConfig({
           'kind':kind, 'ids': ['owner','system'].contains(kind) ? <String>[] : selected,
           if (kind == 'owner') 'ownerId':selected.single,
         };
+        checkSession();
         final preview = await _api.post('/api/hotspot/voucher/scope', data:intent);
+        checkSession();
         if (preview is! Json || preview['digest'] is! String || preview['label'] is! String ||
             preview['pending'] is! List || preview['extra'] is! List) {
           throw ApiException('تعذّرت مراجعة النطاق.');
@@ -837,11 +852,27 @@ CrudConfig vouchersConfig({
         sum += total;
         final pending = (preview['pending'] as List).join('، ');
         lines.add('$total كرت · $label${pending.isEmpty?'':' · بانتظار الربط $pending'}');
-        jobs.add((intent:intent,preview:preview,total:total,
-          batch:independent ? '$batchCode-${jobs.length+1}' : batchCode));
+        final key = independent ? '$batchCode-${jobs.length+1}' : batchCode;
+        if (pdf) {
+          checkSession();
+          final layout = await _api.post('/api/hotspot/voucher/issue/pdf',data:{
+            'action':'layout','profileId':v['profileId'],'quantity':total,
+            'routerId':preview['primaryRouter'],'voucherType':v['voucherType'],
+          });
+          checkSession();
+          if (layout is! Json || layout['pages'] is! int || layout['capacity'] is! int ||
+              layout['capacity'] < 1 || layout['pages'] != (total+layout['capacity']-1) ~/ layout['capacity'] ||
+              layout['stamp'] is! String || layout['template'] is! String || layout['price'] is! int) {
+            throw ApiException('راجع جاهزية القالب قبل الإصدار.');
+          }
+          layouts[key] = layout;
+          lines.add("${layout['profile']} · ${layout['price']} ر.ي · ${layout['template']} · ${layout['capacity']} كرتًا في الصفحة · ${layout['pages']} صفحة");
+        }
+        jobs.add((intent:intent,preview:preview,total:total,batch:key));
       }
-      if (!await review('مراجعة نطاق $sum كرت', lines.join('\n'))) throw ApiException('أُلغي الإصدار.');
-      final fields = Map<String,dynamic>.of(v)..remove('independent')..remove('destinations');
+      checkSession();
+      if (!await review(pdf ? 'إصدار $sum كرت وفتح أول PDF' : 'مراجعة نطاق $sum كرت', lines.join('\n'))) throw ApiException('أُلغي الإصدار.');
+      final fields = Map<String,dynamic>.of(v)..remove('stockOnly')..remove('independent')..remove('destinations');
       for (final job in jobs) {
         final (:intent, :preview, :total, :batch) = job;
         // The first replay returns the last committed count, even after a lost response.
@@ -850,7 +881,9 @@ CrudConfig vouchersConfig({
         while (issued < total) {
           final part = issued ~/ 2000 + 1;
           final quantity = math.min(2000, total - issued);
+          checkSession();
           final data = await _api.postLong('/api/hotspot/voucher/issue/part', data: {
+            if (pdf) 'printLayout':{'stamp':layouts[batch]!['stamp'],'templateId':null},
             ...fields, 'issueKey': batch, 'routerId': preview['primaryRouter'] ?? '', 'allRadius':kind == 'system',
             'extraRouterIds':preview['extra'], 'scopeDigest':preview['digest'],
             'scopeIntent':{...intent, 'confirmSystem':kind == 'system'},
@@ -867,6 +900,21 @@ CrudConfig vouchersConfig({
           }
           savedBatch = serverBatch;
           issued = next;
+        }
+        if (pdf && savedBatch != null) {
+          ready.add((batch:savedBatch,profile:v['profileId'] as String,total:total,
+            label:"${preview['label']} · ${layouts[batch]!['template']}",pages:layouts[batch]!['pages'] as int));
+        }
+      }
+      // Never propagate a viewer failure back into the issue form.
+      if (ready.isNotEmpty) {
+        try {
+          await openIssuedBatches(ready,generation);
+        } catch (_) {
+          final ctx = PushService.instance.navigatorKey.currentState?.overlay?.context;
+          if (ctx != null && ctx.mounted && generation == _api.uploads.generation) {
+            ScaffoldMessenger.maybeOf(ctx)?.showSnackBar(const SnackBar(content:Text('حُفظت الكروت. تعذر فتح العارض، راجع المخزون.')));
+          }
         }
       }
     },
