@@ -42,6 +42,7 @@ export default function FreeRADIUSStatusPage() {
     const [refreshing, setRefreshing] = useState(false);
     const [actionLoading, setActionLoading] = useState<string | null>(null);
     const [showDebugInfo, setShowDebugInfo] = useState(false);
+    const [cleanupRetry, setCleanupRetry] = useState<{ through: string; staleMinutes: number }>();
     const [staleMinutes, setStaleMinutes] = useState<number | undefined>(undefined);
 
     // The shared confirmation dialog can outlive this page or its current operator.
@@ -109,15 +110,16 @@ export default function FreeRADIUSStatusPage() {
         }
     };
 
-    const handleCleanupStale = async () => {
+    const handleCleanupStale = async (retry = false) => {
         if (!canEdit || actionLoading) return;
         setActionLoading('cleanup');
         try {
-            const review=await apiAdmin<{preview:boolean;message:string;staleMinutes:number}>('/api/freeradius/cleanup-stale',
-                {method:'POST',body:JSON.stringify({preview:true,staleMinutes})});
+            const review=await apiAdmin<{preview:boolean;message:string;staleMinutes:number;through:string}>('/api/freeradius/cleanup-stale',
+                {method:'POST',body:JSON.stringify({preview:true,...(retry ? cleanupRetry : {staleMinutes})})});
             if (!review.preview || !window.confirm(review.message+' هل تتابع المطابقة؟')) return;
-            const data = await apiAdmin<{ success: boolean; partial?: boolean; message?: string; error?: string }>('/api/freeradius/cleanup-stale', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staleMinutes:review.staleMinutes }) });
-            if (data.success) {
+            const data = await apiAdmin<{ success: boolean; partial?: boolean; retry?: {through:string; staleMinutes:number}; message?: string; error?: string }>('/api/freeradius/cleanup-stale', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staleMinutes:review.staleMinutes, through:review.through }) });
+            if (data.success || data.partial) {
+                setCleanupRetry(data.partial ? data.retry : undefined);
                 addToast({ type: data.partial ? 'warning' : 'success', title: data.partial ? 'مطابقة جزئية' : t('common.success'), description: data.message, duration: 3000 });
                 setTimeout(() => queryClient.invalidateQueries({ queryKey: statusQueryKey }), 1000);
             } else {
@@ -213,8 +215,10 @@ export default function FreeRADIUSStatusPage() {
                                     <option value={60}>مهلة: 60 دقيقة (مع interim-update)</option>
                                     <option value={30}>مهلة: 30 دقيقة (مع interim-update=5m)</option>
                                 </select>
+                                {cleanupRetry && <button disabled={actionLoading !== null} onClick={() => handleCleanupStale(true)}
+                                    className="text-sm font-semibold underline">استئناف مطابقة السجلات المتبقية</button>}
                                 <button
-                                    onClick={handleCleanupStale}
+                                    onClick={() => handleCleanupStale()}
                                     disabled={actionLoading !== null}
                                     className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-orange-600 border border-orange-600 hover:bg-orange-50 dark:hover:bg-orange-900/20 rounded-lg transition-colors disabled:opacity-50"
                                 >

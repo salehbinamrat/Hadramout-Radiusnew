@@ -60,7 +60,10 @@ class _FreeradiusScreenState extends State<FreeradiusScreen> {
       setState(() => _busy = null);
       if (!read || review?['preview'] != true || review?['message'] is! String) return;
       confirm = review!['message'] as String;
-      payload = {'staleMinutes': review!['staleMinutes']};
+      payload = {
+        'staleMinutes': review!['staleMinutes'],
+        if (review!['through'] is String) 'through': review!['through'],
+      };
     }
     if (confirm != null) {
       final ok = await confirmAction(context, title: '$label?', message: confirm, confirmLabel: label, destructive: label == 'إيقاف');

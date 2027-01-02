@@ -1,7 +1,6 @@
 import { reviewQueue } from '@/server/services/radius/review-queue';
 import { recordInterval } from '@/server/services/radius/intervals';
 import { prisma } from '@/server/db/client';
-import { openAccountingSummary } from '@/server/services/radius/pppoe-session-sync';
 import { NextRequest, NextResponse } from 'next/server';
 import { requirePermission } from '@/server/middleware/api-auth';
 import { requireGlobalOperation } from '@/server/middleware/operation-access';
@@ -22,6 +21,7 @@ export async function POST(request: NextRequest) {
   const auth = await requireGlobalOperation(requirePermission('settings.edit'));
   if (!auth.authorized) return auth.response;
   let preview=false;
+  let through: bigint | undefined;
   let routerId:string|undefined;
   let staleMinutes = configuredGrace(process.env.RADIUS_STALE_SESSION_MINUTES);
   try {
@@ -31,6 +31,12 @@ export async function POST(request: NextRequest) {
     if(body.interval!==undefined){
       if(auth.session.user.role!=='SUPER_ADMIN')return new NextResponse(null,{status:403});
       return NextResponse.json(await recordInterval(prisma,auth.userId,body.interval));
+    }
+    // Never silently broaden a filtered request to the entire fleet.
+    if(Object.keys(body).some(k=>!['routerId','preview','staleMinutes','through'].includes(k))) throw Error();
+    if(body.through!==undefined){
+      if(typeof body.through!=='string'||!/^\d{1,20}$/.test(body.through)) throw Error();
+      through=BigInt(body.through);
     }
     if(body.routerId!==undefined){
       if(typeof body.routerId!=='string'||!body.routerId.trim()||body.routerId.length>191)throw Error();
@@ -48,19 +54,29 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({error:'صيغة الطلب غير صالحة.'}, {status:400});
   }
   try {
+    const result = await inspectStaleSessions(staleMinutes,{id:auth.userId,role:auth.session.user.role},routerId,
+      {previewOnly:preview,through});
+    const headers={'Cache-Control':'private, no-store'};
+    const filters={routerId,staleMinutes,through:result.through};
     if(preview) {
-      const {opened,candidates}=await openAccountingSummary(prisma,staleMinutes);
-      return NextResponse.json({preview:true,staleMinutes,opened:Number(opened),candidates:Number(candidates),
-        message:`هناك ${candidates} سجلًا قديمًا من أصل ${opened} سجلًا مفتوحًا. مهلة المراجعة ${staleMinutes} دقيقة. لا يُغلق سجل إلا بعد غيابه عن قراءتين كاملتين وإعادة التحقق من هويته.`},
-        {headers:{'Cache-Control':'private, no-store'}});
+      if(!result.succeeded || result.errors.length)
+        return NextResponse.json({error:'تعذر التحقق من جميع وجهات المعاينة. أعد تحديد الراوتر.'},{status:503,headers});
+      return NextResponse.json({preview:true,...filters,opened:result.total,candidates:result.candidates,
+        message:`هناك ${result.candidates} سجلًا قديمًا مؤهلًا للمراجعة من أصل ${result.total} سجلًا مفتوحًا. مهلة المراجعة ${staleMinutes} دقيقة. لا يُغلق سجل إلا بعد غيابه عن قراءتين كاملتين وإعادة التحقق من هويته.`},
+        {headers});
     }
-    const result = await inspectStaleSessions(staleMinutes,{id:auth.userId,role:auth.session.user.role},routerId);
-    if (!result.succeeded) return NextResponse.json({error:'تعذّر التحقق من الراوترات. لم تُغلق أي جلسة.'}, {status:503});
-    const partial = result.errors.length > 0;
-    const message = `أُغلق ${result.closed} سجل بعد المطابقة. بقي ${result.skipped} للمراجعة.` +
-      (partial ? ' تعذّر استكمال التحقق من بعض الراوترات.' : '');
-    return NextResponse.json({ success:true, partial, message, staleMinutes, cleanedStale:result.closed,
-      cleanedOld:0, total:result.closed, skipped:result.skipped, failed:result.failed }, {status:partial ? 207 : 200});
+    // A NAS may have committed earlier pages even if its final page failed.
+    // Do not erase that evidence or report that the operation did nothing.
+    if (!result.succeeded && !result.closed)
+      return NextResponse.json({error:'تعذّر تأكيد المطابقة. راجع الجلسات المفتوحة قبل إعادة المحاولة.',
+        cleanedStale:0,remaining:result.remaining,failed:result.failed,retry:filters},{status:503,headers});
+    const partial = result.errors.length > 0 || result.failed > 0;
+    const message = `أُغلق ${result.closed} سجل بعد المطابقة. بقي ${result.skipped} دون إغلاق ضمن السجلات المفحوصة.` +
+      (partial ? (result.remaining == null ? ' تعذر حصر السجلات المتبقية.' : ` تعذر استكمال مطابقة ${result.remaining} سجل.`) +
+        ' أعد المطابقة للسجلات المفتوحة فقط.' : '');
+    return NextResponse.json({ success:!partial, partial, message, ...filters, cleanedStale:result.closed,
+      cleanedOld:0, total:result.closed, skipped:result.skipped, failed:result.failed, remaining:result.remaining,
+      ...(partial?{retry:filters}:{}) }, {status:partial ? 207 : 200,headers});
   } catch {
     return NextResponse.json({error:'تعذّر استكمال المطابقة. راجع الجلسات قبل إعادة المحاولة.'},{status:500});
   }
