@@ -448,3 +448,15 @@ test('session list eligibility is stricter than presence, and never grants contr
     assert.ok(denied && !denied.includes('TEST'));
   }
 });
+
+test('VPN recovery requires a new trusted receipt and no unresolved service, independent of the old 15 minute default', () => {
+  const { accountingRecovered } = load('../src/server/services/network/vpn-watchdog.service.ts',{
+    'server-only':{},'node:fs/promises':{},'node:path':{},'@prisma/client':{},'../session-freshness':{},
+    '@/server/db/client':{},'@/server/crypto/secret-vault':{},'./vpn-ctl.service':{},
+  });
+  const reported={lastReceipt:1200000,unconfirmed:0};
+  assert.equal(accountingRecovered(reported,1200000),false);
+  assert.equal(accountingRecovered({...reported,unconfirmed:1},1190000),false);
+  assert.equal(accountingRecovered(reported,1190000),true);
+  assert.equal(accountingRecovered(reported,0),true);
+});
