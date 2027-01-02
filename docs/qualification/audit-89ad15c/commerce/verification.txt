@@ -18,28 +18,32 @@ Manual columns after automatic A4: actual (+) and expected (-), then unchanged m
 -   '36',
     '45'
   ]
+Unclassified payment review reason
+  +     'Settlement not confirmed'
+  -     'STORE_RECONCILIATION_REQUIRED'
 After search, selected template
 '' !== 't1'
 Disconnected preselected destination disabled
 true !== false
 
 After fixes, scoped node tests (5 files, selected assertions and totals)
-✔ M25 distinguish missing quota, explicit unlimited, exhausted and exact historical print values (187.862252ms)
-✔ store receipt freezes labels and revalidates the original right at each handoff (788.014006ms)
-✔ v1 requires the original event and immutable assignment, without guessing lost historical names (207.725385ms)
-✔ M25 M27 exact decimal and IEC quotas and lossless edits (3.233351ms)
-✔ C07 M25 store and network manager use identical paid edition quotas (0.595832ms)
-✔ G10 H05 H06 exact chunk counts reject invalid measurements (1.455123ms)
-✔ J09 J10 v1 stays manual, v2 keeps zero margins, fill and no imported grants (2.903812ms)
-✔ M43 M44 independent enumeration of 20000 A4 layouts, asymmetric margins, RTL extremes (102.20721ms)
-ℹ tests 56
+✔ M25 distinguish missing quota, explicit unlimited, exhausted and exact historical print values (141.085086ms)
+✔ store receipt freezes labels and revalidates the original right at each handoff (631.219947ms)
+✔ v1 requires the original event and immutable assignment, without guessing lost historical names (87.722504ms)
+✔ payment webhook marks store review privately and permits retry after a rejected settlement (129.438848ms)
+✔ M25 M27 exact decimal and IEC quotas and lossless edits (4.119227ms)
+✔ C07 M25 store and network manager use identical paid edition quotas (0.734252ms)
+✔ G10 H05 H06 exact chunk counts reject invalid measurements (1.638474ms)
+✔ J09 J10 v1 stays manual, v2 keeps zero margins, fill and no imported grants (1.680196ms)
+✔ M43 M44 independent enumeration of 20000 A4 layouts, asymmetric margins, RTL extremes (52.224879ms)
+ℹ tests 57
 ℹ suites 0
-ℹ pass 56
+ℹ pass 57
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 3091.990042
+ℹ duration_ms 1782.436003
 
 Chromium, component fixtures
 PASS HRN-13 auto 5x9 to 4x9 (28 pages per 1000), then 5x7 and explicit manual 5x9
@@ -66,9 +70,11 @@ PASS M23 M24 edition 41, template 301 and search before pagination
 PASS HRN-13 disabled PDF or foreign template not offered in delegated history; restored on correct scope
 
 Disposable MariaDB, agent-quote lab, synthetic store and loopback
+# PASS HRN-04 tenant mismatch rolls back paid claim, no ledger entry, stock, batch or notification
 # PASS HRN-04 router and network renames before and after payment; original usage labels on both cards
 # PASS C07 M25 owner list, store API, paid stock, live balance, 60 previews, actual two-card PDF, 500 YER, 7 days, 1M/4M, username_only, 3000 MB = 3000000000
 # PASS private store authorized edition, wrong tenant denied, payment after offer close, 2 cards, lost HTTP acknowledgement followed by 2 concurrent retries and a post-activation replay, 1 income 1000, 1 failed notification, exact token recovery, no duplicate on activation
+# PASS HRN-04 tenant mismatch rolls back paid claim, no ledger entry, stock, batch or notification
 # PASS HRN-04 router and network renames before and after payment; original usage labels on both cards
 # PASS C07 M25 owner list, store API, paid stock, live balance, 60 previews, actual two-card PDF, 500 YER, 7 days, 1M/4M, username_only, 3000 MiB = 3145728000
 # PASS private store authorized edition, wrong tenant denied, payment after offer close, 2 cards, lost HTTP acknowledgement followed by 2 concurrent retries and a post-activation replay, 1 income 1000, 1 failed notification, exact token recovery, no duplicate on activation

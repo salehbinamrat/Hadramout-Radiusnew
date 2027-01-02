@@ -387,7 +387,11 @@ export async function POST(request: Request) {
           where: { id: webhookLogId },
           data: {
             success: false,
-            errorMessage: 'Settlement not confirmed',
+            // Allowlist the reconciliation code for operators. Never persist the
+            // provider exception, raw payload or any other error details here.
+            errorMessage: error instanceof Error && error.message === 'STORE_RECONCILIATION_REQUIRED'
+              ? 'STORE_RECONCILIATION_REQUIRED'
+              : 'Settlement not confirmed',
             response: JSON.stringify({ error: 'Webhook processing failed' })
           }
         });

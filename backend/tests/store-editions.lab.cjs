@@ -93,7 +93,22 @@ module.exports=async function storeCase(db,managePlans,actor,input,foreign,right
     const submit=amount=>settlement.settleOrder(saved.orderNumber,'settlement','fixture','test',new Date(),'fixture',amount);
     await assert.rejects(submit(990),/AMOUNT_MISMATCH/);
     await assert.rejects(submit(undefined),/STORE_RECONCILIATION/);
-    assert.equal(await db.hotspotVoucher.count({where:{profileId}}),0);
+    // The correct amount is insufficient if the storefront tenant changed.
+    // Verify that even the provisional PAID claim rolls back before retry.
+    process.env.TENANT_STORE_ORGANIZATION_ID=foreign;
+    try{
+      await assert.rejects(submit(1000),/STORE_RECONCILIATION_REQUIRED/);
+      assert.deepEqual(await db.voucherOrder.findUniqueOrThrow({
+        where:{id:saved.id},select:{status:true,paidAt:true}
+      }),{status:'PENDING',paidAt:null});
+      assert.equal(await db.transaction.count({where:{reference:saved.orderNumber}}),0);
+      assert.equal(await db.voucherIssueBatch.count({where:{batchCode:saved.orderNumber}}),0);
+      assert.equal(await db.hotspotVoucher.count({where:{profileId}}),0);
+      assert.equal(notifications,0);
+      console.log('PASS HRN-04 tenant mismatch rolls back paid claim, no ledger entry, stock, batch or notification');
+    }finally{
+      process.env.TENANT_STORE_ORGANIZATION_ID=actor.organizationId;
+    }
     // Lose a real HTTP acknowledgement *after* settlement commits. Use a
     // test provider on loopback only. Nothing here authenticates a production
     // webhook or mocks out the settlement transaction.

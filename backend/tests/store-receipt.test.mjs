@@ -89,3 +89,52 @@ test('v1 requires the original event and immutable assignment, without guessing 
   db.proof.evidence.scope='a'.repeat(64);
   assert.equal(await read('delivery'),null);
 });
+
+test('payment webhook marks store review privately and permits retry after a rejected settlement',async()=>{
+  const crypto=require('node:crypto');
+  const key=crypto.randomUUID();
+  const logs=[];
+  const rows=new Map();
+  const errors=['STORE_RECONCILIATION_REQUIRED','sensitive diagnostic','AMOUNT_MISMATCH'];
+  let claims=0;
+  const {POST}=load('../app/api/payment/webhook/route',{
+    crypto:{default:crypto},
+    '@/server/logger':{logError:msg=>logs.push(msg)},
+    '@/server/finance/payment-amount':load('finance/payment-amount',{}),
+    '@/server/db/client':{prisma:{
+      paymentGateway:{findUnique:()=>({isActive:true,xenditWebhookToken:key})},
+      webhookLog:{
+        findFirst:({where})=>[...rows.values()].find(v=>v.success===where.success&&v.transactionId===where.transactionId),
+        create:({data})=>{rows.set(data.id,data);return {id:data.id}},
+        update:({where,data})=>Object.assign(rows.get(where.id),data),
+      },
+    }},
+    '@/server/services/monitoring.service':{logPaymentDuplicateCallback:()=>{}},
+    '@/server/services/payment/order-settlement.service':{settleOrder:()=>{
+      const message=errors[claims++];
+      if(message)throw Error(message);
+    }},
+  });
+  const notify=(token=key)=>POST(new Request('https://store.invalid/api/payment/webhook',{
+    method:'POST',headers:{'content-type':'application/json','x-callback-token':token},
+    body:JSON.stringify({id:'attempt',external_id:'EVC-20270102-0001',amount:1000,status:'PAID'}),
+  }));
+  assert.equal((await notify('invalid')).status,401);
+  assert.equal(rows.size,0);
+  assert.equal(claims,0);
+  const review=await notify();
+  assert.equal(review.status,500);
+  assert.deepEqual(await review.json(),{error:'Webhook processing failed'});
+  assert.equal((await notify()).status,500);
+  assert.equal((await notify()).status,400);
+  assert.equal((await notify()).status,200);
+  assert.match((await (await notify()).json()).message,/Duplicate/);
+  assert.equal(claims,4);
+  assert.deepEqual([...rows.values()].map(v=>[v.success,v.errorMessage]),[
+    [false,'STORE_RECONCILIATION_REQUIRED'],[false,'Settlement not confirmed'],
+    [false,'Settlement not confirmed'],[true,undefined],
+  ]);
+  const audit=JSON.stringify([logs,[...rows.values()]]);
+  assert.equal(audit.includes(key),false);
+  assert.equal(audit.includes('sensitive diagnostic'),false);
+});
