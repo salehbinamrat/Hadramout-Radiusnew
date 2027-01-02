@@ -34,6 +34,13 @@ expect_dropin_denial() {
     exit 1
   fi
   grep -qx MAINTENANCE_RECOVERY_DROPIN_HOLD /opt/dell42-denied.log
+  if $plans; then
+    if bash /root/delegation-source/scripts/install-dell42-maintenance.sh /root/plan-tree-negative >/opt/deny-plan-tree.log 2>&1; then
+      echo '::error::A new application tree reused historical plans50 approval'
+      exit 1
+    fi
+    grep -qx DELL42_MAINTENANCE_HOLD /opt/deny-plan-tree.log
+  fi
   sha256sum -c /opt/dell42-worker-before
   [[ ! -e $private/dell42-install.pending && ! -e $private/dell42-maintenance.json ]]
 }
@@ -148,7 +155,10 @@ setup)
   git -C /root/delegation-source remote set-url origin https://github.com/salehbinamrat/Hadramout-Radiusnew.git
   chmod 700 /root/delegation-source
   target=c45221113e0d653cb1bd027f7307bec41bd06634
-  if $plans; then target=$candidate; fi
+  # The original plans50 permit cannot authorize a changed application.
+  # Run the signed positive control against its own tree only. The new
+  # candidate is tested for refusal above and must not receive that evidence.
+  if $plans; then target=7fc99f05ede7aeb2f23cdc305352144afb9ed9a1; fi
   printf '%s\n' "$target" >/opt/dell42-target
   git -C "$root" checkout -B main "$target"
   git -C "$root" update-ref refs/remotes/origin/main "$target"
@@ -299,7 +309,7 @@ NGINX
   printf '{"synthetic":true,"sites":[]}\n' >/var/lib/hadramout-links/dell42.json
   sha256sum /etc/wireguard/dell42.conf /var/lib/hadramout-links/dell42.json /usr/local/lib/hadramout-links/hr_gateway.py /usr/local/sbin/hadramout-remote-site >/opt/dell42-cloud-before
   sha256sum /etc/freeradius/3.0/clients.conf /etc/freeradius/3.0/mods-available/{sql,rest} >/opt/dell42-radius-before
-  install -d -m 700 /root/dell42-bundle /root/delegation-negative
+  install -d -m 700 /root/dell42-bundle /root/delegation-negative /root/plan-tree-negative
   cd "$root"
   node --input-type=module - <<'JS'
 import {generateKeyPairSync,createHash,sign} from 'node:crypto';
@@ -324,6 +334,11 @@ const trial=execFileSync('git',['archive','--format=tar',candidate],{maxBuffer:2
 const wrongChain={...UNIFIED45,repository:value.repository,publisherSha256:value.publisherSha256,expiresAt:value.expiresAt,
   target:candidate,tree:git('rev-parse',candidate+'^{tree}'),
   archiveSha256:createHash('sha256').update(trial).digest('hex'),archiveSize:trial.length};
+if (plans) {
+  const wrongTree={...wrongChain,...PLANS50};
+  put('/root/plan-tree-negative/maintenance.json',JSON.stringify(wrongTree));
+  put('/root/plan-tree-negative/maintenance.sig',sign(null,Buffer.from(maintenanceMessage(wrongTree)),pair.privateKey));
+}
 put('/root/delegation-negative/maintenance.json',JSON.stringify(wrongChain));
 put('/root/delegation-negative/maintenance.sig',sign(null,Buffer.from(maintenanceMessage(wrongChain)),pair.privateKey));
 put('/root/dell42-bundle/maintenance.json',JSON.stringify(value));
@@ -595,15 +610,16 @@ verify-success)
   fi
   node --input-type=module - <<'JS'
 import {readFileSync,writeFileSync} from 'node:fs';
-const plans=readFileSync('/opt/dell42-target','utf8').trim()===readFileSync('/opt/delegation-candidate','utf8').trim();
+const plans=readFileSync('/opt/dell42-target','utf8').trim()==='7fc99f05ede7aeb2f23cdc305352144afb9ed9a1';
 writeFileSync('/opt/dell42-result.json',JSON.stringify({baseline:'9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7',target:readFileSync('/opt/dell42-target','utf8').trim(),node:process.versions.node,
  candidate:readFileSync('/opt/delegation-candidate','utf8').trim(),
- candidateChecks:plans?['valid-signature-wrong-migrations-denied','signed-43-to-50','legacy-radius-after-schema50','immutable-trigger-after-recovery','duplicate-stop-preserved','retirement-blocks-rollback']:['valid-signature-wrong-migrations-denied','schema46-sql-after-signed-recovery','schema47-sql-after-signed-recovery','schema48-sql-after-signed-recovery','schema49-sql-after-signed-recovery','legacy-radius-after-schema49'],
+ candidateChecks:plans?['transition50-hold']:['transition45-hold','transition50-hold'],
+ controlChecks:plans?['valid-signature-wrong-migrations-denied','signed-43-to-50','legacy-radius-after-schema50','immutable-trigger-after-recovery','duplicate-stop-preserved','retirement-blocks-rollback']:['valid-signature-wrong-migrations-denied','schema46-sql-after-signed-recovery','schema47-sql-after-signed-recovery','schema48-sql-after-signed-recovery','schema49-sql-after-signed-recovery','legacy-radius-after-schema49'],
  environment:'disposable-debian-systemd-container',data:'synthetic',fromMigrations:43,toMigrations:plans?50:45,releaseApproved:false,
  passed:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage','legacy-request-barrier','committed-cleanup-recovery','radius-site-pinned','voucher-owner-preserved','legacy-billing-preserved','sql-failure-no-ack','rest-after-sql-recovery',
     'panel-boot-proof-preserved','unexpected-recovery-dropin-denied'],
- notVerified:['physical-kernel-reboot','production-radius-accounting-load','physical-cloud-path','production-signing-key','real-GitHub-release-transport']},null,2)+'\n');
-console.log((plans?'::notice::PLAN50_LAB_REPORT=':'::notice::DELEGATION46_WORKER_LAB=')+JSON.stringify(JSON.parse(readFileSync('/opt/dell42-result.json','utf8'))));
+ notVerified:['candidate-signed-upgrade','physical-kernel-reboot','production-radius-accounting-load','physical-cloud-path','production-signing-key','real-GitHub-release-transport']},null,2)+'\n');
+console.log((plans?'::notice::HISTORICAL_PLAN50_CONTROL=':'::notice::DELEGATION46_WORKER_LAB=')+JSON.stringify(JSON.parse(readFileSync('/opt/dell42-result.json','utf8'))));
 JS
   ;;
 *) exit 2;;

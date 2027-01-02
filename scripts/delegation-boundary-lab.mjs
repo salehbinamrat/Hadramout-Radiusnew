@@ -8,6 +8,7 @@ import {tmpdir} from 'node:os';
 import {git} from './publisher-repository.mjs';
 import {UNIFIED45} from './dell42-maintenance-permit.mjs';
 
+const release50='7fc99f05ede7aeb2f23cdc305352144afb9ed9a1';
 export const control = 'c45221113e0d653cb1bd027f7307bec41bd06634';
 export function checkDelegationBoundary(target) {
   assert.match(target, /^[0-9a-f]{40}$/);
@@ -22,9 +23,29 @@ export function checkDelegationBoundary(target) {
   assert.equal(denied.status, 1);
   assert.equal(denied.stderr.trim(), 'DELL42_MAINTENANCE_HOLD');
   git(['merge-base', '--is-ancestor', reviewed49, target]);
-  checkIntegrationHistory(target);
+  checkIntegrationHistory(release50);
+  git(['merge-base','--is-ancestor',release50,target]);
+  const parents=git(['show','-s','--format=%P',target]).split(' ');
+  if(parents.length===2){
+    assert.equal(parents[0],release50);
+    assert.equal(git(['rev-parse',parents[1]+'^{tree}']),git(['rev-parse',target+'^{tree}']));
+    git(['merge-base','--is-ancestor',release50,parents[1]]);
+  } else assert.equal(parents.length,1);
+  // The signed control is still pinned to #38. Explicitly allow only this
+  // reviewed protected delta in the *lab*. Never authorize the new tree.
+  const next=new Map(finalRoots);
+  next.set('backend/src/server/services/radius','6d4ec0b163d264a0765c77868ce16152ecb8b721');
+  checkStep(release50,target,[...next],[
+    ['backend/src/server/services/radius/attempts.ts','c7dc10e7af586694dbc816d71fc376978402dc70','3c2311741562ad76cadefdfd64d2371be73df3f0'],
+    ['scripts/dell42-worker-guest.sh','6355a038bedc3b430512926e71946bff0527a412','5798bbb9eeceeafdda7833ae0747b69cc06625cc'],
+  ],[...maintenanceChanges.map(([path])=>path),'scripts/dell42-supervisor-exchange.py','scripts/dell42-radius-site.py']);
+  const hold=spawnSync(process.execPath,[
+    'scripts/verify-dell42-maintenance.mjs','transition50',UNIFIED45.baseline,target,
+  ],{encoding:'utf8'});
+  assert.equal(hold.status,1);
+  assert.equal(hold.stderr.trim(),'DELL42_MAINTENANCE_HOLD');
   const qualified = spawnSync(process.execPath, [
-    'scripts/verify-dell42-maintenance.mjs', 'transition50', UNIFIED45.baseline, target,
+    'scripts/verify-dell42-maintenance.mjs', 'transition50', UNIFIED45.baseline, release50,
   ], {encoding:'utf8'});
   assert.equal(qualified.status, 0, qualified.stderr);
 }

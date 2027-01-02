@@ -22,6 +22,8 @@ class _Receipts implements HttpClientAdapter {
       }), 200, headers: {Headers.contentTypeHeader: [Headers.jsonContentType]});
     }
     expect(options.uri.path, '/api/hotspot/voucher/issue/part');
+    expect(body.containsKey('batchCode'), isFalse);
+    expect(body['issueKey'], matches(RegExp(r'^[A-Za-z0-9_-]{16,96}$')));
     calls.add(body);
     // Part 2 committed, but the client lost the response before recording it.
     if (calls.length == 2) {
@@ -31,7 +33,7 @@ class _Receipts implements HttpClientAdapter {
     final issued = calls.length == 1 ? 2000 : total;
     return ResponseBody.fromString(jsonEncode({
       'part': body['part'], 'count': body['quantity'], 'totalQuantity': total,
-      'batchCode': mismatch ? 'other' : body['batchCode'],
+      'batchCode': mismatch ? 'other' : 'BATCH-0123456789abcdef01234567',
       'issued': issued, 'remaining': total - issued, 'replayed': calls.length >= 3,
     }), 200, headers: {Headers.contentTypeHeader: [Headers.jsonContentType]});
   }
@@ -63,27 +65,27 @@ void main() {
     expect(fields.any((f) => !f.carriesValue && f.label.contains('ربط الكرت بأول جهاز')), isTrue);
     await expectLater(config.create!({'lockMac': true, 'quantity': 1}), throwsA(isA<ApiException>()));
     expect(receipts.calls, isEmpty);
-    final key = fields.singleWhere((f) => f.key == 'batchCode');
+    final key = fields.singleWhere((f) => f.key == 'issueKey');
     expect(key.readOnly, isTrue);
     expect(key.initial, isNotNull);
-    final form = <String, dynamic>{'profileId': 'fixture', 'quantity': 4000, 'batchCode': key.initial};
+    final form = <String, dynamic>{'profileId': 'fixture', 'quantity': 4000, 'issueKey': key.initial};
     await expectLater(config.create!(form), throwsA(isA<ApiException>()));
     expect(receipts.calls, isEmpty);
     form['destinations'] = ['routers:nas-test'];
     await expectLater(config.create!(form), throwsA(isA<ApiException>()));
     await config.create!(form);
     expect(receipts.calls.map((r) => r['part']), orderedEquals([1, 2, 1]));
-    expect(receipts.calls.every((r) => r['batchCode'] == key.initial && r['quantity'] == 2000 && r['totalQuantity'] == 4000), isTrue);
+    expect(receipts.calls.every((r) => r['issueKey'] == key.initial && r['quantity'] == 2000 && r['totalQuantity'] == 4000), isTrue);
     expect(receipts.calls.every((r) => r['routerId'] == 'nas-test' && r['allRadius'] == false), isTrue);
-    await config.create!({...form, 'destinations': ['system:*'], 'batchCode': 'new-batch'});
+    await config.create!({...form, 'destinations': ['system:*'], 'issueKey': 'new-batch-0123456789'});
     expect(receipts.calls.last['routerId'], isEmpty);
     expect(receipts.calls.last['allRadius'], isTrue);
     expect(receipts.calls.last['scopeIntent']['confirmSystem'], isTrue);
     expect(receipts.calls.every((r) => r['scopeDigest'] == 'fixture-digest'), isTrue);
-    await config.create!({...form, 'independent': true, 'quantity': 5, 'batchCode': 'split',
+    await config.create!({...form, 'independent': true, 'quantity': 5, 'issueKey': 'split-0123456789',
       'destinations':['routers:b','routers:a']});
     final separate = receipts.calls.sublist(receipts.calls.length - 2);
-    expect(separate.map((r) => r['batchCode']), orderedEquals(['split-1','split-2']));
+    expect(separate.map((r) => r['issueKey']), orderedEquals(['split-0123456789-1','split-0123456789-2']));
     expect(separate.map((r) => r['routerId']), orderedEquals(['a','b']));
     expect(separate.every((r) => r['quantity'] == 5), isTrue);
     final count = receipts.calls.length;
