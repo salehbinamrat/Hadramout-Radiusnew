@@ -34,9 +34,10 @@ export function checkDelegationBoundary(target) {
   // The signed control is still pinned to #38. Explicitly allow only this
   // reviewed protected delta in the *lab*. Never authorize the new tree.
   const next=new Map(finalRoots);
-  next.set('backend/src/server/services/radius','6d4ec0b163d264a0765c77868ce16152ecb8b721');
+  next.set('backend/src/server/services/radius','d724a6153457fd49efc43a54c481ca9f0bfd9ff6');
   checkStep(release50,target,[...next],[
     ['backend/src/server/services/radius/attempts.ts','c7dc10e7af586694dbc816d71fc376978402dc70','3c2311741562ad76cadefdfd64d2371be73df3f0'],
+    ['backend/src/server/services/radius/import-stock.ts','1c26ad41c8b314e1675bd47fb2d7defa27ddd146','14c2545aff6d1ad0cfeff0611adec359a0747b58'],
     ['scripts/dell42-worker-guest.sh','6355a038bedc3b430512926e71946bff0527a412','04d21f809537865246caa39b800dfebc3a757b82'],
   ],[...maintenanceChanges.map(([path])=>path),'scripts/dell42-supervisor-exchange.py','scripts/dell42-radius-site.py']);
   const hold=spawnSync(process.execPath,[

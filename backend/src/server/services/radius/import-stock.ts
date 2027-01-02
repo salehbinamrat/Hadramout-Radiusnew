@@ -67,7 +67,12 @@ export async function importStock(scope: OperatorScope, options: RequestOptions,
     // network freeze the proven commercial origin, not just a movable NAS.
     const member = await tx.radiusMember.findUnique({where:{routerId},select:{networkId:true,assignedAt:true}});
     const pinned = member ? await previewScope(tx,scope,{kind:'routers',ids:[routerId]})
-      .catch(()=>{throw new ImportFormatError('تعذر إثبات ملكية الراوتر وربطه. راجع النطاق قبل الاستيراد.');}) : null;
+      .catch((error: unknown) => {
+        // Preserve DB error identity for the bounded whole-transaction retry.
+        // A genuine scope denial must never be reinterpreted as contention.
+        if ((error as {code?: string} | null)?.code !== 'VALIDATION') throw error;
+        throw new ImportFormatError('تعذر إثبات ملكية الراوتر وربطه. راجع النطاق قبل الاستيراد.');
+      }) : null;
     const review = sign([fingerprint, router.updatedAt, profile.updatedAt, profileSnapshot, [...choices.keys()],
       member,pinned?.digest]);
     if (!commit) {

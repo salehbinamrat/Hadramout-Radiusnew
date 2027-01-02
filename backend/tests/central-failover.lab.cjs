@@ -248,6 +248,25 @@ async function main(){
        assert.equal(codes.size,0);
      }finally{await proof.loadingTask.destroy();}
      console.log('PASS 1000 private PDF, 167 sheets of six, each original code once, concurrent dual Interim acknowledged');
+     if(process.env.PLAN_SUSTAINED && process.env.LAB_SCENARIO==='plan-pressure'){
+       const original={user,session,expectedLimit};
+       const loadBatch={...large,batchCode:'BATCH-'+randomUUID().replaceAll('-','').slice(0,24)};
+       await generateVouchers(loadBatch,{user:actor});
+       const probes=await db.hotspotVoucher.findMany({where:{batchCode:loadBatch.batchCode},select:{code:true}});
+       assert.equal(probes.length,1000);
+       await require('./plan-sustained.lab.cjs')({
+         db,scope:rootScope,actor,generate:generateVouchers,request,
+         print:()=>createBatchPdf(rootScope,{profileId:draft.profileId,batchCode:large.batchCode,totalQuantity:1000,reprint:true}),
+         prepare:async index=>{
+           user=probes[index].code;
+           expectedLimit=1000*MiB;
+           session=randomUUID();
+           return user;
+         },
+         exchange:(peer,stage,n,tag)=>packet(peer,stage,n,tag,false,stage!=='auth'),
+       });
+       ({user,session,expectedLimit}=original);
+     }
    }else packet(1,'Interim-Update',300*MiB,admitted);
    packet(1,'Stop',300*MiB,admitted);
    const newPlan=await plan({op:'edit',profileId:draft.profileId,revision:2,input:{...input,days:5,down:2,price:400,quota:String(600*MiB)}});
