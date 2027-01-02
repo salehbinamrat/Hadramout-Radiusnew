@@ -24,7 +24,7 @@ module.exports=async function check({handler,checkStock,first,second,unprinted})
       const errors=[],pdfs=[],batches=[];
       let writes=0,resolvePopup;
       const opened=new Promise(resolve=>{resolvePopup=resolve;});
-      page.on('popup',async child=>{
+      page.once('popup',async child=>{
         if(mode==='closed')await child.close();
         resolvePopup(child);
       });
