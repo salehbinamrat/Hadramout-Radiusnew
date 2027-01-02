@@ -5,6 +5,9 @@ const url=new URL(process.env.DATABASE_URL);
 assert.equal(url.host,'127.0.0.1:33953');
 assert.equal(url.pathname,'/phase_radsql');
 assert.equal(process.env.V24_DISPOSABLE_DB,'yes');
+const fs=require('node:fs');
+const printDir=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'issued-print-'));
+process.env.PRINT_JOBS_STORE_DIR=printDir;
 process.env.NETWORK_MANAGER_ENABLED='true';
 process.env.TENANT_PLANS_ENABLED='true';
 process.env.REDIS_URL='redis://127.0.0.1:1';
@@ -17,6 +20,49 @@ const {options,review,issue,issueReference,split,pdf}=require('../src/server/own
 const batch=()=> 'BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
 const admin=x=>administer('root',x);
 const root=organizationId=>({root:'root',organizationId});
+// Route-level comparison against the same MariaDB rows used by the PDF.
+// Substitute the session identity only, never the stock or export functions.
+async function compareExports(viewer,subset,evidence){
+  const ts=require('typescript');
+  const readRoute=child=>{
+    const path='../src/app/api/hotspot/voucher/print-jobs/'+(child?'[id]/':'')+'route.ts';
+    const source=fs.readFileSync(require.resolve(path),'utf8');
+    const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+    const identity={
+      '@/server/middleware/api-auth':{requirePermission:async()=>({authorized:true,userId:viewer.userId,session:{}})},
+      '@/server/auth/resolve-operator-scope':{resolveSessionOperatorScope:async()=>viewer},
+    };
+    const route={};
+    new Function('exports','require',js)(route,key=>identity[key]??require(key));
+    return route;
+  };
+  const parent=readRoute(false),child=readRoute(true);
+  const expected=subset.map(v=>[v.code,v.voucherType==='same'?v.code:v.password||'',v.voucherType,
+    v.batchCode,'Business500',v.status,v.snapshotSellingPrice,evidence(v).serial]);
+  for(const format of ['csv','xlsx']){
+    const body={codes:subset.map(r=>r.code),voucherIds:subset.map(r=>r.id),format};
+    const created=await parent.POST({headers:new Headers(),json:async()=>body});
+    assert.equal(created.status,201);
+    const {job:{id}}=await created.json();
+    const response=await child.GET({url:'http://localhost/?chunk=0'},{params:Promise.resolve({id})});
+    assert.equal(response.status,200);
+    assert.match(response.headers.get('cache-control'),/no-store/);
+    if(format==='csv'){
+      const csv=await response.text();
+      const fields=csv.trimEnd().split('\n').slice(1);
+      assert.equal(fields.length,subset.length);
+      assert.ok(expected.every((row,i)=>fields[i]===row.map(x=>'"'+x+'"').join(',')),'CSV order or values');
+    }else{
+      const {Workbook}=require('exceljs');
+      const book=new Workbook();
+      await book.xlsx.load(await response.arrayBuffer());
+      assert.equal(book.worksheets[0].rowCount,1+subset.length);
+      assert.ok(expected.every((row,i)=>row.every((x,j)=>
+        (book.worksheets[0].getCell(i+2,j+1).value??'')===x)),'XLSX order or values');
+    }
+  }
+}
+
 async function run(){
   await db.adminUser.create({data:{id:'root',username:'root',name:'مختبر',role:'SUPER_ADMIN',password:randomUUID()}});
   const org=async name=>(await admin({action:'createOrg',name})).id;
@@ -397,6 +443,9 @@ async function run(){
         assert.deepEqual(subset.map(v=>words.indexOf(v.code)),subset.map(v=>words.indexOf(v.code)).sort((a,b)=>a-b));
         if(process.env.SHEET_PROOFS&&subset.length===1&&mode==='same')require('node:fs').writeFileSync(require('node:path').join(process.env.SHEET_PROOFS,'serial-0030.pdf'),bytes);
       }
+      assert.ok(selected.every(r=>text.includes(r.code)&&text.includes(evidence(r).serial)));
+      await compareExports(viewer,selected,evidence);
+      console.log('PASS M11 original PDF, selected PDF, CSV, XLSX match positions 30/3/12, credentials, price and title',mode);
       const checks=await db.radcheck.findMany({where:{username:{in:rows.map(v=>v.code)}}});
       assert.ok(rows.every(v=>checks.some(r=>r.username===v.code&&(mode==='username_only'?
         r.attribute==='Auth-Type'&&r.value==='Accept':r.attribute==='Cleartext-Password'&&r.value===(mode==='same'?v.code:v.password)))));
@@ -517,4 +566,4 @@ async function run(){
   assert.equal(await db.hotspotVoucher.count({where:{batchCode:lot.batchCode}}),10000);
   console.log('PASS C05 stale preview denied, publication kill switch preserves stock');
 }
-run().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>db.$disconnect());
+run().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await db.$disconnect();fs.rmSync(printDir,{recursive:true,force:true});});

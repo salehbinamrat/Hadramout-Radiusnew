@@ -1,3 +1,4 @@
+import {resolveVoucherPrintPassword} from '@/lib/voucher-print-policy';
 import { pdfGrid, type DesignVersion } from '../../lib/print-sheet';
 import { distributionAccess, parentSelection, tree } from '@/server/auth/agent-distribution';
 import { availableVouchers } from './voucher-availability';
@@ -212,5 +213,12 @@ export async function verifyPrintPart(scope: OperatorScope, id: string, routerId
   voucherPrintJobManager.verifyStock(id, index, codes, versions(rows));
   if(job.format!=='xlsx'&&job.format!=='csv')return rows.map(v=>({...v,serial:''}));
   const evidence=await (await import('./voucher-output')).outputEvidence(rows);
-  return rows.map(v=>({...v,serial:evidence(v).serial,profile:{...v.profile,name:evidence(v).fields?.profile??v.profile.name}}));
+  return rows.map(v=>{
+    const history=evidence(v);
+    const credential=resolveVoucherPrintPassword(v.voucherType,v.code,v.password);
+    if(!credential.valid)throw changed();
+    return {...v,serial:history.serial,password:credential.passwordDisplay||null,
+      profile:{...v.profile,name:history.fields?.profile??v.profile.edition?.title??
+        (v.profileId.startsWith('plan-')?'غير موثق':v.profile.name)}};
+  });
 }

@@ -20,7 +20,8 @@ function attachment(filename: string, csv: string) {
   return new NextResponse(csv, { headers: {
     'Content-Type': 'text/csv; charset=utf-8',
     'Content-Disposition': `attachment; filename="${filename}.csv"`,
-    'Cache-Control': 'no-store',
+    'Cache-Control': 'private, no-store',
+    'X-Content-Type-Options':'nosniff',
   } });
 }
 
@@ -104,6 +105,7 @@ export async function GET(
           'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
           'Content-Disposition': 'attachment; filename="vouchers-' + id + '-part-' + (index + 1) + '.xlsx"',
           'Cache-Control': 'private, no-store',
+          'X-Content-Type-Options':'nosniff',
         } });
       }
       if (job.format === 'csv') {
