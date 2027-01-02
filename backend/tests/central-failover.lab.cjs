@@ -399,7 +399,7 @@ async function main(){
      assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
      console.log('PASS M35 no new edition or stock with plans disabled, prior 500 MiB authorization, Start and Stop retained, 501 MiB consumption and one sale');
      process.env.TENANT_PLANS_ENABLED='true';
-     async function admit(quota,minutes){
+     async function admit(quota,minutes,externalNas=false){
        const edition=await plan({op:'create',input:{...input,quota:quota===null?null:String(quota),minutes}});
        await publish(edition);
        const ref='BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
@@ -408,7 +408,7 @@ async function main(){
        expected=undefined;session=randomUUID();expectedLimit=quota??'unlimited';
        const tag=packet(1,'auth');
        assert.ok(tag);
-       packet(1,'Start',0,tag);
+       if(!externalNas)packet(1,'Start',0,tag);
        return tag;
      }
      const size=5120*MiB;
@@ -433,29 +433,41 @@ async function main(){
      // this extra suite of new post-measurement fixtures.
      if(!process.env.PLAN_SUSTAINED){
        for(const event of ['Accounting-Off','Accounting-On']){
-         const previous=await admit(1000*MiB,null);
-         packet(1,'Interim-Update',300*MiB,previous);
-         const records=()=>db.radacct.findMany({where:{username:user,acctsessionid:session},
-           orderBy:{radacctid:'asc'},select:{acctstoptime:true,acctinputoctets:true}});
-         assert.equal((await records())[0].acctstoptime,null);
-         await new Promise(resolve=>setTimeout(resolve,1100));
-         packet(1,event,0);
-         const [closed]=await records();
-         assert.ok(closed.acctstoptime);
-         assert.equal(closed.acctinputoctets,BigInt(300*MiB));
-         expectedLimit=700*MiB;
-         const replacement=packet(1,'auth');
-         assert.ok(replacement && replacement!==previous);
-         packet(1,'Start',0,replacement);
-         packet(1,'Stop',275*MiB,previous);
-         const overlap=await records();
-         assert.equal(overlap.length,2);
-         assert.deepEqual(overlap[0],closed);
-         assert.equal(overlap[1].acctstoptime,null);
-         packet(1,'Stop',80*MiB,replacement);
-         assert.deepEqual((await records()).map(r=>r.acctinputoctets),[BigInt(300*MiB),BigInt(80*MiB)]);
-         assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
-         console.log('PASS D05 '+event+' without Stop, same port and reused ID, new Class, old Stop, 300 + 80 MiB, one receipt');
+         const boot=require('./loopback-nas.lab.cjs');
+         let nas=boot();
+         try{
+           const previous=await admit(1000*MiB,null,true);
+           await nas.send('Start',0,{user,session,tag:previous});
+           assert.equal(await nas.send('Interim-Update',300*MiB),300*MiB);
+           const records=()=>db.radacct.findMany({where:{username:user,acctsessionid:session},
+             orderBy:{radacctid:'asc'},select:{acctstoptime:true,acctinputoctets:true}});
+           assert.equal((await records())[0].acctstoptime,null);
+           await sleep(1100);
+           if(event==='Accounting-Off')await nas.send(event);
+           await nas.powerOff(); // no Stop and no surviving local counter
+           if(event==='Accounting-On'){
+             packet(2,'auth',0,undefined,true);
+             assert.equal((await records())[0].acctstoptime,null);
+           }
+           nas=boot();
+           if(event==='Accounting-On')assert.equal(await nas.send(event),0);
+           const [closed]=await records();
+           assert.ok(closed.acctstoptime);
+           assert.equal(closed.acctinputoctets,BigInt(300*MiB));
+           expectedLimit=700*MiB;
+           const replacement=packet(1,'auth');
+           assert.ok(replacement && replacement!==previous);
+           assert.equal(await nas.send('Start',0,{user,session,tag:replacement}),0);
+           packet(1,'Stop',275*MiB,previous);
+           const overlap=await records();
+           assert.equal(overlap.length,2);
+           assert.deepEqual(overlap[0],closed);
+           assert.equal(overlap[1].acctstoptime,null);
+           assert.equal(await nas.send('Stop',80*MiB),80*MiB);
+           assert.deepEqual((await records()).map(r=>r.acctinputoctets),[BigInt(300*MiB),BigInt(80*MiB)]);
+           assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
+           console.log('PASS D05 virtual NAS process killed and restarted, '+event+' without Stop, same port and reused ID, new Class, old Stop, 300 + 80 MiB, one receipt');
+         }finally{await nas.powerOff();}
        }
        for(const expired of [false,true]){
          const tag=await admit(60*MiB,1);
