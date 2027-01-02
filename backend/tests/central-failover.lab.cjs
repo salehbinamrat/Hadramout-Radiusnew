@@ -83,7 +83,11 @@ async function main(){
  const packet=(peer,stage,n,tag,deny=false,dual=false)=>{
   const auth=stage==='auth';
   const lines=['Packet-Src-IP-Address = 127.0.0.'+peer,'User-Name = "'+user+'"','NAS-Port = 8','Calling-Station-Id = 02:00:00:00:00:0'+peer,'NAS-IP-Address = 127.0.0.'+peer,'Message-Authenticator = 0x00'];
-  if(auth)lines.push((pap?'User':'CHAP')+'-Password = "'+(invalid?'invalid-lab':(password??user))+'"');
+  if(stage==='Accounting-On'||stage==='Accounting-Off'){
+    // NAS-wide event, not a user counter. Preserve authenticated transport.
+    lines.splice(1,3);
+    lines.push('Acct-Session-Id = "'+randomUUID()+'"','Acct-Status-Type = '+stage);
+  }else if(auth)lines.push((pap?'User':'CHAP')+'-Password = "'+(invalid?'invalid-lab':(password??user))+'"');
   else lines.push('Acct-Session-Id = "'+session+'"','Acct-Status-Type = '+stage,...(tag?['Class = '+tag]:[]),
      'Acct-Session-Time = '+(oneWay?Math.floor(n/1048576):n),'Acct-Input-Octets = '+(n%4294967296),'Acct-Input-Gigawords = '+Math.floor(n/4294967296),'Acct-Output-Octets = '+(oneWay?0:2*n),'Framed-IP-Address = 192.0.2.8');
   const args=port=>['-d',process.env.FR,'-D',process.env.LAB_DICTIONARY,'-r','1','-t','4','-x','-S',process.env.LAB_SECRET_FILE+peer,'127.0.0.1:'+(port+(auth?0:1)),auth?'auth':'acct'];
@@ -428,6 +432,31 @@ async function main(){
      // Keep the control and loaded measurement intervals independent of
      // this extra suite of new post-measurement fixtures.
      if(!process.env.PLAN_SUSTAINED){
+       for(const event of ['Accounting-Off','Accounting-On']){
+         const previous=await admit(1000*MiB,null);
+         packet(1,'Interim-Update',300*MiB,previous);
+         const records=()=>db.radacct.findMany({where:{username:user,acctsessionid:session},
+           orderBy:{radacctid:'asc'},select:{acctstoptime:true,acctinputoctets:true}});
+         assert.equal((await records())[0].acctstoptime,null);
+         await new Promise(resolve=>setTimeout(resolve,1100));
+         packet(1,event,0);
+         const [closed]=await records();
+         assert.ok(closed.acctstoptime);
+         assert.equal(closed.acctinputoctets,BigInt(300*MiB));
+         expectedLimit=700*MiB;
+         const replacement=packet(1,'auth');
+         assert.ok(replacement && replacement!==previous);
+         packet(1,'Start',0,replacement);
+         packet(1,'Stop',275*MiB,previous);
+         const overlap=await records();
+         assert.equal(overlap.length,2);
+         assert.deepEqual(overlap[0],closed);
+         assert.equal(overlap[1].acctstoptime,null);
+         packet(1,'Stop',80*MiB,replacement);
+         assert.deepEqual((await records()).map(r=>r.acctinputoctets),[BigInt(300*MiB),BigInt(80*MiB)]);
+         assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
+         console.log('PASS D05 '+event+' without Stop, same port and reused ID, new Class, old Stop, 300 + 80 MiB, one receipt');
+       }
        for(const expired of [false,true]){
          const tag=await admit(60*MiB,1);
          packet(1,'Stop',60*MiB,tag);
