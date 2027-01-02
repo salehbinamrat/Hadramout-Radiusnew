@@ -173,7 +173,11 @@ echo configured
 runNode=(node --conditions=react-server --import tsx)
 cd backend
 case "${LAB_SCENARIO:-failover}" in
-  plans) "${runNode[@]}" tests/plan-editions.lab.cjs; exit ;;
+  plans)
+    "${runNode[@]}" tests/plan-editions.lab.cjs
+    source ../scripts/tenant-restore.lab.sh
+    verify_tenant_restore phase_radsql "$dbpid"
+    exit ;;
   coa) "${runNode[@]}" tests/coa-loopback.lab.cjs; exit ;;
   devices) "${runNode[@]}" --test tests/antenna-starlink.lab.cjs; exit ;;
   direct) "${runNode[@]}" --test tests/direct-enrollment.lab.cjs; exit ;;

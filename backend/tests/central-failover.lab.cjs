@@ -457,6 +457,25 @@ async function main(){
          }
        }
        console.log('PASS D07 combined data/time HR02, calendar/data/time HR04, one ledger row per denied account');
+       {
+         const ref='BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
+         const fresh=await plan({op:'create',input});
+         await publish(fresh);
+         await generateVouchers({...request,profileId:fresh.profileId,batchCode:ref},{user:actor});
+         const unused=await db.hotspotVoucher.findFirstOrThrow({where:{batchCode:ref}});
+         const {voucherRemoval}=require('../src/server/services/voucher-removal.ts');
+         const remove=action=>voucherRemoval(db,{admin:rootScope},{scope:'selected',filters:{},ids:[unused.id],...action});
+         const preview=await remove({action:'preview'});
+         assert.equal(preview.hard,1);
+         await remove({action:'confirm',token:preview.token});
+         user=unused.code; session=randomUUID(); expected=undefined;
+         packet(1,'Stop',100);
+         packet(2,'auth',0,undefined,true);
+         assert.equal(await db.hotspotVoucher.count({where:{code:user}}),0);
+         assert.equal(await db.radcheck.count({where:{username:user}}),0);
+         assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),0);
+         console.log('PASS M33 hard removal of pristine stock, unsolicited Stop creates no card, access or revenue');
+       }
        const {previewEdition}=require('../src/server/owners/plan-preview.ts');
        const {extractText}=await import('unpdf');
        for(const mode of ['username_only','same','different']){

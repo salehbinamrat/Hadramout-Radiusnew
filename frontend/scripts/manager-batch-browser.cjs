@@ -17,7 +17,7 @@ module.exports=async function check({handler,revoke,checkStock,first,second,unpr
   const css=fs.readFileSync(process.env.OWNERS_CSS,'utf8');
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
   try{
-    for(const mode of ['ready','mixed','closed','blocked','revoked']){
+    for(const mode of ['ready','mixed','closed','blocked','stock','revoked']){
       const mixed=mode==='mixed';
       const page=await browser.newPage({viewport:{width:360,height:850}});
       page.setDefaultTimeout(9500);
@@ -37,6 +37,11 @@ module.exports=async function check({handler,revoke,checkStock,first,second,unpr
           if(action==='issueSplit')writes++;
           if(mode==='closed'&&action==='pdf')await opened;
           const response=await handler(req);
+          if(mode==='stock'&&action==='issue'&&response.ok){
+            writes++;
+            batches.push(data);
+            if(writes===1)return route.abort('failed'); // Commit, lose the receipt.
+          }
           if(action==='pdfAccess')checks.push([data.purpose,response.status]);
           if(!response.ok)errors.push([action,response.status]);
           if(action==='issueSplit'&&response.ok)batches.push(...(await response.clone().json()).batches);
@@ -64,6 +69,35 @@ module.exports=async function check({handler,revoke,checkStock,first,second,unpr
       const form=page.locator('fieldset').filter({hasText:'إصدار كروت مركزية'}).last();
       const click=name=>form.getByRole('button',{name,exact:true}).click();
       await click('تحميل الباقات والوجهات');
+      if(mode==='stock'){
+        page.setDefaultTimeout(90000);
+        await form.getByRole('checkbox',{name:/محطة r1/}).check();
+        await form.getByLabel('الباقة',{exact:true}).selectOption(first);
+        const quantity=form.getByRole('spinbutton');
+        const review=form.getByRole('button',{name:'معاينة النطاق'});
+        for(const n of [1999,2000,2001,5000,10000,25000,25001]){
+          await quantity.fill(String(n));
+          assert.equal(await review.isEnabled(),n<=25000);
+        }
+        await quantity.fill('2001');
+        await click('معاينة النطاق');
+        const issue='تأكيد إصدار المخزون فقط';
+        await click(issue);
+        await page.getByText(/تعذر تأكيد اكتمال الدفعة/).first().waitFor();
+        assert.equal(writes,1);
+        await click(issue);
+        await form.getByRole('button',{name:'دفعة جديدة'}).waitFor();
+        assert.deepEqual(errors,[]);
+        assert.deepEqual(batches.map(b=>b.part),[1,1,2]);
+        assert.equal(new Set(batches.map(b=>b.batchCode)).size,1);
+        assert.ok(batches.every(b=>b.stockOnly && b.total===2001));
+        await checkStock([batches[0]],true,2001);
+        assert.equal(await page.evaluate(()=>window.opens),0);
+        assert.equal(pdfs.length,0);
+        await page.close();
+        console.log('PASS M37 M38 Chromium 360 through real API, bounds 1999..25001, explicit stock 2001, first receipt lost, parts 1/1/2, one batch, no PDF');
+        continue;
+      }
       await form.getByLabel('نوع الإصدار').selectOption('split');
       await form.getByRole('checkbox',{name:/محطة r1/}).check();
       await form.getByRole('checkbox',{name:/محطة r2/}).check();

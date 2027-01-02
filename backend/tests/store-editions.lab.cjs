@@ -64,7 +64,36 @@ module.exports=async function storeCase(db,managePlans,actor,input,foreign){
     await assert.rejects(submit(990),/AMOUNT_MISMATCH/);
     await assert.rejects(submit(undefined),/STORE_RECONCILIATION/);
     assert.equal(await db.hotspotVoucher.count({where:{profileId}}),0);
-    await Promise.all([submit(1000),submit(1000)]);
+    // Lose a real HTTP acknowledgement *after* settlement commits. Use a
+    // test provider on loopback only. Nothing here authenticates a production
+    // webhook or mocks out the settlement transaction.
+    let deliveries=0;
+    const attempts=[];
+    const endpoint=require('node:http').createServer((req,res)=>{
+      req.resume();
+      const index=++deliveries;
+      attempts.push(submit(1000).then(()=>{
+        if(index===1)res.destroy();
+        else res.writeHead(204).end();
+      },()=>res.writeHead(500).end()));
+    });
+    try{
+      endpoint.listen(0,'127.0.0.1');
+      await require('node:events').once(endpoint,'listening');
+      const notify=()=>fetch('http://127.0.0.1:'+endpoint.address().port+'/notify',{method:'POST',signal:AbortSignal.timeout(30000)});
+      await assert.rejects(notify(),e=>e.cause?.code==='UND_ERR_SOCKET'||e.cause?.code==='ECONNRESET');
+      assert.equal(await db.voucherIssueBatch.count({where:{batchCode:saved.orderNumber,issued:2}}),1);
+      const before=await db.hotspotVoucher.findMany({where:{profileId},orderBy:{id:'asc'},select:{id:true}});
+      assert.equal(before.length,2);
+      const callbacks=await Promise.all([notify(),notify()]);
+      assert.deepEqual(callbacks.map(r=>r.status),[204,204]);
+      await Promise.all(attempts);
+      assert.equal(deliveries,3);
+      assert.deepEqual(await db.hotspotVoucher.findMany({where:{profileId},orderBy:{id:'asc'},select:{id:true}}),before);
+    }finally{
+      endpoint.closeAllConnections();
+      await new Promise(resolve=>endpoint.close(resolve));
+    }
     assert.equal(notifications,1);
     const ordersPath=resolve('src/app/api/evoucher/order/[token]/route.ts');
     const api={};
@@ -100,7 +129,7 @@ module.exports=async function storeCase(db,managePlans,actor,input,foreign){
     process.env.TENANT_STORE_ORGANIZATION_ID=foreign;
     assert.equal(await storeReceipt(db,saved,'delivery'),null);
     assert.equal((await recover()).status,403);
-    console.log('PASS private store authorized edition, wrong tenant denied, payment after offer close, 2 cards, 3 callbacks, 1 income 1000, 1 failed notification, exact token recovery, no duplicate on activation');
+    console.log('PASS private store authorized edition, wrong tenant denied, payment after offer close, 2 cards, lost HTTP acknowledgement followed by 2 concurrent retries and a post-activation replay, 1 income 1000, 1 failed notification, exact token recovery, no duplicate on activation');
   }finally{
     delete process.env.TENANT_STORE_ORGANIZATION_ID;
     delete process.env.TENANT_STORE_ENABLED;

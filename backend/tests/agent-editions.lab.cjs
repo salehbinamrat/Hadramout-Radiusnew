@@ -132,11 +132,16 @@ module.exports=async function privateSale(db,api,stubs,history){
     const sell=()=>registerCashSale(db,agentId,v.id,500);
     const sold=await Promise.all([sell(),sell()]);
     assert.equal(sold.filter(v=>v.replayed).length,1);
+    // No re-exposure of delivered credentials from a stock-only path.
+    assert.equal((await print(true)).status,409);
+    assert.equal(await count(),3);
+    assert.equal((await sell()).replayed,true);
     const {activateVoucher}=require('@/server/services/radius/voucher-activation');
     assert.equal(await activateVoucher(db,v.code,new Date()),'activated');
     const ledger=await db.transaction.findMany({where:{reference:{in:['cash-'+v.id,'VOUCHER-'+v.code,'COMMISSION-'+v.code]}},select:{amount:true,type:true}});
     assert.deepEqual(ledger.map(r=>[r.type,r.amount]).sort(),[['EXPENSE',35],['INCOME',500]]);
     assert.equal(await account(),535);
+    console.log('PASS J08 issue replay and wallet debit, commission, PDF recovery, sale replay, sold stock reprint blocked, activation, one 500/35 journal pair');
     const {requestVoucherAccess}=require('@/server/services/agent-access-request');
     const {changeVoucherAccess}=require('@/server/services/voucher-access');
     const scope={userId:root,username:'fixture',role:'SUPER_ADMIN',isGlobal:true,isDenied:false,allowedRouterIds:null,allowedAreaId:null};

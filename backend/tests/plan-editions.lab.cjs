@@ -355,9 +355,9 @@ async function run(){
       revoke:async()=>admin({action:'save',organizationId:a,userId:member.userId,version:member.version,
         futureConfirmed:true,policy:{active:true,web:true,app:true,startsAt:'2020-01-01T00:00:00.000Z',endsAt:null,
           grants:member.grants.filter(g=>g.operation!=='vouchers.print')}}),
-      checkStock:async(batches,mixed)=>{
+      checkStock:async(batches,mixed,quantity=1)=>{
         for(const [i,{batchCode}] of batches.entries()){
-          assert.equal(await db.hotspotVoucher.count({where:{batchCode,routerId:i?'r2':'r1'}}),1);
+          assert.equal(await db.hotspotVoucher.count({where:{batchCode,routerId:i?'r2':'r1'}}),quantity);
           const saved=await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode}});
           assert.equal(saved.printCount,mixed&&!i?0:1);
         }
