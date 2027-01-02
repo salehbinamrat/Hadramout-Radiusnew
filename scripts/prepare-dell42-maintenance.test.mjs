@@ -12,8 +12,8 @@ const git=(cwd,...args)=>execFileSync('git',['-c','core.hooksPath=/dev/null',...
 // Keep the old positive control pinned to the last released tree. Even matching
 // synthetic evidence must not authorize migrations beyond either signed interval.
 const unified45Tree='c45221113e0d653cb1bd027f7307bec41bd06634';
-for (const [rev,allowed,presence=false] of [['9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7',true],['HEAD',false],[unified45Tree,true,true],['HEAD',false,true]])
-test('offline package binds exact main and refuses missing or mismatched evidence before writing — '+rev+(presence?' presence':''),t=>{
+for (const [rev,allowed,presence=false,plans=false] of [['9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7',true],['HEAD',false],[unified45Tree,true,true],['HEAD',false,true],['HEAD',true,false,true]])
+test('offline package binds exact main and refuses missing or mismatched evidence before writing — '+rev+(plans?' plans50':presence?' presence':''),t=>{
   const folder=mkdtempSync(join(tmpdir(),'dell42-package-'));
   t.after(()=>rmSync(folder,{recursive:true,force:true}));
   const repo=join(folder,'repo'),evidence=join(folder,'reports');
@@ -26,20 +26,23 @@ test('offline package binds exact main and refuses missing or mismatched evidenc
   const pair=generateKeyPairSync('ed25519');
   const pem=pair.publicKey.export({type:'spki',format:'pem'});
   const pin=createHash('sha256').update(pem).digest('hex');
-  const prepare=name=>spawnSync(process.execPath,[join(repo,'scripts/prepare-dell42-maintenance.mjs'),pin,evidence,join(folder,name),...(presence?['--unified45']:[])],{cwd:repo,encoding:'utf8'});
+  const prepare=name=>spawnSync(process.execPath,[join(repo,'scripts/prepare-dell42-maintenance.mjs'),pin,evidence,join(folder,name),...(plans?['--plans50']:presence?['--unified45']:[])],{cwd:repo,encoding:'utf8'});
   assert.notEqual(prepare('missing').status,0);
   assert.equal(existsSync(join(folder,'missing')),false);
   const base={baseline:DELL42_BASE,target,node:'22.24.0',data:'synthetic',fromMigrations:42,toMigrations:43,releaseApproved:false};
   const checks={runtime:['baseline-build','candidate-build','prisma-migrate-deploy','schema-parity','original-columns-preserved','backup-restored','switch','failed-health','rollback-retains-post-upgrade-writes','reapply','freeradius-pap-available'],
     worker:['signed-maintenance-worker','four-pm2-services','interrupted-switch-recovery','systemd-boot-recovery','wrong-key-denied','expired-permit-denied','accounting-preserved','cloud-configuration-unchanged','central-rest-authentication','backend-outage-rejects','sql-accounting-during-backend-outage','legacy-request-barrier','committed-cleanup-recovery','radius-site-reloaded','sql-failure-no-ack','rest-after-sql-recovery']};
-  if(presence) {
-    Object.assign(base,{baseline:UNIFIED45.baseline,fromMigrations:43,toMigrations:45});
+  if(presence||plans) {
+    Object.assign(base,{baseline:UNIFIED45.baseline,fromMigrations:43,toMigrations:plans?50:45});
     checks.worker=checks.worker.filter(x=>x!=='radius-site-reloaded');
     checks.worker.push('radius-site-pinned','panel-boot-proof-preserved','unexpected-recovery-dropin-denied');
     for(const list of Object.values(checks))list.push('voucher-owner-preserved','legacy-billing-preserved');
   }
   let jobId=1;
-  for(const os of ['bookworm','trixie'])for(const [kind,passed] of Object.entries(checks))writeFileSync(join(evidence,kind+'-'+os+'.json'),JSON.stringify({...base,passed,qualification:{runId:123,jobId:jobId++,os,kind}}),{mode:0o600});
+  for(const os of ['bookworm','trixie'])for(const [kind,passed] of Object.entries(checks))writeFileSync(join(evidence,kind+'-'+os+'.json'),JSON.stringify({...base,passed,
+    environment:kind==='worker'?'disposable-debian-systemd-container':'disposable-debian-container',
+    ...(plans&&kind==='worker'?{candidate:target,candidateChecks:['valid-signature-wrong-migrations-denied','signed-43-to-50','legacy-radius-after-schema50','immutable-trigger-after-recovery','duplicate-stop-preserved','retirement-blocks-rollback']}:{}),
+    qualification:{runId:123,jobId:jobId++,os,kind}}),{mode:0o600});
   const bad=join(evidence,'worker-trixie.json'),good=readFileSync(bad);
   writeFileSync(bad,JSON.stringify({...JSON.parse(good),target:'0'.repeat(40)}));
   assert.notEqual(prepare('mismatch').status,0);
@@ -50,6 +53,11 @@ test('offline package binds exact main and refuses missing or mismatched evidenc
   writeFileSync(bad,readFileSync(join(evidence,'worker-bookworm.json')));
   assert.notEqual(prepare('duplicate-os').status,0);
   assert.equal(existsSync(join(folder,'duplicate-os')),false);
+  if(plans) {
+    writeFileSync(bad,JSON.stringify({...JSON.parse(good),candidateChecks:[]}));
+    assert.notEqual(prepare('manual-sql-only').status,0);
+    assert.equal(existsSync(join(folder,'manual-sql-only')),false);
+  }
   writeFileSync(bad,good);
   const before=git(repo,'status','--porcelain');
   const result=prepare('package');

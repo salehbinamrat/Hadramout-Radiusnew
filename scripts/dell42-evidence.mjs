@@ -1,8 +1,9 @@
 // Validate GitHub's read-only qualification records before exporting evidence.
-import {UNIFIED45,DELL42_BASE} from './dell42-maintenance-permit.mjs';
-export function qualificationReports(run,jobs,annotations,target,presence=false) {
-  const marker=presence?'UNIFIED45_REPORT=':'DELL42_REPORT=';
-  const route=presence?UNIFIED45:{baseline:DELL42_BASE,fromMigrations:42,toMigrations:43};
+import {checkPlansWorker,PLANS50,UNIFIED45,DELL42_BASE} from './dell42-maintenance-permit.mjs';
+export function qualificationReports(run,jobs,annotations,target,presence=false,plans=false) {
+  if(plans&&presence)throw Error('ambiguous route');
+  const marker=plans?'PLAN50_LAB_REPORT=':presence?'UNIFIED45_REPORT=':'DELL42_REPORT=';
+  const route=plans?PLANS50:presence?UNIFIED45:{baseline:DELL42_BASE,fromMigrations:42,toMigrations:43};
   if(!Number.isSafeInteger(run?.id)||run.id<1||!/^[a-f0-9]{40}$/.test(target)||run?.head_sha!==target||run?.head_branch!=='main'||
      run?.event!=='workflow_dispatch'||run?.path!=='.github/workflows/canonical-main-qualification.yml'||
      run?.repository?.full_name!=='salehbinamrat/Hadramout-Radiusnew'||run?.conclusion!=='success'||
@@ -31,8 +32,9 @@ export function qualificationReports(run,jobs,annotations,target,presence=false)
        value.environment!==environment||value.data!=='synthetic'||value.node!=='22.24.0'||
        value.fromMigrations!==route.fromMigrations||value.toMigrations!==route.toMigrations||value.releaseApproved!==false||
        !Array.isArray(value.passed)||!Array.isArray(value.notVerified))throw Error('qualification identity');
-    if(presence&&(!value.passed.includes('voucher-owner-preserved')||!value.passed.includes('legacy-billing-preserved')||
+    if((presence||plans)&&(!value.passed.includes('voucher-owner-preserved')||!value.passed.includes('legacy-billing-preserved')||
       (kind==='worker'&&!value.passed.includes('radius-site-pinned'))))throw Error('presence qualification');
+    if(plans&&kind==='worker')checkPlansWorker(value,target);
     outputs[kind+'-'+os+'.json']={...value,qualification:{runId:run.id,jobId:job.id,os,kind}};
   }
   return outputs;

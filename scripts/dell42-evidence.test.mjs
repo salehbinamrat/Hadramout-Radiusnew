@@ -51,3 +51,32 @@ test('presence receipts cannot be substituted by a legacy or PR report',()=>{
   annotations[2][0].message=annotations[2][0].message.replace('radius-site-pinned','radius-site-reloaded');
   assert.throws(()=>qualificationReports(run,jobs,annotations,target,true));
 });
+
+test('plans50 requires signed recovery on the candidate on both Debian releases',()=>{
+  const {run,jobs,annotations}=fixture();
+  const reports=()=>qualificationReports(run,jobs,annotations,target,false,true);
+  assert.throws(reports);
+  for(const [notice] of Object.values(annotations)){
+    const report=JSON.parse(notice.message.slice('DELL42_REPORT='.length));
+    notice.message='PLAN50_LAB_REPORT='+JSON.stringify({...report,baseline:UNIFIED45.baseline,
+      fromMigrations:43,toMigrations:50,candidate:target,passed:['voucher-owner-preserved','legacy-billing-preserved','radius-site-pinned'],
+      candidateChecks:['valid-signature-wrong-migrations-denied','signed-43-to-50','legacy-radius-after-schema50','immutable-trigger-after-recovery','duplicate-stop-preserved','retirement-blocks-rollback']});
+  }
+  assert.equal(Object.keys(reports()).length,4);
+  assert.throws(()=>qualificationReports(run,jobs,annotations,target,true));
+  for(const index of [2,4]){
+    const notice=annotations[index][0],good=notice.message;
+    for(const patch of [{candidate:'f'.repeat(40)},{toMigrations:45},{candidateChecks:[]},{releaseApproved:true}]){
+      notice.message='PLAN50_LAB_REPORT='+JSON.stringify({...JSON.parse(good.slice('PLAN50_LAB_REPORT='.length)),...patch});
+      assert.throws(reports);
+    }
+    notice.message=good;
+  }
+});
+
+test('two signed guests reserve GitHub step notices for their final reports', async()=>{
+  const {readFileSync}=await import('node:fs');
+  const scripts=['dell42-worker-lab.sh','dell42-worker-guest.sh'].map(name=>readFileSync(new URL(name,import.meta.url),'utf8'));
+  const commands=scripts.join('\n').match(/::notice::[A-Za-z0-9_]+/g);
+  assert.deepEqual(commands?.sort(),['::notice::DELEGATION46_WORKER_LAB','::notice::PLAN50_LAB_REPORT']);
+});

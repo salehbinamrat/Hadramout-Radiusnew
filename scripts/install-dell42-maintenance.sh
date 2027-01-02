@@ -36,14 +36,14 @@ case "$installed" in
 esac
 # The permit binds both the source archive and the already trusted publisher key.
 # Private signing material is never opened by the installer.
-read -r target digest < <(node --input-type=module - "$root" "$bundle" "$installed" <<'JS'
+read -r target digest transition < <(node --input-type=module - "$root" "$bundle" "$installed" <<'JS'
 import {readFileSync,lstatSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 const [root,bundle,installed]=process.argv.slice(2);
 try {
-  const {verifyMaintenancePermit}=await import(pathToFileURL(root+'/scripts/dell42-maintenance-permit.mjs'));
+  const {verifyMaintenancePermit,PLANS50}=await import(pathToFileURL(root+'/scripts/dell42-maintenance-permit.mjs'));
   for(const name of ['maintenance.json','maintenance.sig']) {
     const s=lstatSync(bundle+'/'+name);
     if(!s.isFile()||s.uid!==0||(s.mode&0o077)||s.size<1||s.size>4096)throw Error();
@@ -68,7 +68,7 @@ try {
   validatePermitReplacement('/var/lib/hadramout-update/private/dell42-maintenance.json',v,
     readFileSync(bundle+'/maintenance.sig'),pem,{installedCommit:installed,target,tree:git(['rev-parse','HEAD^{tree}']),
     archiveSha256:digest,archiveSize:archive.length,publisherSha256:createHash('sha256').update(pem).digest('hex')});
-  console.log(target+' '+digest);
+  console.log(target+' '+digest+' '+(v.format===PLANS50.format?'transition50':'transition'));
 } catch {console.error('MAINTENANCE_SIGNATURE_HOLD');process.exitCode=1;}
 JS
 )
@@ -77,7 +77,8 @@ if [[ -e $private/dell42-install.pending || -L $private/dell42-install.pending ]
   [[ ! -L $private/dell42-install.pending && $(stat -c '%u:%g:%a' "$private/dell42-install.pending") == 0:0:600 ]]
   [[ $(cat "$private/dell42-install.pending") == "$target" ]]
 fi
-(cd "$root"; node scripts/verify-dell42-maintenance.mjs transition "$installed" "$target")
+[[ $transition == transition || $transition == transition50 ]]
+(cd "$root"; node scripts/verify-dell42-maintenance.mjs "$transition" "$installed" "$target")
 cmp -s "$root/scripts/mobile-local-tls.py" /usr/local/lib/hadramout-mobile/helper.py
 systemctl is-active --quiet hadramout-mobile.socket
 cmp -s "$root/frontend/vps-install/hadramout-nas-sync.py" /usr/local/sbin/hadramout-nas-sync

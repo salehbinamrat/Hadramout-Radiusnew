@@ -15,6 +15,9 @@ if [ -e "$PRIVATE/dell42-install.pending" ] && [ "${1:-}" != --recover ]; then e
 readonly PRESENCE_BASE=9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7
 readonly DEVICES_BASE=903835eb662146e8b6b328b6c2bd9bce95645dda
 MAINTENANCE=false
+PLANS=false
+history_mode=history
+transition_mode=transition
 BASE_EXPANDED=false
 permit_mode=permit
 if [ "${1:-}" = --dell42-maintenance ]; then
@@ -64,7 +67,17 @@ source "$LIB/verify-deployment.sh"
 [[ "$TARGET" =~ ^[a-f0-9]{40}$ && "$DIGEST" =~ ^[a-f0-9]{64}$ ]] || exit 1
 if $MAINTENANCE; then
   [ -z "$OP" ] || exit 1
-  node "$LIB/verify-dell42-maintenance.mjs" "$permit_mode" "$TARGET" "$DIGEST" >/dev/null
+  verified=$(node "$LIB/verify-dell42-maintenance.mjs" "$permit_mode" "$TARGET" "$DIGEST")
+  # The policy comes only from the root verifier after signature validation.
+  # A committed journal can only finish cleanup. It cannot start expansion.
+  if [[ $permit_mode != committed ]]; then
+    read -r _ _ _ _ signed_policy _ <<<"$verified"
+    if [[ $signed_policy == plans50-maintenance ]]; then
+      PLANS=true
+      history_mode=history50
+      transition_mode=transition50
+    fi
+  fi
 fi
 exec 8>"$PRIVATE/worker.lock"
 flock -n 8 || exit 1
@@ -88,7 +101,7 @@ status() {
 }
 step() { STEP=$1;status running "$STEP" "" ""; }
 read_database() {
-  DB=$(as_app node -e 'const fs=require("node:fs"),u=require("node:util");const e=u.parseEnv(fs.readFileSync(process.argv[1],"utf8"));const d=new URL(e.DATABASE_URL);if(d.protocol!=="mysql:"||!["localhost","127.0.0.1"].includes(d.hostname)||!["","3306"].includes(d.port)||d.searchParams.has("socket")||!/^\/[A-Za-z0-9_]+$/.test(d.pathname))process.exit(1);if(e.UPLOAD_DIR&&e.UPLOAD_DIR!=="/var/data/salfanet/uploads")process.exit(1);process.stdout.write(d.pathname.slice(1))' "$APP/.env") || return 1
+  DB=$(as_app node -e 'const fs=require("node:fs"),u=require("node:util");const e=u.parseEnv(fs.readFileSync(process.argv[1],"utf8"));const d=new URL(e.DATABASE_URL);if(d.protocol!=="mysql:"||!["localhost","127.0.0.1"].includes(d.hostname)||!["","3306"].includes(d.port)||d.searchParams.has("socket")||!/^\/[A-Za-z0-9_]+$/.test(d.pathname))process.exit(1);if(e.UPLOAD_DIR&&e.UPLOAD_DIR!=="/var/data/salfanet/uploads")process.exit(1);process.stdout.write(d.pathname.slice(1))' "${1:-$APP}/.env") || return 1
   [[ "$DB" =~ ^[A-Za-z0-9_]+$ ]]
 }
 # Never retain a successful status on boot on the strength of HEAD alone.
@@ -98,7 +111,7 @@ schema_matches() {
 dell42_history() {
   mariadb --no-defaults --protocol=socket --socket=/run/mysqld/mysqld.sock -uroot -BN "$DB" \
     -e "SELECT migration_name,checksum,IF(finished_at IS NULL,0,1),DATE_FORMAT(started_at,'%Y%m%d%H%i%s.%f') FROM _prisma_migrations WHERE rolled_back_at IS NULL ORDER BY started_at" |
-    as_app node "$LIB/verify-dell42-maintenance.mjs" history "$APP" "$1" || return 1
+    as_app node "$LIB/verify-dell42-maintenance.mjs" "$history_mode" "${2:-$APP}" "$1" || return 1
   [ "$(mariadb --no-defaults --protocol=socket --socket=/run/mysqld/mysqld.sock -uroot -BN "$DB" \
     -e "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND EVENT_OBJECT_TABLE='radacct'
         AND ACTION_TIMING='BEFORE' AND EVENT_MANIPULATION='UPDATE'
@@ -110,7 +123,7 @@ recovery_database() {
   if $MAINTENANCE &&
       [ "$(as_app git -C "$APP" rev-parse HEAD)" = "$LOCAL" ]; then
     case "$LOCAL" in
-      "$PRESENCE_BASE") before=43; after=45 ;;
+      "$PRESENCE_BASE") before=43; after=45; if $PLANS; then after=50; fi ;;
       "$DEVICES_BASE") before=42; after=43 ;;
       *) return 1 ;;
     esac
@@ -207,6 +220,40 @@ recover() {
   if [ "$boot" != boot ]; then
     if ! stop_services "${SERVICES[@]}"; then status error rollback rollback "";return 1;fi
   fi
+  # A 43 binary cannot enforce a retirement, new edition or delegated
+  # inventory. Fail closed before restoring files, including on boot.
+  if $PLANS; then
+    local incompatible probe original=$APP
+    if [[ -d $previous && ! -L $previous ]]; then
+      original=$previous
+      read_database "$previous" || return 1
+    else
+      read_database || return 1
+    fi
+    # MariaDB and recovery may start concurrently after a power cut.
+    for probe in {1..50}; do
+      if mariadb --no-defaults --protocol=socket --socket=/run/mysqld/mysqld.sock -uroot "$DB" -e 'SELECT 1' >/dev/null; then break; fi
+      sleep 1
+    done
+    # A backup failure before any DDL must still recover the original binary.
+    if [[ ! -e $previous && ! -e $PRIVATE/expansion.pending ]] && dell42_history 43; then
+      incompatible=0
+    else
+      [[ ! -e $PRIVATE/expansion.pending ]] || return 1
+      dell42_history 50 "$original" || return 1
+      incompatible=$(mariadb --no-defaults --protocol=socket --socket=/run/mysqld/mysqld.sock -uroot -BN "$DB" -e "
+      SELECT EXISTS(SELECT 1 FROM hotspot_vouchers WHERE retired_at IS NOT NULL)
+          OR EXISTS(SELECT 1 FROM voucher_retirements)
+          OR EXISTS(SELECT 1 FROM voucher_transfer_rights)
+          OR EXISTS(SELECT 1 FROM voucher_protection)
+          OR EXISTS(SELECT 1 FROM plan_editions)
+          OR EXISTS(SELECT 1 FROM plan_policies)
+          OR EXISTS(SELECT 1 FROM management_memberships)
+          OR EXISTS(SELECT 1 FROM management_resources)
+          OR EXISTS(SELECT 1 FROM voucher_usage_bindings)") || return 1
+    fi
+    [[ $incompatible == 0 ]] || { status error rollback rollback ""; return 1; }
+  fi
   if ! bash "$LIB/swap-dirs.sh" restore "$APP" "$stage" "$previous"; then status error rollback rollback "";return 1;fi
   if ! sync -f "$PARENT" || ! verify_restored_head; then status error rollback rollback "";return 1;fi
   if [ "$boot" = boot ]; then
@@ -293,10 +340,14 @@ read -r tree bytes from_version to_version policy restore_source <<<"$approved"
 case "$policy" in
   unchanged) verify_history "$APP" ;;
   airmax-24-to-25) [ "$restore_source" = "-" ] ;;
-  dell42-maintenance|unified45-maintenance)
+  dell42-maintenance|unified45-maintenance|plans50-maintenance)
     $MAINTENANCE || exit 1
     [ "$restore_source" = "-" ]
-    if [[ $policy == unified45-maintenance ]]; then
+    [[ $policy == "$signed_policy" ]]
+    if [[ $policy == plans50-maintenance ]]; then
+      $PLANS && [[ $LOCAL == "$PRESENCE_BASE" ]] || exit 1
+      before=43; after=50
+    elif [[ $policy == unified45-maintenance ]]; then
       [[ $LOCAL == "$PRESENCE_BASE" ]]
       before=43; after=45
     else
@@ -332,7 +383,7 @@ as_app git -C "$STAGE" archive --format=tar "$TARGET" |
 # A separate signature policy admits only the pinned additive transition.
 transition() {
   if $MAINTENANCE; then
-    as_app bash -ec 'cd "$1"; exec node "$2" transition "$3" "$4"' bash "$STAGE" "$LIB/verify-dell42-maintenance.mjs" "$LOCAL" "$TARGET"
+    as_app bash -ec 'cd "$1"; exec node "$2" "$5" "$3" "$4"' bash "$STAGE" "$LIB/verify-dell42-maintenance.mjs" "$LOCAL" "$TARGET" "$transition_mode"
     return $?
   fi
   as_app bash -ec 'cd "$1"; shift; exec node --experimental-strip-types --no-warnings "$@"' bash \
@@ -402,9 +453,15 @@ sync -f "$PRIVATE"
 stop_services "${SERVICES[@]}"
 mkdir -m 700 "$BACKUP"
 if [ "$expand" = 1 ]; then
-  if [[ $policy == unified45-maintenance ]] && $MAINTENANCE; then
+  if [[ $policy == unified45-maintenance || $policy == plans50-maintenance ]] && $MAINTENANCE; then
     as_app cat "$STAGE/backend/prisma/migrations/20261231000100_starlink_billing/migration.sql" >"$BACKUP/billing44.sql"
     as_app cat "$STAGE/backend/prisma/migrations/20270101000100_central_presence/migration.sql" >"$BACKUP/presence45.sql"
+    if $PLANS; then
+      mkdir -m 700 "$BACKUP/plans50"
+      for name in 20270101000200_network_delegation 20270101000300_radius_remediation 20270101000400_router_custody 20270101000500_voucher_retirement 20270101000600_plan_editions; do
+        as_app cat "$STAGE/backend/prisma/migrations/$name/migration.sql" >"$BACKUP/plans50/$name.sql"
+      done
+    fi
   elif $MAINTENANCE; then
     as_app cat "$STAGE/backend/prisma/migrations/20261230000100_antenna_starlink/migration.sql" >"$BACKUP/dell42.sql"
   else

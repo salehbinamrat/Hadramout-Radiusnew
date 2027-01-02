@@ -10,16 +10,31 @@ export const UNIFIED45=Object.freeze({
   billingMigrationSha256:'fda165a34658eb2a76cc9e777fdf30a1d054a21104850d969ab6d8d86b750730',
   migrationSha256:'2cc427eb61a9fde4366f1cb8d1b5b63377e27748422e97c88f289fc5e5f5d166',
 });
+// Distinct domain. Bind the entire ordered manifest, including every
+// historical digest, rather than signing only the seventh new migration.
+export const PLANS50=Object.freeze({
+  format:'hadramout-plans-50/v1',baseline:UNIFIED45.baseline,
+  fromVersion:'24.0.12',version:'24.0.15',fromMigrations:43,toMigrations:50,
+  manifestSha256:'5738c2623317789c2842ddfd750bcc0320b7db3909ac65b99a617e840dbc1d03',
+  migrationSha256:'9740970169c2411fa5353e1063537b8b1540d728a8de2fe0e656ac1045da9dab',
+});
+export function checkPlansWorker(value,target) {
+  if(value.candidate!==target||!Array.isArray(value.candidateChecks)||
+     !['valid-signature-wrong-migrations-denied','signed-43-to-50','legacy-radius-after-schema50',
+       'immutable-trigger-after-recovery','duplicate-stop-preserved','retirement-blocks-rollback'].every(x=>value.candidateChecks.includes(x)))
+    throw Error('missing signed 50 worker proof');
+}
 const keys=['format','repository','baseline','target','tree','archiveSha256','archiveSize','fromVersion','version',
   'migrationSha256','fromMigrations','toMigrations','publisherSha256','expiresAt'];
 const hex=(x,n)=>typeof x==='string'&&new RegExp('^[a-f0-9]{'+n+'}$').test(x);
 export function maintenanceMessage(value) {
   const presence=value?.format===UNIFIED45.format;
-  const route=presence?UNIFIED45:{
+  const plans=value?.format===PLANS50.format;
+  const route=plans?PLANS50:presence?UNIFIED45:{
     format:'hadramout-dell42-maintenance/v1',baseline:DELL42_BASE,fromVersion:'24.0.9',
     migrationSha256:DELL42_MIGRATION,fromMigrations:42,toMigrations:43,
   };
-  const fields=presence?[...keys,'billingMigrationSha256']:keys;
+  const fields=plans?[...keys,'manifestSha256']:presence?[...keys,'billingMigrationSha256']:keys;
   if(!value||Array.isArray(value)||Object.keys(value).length!==fields.length||
      !fields.every(k=>Object.hasOwn(value,k))||!Object.entries(route).every(([k,v])=>value[k]===v)||
      value.repository!=='salehbinamrat/Hadramout-Radiusnew'||

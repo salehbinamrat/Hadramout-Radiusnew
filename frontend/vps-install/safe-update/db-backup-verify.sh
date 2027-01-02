@@ -49,6 +49,27 @@ trigger_sql="SELECT TRIGGER_NAME,EVENT_MANIPULATION,EVENT_OBJECT_TABLE,ACTION_TI
 "${main[@]}" --execute="$trigger_sql" >"$out/triggers.source"
 "${restore[@]}" --execute="$trigger_sql" >"$out/triggers.restored"
 cmp -s "$out/triggers.source" "$out/triggers.restored" || exit 1
+# A schema-50 restore requires the entire 44..50 chain. No wildcard
+# discovery or unverified directory entries are executed on the restore.
+plans=false
+if [[ -e $out/plans50 || -L $out/plans50 ]]; then
+  plans=true
+  [[ -d $out/plans50 && ! -L $out/plans50 && $(stat -c '%u:%a' "$out/plans50") == 0:700 ]]
+  [[ -f $out/billing44.sql && -f $out/presence45.sql ]]
+  scripts=(20270101000200_network_delegation.sql 20270101000300_radius_remediation.sql 20270101000400_router_custody.sql 20270101000500_voucher_retirement.sql 20270101000600_plan_editions.sql)
+  [[ $(find "$out/plans50" -mindepth 1 -maxdepth 1 -printf . | wc -c) == 5 ]]
+  for file in "${scripts[@]}"; do
+    [[ -f $out/plans50/$file && ! -L $out/plans50/$file && $(stat -c '%u:%a:%h' "$out/plans50/$file") == 0:600:1 ]]
+  done
+  (cd "$out/plans50"; sha256sum --check --strict - >/dev/null <<'PLAN_DIGESTS'
+02375b1dc08c461f2dc5042724f0170d177ddd59e760060573b0049653010707  20270101000200_network_delegation.sql
+dfb3a70a4a280ecd36ad8f7aecebc12c9549328878cdeec0bb9b61e38414f90a  20270101000300_radius_remediation.sql
+644f410992c03da4a43fb94dba9f104845b8dc04752054f50e2b111632593769  20270101000400_router_custody.sql
+866f256bc6bc70e05fa43093d0ecb4809afaa021c1c70aed0a07320f9a051060  20270101000500_voucher_retirement.sql
+9740970169c2411fa5353e1063537b8b1540d728a8de2fe0e656ac1045da9dab  20270101000600_plan_editions.sql
+PLAN_DIGESTS
+  )
+fi
 # Only the separately authorized Dell transition may supply this exact SQL.
 # It is replayed against the network-disabled restore, never the live socket.
 if [[ -e $out/billing44.sql || -L $out/billing44.sql || -e $out/presence45.sql || -L $out/presence45.sql ]]; then
@@ -80,6 +101,22 @@ SQL_DIGESTS
   "${restore[@]}" --execute="$trigger_sql" >"$out/triggers.expanded"
   [[ $(wc -l <"$out/triggers.expanded") == $((5+$(wc -l <"$out/triggers.source"))) ]]
   grep -vE '^hadramout_(nas_epoch|path_epoch|accounting_insert|accounting_update|receipt_progress)[[:space:]]' "$out/triggers.expanded" | cmp -s "$out/triggers.source" -
+  if $plans; then
+    for file in "${scripts[@]}"; do
+      "${restore[@]}" "$db" <"$out/plans50/$file"
+    done
+    expanded=$("${restore[@]}" --execute="SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$db' AND table_type='BASE TABLE'")
+    [[ $expanded == "$((count+24))" ]]
+    [[ $("${restore[@]}" "$db" -e 'SELECT COUNT(*) FROM hotspot_vouchers') == "$legacy" ]]
+    [[ $("${restore[@]}" "$db" -e 'SELECT EXISTS(SELECT 1 FROM hotspot_vouchers WHERE retired_at IS NOT NULL)
+       OR EXISTS(SELECT 1 FROM management_memberships) OR EXISTS(SELECT 1 FROM voucher_retirements)
+       OR EXISTS(SELECT 1 FROM plan_editions) OR EXISTS(SELECT 1 FROM plan_destinations)
+       OR EXISTS(SELECT 1 FROM plan_policies) OR EXISTS(SELECT 1 FROM admin_users WHERE role="NETWORK_ADMIN")') == 0 ]]
+    "${restore[@]}" "$db" -e 'SELECT 1 FROM voucher_nas_access LIMIT 0'
+    "${restore[@]}" --execute="$trigger_sql" >"$out/triggers.plans"
+    [[ $(wc -l <"$out/triggers.plans") == $((9+$(wc -l <"$out/triggers.expanded"))) ]]
+    grep -vE '^(management_invoice_origin|management_payment_origin|management_completed_origin|capture_invoice_area|capture_receipt_area|capture_settlement_area|capture_payment_origin|keep_voucher_retired|immutable_plan_terms)[[:space:]]' "$out/triggers.plans" | cmp -s "$out/triggers.expanded" -
+  fi
   printf '%s\n' "$expanded" >"$out/database-expanded-tables"
 elif [ -e "$out/dell42.sql" ]; then
   [ ! -e "$out/airmax.sql" ]

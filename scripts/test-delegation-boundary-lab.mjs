@@ -5,7 +5,7 @@ import {mkdtempSync, rmSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {git} from './publisher-repository.mjs';
-import {checkDelegationBoundary, checkReviewedInputs, checkIntegrationHistory, control} from './delegation-boundary-lab.mjs';
+import {checkDelegationBoundary, checkReviewedInputs, checkIntegrationHistory, checkPlansHistory, plansHead, control} from './delegation-boundary-lab.mjs';
 
 const head = git(['rev-parse', 'HEAD']);
 checkDelegationBoundary(head);
@@ -27,14 +27,26 @@ try {
   const base = '013925a9af84ba382a09c82d35008035d280a904';
   const commit = (snapshot, parent) => git(['-c','user.name=lab','-c','user.email=lab@example.invalid',
     'commit-tree',snapshot,'-p',parent,'-m','isolated protected tree rehearsal']);
-  const squash = commit(tree, base);
-  checkIntegrationHistory(squash);
-  checkIntegrationHistory(commit(tree, squash));
+  const reviewedTree = git(['rev-parse',plansHead+'^{tree}']);
+  const squash = commit(reviewedTree, base);
+  checkPlansHistory(squash);
+  checkPlansHistory(commit(reviewedTree, squash));
+  const qualified = commit(tree, plansHead);
+  checkIntegrationHistory(qualified);
+  const merge = snapshot => git(['-c','user.name=lab','-c','user.email=lab@example.invalid',
+    'commit-tree',snapshot,'-p',plansHead,'-p',qualified,'-m','synthetic PR rehearsal']);
+  checkIntegrationHistory(merge(tree));
+  assert.throws(() => checkIntegrationHistory(merge(reviewedTree)), assert.AssertionError);
+  checkIntegrationHistory(commit(tree, qualified));
   assert.throws(() => checkIntegrationHistory(commit(tree, control)), assert.AssertionError);
   console.log('PASS protected squash and descendant, reject wrong parent');
   git(['update-index','--add','--cacheinfo','100755',blob,access]);
-  const drift = commit(git(['write-tree']),base);
+  const drift = commit(git(['write-tree']),plansHead);
   assert.throws(() => checkIntegrationHistory(commit(tree, drift)), assert.AssertionError);
+  git(['read-tree', plansHead]);
+  git(['update-index','--add','--cacheinfo','100755',blob,access]);
+  const oldDrift = commit(git(['write-tree']),base);
+  assert.throws(() => checkPlansHistory(commit(reviewedTree, oldDrift)), assert.AssertionError);
   console.log('PASS reject changed protected mode in first integration even if reverted later');
   for (const [path, mode, oid] of [
     [queue, '100755', git(['rev-parse', 'HEAD:' + queue])],
@@ -48,6 +60,15 @@ try {
     ['backend/freeradius-config/extra.conf'],
     ['scripts/verify-dell42-maintenance.mjs'],
     ['scripts/dell42-worker-guest.sh'],
+    ['scripts/dell42-worker-lab.sh'],
+    ['scripts/dell42-maintenance-permit.mjs'],
+    ['scripts/install-dell42-maintenance.sh'],
+    ['scripts/sign-dell42-maintenance.sh'],
+    ['scripts/fetch-dell42-evidence.mjs'],
+    ['scripts/prepare-dell42-maintenance.mjs'],
+    ['scripts/dell42-evidence.mjs'],
+    ['frontend/vps-install/safe-update/worker.sh', '100644', git(['rev-parse','HEAD:frontend/vps-install/safe-update/worker.sh'])],
+    ['frontend/vps-install/safe-update/db-backup-verify.sh'],
     ['deploy/migrations-v24.json'],
     ['deploy/check-migration-history.mjs'],
     ['backend/prisma/schema.prisma'],

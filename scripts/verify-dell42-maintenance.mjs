@@ -4,7 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {join,dirname} from 'node:path';
-import {verifyMaintenancePermit,UNIFIED45,DELL42_BASE,DELL42_MIGRATION} from './dell42-maintenance-permit.mjs';
+import {verifyMaintenancePermit,PLANS50,UNIFIED45,DELL42_BASE,DELL42_MIGRATION} from './dell42-maintenance-permit.mjs';
 import {readPermitState} from './dell42-permit-state.mjs';
 const lib=dirname(fileURLToPath(import.meta.url));
 const sha=x=>/^[a-f0-9]{40}$/.test(x||'');
@@ -59,6 +59,42 @@ function presenceTransition(base,target) {
     'scripts/install-mobile-local-tls.sh','backend/src/server/server-update-policy.ts',
     'backend/src/server/update-readiness.ts']);
 }
+// This route is selected only by a verified plans-50 permit. The default
+// transition continues to reject a schema-50 target under a schema-45 permit.
+function plansTransition(base,target) {
+  const reviewed='ea72cd49dad3d2d29ca41896d0140b787bcaa75c';
+  if(base!==PLANS50.baseline || target===reviewed ||
+     git(['rev-parse',base+'^{tree}'])!=='96bfc831261cef0e13e5794b924b4687d581bba0' ||
+     git(['rev-parse',reviewed+'^{tree}'])!=='c153d9da1d901d1828c33bc11bac205e9975927c' ||
+     git(['show',base+':VERSION'])!==PLANS50.fromVersion ||
+     git(['show',target+':VERSION'])!==PLANS50.version)throw Error();
+  git(['merge-base','--is-ancestor',base,reviewed]);
+  git(['merge-base','--is-ancestor',reviewed,target]);
+  const bytes=file=>execFileSync('git',['--no-replace-objects','cat-file','blob',target+':'+file]);
+  const raw=bytes('deploy/migrations-v24.json');
+  if(digest(raw)!==PLANS50.manifestSha256)throw Error();
+  const entries=Object.entries(JSON.parse(raw)).slice(43);
+  const paths=entries.map(([name,hash])=>{
+    const file='backend/prisma/migrations/'+name+'/migration.sql';
+    if(digest(bytes(file))!==hash)throw Error();
+    return 'A\t'+file;
+  });
+  if(paths.length!==7 || git(['diff','--no-renames','--name-status',base,target,'--','backend/prisma/migrations'])!==paths.join('\n'))throw Error();
+  // Pin the complete application, RADIUS, deployment, packages and installer
+  // trees to the reviewed integration except for these two exact helpers.
+  const helpers={
+    'frontend/vps-install/safe-update/db-backup-verify.sh':'b9ef31861b9d8a384b58eab44d833bc04a39791dde834d972ff0c1cb0eb6e1be',
+    'frontend/vps-install/safe-update/worker.sh':'8c5bfa63c0f5f1f09594c31effae80e71e9cc6935db96f6530fb441de777640b',
+  };
+  const changed=git(['diff','--no-renames','--name-status',reviewed,target,'--',
+    'backend','frontend','mobile','deploy','packages','VERSION','package.json','pnpm-lock.yaml',
+    'pnpm-workspace.yaml','scripts/mobile-local-tls.py','scripts/install-mobile-local-tls.sh',
+    'scripts/dell42-radius-site.py','scripts/dell42-supervisor-exchange.py','scripts/dell42-permit-state.mjs']);
+  if(changed!==Object.keys(helpers).map(name=>'M\t'+name).join('\n'))throw Error();
+  for(const [file,hash] of Object.entries(helpers)){
+    if(!git(['ls-tree',target,'--',file]).startsWith('100755 blob ')||digest(bytes(file))!==hash)throw Error();
+  }
+}
 try {
   const [mode,...args]=process.argv.slice(2);
   if(mode==='committed') {
@@ -84,7 +120,10 @@ try {
       installedCommit:value.baseline,target:args[0],archiveSha256:args[1],tree:value.tree,
       archiveSize:value.archiveSize,publisherSha256:createHash('sha256').update(pem).digest('hex'),
     },mode==='permit'?Date.now():value.expiresAt-1))throw Error();
-    console.log([value.tree,value.archiveSize,value.fromVersion,value.version,value.baseline===UNIFIED45.baseline?'unified45-maintenance':'dell42-maintenance','-'].join(' '));
+    console.log([value.tree,value.archiveSize,value.fromVersion,value.version,value.format===PLANS50.format?'plans50-maintenance':value.baseline===UNIFIED45.baseline?'unified45-maintenance':'dell42-maintenance','-'].join(' '));
+  } else if(mode==='transition50') {
+    if(args.length!==2||!sha(args[1]))throw Error();
+    plansTransition(...args);
   } else if(mode==='transition') {
     const [base,target]=args;
     if(args.length!==2||!knownBase(base)||!sha(target))throw Error();
@@ -117,19 +156,21 @@ try {
       'backend/src/server/services/mikrotik','deploy/migrations-v24.json','deploy/check-migration-history.mjs',
       'frontend/vps-install/hr_gateway.py','frontend/vps-install/hadramout-nas-sync.py',
       'scripts/mobile-local-tls.py','backend/src/server/server-update-policy.ts']);
-  } else if(mode==='history') {
+  } else if(mode==='history'||mode==='history50') {
     const [source,count]=args;
     if(args.length!==2)throw Error();
     const base=git(['-C',source,'rev-parse','HEAD']);
     if(!knownBase(base))throw Error();
     const presence=base===UNIFIED45.baseline;
     const before=presence?43:42;
-    const after=presence?UNIFIED45.toMigrations:43;
+    const plans=mode==='history50';
+    if(plans&&!presence)throw Error();
+    const after=plans?50:presence?UNIFIED45.toMigrations:43;
     if(![String(before),String(after)].includes(count))throw Error();
     git(['-C',source,'-c','core.fileMode=false','diff','--quiet','HEAD','--']);
     const manifest=JSON.parse(readFileSync(join(lib,'migrations-v24.json'),'utf8'));
     const names=Object.keys(manifest);
-    if(presence&&(digest(readFileSync(join(lib,'migrations-v24.json')))!==presenceManifest||
+    if(presence&&(digest(readFileSync(join(lib,'migrations-v24.json')))!==(plans?PLANS50.manifestSha256:presenceManifest)||
        names[43]!==billingName||names[44]!==presenceName||manifest[billingName]!==UNIFIED45.billingMigrationSha256||
        manifest[presenceName]!==UNIFIED45.migrationSha256))throw Error();
     if(names.length!==after||manifest['20261230000100_antenna_starlink']!==DELL42_MIGRATION)throw Error();
