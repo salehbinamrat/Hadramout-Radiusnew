@@ -343,16 +343,27 @@ async function run(){
   if(process.env.PLAN_SHOTS){
     const staffWeb=await staff('split-browser',['r1','r2']);
     const member=(await authority(db,staffWeb)).member;
-    const token=await db.$transaction(tx=>newSession(tx,member.userId,member.id,'web'));
+    let revision=member.version;
+    let token;
     const {NextRequest}=require('next/server');
     const {POST}=require('../src/app/api/network-manager/route.ts');
     const noArt=await make(actor,{...other,ids:['r1'],title:'مخزون تجريبي'});
     await change(actor,noArt,'publish');
+    await make(actor,{...other,ids:['r1'],title:'التحقق من النشر'});
     await require('../../frontend/scripts/manager-batch-browser.cjs')({
+      adjustPermission:async without=>{
+        if(without!=='initial'){
+          const updated=await admin({action:'save',organizationId:a,userId:member.userId,version:revision,
+            futureConfirmed:true,policy:{active:true,web:true,app:true,startsAt:'2020-01-01T00:00:00.000Z',endsAt:null,
+              grants:member.grants.filter(g=>g.operation!==without)}});
+          revision=updated.version;
+        }
+        token=await db.$transaction(tx=>newSession(tx,member.userId,member.id,'web'));
+      },
       first:discount.profileId,second:separate.profileId,unprinted:noArt.profileId,
       handler:request=>POST(new NextRequest(request.url(),{method:'POST',body:request.postData(),
         headers:{...request.headers(),cookie:'__Host-hr-network='+token}})),
-      revoke:async()=>admin({action:'save',organizationId:a,userId:member.userId,version:member.version,
+      revoke:async()=>admin({action:'save',organizationId:a,userId:member.userId,version:revision,
         futureConfirmed:true,policy:{active:true,web:true,app:true,startsAt:'2020-01-01T00:00:00.000Z',endsAt:null,
           grants:member.grants.filter(g=>g.operation!=='vouchers.print')}}),
       checkStock:async(batches,mixed,quantity=1)=>{

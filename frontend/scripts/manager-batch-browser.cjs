@@ -5,7 +5,7 @@ const {chromium}=require('playwright');
 const path=require('node:path');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
-module.exports=async function check({handler,revoke,checkStock,first,second,unprinted}){
+module.exports=async function check({handler,adjustPermission,revoke,checkStock,first,second,unprinted}){
   const frontend=path.resolve(__dirname,'..');
   const bundle=await build({
     stdin:{contents:`import {createRoot} from 'react-dom/client';
@@ -17,7 +17,9 @@ module.exports=async function check({handler,revoke,checkStock,first,second,unpr
   const css=fs.readFileSync(process.env.OWNERS_CSS,'utf8');
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
   try{
-    for(const mode of ['ready','mixed','closed','blocked','stock','revoked']){
+    for(const mode of ['initial','plans.view','plans.create','plans.edit','plans.publish','restored','ready','mixed','closed','blocked','stock','revoked']){
+      const policy=mode==='initial'||mode==='restored'||mode.startsWith('plans.');
+      if(policy)await adjustPermission(mode);
       const mixed=mode==='mixed';
       const page=await browser.newPage({viewport:{width:360,height:850}});
       page.setDefaultTimeout(9500);
@@ -67,6 +69,23 @@ module.exports=async function check({handler,revoke,checkStock,first,second,unpr
       },mode==='blocked');
       await page.addScriptTag({content:bundle.outputFiles[0].text});
       const form=page.locator('fieldset').filter({hasText:'إصدار كروت مركزية'}).last();
+      if(policy){
+        await form.waitFor();
+        const plans=page.locator('#owner-plans');
+        if(mode==='plans.view')assert.equal(await plans.count(),0);
+        else{
+          const button=name=>plans.getByRole('button',{name,exact:true});
+          await button('عرض الباقات').click();
+          await button('تحديث').first().waitFor();
+          for(const [op,name] of [['plans.create','إنشاء باقة'],['plans.edit','إصدار جديد'],['plans.publish','نشر']]){
+            assert.equal((await button(name).count())>0,mode!==op,mode+' / '+op);
+          }
+        }
+        assert.deepEqual(errors,[]);
+        await page.close();
+        console.log('PASS A02 manager browser 360, verified action visibility after server policy change',mode);
+        continue;
+      }
       const click=name=>form.getByRole('button',{name,exact:true}).click();
       await click('تحميل الباقات والوجهات');
       if(mode==='stock'){
