@@ -223,3 +223,40 @@ export function compileVisualDesignToHtml(params: {
   ${elementsHtml}
 </div>`;
 }
+
+/**
+ * Read only the exact inert grammar emitted by our old A4 compiler. Never
+ * construct a DOM, evaluate attributes or fetch an embedded image. The
+ * original did not store login mode, so the operator must review the draft.
+ */
+export function recoverLegacyLayout(html: string) {
+  if (typeof html !== 'string' || html.length > 65535) return null;
+  const lines = html.split('\n');
+  if (lines.length < 5 || lines.length > 36) return null;
+  const card = /data-cols="(\d+)" data-rows="(\d+)" data-margin="([\d.]+)" data-gap="([\d.]+)" style="position:relative;width:([\d.]+)mm;height:([\d.]+)mm;/.exec(lines[1]);
+  const fit = /object-fit:(contain|cover|fill);/.exec(lines[2])?.[1];
+  if (!card || (fit !== 'contain' && fit !== 'cover' && fit !== 'fill')) return null;
+  const [, columns, rows, marginMm, gapMm, width, height] = card.map(Number);
+  const items: CardElement[] = [];
+  for (const line of lines.slice(3, -1)) {
+    const parts = /^  <div dir="(?:ltr|rtl)" style="position:absolute;left:([\d.]+)mm;top:([\d.]+)mm;width:([\d.]+)mm;height:([\d.]+)mm;font-size:([\d.]+)pt;font-family:([^;"]+);font-weight:(400|700);text-align:(left|center|right);color:(#[0-9a-fA-F]{6});line-height:1.1;overflow:hidden;box-sizing:border-box">([^<>]+)<\/div>$/.exec(line);
+    if (!parts) return null;
+    const [, x, y, w, h, pt, fontFamily, weight, align, color, value] = parts;
+    const field = CARD_FIELDS.find(f => f.token === value);
+    if (!CARD_FONTS.some(f => f.value === fontFamily) || (!field && /[{}]/.test(value))) return null;
+    const text = field?.sample ?? value.replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+    items.push({
+      id: 'legacy-' + items.length, field: field?.key ?? 'custom', text,
+      x: Number(x), y: Number(y), width: Number(w), height: Number(h), fontPt: Number(pt),
+      fontFamily, bold: weight === '700', align: align as CardElement['align'], color,
+    });
+  }
+  if (!items.some(i => i.field === 'username')) return null;
+  const draft = {
+    size: { width, height }, fit, items,
+    mode: items.some(i => i.field === 'password') ? 'different' : 'username-only',
+    a4: { columns, rows, marginMm, gapMm, distribution: 'manual' },
+  } as const;
+  const roundTrip = compileVisualDesignToHtml({ ...draft, backgroundDataUrl: 'placeholder', backgroundPlaceholder: true });
+  return roundTrip === html ? draft : null;
+}

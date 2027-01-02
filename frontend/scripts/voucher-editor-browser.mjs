@@ -161,6 +161,10 @@ try{
  assert.equal(await page.getByRole('button',{name:'كلمة المرور',exact:true}).count(),1);
  console.log('CHECK: reload a saved server background and export the same bytes');
  await page.route('**/api/voucher-templates',route=>route.fulfill({json:[{
+   id:'legacy', name:'قديم', visualConfig:null, isDefault:false,
+   htmlTemplate:'<table><script>window.__legacyExecuted=true</script></table>',
+   backgroundImage:'data:image/png;base64,'+png,
+ },{
    id:'saved-template',name:'قالب محفوظ',htmlTemplate:'<div></div>',isDefault:true,profiles:[{id:'p1',name:'باقة'}],
    visualConfig:{size:design.size,mode:design.mode,fit:design.fit,items:design.items},
    backgroundImage:'data:image/png;base64,'+png,
@@ -169,6 +173,13 @@ try{
  await page.reload();
  const selector=page.getByRole('combobox',{name:'القوالب المحفوظة على الخادم'});
  await selector.locator('option[value="saved-template"]').waitFor({state:'attached'});
+ await selector.selectOption('legacy');
+ await page.getByText(/تعذّر تحويل القالب بدقة.*جدول، محتوى نشط/).waitFor();
+ assert.equal(await page.evaluate(()=>window.__legacyExecuted),undefined);
+ assert.equal(await page.getByRole('button',{name:'تحديث القالب على الخادم',exact:true}).isDisabled(),true);
+ await page.getByRole('button',{name:'نسخ القالب',exact:true}).click();
+ await page.getByText(/راجع الخلفية وحقل الرقم/).waitFor();
+ console.log('PASS J10 unsupported table and script inert, original locked, empty rebuild cannot be saved');
  await selector.selectOption('saved-template');
  assert.equal(await height.inputValue(),'19');
  await image.waitFor({state:'visible'});

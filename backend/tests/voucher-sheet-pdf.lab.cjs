@@ -96,7 +96,7 @@ async function run(){
    const name=entries.find(i=>i.field==='username');
    if(mode==='different')entries.push({...name,id:'password',field:'password',y:19,bold:false});
    const raw={version:2,name:'مختبر',fit:'fill',mode,items:entries,a4:layout.a4,size:layout.size,background};
-   const lengths=mode==='same'?Array.from({length:29},(_,i)=>4+i):[4,10,32];
+   const lengths=Array.from({length:29},(_,i)=>4+i);
    for(const length of lengths){
      const out=(await previewPdf(raw,length)).bytes;
      const words=await dimensions(out);

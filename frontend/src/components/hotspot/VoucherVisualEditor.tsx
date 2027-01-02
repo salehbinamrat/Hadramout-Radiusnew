@@ -17,6 +17,7 @@ import {
   acceptableCardImage,
   cardImageDimensionsAllowed,
   compileVisualDesignToHtml,
+  recoverLegacyLayout,
   type A4PrintSettings,
   type CardElement,
   type CardField,
@@ -289,25 +290,46 @@ export default function VoucherVisualEditor({
     setName(tpl.name);
     setIsDefault(tpl.isDefault);
     setLinkedProfileIds((tpl.profiles || []).map((p) => p.id));
-    const config = tpl.visualConfig;
+    let config = tpl.visualConfig;
+    const legacy = !config;
+    let background = tpl.backgroundImage || null;
+    let warning = '';
+    if (legacy) {
+      const draft = recoverLegacyLayout(tpl.htmlTemplate);
+      try {
+        const bitmap = designImageFromDataUrl(background);
+        if (!bitmap) throw new Error('background');
+        if (draft) config = parseCardDesign({version: 2, name: tpl.name, ...draft, background: bitmap});
+      } catch {
+        background = null;
+      }
+      const unsupported = [
+        /<table\b/i.test(tpl.htmlTemplate) && 'جدول',
+        /<(script|iframe|object)\b|\son\w+\s*=/i.test(tpl.htmlTemplate) && 'محتوى نشط',
+        /<style\b/i.test(tpl.htmlTemplate) && 'أنماط خارجية',
+        !background && 'خلفية غير متاحة أو غير متوافقة',
+      ].filter(Boolean).join('، ');
+      warning = config
+        ? 'استعدنا عناصر التصميم ومقاسات الورقة. راجع نمط الدخول قبل اعتماد النسخة لأن الملف القديم لا يحدده.'
+        : 'تعذّر تحويل القالب بدقة. أعد بناء العناصر يدويًا. ' + (unsupported || 'راجع الحقول والخطوط وتنسيق الورقة.');
+    }
     const nextSize = normalizeCardSize(config?.size ?? CARD_DEFAULT_SIZE);
     setSize(nextSize);
     setPreviewMode(config?.mode ?? 'different');
     setFit(config?.fit ?? 'contain');
     setA4(config?.a4 ?? DEFAULT_A4_SETTINGS);
-    setItems(Array.isArray(config?.items) ? config.items : [
+    setItems(Array.isArray(config?.items) ? config.items : legacy ? [] : [
       sampleCardElement('username', 'username-1', nextSize),
       constrainElement({ ...sampleCardElement('password', 'password-2', nextSize), y: 13 }, nextSize),
     ]);
     setField('username');
-    setBackgroundDataUrl(tpl.backgroundImage || null);
-    setImage(tpl.backgroundImage || null);
+    setBackgroundDataUrl(background);
+    setImage(background);
     setSelected(null);
-    const legacy = !config;
     setIsLegacyHtmlTemplate(legacy);
     setFileNotice(
       legacy
-        ? `هذا قالب HTML تقليدي. استخدم «نسخ القالب» لحفظ التصميم المرئي مع إبقاء الأصل.`
+        ? `${warning} هذا قالب HTML تقليدي. استخدم «نسخ القالب» لحفظ التصميم المرئي مع إبقاء الأصل.`
         : `تم تحميل القالب "${tpl.name}" من الخادم.`,
     );
     setError('');
@@ -339,8 +361,15 @@ export default function VoucherVisualEditor({
   async function saveToServer(asDuplicate = false) {
     if(!sheetLayout(size.width,size.height,a4)?.valid){setError('صحح توزيع ورقة A4 قبل الحفظ.');return;}
     if (fileLock.current) return;
-    if (editingTemplateId && !asDuplicate && isLegacyHtmlTemplate &&
-        !window.confirm('سيحل التصميم المرئي محل قالب HTML الأصلي. هل تريد استبداله؟')) return;
+    if (isLegacyHtmlTemplate) {
+      if (!asDuplicate) return;
+      if (!backgroundDataUrl || !items.some(i => i.field === 'username') ||
+          (previewMode === 'different' && !items.some(i => i.field === 'password'))) {
+        setError('راجع الخلفية وحقل الرقم وكلمة المرور المطلوبة قبل حفظ النسخة.');
+        return;
+      }
+      if (!window.confirm('هل راجعت نمط الدخول والتصميم والتوزيع؟ سيحفظ النظام نسخة مستقلة ويحتفظ بالأصل.')) return;
+    }
     fileLock.current = true;
     drag.current = null;
     setFileBusy(true);
@@ -368,7 +397,7 @@ export default function VoucherVisualEditor({
       const payload = {
         expectedUpdatedAt: editingTemplateId && !asDuplicate ? loadedVersion : undefined,
         name: targetName,
-        routerId: selectedRouterId && selectedRouterId !== 'all' && selectedRouterId !== 'global' ? selectedRouterId : null,
+        routerId: isLegacyHtmlTemplate ? editingRouterId : selectedRouterId && selectedRouterId !== 'all' && selectedRouterId !== 'global' ? selectedRouterId : null,
         htmlTemplate,
         visualConfig: { size, mode: previewMode, fit, items, a4 },
         backgroundImage: backgroundDataUrl,
@@ -667,7 +696,7 @@ export default function VoucherVisualEditor({
                 </option>
               ))}
             </select>
-            <button type="button" className={primaryBtn} disabled={fileBusy} onClick={() => void saveToServer(false)}>
+            <button type="button" className={primaryBtn} disabled={fileBusy || isLegacyHtmlTemplate} onClick={() => void saveToServer(false)}>
               {editingTemplateId ? 'تحديث القالب على الخادم' : 'حفظ القالب على الخادم'}
             </button>
             {editingTemplateId && (

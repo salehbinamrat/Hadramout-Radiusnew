@@ -182,3 +182,23 @@ test('V23 D09: saveVoucherTemplate enforces optimistic concurrency via expectedU
   );
   assert.equal(ok.id, 'tpl-1');
 });
+
+test('J10 copy-only legacy conversion never mutates original, default or linked profiles', async () => {
+  const original = {id:'old',routerId:'r1',visualConfig:null,isDefault:true,htmlTemplate:'<table></table>'};
+  const writes:string[]=[];
+  const db = {
+    $transaction: async (run: (client:unknown)=>Promise<unknown>) => run({
+      voucherTemplate:{
+        findUnique: async () => original,
+        update: async () => writes.push('content'),
+        updateMany: async () => writes.push('default'),
+      },
+      hotspotProfile:{updateMany: async () => writes.push('profile')},
+    }),
+  } as unknown as Parameters<typeof saveVoucherTemplate>[0];
+  await assert.rejects(saveVoucherTemplate(db,{name:'بديل',htmlTemplate:'<div>new</div>',
+    visualConfig:{mode:'username-only'},isDefault:true,profileIds:[]},'old'),
+    (e:unknown) => e instanceof Error && 'code' in e && e.code==='LEGACY_TEMPLATE_COPY_REQUIRED');
+  assert.deepEqual(writes,[]);
+  assert.equal(original.htmlTemplate,'<table></table>');
+});

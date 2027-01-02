@@ -66,3 +66,25 @@ test('M43 M44 independent enumeration of 20000 A4 layouts, asymmetric margins, R
   }
   assert.equal([480,480,40].reduce((s,q)=>s+sheetPages(q,60).pages,0),17);
 });
+
+import {compileVisualDesignToHtml, recoverLegacyLayout, sampleCardElement} from '../src/lib/voucher-visual-layout.ts';
+test('J10 recover only the legacy A4 compiler grammar, retaining content, alignment, fill and zero gaps',()=>{
+  const size={width:52.5,height:19.8};
+  const items=[sampleCardElement('username','u',size),{
+    ...sampleCardElement('custom','c',size),y:11,text:'نسخة & "تجريبية" <أ>'
+  }];
+  const params={size,items,mode:'username-only',fit:'fill',backgroundDataUrl:'placeholder',backgroundPlaceholder:true,
+    a4:{columns:4,rows:15,marginMm:0,gapMm:0,distribution:'manual'}};
+  const html=compileVisualDesignToHtml(params);
+  const layout=recoverLegacyLayout(html);
+  assert.ok(layout);
+  const recovered=parseCardDesign({...layout,version:2,name:'تجريبي',background:null});
+  assert.deepEqual(recovered.size,size);
+  assert.deepEqual(recovered.a4,params.a4);
+  assert.equal(recovered.items[1].text,items[1].text);
+  assert.equal(recovered.fit,'fill');
+  assert.equal(compileVisualDesignToHtml({...params,...recovered}),html);
+  for(const invalid of [html.replace('{{username}}','{{untrusted}}'),html.replace('monospace','unknown'),
+    html.replace('src=', 'onerror="alert(1)" src='),html+'<script></script>',html.replace('{{backgroundImage}}','https://example.invalid/x'),
+    '<table><tr></tr></table>'])assert.equal(recoverLegacyLayout(invalid),null);
+});
