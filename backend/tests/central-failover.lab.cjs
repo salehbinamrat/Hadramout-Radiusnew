@@ -634,7 +634,7 @@ async function main(){
          assert.equal(words.filter(w=>codes.delete(w)).length,n===167?4:6);
        }
        assert.equal(codes.size,0);
-     }finally{await proof.destroy();}
+     }finally{await proof.loadingTask.destroy();}
      console.log('PASS 1000 private PDF, 167 sheets of six, each original code once, concurrent dual Interim acknowledged');
    }else packet(1,'Interim-Update',300*MiB,admitted);
    packet(1,'Stop',300*MiB,admitted);
@@ -664,7 +664,7 @@ async function main(){
          const values=(await (await doc.getPage(1)).getTextContent()).items.map(t=>t.str);
          assert.ok(values.includes(user));
          return values;
-       }finally{await doc.destroy();}
+       }finally{await doc.loadingTask.destroy();}
      };
      const before=await read(await prepare(false));
      await plan({op:'archive',profileId:single.profileId,revision:2,reason:'اختبار إيقاف البيع'});
