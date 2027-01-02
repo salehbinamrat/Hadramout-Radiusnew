@@ -154,7 +154,10 @@ export function toNonNegativeInt(value: number | string | null | undefined): num
  * Format 64-bit byte count using unified binary IEC units (GiB/MiB/TiB) with English digits 0-9.
  */
 export function formatQuotaBytes(bytes: bigint | number | null | undefined, standard: 'IEC' | 'SI' = 'IEC'): string {
-  if (bytes === null || bytes === undefined) return 'غير محدود';
+  if (bytes === null) return 'غير محدود';
+  if (bytes === undefined || bytes < 0 || (typeof bytes === 'number' && !Number.isSafeInteger(bytes))) {
+    return 'غير موثق';
+  }
   const b = toNonNegativeBigInt(bytes);
   if (b === 0n) return '0 B';
   const divisor = standard === 'IEC' ? 1024n : 1000n;

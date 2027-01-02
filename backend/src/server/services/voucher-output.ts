@@ -5,7 +5,8 @@ import { voucherInputError } from './voucher-deletion';
 
 export const recognizedBatch = /^(?:BATCH-[a-f0-9]{24}|APP-\d{10,20}-\d{1,10}(?:-\d{1,5})?)$/;
 const labels: Record<string,string>={MINUTES:'دقيقة',HOURS:'ساعة',DAYS:'يوم',MONTHS:'شهر'};
-const interval=(n:number|null,unit:string)=>n==null?'غير محدود':n+' '+(labels[unit]??unit);
+const interval=(n:number|null,unit:string)=>n===null?'غير محدود':
+  Number.isSafeInteger(n)&&n>=0&&Object.hasOwn(labels,unit)?n+' '+labels[unit]:'غير موثق';
 const scales:Record<string,bigint>={B:1n,KB:1000n,MB:1000000n,GB:1000000000n,TB:1000000000000n,
   KiB:1024n,MiB:1048576n,GiB:1073741824n,TiB:1099511627776n};
 export function printedQuota(bytes:bigint|null,unit?:string|null){
@@ -20,9 +21,18 @@ export function printedQuota(bytes:bigint|null,unit?:string|null){
 type OutputRow={id:string;profileId:string;batchCode:string|null;voucherType:string};
 type Snapshot={name:string;profileId?:string;transferred?:boolean;unit?:string;mode?:string;
   usage:[string|null,number|null,string]; validity:[number,string]};
+// JSON null is the explicit unlimited sentinel in the stored usage tuple.
+// Missing, malformed or lossy historical numbers cannot establish that right.
+function historicalQuota(value:unknown,unit?:string){
+  if(value===null)return printedQuota(null,unit);
+  if(typeof value==='number'&&Number.isSafeInteger(value)&&value>=0)value=String(value);
+  if(typeof value!=='string'||!/^\d{1,20}$/.test(value))return 'غير موثق';
+  const bytes=BigInt(value);
+  return bytes===0n?'0 B':printedQuota(bytes,unit);
+}
 export function printFields(snapshot:Snapshot){
   return {profile:snapshot.name,validity:interval(...snapshot.validity),
-    quota:printedQuota(snapshot.usage[0]==null?null:BigInt(snapshot.usage[0]),snapshot.unit),
+    quota:historicalQuota(snapshot.usage[0],snapshot.unit),
     duration:interval(snapshot.usage[1],snapshot.usage[2])};
 }
 // Caller supplies already authorized rows. New parts persist original row IDs,

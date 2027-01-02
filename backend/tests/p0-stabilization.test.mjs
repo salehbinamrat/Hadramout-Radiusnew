@@ -36,6 +36,27 @@ const reply = { json: (body, options = {}) => ({ body, status: options.status ??
 const router = { id: 'nas-1', isActive: true, authMode: 'local' };
 const account = { accountId: 'local-1', username: 'local-1', accountAuthType: 'local', assignedRouterId: router.id, isRadiusManaged: false };
 
+test('M25 distinguish missing quota, explicit unlimited, exhausted and exact historical print values', () => {
+  const output = load('backend/src/server/services/voucher-output.ts', {
+    '@/server/db/client': {}, '@prisma/client': {Prisma:{}},
+    '@/lib/radius-quota': quota, './voucher-deletion': {voucherInputError: Error},
+  });
+  for (const unknown of [undefined, -1, NaN, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(quota.formatQuotaBytes(unknown), 'غير موثق');
+  }
+  const fields = (limit,unit) => output.printFields({
+    name:'edition', usage:[limit, 10, 'MINUTES'], validity:[7,'DAYS'], unit,
+  });
+  assert.equal(fields(null).quota,'غير محدود');
+  assert.equal(fields('0').quota,'0 B');
+  for (const invalid of [undefined,'','-1','NaN',1.2,Number.MAX_SAFE_INTEGER+1]) {
+    assert.equal(fields(invalid).quota,'غير موثق');
+  }
+  assert.equal(fields('3000000000','MB').quota,'3000 MB');
+  assert.equal(fields('3145728000','MiB').quota,'3000 MiB');
+  assert.equal(fields('9223372036854775807','B').quota,'9223372036854775807 B');
+});
+
 test('local writes deny absent ownership, missing scope, missing RADIUS classification and RADIUS accounts', () => {
   for (const candidate of [undefined, null, { ...account, isRadiusManaged: undefined }, { ...account, assignedRouterId: null }, { ...account, accountAuthType: 'radius' }, { ...account, isRadiusManaged: true }]) {
     assert.equal(guard.evaluateLocalHotspotWriteGuard(router, candidate).allowed, false);
