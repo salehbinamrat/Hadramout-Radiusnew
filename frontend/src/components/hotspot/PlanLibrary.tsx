@@ -14,11 +14,14 @@ export function savePlanData(value:unknown,name:string){
 type Entry={id:string;name:string;routerId:string;updatedAt:string};
 type Site={id:string;network:string;name:string};
 type Props={
+  shared?:{id:string;name:string;updatedAt:string;granted:boolean}[];
   sites:Site[];templates:Entry[];rights?:Record<string,string[]>;
   send:(payload:unknown)=>Promise<unknown>;
   update:(payload?:unknown)=>Promise<void>;
 };
-export function PlanLibrary({sites,templates,rights,send,update}:Props){
+export function PlanLibrary({shared=[],sites,templates,rights,send,update}:Props){
+  const [original,selectOriginal]=useState('');
+  const sourceArt=shared.find(t=>t.id===original);
   const [router,site]=useState(''),[selected,choose]=useState(''),[name,rename]=useState('');
   const [message,say]=useState(''),[pending,lock]=useState(false);
   const [columns,setColumns]=useState('4'),[rows,setRows]=useState('15'),[margin,setMargin]=useState('5'),[gap,setGap]=useState('0');
@@ -55,6 +58,19 @@ export function PlanLibrary({sites,templates,rights,send,update}:Props){
     }catch{say('تعذّر التحقق من القالب والصلاحيات. راجع البيانات وحدّث القائمة.')}
     finally{lock(false)}
   }
+  async function usePublicTemplate(task:'share'|'clone'){
+    if(pending||!sourceArt||!router)return;
+    const source={templateId:sourceArt.id,version:sourceArt.updatedAt};
+    if(task==='share'&&!window.confirm(sourceArt.granted
+      ?'إيقاف نسخ هذا القالب للجهة؟ تبقى النسخ السابقة محفوظة.'
+      :'السماح للجهة المختارة بنسخ هذا الإصدار من القالب العام؟'))return;
+    lock(true);
+    try{
+      await update(task==='share'?{op:'share_template',...source,allow:!sourceArt.granted}
+        :{op:'template',task,routerId:router,name,...source});
+      selectOriginal('');rename('');
+    }finally{lock(false)}
+  }
   return <details className="rounded-lg border p-3">
     <summary>مكتبة قوالب الراوترات</summary>
     <fieldset disabled={pending} className="flex flex-wrap items-center gap-3 py-2">
@@ -68,6 +84,16 @@ export function PlanLibrary({sites,templates,rights,send,update}:Props){
           {templates.filter(t=>t.routerId===router).map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
         <input aria-label="اسم التصميم" placeholder="اسم التصميم" value={name} maxLength={80} onChange={e=>rename(e.target.value)}/>
+        {!!shared.length&&can('clone')&&can('create')&&<div className="w-full flex flex-wrap items-center gap-3">
+          <select aria-label="القالب العام" className="max-w-full" value={original} onChange={e=>selectOriginal(e.target.value)}>
+            <option value="">اختر قالبًا عامًا</option>
+            {shared.map(t=><option value={t.id} key={t.id}>{t.name}{t.granted?' · مسموح بالنسخ':''}</option>)}
+          </select>
+          {sourceArt&&!rights&&<button type="button" onClick={()=>usePublicTemplate('share')}>
+            {sourceArt.granted?'إيقاف النسخ لهذه الجهة':'السماح لهذه الجهة بالنسخ'}
+          </button>}
+          {sourceArt?.granted&&<button type="button" disabled={!name.trim()} onClick={()=>usePublicTemplate('clone')}>نسخ القالب العام باسم التصميم</button>}
+        </div>}
         {can('create')&&<button disabled={!name.trim()} onClick={()=>run('create')}>إنشاء قالب رقم فقط · 60 كرتًا</button>}
         {can('create')&&can('import')&&can('manage_layout')&&<label>استيراد JSON
           <input type="file" className="max-w-full" accept=".json" onChange={e=>{const file=e.target.files?.[0];if(file)void run('import',file);e.target.value=''}}/></label>}

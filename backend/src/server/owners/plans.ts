@@ -1,7 +1,7 @@
 import {privateImportEnabled} from './import-editions';
 import {storeEnabled} from './store-editions';
 import {agentChannel,boundAgents} from './agent-editions';
-import {library,templateRequest,validateImport} from './template-library';
+import {shareTemplate,sharedTemplates,library,templateRequest,validateImport} from './template-library';
 import {artworkMode, editionTerms, loginModes, quotaUnits, termsId} from './edition-terms';
 import { randomUUID, createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -88,6 +88,7 @@ const draft = z
 const version = { profileId: id, revision: integer };
 const request = z.discriminatedUnion('op', [
   templateRequest,
+  z.object({op:z.literal('share_template'),templateId:id,version:z.string().datetime(),allow:z.boolean()}).strict(),
   z
     .object({
       op: z.literal('list'),
@@ -223,7 +224,13 @@ export async function managePlans(
         await audit(db, who, 'PLAN_POLICY', org, null, org, { revision: x.revision + 1, rules: x.rules });
         return { ok: true };
       }
-      if(x.op==='template')return library(db,x,ids,requireRight,imported,async(resource,before,after)=>{
+      if(x.op==='share_template'){
+        if(ctx)deny();
+        await shareTemplate(db,org,x.templateId,x.version,x.allow);
+        await audit(db,who,x.allow?'ART_SHARE':'ART_UNSHARE',org,null,x.templateId,{version:x.version});
+        return {ok:true};
+      }
+      if(x.op==='template')return library(db,org,x,ids,requireRight,imported,async(resource,before,after)=>{
         await audit(db,who,'ART_'+x.task.toUpperCase(),org,ctx?.member??null,resource,{router:x.routerId,before,after,source:x.templateId??null});
       });
       if (x.op === 'list') {
@@ -284,6 +291,8 @@ export async function managePlans(
           take: 301, skip:(x.templatePage-1)*300,
           orderBy: { id: 'asc' },
         });
+        const globalArt=ids.some(t=>can('templates.view',[t])&&can('templates.create',[t])&&can('templates.clone',[t]))
+          ?await sharedTemplates(db,org,!ctx,x.templatePage,x.templateSearch):{shared:[],more:false};
         const authorized=ids.filter(t=>can('plans.manage_agents',[t])&&can('plans.manage_channels',[t]));
         const agents=await boundAgents(db,org,authorized);
         return {
@@ -291,7 +300,7 @@ export async function managePlans(
           ...(storeEnabled(org)&&ids.some(t=>can('plans.manage_channels',[t]))?{storeEnabled:true}:{}),
           ...(agentChannel()&&authorized.length?{agents}:{}),
           sites,
-          templates:templates.slice(0,300), templateMore:templates.length>300,
+          shared:globalArt.shared,templates:templates.slice(0,300), templateMore:templates.length>300||globalArt.more,
           more: found.length > 40,
           ...(!ctx ? { policy } : {}),
           plans: visible.map((v) => {

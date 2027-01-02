@@ -49,6 +49,7 @@ const defaults = {
   allowUnlimited: false,
 };
 type Results = {
+  shared?:{id:string;name:string;updatedAt:string;granted:boolean}[];
   importEnabled?:boolean;
   storeEnabled?:boolean;
   agents?:{id:string;routerId:string;name:string}[];
@@ -142,7 +143,7 @@ export function OwnerPlans({
     lock(true);
     try{
       const results=await send({op:'list',templatePage:index,templateSearch:tplQuery}) as Results;
-      set(old=>old&&({...old,templates:results.templates,templateMore:results.templateMore}));
+      set(old=>old&&({...old,templates:results.templates,shared:results.shared,templateMore:results.templateMore}));
       setTplPage(index);
       update(d=>({...d,templateId:''}));
     }catch{say('تعذّر التحقق من صلاحية القوالب.');set(undefined);move(-1);}
@@ -342,7 +343,7 @@ export function OwnerPlans({
       {data && (
         <fieldset className="min-w-0 space-y-4" disabled={busy}>
           {step<0&&<>
-            <PlanLibrary sites={sites} templates={data.templates} rights={rights} send={send} update={run}/>
+            <PlanLibrary shared={data.shared} sites={sites} templates={data.templates} rights={rights} send={send} update={run}/>
             {can('templates.view')&&<div className="flex flex-wrap gap-2">
               <input value={tplQuery} onChange={e=>findArt(e.target.value)} placeholder="بحث في المكتبة"/>
               <button onClick={()=>loadArt(1)}>تصفية المكتبة</button>

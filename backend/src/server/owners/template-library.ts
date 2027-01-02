@@ -4,7 +4,7 @@ import {z} from 'zod';
 import {parseCardDesign,designImageFromDataUrl,type CardDesign} from '@/lib/voucher-design-file';
 import {sheetLayout} from '@/lib/voucher-sheet';
 import {validateVoucherDesign} from '@/lib/voucher-design-validation';
-import {id,deny,type DB,type Operation} from './authority';
+import {fingerprint,id,deny,type DB,type Operation} from './authority';
 import {artworkMode} from './edition-terms';
 
 export const templateRequest=z.object({
@@ -30,7 +30,7 @@ export async function validateImport(input:Input) {
   return design;
 }
 
-export async function library(db:DB,x:Input,allowed:string[],requireRight:(op:Operation,ids:string[])=>void,
+export async function library(db:DB,org:string,x:Input,allowed:string[],requireRight:(op:Operation,ids:string[])=>void,
   imported:CardDesign|undefined,record:(id:string,before:string|null,after:string)=>Promise<void>){
   const {routerId,task}=x;
   if(!allowed.includes(routerId))deny();
@@ -47,7 +47,13 @@ export async function library(db:DB,x:Input,allowed:string[],requireRight:(op:Op
     where:{id:x.templateId},include:{_count:{select:{profiles:true,routerProfiles:true}}},
   }):null;
   if(needsSource&&(!previous||previous.id!==x.templateId||!previous.isActive||
-    previous.routerId!==routerId||previous.updatedAt.toISOString()!==x.version))deny();
+    previous.updatedAt.toISOString()!==x.version))deny();
+  if(previous&&previous.routerId!==routerId){
+    if(previous.routerId!==null||task!=='clone')deny();
+    const grant=await db.managementResource.findUnique({
+      where:{kind_resourceId:{kind,resourceId:grantKey(org,previous)}}});
+    if(!grant||grant.organizationId!==org||grant.proof!==previous.id)deny();
+  }
   let design=imported;
   if(previous){
     if(task==='delete'){
@@ -89,4 +95,39 @@ export async function library(db:DB,x:Input,allowed:string[],requireRight:(op:Op
       {visualConfig:{...(previous!.visualConfig as Prisma.InputJsonObject),a4:design.a4!}}});
   await record(row.id,x.version??null,row.updatedAt.toISOString());
   return {id:row.id,version:row.updatedAt.toISOString()};
+}
+
+// A router-less template is not automatically public. Each grant authorizes
+// copying ONE immutable version into one organization. Editing the source
+// invalidates the grant but never touches copies that already exist.
+const kind='template_copy';
+type Artwork={id:string;createdAt:Date;updatedAt:Date};
+function grantKey(organizationId:string,t:Artwork){
+  return fingerprint(JSON.stringify([organizationId,t.id,t.createdAt,t.updatedAt]));
+}
+export async function shareTemplate(db:DB,org:string,templateId:string,version:string,allow:boolean){
+  const t=await db.voucherTemplate.findUnique({where:{id:templateId},select:{
+    id:true,createdAt:true,updatedAt:true,isActive:true,routerId:true,visualConfig:true,backgroundImage:true}});
+  if(!t||t.id!==templateId||t.routerId!==null||t.updatedAt.toISOString()!==version)deny();
+  await db.managementResource.deleteMany({where:{kind,organizationId:org,proof:templateId}});
+  if(allow){
+    if(!t.isActive||!t.visualConfig||!t.backgroundImage)deny();
+    await db.managementResource.create({data:{kind,organizationId:org,resourceId:grantKey(org,t),proof:t.id}});
+  }
+}
+export async function sharedTemplates(db:DB,org:string,root:boolean,page:number,search:string){
+  const grants=await db.managementResource.findMany({where:{kind,organizationId:org},
+    select:{resourceId:true,proof:true}});
+  if(!root&&!grants.length)return {shared:[],more:false};
+  const map=new Map(grants.map(g=>[g.proof,g.resourceId]));
+  const rows=await db.voucherTemplate.findMany({
+    where:{isActive:true,routerId:null,visualConfig:{not:Prisma.DbNull},backgroundImage:{not:null},
+      name:{contains:search},...(!root&&{id:{in:[...map.keys()]}})},
+    select:{id:true,name:true,createdAt:true,updatedAt:true},orderBy:{id:'asc'},
+    skip:(page-1)*300,take:301,
+  });
+  return {more:rows.length>300,shared:rows.slice(0,300).flatMap(t=>{
+    const granted=map.get(t.id)===grantKey(org,t);
+    return granted||root?[{id:t.id,name:t.name,updatedAt:t.updatedAt,granted}]:[];
+  })};
 }

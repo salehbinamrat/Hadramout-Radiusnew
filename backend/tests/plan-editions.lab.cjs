@@ -456,6 +456,29 @@ async function run(){
     const art=await managePlans(actor,command('create',{name:'Plain'}));
     const source={templateId:art.id,version:art.version};
     const exported=await managePlans(actor,command('export',source));
+    const baseArt=await db.voucherTemplate.findUniqueOrThrow({where:{id:art.id}});
+    const globalArt=await db.voucherTemplate.create({data:{id:randomUUID(),name:'General',htmlTemplate:'fixture',
+      visualConfig:baseArt.visualConfig,backgroundImage:baseArt.backgroundImage}});
+    const sharedRef={templateId:globalArt.id,version:globalArt.updatedAt.toISOString()};
+    const grant={op:'share_template',...sharedRef,allow:true};
+    const clone=command('clone',{...sharedRef,name:'Private'});
+    await assert.rejects(managePlans(actor,clone));
+    await assert.rejects(managePlans(actor,grant));
+    assert.equal((await managePlans(actor,{op:'list'})).shared.length,0);
+    await managePlans(root(a),grant);
+    assert.ok((await managePlans(actor,{op:'list'})).shared.some(t=>t.id===globalArt.id));
+    await assert.rejects(managePlans(reader,clone));
+    await assert.rejects(managePlans(root(b),{...clone,routerId:'r4'}));
+    await assert.rejects(managePlans(actor,command('edit',{...sharedRef,name:'Bad'})));
+    const copy=await managePlans(actor,clone);
+    await managePlans(actor,command('manage_layout',{templateId:copy.id,version:copy.version,
+      layout:{...exported.design.a4,rows:8}}));
+    assert.equal((await db.voucherTemplate.findUniqueOrThrow({where:{id:globalArt.id}})).visualConfig.a4.rows,15);
+    await managePlans(root(a),{...grant,allow:false});
+    await assert.rejects(managePlans(actor,clone));
+    await db.voucherTemplate.update({where:{id:globalArt.id},data:{name:'New General'}});
+    assert.equal((await db.voucherTemplate.findUniqueOrThrow({where:{id:copy.id}})).visualConfig.a4.rows,8);
+    console.log('PASS A06 no implicit sharing, grant per organization and version, independent private copy and revocation');
     const clonedArt=await managePlans(actor,command('clone',{...source,name:'Copy'}));
     const changed=await managePlans(actor,command('edit',{...source,name:'Edited'}));
     const layout=await managePlans(actor,command('manage_layout',{...source,version:changed.version,layout:{...exported.design.a4,rows:9}}));
