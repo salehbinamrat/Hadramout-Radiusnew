@@ -119,6 +119,8 @@ class ApiClient {
 
   Future<dynamic> manager(String action, Object? data, String? token) {
     final preflight = action == 'preflight';
+    final pdf = action == 'pdf' ||
+        (action == 'plans' && data is Map && data['op'] == 'preview_pdf');
     // A late response from the previous account (including a logout 401)
     // must not reset the new manager's session or supply data to it.
     if (preflight || action == 'login') uploads.invalidate();
@@ -130,10 +132,10 @@ class ApiClient {
           'X-HR-Channel': 'app',
           if (token != null) 'Authorization': 'Bearer $token',
         },
-        responseType: action == 'pdf' ? ResponseType.bytes : ResponseType.json,
+        responseType: pdf ? ResponseType.bytes : ResponseType.json,
       ),
     ).then((res) {
-      if (action == 'pdf' && res.statusCode == 200) {
+      if (pdf && res.statusCode == 200) {
         final bytes = res.data;
         final type = res.headers.value(Headers.contentTypeHeader)?.split(';').first.trim().toLowerCase();
         if (type != 'application/pdf' || bytes is! List<int> ||

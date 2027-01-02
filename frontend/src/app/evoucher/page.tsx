@@ -3,7 +3,15 @@ import { showError, showWarning } from '@/lib/sweetalert';
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Wifi, ShoppingCart, Loader2, CheckCircle, Zap, Clock, Phone, User, Mail, Bell } from 'lucide-react';
+import { exactQuota } from '@/lib/quota-units';
 import { formatCurrency } from '@/lib/utils';
+
+function offerQuota(p: Profile) {
+  if (p.usageQuota === null) return 'غير محدود';
+  if (p.usageQuota == null || !/^\d+$/.test(p.usageQuota)) return 'غير معروف';
+  const { value, unit } = exactQuota(p.usageQuota,p.unit);
+  return value+' '+unit+' · '+p.usageQuota+' بايت';
+}
 
 interface Profile {
   id: string;
@@ -17,6 +25,7 @@ interface Profile {
   mode?:string;
   edition?:number;
   usageQuota?:string|null;
+  unit?:string|null;
 }
 
 export default function EVoucherPage() {
@@ -205,7 +214,7 @@ export default function EVoucherPage() {
                       {selectedProfile.destinations&&<span className="block">
                         الإصدار {selectedProfile.edition} · {selectedProfile.destinations.join('، ')} ·
                         {selectedProfile.mode==='same'?' كلمة المرور مطابقة للرقم':' رقم الكرت فقط'} ·
-                        {selectedProfile.usageQuota===null?' غير محدود':' '+selectedProfile.usageQuota+' بايت'}
+                        {' '+offerQuota(selectedProfile)}
                       </span>}
                     </p>
                     <div className="pt-3 mt-3 border-t-2 border-border flex justify-between items-baseline">

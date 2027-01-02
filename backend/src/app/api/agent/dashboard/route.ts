@@ -190,8 +190,8 @@ export async function GET(request: NextRequest) {
       orderBy: { name: 'asc' },
     });
 
-    const privateProfiles=(await agentEditions(prisma,agent)).map(({profile:p,title,mode,edition})=>({
-      id:p.id,name:title,mode,edition,sellingPrice:p.sellingPrice,resellerFee:p.resellerFee,speed:p.speed,
+    const privateProfiles=(await agentEditions(prisma,agent)).map(({profile:p,title,mode,edition,unit})=>({
+      id:p.id,name:title,mode,edition,unit,sellingPrice:p.sellingPrice,resellerFee:p.resellerFee,speed:p.speed,
       validityValue:p.validityValue,validityUnit:p.validityUnit,usageQuota:p.usageQuota,
       usageDuration:p.usageDuration,usageDurationUnit:p.usageDurationUnit,sharedUsers:p.sharedUsers,
     }));
