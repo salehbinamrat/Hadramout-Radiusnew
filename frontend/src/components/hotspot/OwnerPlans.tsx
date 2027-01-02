@@ -537,6 +537,7 @@ export function OwnerPlans({
                       <label>
                         قالب الإصدار{' '}
                         <select
+                          aria-label="قالب الإصدار"
                           value={draft.templateId}
                           onChange={(e) => update({ ...draft, templateId: e.target.value })}
                         >

@@ -945,11 +945,14 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
           {done ? (
             <>
               {batches.map((batch) => (
-                <div key={batch.batchCode}>
-                  {batch.label} · {batch.total} · <bdi>{batch.batchCode}</bdi>
-                  {ready[batch.batchCode]&&<a className="underline mx-3" href={ready[batch.batchCode]} target="_blank" rel="noopener">فتح PDF</a>}
-                  {ready[batch.batchCode]&&<a className="underline" href={ready[batch.batchCode]} download={batch.batchCode+'.pdf'}>تنزيل الملف</a>}
-                  {!batch.print&&<span> · مخزون فقط · {batch.unavailable}</span>}
+                <div key={batch.batchCode} className="space-y-2 border-t pt-3">
+                  <p>{batch.label}</p>
+                  <p className="text-sm">الكمية {batch.total}</p>
+                  <bdi dir="ltr" className="block font-mono text-xs break-all">{batch.batchCode}</bdi>
+                  <div className="flex flex-wrap items-center gap-3">
+                  {ready[batch.batchCode]&&<a className="underline whitespace-nowrap" href={ready[batch.batchCode]} target="_blank" rel="noopener">فتح PDF</a>}
+                  {ready[batch.batchCode]&&<a className="underline whitespace-nowrap" href={ready[batch.batchCode]} download={batch.batchCode+'.pdf'}>تنزيل الملف</a>}
+                  {!batch.print&&<span className="text-sm">مخزون فقط · {batch.unavailable}</span>}
                   {batch.print && rights['vouchers.print'] &&
                     rights['vouchers.qr'] &&
                     rights['vouchers.codes'] &&
@@ -958,6 +961,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
                         {printed.includes(batch.batchCode) ? 'إعادة الطباعة' : 'تنزيل PDF'}
                       </button>
                     )}
+                  </div>
                 </div>
               ))}
             </>

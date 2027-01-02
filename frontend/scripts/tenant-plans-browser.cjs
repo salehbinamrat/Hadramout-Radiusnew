@@ -60,7 +60,7 @@ module.exports = async function check(send, rights, preview) {
     await shot('targets');
     await click('التالي');
     await click('التالي');
-    await page.getByLabel(/قالب الإصدار/).selectOption('art');
+    await page.getByRole('combobox',{name:'قالب الإصدار',exact:true}).selectOption('art');
     await shot('template');
     await click('حفظ مسودة');
     await page.getByText(/أسبوع تريم · إصدار 1 · مسودة/).waitFor();
@@ -78,7 +78,7 @@ module.exports = async function check(send, rights, preview) {
     await shot('saved-preview');
     await row.getByRole('button',{name:'إصدار جديد',exact:true}).click();
     for(let i=0;i<4;i++)await click('التالي');
-    const artwork=page.getByLabel(/قالب الإصدار/);
+    const artwork=page.getByRole('combobox',{name:'قالب الإصدار',exact:true});
     await artwork.selectOption('@remove');
     let warning='';
     page.once('dialog',async dialog=>{warning=dialog.message();await dialog.dismiss();});
