@@ -324,13 +324,16 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
   const choices = new Map<string, string>();
   const write = async (tx:Prisma.TransactionClient) => {
     if(delegation&&!data.scopeIntent)throw voucherInputError('يلزم نطاق مثبت.');
-    const scope=data.scopeIntent ? await (await import('./voucher-scope')).verifyScope(tx,session?.user?.id??'',data,delegation):null;
     // Acquire one row lock before inspecting progress. A failed first part leaves no row.
     await tx.$executeRaw`
       INSERT INTO voucher_issue_batches (batch_code, fingerprint, profile_snapshot, total, parts, updated_at)
       VALUES (${batchCode}, ${fingerprint}, '', ${total}, '[]', CURRENT_TIMESTAMP(3))
       ON DUPLICATE KEY UPDATE batch_code = batch_code
     `;
+    // Serialize identical requests *before* reading live NAS evidence. A replay
+    // waiting on another writer must not hold shared locks on the accounting
+    // observations. A rejected scope rolls back even the empty receipt row.
+    const scope=data.scopeIntent ? await (await import('./voucher-scope')).verifyScope(tx,session?.user?.id??'',data,delegation):null;
     const batch = await tx.voucherIssueBatch.findUniqueOrThrow({ where: { batchCode } });
     if (batch.fingerprint !== fingerprint || batch.total !== total) {
       throw voucherInputError('رقم الدفعة مستخدم لطلب آخر. راجع بيانات الإصدار الأصلية.');

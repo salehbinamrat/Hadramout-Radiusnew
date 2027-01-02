@@ -94,7 +94,11 @@ async function main(){
     assert.ok(!auth && !deny);
     return Promise.all([38152,38252].map(port=>new Promise((resolve,reject)=>{
       const proc=require('node:child_process').execFile('radclient',args(port),{timeout:11000},(err,out)=>{
-        if(err||!out.includes('Received Accounting-Response'))reject(Error('missing dual accounting response'));
+        if(err||!out.includes('Received Accounting-Response')){
+          console.error('DUAL_RECEIPT_FAILURE',{stage,port,clientStatus:err?.code,timeout:/No reply|timeout/i.test(out),
+            sent:out.includes('Sent Accounting-Request'),received:out.includes('Received Accounting-Response')});
+          reject(Error('missing dual accounting response'));
+        }
         else resolve();
       });
       proc.stdin.on('error',()=>{});
@@ -696,4 +700,7 @@ async function main(){
 main().catch(error=>{
  console.error('LAB_FAILED',error.name,error.code||'',error.stack.split('\n').filter(line=>line.includes('central-failover.lab')).join(' '));
  process.exitCode=1;
-}).finally(async()=>{await Promise.all([stop(primary),stop(backup),db?.$disconnect()])});
+}).finally(async()=>{
+  await Promise.all([stop(primary),stop(backup),db?.$disconnect()]);
+  if(db)await require('../src/server/middleware/rate-limit.ts').disconnectRateLimitStore();
+});
