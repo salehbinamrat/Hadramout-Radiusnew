@@ -41,7 +41,7 @@ module.exports = async function sustained({db,scope,actor,generate,print,request
     const cpu=process.cpuUsage();
     const started=performance.now();
     const times={};
-    let peakRSS=0, cycles=0, issued=0, imported=0, documents=0, bytes=0, errors=0;
+    let peakRSS=0, cycles=0, issued=0, imported=0, documents=0, bytes=0, errors=0, retransmits=0;
     delay.enable();
     const timed=async(key,fn)=>{
       const start=performance.now();
@@ -78,7 +78,17 @@ module.exports = async function sustained({db,scope,actor,generate,print,request
             const tag=await timed('auth',()=>exchange(peer,'auth'));
             assert.ok(tag);
             for(const [kind,amount] of [['Start',0],['Interim-Update',1048576],['Stop',2097152],['Stop',2097152]]){
-              await timed('accounting',()=>exchange(peer,kind,amount,tag));
+              await timed('accounting',async()=>{
+                try { await exchange(peer,kind,amount,tag); }
+                catch(error) {
+                  if(error.code!=='NO_ACCOUNTING_RECEIPT')throw error;
+                  // No acknowledgement is inferred. Retransmit the identical
+                  // cumulative counters, session and Class to both listeners.
+                  retransmits++;
+                  await wait(250);
+                  await exchange(peer,kind,amount,tag);
+                }
+              });
             }
             const stats=await db.radacct.aggregate({where:{username:identity,acctstoptime:{not:null}},_sum:{acctinputoctets:true,acctoutputoctets:true},_count:true});
             assert.equal(stats._count,1);
@@ -97,7 +107,7 @@ module.exports = async function sustained({db,scope,actor,generate,print,request
         const failed=all.filter(v=>v.status==='rejected');
         errors+=failed.length;
         if(errors){
-          report({name,cycles,errors,failures:all.flatMap((r,i)=>r.status==='rejected'?[{slot:i,code:r.reason?.code??'error',type:r.reason?.constructor?.name,importLine:r.reason?.stack?.match(/import-stock.ts:(\d+)/)?.[1],line:r.reason?.stack?.match(/sustained.lab.cjs:(\d+)/)?.[1]}]:[])});
+          report({name,cycles,errors,failures:all.flatMap((r,i)=>r.status==='rejected'?[{slot:i,sql:r.reason?.meta?.driverAdapterError?.cause?.originalCode??r.reason?.meta?.code,code:r.reason?.code??'error',type:r.reason?.constructor?.name,importLine:r.reason?.stack?.match(/import-stock.ts:(\d+)/)?.[1],line:r.reason?.stack?.match(/sustained.lab.cjs:(\d+)/)?.[1]}]:[])});
           throw Error('Sustained lab refused a missing acknowledgement or inconsistent result');
         }
         peakRSS=Math.max(peakRSS,process.memoryUsage().rss);
@@ -110,7 +120,7 @@ module.exports = async function sustained({db,scope,actor,generate,print,request
     }finally{delay.disable();}
     const elapsed=performance.now()-started;
     const stats=Object.fromEntries(Object.entries(times).map(([t,values])=>[t,distribution(values)]));
-    report({name,smoke,elapsedMs:Math.round(elapsed),cycles,issued,imported,documents,bytes,errors,stats,
+    report({name,smoke,elapsedMs:Math.round(elapsed),cycles,issued,imported,documents,bytes,errors,retransmits,stats,
       eventLoopP95ms:delay.percentile(95)/1e6,cpu:process.cpuUsage(cpu),peakRSS,before:baseline,after:await status()});
     delay.reset();
     return stats;

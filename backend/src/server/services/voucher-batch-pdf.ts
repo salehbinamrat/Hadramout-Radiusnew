@@ -14,6 +14,7 @@ import { resolveVoucherPrintPassword } from '@/lib/voucher-print-policy';
 import {protectOutput} from './voucher-protection';
 import { readPrintStock } from './voucher-print-stock';
 import { voucherInputError } from './voucher-deletion';
+import { retryVoucherTransaction } from './voucher-transaction';
 
 const mm = 72 / 25.4;
 const changed = () => voucherInputError('الدفعة غير مكتملة أو تغيّرت حالة كروتها. راجع المخزون قبل الطباعة.', 'CONFLICT');
@@ -95,7 +96,7 @@ export async function createBatchPdf(scope: OperatorScope, body: Record<string, 
   const visualConfig = JSON.parse(JSON.stringify({ size: design.size, items: design.items, mode: design.mode, fit: design.fit, a4 })) as Prisma.InputJsonObject;
   const backgroundImage = template.backgroundImage;
   const designId = createHash('sha256').update(JSON.stringify([template.name, visualConfig])).update(backgroundImage).digest('hex');
-  await prisma.$transaction(async tx => {
+  await retryVoucherTransaction(() => prisma.$transaction(async tx => {
     if(revalidate)await revalidate(tx);
     if ('routerId' in template) {
       // Live artwork only. A NAS override or default can change while rendering
@@ -126,7 +127,7 @@ export async function createBatchPdf(scope: OperatorScope, body: Record<string, 
       module: 'voucher', action: batch.printCount ? 'VOUCHER_PDF_REPRINT' : 'VOUCHER_PDF',
       description: 'تجهيز ملف كروت', metadata: JSON.stringify({ batchCode, designId:batch.printDesignId??designId, totalQuantity, attempt: batch.printCount + 1 }),
     }});
-  }, {timeout: 20000, isolationLevel: 'Serializable'});
+  }, {timeout: 20000, isolationLevel: 'Serializable'}));
   return bytes;
 }
 

@@ -98,7 +98,7 @@ async function main(){
       const fd=fs.openSync(path,'wx+',0o600);
       try{
         fs.unlinkSync(path);
-        const task=spawn('radclient',args(port),{stdio:['pipe',fd,fd],timeout:11000});
+        const task=spawn('radclient',['-s',...args(port)],{stdio:['pipe',fd,fd],timeout:11000});
         task.stdin.on('error',()=>{});
         task.stdin.end(input);
         const [exit,signal]=await once(task,'close');
@@ -113,10 +113,12 @@ async function main(){
           return {peer,result,admission:out.match(/\bClass = (0x[0-9a-f]+)/i)?.[1],
             reason:out.match(/Reply-Message\s*=\s*"(HR\d{2})"/)?.[1]};
         }
-        if(exit!==0||signal||!out.includes('Received Accounting-Response')){
-          console.error('DUAL_RECEIPT_FAILURE',{stage,port,exit,signal,size,
+        const accepted=/Accepted\s*:\s*1\b/.test(out);
+        const lost=/Lost\s*:\s*0\b/.test(out);
+        if(exit!==0||signal||!accepted||!lost||!out.includes('Received Accounting-Response')){
+          console.error('DUAL_RECEIPT_FAILURE',{stage,port,exit,signal,size,accepted,lost,
             sent:out.includes('Sent Accounting-Request'),received:out.includes('Received Accounting-Response')});
-          throw Error('missing dual accounting response');
+          throw Object.assign(Error('missing dual accounting response'),{code:'NO_ACCOUNTING_RECEIPT'});
         }
       }finally{fs.closeSync(fd);}
     };
