@@ -182,8 +182,8 @@
 | [`/api/admin/topup-requests/[id]/reject`](../backend/src/app/api/admin/topup-requests/%5Bid%5D/reject/route.ts) | `POST` ويب، إ |
 | [`/api/admin/tracking/live`](../backend/src/app/api/admin/tracking/live/route.ts) | `GET` ويب<br>`POST` — |
 | [`/api/admin/tracking/trail`](../backend/src/app/api/admin/tracking/trail/route.ts) | `GET` — |
-| [`/api/admin/owners`](../backend/src/app/api/admin/owners/route.ts) | `GET` `POST` المدير العام |
-| [`/api/network-manager`](../backend/src/app/api/network-manager/route.ts) | `POST` مسؤول الشبكة بالعضوية والقناة |
+| [`/api/admin/owners`](../backend/src/app/api/admin/owners/route.ts) | `GET` `POST` المدير العام، وتسوية إيصال الموزع وعكسه عند تفويض القناة |
+| [`/api/network-manager`](../backend/src/app/api/network-manager/route.ts) | `POST` مسؤول الشبكة بالعضوية والقناة. تتطلب مطابقة دفتر الإصدار كل الوجهات وصلاحيات المالية والتكلفة والعمولة والأرباح والإحصائيات والموزعين |
 | [`/api/admin/users`](../backend/src/app/api/admin/users/route.ts) | `GET` ويب، إ<br>`POST` ويب، إ |
 | [`/api/admin/users/[id]`](../backend/src/app/api/admin/users/%5Bid%5D/route.ts) | `DELETE` ويب<br>`PUT` ويب، إ |
 | [`/api/admin/users/[id]/permissions`](../backend/src/app/api/admin/users/%5Bid%5D/permissions/route.ts) | `DELETE` —<br>`GET` ويب، إ<br>`PUT` — |
@@ -212,7 +212,7 @@
 | [`/api/agent/tickets/[id]`](../backend/src/app/api/agent/tickets/%5Bid%5D/route.ts) | `GET` و<br>`POST` ويب، و |
 | [`/api/agent/tickets/upload`](../backend/src/app/api/agent/tickets/upload/route.ts) | `POST` — |
 | [`/api/agent/verify-otp`](../backend/src/app/api/agent/verify-otp/route.ts) | `POST` ويب، و |
-| [`/api/agent/voucher-batches`](../backend/src/app/api/agent/voucher-batches/route.ts) | `GET` سجل الإصدار ومخزون الدفعة المصرح به |
+| [`/api/agent/voucher-batches`](../backend/src/app/api/agent/voucher-batches/route.ts) | `GET` سجل الإصدار ومخزون الدفعة المصرح به<br>`POST` ملف PDF الأصلي أو إعادة تجهيزه للموزع المفوض |
 | [`/api/agent/voucher-templates`](../backend/src/app/api/agent/voucher-templates/route.ts) | `GET` و |
 | [`/api/agent/vouchers/access`](../backend/src/app/api/agent/vouchers/access/route.ts) | `POST` طلب تعليق أو استئناف أو إيقاف غير المستخدم للمراجعة |
 | [`/api/agent/vouchers/sell`](../backend/src/app/api/agent/vouchers/sell/route.ts) | `POST` إثبات بيع الكرت الصادر للوكيل نقدًا |

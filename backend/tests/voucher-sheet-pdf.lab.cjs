@@ -61,9 +61,9 @@ async function run(){
  }
  const d=versions.at(-1);
  for(const n of [1,59,60,61,1000,500]){
-   await confirm('batch-'+n,cards(d,n),sheetPages(n,60).pages,n===1000);
+   await confirm('batch-'+n,cards(d,n),sheetPages(n,60).pages,true);
  }
- await confirm('part-two',cards(d,500,'fixture',500),9,false);
+ await confirm('part-two',cards(d,500,'fixture',500),9,true);
  await confirm('mixed-templates',[...cards(d,17),...cards(versions[0],22,'second',17)],3);
  const {bytes}=await previewPdf(design(50,19,4,15,5,true),10);
  save('draft-preview',bytes);
@@ -76,10 +76,79 @@ async function run(){
  const actual=await confirm('preview-equivalent',expected,1,false);
  const text=await extractText(new Uint8Array(actual));
  assert.deepEqual(text.text,preview.text);
+ // Exercise real PDF text layers, not just the minimum-length validator.
+ const dimensions=async bytes=>{
+   const doc=await getDocumentProxy(new Uint8Array(bytes));
+   try{
+     const page=await doc.getPage(1);
+     const text=await page.getTextContent();
+     return text.items.filter(t=>t.str?.trim()).map(t=>[
+       t.str,t.transform,t.width,t.height,text.styles[t.fontName]?.fontFamily,
+     ]);
+   } finally { await doc.cleanup(); }
+ };
+ assert.deepEqual(await dimensions(actual),await dimensions(bytes));
+ for(const mode of ['username-only','same','different']){
+   const layout=design(96,34,1,1,5,true);
+   const entries=layout.items.map(item=>item.field==='qr'?{...item,x:2,y:10,width:21,height:21}:
+     item.field==='username'?{...item,x:25,y:11,width:69,height:8,fontPt:10}:
+     item.field==='price'?{...item,x:25,y:26,width:69,height:6}:item);
+   const name=entries.find(i=>i.field==='username');
+   if(mode==='different')entries.push({...name,id:'password',field:'password',y:19,bold:false});
+   const raw={version:2,name:'مختبر',fit:'fill',mode,items:entries,a4:layout.a4,size:layout.size,background};
+   const lengths=Array.from({length:29},(_,i)=>4+i);
+   for(const length of lengths){
+     const out=(await previewPdf(raw,length)).bytes;
+     const words=await dimensions(out);
+     const code='1'.padStart(length,'0');
+     assert.equal(words.filter(([word])=>word===code).length,1);
+     assert.equal(words.some(([word])=>word==='9000'.padStart(length,'0')),mode==='different');
+     if([4,10,32].includes(length))save('qr-'+mode+'-'+length,out);
+   }
+   for(const length of [3,33,6.2])await assert.rejects(previewPdf(raw,length));
+   console.log('PASS QR fixture and text length',mode,lengths.length);
+ }
  await assert.rejects(previewPdf({...d,a4:{...d.a4,columns:8}},10));
  await assert.rejects(previewPdf({...d,background:null},10));
  await assert.rejects(previewPdf({...d,routerId:'foreign'},10));
  console.log('PASS preview same text and positions, initial zeroes and QR, invalid dimensions and extra data rejected');
+ // A registration mark is deliberately placed just beside the credentials.
+ // Exercise all supported lengths with text, a real QR and two Cairo weights.
+ {
+   const {readFileSync}=require('node:fs');
+   const {resolve}=require('node:path');
+   for(const weight of ['Regular','Bold']){
+     const font='Cairo-'+weight+'.ttf';
+     assert.ok(readFileSync(resolve(__dirname,'../public/fonts',font)).equals(
+       readFileSync(resolve(__dirname,'../../frontend/src/app/fonts',font))),'editor/PDF font binary mismatch');
+   }
+   const logo=await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1152" height="480"><rect width="1152" height="480" fill="#ffffff"/><circle cx="144" cy="96" r="72" fill="#12493f"/><path d="M120 96h48M144 72v48" stroke="#fff" stroke-width="12"/></svg>')).png().toBuffer();
+   const base=design(96,40,2,7,5,true);
+   const field=(id,field,x,y,width,height,bold,text='')=>({
+     id,field,x,y,width,height,fontPt:10,color:'#123d48',fontFamily:'Cairo, sans-serif',bold,align:'center',text,
+   });
+   const custom={...base,items:[
+     field('regular','custom',24,1,70,8,false,'حضرموت WiFi-42 + 500'),
+     field('bold','custom',24,9,70,8,true,'حضرموت WiFi-42 + 500'),
+     field('username','username',24,17,70,10,true),
+     field('price','price',24,28,18,9,false),
+     field('date','custom',44,28,50,9,false,'2027/01/02'),
+     field('qr','qr',1,16,22,22,false)
+   ]};
+   const multiple=cards(custom,29,'typography');
+   for(const [i,card] of multiple.entries()){
+     card.voucher.code='0A7b'+'3'.repeat(i);
+     card.template.backgroundImage='data:image/png;base64,'+logo.toString('base64');
+   }
+   const out=await renderCardPdf(multiple,'a4');
+   assert.equal(out.pages,3);
+   const lines=(await extractText(new Uint8Array(out.bytes))).text.join(' ').split(/\s+/);
+   assert.ok(multiple.every(card=>lines.includes(card.voucher.code)));
+   const embedded=out.bytes.toString('latin1');
+   for(const weight of ['Regular','Bold'])assert.ok(embedded.includes('+Cairo-'+weight),'missing distinct embedded Cairo '+weight);
+   save('typography',out.bytes);
+   console.log('PASS 29 case-sensitive codes 4..32 with two matching editor font binaries and adjacent mixed labels, logo, date, price and QR');
+ }
  if(process.env.LARGE_PDF_LAB==='yes')for(const n of [5000,10000])await confirm('large-'+n,cards(d,n),sheetPages(n,60).pages,false);
 }
 run().catch(e=>{console.error(String(e.message).slice(0,210),e.stack.split('\n').find(l=>l.includes('.cjs:')));process.exitCode=1});

@@ -1,10 +1,12 @@
 'use client';
 import { showSuccess, showError, showConfirm } from '@/lib/sweetalert';
 import { useTranslation } from '@/hooks/useTranslation';
+import {agentGeneration,agentExpired,agentPortalHeaders} from '@/lib/api/agent-session';
+import {readVoucherFile} from '@/lib/voucher-print-preview';
 import { apiAgent, ApiError } from '@/lib/api';
 import { priceGapNotice, type HistoricalGaps } from '@/lib/agent-report-prices';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect,useRef } from 'react';
 import {
   TrendingUp,
   Calendar,
@@ -21,6 +23,7 @@ import { StatCard } from '@/components/ao';
 import { NumberInput } from '@/components/ui/number-input';
 
 interface AgentData {
+  canPrint?:boolean;
   id: string;
   name: string;
   phone: string;
@@ -65,6 +68,7 @@ interface Deposit {
 }
 
 interface Profile {
+  mode?:string; edition?:number;
   id: string;
   name: string;
   costPrice: number;
@@ -131,7 +135,7 @@ export default function AgentDashboardPage() {
   const [selectedProfile, setSelectedProfile] = useState<string>('');
   const [quantity, setQuantity] = useState(1);
   const [generatedVouchers, setGeneratedVouchers] = useState<Voucher[]>([]);
-  const [receipt, setReceipt] = useState<{batchCode: string; cost: number; newBalance: number; replayed: boolean} | null>(null);
+  const [receipt, setReceipt] = useState<{privatePlan:boolean;batchCode: string; cost: number; newBalance: number; replayed: boolean} | null>(null);
   const [showVouchersModal, setShowVouchersModal] = useState(false);
   const [codeLength, setCodeLength] = useState(6);
   const [codeType, setCodeType] = useState('alpha-upper');
@@ -322,7 +326,7 @@ export default function AgentDashboardPage() {
           method: 'POST',
           body: JSON.stringify({
             agentId: agent.id, profileId: quote.profileId, quantity: quote.quantity, quote,
-            codeLength, codeType, prefix: voucherPrefix,
+            codeLength, codeType, prefix: voucherPrefix,voucherType:profiles.find(p=>p.id===quote.profileId)?.mode,
           }),
         }
       );
@@ -330,7 +334,7 @@ export default function AgentDashboardPage() {
         await showError('تعذّر التحقق من الإيصال. راجع كروتك أو أعد المحاولة بنفس العرض.');
         return;
       }
-      setReceipt({ batchCode: data.batchCode, cost: data.cost, newBalance: data.newBalance, replayed: data.replayed });
+      setReceipt({ privatePlan:quote.profileId.startsWith('plan-'),batchCode: data.batchCode, cost: data.cost, newBalance: data.newBalance, replayed: data.replayed });
       setGeneratedVouchers(data.vouchers);
       setShowVouchersModal(true);
       if (!data.replayed) setAgent({ ...agent, balance: data.newBalance });
@@ -803,6 +807,7 @@ export default function AgentDashboardPage() {
               {receipt && (
                 <div className="text-sm mb-3">
                   <p className="break-all">رقم الدفعة <bdi>{receipt.batchCode}</bdi></p>
+                  {receipt.privatePlan&&agent?.canPrint&&<PrivateBatchPdf key={receipt.batchCode} batchCode={receipt.batchCode}/>}
                   <p>إجمالي الخصم {formatCurrency(receipt.cost)} · الرصيد بعد الإصدار {formatCurrency(receipt.newBalance)}</p>
                 </div>
               )}
@@ -1152,3 +1157,44 @@ export default function AgentDashboardPage() {
   );
 }
 
+
+
+function PrivateBatchPdf({batchCode}:{batchCode:string}){
+  const [url,save]=useState('');
+  const [pending,lock]=useState(false);
+  const [error,say]=useState('');
+  const [retried,retry]=useState(false);
+  const request=useRef<AbortController|null>(null);
+  useEffect(()=>{
+    const clear=()=>{request.current?.abort();save('')};
+    window.addEventListener(agentExpired,clear);
+    return ()=>{request.current?.abort();window.removeEventListener(agentExpired,clear)};
+  },[]);
+  useEffect(()=>()=>{if(url)URL.revokeObjectURL(url)},[url]);
+  async function open(){
+    if(request.current)return;
+    const controller=request.current=new AbortController();
+    let tab:Window|null=null;
+    try{tab=window.open('','_blank');if(tab)tab.opener=null}catch{tab=null}
+    const generation=agentGeneration();
+    lock(true);say('');
+    try{
+      const res=await fetch('/api/agent/voucher-batches',{method:'POST',cache:'no-store',credentials:'include',
+        headers:{...agentPortalHeaders(),'Content-Type':'application/json'},body:JSON.stringify({batchCode,reprint:retried}),
+        signal:controller.signal});
+      const pdf=await readVoucherFile(res,'pdf');
+      if(generation!==agentGeneration()||controller.signal.aborted)throw Error();
+      const link=URL.createObjectURL(pdf);
+      save(link);
+      if(tab&&!tab.closed)tab.location.replace(link);
+    }catch{
+      tab?.close();say('تعذر فتح الملف. لم يتكرر الإصدار أو الخصم.');
+    }finally{request.current=null;retry(true);lock(false)}
+  }
+  return <div className="flex flex-wrap gap-3">
+    <button disabled={pending} onClick={open}>{retried?'إعادة تجهيز PDF لنفس الدفعة':'فتح PDF'}</button>
+    {url&&<><a href={url} target="_blank" rel="noopener">فتح الملف</a>
+      <a href={url} download={batchCode+'.pdf'}>تنزيل PDF</a></>}
+    {error&&<span role="alert">{error}</span>}
+  </div>;
+}

@@ -36,6 +36,41 @@ const reply = { json: (body, options = {}) => ({ body, status: options.status ??
 const router = { id: 'nas-1', isActive: true, authMode: 'local' };
 const account = { accountId: 'local-1', username: 'local-1', accountAuthType: 'local', assignedRouterId: router.id, isRadiusManaged: false };
 
+test('M25 distinguish missing quota, explicit unlimited, exhausted and exact historical print values', () => {
+  const output = load('backend/src/server/services/voucher-output.ts', {
+    '@/server/db/client': {}, '@prisma/client': {Prisma:{}},
+    '@/lib/radius-quota': quota, './voucher-deletion': {voucherInputError: Error},
+  });
+  for (const unknown of [undefined, -1, NaN, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(quota.formatQuotaBytes(unknown), 'غير موثق');
+  }
+  const fields = (limit,unit) => output.printFields({
+    name:'edition', usage:[limit, 10, 'MINUTES'], validity:[7,'DAYS'], unit,
+  });
+  assert.equal(fields(null).quota,'غير محدود');
+  assert.equal(fields('0').quota,'0 B');
+  for (const invalid of [undefined,'','-1','NaN',1.2,Number.MAX_SAFE_INTEGER+1]) {
+    assert.equal(fields(invalid).quota,'غير موثق');
+  }
+  assert.equal(fields('3000000000','MB').quota,'3000 MB');
+  assert.equal(fields('3145728000','MiB').quota,'3000 MiB');
+  assert.equal(fields('9223372036854775807','B').quota,'9223372036854775807 B');
+  const {renderVoucherTemplate}=load('backend/src/lib/utils/templateRenderer.ts');
+  const legacy=(printedQuota,usageQuota)=>renderVoucherTemplate("{$vs['quota']}",[{
+    code:'0000000001',total:500,profile:{printedQuota,usageQuota},
+  }]).trim();
+  for(const [value,unit] of [['3000000000','MB'],['3145728000','MiB'],['9223372036854775807','B']]){
+    const label=fields(value,unit).quota;
+    assert.equal(legacy(label),label);
+  }
+  assert.equal(legacy(undefined,9223372036854775807n),'9223372036854775807 B');
+  assert.equal(legacy(undefined,0n),'0 B');
+  assert.equal(legacy(undefined,null),'غير محدود');
+  assert.equal(legacy(undefined,Number.MAX_SAFE_INTEGER+1),'غير موثق');
+  assert.equal(legacy('<img onerror=alert(1)>'),'غير موثق');
+
+});
+
 test('local writes deny absent ownership, missing scope, missing RADIUS classification and RADIUS accounts', () => {
   for (const candidate of [undefined, null, { ...account, isRadiusManaged: undefined }, { ...account, assignedRouterId: null }, { ...account, accountAuthType: 'radius' }, { ...account, isRadiusManaged: true }]) {
     assert.equal(guard.evaluateLocalHotspotWriteGuard(router, candidate).allowed, false);
@@ -134,10 +169,14 @@ test('template selection is per voucher; replacements escape HTML and cannot exp
 });
 
 test('admin and agent print rendering use independent profile templates and local QR dependency; agent scope is passed to database', async () => {
-  const mk = (code, id, mode) => ({ code, updatedAt: new Date(code === 'v1' ? 10 : 20), password: 'secret', voucherType: mode, batchCode: 'b', profile: { name: id, sellingPrice: 100, usageQuota: 1000n, voucherTemplateId: id, validityValue: 1, validityUnit: 'DAYS', voucherTemplate: { id, name: id, isActive: true, htmlTemplate: `<div class="hr-voucher-card">${id} {{username}} {{password}} {{qr}}</div>` } }, router: null });
+  const mk = (code, id, mode) => ({ id:code,profileId:id,code, updatedAt: new Date(code === 'v1' ? 10 : 20), password: 'secret', voucherType: mode, batchCode: 'b', profile: { name: id, sellingPrice: 100, usageQuota: 1000n, voucherTemplateId: id, validityValue: 1, validityUnit: 'DAYS', voucherTemplate: { id, name: id, isActive: true, htmlTemplate: `<div class="hr-voucher-card">${id} {{username}} {{password}} {{qr}}</div>` } }, router: null });
   const calls = [];
   let scope;
   const service = load('backend/src/server/services/voucher-print.service.ts', {
+    './voucher-output':load('backend/src/server/services/voucher-output.ts',{
+      '@/server/db/client':{prisma:{voucherIssueBatch:{findMany:async()=>[]}}},
+      '@prisma/client':{Prisma:{}},'@/lib/radius-quota':quota,'./voucher-deletion':{voucherInputError:Error}
+    }),
     '../../lib/print-sheet': load('backend/src/lib/print-sheet.ts',{'node:crypto':require('node:crypto'),'./voucher-sheet.ts':load('backend/src/lib/voucher-sheet.ts')}),
     'node:path':path, 'node:fs/promises':fs.promises,
     'next/server': { NextResponse: reply }, '@/lib/voucher-print-policy': print, '@/lib/radius-quota': quota,

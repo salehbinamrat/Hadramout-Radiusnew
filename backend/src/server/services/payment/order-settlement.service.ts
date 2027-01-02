@@ -96,10 +96,14 @@ async function handleVoucherOrder(
       if (latest?.status === 'PAID') return null;
       throw new Error('ORDER_STATE_CHANGED');
     }
+    const scoped=/^plan-/i.test(order.profileId);
+    const store=scoped?await import('@/server/owners/store-editions'):null;
+    const rights=store?await store.storeReceipt(tx,order,'settlement'):null;
+    if(scoped&&(!rights||webhookAmount===undefined))throw Error('STORE_RECONCILIATION_REQUIRED');
     const issued = await tx.hotspotVoucher.findMany({
       where: { orderId: order.id }, select: { id: true, code: true }, take: order.quantity + 1,
     });
-    if (issued.length > order.quantity) throw new Error('ORDER_QUANTITY_CONFLICT');
+    if (issued.length > order.quantity || (scoped&&issued.length)) throw new Error('ORDER_QUANTITY_CONFLICT');
     const choices = new Map<string, string>();
     const group = 'hotspot-' + order.profile.name.toLowerCase().replace(/[^a-z0-9]/g, '') + '-';
     await reserveFreeCodes(tx, choices, order.quantity - issued.length, group, () => generateVoucherCode(8));
@@ -107,6 +111,7 @@ async function handleVoucherOrder(
       const voucher = await tx.hotspotVoucher.create({
         data: {
           id: crypto.randomUUID(), code, batchCode: order.orderNumber,
+          ...(rights?{routerId:rights.scope.primaryRouter,voucherType:rights.offer.view.mode}:{}),
           profileId: order.profileId, orderId: order.id, status: 'WAITING',
           snapshotSellingPrice: unit, snapshotCostPrice: order.snapshotCostPrice,
           snapshotResellerFee: order.snapshotResellerFee,
@@ -115,21 +120,28 @@ async function handleVoucherOrder(
       });
       issued.push(voucher);
     }
+    if(store&&rights)await store.recordStoreStock(tx,order,order.profile,rights,issued.map(v=>v.id));
     for (const voucher of issued) await syncVoucherToRadius(voucher.id, undefined, undefined, undefined, tx);
     const existing = await tx.transaction.findFirst({ where: { reference: order.orderNumber }, select: { id: true } });
     if (!existing) await tx.transaction.create({ data: {
       id: nanoid(), categoryId: 'cat-income-hotspot', type: 'INCOME', amount: order.totalAmount,
-      description: 'شراء كروت ' + order.profile.name + ' × ' + order.quantity,
+      description: 'شراء كروت ' + (rights?.offer.view.name??order.profile.name) + ' × ' + order.quantity,
       date: paidAt || new Date(), reference: order.orderNumber,
     } });
     return issued;
-  }, { timeout: 30000 }));
+  }, { timeout: 30000, ...(/^plan-/i.test(order.profileId)?{isolationLevel:'Serializable' as const}:{}) }));
   if (!vouchers) return;
   try {
     const { NotificationService } = await import('@/server/services/notifications/dispatcher.service');
     await NotificationService.notifyPaymentReceived({ amount: order.totalAmount, customerName: order.customerName, gateway });
   } catch { logWarn('[Payment] تعذر إرسال إشعار الإدارة'); }
   try {
+    if(/^plan-/i.test(order.profileId)){
+      const {storeReceipt}=await import('@/server/owners/store-editions');
+      const proof=await storeReceipt(prisma,order,'delivery');
+      if(!proof)throw Error('STORE_RECONCILIATION_REQUIRED');
+      order.profile.name=proof.offer.view.name;
+    }
     await sendVoucherOrderMessage('purchase', order, vouchers.map(v => v.code));
   } catch { logWarn('[Payment] تعذر تسليم إشعار الكروت بعد إتمام البيع'); }
 }

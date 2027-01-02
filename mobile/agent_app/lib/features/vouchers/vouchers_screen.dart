@@ -1,3 +1,4 @@
+import 'package:salfanet_shared_ui/quota_units.dart';
 import 'package:salfanet_shared_ui/salfanet_shared_ui.dart' show yemenMobile;
 import 'dart:async';
 import 'dart:convert';
@@ -19,6 +20,7 @@ import '../../core/widgets/underline_tabs.dart';
 import '../auth/auth_provider.dart';
 import '../print/voucher_print.dart';
 import 'agent_quote.dart';
+import 'cash_delivery.dart';
 import 'batch_history.dart';
 
 /// Daftar voucher agen dengan tab status (Semua / Menunggu / Aktif / Kedaluwarsa),
@@ -214,7 +216,7 @@ class _VouchersScreenState extends State<VouchersScreen> {
     if (done == true) _load();
   }
 
-  Future<void> _sell(Map<String, dynamic> v) async {
+  Future<void> _sell(Map<String, dynamic> v, {bool delivery = false}) async {
     if (_selling || !_canSell) return;
     final generation = ApiClient.instance.uploads.generation;
     final price = numOf(v, 'sellingPrice');
@@ -223,9 +225,15 @@ class _VouchersScreenState extends State<VouchersScreen> {
     _selling = true;
     try {
       final accepted = await confirmAction(context, title: 'تسجيل بيع نقدي',
-        message: 'هل استلمت ${formatCurrency(price)}؟ تأكد من تسليم الكرت قبل التسجيل. لن تتاح طباعته بعد البيع.',
+        message: delivery
+          ? 'هل استلمت ${formatCurrency(price)}؟ سيُسجل البيع قبل تجهيز PDF. لديك خمس دقائق في هذه الجلسة لتسليم الكرت. لا تغلق التطبيق قبل التسليم.'
+          : 'هل استلمت ${formatCurrency(price)}؟ تأكد من تسليم الكرت قبل التسجيل. لن تتاح طباعته بعد البيع.',
         confirmLabel: 'استلمت المبلغ');
       if (!mounted || !accepted || generation != ApiClient.instance.uploads.generation) return;
+      if (delivery) {
+        await deliverCashVoucher(context, id, price, generation);
+        return;
+      }
       final receipt = await ApiClient.instance.post('/api/agent/vouchers/sell', data: {
         'voucherId': id, 'expectedPrice': price, 'idempotencyKey': 'cash-$id',
       });
@@ -233,7 +241,14 @@ class _VouchersScreenState extends State<VouchersScreen> {
       if (receipt is! Map || receipt['id'] != 'cash-$id' || receipt['price'] != price) {
         throw ApiException('راجع حالة الكرت قبل تكرار الطلب.');
       }
-      showToast(context, receipt['replayed'] == true ? 'البيع مسجّل مسبقًا.' : 'تم تسجيل البيع النقدي.');
+      await showDialog<void>(context: context, builder: (dialog) => AlertDialog(
+        title: Text(receipt['replayed'] == true ? 'البيع مسجّل مسبقًا.' : 'تم تسجيل البيع النقدي.'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('مرجع إيصال البيع للمراجعة المالية'),
+          SelectableText('cash-$id', textDirection: TextDirection.ltr),
+        ]),
+        actions: [TextButton(onPressed: () => Navigator.of(dialog).pop(), child: const Text('تم'))],
+      ));
     } on ApiException catch (e) {
       if (mounted) showToast(context, e.message);
     } finally {
@@ -290,7 +305,8 @@ class _VouchersScreenState extends State<VouchersScreen> {
               _kv(ctx, 'كلمة المرور', (str(v, 'password') != null && str(v, 'password') != code) ? str(v, 'password') : null),
               _kv(ctx, 'مدة الصلاحية', str(v, 'validity')),
               _kv(ctx, 'السرعة', str(v, 'speed')),
-              _kv(ctx, 'الحصة', str(v, 'usageQuota')),
+              _kv(ctx, 'الحصة', v.containsKey('usageQuota') && v['usageQuota'] == null
+                  ? 'غير محدود' : quotaLabel(v['usageQuota'], str(v,'unit'))),
               _kv(ctx, 'سعر البيع', formatCurrency(numOf(v, 'sellingPrice'))),
               _kv(ctx, 'عمولة الباقة قبل التوزيع', formatCurrency(numOf(v, 'resellerFee'))),
               _kv(ctx, 'الدفعة', str(v, 'batchCode')),
@@ -354,6 +370,12 @@ class _VouchersScreenState extends State<VouchersScreen> {
                   onPressed: () { Navigator.pop(ctx); _sell(v); },
                   icon: const Icon(Icons.payments_outlined),
                   label: const Text('تسجيل بيع نقدي'),
+                ),
+              if (_canPrint && _canSell && v['cashDelivery'] == true && status == 'WAITING' && numOf(v, 'sellingPrice') > 0)
+                OutlinedButton.icon(
+                  onPressed: () { Navigator.pop(ctx); _sell(v, delivery: true); },
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  label: const Text('بيع نقدي وتسليم PDF الآن'),
                 ),
               if (_canPrint && status == 'WAITING') ...[
                 const SizedBox(height: Gap.sm),
@@ -573,6 +595,12 @@ class _GenerateSheetState extends State<_GenerateSheet> {
   String? _profileId;
   String _codeType = 'alphanumeric-upper';
   String _voucherType = 'same';
+  String? get _fixedMode {
+    for (final profile in widget.profiles) {
+      if (str(profile, 'id') == _profileId) return str(profile, 'mode');
+    }
+    return null;
+  }
   final _qty = TextEditingController(text: '1');
   final _len = TextEditingController(text: '6');
   final _prefix = TextEditingController();
@@ -723,7 +751,7 @@ class _GenerateSheetState extends State<_GenerateSheet> {
       'quote': quote.data,
       'codeLength': len,
       'codeType': _codeType,
-      'voucherType': _voucherType,
+      'voucherType': _fixedMode ?? _voucherType,
       'prefix': _prefix.text.trim(),
     }, quote);
   }
@@ -832,15 +860,16 @@ class _GenerateSheetState extends State<_GenerateSheet> {
                 ),
               const SizedBox(height: Gap.md),
               DropdownButtonFormField<String>(
-                key: ValueKey(_voucherType),
-                initialValue: _voucherType,
+                key: ValueKey(_fixedMode ?? _voucherType),
+                initialValue: _fixedMode ?? _voucherType,
                 isExpanded: true,
                 decoration: const InputDecoration(labelText: 'نوع الكرت'),
                 items: const [
+                  DropdownMenuItem(value: 'username_only', child: Text('رقم الكرت فقط')),
                   DropdownMenuItem(value: 'same', child: Text('Username = Password')),
                   DropdownMenuItem(value: 'different', child: Text('Username ≠ Password')),
                 ],
-                onChanged: _busy ? null : (v) => setState(() => _voucherType = v ?? _voucherType),
+                onChanged: _busy || _fixedMode != null ? null : (v) => setState(() => _voucherType = v ?? _voucherType),
               ),
               const SizedBox(height: Gap.md),
               Row(
@@ -1005,7 +1034,9 @@ class GeneratedVouchersScreen extends StatelessWidget {
                 _row(context, 'سعر البيع', price > 0 ? formatCurrency(price) : null),
                 _row(context, 'مدة الصلاحية', pick('validity')),
                 _row(context, 'السرعة', pick('speed')),
-                _row(context, 'الحصة', pick('usageQuota')),
+                _row(context, 'الحصة', pick('usageQuota') == null &&
+                    (first.containsKey('usageQuota') || profileInfo.containsKey('usageQuota'))
+                    ? 'غير محدود' : quotaLabel(pick('usageQuota'),pick('unit'))),
                 _row(context, 'مدة الاستخدام', pick('usageDuration')),
                 _row(context, 'الراوتر', str(first, 'routerName')),
                 const Divider(height: Gap.lg),

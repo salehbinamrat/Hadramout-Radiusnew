@@ -9,6 +9,11 @@ async function serve(request?: Request) {
   try {
     if (request && !request.headers.get('content-type')?.startsWith('application/json')) throw Error();
     const input = request ? await request.json() : null;
+    if (input?.action === 'cashJournal') {
+      const {privateCashJournal}=await import('@/server/finance/private-cash-journal');
+      const result=await privateCashJournal(auth.userId,input.data);
+      return NextResponse.json(result,{headers:{'Cache-Control':'private, no-store'}});
+    }
     if(input?.action==='plans'&&input.data?.op==='preview_pdf')
       return await (await import('@/server/owners/plan-preview')).previewEdition({root:auth.userId,organizationId:input.organizationId},input.data);
     const result = input?.action === 'plans'

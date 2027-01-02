@@ -51,7 +51,8 @@ HOTSPOT789,PASS789,different`;
         take: 25000,
       });
 
-      let csv = 'code,password,voucherType,batchCode,profileName,status,firstLoginAt,expiresAt,lastUsedBy,createdAt\n';
+      const evidence=await (await import('@/server/services/voucher-output')).outputEvidence(vouchers);
+      let csv = 'code,password,voucherType,batchCode,profileName,status,firstLoginAt,expiresAt,lastUsedBy,createdAt,serial\n';
 
       vouchers.forEach(voucher => {
         const row = [
@@ -59,12 +60,12 @@ HOTSPOT789,PASS789,different`;
           voucher.password || '',
           voucher.voucherType || 'same',
           voucher.batchCode || '',
-          voucher.profile?.name || '',
+          evidence(voucher).fields?.profile??(/^plan-/i.test(voucher.profileId)?'غير موثق':voucher.profile?.name || ''),
           voucher.status,
           voucher.firstLoginAt ? new Date(voucher.firstLoginAt).toISOString() : '',
           voucher.expiresAt ? new Date(voucher.expiresAt).toISOString() : '',
           voucher.lastUsedBy || '',
-          new Date(voucher.createdAt).toISOString(),
+          new Date(voucher.createdAt).toISOString(),evidence(voucher).serial,
         ];
         csv += row.map(field => sanitizeCsvCell(field)).join(',') + '\n';
       });

@@ -2,20 +2,21 @@ import { z } from 'zod';
 import { prisma } from '@/server/db/client';
 import { workloadGuard } from '@/server/runtime/workload-guard';
 import { designImageFromDataUrl } from '@/lib/voucher-design-file';
-import { formatQuotaBytes } from '@/lib/radius-quota';
+import { printedQuota } from '../services/voucher-output';
+import { selectedArtwork, editionTerms } from './edition-terms';
 import { previewPdf } from '@/server/services/voucher-preview-pdf';
 import { authority, scoped, enabled, id, deny, type Credential } from './authority';
 import { plansEnabled, pinned, destinationProof } from './plan-access';
 
 const payload = z
-  .object({ op: z.literal('preview_pdf'), profileId: id, revision: z.number().int().positive() })
+  .object({ op: z.literal('preview_pdf'), pointId:id.optional(),profileId: id, revision: z.number().int().positive() })
   .strict();
 type Actor = { root: string; organizationId: string } | { credential: Credential };
 
 export async function previewEdition(actor: Actor, value: unknown) {
   enabled();
   if (!plansEnabled()) deny();
-  const { profileId, revision } = payload.parse(value);
+  const { profileId, revision,pointId } = payload.parse(value);
   const access = () =>
     prisma.$transaction(
       async (db) => {
@@ -49,11 +50,14 @@ export async function previewEdition(actor: Actor, value: unknown) {
               row.destinations.map((d) => d.routerId),
             );
         }
+        const terms=(await editionTerms(db,org,[profileId])).get(profileId);
+        const designId=selectedArtwork(row.designId,terms,pointId,row.destinations.map(t=>t.routerId));
+        const point=pointId?await db.router.findUniqueOrThrow({where:{id:pointId},select:{name:true}}):null;
         return {
-          who,
+          who,terms,designId,point,
           stamp: JSON.stringify([
             org,
-            row.designId,
+            designId,pointId,point?.name,row.revision,
             ctx?.member.id,
             ctx?.member.version,
             ctx?.member.organization.version,
@@ -63,11 +67,11 @@ export async function previewEdition(actor: Actor, value: unknown) {
       },
       { isolationLevel: 'Serializable' },
     );
-  const { who, stamp, row } = await access();
+  const { who, stamp, row,terms,designId,point } = await access();
   const slot = workloadGuard.acquire('voucher_print', who);
   if (!slot.acquired) deny();
   try {
-    const design = await prisma.voucherPrintDesign.findUniqueOrThrow({ where: { id: row.designId! } });
+    const design = await prisma.voucherPrintDesign.findUniqueOrThrow({ where: { id: designId! } });
     const { size, mode, fit, a4, items } = design.visualConfig as Record<string, unknown>;
     const p = row.profile;
     const { bytes } = await previewPdf(
@@ -83,9 +87,10 @@ export async function previewEdition(actor: Actor, value: unknown) {
       },
       12,
       {
+        network:point?.name,
         price: p.sellingPrice,
         profile: row.title,
-        quota: formatQuotaBytes(p.usageQuota),
+        quota: printedQuota(p.usageQuota,terms?.unit),
         validity: p.validityValue + ' أيام',
         duration: p.usageDuration ? p.usageDuration + ' دقيقة' : 'غير محدود',
         usageScope: 'معاينة فقط · ' + row.destinations.length + ' وجهات',

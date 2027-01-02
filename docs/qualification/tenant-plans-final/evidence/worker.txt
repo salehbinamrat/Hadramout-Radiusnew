@@ -1,0 +1,15 @@
+2027-01-02 UTC | 26cb5e6
+isolated negative permit test before/after | node --test scripts/dell42-evidence.test.mjs | node scripts/delegation-boundary-lab.mjs HEAD
+
+  Error: Invalid maintenance permit
+✔ exports all four matching reports only from a completed exact main run (2.447347ms)
+✔ failed, missing, duplicate and mismatched job evidence cannot become a signing receipt (2.400199ms)
+✔ presence receipts cannot be substituted by a legacy or PR report (0.622175ms)
+✔ plans50 requires signed recovery on the candidate on both Debian releases (0.920224ms)
+✔ two signed guests reserve GitHub step notices for their final reports (1.156654ms)
+✔ isolated negative worker fixtures sign distinct canonical 45 and 50 messages before transition denial (5.47027ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+Verified schema 49 and 50 lab inputs. Production schema 45 permit refused for this candidate.

@@ -1,0 +1,42 @@
+2027-01-02 UTC | 26cb5e69a5c969e6fdeedd368dc640dc8bec7587
+pnpm test | extra sheetPages(1000,60,480) | backend typecheck/build and lint at b2439e4, frontend typecheck b5601c7 (frontend unchanged)
+
+✔ M25 distinguish missing quota, explicit unlimited, exhausted and exact historical print values (31.93508ms)
+✔ M25 M27 exact decimal and IEC quotas and lossless edits (3.509872ms)
+✔ Bundled PDF and web sheet + design contracts remain identical (3.415691ms)
+✔ G01 A4 geometry, last row and RTL positions (1.115634ms)
+✔ G02 A4 geometry, last row and RTL positions (0.259756ms)
+✔ G03 A4 geometry, last row and RTL positions (0.351441ms)
+✔ G04 A4 geometry, last row and RTL positions (0.488545ms)
+✔ G05 A4 geometry, last row and RTL positions (0.414377ms)
+✔ G06 A4 geometry, last row and RTL positions (0.321486ms)
+✔ G07 A4 geometry, last row and RTL positions (0.44623ms)
+✔ G08 A4 geometry, last row and RTL positions (0.335764ms)
+✔ G09 A4 geometry, last row and RTL positions (0.520129ms)
+✔ G10 H05 H06 exact chunk counts reject invalid measurements (1.441232ms)
+✔ J09 J10 v1 stays manual, v2 keeps zero margins, fill and no imported grants (1.404896ms)
+✔ M43 M44 independent enumeration of 20000 A4 layouts, asymmetric margins, RTL extremes (32.778328ms)
+ℹ pass 1070
+ℹ fail 0
+ℹ skipped 0
+ℹ pass 115
+ℹ fail 0
+ℹ skipped 0
+ℹ pass 1
+ℹ fail 0
+ℹ skipped 0
+ℹ pass 36
+ℹ fail 0
+ℹ skipped 0
+Tests  228 passed (228)
+All local groups passed. External integration checks are separate.
+PASS 480 + 480 + 40 {"files":3,"pages":17,"last":40,"suggested":480}
+ملفات الهجرات مطابقة 50
+اكتمل فحص 327 ملفًا أساسيًا للإصدار 24.0.15 وتطبيقات الجوال الخمسة.
+packages/shared-types build: Done
+frontend build: Done
+frontend postbuild: Done
+backend build: Done
+frontend lint: Done
+backend lint: ✖ 1 problem (0 errors, 1 warning)
+backend lint: Done

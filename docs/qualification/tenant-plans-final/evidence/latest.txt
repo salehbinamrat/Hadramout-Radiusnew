@@ -1,0 +1,134 @@
+Revision 49a735f6a8af5c9b29972882d848c989b326f116 / synthetic data only / isolated disposable lab / 2027-01-02 UTC
+H11 stock handlers receive an injected admin identity, not a phone. The manager portal uses a test session and in-process Next handler. No live account or real device.
+
+$ PLAN_FULL_LIMITS=yes LAB_SCENARIO=plans bash scripts/central-failover.lab.sh (PLAN_SHOTS set)
+PASS cross-organization transfer with bound artwork denied
+PASS A01 A04 B01 B02 B05 two owners, three 500 editions, no empty or extra target, scoped approval
+PASS F02 F04 F06 F07 private edition PDF, rejected wrong owner and partial grant, unchanged card, ledger, RADIUS, batch counts
+PASS M01 M02 M03 M04 price 500 to 650 clone, scope denial, retained 60-up PDF and explicit removal
+PASS F07 J01 PDF disabled after issue preserved inventory and zero preparations, same batch recovered, preview did not increment one
+PASS L03 same title and price, disjoint owner credentials, codes and PDF results, capacities 60 and 2
+MEASURE 10000 cards, five parts plus replay ms 7060
+PASS M37 actual stock, grants and PDF policy 1999
+PASS M37 actual stock, grants and PDF policy 2000
+PASS M38 authorized web and app sessions in parallel per part, 2000+1 unique rows and bindings, delegated PDF denied
+PASS H11 {"total":5000,"files":10,"pages":90,"bytes":257716,"elapsedMs":2446,"rssBefore":610041856,"rssAfter":608317440,"processPeakKiB":596256,"generationMs":{"p50":155,"p95":183,"p99":183}}
+PASS M37 actual stock, grants and PDF policy 5000
+PASS H11 {"total":10000,"files":20,"pages":180,"bytes":515432,"elapsedMs":4757,"rssBefore":658927616,"rssAfter":668536832,"processPeakKiB":653116,"generationMs":{"p50":157,"p95":165,"p99":177}}
+PASS M37 actual stock, grants and PDF policy 10000
+PASS M37 actual stock, grants and PDF policy 25000
+PASS M37 limits 1999 2000 2001 5000 10000 25000 25001, summaries and stock-only preconditions
+PASS manager split server references, mismatched batch refused, original receipts replayed
+PASS B03 B04 scoped batch and two independent profile IDs, quantities and replay
+PASS H08 L06 independent PDF per NAS, two editions, two templates, preview and actual page counts 1 and 2, matched all 7 codes
+PASS manager browser ready one confirmation, stock 2, files 2 real web session, scoped PDF and recovery
+PASS manager browser mixed one confirmation, stock 2, files 1 real web session, scoped PDF and recovery
+PASS manager browser closed one confirmation, stock 2, files 2 real web session, scoped PDF and recovery
+PASS manager browser blocked one confirmation, stock 2, files 2 real web session, scoped PDF and recovery
+PASS L02 one shared edition, two authorized point designs, restricted lookup, wrong point denied, 5+5 cards and 3+2 pages, immutable reprints and price edit
+PASS C03 old price 500 and fee 0 preserved on 10000 cards, new price 650 and fee 35, distinct pinned artworks
+PASS C01 C02 L04 original 10000 x 3000MB 7 days 4M, new 2000MB 5 days 2M, pinned reprint
+PASS scheduled successor preserves active sales until exact exclusive cutover
+PASS C04 scheduled offer suppressed, draft deleted, archived edition retained, full owner excludes never linked
+PASS A02 L05 revoked manager cannot list, issue or print; read-only cannot access cost, commission or management
+PASS M03 Chromium explicit loss-of-print warning and cancelled removal
+PASS scoped saved edition PDF, blocked popup and verified downloadable blob
+PASS Chromium RTL 360/1280 delegated draft, Arabic digits, no-link exclusion and scoped template persisted
+PASS M22 unlinked draft allowed and even root cannot publish before linkage
+PASS B06 B07 previously linked silent NAS retained, new link only in new all-owner edition, cross-owner move refused
+PASS M11 original PDF, selected PDF, CSV, XLSX match positions 30/3/12, credentials, price and title username_only
+PASS M09 M10 M12 selected PDF original serial, title, order and matching central credentials username_only
+PASS private mode, serial 30/3/12, title, price and hidden cost username_only
+PASS M11 original PDF, selected PDF, CSV, XLSX match positions 30/3/12, credentials, price and title same
+PASS M09 M10 M12 selected PDF original serial, title, order and matching central credentials same
+PASS private mode, serial 30/3/12, title, price and hidden cost same
+PASS M11 original PDF, selected PDF, CSV, XLSX match positions 30/3/12, credentials, price and title different
+PASS M09 M10 M12 selected PDF original serial, title, order and matching central credentials different
+PASS private mode, serial 30/3/12, title, price and hidden cost different
+PASS M21 H01 J02 J03 Chromium 360 scoped administrator issue, popup, re-open blocked and one stock receipt
+PASS root scoped issue API, M15 M16 M39 recorded APP and server BATCH, changed payload and stale edition denied
+PASS A06 no implicit sharing, grant per organization and version, independent private copy and revocation
+PASS server library create, clone, edit, layout, export, import, retire, deny foreign and reader, family history and export
+PASS M19 live policy revoke, old session denied, app/web export redacted, supplied hidden fields denied, unchanged values preserved
+PASS M23 M24 edition 41, template 301 and search before pagination
+PASS C05 edition, price and coverage changed, two stale attempts produced no cards, new reviewed batch issued once
+PASS C05 stale preview denied, publication kill switch preserves stock
+
+$ pnpm test
+ℹ pass 1072
+ℹ fail 0
+ℹ skipped 0
+ℹ pass 115
+ℹ fail 0
+ℹ skipped 0
+PASS QR fixture and text length username-only 29
+PASS QR fixture and text length same 29
+PASS QR fixture and text length different 29
+ℹ pass 1
+ℹ fail 0
+ℹ skipped 0
+ℹ pass 37
+ℹ fail 0
+ℹ skipped 0
+      Tests  228 passed (228)
+All local groups passed. External integration checks are separate.
+
+$ pnpm lint, backend + frontend typecheck, delegation-boundary-lab.mjs HEAD (exit codes)
+lint:0
+typecheck backend:0
+typecheck frontend:0
+boundary:0
+
+$ node scripts/delegation-boundary-lab.mjs HEAD
+Verified schema 49 and 50 lab inputs. Production schema 45 permit refused for this candidate.
+
+$ pnpm build
+packages/shared-types build: Done
+frontend build: Done
+frontend postbuild: Done
+backend build: Done
+
+$ node frontend/scripts/voucher-issuance-browser.mjs
+PASS: 393px import review, edit and confirm.
+PASS J01-J03 J05 J06 393px recovery, blocked/closed popup, session expiry and false PDF without additional issue
+PASS: 393px required reason, stored frozen balance and resume.
+PASS: 393px pre-activation cutoff remains fixed.
+PASS: 393px RTL, lost part 2 acknowledgement, refresh, identical retry, completion and local draft removal.
+PASS: 1440px import review, edit and confirm.
+PASS J01-J03 J05 J06 1440px recovery, blocked/closed popup, session expiry and false PDF without additional issue
+PASS J04 two same-frame confirmations, one batch, only the unacknowledged part replayed
+PASS: 1440px required reason, stored frozen balance and resume.
+PASS: 1440px pre-activation cutoff remains fixed.
+PASS: 1440px RTL, lost part 2 acknowledgement, refresh, identical retry, completion and local draft removal.
+
+$ node frontend/scripts/voucher-editor-browser.mjs
+PASS G11 immediate capacity, overflow correction and auto layout for all six controls in Chromium
+PASS original raster untouched until explicit trim, undo restores pixels without changing size or fill
+PASS J10 unsupported table and script inert, original locked, empty rebuild cannot be saved
+PASS: real Chromium image editor: local raster, width and mode, export, rejection preserving preview, import and password-field visibility.
+
+Earlier panel lab (temporary switches only), revision 39b9e9afdf5d6f1f6e34703ac6e99c46fa1bbb7b
+
+$ node scripts/panel-switch-lab.mjs 9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7
+Ordinary panel upgrade denied as required. Rehearsing file recovery only.
+Switch and repeatable recovery passed 24.0.12 24.0.15 {
+
+$ node scripts/check-source.mjs --tracked
+اكتمل فحص 327 ملفًا أساسيًا للإصدار 24.0.15 وتطبيقات الجوال الخمسة.
+
+$ node deploy/check-migration-history.mjs files
+ملفات الهجرات مطابقة 50
+
+Intermediate GitHub checks only 9a2a45014f99a4bc60f8ba8a11bce651c09cdc56
+Counter({'success': 79, 'skipped': 2})
+CI workflow validation success https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53265021707
+Flutter Apps CI success https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53265021755
+RADIUS P0 & Security Fast Checks success https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53265021708
+Build Native APKs success https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53265021771
+Check Web Frontend success https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53265021718
+Customer native backend lab success https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53265021722
+AR20 invoice browser success https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53265021726
+Agent voucher integration success https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53265022589
+Phase 21-26 Governance & Docker Build Gates success https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53265021725
+RadiusPlus 5A Debian boot and restore success https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53265021801
+Canonical main qualification success https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53265021720

@@ -1,3 +1,6 @@
+import {retryVoucherTransaction} from './voucher-transaction';
+import {privateProfile} from '../owners/plan-access';
+import {storeReceipt} from '../owners/store-editions';
 import type { PrismaClient, Prisma } from '@prisma/client';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { formatInTimeZone } from 'date-fns-tz';
@@ -62,21 +65,33 @@ export async function createVoucherOrder(db: PrismaClient, input: NewOrder, base
   // Store only a digest, never the browser's random retry key. A visible
   // order ID cannot itself be supplied to recover a payment link.
   const id = requestKey ? 'ev_' + createHash('sha256').update(requestKey).digest('hex') : randomUUID();
+  const recover=async(previous:Order)=>{
+    const result=replay(previous,input,now);
+    if(privateProfile(previous.profileId)){
+      const receipt=await storeReceipt(db,previous,'payment');
+      if(!receipt)throw new VoucherOrderError('تغيّر تفويض المتجر. راجع حالة الطلب.',409);
+      result.order.profile.name=receipt.offer.view.name;
+    }
+    return result;
+  };
   const existing = () => db.voucherOrder.findUnique({ where: { id }, include });
   if (requestKey) {
     const previous = await existing();
-    if (previous) return replay(previous, input, now);
+    if (previous) return recover(previous);
   }
   const day = formatInTimeZone(now, 'Asia/Aden', 'yyyyMMdd');
   try {
-    return await db.$transaction(async tx => {
+    return await retryVoucherTransaction(()=>db.$transaction(async tx => {
       // Read the price under a shared lock, so a pending profile edit cannot
       // change the accepted terms between validation and the snapshot.
       await tx.$queryRaw`SELECT id FROM hotspot_profiles WHERE id = ${buyer.profileId} LOCK IN SHARE MODE`;
       const profile = await tx.hotspotProfile.findUnique({where: {id: buyer.profileId}});
       if (!profile) throw new VoucherOrderError('الباقة غير موجودة.', 404);
-      if (!profile.isActive || !profile.eVoucherAccess || await tx.managementResource.findUnique({
-        where:{kind_resourceId:{kind:'profile',resourceId:profile.id}},select:{resourceId:true}})) throw new VoucherOrderError('الباقة غير متاحة للشراء.', 403);
+      const scoped=privateProfile(profile.id);
+      if(scoped&&(!requestKey||expectedSellingPrice===undefined||buyer.profileId!==profile.id))
+        throw new VoucherOrderError('راجع معرّف الطلب والسعر.',409);
+      if (!scoped&&(!profile.isActive || !profile.eVoucherAccess || await tx.managementResource.findUnique({
+        where:{kind_resourceId:{kind:'profile',resourceId:profile.id}},select:{resourceId:true}}))) throw new VoucherOrderError('الباقة غير متاحة للشراء.', 403);
       if (expectedSellingPrice !== undefined && expectedSellingPrice !== profile.sellingPrice) {
         throw new VoucherOrderError('تغيّر سعر الباقة. اخترها مجددًا بعد مراجعة السعر.', 409);
       }
@@ -91,14 +106,19 @@ export async function createVoucherOrder(db: PrismaClient, input: NewOrder, base
         createdAt: now, status: 'PENDING', paymentToken,
         paymentLink: `${baseUrl}/evoucher/pay/${paymentToken}`,
       }, include});
+      if(scoped){
+        const receipt=await storeReceipt(tx,order,'create');
+        if(!receipt)throw new VoucherOrderError('الباقة غير متاحة في هذا المتجر.',403);
+        order.profile.name=receipt.offer.view.name;
+      }
       return {order, replayed: false};
-    }, {isolationLevel: 'ReadCommitted', timeout: 15000});
+    }, {isolationLevel: privateProfile(buyer.profileId)?'Serializable':'ReadCommitted', timeout: 15000}));
   } catch (e) {
     // A simultaneous retry can race the first read. Its allocation rolled
     // back with the duplicate insert; only the winning request sends a notice.
     if (requestKey && (e as {code?: string})?.code === 'P2002') {
       const previous = await existing();
-      if (previous) return replay(previous, input, now);
+      if (previous) return recover(previous);
     }
     throw e;
   }

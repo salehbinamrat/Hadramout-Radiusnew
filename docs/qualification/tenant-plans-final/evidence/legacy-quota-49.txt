@@ -1,0 +1,27 @@
+2027-01-02 UTC | M25 before fix (new assertions on d6cf508)
+✖ M25 distinguish missing quota, explicit unlimited, exhausted and exact historical print values (43.514807ms)
+  + 'Unlimited'
+  - '3000 MB'
+123e19bedb16828d3667cd13b27e62bb37932f4c
+backend, node --import tsx --test --test-name-pattern=M25 tests/p0-stabilization.test.mjs
+✔ M25 distinguish missing quota, explicit unlimited, exhausted and exact historical print values (50.342512ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1189.922893
+PASS print-stock
+PASS voucher-pdf
+status:0
+ℹ pass 1080
+ℹ pass 115
+ℹ pass 1
+ℹ pass 37
+      Tests  228 passed (228)
+lint:0
+typecheck backend:0
+typecheck frontend:0
+boundary:0

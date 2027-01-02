@@ -1,0 +1,6 @@
+commit	name	conclusion	required	url
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	Flutter (admin_app)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198288/job/165020110748
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	Flutter (agent_app)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198288/job/165020110722
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	Flutter (collector_app)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198288/job/165020110541
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	Flutter (customer_app)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198288/job/165020110786
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	Flutter (technician_app)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198288/job/165020110723

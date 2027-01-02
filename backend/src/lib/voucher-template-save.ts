@@ -147,10 +147,13 @@ export async function saveVoucherTemplate(db: Pick<PrismaClient, '$transaction'>
     if (id !== undefined) {
       const existing = await tx.voucherTemplate.findUnique({
         where: { id },
-        select: { id: true, routerId: true, updatedAt: true },
+        select: { id: true, routerId: true, updatedAt: true, visualConfig: true },
       });
       if (!existing) {
         throw new VoucherTemplateSaveError(404, 'TEMPLATE_NOT_FOUND', 'القالب غير موجود.');
+      }
+      if (existing.visualConfig === null && data.visualConfig !== undefined && data.visualConfig !== Prisma.DbNull) {
+        throw new VoucherTemplateSaveError(409, 'LEGACY_TEMPLATE_COPY_REQUIRED', 'احتفظ بقالب HTML الأصلي واحفظ التصميم المرئي في نسخة مستقلة.');
       }
       if (routerId === undefined) {
         effectiveRouterId = existing.routerId;

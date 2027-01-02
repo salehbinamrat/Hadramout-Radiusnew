@@ -1,7 +1,8 @@
+import {resolveVoucherPrintPassword} from '@/lib/voucher-print-policy';
 import { pdfGrid, type DesignVersion } from '../../lib/print-sheet';
 import { distributionAccess, parentSelection, tree } from '@/server/auth/agent-distribution';
 import { availableVouchers } from './voucher-availability';
-import { agentInventory } from '@/server/auth/agent-inventory';
+import { agentStockContext } from '@/server/owners/agent-editions';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/server/db/client';
 import { intersectRouterScope, type OperatorScope } from '@/server/auth/tenant-scope';
@@ -14,7 +15,7 @@ const fields = {
   id: true, usageBinding:{select:{snapshot:{select:{label:true}}}}, code: true, updatedAt: true, createdAt: true, batchCode: true, routerId: true,
   agentId: true, profileId: true, snapshotSellingPrice: true, voucherType: true,
   pausedAt: true, password: true, expiresAt: true, status: true, firstLoginAt: true, orderId: true, lastUsedBy: true,
-  profile: { select: { voucherTemplateId:true, name: true, speed: true, validityValue: true, validityUnit: true } },
+  profile: { select: { edition:{select:{title:true}}, voucherTemplateId:true, name: true, speed: true, validityValue: true, validityUnit: true } },
 } as const;
 type Row = Prisma.hotspotVoucherGetPayload<{ select: typeof fields }>;
 const changed = () => voucherInputError(
@@ -89,6 +90,7 @@ export async function preparePrintStock(body: Record<string, unknown>, scope: Op
   const cache = new Map<string,DesignVersion>();
   for(const row of rows) {
     const pinned=originals?.get(row.batchCode??'');
+    if(row.profileId.startsWith('plan-')&&!pinned)throw voucherInputError('يتطلب الإصدار الخاص قالباً مثبتاً وملف PDF.');
     if(pinned&&explicit)throw voucherInputError('هذه الدفعة لها تصميم مثبت. اختر القالب التلقائي لاستعادة الأصل.');
     const t=pinned??resolveRowTemplate(row)??fallback;
     if(!t || (t.routerId && t.routerId!==row.routerId))throw voucherInputError('حدّد قالبًا نشطًا للكروت.');
@@ -183,7 +185,7 @@ export async function currentPrintStock(scope: OperatorScope | { agentId: string
       throw voucherInputError('لا تملك صلاحية طباعة كروت هذه الشبكة.', 'FORBIDDEN');
     }
     const {profileIds} = distributionAccess(agent);
-    where = {...agentInventory(scope.agentId,agent.routerId), ...(profileIds && {profileId:{in:profileIds}})};
+    where = {...(await agentStockContext(prisma,agent)).where, ...(profileIds && {profileId:{in:profileIds}})};
   } else {
     where = scopedWhere(scope, routerId);
   }
@@ -209,5 +211,14 @@ export async function verifyPrintPart(scope: OperatorScope, id: string, routerId
     })!==ids.length) throw changed();
   }
   voucherPrintJobManager.verifyStock(id, index, codes, versions(rows));
-  return rows;
+  if(job.format!=='xlsx'&&job.format!=='csv')return rows.map(v=>({...v,serial:''}));
+  const evidence=await (await import('./voucher-output')).outputEvidence(rows);
+  return rows.map(v=>{
+    const history=evidence(v);
+    const credential=resolveVoucherPrintPassword(v.voucherType,v.code,v.password);
+    if(!credential.valid)throw changed();
+    return {...v,serial:history.serial,password:credential.passwordDisplay||null,
+      profile:{...v.profile,name:history.fields?.profile??v.profile.edition?.title??
+        (v.profileId.startsWith('plan-')?'غير موثق':v.profile.name)}};
+  });
 }

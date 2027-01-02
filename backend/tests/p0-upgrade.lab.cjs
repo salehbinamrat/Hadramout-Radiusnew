@@ -8,6 +8,13 @@ assert.equal(process.env.V24_DISPOSABLE_DB,'yes')
 assert.equal(process.env.LAB_SCENARIO,'upgrade')
 const {prisma:db}=require('../src/server/db/client.ts')
 const ip=n=>'192.0.2.'+n
+const sizes=[3000000000n,3145728000n,5368709120n]
+const at=new Date('2026-12-10T09:00:00.000Z')
+const historical=[
+  {snapshotSellingPrice:500,snapshotCostPrice:465,snapshotResellerFee:35},
+  {snapshotSellingPrice:650,snapshotCostPrice:610,snapshotResellerFee:40},
+  {snapshotSellingPrice:null,snapshotCostPrice:null,snapshotResellerFee:null},
+]
 async function main(){
  if(process.argv[2]==='seed'){
   for(let n=1;n<=3;n++){
@@ -21,6 +28,21 @@ async function main(){
   await db.radacct.create({data:{username:'legacy1',nasipaddress:ip(2),acctsessionid:'old',acctuniqueid:'old',
     acctstarttime:new Date(),acctsessiontime:90,acctinputoctets:140n,acctoutputoctets:10n,
     calledstationid:'',callingstationid:'',acctterminatecause:'',framedipaddress:''}})
+  // No commercial owner or unit can be inferred from these NAS associations.
+  // The current list price is deliberately different from both genuine snapshots.
+  for(const [i,usageQuota] of sizes.entries()){
+    const profileId='pre-upgrade-'+i
+    await db.hotspotProfile.create({data:{id:profileId,name:profileId,sellingPrice:900,costPrice:825,resellerFee:75,
+      speed:'1M/4M',validityValue:7,validityUnit:'DAYS',sharedUsers:1,usageQuota}})
+    for(const [j,values] of historical.entries()){
+      const id=profileId+'-'+j
+      await db.hotspotVoucher.create({select:{id:true},data:{id,code:id,profileId,routerId:j===2?null:'old'+(j+1),
+        ...(j===0?{firstLoginAt:at,expiresAt:new Date(+at+7*86400000),status:'ACTIVE'}:{}),...values}})
+      if(j===0)await db.radacct.create({data:{username:id,nasipaddress:ip(1),acctsessionid:id,acctuniqueid:id,
+        acctstarttime:at,acctstoptime:new Date(+at+66000),acctsessiontime:66,acctinputoctets:1048576n,acctoutputoctets:555n,
+        calledstationid:'',callingstationid:'',acctterminatecause:'',framedipaddress:''}})
+    }
+  }
   console.log('PASS populated pre-migration schema')
   return
  }
@@ -32,6 +54,26 @@ async function main(){
    assert.equal((await loginPolicy(db,'legacy2',ip(n))).kind,'deny')
  }
  const scope={isGlobal:true,isDenied:false,allowedAreaId:null,allowedRouterIds:null}
+ for(const [i,usageQuota] of sizes.entries()){
+   const profileId='pre-upgrade-'+i
+   assert.equal(await db.managementResource.count({where:{kind:'profile',resourceId:profileId}}),0)
+   assert.equal(await db.planEdition.count({where:{profileId}}),0)
+   const rows=await db.hotspotVoucher.findMany({where:{profileId},orderBy:{id:'asc'},include:{profile:true}})
+   assert.equal(rows.length,3)
+   for(const [j,row] of rows.entries()){
+     assert.equal(row.profile.usageQuota,usageQuota)
+     for(const [key,value] of Object.entries(historical[j]))assert.equal(row[key],value)
+     assert.equal(row.routerId,j===2?null:'old'+(j+1))
+   }
+   assert.equal(+rows[0].firstLoginAt,+at)
+   assert.equal(+rows[0].expiresAt,+at+7*86400000)
+   const measured=await readVoucherBalance(db,scope,rows[0].code)
+   assert.equal(measured.usedBytes,'1049131')
+   assert.equal(measured.usedSeconds,66)
+   assert.equal(measured.remainingBytes,String(usageQuota-1049131n))
+   assert.equal((await loginPolicy(db,rows[2].code,ip(1))).kind,'deny')
+ }
+ console.log('PASS E01 M26 43 to 50: 9 legacy rows, 3 unclassified, no adopted owner, prices 500/650/null, 3000000000/3145728000/5368709120 B minus 1049131 each, dates preserved')
  const balance=()=>readVoucherBalance(db,scope,'legacy1')
  const before=await balance()
  assert.equal(before.usedBytes,'150')

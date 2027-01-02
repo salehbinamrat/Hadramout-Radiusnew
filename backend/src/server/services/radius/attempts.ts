@@ -99,7 +99,11 @@ export async function uncertainSlot(db:Pick<PrismaClient,'$queryRaw'>,code:strin
 }
 
 // A row lock serializes competing post-auth callbacks across application workers.
-// Hold a slot until the SQL Start arrives, bounded for lost replies and legacy NASes.
+// The 15s missing-receipt alert is diagnostic. Keep the SQL reservation
+// through a delayed first 60s interim plus 30s for retransmission. If neither
+// Start nor interim arrived, only the lease expires. Never close a radacct
+// row, clear consumption or infer a Stop from the lease timeout.
+const admissionLeaseSeconds = 90;
 export async function reserveAdmission(
   db: PrismaClient,
   a: Attempt,
@@ -124,7 +128,7 @@ export async function reserveAdmission(
         SELECT
           (SELECT COUNT(*) FROM radacct WHERE username=${code} AND acctstoptime IS NULL) +
           (SELECT COUNT(*) FROM radius_attempts WHERE voucher_id=${card.id}
-           AND created_at > UTC_TIMESTAMP(3) - INTERVAL 15 SECOND
+           AND created_at > TIMESTAMPADD(SECOND, ${-admissionLeaseSeconds}, UTC_TIMESTAMP(3))
            AND outcome IN ('PENDING','ACCEPT') AND accounted_at IS NULL) AS n`;
         if (Number(slots.n) >= max) return await uncertainSlot(tx,code)?'STALE_SESSION':'SIMULTANEOUS_LIMIT';
       }

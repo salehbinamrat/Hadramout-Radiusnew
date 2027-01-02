@@ -16,7 +16,7 @@ export async function POST(
       where: { id },
     });
 
-    if (!order) {
+    if (!order || (/^plan-/i.test(order.profileId)&&auth.session.user.role!=='SUPER_ADMIN')) {
       return NextResponse.json(
         { success: false, error: 'Order not found' },
         { status: 404 }

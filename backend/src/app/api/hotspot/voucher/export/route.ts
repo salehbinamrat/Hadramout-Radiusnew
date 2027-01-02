@@ -159,7 +159,8 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // Excel export
+    // Keep the display row number separate from the immutable batch ordinal.
+    const evidence=await (await import('@/server/services/voucher-output')).outputEvidence(vouchers);
     const columns = [
       { key: 'no', header: 'م', width: 6 },
       { key: 'code', header: 'الكرت', width: 15 },
@@ -175,11 +176,12 @@ export async function GET(req: NextRequest) {
       { key: 'batch', header: 'الدفعة', width: 18 },
       { key: 'firstLogin', header: 'أول استخدام', width: 18 },
       { key: 'expiresAt', header: 'الانتهاء', width: 18 },
-      { key: 'createdAt', header: 'الإصدار', width: 15 }
+      { key: 'createdAt', header: 'الإصدار', width: 15 },
+      { key:'serial',header:'تسلسل الإصدار',width:40 }
     ];
 
     const data = vouchers.map((v, idx) => ({
-      no: idx + 1,
+      no: idx + 1, serial:evidence(v).serial,
       code: v.code,
       password: ['username_only','username-only'].includes(v.voucherType) ? '' : v.voucherType === 'different' ? v.password ?? '' : v.code,
       profile: v.profile.name,

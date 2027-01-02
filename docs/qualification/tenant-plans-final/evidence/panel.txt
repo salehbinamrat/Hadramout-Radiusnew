@@ -1,0 +1,5 @@
+2027-01-02 UTC | 26cb5e69a5c969e6fdeedd368dc640dc8bec7587
+node scripts/panel-switch-lab.mjs 9be538d8c438f72fcfedd1dd7bf0deed3dbee0c7
+
+Ordinary panel upgrade denied as required. Rehearsing file recovery only.
+Switch and repeatable recovery passed 24.0.12 24.0.15 {

@@ -1,0 +1,34 @@
+2027-01-02 UTC | b2439e4b24cccb264c249b640ba07fab76b95d4b
+PLAN_SHOTS=<isolated> SHEET_PROOFS=<isolated> LAB_SCENARIO=plans bash scripts/central-failover.lab.sh
+
+PASS cross-organization transfer with bound artwork denied
+PASS A01 A04 B01 B02 B05 two owners, three 500 editions, no empty or extra target, scoped approval
+PASS F02 F04 F06 F07 private edition PDF, rejected wrong owner and partial grant, unchanged card, ledger, RADIUS, batch counts
+PASS M01 M02 M03 M04 price 500 to 650 clone, scope denial, retained 60-up PDF and explicit removal
+PASS F07 J01 PDF disabled after issue preserved inventory and zero preparations, same batch recovered, preview did not increment one
+PASS L03 same title and price, disjoint owner credentials, codes and PDF results, capacities 60 and 2
+MEASURE 10000 cards, five parts plus replay ms 28243
+PASS manager split server references, mismatched batch refused, original receipts replayed
+PASS B03 B04 scoped batch and two independent profile IDs, quantities and replay
+PASS H08 L06 independent PDF per NAS, two editions, two templates, preview and actual page counts 1 and 2, matched all 7 codes
+PASS C03 old price 500 and fee 0 preserved on 10000 cards, new price 650 and fee 35, distinct pinned artworks
+PASS C01 C02 L04 original 10000 x 3000MB 7 days 4M, new 2000MB 5 days 2M, pinned reprint
+PASS scheduled successor preserves active sales until exact exclusive cutover
+PASS C04 scheduled offer suppressed, draft deleted, archived edition retained, full owner excludes never linked
+PASS A02 L05 revoked manager cannot list, issue or print; read-only cannot access cost, commission or management
+PASS scoped saved edition PDF, blocked popup and verified downloadable blob
+PASS Chromium RTL 360/1280 delegated draft, Arabic digits, no-link exclusion and scoped template persisted
+PASS M22 unlinked draft allowed and even root cannot publish before linkage
+PASS B06 B07 previously linked silent NAS retained, new link only in new all-owner edition, cross-owner move refused
+PASS M09 M10 M12 selected PDF original serial, title, order and matching central credentials username_only
+PASS private mode, serial 30/3/12, title, price and hidden cost username_only
+PASS M09 M10 M12 selected PDF original serial, title, order and matching central credentials same
+PASS private mode, serial 30/3/12, title, price and hidden cost same
+PASS M09 M10 M12 selected PDF original serial, title, order and matching central credentials different
+PASS private mode, serial 30/3/12, title, price and hidden cost different
+PASS M21 H01 J02 J03 Chromium 360 scoped administrator issue, popup, re-open blocked and one stock receipt
+PASS root scoped issue API, M15 M16 M39 recorded APP and server BATCH, changed payload and stale edition denied
+PASS server library create, clone, edit, layout, export, import, retire, deny foreign and reader, family history and export
+PASS M23 M24 edition 41, template 301 and search before pagination
+PASS C05 edition, price and coverage changed, two stale attempts produced no cards, new reviewed batch issued once
+PASS C05 stale preview denied, publication kill switch preserves stock

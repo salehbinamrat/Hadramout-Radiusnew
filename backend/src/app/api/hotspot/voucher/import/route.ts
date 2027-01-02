@@ -13,9 +13,18 @@ import { voucherTemplate } from '@/server/services/radius/voucher-template';
 const headers = { 'Cache-Control': 'private, no-store' };
 const failure = (error: string, status = 400) => NextResponse.json({ error }, { headers, status });
 
-export async function GET() {
+export async function GET(request:Request) {
   const auth = await requirePermission('vouchers.view');
   if (!auth.authorized) return auth.response;
+  const routerId=new URL(request.url).searchParams.get('editionsFor');
+  if(routerId!==null){
+    const scope=await resolveSessionOperatorScope(auth.session);
+    if(!scope.isGlobal||scope.isDenied||scope.role!=='SUPER_ADMIN')return failure('لا تملك صلاحية الاستيراد الخاص.',403);
+    const {importEditions}=await import('@/server/owners/import-editions');
+    const {prisma}=await import('@/server/db/client');
+    const offers=await importEditions(prisma,scope,routerId);
+    return NextResponse.json({offers:offers.map(({id,name,owner,edition,mode})=>({id,name,owner,edition,mode}))},{headers});
+  }
   return new NextResponse(await voucherTemplate(), { headers: {
     ...headers, 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     'Content-Disposition': 'attachment; filename="Hadramout-vouchers.xlsx"',

@@ -1,0 +1,45 @@
+2027-01-02 UTC | local, disposable
+pnpm test, ESLint, typechecks, delegation-boundary-lab at 47353f1cd646386b0be8acace75bfe91d84d6bc2
+status:0
+ℹ pass 1080
+ℹ pass 115
+ℹ pass 1
+ℹ pass 37
+      Tests  228 passed (228)
+lint:0
+typecheck backend:0
+typecheck frontend:0
+boundary:0
+node deploy/check-migration-history.mjs files, node scripts/check-source.mjs --tracked, scripts/panel-switch-lab.mjs at 68d41fdb276b047ce56356bed51fdbac867d7d7a
+history:0
+source:0
+panel:0
+اكتمل فحص 327 ملفًا أساسيًا للإصدار 24.0.15 وتطبيقات الجوال الخمسة.
+ملفات الهجرات مطابقة 50
+Ordinary panel upgrade denied as required. Rehearsing file recovery only.
+Switch and repeatable recovery passed 24.0.12 24.0.15 {
+commit	name	conclusion	required	url
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	Flutter (admin_app)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198288/job/165020110748
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	Flutter (agent_app)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198288/job/165020110722
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	Flutter (collector_app)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198288/job/165020110541
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	Flutter (customer_app)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198288/job/165020110786
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	Flutter (technician_app)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198288/job/165020110723
+pnpm build + Chromium editor and issuance on cff2ff8
+frontend build: Done
+backend build: Done
+packages/shared-types build: Done
+PASS: 393px import review, edit and confirm.
+PASS J01-J03 J05 J06 393px recovery, blocked/closed popup, session expiry and false PDF without additional issue
+PASS: 393px required reason, stored frozen balance and resume.
+PASS: 393px pre-activation cutoff remains fixed.
+PASS: 393px RTL, lost part 2 acknowledgement, refresh, identical retry, completion and local draft removal.
+PASS: 1440px import review, edit and confirm.
+PASS J01-J03 J05 J06 1440px recovery, blocked/closed popup, session expiry and false PDF without additional issue
+PASS J04 two same-frame confirmations, one batch, only the unacknowledged part replayed
+PASS: 1440px required reason, stored frozen balance and resume.
+PASS: 1440px pre-activation cutoff remains fixed.
+PASS: 1440px RTL, lost part 2 acknowledgement, refresh, identical retry, completion and local draft removal.
+PASS G11 immediate capacity, overflow correction and auto layout for all six controls in Chromium
+PASS original raster untouched until explicit trim, undo restores pixels without changing size or fill
+PASS J10 unsupported table and script inert, original locked, empty rebuild cannot be saved
+PASS: real Chromium image editor: local raster, width and mode, export, rejection preserving preview, import and password-field visibility.

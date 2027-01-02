@@ -118,9 +118,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # The two isolated P0 jobs use a new signing secret for synthetic fixtures only.
+          # Sign private import previews and P0 fixtures with a fresh lab-only secret.
           case "${{ matrix.lab }}" in
-            p0-presence|p0-scope)
+            p0-presence|p0-scope|agent-quote)
               NEXTAUTH_SECRET=$(openssl rand -hex 32)
               export NEXTAUTH_SECRET
               ;;
@@ -139,10 +139,78 @@ jobs:
         working-directory: backend
         run: node --conditions=react-server --import tsx --test tests/gateway-flow.lab.cjs
 
+      - name: Set up Flutter for isolated batch handoff
+        if: matrix.lab == 'voucher-issue'
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: '3.47.9'
+          cache: true
+      - name: M13 M14 M45 isolated Flutter and web PDF handoff
+        if: matrix.lab == 'voucher-issue'
+        working-directory: mobile/admin_app
+        run: |
+          set -euo pipefail
+          export NEXTAUTH_SECRET="$(openssl rand -hex 32)"
+          bash ../scripts/ci-flutter-check.sh install
+          scratch=$(mktemp -d)
+          export V24_BRIDGE_RECEIPT="$scratch/reference.json"
+          bash ../scripts/ci-flutter-test.sh --no-pub test/lab/cross_client.dart
+          V24_BRIDGE_REOPEN=yes bash ../scripts/ci-flutter-test.sh --no-pub test/lab/cross_client.dart
+
+  tenant-plans:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    timeout-minutes: 20
+    steps:
+      - name: Install disposable database and RADIUS 3 modules
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y git ca-certificates openssl mariadb-server mariadb-client freeradius freeradius-mysql freeradius-rest freeradius-utils
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @salfanet/shared-types build
+      - run: pnpm --filter @salfanet/backend db:generate:js
+      - name: Check private editions, selected artwork and delayed Start on disposable loopback
+        shell: bash
+        run: bash scripts/tenant-plans-ci.sh
+
+  voucher-viewer:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, msedge, firefox]
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+      - name: Check the native preview, download, and fake PDF rejection
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          npm install --prefix "$tmp" --no-audit --no-fund --no-save --package-lock=false esbuild@0.25.12 playwright@1.58.2 pngjs@7.0.0
+          if [[ "${{ matrix.browser }}" == firefox ]]; then
+            "$tmp/node_modules/.bin/playwright" install firefox
+          fi
+          cp frontend/scripts/voucher-native-viewer.mjs "$tmp/check.mjs"
+          node "$tmp/check.mjs" "${{ matrix.browser }}"
+
   # A skipped dependency by itself can satisfy GitHub's required checks.
   qualify-agent-vouchers:
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
-    needs: [agent-session-browser, agent]
+    needs: [agent-session-browser, agent, tenant-plans, voucher-viewer]
     permissions: {}
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -151,4 +219,4 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
-          jq -e 'keys == (["agent-session-browser", "agent"] | sort) and all(.[]; .result == "success")' <<< "$RESULTS"
+          jq -e 'keys == (["agent-session-browser", "agent", "tenant-plans", "voucher-viewer"] | sort) and all(.[]; .result == "success")' <<< "$RESULTS"

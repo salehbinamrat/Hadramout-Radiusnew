@@ -1,0 +1,17 @@
+2027-01-02 UTC | b5601c76783be21e30583f4c569d383b12f2058e
+V24_CHECKPOINTS=yes LAB_SCENARIO=upgrade bash scripts/central-failover.lab.sh
+
+PASS populated pre-migration schema
+PASS restored checkpoint 45 to 50 without auto-retiring fixtures or changing usage, grants or inventory
+PASS restored checkpoint 46 to 50 without auto-retiring fixtures or changing usage, grants or inventory
+PASS restored checkpoint 47 to 50 without auto-retiring fixtures or changing usage, grants or inventory
+PASS interrupted DDL 49, duplicate column detected, fresh restore of 48
+PASS restored checkpoint 48 to 50 without auto-retiring fixtures or changing usage, grants or inventory
+PASS DDL 50 partial creation, resume, second replay, same legacy inventory and accounting totals, no automatic owner assignments
+PASS restored checkpoint 49 to 50 without auto-retiring fixtures or changing usage, grants or inventory
+PASS restored checkpoint 50 to 50 without auto-retiring fixtures or changing usage, grants or inventory
+PASS billing rows remain unverified through the 43 to 50 upgrade
+PASS isolated restore and comparison of accounting, receipts, stock and grants
+PASS preserved grants, unproven NULL denied, delete blocked, 850 -> 820 B, 90 -> 100 s
+PASS independent archive and current session counted once
+PASS freeze and resume 90 minutes after simulated two hours, no duplicate renewal

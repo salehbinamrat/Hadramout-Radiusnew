@@ -1,3 +1,4 @@
+import {recognizedBatch} from './voucher-output';
 import type { RequestedScope } from './voucher-scope';
 import { logError as pinoLogError } from '@/server/logger';
 import { resolveVoucherFilters, voucherRows, voucherSummary, type ListVouchersParams } from '@/server/services/voucher-list-filters';
@@ -8,7 +9,7 @@ import { intersectRouterScope, canAccessRouter, type OperatorScope } from '@/ser
 import { normalizeVoucherCreationMode } from '@/lib/voucher-creation-mode';
 import { normalizeArabicNumerals } from '@/lib/voucher-login-policy';
 import 'server-only'
-import { randomInt, createHash } from 'node:crypto';
+import { randomInt, randomBytes, createHash } from 'node:crypto';
 /**
  * Hotspot Voucher service — business logic extracted from route handlers.
  */
@@ -125,7 +126,7 @@ export async function listVouchers(params: ListVouchersParams) {
   });
 
   const first = vouchers[0];
-  const pdfBatch = params.batchCode && first && first.batchCode === params.batchCode && /^BATCH-[a-f0-9]{24}$/.test(params.batchCode)
+  const pdfBatch = params.batchCode && first && first.batchCode === params.batchCode && recognizedBatch.test(params.batchCode)
     ? await prisma.voucherIssueBatch.findUnique({ where: { batchCode: params.batchCode },
         select: { batchCode: true, issued: true, total: true, printCount: true, lastPdfAt: true } })
     : null;
@@ -160,6 +161,8 @@ export async function listVouchers(params: ListVouchersParams) {
 // ─── Generate ─────────────────────────────────────────────────────────────────
 
 export interface GenerateVouchersInput extends RequestedScope {
+  editionRevision?: number;
+  keyedIssue?: boolean;
   printLayout?:{templateId:string|null;stamp:string};
   quantity: number;
   profileId: string;
@@ -308,17 +311,19 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
   if (alphabetSize ** (codeLength - normalizedPrefix.length) < total) {
     throw voucherInputError('عدد الرموز الممكنة أقل من الكمية المطلوبة. زد طول الرمز أو قصّر البادئة.');
   }
-  const batchCode = normalizedBatchInput || 'BATCH-' + crypto.randomUUID();
+  const batchCode = normalizedBatchInput || 'BATCH-' + randomBytes(12).toString('hex');
   const extra = [...(data.extraRouterIds ?? [])].sort();
   if (extra.length && (!routerId || agentId || extra.length>(data.scopeIntent?255:32) || new Set([routerId,...extra]).size!==extra.length+1))
     throw voucherInputError('راجع نطاق استخدام الكروت والشبكات المختارة.');
+  if(data.pointId!==undefined && (typeof data.pointId!=='string'||!data.pointId||data.pointId.length>191))
+    throw voucherInputError('تحقق من نقطة البيع.');
   const layout=data.printLayout;
   if(layout!==undefined&&(!layout||typeof layout.stamp!=='string'||!/^[0-9a-f]{64}$/.test(layout.stamp)||
       (layout.templateId!==null&&typeof layout.templateId!=='string')||delegation))
     throw voucherInputError('معاينة الطباعة غير صالحة.');
   const fingerprint = createHash('sha256').update(JSON.stringify([
     session?.user?.id, batchCode, total, perPart, profileId, routerId || null, agentId || null,
-    codeLength, normalizedPrefix, codeType, voucherType, _lockMac, ...extra, ...(data.scopeIntent?[data.scopeDigest]:[]), ...(independent?[independent.digest]:[]), ...(layout?[layout.stamp,layout.templateId]:[]),
+    codeLength, normalizedPrefix, codeType, voucherType, _lockMac, ...extra, ...(data.pointId?[{pointId:data.pointId}]:[]), ...(data.editionRevision!==undefined?[data.editionRevision]:[]), ...(data.scopeIntent?[data.scopeDigest]:[]), ...(independent?[independent.digest]:[]), ...(layout?[layout.stamp,layout.templateId]:[]),
   ])).digest('hex');
   // Preflight is read-only, without locking the NAS receipt rows. Re-authorize
   // again in the serializable transaction, including on a replay.
@@ -341,7 +346,7 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
     // observations. A rejected scope rolls back even the empty receipt row.
     const batch = await tx.voucherIssueBatch.findUniqueOrThrow({ where: { batchCode } });
     if (batch.fingerprint !== fingerprint || batch.total !== total) {
-      throw voucherInputError('رقم الدفعة مستخدم لطلب آخر. راجع بيانات الإصدار الأصلية.');
+      throw voucherInputError('رقم الدفعة مستخدم لطلب آخر. راجع بيانات الإصدار الأصلية.',data.keyedIssue?'CONFLICT':'VALIDATION');
     }
     const parts = batch.parts as { number: number; count: number; issuedAt: string }[];
     if (await tx.hotspotVoucher.count({ where: { batchCode } }) !== batch.issued) {
@@ -375,6 +380,8 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
     const edition=privateProfile(profileId) && scope?.ownerId && !agentId && routerId &&
       (delegation || session?.user?.role==='SUPER_ADMIN')
       ? await issuanceEdition(tx,profileId,scope.ownerId,[routerId,...extra]) : null;
+    if(data.editionRevision!==undefined&&(!edition||edition.revision!==data.editionRevision))
+      throw voucherInputError('تغيّر الإصدار. راجع الباقة والنطاق قبل التأكيد.','CONFLICT');
     if (!profile.isActive && !edition) throw voucherInputError('الباقة غير موجودة أو موقوفة.', 'NOT_FOUND');
     if (routerId && await tx.router.count({
       where:{id:{in:[routerId,...extra]},isActive:true,authMode:'radius'},
@@ -385,15 +392,22 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
         binding.proof!==profile.createdAt.toISOString()||binding.routerId&&(binding.routerId!==routerId||extra.length)))
         throw voucherInputError('نطاق الباقة لا يطابق المالك والوجهات المختارة.','FORBIDDEN');
     }
+    const {editionTerms,effectiveMode,selectedArtwork}=await import('../owners/edition-terms');
+    const terms=edition?(await editionTerms(tx,edition.resource.organizationId,[profileId])).get(profileId):undefined;
+    const pinnedDesign=selectedArtwork(edition?.designId??null,terms,data.pointId,routerId?[routerId,...extra]:[]);
+    if(edition){
+      const art=pinnedDesign?await tx.voucherPrintDesign.findUniqueOrThrow({where:{id:pinnedDesign},select:{visualConfig:true}}):null;
+      if(effectiveMode(terms,art?.visualConfig)!==voucherType)throw voucherInputError('نمط الدخول لا يطابق الإصدار المثبت.');
+    }
     const prices = snapshotVoucherPrices(profile);
     const snapshot = voucherProfileSnapshot(profile);
     if(edition&&layout)throw voucherInputError('يجب استخدام قالب الإصدار المثبت.');
     const designId=layout ? (batch.issued?batch.printDesignId:
       (await (await import('./voucher-issue-layout')).issueLayout(tx,profile,routerId||null,layout.templateId,total,voucherType,layout.stamp)).designId)
-      : edition?.designId;
+      : pinnedDesign;
     if(layout&&!designId)throw voucherInputError('تعذر إثبات تصميم الدفعة.');
     const profileSnapshot = edition ? JSON.stringify({...JSON.parse(snapshot),name:edition.title,
-      edition:edition.edition,profileId,designId}) : designId?JSON.stringify({...JSON.parse(snapshot),designId}):snapshot;
+      edition:edition.edition,profileId,designId,...(data.pointId?{pointId:data.pointId}:{}),...(terms?{unit:terms.unit,mode:terms.mode,ownerId:edition.resource.organizationId}:{} )}) : designId?JSON.stringify({...JSON.parse(snapshot),designId}):snapshot;
     if (batch.issued && batch.profileSnapshot !== profileSnapshot) {
       throw voucherInputError('تغيّرت الباقة أو أسعارها. حُفظت الأجزاء السابقة. راجع الباقة قبل متابعة الإصدار.');
     }
@@ -425,7 +439,7 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
       where: { batchCode },
       data: {
         issued, profileSnapshot, ...(designId?{printDesignId:designId}:{}),
-        parts: [...parts, { number: part, count: result.count, issuedAt: new Date().toISOString() }],
+        parts: [...parts, { number: part, count: result.count, rowIds:voucherData.map(v=>v.id!), issuedAt: new Date().toISOString() }],
       },
     });
     if (agentId) {

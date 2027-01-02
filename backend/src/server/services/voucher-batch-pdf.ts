@@ -8,16 +8,15 @@ import { readFile } from 'node:fs/promises';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { prisma } from '@/server/db/client';
 import type { OperatorScope } from '@/server/auth/tenant-scope';
-import { formatQuotaBytes } from '@/lib/radius-quota';
+import { recognizedBatch,outputEvidence,printFields } from './voucher-output';
 import { designImageFromDataUrl, parseCardDesign } from '@/lib/voucher-design-file';
 import { resolveVoucherPrintPassword } from '@/lib/voucher-print-policy';
 import {protectOutput} from './voucher-protection';
 import { readPrintStock } from './voucher-print-stock';
 import { voucherInputError } from './voucher-deletion';
+import { retryVoucherTransaction } from './voucher-transaction';
 
 const mm = 72 / 25.4;
-const units: Record<string, string> = { MINUTES: 'دقيقة', HOURS: 'ساعة', DAYS: 'يوم', MONTHS: 'شهر' };
-const interval = (n: number, u: string) => n ? n + ' ' + (units[u] || u) : 'غير محدود';
 const changed = () => voucherInputError('الدفعة غير مكتملة أو تغيّرت حالة كروتها. راجع المخزون قبل الطباعة.', 'CONFLICT');
 
 function drawQr(doc: PDFKit.PDFDocument, value: string, x: number, y: number, w: number, h: number) {
@@ -38,20 +37,44 @@ function drawQr(doc: PDFKit.PDFDocument, value: string, x: number, y: number, w:
   doc.fill('#000000');
 }
 
-export async function createBatchPdf(scope: OperatorScope, body: Record<string, unknown> | null, revalidate?: (db:import('@prisma/client').Prisma.TransactionClient)=>Promise<void>) {
+// Reconstruct only an existing, intact, printable receipt after a client
+// restart. The caller never supplies the profile, quantity or a new design.
+export async function recoverBatchLayout(scope:OperatorScope,batchCode:unknown) {
+  const blocked=()=>voucherInputError('الدفعة غير متاحة أو لم يعد كل مخزونها صالحًا للطباعة.','CONFLICT');
+  if (typeof batchCode!=='string'||!recognizedBatch.test(batchCode)||scope.isDenied||scope.role==='AGENT') throw blocked();
+  const stock=await readPrintStock({batchCode},scope,null);
+  if(!stock.rows.length)throw blocked();
+  const profileId=stock.rows[0].profileId;
+  const batch=await prisma.voucherIssueBatch.findUnique({where:{batchCode}});
+  if(!batch?.printDesignId || batch.batchCode!==batchCode || batch.total!==batch.issued ||
+    batch.total!==stock.rows.length || batch.total!==stock.stockVersions.size ||
+    stock.rows.some(v=>v.profileId!==profileId||v.batchCode!==batchCode||v.agentId))throw blocked();
+  const s=JSON.parse(batch.profileSnapshot);
+  if(s.transferred||(s.profileId&&s.profileId!==profileId)||(s.designId&&s.designId!==batch.printDesignId)||
+    (profileId.startsWith('plan-')&&!s.designId))throw blocked();
+  const design=await prisma.voucherPrintDesign.findUnique({where:{id:batch.printDesignId},select:{visualConfig:true}});
+  const config=design?.visualConfig as {size?:{width:number;height:number};a4?:Parameters<typeof pdfGrid>[2]}|null;
+  const grid=config?.size&&pdfGrid(config.size.width,config.size.height,config.a4??{},false);
+  if(!grid)throw blocked();
+  return {batchCode,profileId,totalQuantity:batch.total,pages:Math.ceil(batch.total/(grid.cols*grid.rows)),reprint:batch.printCount>0};
+}
+
+export async function createBatchPdf(scope: OperatorScope, body: Record<string, unknown> | null, revalidate?: (db:import('@prisma/client').Prisma.TransactionClient)=>Promise<void>, authorizedContact='') {
   const { batchCode, totalQuantity, profileId, templateId } = body ?? {};
-  if (typeof batchCode !== 'string' || !/^BATCH-[a-f0-9]{24}$/.test(batchCode) ||
+  const agent=scope.role==='AGENT';
+  if (typeof batchCode !== 'string' ||
+      (agent?(!revalidate||scope.isGlobal||!/^AGENT-[0-9a-f-]{36}$/.test(batchCode)):!recognizedBatch.test(batchCode)) ||
       typeof profileId !== 'string' || !profileId.trim() || profileId === 'all' || profileId.length > 191 ||
       typeof totalQuantity !== 'number' || !Number.isInteger(totalQuantity) || totalQuantity < 1 || totalQuantity > 25000 ||
       (templateId != null && (typeof templateId !== 'string' || !templateId.trim() || templateId.length > 191))) {
     throw voucherInputError('بيانات الدفعة غير صالحة.');
   }
-  const stock = () => readPrintStock({ batchCode, profileId }, scope, null);
+  const stock = () => readPrintStock({ batchCode, profileId,...(agent?{agentId:scope.userId}:{}) }, scope, null);
   const first = await stock();
   if (first.rows.length !== totalQuantity || first.stockVersions.size !== totalQuantity ||
       first.rows.some(v => v.batchCode !== batchCode || v.profileId !== profileId)) throw changed();
   const batch = await prisma.voucherIssueBatch.findUnique({ where: { batchCode } });
-  if (!batch || batch.total !== totalQuantity || batch.issued !== batch.total) throw changed();
+  if (!batch || batch.batchCode!==batchCode || batch.total !== totalQuantity || batch.issued !== batch.total) throw changed();
   if (batch.printCount && body?.reprint !== true) {
     throw voucherInputError('سبق تجهيز الدفعة. استخدم إعادة الإخراج لنفس الكروت بعد مراجعة النسخ السابقة.', 'CONFLICT');
   }
@@ -61,6 +84,7 @@ export async function createBatchPdf(scope: OperatorScope, body: Record<string, 
   const routerId = first.rows[0].routerId;
   const { resolvePrintTemplate } = await import('./voucher-issue-layout');
   const explicit = typeof templateId === 'string' ? templateId : null;
+  if(profileId.startsWith('plan-')&&!snapshot.designId)throw voucherInputError('لم يُثبت تصميم لهذا الإصدار.');
   const original = templateId === '@original' || !!snapshot.designId || batch.printCount > 0;
   if(original&&templateId&&templateId!=='@original'){
     // Explicit reprint requests must refer to an accessible current template.
@@ -83,11 +107,12 @@ export async function createBatchPdf(scope: OperatorScope, body: Record<string, 
   const router = routerId && await prisma.router.findUnique({ where: { id: routerId }, select: { name: true } });
   const network = (router && router.name) || (await prisma.company.findFirst({ select: { name: true } }))?.name || 'حضرموت راديوس';
   // Administrative PDF jobs have no authenticated agent to disclose.
-  const common = { agentContact: '', network, profile: snapshot.name, validity: interval(snapshot.validity[0], snapshot.validity[1]),
-    quota: formatQuotaBytes(snapshot.usage[0] ? BigInt(snapshot.usage[0]) : null),
-    duration: interval(snapshot.usage[1], snapshot.usage[2]) };
-  const { bytes, design } = await renderCardPdf(first.rows.map((voucher, index) => ({
-    voucher, template, common:{...common,usageScope:voucher.usageBinding?.snapshot.label??''}, serial: batchCode + '-' + String(index + 1).padStart(4, '0'),
+  const common = {agentContact:agent?authorizedContact:'',network,...printFields(snapshot)};
+  const evidence=await outputEvidence(first.rows);
+  const records=first.rows.map(voucher=>({voucher,...evidence(voucher)}));
+  records.sort((a,b)=>(a.position??0)-(b.position??0));
+  const { bytes, design } = await renderCardPdf(records.map(({voucher,serial,pointName}) => ({
+    voucher,template,common:{...common,network:pointName??network,usageScope:voucher.usageBinding?.snapshot.label??''},serial,
   })), 'a4');
   const last = await stock();
   if (last.rows.length !== totalQuantity ||
@@ -95,7 +120,7 @@ export async function createBatchPdf(scope: OperatorScope, body: Record<string, 
   const visualConfig = JSON.parse(JSON.stringify({ size: design.size, items: design.items, mode: design.mode, fit: design.fit, a4 })) as Prisma.InputJsonObject;
   const backgroundImage = template.backgroundImage;
   const designId = createHash('sha256').update(JSON.stringify([template.name, visualConfig])).update(backgroundImage).digest('hex');
-  await prisma.$transaction(async tx => {
+  await retryVoucherTransaction(() => prisma.$transaction(async tx => {
     if(revalidate)await revalidate(tx);
     if ('routerId' in template) {
       // Live artwork only. A NAS override or default can change while rendering
@@ -126,7 +151,7 @@ export async function createBatchPdf(scope: OperatorScope, body: Record<string, 
       module: 'voucher', action: batch.printCount ? 'VOUCHER_PDF_REPRINT' : 'VOUCHER_PDF',
       description: 'تجهيز ملف كروت', metadata: JSON.stringify({ batchCode, designId:batch.printDesignId??designId, totalQuantity, attempt: batch.printCount + 1 }),
     }});
-  }, {timeout: 20000, isolationLevel: 'Serializable'});
+  }, {timeout: 20000, isolationLevel: 'Serializable'}));
   return bytes;
 }
 
@@ -173,7 +198,7 @@ async function prepareLayout(doc: PDFKit.PDFDocument, template: PdfCard['templat
 // This version of fontkit supports feature maps in addition to the typed tag list.
 const arabicOptions: PDFKit.Mixins.TextOptions = {
   lineBreak: false,
-  features: { rlig: false } as unknown as PDFKit.Mixins.TextOptions['features'],
+  features: { rlig: false, kern: false } as unknown as PDFKit.Mixins.TextOptions['features'],
 };
 
 function drawArabicLabel(doc: PDFKit.PDFDocument, text: string, x: number, y: number,
@@ -247,6 +272,11 @@ export async function renderCardPdf(cards: PdfCard[], paper: string) {
   const font = await readFile('public/fonts/Cairo-Regular.ttf').catch(() => readFile('backend/public/fonts/Cairo-Regular.ttf'));
   const doc = new PDFDocument({ autoFirstPage: false, margin: 0 });
   doc.registerFont('Arabic', font);
+  const bold = await readFile('public/fonts/Cairo-Bold.ttf').catch(() => readFile('backend/public/fonts/Cairo-Bold.ttf'));
+  doc.registerFont('ArabicBold', bold);
+  const boldAdvances = new Map<string, number>();
+  let pages = 0;
+  doc.on('pageAdded', () => { pages++; });
   const advances = new Map<string, number>();
   const chunks: Buffer[] = [];
   let bytes = 0;
@@ -295,11 +325,11 @@ export async function renderCardPdf(cards: PdfCard[], paper: string) {
         if (!text) continue;
         const latin = /^[ -~]+$/.test(text);
         const family = item.fontFamily === 'monospace' ? 'Courier' : 'Helvetica';
-        doc.font(latin ? family + (item.bold ? '-Bold' : '') : 'Arabic').fontSize(item.fontPt);
+        doc.font(latin && !item.fontFamily?.startsWith('Cairo') ? family + (item.bold ? '-Bold' : '') : item.bold ? 'ArabicBold' : 'Arabic').fontSize(item.fontPt);
         const alignment = item.align === 'center' ? .5 : item.align === 'right' ? 1 : 0;
         if (/\p{Script=Arabic}/u.test(text) && item.field !== 'username' && item.field !== 'password') {
           doc.save().rect(x, y, w, h).clip().fillColor(item.color);
-          drawArabicLabel(doc, text, x, y, w, h, item.fontPt, alignment, item.field === 'usageScope', advances);
+          drawArabicLabel(doc, text, x, y, w, h, item.fontPt, alignment, item.field === 'usageScope', item.bold ? boldAdvances : advances);
           doc.restore();
           continue;
         }
@@ -317,5 +347,5 @@ export async function renderCardPdf(cards: PdfCard[], paper: string) {
     await complete;
   }
   if (bytes > 96 * 1024 * 1024) throw voucherInputError('حجم الملف كبير. استخدم الطباعة المجزأة.');
-  return { bytes: Buffer.concat(chunks), design: firstDesign };
+  return { bytes: Buffer.concat(chunks), pages, design: firstDesign };
 }

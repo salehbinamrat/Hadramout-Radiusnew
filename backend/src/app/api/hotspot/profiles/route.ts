@@ -11,6 +11,10 @@ import { syncHotspotProfileToAllLocalRouters, deleteHotspotProfileFromAllLocalRo
 import { requirePermission } from '@/server/middleware/api-auth'
 import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scope'
 
+// Preserve numbers for legacy clients only while they round-trip exactly.
+function wireQuota(bytes: bigint | null) {
+  return bytes === null ? null : bytes > BigInt(Number.MAX_SAFE_INTEGER) ? bytes.toString() : Number(bytes)
+}
 function validProfile(body: Record<string, unknown>) {
   const whole = (value: unknown, min: number, max = 2147483647) =>
     (typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value))) &&
@@ -20,7 +24,7 @@ function validProfile(body: Record<string, unknown>) {
     whole(body.costPrice, 0) && whole(fee, 0) && Number(body.costPrice) + Number(fee) <= 2147483647 &&
     whole(body.sharedUsers ?? 1, 1) && whole(body.validityValue, 1) &&
     typeof body.validityUnit === 'string' && ['MINUTES','HOURS','DAYS','MONTHS'].includes(body.validityUnit) &&
-    (body.usageQuota == null || whole(body.usageQuota, 1, Number.MAX_SAFE_INTEGER)) &&
+    (body.usageQuota == null || (typeof body.usageQuota === 'string' ? /^[1-9]\d{0,18}$/.test(body.usageQuota) && BigInt(body.usageQuota) <= 9223372036854775807n : whole(body.usageQuota, 1, Number.MAX_SAFE_INTEGER))) &&
     (body.voucherTemplateId == null || typeof body.voucherTemplateId === 'string') &&
     ['isActive','agentAccess','eVoucherAccess'].every(k => body[k] === undefined || typeof body[k] === 'boolean')
 }
@@ -63,7 +67,7 @@ export async function GET(request: Request) {
     // Convert BigInt to number for JSON serialization
     const serializedProfiles = profiles.map(profile => ({
       ...profile,
-      usageQuota: profile.usageQuota ? Number(profile.usageQuota) : null,
+      usageQuota: wireQuota(profile.usageQuota),
     }))
 
     return NextResponse.json({ profiles: serializedProfiles })
@@ -168,7 +172,7 @@ export async function POST(request: Request) {
     // Serialize BigInt fields for JSON response
     const serializedProfile = {
       ...profile,
-      usageQuota: profile.usageQuota ? Number(profile.usageQuota) : null,
+      usageQuota: wireQuota(profile.usageQuota),
     }
 
     return NextResponse.json({ profile: serializedProfile, syncWarnings }, { status: 201 })
@@ -298,7 +302,7 @@ export async function PUT(request: Request) {
     // Serialize BigInt fields for JSON response
     const serializedProfile = {
       ...profile,
-      usageQuota: profile.usageQuota ? Number(profile.usageQuota) : null,
+      usageQuota: wireQuota(profile.usageQuota),
     }
 
     return NextResponse.json({ profile: serializedProfile, syncWarnings })

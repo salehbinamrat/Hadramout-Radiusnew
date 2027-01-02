@@ -24,7 +24,7 @@ export function mapVoucherListRow(v: Record<string, any>) {
       sellingPrice: v['profile.sellingPrice'],
       validityValue: v['profile.validityValue'],
       validityUnit: v['profile.validityUnit'],
-      usageQuota: quota == null ? null : Number(quota),
+      usageQuota: quota == null ? null : Number.isSafeInteger(Number(quota)) ? Number(quota) : String(quota),
       usageDuration: v['profile.usageDuration'],
     },
     router: v['router.id'] ? { id: v['router.id'], name: v['router.name'], shortname: v['router.shortname'] } : null,

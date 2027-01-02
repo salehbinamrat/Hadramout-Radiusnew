@@ -1,7 +1,7 @@
 import type { Prisma, hotspotVoucher } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { prisma } from '@/server/db/client';
-import { agentInventory } from '@/server/auth/agent-inventory';
+import { agentStockContext } from '@/server/owners/agent-editions';
 import { tree, distributionAccess } from '@/server/auth/agent-distribution';
 import { voucherInputError } from './voucher-deletion';
 import { reverseUnused } from '../finance/agent-accrual';
@@ -16,7 +16,7 @@ async function owner(tx: Tx, agentId: string, voucherId: string) {
   const agent = await tx.agent.findUnique({where:{id:agentId},include:tree});
   if (!agent?.routerId || !distributionAccess(agent).active) throw conflict();
   const v = await tx.hotspotVoucher.findFirst({
-    where:{...agentInventory(agentId,agent.routerId),id:voucherId},
+    where:{...(await agentStockContext(tx,agent)).where,id:voucherId},
   });
   if (!v || v.id !== voucherId || v.agentId !== agentId) throw conflict();
   const {profileIds} = distributionAccess(agent);

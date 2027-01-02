@@ -127,5 +127,16 @@ export async function voucherRows(
     ${selection.rows} ${subset}
     ORDER BY CASE v.status WHEN 'ACTIVE' THEN 0 WHEN 'EXPIRED' THEN 1 WHEN 'WAITING' THEN 2 ELSE 9 END,
       v.createdAt DESC, v.id ASC LIMIT ${limit} OFFSET ${offset}`;
+  // Commercial titles are immutable for a profile ID. Resolve only those
+  // on the authorized page, never join the entire inventory to the catalog.
+  const keys=[...new Set(rows.flatMap(v=>typeof v.profileId==='string'&&/^plan-/i.test(v.profileId)?[v.profileId]:[]))];
+  if(keys.length){
+    const titles=new Map((await tx.planEdition.findMany({where:{profileId:{in:keys}},
+      select:{profileId:true,title:true}})).map(p=>[p.profileId,p.title]));
+    for(const row of rows){
+      if(typeof row.profileId==='string'&&/^plan-/i.test(row.profileId))
+        row['profile.name']=titles.get(row.profileId)??'غير موثق';
+    }
+  }
   return rows.map(mapVoucherListRow);
 }

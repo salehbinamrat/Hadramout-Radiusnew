@@ -21,7 +21,7 @@ import {
   resolveVoucherPrintPassword,
   safeVoucherBackgroundDataUrl,
 } from '@/lib/voucher-print-policy';
-import { formatQuotaBytes } from '@/lib/radius-quota';
+import {outputEvidence} from './voucher-output';
 import { intersectRouterScope, type OperatorScope } from '@/server/auth/tenant-scope';
 
 
@@ -67,7 +67,7 @@ export async function printVoucherHtml(
     const vouchers = await prisma.hotspotVoucher.findMany({
       where: { retiredAt:null, pausedAt: null, code: { in: codes }, ...(agentId ? { agentId } : {}), ...(scopeCheck.where as Record<string, unknown>) },
       select: {
-        usageBinding:{select:{snapshot:{select:{label:true}}}}, code: true, password: true, voucherType: true, updatedAt: true, batchCode: true, snapshotSellingPrice: true,
+        id:true, usageBinding:{select:{snapshot:{select:{label:true}}}}, code: true, password: true, voucherType: true, updatedAt: true, batchCode: true, snapshotSellingPrice: true,
         routerId: true, profileId: true,
         profile: { select: {
           name: true, voucherTemplateId: true, usageQuota: true, usageDuration: true,
@@ -162,6 +162,9 @@ export async function printVoucherHtml(
     const originals=jobSlice?.pdf&&vouchers.some(v=>v.batchCode)
       ? await (await import('./voucher-issue-layout')).pinnedStockDesigns(prisma,vouchers,true):null;
     if(originals?.size&&explicit)return NextResponse.json({error:'استخدم التصميم الأصلي للدفعة.'},{status:409});
+    const evidence=await outputEvidence(vouchers);
+    if(vouchers.some(v=>v.profileId.startsWith('plan-')&&!originals?.has(v.batchCode??'')))
+      return NextResponse.json({error:'يلزم تصميم الإصدار المثبت وملف PDF.'},{status:409});
     const resolved = vouchers.map((v, idx) => {
       const own = profileTemplate(v);
       const template = originals?.get(v.batchCode??'') ?? (agentId && own?.isActive ? own : chooseVoucherTemplate(explicit, own, fallback));
@@ -185,18 +188,20 @@ export async function printVoucherHtml(
 
     if (jobSlice?.pdf) {
       const { renderCardPdf } = await import('./voucher-batch-pdf');
-      const pdf = await renderCardPdf(resolved.map(({ v, idx, template }) => ({
-        template: template!, voucher: v, serial: (v.batchCode || 'HR') + '-' + String(jobSlice.startOffset + idx + 1).padStart(4, '0'),
+      const pdf = await renderCardPdf(resolved.map(({ v, template }) => ({
+        template: template!, voucher: v, serial: evidence(v).serial,
         common: {
-          usageScope:v.usageBinding?.snapshot.label??'',agentContact: '', network: v.router?.name || company?.name || 'حضرموت راديوس', profile: v.profile.name,
-          quota: formatQuotaBytes(v.profile.usageQuota),
-          duration: v.profile.usageDuration ? v.profile.usageDuration + ' ' + (unitAr[v.profile.usageDurationUnit] || v.profile.usageDurationUnit) : 'غير محدود',
-          validity: v.profile.validityValue + ' ' + (unitAr[v.profile.validityUnit] || v.profile.validityUnit),
+          usageScope:v.usageBinding?.snapshot.label??'',agentContact: '', network: evidence(v).pointName ?? (v.router?.name || company?.name || 'حضرموت راديوس'), profile: evidence(v).fields?.profile??v.profile.name,
+          quota: evidence(v).fields?.quota??'غير موثق',
+          duration: evidence(v).fields?.duration??(v.profile.usageDuration ? v.profile.usageDuration + ' ' + (unitAr[v.profile.usageDurationUnit] || v.profile.usageDurationUnit) : 'غير محدود'),
+          validity: evidence(v).fields?.validity??v.profile.validityValue + ' ' + (unitAr[v.profile.validityUnit] || v.profile.validityUnit),
         },
       })), paper);
       await prisma.$transaction(tx=>protectOutput(tx,vouchers));
       return new NextResponse(new Uint8Array(pdf.bytes), { headers: {
         'Content-Type': 'application/pdf', 'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff', 'X-PDF-Pages': String(pdf.pages),
+        'X-Print-Job': jobSlice.jobId, 'X-Print-Part': String(jobSlice.part),
         'Content-Disposition': 'inline; filename="vouchers-' + jobSlice.jobId + '-part-' + jobSlice.part + '.pdf"',
       } });
     }
@@ -257,22 +262,25 @@ export async function printVoucherHtml(
       const slice = resolved.slice(offset, offset + QR_BATCH_SIZE);
       const renderedSlice = await Promise.all(slice.map(async ({ v, idx, template: tpl, cred }) => {
         const template = tpl!;
-        const networkName = v.router?.name || company?.name || 'حضرموت راديوس';
+        const networkName = evidence(v).pointName ?? (v.router?.name || company?.name || 'حضرموت راديوس');
         const isUserOnly = cred.mode === 'username_only';
         const passwordDisplay = cred.passwordDisplay;
         if (template.htmlTemplate.includes('class="hr-voucher-card"')) {
-          const serial = String((jobSlice?.startOffset ?? 0) + idx + 1).padStart(4, '0');
+          // Historical HTML clients also need the print-run reference. Label
+          // that explicitly when no original ordinal can be established.
+          const serial = evidence(v).position ? evidence(v).serial :
+            'تسلسل الإصدار غير موثق · مرجع المهمة '+(v.batchCode||'HR')+'-'+String((jobSlice?.startOffset??0)+idx+1).padStart(4,'0');
           const copyTag = jobSlice && jobSlice.copy > 1 ? `-R${jobSlice.copy}` : '';
           const qrData = isUserOnly ? v.code : `${v.code}:${passwordDisplay}`;
           // Local QR generation; credentials never leave this server.
           const qrImage = template.htmlTemplate.includes('{{qr}}')
             ? `<img src="${await QRCode.toDataURL(qrData, { width: 240, margin: 4, errorCorrectionLevel: 'M' })}" alt="QR" style="display:block;width:100%;height:100%;object-fit:contain;" />` : '';
           return fillVisualVoucher(template.htmlTemplate, {
-            username: v.code, password: passwordDisplay, profile: v.profile.name,
-            price: v.snapshotSellingPrice == null ? 'غير مثبت' : String(v.snapshotSellingPrice), quota: formatQuotaBytes(v.profile.usageQuota),
-            duration: v.profile.usageDuration ? `${v.profile.usageDuration} ${unitAr[v.profile.usageDurationUnit] || v.profile.usageDurationUnit}` : 'غير محدود',
-            validity: `${v.profile.validityValue} ${unitAr[v.profile.validityUnit] || v.profile.validityUnit}`,
-            serial: `${v.batchCode || 'HR'}-${serial}${copyTag}`, network: networkName, usageScope:v.usageBinding?.snapshot.label??'',
+            username: v.code, password: passwordDisplay, profile: evidence(v).fields?.profile??v.profile.name,
+            price: v.snapshotSellingPrice == null ? 'غير مثبت' : String(v.snapshotSellingPrice), quota: evidence(v).fields?.quota??'غير موثق',
+            duration: evidence(v).fields?.duration??(v.profile.usageDuration ? `${v.profile.usageDuration} ${unitAr[v.profile.usageDurationUnit] || v.profile.usageDurationUnit}` : 'غير محدود'),
+            validity: evidence(v).fields?.validity??`${v.profile.validityValue} ${unitAr[v.profile.validityUnit] || v.profile.validityUnit}`,
+            serial: serial+copyTag, network: networkName, usageScope:v.usageBinding?.snapshot.label??'',
             agentContact: issuer ? [issuer.name,issuer.phone].join(' · ') : '',
           }, qrImage, template.backgroundImage, {
             backgroundClassName: templateBgClass.get(template.id) ?? null,
@@ -280,8 +288,8 @@ export async function printVoucherHtml(
         }
         return renderVoucherTemplate(template.htmlTemplate, [{
           code: escapeHtml(v.code), secret: escapeHtml(passwordDisplay), total: v.snapshotSellingPrice ?? null,
-          profile: { name: escapeHtml(v.profile.name), validityValue: v.profile.validityValue,
-            validityUnit: v.profile.validityUnit, usageQuota: v.profile.usageQuota == null ? null : Number(v.profile.usageQuota),
+          profile: { name: escapeHtml(evidence(v).fields?.profile ?? v.profile.name), validityValue: v.profile.validityValue,
+            validityUnit: v.profile.validityUnit, printedQuota: evidence(v).fields?.quota ?? 'غير موثق',
             usageDuration: v.profile.usageDuration ?? undefined },
           router: v.router ? { name: escapeHtml(v.router.name), shortname: escapeHtml((v.router as { shortname?: string }).shortname || '') } : undefined,
         }], { currencyCode: 'YER', companyName: escapeHtml(networkName) });

@@ -2,6 +2,8 @@
 # Disposable lab only. Supply an unpacked Debian FreeRADIUS 3 template and optional package root.
 set -euo pipefail
 umask 077
+# Never include shell commands in diagnostics: fixture credentials are interpolated.
+trap 'echo "LAB_STEP_FAILED $LINENO" >&2' ERR
 [[ ${V24_DISPOSABLE_DB:-} == yes && $EUID != 0 && -z ${DATABASE_URL:-} ]] || exit 2
 [[ -f backend/tests/central-failover.lab.cjs && -f ${FR_TEMPLATE:?}/radiusd.conf ]] || exit 2
 P=${LAB_ROOT:-}
@@ -49,7 +51,7 @@ sed -e 's/localhost/127.0.0.1/g;s/3306/33953/g;s/salfanet_user/lab_aaa/g;s/salfa
 sed -e 's/localhost:3001/127.0.0.1:33153/g' "$C/mods-available/rest" > "$FR/mods-enabled/rest"
 sed -e 's/ipaddr = \*/ipaddr = 127.0.0.1/;5s/port = 0/port = 38152/;11s/port = 0/port = 38153/' "$C/sites-enabled/default" > "$FR/sites-enabled/default"
 if [[ ! -d "$DB/mysql" ]]; then
-mariadb-install-db --no-defaults --basedir="$P/usr" --datadir="$DB" --auth-root-authentication-method=socket --skip-test-db >"$T/init.log" 2>&1
+mariadb-install-db --no-defaults --basedir="$P/usr" --datadir="$DB" --auth-root-authentication-method=socket --auth-root-socket-user="$(id -un)" --skip-test-db >"$T/init.log" 2>&1
 fi
 function start_db {
 mariadbd --no-defaults --basedir="$P/usr" --datadir="$DB" --socket="$DB/lab.sock" --pid-file="$DB/lab.pid" --bind-address=127.0.0.1 --port=33953 --innodb-buffer-pool-size=96M --log-error="$DB/error" &
@@ -82,7 +84,7 @@ for x in "${migrations[@]}"; do
     mariadb-dump --no-defaults --socket="$DB/lab.sock" --user="$(id -un)" --single-transaction --triggers phase_radsql > "$T/p0-backup.sql"
     local_sql -e 'CREATE DATABASE phase_restore CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
     local_sql phase_restore < "$T/p0-backup.sql"
-    audit='SELECT acctuniqueid,receivedAt,acctinputoctets,acctoutputoctets,acctsessiontime FROM radacct ORDER BY radacctid; SELECT id,routerId,firstLoginAt,expiresAt,status FROM hotspot_vouchers ORDER BY id; SELECT * FROM voucher_radius_grants ORDER BY voucher_id,router_id;'
+    audit='SELECT id,usageQuota,sellingPrice,costPrice,resellerFee FROM hotspot_profiles ORDER BY id; SELECT id,profileId,snapshot_selling_price,snapshot_cost_price,snapshot_reseller_fee FROM hotspot_vouchers ORDER BY id; SELECT acctuniqueid,receivedAt,acctinputoctets,acctoutputoctets,acctsessiontime FROM radacct ORDER BY radacctid; SELECT id,routerId,firstLoginAt,expiresAt,status FROM hotspot_vouchers ORDER BY id; SELECT * FROM voucher_radius_grants ORDER BY voucher_id,router_id;'
     local_sql -N phase_restore -e "$audit" > "$T/restored"
   fi
   local_sql phase_radsql < "$x"
@@ -118,6 +120,8 @@ for x in "${migrations[@]}"; do
       local_sql "$schema" < "${migrations[49]}"
       local_sql -NB "$schema" < scripts/plan-inventory-audit.sql > "$T/plan-after"
       cmp "$T/plan-before" "$T/plan-after"
+      grep -Fxq $'inconsistent_snapshots_review\t3' "$T/plan-after"
+      grep -Fxq $'incomplete_snapshots_review\t5' "$T/plan-after"
       [[ $(local_sql -N "$schema" -e "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME='immutable_plan_terms'") == 1 ]]
       [[ $(local_sql -N "$schema" -e 'SELECT (SELECT COUNT(*) FROM plan_editions)+(SELECT COUNT(*) FROM plan_destinations)+(SELECT COUNT(*) FROM plan_policies)') == 0 ]]
       echo 'PASS DDL 50 partial creation, resume, second replay, same legacy inventory and accounting totals, no automatic owner assignments'
@@ -169,7 +173,11 @@ echo configured
 runNode=(node --conditions=react-server --import tsx)
 cd backend
 case "${LAB_SCENARIO:-failover}" in
-  plans) "${runNode[@]}" tests/plan-editions.lab.cjs; exit ;;
+  plans)
+    "${runNode[@]}" tests/plan-editions.lab.cjs
+    source ../scripts/tenant-restore.lab.sh
+    verify_tenant_restore phase_radsql "$dbpid"
+    exit ;;
   coa) "${runNode[@]}" tests/coa-loopback.lab.cjs; exit ;;
   devices) "${runNode[@]}" --test tests/antenna-starlink.lab.cjs; exit ;;
   direct) "${runNode[@]}" --test tests/direct-enrollment.lab.cjs; exit ;;

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/server/db/client';
@@ -26,9 +27,10 @@ import {
   batchHistory,
   previewRequest,
   issueRequest,
+  issueReference,
   issue,
   review,
-  printRequest,
+  printRequest, verifyFileAccess,
   pdf,
 } from '@/server/owners/issuance';
 
@@ -107,13 +109,13 @@ export async function POST(req: NextRequest) {
           'removeDevice', 'editDevice',
           'transition',
           'batches',
-          'pdf',
+          'pdf', 'pdfAccess',
           'export',
         ]),
         data: z.unknown().optional(),
       })
       .strict()
-      .parse(await req.json());
+      .parse(await (await import('@/lib/read-bounded-json')).readBoundedJson(req,9*1024*1024));
     action = body.action;
     if (action === 'login') {
       if (await rateLimit(req, RateLimitPresets.auth))
@@ -199,8 +201,9 @@ export async function POST(req: NextRequest) {
         break;
       case 'preview': {
         const input = previewRequest.parse(body.data);
-        const staged = await review(prisma, ctx, input.intent, input.profileId, input.total);
-        result = {...staged,label:staged.summary};
+        const staged = await review(prisma, ctx, input.intent, input.profileId, input.total,input.pointId);
+        result = {...staged, ...issueReference(ctx, false), stockOnlyRequired:input.total>2000,
+          label:staged.summary+(input.total>2000?' · مخزون فقط، الطباعة المفوضة حتى 2000 كرت':'')};
         break;
       }
       case 'previewSplit':
@@ -210,12 +213,18 @@ export async function POST(req: NextRequest) {
       case 'issue':
         result = await issue(ctx, credentials, issueRequest.parse(body.data));
         break;
+      case 'pdfAccess':
+        result = await verifyFileAccess(credentials, body.data);
+        break;
       case 'pdf': {
-        const bytes = await pdf(ctx, credentials, printRequest.parse(body.data));
+        const deliveryId = randomUUID();
+        const bytes = await pdf(ctx, credentials, printRequest.parse(body.data),deliveryId);
         file = new Response(new Uint8Array(bytes), {
           headers: {
             ...headers,
             'Content-Type': 'application/pdf',
+            'X-Content-Type-Options': 'nosniff',
+            'X-Print-Delivery': deliveryId,
             'Content-Disposition': 'inline; filename="cards.pdf"',
           },
         });

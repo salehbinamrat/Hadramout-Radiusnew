@@ -42,3 +42,18 @@ test('cash sales never retry permission, receipt collision, stale price or unkno
     assert.equal(calls,1);
   }
 });
+
+test('measure conflict retries without disclosing failed SQL or request data', async()=>{
+  const events=[];
+  const counter=(await import('node:diagnostics_channel')).channel('hadramout.voucher.transaction.retry');
+  const record=event=>events.push(event);
+  counter.subscribe(record);
+  try{
+    let first=true;
+    await retryVoucherTransaction(async()=>{
+      if(first){first=false;throw {code:'P2010',meta:{code:1020,query:'test-only'}};}
+    });
+    await assert.rejects(retryVoucherTransaction(async()=>{throw Error('permission');}));
+    assert.deepEqual(events,[{attempt:1}]);
+  }finally{counter.unsubscribe(record);}
+});

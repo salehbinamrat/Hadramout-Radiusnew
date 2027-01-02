@@ -79,41 +79,56 @@ async function main(){
  let user=rows[0].code;
  assert.equal(user.length,10);
  let session=randomUUID(),expectedLimit=null,oneWay=false;
- let invalid=false,expected,pap=false;
+ let invalid=false,expected,pap=false,password=null;
  const packet=(peer,stage,n,tag,deny=false,dual=false)=>{
   const auth=stage==='auth';
   const lines=['Packet-Src-IP-Address = 127.0.0.'+peer,'User-Name = "'+user+'"','NAS-Port = 8','Calling-Station-Id = 02:00:00:00:00:0'+peer,'NAS-IP-Address = 127.0.0.'+peer,'Message-Authenticator = 0x00'];
-  if(auth)lines.push((pap?'User':'CHAP')+'-Password = "'+(invalid?'invalid-lab':user)+'"');
+  if(stage==='Accounting-On'||stage==='Accounting-Off'){
+    // NAS-wide event, not a user counter. Preserve authenticated transport.
+    lines.splice(1,3);
+    lines.push('Acct-Session-Id = "'+randomUUID()+'"','Acct-Status-Type = '+stage);
+  }else if(auth)lines.push((pap?'User':'CHAP')+'-Password = "'+(invalid?'invalid-lab':(password??user))+'"');
   else lines.push('Acct-Session-Id = "'+session+'"','Acct-Status-Type = '+stage,...(tag?['Class = '+tag]:[]),
      'Acct-Session-Time = '+(oneWay?Math.floor(n/1048576):n),'Acct-Input-Octets = '+(n%4294967296),'Acct-Input-Gigawords = '+Math.floor(n/4294967296),'Acct-Output-Octets = '+(oneWay?0:2*n),'Framed-IP-Address = 192.0.2.8');
   const args=port=>['-d',process.env.FR,'-D',process.env.LAB_DICTIONARY,'-r','1','-t','4','-x','-S',process.env.LAB_SECRET_FILE+peer,'127.0.0.1:'+(port+(auth?0:1)),auth?'auth':'acct'];
   const input=lines.join('\n')+'\n';
-  if(dual && auth){
-    return new Promise((resolve,reject)=>{
-      const child=require('node:child_process').execFile('radclient',args(peer===1?38152:38252),{timeout:11000},(error,out)=>{
-        const result=out.match(/Received (Access-Accept|Access-Reject)/)?.[1];
-        if(!result) return reject(Error('Concurrent access reply missing'));
-        resolve({peer,result,admission:out.match(/\bClass = (0x[0-9a-f]+)/i)?.[1],
-          reason:out.match(/Reply-Message\s*=\s*"(HR\d{2})"/)?.[1]});
-      });
-      child.stdin.on('error',()=>{});
-      child.stdin.end(input);
-    });
-  }
+  // Use a private, unlinked transcript per child for both listeners.
+  // radclient may exit successfully with an incomplete debug pipe under load.
+  // Keep the explicit receipt assertion, even on status zero.
   if(dual){
-    assert.ok(!auth && !deny);
-    return Promise.all([38152,38252].map(port=>new Promise((resolve,reject)=>{
-      const proc=require('node:child_process').execFile('radclient',args(port),{timeout:11000},(err,out)=>{
-        if(err||!out.includes('Received Accounting-Response')){
-          console.error('DUAL_RECEIPT_FAILURE',{stage,port,clientStatus:err?.code,timeout:/No reply|timeout/i.test(out),
-            sent:out.includes('Sent Accounting-Request'),received:out.includes('Received Accounting-Response')});
-          reject(Error('missing dual accounting response'));
+    const fs=require('node:fs');
+    const capture=async port=>{
+      const path=require('node:path').join(process.env.FR,'.concurrent-'+randomUUID());
+      const fd=fs.openSync(path,'wx+',0o600);
+      try{
+        fs.unlinkSync(path);
+        const task=spawn('radclient',['-s',...args(port)],{stdio:['pipe',fd,fd],timeout:11000});
+        task.stdin.on('error',()=>{});
+        task.stdin.end(input);
+        const [exit,signal]=await once(task,'close');
+        const size=fs.fstatSync(fd).size;
+        assert.ok(size>0&&size<=1024*1024);
+        const data=Buffer.alloc(size);
+        assert.equal(fs.readSync(fd,data,0,size,0),size);
+        const out=data.toString('utf8');
+        if(auth){
+          const result=out.match(/Received (Access-Accept|Access-Reject)/)?.[1];
+          if(!result||signal)throw Error('Concurrent access reply missing');
+          return {peer,result,admission:out.match(/\bClass = (0x[0-9a-f]+)/i)?.[1],
+            reason:out.match(/Reply-Message\s*=\s*"(HR\d{2})"/)?.[1]};
         }
-        else resolve();
-      });
-      proc.stdin.on('error',()=>{});
-      proc.stdin.end(input);
-    })));
+        const accepted=/Accepted\s*:\s*1\b/.test(out);
+        const lost=/Lost\s*:\s*0\b/.test(out);
+        if(exit!==0||signal||!accepted||!lost||!out.includes('Received Accounting-Response')){
+          console.error('DUAL_RECEIPT_FAILURE',{stage,port,exit,signal,size,accepted,lost,
+            sent:out.includes('Sent Accounting-Request'),received:out.includes('Received Accounting-Response')});
+          throw Object.assign(Error('missing dual accounting response'),{code:'NO_ACCOUNTING_RECEIPT'});
+        }
+      }finally{fs.closeSync(fd);}
+    };
+    if(auth)return capture(peer===1?38152:38252);
+    assert.ok(!deny);
+    return Promise.all([38152,38252].map(capture));
   }
   const request=port=>{
     // Keep the full transcript off the log and independent of the debug
@@ -248,6 +263,61 @@ async function main(){
        assert.equal(codes.size,0);
      }finally{await proof.loadingTask.destroy();}
      console.log('PASS 1000 private PDF, 167 sheets of six, each original code once, concurrent dual Interim acknowledged');
+     if(process.env.LAB_DELAYED_START==='yes' && process.env.LAB_SCENARIO==='plan-pressure'){
+       // One clock per accepted voucher. Wait for real UDP Start delays, do
+       // not age the database. Verify the other NAS cannot consume the slot.
+       const original={user,session,expectedLimit};
+       const delayed={...request,batchCode:'BATCH-'+randomUUID().replaceAll('-','').slice(0,24),quantity:4};
+       await generateVouchers(delayed,{user:actor});
+       const probes=await db.hotspotVoucher.findMany({where:{batchCode:delayed.batchCode},select:{code:true}});
+       assert.equal(probes.length,4);
+       const pending=probes.map(({code},i)=>{
+         user=code;
+         session=randomUUID();
+         expectedLimit=1000*MiB;
+         const tag=packet(1,'auth');
+         assert.ok(tag);
+         const delay=[14,16,30,60][i];
+         return {code,session,tag,delay,due:performance.now()+delay*1000};
+       });
+       for(const entry of pending){
+         user=entry.code;
+         while(performance.now()<entry.due)await new Promise(r=>setTimeout(r,entry.due-performance.now()));
+         session=randomUUID();packet(2,'auth',0,undefined,true);
+         session=entry.session;
+         const overrunMs=Math.round(performance.now()-entry.due);
+         assert.ok(overrunMs>=0&&overrunMs<2000);
+         packet(1,'Start',0,entry.tag);
+         packet(2,'auth',0,undefined,true);
+         packet(1,'Stop',MiB,entry.tag);
+         const rows=await db.radacct.findMany({where:{username:user},select:{acctinputoctets:true,acctstoptime:true}});
+         assert.equal(rows.length,1);
+         assert.ok(rows[0].acctstoptime);
+         assert.equal(rows[0].acctinputoctets,BigInt(MiB));
+         assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
+         console.log('PASS M28 real delayed Start seconds',entry.delay,'overrun ms',overrunMs,'second NAS denied before and after Start, 1 MiB, 1 sale');
+       }
+       ({user,session,expectedLimit}=original);
+     }
+     if(process.env.PLAN_SUSTAINED && process.env.LAB_SCENARIO==='plan-pressure'){
+       const original={user,session,expectedLimit};
+       const loadBatch={...large,batchCode:'BATCH-'+randomUUID().replaceAll('-','').slice(0,24)};
+       await generateVouchers(loadBatch,{user:actor});
+       const probes=await db.hotspotVoucher.findMany({where:{batchCode:loadBatch.batchCode},select:{code:true}});
+       assert.equal(probes.length,1000);
+       await require('./plan-sustained.lab.cjs')({
+         db,scope:rootScope,actor,generate:generateVouchers,request,
+         print:()=>createBatchPdf(rootScope,{profileId:draft.profileId,batchCode:large.batchCode,totalQuantity:1000,reprint:true}),
+         prepare:async index=>{
+           user=probes[index].code;
+           expectedLimit=1000*MiB;
+           session=randomUUID();
+           return user;
+         },
+         exchange:(peer,stage,n,tag)=>packet(peer,stage,n,tag,false,stage!=='auth'),
+       });
+       ({user,session,expectedLimit}=original);
+     }
    }else packet(1,'Interim-Update',300*MiB,admitted);
    packet(1,'Stop',300*MiB,admitted);
    const newPlan=await plan({op:'edit',profileId:draft.profileId,revision:2,input:{...input,days:5,down:2,price:400,quota:String(600*MiB)}});
@@ -255,6 +325,20 @@ async function main(){
    expectedLimit=700*MiB;session=randomUUID();
    const roaming=packet(2,'auth');
    packet(2,'Start',0,roaming);
+   if(background){
+     const job={profileId:draft.profileId,batchCode:large.batchCode,totalQuantity:1000,reprint:true};
+     const count=async()=>(await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:job.batchCode}})).printCount;
+     const before=await count();
+     process.env.VOUCHER_PDF_ENABLED='false';
+     try{
+       await assert.rejects(createBatchPdf(rootScope,job),/PDF/);
+       packet(2,'Interim-Update',100*MiB,roaming);
+       assert.equal(await count(),before);
+       const live=await db.radacct.findMany({where:{username:user,acctstoptime:null},select:{acctinputoctets:true}});
+       assert.deepEqual(live,[{acctinputoctets:BigInt(100*MiB)}]);
+     }finally{delete process.env.VOUCHER_PDF_ENABLED;}
+     console.log('PASS M36 real PDF denial during active session, unchanged output count and acknowledged 100 MiB Interim');
+   }
    packet(2,'Interim-Update',200*MiB,roaming);
    packet(2,'Stop',200*MiB,roaming);
    packet(2,'Stop',200*MiB,roaming);
@@ -291,7 +375,12 @@ async function main(){
      user=firstUser;session=randomUUID();expectedLimit=500*MiB;
    }
    process.env.TENANT_PLANS_ENABLED='false';
-   packet(1,'auth');
+   await assert.rejects(plan({op:'create',input}),/MANAGEMENT_DENIED/);
+   const disabledRef='BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
+   await assert.rejects(generateVouchers({...request,profileId:newPlan.profileId,batchCode:disabledRef},{user:actor}));
+   assert.equal(await db.voucherIssueBatch.count({where:{batchCode:disabledRef}}),0);
+   const fallbackTag=packet(1,'auth');
+   assert.ok(fallbackTag);
    const retained=await db.hotspotVoucher.findUniqueOrThrow({where:{code:user},include:{profile:true}});
    assert.ok(issued.expiresAt);
    assert.deepEqual([retained.firstLoginAt,retained.expiresAt,retained.profileId,retained.profile.speed,retained.snapshotSellingPrice],
@@ -302,8 +391,15 @@ async function main(){
    assert.equal(consumed._count,2);
    console.log('PASS D02 immutable private edition, 1000 -> 700 -> 500 MiB, two sessions, one sale, expiry unchanged, new price 400 old 500');
    if(process.env.LAB_SCENARIO==='plan-pressure'){
+     packet(1,'Start',0,fallbackTag);
+     packet(1,'Stop',MiB,fallbackTag);
+     const latest=await db.radacct.aggregate({where:{username:user},_sum:{acctinputoctets:true},_count:true});
+     assert.equal(latest._sum.acctinputoctets,BigInt(501*MiB));
+     assert.equal(latest._count,3);
+     assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
+     console.log('PASS M35 no new edition or stock with plans disabled, prior 500 MiB authorization, Start and Stop retained, 501 MiB consumption and one sale');
      process.env.TENANT_PLANS_ENABLED='true';
-     async function admit(quota,minutes){
+     async function admit(quota,minutes,externalNas=false){
        const edition=await plan({op:'create',input:{...input,quota:quota===null?null:String(quota),minutes}});
        await publish(edition);
        const ref='BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
@@ -312,7 +408,7 @@ async function main(){
        expected=undefined;session=randomUUID();expectedLimit=quota??'unlimited';
        const tag=packet(1,'auth');
        assert.ok(tag);
-       packet(1,'Start',0,tag);
+       if(!externalNas)packet(1,'Start',0,tag);
        return tag;
      }
      const size=5120*MiB;
@@ -333,6 +429,158 @@ async function main(){
        assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
      }
      console.log('PASS D07 data exhausted first, time exhausted first, simulated calendar expiry first, distinct rejections and one sale each');
+     // Keep the control and loaded measurement intervals independent of
+     // this extra suite of new post-measurement fixtures.
+     if(!process.env.PLAN_SUSTAINED){
+       for(const event of ['Accounting-Off','Accounting-On']){
+         const boot=require('./loopback-nas.lab.cjs');
+         let nas=boot();
+         try{
+           const previous=await admit(1000*MiB,null,true);
+           await nas.send('Start',0,{user,session,tag:previous});
+           assert.equal(await nas.send('Interim-Update',300*MiB),300*MiB);
+           const records=()=>db.radacct.findMany({where:{username:user,acctsessionid:session},
+             orderBy:{radacctid:'asc'},select:{acctstoptime:true,acctinputoctets:true}});
+           assert.equal((await records())[0].acctstoptime,null);
+           await sleep(1100);
+           if(event==='Accounting-Off')await nas.send(event);
+           await nas.powerOff(); // no Stop and no surviving local counter
+           if(event==='Accounting-On'){
+             packet(2,'auth',0,undefined,true);
+             assert.equal((await records())[0].acctstoptime,null);
+           }
+           nas=boot();
+           if(event==='Accounting-On')assert.equal(await nas.send(event),0);
+           const [closed]=await records();
+           assert.ok(closed.acctstoptime);
+           assert.equal(closed.acctinputoctets,BigInt(300*MiB));
+           expectedLimit=700*MiB;
+           const replacement=packet(1,'auth');
+           assert.ok(replacement && replacement!==previous);
+           assert.equal(await nas.send('Start',0,{user,session,tag:replacement}),0);
+           packet(1,'Stop',275*MiB,previous);
+           const overlap=await records();
+           assert.equal(overlap.length,2);
+           assert.deepEqual(overlap[0],closed);
+           assert.equal(overlap[1].acctstoptime,null);
+           assert.equal(await nas.send('Stop',80*MiB),80*MiB);
+           assert.deepEqual((await records()).map(r=>r.acctinputoctets),[BigInt(300*MiB),BigInt(80*MiB)]);
+           assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
+           console.log('PASS D05 virtual NAS process killed and restarted, '+event+' without Stop, same port and reused ID, new Class, old Stop, 300 + 80 MiB, one receipt');
+         }finally{await nas.powerOff();}
+       }
+       for(const expired of [false,true]){
+         const tag=await admit(60*MiB,1);
+         packet(1,'Stop',60*MiB,tag);
+         if(expired)await db.hotspotVoucher.update({where:{code:user},data:{expiresAt:new Date(Date.now()-60000)}});
+         expected=expired?'HR04':'HR02';
+         packet(2,'auth',0,undefined,true);
+         packet(1,'Stop',60*MiB,tag);
+         assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
+         const current=await db.hotspotVoucher.findUniqueOrThrow({where:{code:user}});
+         assert.equal(current.status,'EXPIRED');
+         if(expired){
+           const {voucherRemoval}=require('../src/server/services/voucher-removal.ts');
+           const remove=action=>voucherRemoval(db,{admin:rootScope},{scope:'selected',filters:{},ids:[current.id],...action});
+           const preview=await remove({action:'preview'});
+           assert.equal(preview.retired,1);
+           await remove({action:'confirm',token:preview.token});
+           expected=undefined;
+           packet(1,'Stop',60*MiB,tag);
+           packet(1,'Interim-Update',59*MiB,tag);
+           packet(2,'auth',0,undefined,true);
+           const after=await db.hotspotVoucher.findUniqueOrThrow({where:{id:current.id}});
+           assert.ok(after.retiredAt&&after.pausedAt);
+           assert.equal(after.status,'EXPIRED');
+           assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
+           assert.equal(await db.radacct.count({where:{username:user,acctstoptime:null}}),0);
+           console.log('PASS M33 late Stop and Interim after expiry and administrative retirement: no access, no reopening or second sale');
+         }
+       }
+       console.log('PASS D07 combined data/time HR02, calendar/data/time HR04, one ledger row per denied account');
+       {
+         const ref='BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
+         const fresh=await plan({op:'create',input});
+         await publish(fresh);
+         await generateVouchers({...request,profileId:fresh.profileId,batchCode:ref},{user:actor});
+         const unused=await db.hotspotVoucher.findFirstOrThrow({where:{batchCode:ref}});
+         const {voucherRemoval}=require('../src/server/services/voucher-removal.ts');
+         const remove=action=>voucherRemoval(db,{admin:rootScope},{scope:'selected',filters:{},ids:[unused.id],...action});
+         const preview=await remove({action:'preview'});
+         assert.equal(preview.hard,1);
+         await remove({action:'confirm',token:preview.token});
+         user=unused.code; session=randomUUID(); expected=undefined;
+         packet(1,'Stop',100);
+         packet(2,'auth',0,undefined,true);
+         assert.equal(await db.hotspotVoucher.count({where:{code:user}}),0);
+         assert.equal(await db.radcheck.count({where:{username:user}}),0);
+         assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),0);
+         console.log('PASS M33 hard removal of pristine stock, unsolicited Stop creates no card, access or revenue');
+       }
+       const {previewEdition}=require('../src/server/owners/plan-preview.ts');
+       const {extractText}=await import('unpdf');
+       for(const mode of ['username_only','same','different']){
+         const field=(name,x,y,width,height)=>({...design.items[0],id:name,field:name,x,y,width,height});
+         const items=[field('username',24,2,54,7),field('qr',1,1,20,20)];
+         if(mode==='different')items.push(field('password',24,12,54,7));
+         const art=await db.voucherTemplate.create({data:{id:randomUUID(),name:'نقطة التوزيع',htmlTemplate:'test',
+           routerId:destination,backgroundImage:privateArt.backgroundImage,visualConfig:{...design,
+             a4:{...design.a4,columns:1,rows:1},mode:mode==='username_only'?'username-only':mode,items}}});
+         const point={templateId:art.id,templateVersion:art.updatedAt.toISOString()};
+         const edition=await plan({op:'create',input:{...input,mode,...point,pointChanges:[
+           {...point,routerId:destination,action:'replace'}]}});
+         const profileId=edition.profileId;
+         await publish(edition);
+         const data=await previewEdition({root:actor.id,organizationId:other},
+           {op:'preview_pdf',profileId,revision:2,pointId:destination});
+         assert.equal(data.status,200);
+         const preview=Buffer.from(await data.arrayBuffer());
+         const ref='BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
+         await generateVouchers({...request,profileId,batchCode:ref,voucherType:mode,pointId:destination,codeLength:12},{user:actor});
+         const card=await db.hotspotVoucher.findFirstOrThrow({where:{batchCode:ref}});
+         const receipt=await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:ref}});
+         const snapshot=JSON.parse(receipt.profileSnapshot);
+         assert.equal(snapshot.pointId,destination);
+         assert.equal(snapshot.ownerId,other);
+         assert.equal(card.voucherType,mode);
+         assert.equal(card.code.length,12);
+         assert.equal(!!card.password,mode==='different');
+         user=card.code;
+         const output=reprint=>createBatchPdf(rootScope,{profileId,batchCode:ref,totalQuantity:1,reprint});
+         for(const [bytes,code,secret] of [[preview,'000000000001','000000009000'],
+           [await output(false),user,card.password],[await output(true),user,card.password]]){
+           const text=(await extractText(new Uint8Array(bytes))).text.join(' ');
+           assert.ok(text.includes(code));
+           if(mode==='different')assert.ok(code!==secret&&text.includes(secret));
+           if(process.env.LAB_QR==='yes'){
+             const value=mode==='username_only'?code:code+':'+(mode==='different'?secret:code);
+             const qr=spawnSync('python3',['tests/verify-printed-qr.py'],{input:Buffer.concat([Buffer.from(value+'\n'),bytes]),timeout:15000});
+             assert.equal(qr.status,0,'independent one-card QR mismatch');
+           }
+         }
+         assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),0);
+         session=randomUUID();expected=undefined;expectedLimit=1000*MiB;
+         if(mode!=='username_only'){
+           invalid=true;
+           packet(1,'auth',0,undefined,true);
+           invalid=false;
+         }
+         // The login page supplies the code as the CHAP secret in single-field mode.
+         password=card.password;
+         const tag=packet(1,'auth');
+         packet(1,'Start',0,tag);packet(1,'Stop',12*MiB,tag);
+         session=randomUUID();expectedLimit=988*MiB;
+         const next=packet(2,'auth');
+         packet(2,'Start',0,next);packet(2,'Stop',5*MiB,next);
+         password=null;
+         const ledger=await db.transaction.findMany({where:{reference:'VOUCHER-'+user},select:{amount:true,type:true}});
+         assert.deepEqual(ledger,[{amount:500,type:'INCOME'}]);
+         const usage=await db.radacct.findMany({where:{username:user},orderBy:{nasipaddress:'asc'},select:{nasipaddress:true,acctinputoctets:true}});
+         assert.deepEqual(usage.map(r=>[r.nasipaddress,r.acctinputoctets]),[['127.0.0.1',BigInt(12*MiB)],['127.0.0.2',BigInt(5*MiB)]]);
+         assert.equal((await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:ref}})).profileSnapshot,receipt.profileSnapshot);
+         console.log('PASS M48 point Mukalla, first use Tarim 12 MiB then Mukalla 5 MiB, one 500 sale, mode',mode,'preview, issue, reprint, central login, QR decoded:',process.env.LAB_QR==='yes');
+       }
+     }
    }
 
 

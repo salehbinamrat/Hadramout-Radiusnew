@@ -1,4 +1,5 @@
 'use client';
+import {issueStockParts} from '@/lib/manager-issue-parts';
 import {readVoucherFile} from '@/lib/voucher-print-preview';
 import {OwnerPlans} from '@/components/hotspot/OwnerPlans';
 import { VoucherRemoval, type RemovalTarget, type RemovalResult } from '@/components/hotspot/VoucherRemoval';
@@ -107,6 +108,7 @@ async function download(action: string, data: unknown, name: string, signal?: Ab
 }
 // An interrupted logout can leave a valid HttpOnly cookie. This flag only
 // blocks automatic reads. It is never an authentication credential.
+const changeKey = 'hr-network-manager-session-changed';
 const reauthKey = 'hr-network-manager-relogin';
 function mustAuthenticate() {
   try {
@@ -160,6 +162,10 @@ export default function NetworkManager() {
     try {
       const receipt = action !== 'read' ? await json<{diagnostic?:string}>(action, payload, signal) : undefined;
       if (signal.aborted) return;
+      if (action==='login' || action==='switch') {
+        // No identity or credential is shared. Other tabs must discard old files.
+        try { localStorage.setItem(changeKey, crypto.randomUUID()); } catch { /* storage unavailable */ }
+      }
       if (action === 'logout') {
         mode('login');
         return;
@@ -199,7 +205,7 @@ export default function NetworkManager() {
   }, [lock]);
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key === reauthKey || event.key === null) lock();
+      if (event.key === changeKey || event.key === reauthKey || event.key === null) lock();
     };
     const reload = () => {
       if (!document.hidden && !blocked.current) void refresh(filter);
@@ -619,7 +625,7 @@ export default function NetworkManager() {
   );
 }
 type Intent = { kind: 'routers' | 'networks' | 'owner'; ids: string[] };
-type Batch = { print?:{pages:number}|null; label: string; total: number; batchCode: string };
+type Batch = { unavailable?:string; print?:{pages:number}|null; label: string; total: number; batchCode: string };
 type HistoryRow = Batch & { remaining:number;removed:number;printed:number;reason?:string;createdAt: string; issued: number; reprint: boolean; printable: boolean };
 function BatchHistory({ showStock }: { showStock: boolean }) {
   const [data, set] = useState<{ page: number; more: boolean; batches: HistoryRow[] }>();
@@ -801,7 +807,7 @@ function Stock({ batchCode }: { batchCode: string }) {
 type Draft = {
   pending?: string[];
   payload: object;
-  lines: Pick<Batch, 'label' | 'total' | 'print'>[];
+  lines: Pick<Batch, 'label' | 'total' | 'print' | 'unavailable'>[];
   batchCode: string;
   total: number;
   split: boolean;
@@ -809,7 +815,7 @@ type Draft = {
 function Issuance({ rights }: { rights: Model['info']['rights'] }) {
   const [options, set] = useState<{
     sites: (Site & { linked: boolean })[];
-    profiles: { id: string; name: string; targets?:string[] }[];
+    profiles: { id: string; name: string; targets?:string[];points?:string[] }[];
   }>();
   const [ids, select] = useState<string[]>([]),
     [kind, choose] = useState<Intent['kind']>('routers');
@@ -838,72 +844,134 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
   const separate = split && kind !== 'owner';
   const [selectedPlans,pick]=useState<Record<string,string>>({});
   const [stockOnly,stock]=useState(false);
-  const [ready,files]=useState<Record<string,string>>({});
+  const [acknowledged,progress]=useState(0);
+  const [ready,files]=useState<Record<string,{url:string;deliveryId:string}>>({});
   const links=useRef(new Set<string>());
   useEffect(()=>{const all=links.current;return ()=>{for(const link of all)URL.revokeObjectURL(link);all.clear();};},[]);
   const eligible=(id:string)=>options?.profiles.filter(p=>!p.targets||options.sites.filter(s=>s.linked&&id===(kind==='routers'?s.id:s.networkId)).every(t=>p.targets!.includes(t.id)))??[];
-  const lines=ids.map(id=>({id,total:amounts[id]??quantity,profileId:selectedPlans[id]||plan}));
+  const [choices,pickPoint]=useState<Record<string,string>>({});
+  const points=(profileId:string,line?:string)=>options?.sites.filter(site=>destinationIds.includes(site.id)&&
+    (!line||line===(kind==='routers'?site.id:site.networkId))&&
+    options.profiles.find(p=>p.id===profileId)?.points?.includes(site.id))??[];
+  const pointId=(profileId:string,line?:string)=>points(profileId,line).find(site=>site.id===choices[line??''])?.id;
+  const choice=(profileId:string,line?:string)=>points(profileId,line).length>0&&
+    <select aria-label="تصميم نقطة البيع" value={pointId(profileId,line)??''}
+      onChange={e=>pickPoint({...choices,[line??'']:e.target.value})}>
+      <option value="">قالب الإصدار</option>
+      {points(profileId,line).map(s=><option key={s.id} value={s.id}>تصميم {s.name}</option>)}
+    </select>;
+  const lines=ids.map(id=>({id,total:amounts[id]??quantity,profileId:selectedPlans[id]||plan,
+    pointId:pointId(selectedPlans[id]||plan,id)}));
   const valid=separate?lines.every(line=>eligible(line.id).some(p=>p.id===line.profileId)):matching.some(p=>p.id===plan);
   async function openFile(batchCode:string,signal:AbortSignal,tab:Window|null){
     const res=await request('pdf',{batchCode,reprint:printed.includes(batchCode)},signal);
     const blob=await readVoucherFile(res,'pdf');
     if(signal.aborted)return;
     const url=URL.createObjectURL(blob);links.current.add(url);
-    files(prev=>({...prev,[batchCode]:url}));
+    const deliveryId=res.headers.get('X-Print-Delivery');
+    if(!deliveryId){URL.revokeObjectURL(url);links.current.delete(url);throw Error('تعذر مطابقة إيصال الملف');}
+    files(prev=>({...prev,[batchCode]:{url,deliveryId}}));
     mark(prev=>[...prev,batchCode]);
-    if(tab&&!tab.closed)tab.location.replace(url);
+    try { if(tab&&!tab.closed)tab.location.replace(url); }
+    catch { tab?.close(); }
   }
   const total = separate ? lines.reduce((sum, line) => sum + line.total, 0) : quantity;
+  async function deliverReadyFile(batchCode:string,purpose:'open'|'download'){
+    const file=ready[batchCode];
+    if(!file||processing.current)return;
+    processing.current=true;
+    lock(true);
+    say('');
+    let tab:Window|null=null;
+    if(purpose==='open'){
+      try{tab=window.open('','_blank');if(tab)tab.opener=null;}catch{tab=null;}
+    }
+    const ctl=(controller.current=new AbortController());
+    try{
+      const proof=await json<{allowed:boolean}>('pdfAccess',{batchCode,purpose,deliveryId:file.deliveryId},ctl.signal);
+      if(ctl.signal.aborted||!proof.allowed||!links.current.has(file.url))throw Error();
+      if(purpose==='download'){
+        const a=document.createElement('a');
+        a.href=file.url;
+        a.download=batchCode+'.pdf';
+        a.click();
+      }else if(tab&&!tab.closed){tab.location.replace(file.url);}
+      else say('تعذّر فتح العارض. استخدم تنزيل الملف.');
+    }catch{
+      tab?.close();
+      files({});
+      for(const url of links.current)URL.revokeObjectURL(url);
+      links.current.clear();
+      say('تعذّر التحقق من التفويض. راجع سجل الدفعات لاستعادة الملف دون إصدار جديد.');
+    }finally{processing.current=false;lock(false);}
+  }
+  const processing=useRef(false);
   async function run(action: string, batch?: Batch) {
+    if(processing.current)return;
+    processing.current=true;
     lock(true);
     say('');
     const ctl = (controller.current = new AbortController());
-    const auto=action==='issue'&&!stockOnly&&draft?.lines.every(l=>l.print);
+    const auto=action==='issue'&&!stockOnly&&draft?.lines.some(l=>l.print);
     let tab:Window|null=null;
     if(auto||action==='pdf'){try{tab=window.open('','_blank');if(tab)tab.opener=null;}catch{tab=null;}}
     try {
       if (action === 'options') set(await json('options', {}, ctl.signal));
       if (action === 'preview') {
         if(!valid)throw Error('اختر باقة تغطي الوجهات الحالية');
-        const batchCode = 'BATCH-' + crypto.randomUUID().replaceAll('-', '').slice(0, 24);
         const input = separate
           ? { kind, profileId: lines[0].profileId, lines }
-          : { intent: { ids, kind }, profileId: plan, total };
-        const q = await json<{ print?:Batch['print'];lines?: Batch[]; pending?: string[]; label: string; digest: string }>(
+          : { intent: { ids, kind }, profileId: plan, pointId:pointId(plan),total };
+        const q = await json<{ stockOnlyRequired?:boolean;issueKey:string;batchCode:string;unavailable?:string;print?:Batch['print'];lines?: Batch[]; pending?: string[]; label: string; digest: string }>(
           separate ? 'previewSplit' : 'preview',
           input,
           ctl.signal,
         );
+        const { batchCode, issueKey } = q;
+        if(!/^BATCH-[0-9a-f]{24}$/.test(batchCode)||!/^[0-9a-f]{32}$/.test(issueKey))throw Error('مرجع الدفعة');
+        if(total>2000&&(separate||!q.stockOnlyRequired||q.print))throw Error('راجع حد الدفعة');
+        progress(0);
+        stock(total>2000);
         preview({
-          payload: { ...input, digest: q.digest, batchCode, ...(separate ? {} : { part: 1 }) },
+          payload: { ...input, digest: q.digest, batchCode, issueKey, ...(separate ? {} : { part: 1 }) },
           pending: q.pending,
           split: separate,
           total,
           batchCode,
-          lines: q.lines ?? [{ label: q.label, total, print:q.print }],
+          lines: q.lines ?? [{ label: q.label, total, print:q.print,unavailable:q.unavailable }],
         });
       }
       if (action === 'issue' && draft) {
-        const result = await json<{ batches?: Batch[] }>(
-          draft.split ? 'issueSplit' : 'issue',
-          draft.payload,
-          ctl.signal,
-        );
-        const created=result.batches??[{...draft.lines[0],batchCode:draft.batchCode}];
+        let result:{batches?:Batch[]}={};
+        if(!draft.split&&draft.total>2000){
+          if(!stockOnly)throw Error('مخزون فقط');
+          await issueStockParts(draft,acknowledged,body=>json('issue',body,ctl.signal),progress);
+        }else{
+          result=await json(draft.split?'issueSplit':'issue',draft.payload,ctl.signal);
+        }
+        const created=result.batches?.map((b,i)=>({...b,print:draft.lines[i]?.print,unavailable:draft.lines[i]?.unavailable}))??[{...draft.lines[0],batchCode:draft.batchCode}];
         save(created);issued(true);
         if(auto){
-          for(const [i,item] of created.entries()){
+          for(const item of created.filter(b=>b.print)){
             if(ctl.signal.aborted)break;
-            try{await openFile(item.batchCode,ctl.signal,i===0?tab:null);}
-            catch{if(i===0)tab?.close();say('حُفظت الكروت. تعذّر تجهيز بعض الملفات، أعد تجهيز الدفعة المعنية فقط.');}
+            try{
+              await openFile(item.batchCode,ctl.signal,tab);
+              tab=null;
+            }catch{
+              say('حُفظت الكروت. تعذّر تجهيز بعض الملفات، أعد تجهيز الدفعة المعنية فقط.');
+            }
           }
+          tab?.close();
         }
       }
       if(action==='pdf'&&batch)await openFile(batch.batchCode,ctl.signal,tab);
     } catch {
       tab?.close();
-      say('تعذّر إتمام العملية. راجع صلاحية الوجهات وربطها ثم أعد المحاولة.');
+      say(action==='issue' && draft && draft.total>2000
+        ? 'تعذر تأكيد اكتمال الدفعة. راجع التفويض ثم أعد المحاولة من هنا بنفس المرجع.'
+        : 'تعذّر إتمام العملية. راجع صلاحية الوجهات وربطها ثم أعد المحاولة.');
     } finally {
+      processing.current=false;
       lock(false);
     }
   }
@@ -921,10 +989,15 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
           {done ? (
             <>
               {batches.map((batch) => (
-                <div key={batch.batchCode}>
-                  {batch.label} · {batch.total} · <bdi>{batch.batchCode}</bdi>
-                  {ready[batch.batchCode]&&<a className="underline" href={ready[batch.batchCode]} download={batch.batchCode+'.pdf'}>تنزيل الملف</a>}
-                  {rights['vouchers.print'] &&
+                <div key={batch.batchCode} className="space-y-2 border-t pt-3">
+                  <p>{batch.label}</p>
+                  <p className="text-sm">الكمية {batch.total}</p>
+                  <bdi dir="ltr" className="block font-mono text-xs break-all">{batch.batchCode}</bdi>
+                  <div className="flex flex-wrap items-center gap-3">
+                  {ready[batch.batchCode]&&<button type="button" className="underline whitespace-nowrap" onClick={()=>deliverReadyFile(batch.batchCode,'open')}>فتح PDF</button>}
+                  {ready[batch.batchCode]&&<button type="button" className="underline whitespace-nowrap" onClick={()=>deliverReadyFile(batch.batchCode,'download')}>تنزيل الملف</button>}
+                  {!batch.print&&<span className="text-sm">مخزون فقط · {batch.unavailable}</span>}
+                  {batch.print && rights['vouchers.print'] &&
                     rights['vouchers.qr'] &&
                     rights['vouchers.codes'] &&
                     (!printed.includes(batch.batchCode) || rights['vouchers.reprint']) && (
@@ -932,6 +1005,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
                         {printed.includes(batch.batchCode) ? 'إعادة الطباعة' : 'تنزيل PDF'}
                       </button>
                     )}
+                  </div>
                 </div>
               ))}
             </>
@@ -939,12 +1013,15 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
             <>
               {draft.lines.map((line, i) => (
                 <p key={i}>
-                  {line.label} · {line.total}
+                  {line.label} · {line.total} {!line.print&&(' · مخزون فقط · '+(line.unavailable??'تعذّرت معاينة تصميم مثبت ضمن صلاحيات الطباعة'))}
                 </p>
               ))}
-              {draft.lines.every(l=>l.print)&&<label><input type="checkbox" checked={stockOnly} onChange={e=>stock(e.target.checked)}/> إصدار الكروت دون تجهيز PDF</label>}
+              {draft.total>2000&&<p role="status" className="break-all">دفعة مخزون فقط · {Math.ceil(draft.total/2000)} أجزاء إصدار.
+                تم تأكيد {acknowledged} من {draft.total} · <bdi>{draft.batchCode}</bdi></p>}
+              {draft.lines.some(l=>!l.print)&&<p role="alert">لن يُجهز ملف للبنود المعلّمة بمخزون فقط. راجع القوالب والصلاحيات قبل المتابعة.</p>}
+              {draft.lines.some(l=>l.print)&&<label><input type="checkbox" checked={stockOnly} onChange={e=>stock(e.target.checked)}/> إصدار الكروت دون تجهيز PDF</label>}
               <button className={button} onClick={() => run('issue')}>
-                تأكيد الإصدار
+                {acknowledged>0?'استكمال الدفعة نفسها':stockOnly||!draft.lines.some(l=>l.print)?'تأكيد إصدار المخزون فقط':draft.lines.some(l=>!l.print)?'تأكيد إصدار الجميع وفتح الملفات المؤهلة فقط':'تأكيد الإصدار وفتح PDF'}
               </button>
             </>
           )}
@@ -955,6 +1032,9 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
               issued(false);
               save([]);
               mark([]);
+              files({});
+              for(const link of links.current)URL.revokeObjectURL(link);
+              links.current.clear();
             }}
           >
             {done ? 'دفعة جديدة' : 'تعديل'}
@@ -976,7 +1056,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
             <input
               type="number"
               min={1}
-              max={2000}
+              max={separate?2000:25000}
               value={quantity}
               onChange={(e) => amount(Number(e.target.value))}
             />
@@ -1025,6 +1105,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
               </div>
             </>
           )}
+          {!separate&&choice(plan)}
           {separate && (
             <div>
               {lines.map((line) => (
@@ -1034,6 +1115,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
                     onChange={e=>pick({...selectedPlans,[line.id]:e.target.value})}>
                     <option value="">اختر باقة</option>{eligible(line.id).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
                   </select>
+                  {choice(line.profileId,line.id)}
                   <input
                     type="number"
                     min={1}
@@ -1051,7 +1133,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
             disabled={
               !valid ||
               total < 1 ||
-              total > 2000 ||
+              !Number.isInteger(total) || total > (separate?2000:25000) ||
               (separate && (ids.length < 2 || ids.length > 64 || lines.some((l) => l.total < 1))) ||
               (!ids.length && kind !== 'owner')
             }

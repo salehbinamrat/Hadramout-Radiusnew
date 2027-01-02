@@ -1,8 +1,9 @@
+import {agentEditions} from '@/server/owners/agent-editions';
 import { routerPresence, currentSessionWhere } from '@/server/services/presence';
 import { logError } from '@/server/logger';
 import { distributionAccess, tree } from '@/server/auth/agent-distribution';
 import { agentOperations, agentStatement } from '@/server/services/agent-operations';
-import { agentInventory } from '@/server/auth/agent-inventory';
+import { agentStockContext } from '@/server/owners/agent-editions';
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { agentStock } from '@/server/services/agent-stock';
@@ -69,9 +70,9 @@ export async function GET(request: NextRequest) {
         headers:{'Cache-Control':'private, no-store'},
       });
     }
-    const scope = agentInventory(agentId, agent.routerId);
+    const {where:scope} = await agentStockContext(prisma,agent);
     // Preserve the sales history of retired cards while excluding them from stock.
-    const salesScope = {...scope,retiredAt:undefined};
+    const salesScope = {AND:[{...scope,retiredAt:undefined}]};
     const voucherWhere: Prisma.hotspotVoucherWhereInput = { ...scope,
       ...(access.profileIds && {AND:{profileId:{in:access.profileIds}}}) };
     if (status === 'PAUSED') {
@@ -99,7 +100,7 @@ export async function GET(request: NextRequest) {
     const allVouchers = await prisma.hotspotVoucher.findMany({
       where: voucherWhere,
       include: {
-        profile: true,
+        profile: {include:{edition:{select:{title:true}}}},
         router: { select: { name: true } },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -107,6 +108,21 @@ export async function GET(request: NextRequest) {
       take: limit,
     });
     
+    const candidates=allVouchers.flatMap(v=>
+      v.status==='WAITING' && v.batchCode?.startsWith('AGENT-') && v.profile.edition &&
+      !v.agentPrintCount && !v.pausedAt && !v.soldAt && v.fundingSource==='WALLET' && v.settlementPoint==='ISSUE'
+        ?[v.batchCode]:[]);
+    const eligible=new Set<string>();
+    if (access.canSell && access.canPrint && candidates.length && process.env.TENANT_CASH_DELIVERY_ENABLED==='true') {
+      const {handoffEnabled}=await import('@/server/finance/cash-delivery');
+      if(handoffEnabled()){
+        const rows=await prisma.voucherIssueBatch.findMany({
+          where:{batchCode:{in:candidates},printCount:0,total:1,issued:1,printDesignId:{not:null}},
+          select:{batchCode:true},
+        });
+        for(const row of rows)eligible.add(row.batchCode);
+      }
+    }
     const now = new Date();
     const stats = listOnly ? undefined : await (async () => {
       // V23 B09/B10/B11 + C01/C03: Database-side grouped aggregation using immutable
@@ -178,7 +194,7 @@ export async function GET(request: NextRequest) {
     })();
 
     const reserved=await prisma.managementResource.findMany({where:{kind:'profile'},select:{resourceId:true}});
-    const profiles = await prisma.hotspotProfile.findMany({
+    const publicProfiles = await prisma.hotspotProfile.findMany({
       where: {
         agentAccess: true,
         edition:null,id:{notIn:reserved.map(p=>p.resourceId),...(access.profileIds && {in:access.profileIds})},
@@ -189,6 +205,12 @@ export async function GET(request: NextRequest) {
       orderBy: { name: 'asc' },
     });
 
+    const privateProfiles=(await agentEditions(prisma,agent)).map(({profile:p,title,mode,edition,unit})=>({
+      id:p.id,name:title,mode,edition,unit,sellingPrice:p.sellingPrice,resellerFee:p.resellerFee,speed:p.speed,
+      validityValue:p.validityValue,validityUnit:p.validityUnit,usageQuota:p.usageQuota,
+      usageDuration:p.usageDuration,usageDurationUnit:p.usageDurationUnit,sharedUsers:p.sharedUsers,
+    }));
+    const profiles=[...publicProfiles,...privateProfiles];
     const deposits = listOnly ? [] : await prisma.agentDeposit.findMany({
       where: { agentId },
       orderBy: { createdAt: 'desc' },
@@ -269,13 +291,14 @@ export async function GET(request: NextRequest) {
         id: v.id,
         code: v.code,
         batchCode: v.batchCode, soldAt:v.soldAt,
+        ...(v.batchCode && eligible.has(v.batchCode) && {cashDelivery:true}),
         status: v.status, settlementPoint:v.settlementPoint,settledAt:v.settledAt,fundingSource:v.fundingSource,cancelledAt:v.cancelledAt, agentPrintCount:v.agentPrintCount, agentPrintedAt:v.agentPrintedAt,
         online:routerStatus?.state==='ready'&&routerStatus.services.includes('hotspot')?(online.get(v.code) ?? 0) >= v.createdAt.getTime():null, pausedAt:v.pausedAt, pauseRevision:v.pauseRevision,
         pauseFreeze:v.pauseFreeze, disconnectState:v.disconnectState,
         remainingSeconds:v.pauseFreeze && v.pausedAt && v.pauseDeadline
           ? Math.max(0,Math.floor((v.pauseDeadline.getTime()-(v.firstLoginAt?v.pausedAt:now).getTime())/1000))
           : v.expiresAt ? Math.max(0,Math.floor((v.expiresAt.getTime()-now.getTime())/1000)) : null,
-        profileName: v.profile?.name || 'Unknown',
+        profileName: v.profile?.edition?.title || v.profile?.name || 'Unknown',
         sellingPrice: v.snapshotSellingPrice,
         resellerFee: v.snapshotResellerFee,
         routerName: v.router?.name || null,
@@ -283,7 +306,8 @@ export async function GET(request: NextRequest) {
         voucherType: v.voucherType,
         validity: v.profile ? `${v.profile.validityValue} ${v.profile.validityUnit}` : null,
         speed: v.profile?.speed ?? null,
-        usageQuota: v.profile?.usageQuota != null ? Number(v.profile.usageQuota) : null,
+        usageQuota: v.profile?.usageQuota == null ? null : v.profile.usageQuota > BigInt(Number.MAX_SAFE_INTEGER)
+          ? v.profile.usageQuota.toString() : Number(v.profile.usageQuota),
         usageDuration: v.profile?.usageDuration ?? null,
         firstLoginAt: v.firstLoginAt ? v.firstLoginAt.toISOString() : null,
         expiresAt: v.expiresAt ? v.expiresAt.toISOString() : null,

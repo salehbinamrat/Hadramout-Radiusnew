@@ -1,3 +1,8 @@
+import { channel } from 'node:diagnostics_channel';
+
+// No SQL, request values or voucher identifiers travel with this counter.
+const retries = channel('hadramout.voucher.transaction.retry');
+
 type Conflict = {
   code?: string;
   name?: string;
@@ -26,6 +31,7 @@ export async function retryVoucherTransaction<T>(
       return await run();
     } catch (error) {
       if (attempt >= 3 || !isConflict(error, retryReservationCollision)) throw error;
+      if (retries.hasSubscribers) retries.publish({attempt:attempt+1});
       await new Promise(resolve => setTimeout(resolve, 60 * (attempt + 1)));
     }
   }

@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:salfanet_shared_ui/salfanet_shared_ui.dart' show PrivateUploadSession, hadramoutApiError, hadramoutTransportAllowed, HadramoutEndpoint, HadramoutPathMonitor, HadramoutPaths;
 import 'dart:convert';
 import 'dart:io' show Directory, File, FileSystemException;
@@ -9,6 +10,7 @@ import 'package:cookie_jar/cookie_jar.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../storage/app_storage.dart';
+import 'voucher_share.dart';
 
 /// Every Hadramout RADIUS installation runs on its own operator-chosen domain
 /// — there is no single production host this app can be built for. This is
@@ -113,7 +115,7 @@ class ApiClient {
   /// Clears the session cookie — used on logout.
   Future<void> clearSession() {
     uploads.invalidate();
-    return _cookieJar.deleteAll();
+    return Future.wait<void>([_cookieJar.deleteAll(), clearVoucherShare()]).then<void>((_) {});
   }
 
   // ── NextAuth credential flow ─────────────────────────────────────────
@@ -134,6 +136,7 @@ class ApiClient {
   Future<void> _submitCredentials(Map<String, String> fields) async {
     uploads.invalidate();
     final generation = uploads.generation;
+    await clearVoucherShare();
     final csrfToken = await _fetchCsrfToken();
     if (generation != uploads.generation) throw ApiException('تغيّرت جلسة الدخول.');
     final res = await _dio.post(
@@ -203,6 +206,7 @@ class ApiClient {
   Future<void> signOut() async {
     uploads.invalidate();
     final generation = uploads.generation;
+    await clearVoucherShare();
     try {
       final csrfToken = await _fetchCsrfToken();
       if (generation != uploads.generation) return;
@@ -298,6 +302,51 @@ class ApiClient {
         }
       }
     }
+  }
+
+  static bool knownBatch(String batch) =>
+      RegExp(r'^(?:BATCH-[a-f0-9]{24}|APP-[0-9]{10,20}-[0-9]{1,10}(?:-[0-9]{1,5})?)$').hasMatch(batch);
+
+  Future<({String profile, int total, int pages, bool reprint})> recoverBatch(String batch) async {
+    if (!knownBatch(batch)) throw const FormatException();
+    final r = await post('/api/hotspot/voucher/issue/pdf', data: {'action':'recover','batchCode':batch});
+    if (r is! Map || r['batchCode'] != batch || r['profileId'] is! String || r['reprint'] is! bool ||
+        r['totalQuantity'] is! int || r['pages'] is! int) throw const FormatException();
+    final total = r['totalQuantity'] as int;
+    final pages = r['pages'] as int;
+    if (total < 1 || total > 25000 || pages < 1 || pages > total) throw const FormatException();
+    return (profile:r['profileId'] as String,total:total,pages:pages,reprint:r['reprint'] as bool);
+  }
+
+  Future<Uint8List> issuedVoucherPdf(String batch, String profile, int total, bool reprint) async {
+    if (!knownBatch(batch) || total < 1 || total > 25000 ||
+        profile.isEmpty) throw const FormatException();
+    final generation = uploads.generation;
+    final res = await _dio.post<List<int>>('/api/hotspot/voucher/issue/pdf',data:{
+      'batchCode':batch,'profileId':profile,'totalQuantity':total,'reprint':reprint,'templateId':'@original',
+    },options:Options(responseType:ResponseType.bytes,followRedirects:false,receiveTimeout:const Duration(minutes:5)));
+    final data = res.data;
+    if (generation != uploads.generation || res.statusCode != 200 ||
+        res.headers.value('content-type')?.split(';').first.trim() != 'application/pdf' ||
+        res.headers.value('content-disposition') != 'inline; filename="$batch.pdf"' ||
+        data == null || data.length < 8 || String.fromCharCodes(data.take(5)) != '%PDF-') {
+      throw const FormatException();
+    }
+    return Uint8List.fromList(data);
+  }
+
+  Future<({Uint8List bytes,int pages})> voucherPdf(String job, int index) async {
+    if (!RegExp(r'^pj_[0-9a-f]{16}$').hasMatch(job) || index < 0) throw const FormatException();
+    final res = await _dio.get<List<int>>('/api/hotspot/voucher/print-jobs/$job?chunk=$index',
+      options: Options(responseType: ResponseType.bytes, followRedirects: false));
+    final data = res.data;
+    final pages = int.tryParse(res.headers.value('x-pdf-pages') ?? '');
+    if (res.statusCode == 401 || res.statusCode == 403) throw ApiException('راجع جلسة الدخول وصلاحية الطباعة.');
+    if (res.statusCode != 200 || res.headers.value('content-type')?.split(';').first.trim() != 'application/pdf' ||
+        res.headers.value('x-print-job') != job || res.headers.value('x-print-part') != (index+1).toString() ||
+        pages == null || pages < 1 || pages > 500 || data == null || data.length < 8 ||
+        String.fromCharCodes(data.take(5)) != '%PDF-') throw const FormatException();
+    return (bytes:Uint8List.fromList(data), pages:pages);
   }
 
   /// Raw bytes through the session (images behind auth, e.g. WhatsApp QR);

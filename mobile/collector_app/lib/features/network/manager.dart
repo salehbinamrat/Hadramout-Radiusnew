@@ -318,7 +318,8 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
       if (values['routers'] != null) 'شبكاتي': Icons.router_outlined,
       if (subs != null || values['subscribers.count'] != null)
         'المشتركون': Icons.people_outline,
-      if (rights.containsKey('vouchers.batch_history') ||
+      if ((info?['plansEnabled'] == true && rights.containsKey('plans.view')) ||
+          rights.containsKey('vouchers.batch_history') ||
           rights.containsKey('vouchers.issue') ||
           values['vouchers.count'] != null)
         'الكروت': Icons.confirmation_number_outlined,
@@ -548,12 +549,12 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
                     ),
                   if (info['plansEnabled']==true && rights.containsKey('plans.view'))
                     PlansPanel(
-                      key:ValueKey((info['membership'],info['version'],info['orgVersion'])),
+                      key:ValueKey(('plans',info['membership'],info['version'],info['orgVersion'])),
                       token:bearer!,rights:rights,
                     ),
                   if (rights.containsKey('vouchers.issue'))
                     IssuePanel(
-                      key: ValueKey((info['membership'],info['version'],info['orgVersion'])),
+                      key: ValueKey(('issue',info['membership'],info['version'],info['orgVersion'])),
                       token: bearer!,
                       rights: rights,
                     ),

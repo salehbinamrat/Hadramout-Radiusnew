@@ -1,6 +1,7 @@
 
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
 import 'package:image/image.dart' as img;
 import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -8,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:salfanet_shared_ui/salfanet_shared_ui.dart' show VoucherPrintJob;
 
 import '../../core/api/api_client.dart';
+import '../../core/api/voucher_share.dart';
 import '../auth/auth_provider.dart';
 import '../../core/formatters.dart';
 import '../../core/theme/app_theme.dart';
@@ -172,7 +174,50 @@ class _PrintSheetState extends State<_PrintSheet> {
 
   List<String> get _codes => [for (final v in widget.vouchers) if (v['code'] != null) v['code'].toString()];
 
-  Future<void> _print() async {
+  // Only the server holds the selection. No credentials or PDFs on disk.
+  Future<void> _a4(Map<String,dynamic> selection, bool share) async {
+    final result = await ApiClient.instance.post('/api/hotspot/voucher/print-jobs', data: {
+      ...selection, 'paper':'a4', 'format':'pdf', 'chunkSize':500,
+      if (_templateId != null) 'templateId':_templateId,
+    });
+    _checkSession();
+    final job = result is Map ? result['job'] : null;
+    if (job is! Map || job['format'] != 'pdf' || job['totalVouchers'] != widget.vouchers.length ||
+        job['id'] is! String || job['totalChunks'] is! int || job['excluded'] != 0) throw const FormatException();
+    final count = job['totalChunks'] as int;
+    if (count < 1 || count > widget.vouchers.length) throw const FormatException();
+    for (var i=0; i<count; i++) {
+      _checkSession();
+      final part = await ApiClient.instance.voucherPdf(job['id'] as String,i);
+      _checkSession();
+      // Parse with the native PDF renderer at thumbnail resolution, page by page.
+      final pages = await Printing.raster(part.bytes,dpi:18).length;
+      if (pages != part.pages) throw const FormatException();
+      _checkSession();
+      final name = 'vouchers-${i+1}-of-$count.pdf';
+      final ok = share ? await shareVoucherPdf(bytes:part.bytes,filename:name)
+          : await Printing.layoutPdf(name:name,dynamicLayout:false,onLayout:(_){
+              _checkSession();
+              return part.bytes;
+            });
+      if (!ok) return;
+      if (share && i + 1 < count) {
+        if (!mounted) return;
+        _checkSession();
+        final next = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
+          title: Text('الجزء ${i+1} من $count'),
+          content: const Text('تأكد من استلام الملف. مشاركة الجزء التالي تلغي رابط الجزء الحالي.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('توقف')),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('الجزء التالي')),
+          ],
+        ));
+        if (next != true) return;
+      }
+    }
+  }
+
+  Future<void> _print({bool share=false}) async {
     if (_busy || _loadingDev || _loadingTpl) return;
     setState(() {
       _busy = true;
@@ -186,12 +231,15 @@ class _PrintSheetState extends State<_PrintSheet> {
         'codes': _codes,
         'voucherIds': [for (final v in widget.vouchers) v['id']],
       };
+      if (_mode == _Mode.a4) {
+        await _a4(selection, share);
+        return;
+      }
       const path = '/api/hotspot/voucher/print-html';
       final res = await ApiClient.instance.post(path, data: {
         ...selection,
         'paper': paper,
         if (_templateId != null) 'templateId': _templateId,
-        if (_mode == _Mode.a4) 'confirmBeforePrint': true,
         if (_mode == _Mode.thermalTheme) 'output': 'thermal-raster',
         if (_mode == _Mode.thermalText) 'output': 'thermal-text',
       });
@@ -206,7 +254,7 @@ class _PrintSheetState extends State<_PrintSheet> {
       );
       switch (_mode) {
         case _Mode.a4:
-          await job.printA4();
+          throw StateError('مسار الطباعة الحرارية');
         case _Mode.thermalTheme:
           await _send(job, await _themeBytes(job));
         case _Mode.thermalText:
@@ -387,6 +435,10 @@ class _PrintSheetState extends State<_PrintSheet> {
             Text(_error!, style: TextStyle(color: context.tone(Tone.danger), fontWeight: FontWeight.w600)),
           ],
           const SizedBox(height: Gap.lg),
+          if (_mode == _Mode.a4) TextButton.icon(
+            onPressed: _busy || _loadingTpl ? null : () => _print(share:true),
+            icon: const Icon(Icons.share),label:const Text('حفظ أو مشاركة PDF'),
+          ),
           FilledButton.icon(
             onPressed: _busy || _loadingDev || _loadingTpl ? null : _print,
             icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.print_rounded, size: 20),

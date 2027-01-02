@@ -55,6 +55,14 @@ export async function GET(
       order.status = 'EXPIRED';
     }
 
+    let mode:string|undefined;
+    if(/^plan-/i.test(order.profileId)){
+      const {storeReceipt}=await import('@/server/owners/store-editions');
+      const proof=await storeReceipt(prisma,order,order.status==='PENDING'?'payment':'delivery');
+      if(!proof)return NextResponse.json({error:'راجع جهة البيع للتحقق من الطلب.'},{status:403});
+      order.profile.name=proof.offer.view.name;
+      mode=proof.offer.view.mode;
+    }
     const qris = await qrisOwnOption();
     const paymentGateways = await prisma.paymentGateway.findMany({
       where: {
@@ -78,10 +86,12 @@ export async function GET(
     });
 
     return NextResponse.json({
-      order,
+      order:{mode,id:order.id,orderNumber:order.orderNumber,profile:order.profile,status:order.status,
+        totalAmount:order.totalAmount,quantity:order.quantity,createdAt:order.createdAt,paidAt:order.paidAt,
+        vouchers:order.status==='PAID'?order.vouchers:[]},
       paymentGateways: qris ? [...paymentGateways, qris] : paymentGateways,
       company,
-    });
+    },{headers:{'Cache-Control':'private, no-store'}});
   } catch (error) {
     logError('Get voucher order by token error:', error);
     return NextResponse.json(

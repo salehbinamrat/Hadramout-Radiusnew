@@ -1,5 +1,6 @@
 "use client"
 
+import {exactQuota,quotaBytes,units} from '@/lib/quota-units'
 import { usePermissions } from '@/hooks/usePermissions';
 import Link from 'next/link';
 import HotspotDisplayMode, { type HotspotView } from '@/components/hotspot/HotspotDisplayMode';
@@ -51,7 +52,7 @@ interface HotspotProfile {
   sharedUsers: number
   validityValue: number
   validityUnit: string
-  usageQuota: number | null
+  usageQuota: number | string | null
   usageDuration: number | null
   usageDurationUnit: string
   agentAccess: boolean
@@ -172,19 +173,8 @@ export default function HotspotProfilePage() {
   const handleEdit = (profile: HotspotProfile) => {
     setEditingProfile(profile)
 
-    // Convert bytes to appropriate unit for display
-    let quotaValue = ""
-    let quotaUnit = "MB"
-    if (profile.usageQuota) {
-      const quotaInMB = Number(profile.usageQuota) / (1024 * 1024)
-      if (quotaInMB >= 1024) {
-        quotaValue = (quotaInMB / 1024).toString()
-        quotaUnit = "GB"
-      } else {
-        quotaValue = quotaInMB.toString()
-        quotaUnit = "MB"
-      }
-    }
+    const {value:quotaValue,unit:quotaUnit}=profile.usageQuota == null
+      ? {value:'',unit:'MB'} : exactQuota(profile.usageQuota)
 
     let speedDownload = '5', speedUpload = '5', speedUnit: 'Mbps' | 'Kbps' = 'Mbps';
     let burstDl = '', burstUl = '', thDl = '', thUl = '', burstT = '8', prio = '8', laDl = '', laUl = '';
@@ -251,16 +241,8 @@ export default function HotspotProfilePage() {
     e.preventDefault()
     setSaving(true)
     try {
-      // Convert quota to bytes
-      let usageQuotaBytes = null
-      if (formData.usageQuota && parseFloat(formData.usageQuota) > 0) {
-        const quotaValue = parseFloat(formData.usageQuota)
-        if (formData.usageQuotaUnit === 'GB') {
-          usageQuotaBytes = Math.floor(quotaValue * 1024 * 1024 * 1024)
-        } else {
-          usageQuotaBytes = Math.floor(quotaValue * 1024 * 1024)
-        }
-      }
+      const usageQuotaBytes=quotaBytes(formData.usageQuota,formData.usageQuotaUnit)
+      if(formData.usageQuota && !usageQuotaBytes) throw new Error('أدخل حصة موجبة تمثل عدداً صحيحاً من البايتات.')
 
       // Convert duration to number or null
       const usageDurationMinutes = formData.usageDuration && parseInt(formData.usageDuration) > 0
@@ -381,12 +363,11 @@ export default function HotspotProfilePage() {
     return `${value} ${unitMap[unit] || unit}`
   }
 
-  const formatQuota = (bytes: number | null) => {
-    if (!bytes) return '∞';
-    const gb = bytes / (1024 * 1024 * 1024);
-    if (gb >= 1) return `${gb.toFixed(2)} GB`;
-    const mb = bytes / (1024 * 1024);
-    return `${mb.toFixed(2)} MB`;
+  const formatQuota = (bytes: number | string | null) => {
+    if (bytes === null) return '∞';
+    if (bytes === undefined) return 'غير متاح';
+    const q=exactQuota(bytes);
+    return q.value+' '+q.unit;
   };
 
   const formatDuration = (value: number | null, unit?: string) => {
@@ -794,18 +775,18 @@ export default function HotspotProfilePage() {
                       <div>
                         <ModalLabel>{t('hotspot.dataQuotaLabel')}</ModalLabel>
                         <div className="flex gap-2">
-                          <ModalInput type="number" min={0} step={0.1} value={formData.usageQuota} onChange={(e) => setFormData({ ...formData, usageQuota: e.target.value })} placeholder="0 = غير محدود" className="flex-1" />
+                          <ModalInput type="text" inputMode="decimal" value={formData.usageQuota} onChange={(e) => setFormData({ ...formData, usageQuota: e.target.value })} placeholder="فارغ لغير المحدود" className="flex-1" />
                           <ModalSelect value={formData.usageQuotaUnit} onChange={(e) => setFormData({ ...formData, usageQuotaUnit: e.target.value })} className="w-20">
-                            <option value="MB" className="dark:bg-card">MB</option>
-                            <option value="GB" className="dark:bg-card">GB</option>
+                            {Object.keys(units).map(unit=><option key={unit} value={unit}>{unit}</option>)}
                           </ModalSelect>
+                          <small>{formData.usageQuota ? (quotaBytes(formData.usageQuota,formData.usageQuotaUnit) ?? 'قيمة غير صالحة')+' بايت' : 'غير محدود'}</small>
                         </div>
                         <p className="text-[11px] text-muted-foreground mt-1">اتركه فارغًا لعدم التحديد</p>
                       </div>
                       <div>
                         <ModalLabel>{t('hotspot.usageDurationLabel')}</ModalLabel>
                         <div className="flex gap-2">
-                          <ModalInput type="number" min={0} value={formData.usageDuration} onChange={(e) => setFormData({ ...formData, usageDuration: e.target.value })} placeholder="0 = غير محدود" className="flex-1" />
+                          <ModalInput type="number" min={0} value={formData.usageDuration} onChange={(e) => setFormData({ ...formData, usageDuration: e.target.value })} placeholder="فارغ لغير المحدود" className="flex-1" />
                           <ModalSelect value={formData.usageDurationUnit} onChange={(e) => setFormData({ ...formData, usageDurationUnit: e.target.value })} className="w-20">
                             <option value="MINUTES" className="dark:bg-card">دقيقة</option>
                             <option value="HOURS" className="dark:bg-card">ساعة</option>

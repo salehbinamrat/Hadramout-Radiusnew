@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { logError } from '@/server/logger';
 import { prisma } from '@/server/db/client';
 import { quoteAssignment } from './voucher-transfer';
@@ -16,6 +17,17 @@ export async function issueVoucherRequest(request: Request, session: Session, re
         typeof body.profileId !== 'string' ||
         ['batchCode', 'prefix', 'codeType', 'routerId', 'agentId'].some(key => body[key] != null && typeof body[key] !== 'string')) {
       return badRequest('بيانات إصدار الكروت غير صالحة.');
+    }
+    // A client request key survives retries. Never mint a second batch on
+    // payload changes: generateVouchers checks the persisted request digest.
+    body.keyedIssue = body.issueKey !== undefined;
+    if (body.keyedIssue) {
+      if (!requireParts || body.batchCode != null || typeof body.issueKey !== 'string' ||
+          !/^[A-Za-z0-9_-]{16,96}$/.test(body.issueKey) || !session.user.id || body.agentId)
+        return badRequest('مفتاح إعادة الطلب غير صالح.');
+      const identity = JSON.stringify(['stock-issue-v1', session.user.id, body.issueKey]);
+      body.batchCode = 'BATCH-' + createHash('sha256').update(identity).digest('hex').slice(0, 24);
+      delete body.issueKey;
     }
     if (requireParts && (!body.batchCode || !body.totalQuantity || !body.part)) {
       return badRequest('أرسل رقم الدفعة ورقم الجزء وإجمالي الكمية.');

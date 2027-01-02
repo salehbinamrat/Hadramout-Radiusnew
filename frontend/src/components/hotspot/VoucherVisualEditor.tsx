@@ -17,6 +17,8 @@ import {
   acceptableCardImage,
   cardImageDimensionsAllowed,
   compileVisualDesignToHtml,
+  recoverLegacyLayout,
+  innerRasterBounds,
   type A4PrintSettings,
   type CardElement,
   type CardField,
@@ -104,6 +106,37 @@ export default function VoucherVisualEditor({
 
   const fileLock = useRef(false);
   const imageRef = useRef<string | null>(null);
+  const raster = useRef<HTMLImageElement>(null);
+  const [border, setBorder] = useState<ReturnType<typeof innerRasterBounds>>(null);
+  const [beforeCrop, keepOriginal] = useState<string | null>(null);
+  function inspectBackground(source: HTMLImageElement) {
+    try { setBorder(innerRasterBounds(source)); }
+    catch { setBorder(null); }
+  }
+
+  function cropBackground() {
+    const source=raster.current;
+    if (!border || !source?.complete || !backgroundDataUrl || fileLock.current) return;
+    const {left,top,width,height}=border;
+    try {
+      const output=document.createElement('canvas');
+      output.width=width;
+      output.height=height;
+      const context=output.getContext('2d');
+      if(!context)throw new Error('canvas');
+      context.drawImage(source,left,top,width,height,0,0,width,height);
+      const cropped=output.toDataURL('image/png');
+      designImageFromDataUrl(cropped);
+      keepOriginal(backgroundDataUrl);
+      setBorder(null);
+      setImage(cropped);
+      setBackgroundDataUrl(cropped);
+      setError('');
+    } catch {
+      setError('تعذّر قص الخلفية ضمن حد الصورة 5 MB. بقيت الخلفية الأصلية.');
+    }
+  }
+
   const imageGeneration = useRef(0);
   const serial = useRef(2);
   const canvas = useRef<HTMLDivElement>(null);
@@ -254,6 +287,7 @@ export default function VoucherVisualEditor({
       designImageFromDataUrl(dataUrl);
       if (imageRef.current?.startsWith('blob:')) URL.revokeObjectURL(imageRef.current);
       imageRef.current = candidate;
+      keepOriginal(null); setBorder(null);
       setImage(candidate);
       setBackgroundDataUrl(dataUrl);
     } catch {
@@ -269,6 +303,7 @@ export default function VoucherVisualEditor({
     imageGeneration.current++;
     if (imageRef.current?.startsWith('blob:')) URL.revokeObjectURL(imageRef.current);
     imageRef.current = null;
+    keepOriginal(null); setBorder(null);
     setImage(null);
     setBackgroundDataUrl(null);
     setError('');
@@ -289,25 +324,46 @@ export default function VoucherVisualEditor({
     setName(tpl.name);
     setIsDefault(tpl.isDefault);
     setLinkedProfileIds((tpl.profiles || []).map((p) => p.id));
-    const config = tpl.visualConfig;
+    let config = tpl.visualConfig;
+    const legacy = !config;
+    let background = tpl.backgroundImage || null;
+    let warning = '';
+    if (legacy) {
+      const draft = recoverLegacyLayout(tpl.htmlTemplate);
+      try {
+        const bitmap = designImageFromDataUrl(background);
+        if (!bitmap) throw new Error('background');
+        if (draft) config = parseCardDesign({version: 2, name: tpl.name, ...draft, background: bitmap});
+      } catch {
+        background = null;
+      }
+      const unsupported = [
+        /<table\b/i.test(tpl.htmlTemplate) && 'جدول',
+        /<(script|iframe|object)\b|\son\w+\s*=/i.test(tpl.htmlTemplate) && 'محتوى نشط',
+        /<style\b/i.test(tpl.htmlTemplate) && 'أنماط خارجية',
+        !background && 'خلفية غير متاحة أو غير متوافقة',
+      ].filter(Boolean).join('، ');
+      warning = config
+        ? 'استعدنا عناصر التصميم ومقاسات الورقة. راجع نمط الدخول قبل اعتماد النسخة لأن الملف القديم لا يحدده.'
+        : 'تعذّر تحويل القالب بدقة. أعد بناء العناصر يدويًا. ' + (unsupported || 'راجع الحقول والخطوط وتنسيق الورقة.');
+    }
     const nextSize = normalizeCardSize(config?.size ?? CARD_DEFAULT_SIZE);
     setSize(nextSize);
     setPreviewMode(config?.mode ?? 'different');
     setFit(config?.fit ?? 'contain');
     setA4(config?.a4 ?? DEFAULT_A4_SETTINGS);
-    setItems(Array.isArray(config?.items) ? config.items : [
+    setItems(Array.isArray(config?.items) ? config.items : legacy ? [] : [
       sampleCardElement('username', 'username-1', nextSize),
       constrainElement({ ...sampleCardElement('password', 'password-2', nextSize), y: 13 }, nextSize),
     ]);
     setField('username');
-    setBackgroundDataUrl(tpl.backgroundImage || null);
-    setImage(tpl.backgroundImage || null);
+    setBackgroundDataUrl(background);
+    setImage(background);
     setSelected(null);
-    const legacy = !config;
     setIsLegacyHtmlTemplate(legacy);
     setFileNotice(
       legacy
-        ? `هذا قالب HTML تقليدي. استخدم «نسخ القالب» لحفظ التصميم المرئي مع إبقاء الأصل.`
+        ? `${warning} هذا قالب HTML تقليدي. استخدم «نسخ القالب» لحفظ التصميم المرئي مع إبقاء الأصل.`
         : `تم تحميل القالب "${tpl.name}" من الخادم.`,
     );
     setError('');
@@ -339,8 +395,15 @@ export default function VoucherVisualEditor({
   async function saveToServer(asDuplicate = false) {
     if(!sheetLayout(size.width,size.height,a4)?.valid){setError('صحح توزيع ورقة A4 قبل الحفظ.');return;}
     if (fileLock.current) return;
-    if (editingTemplateId && !asDuplicate && isLegacyHtmlTemplate &&
-        !window.confirm('سيحل التصميم المرئي محل قالب HTML الأصلي. هل تريد استبداله؟')) return;
+    if (isLegacyHtmlTemplate) {
+      if (!asDuplicate) return;
+      if (!backgroundDataUrl || !items.some(i => i.field === 'username') ||
+          (previewMode === 'different' && !items.some(i => i.field === 'password'))) {
+        setError('راجع الخلفية وحقل الرقم وكلمة المرور المطلوبة قبل حفظ النسخة.');
+        return;
+      }
+      if (!window.confirm('هل راجعت نمط الدخول والتصميم والتوزيع؟ سيحفظ النظام نسخة مستقلة ويحتفظ بالأصل.')) return;
+    }
     fileLock.current = true;
     drag.current = null;
     setFileBusy(true);
@@ -368,7 +431,7 @@ export default function VoucherVisualEditor({
       const payload = {
         expectedUpdatedAt: editingTemplateId && !asDuplicate ? loadedVersion : undefined,
         name: targetName,
-        routerId: selectedRouterId && selectedRouterId !== 'all' && selectedRouterId !== 'global' ? selectedRouterId : null,
+        routerId: isLegacyHtmlTemplate ? editingRouterId : selectedRouterId && selectedRouterId !== 'all' && selectedRouterId !== 'global' ? selectedRouterId : null,
         htmlTemplate,
         visualConfig: { size, mode: previewMode, fit, items, a4 },
         backgroundImage: backgroundDataUrl,
@@ -569,6 +632,7 @@ export default function VoucherVisualEditor({
       drag.current = null;
       if (imageRef.current?.startsWith('blob:')) URL.revokeObjectURL(imageRef.current);
       imageRef.current = url;
+      keepOriginal(null); setBorder(null);
       setImage(url);
       setBackgroundDataUrl(importedDataUrl);
       url = null;
@@ -667,7 +731,7 @@ export default function VoucherVisualEditor({
                 </option>
               ))}
             </select>
-            <button type="button" className={primaryBtn} disabled={fileBusy} onClick={() => void saveToServer(false)}>
+            <button type="button" className={primaryBtn} disabled={fileBusy || isLegacyHtmlTemplate} onClick={() => void saveToServer(false)}>
               {editingTemplateId ? 'تحديث القالب على الخادم' : 'حفظ القالب على الخادم'}
             </button>
             {editingTemplateId && (
@@ -787,12 +851,23 @@ export default function VoucherVisualEditor({
                 </label>
               </div>
 
+              {beforeCrop ? <button type="button" className={button} onClick={()=>{
+                setImage(beforeCrop);setBackgroundDataUrl(beforeCrop);keepOriginal(null);
+              }}>تراجع عن قص الخلفية</button> : border && (
+                <div className="rounded-lg border border-amber-500 p-3 text-sm">
+                  للصورة حواف بيضاء داخل التصميم. القص الاختياري يُبقي أبعاد الكرت والملاءمة كما اخترتها.
+                  <button type="button" className={button} onClick={cropBackground}>
+                    قص الحواف البيضاء إلى {border.width} × {border.height} بكسل
+                  </button>
+                </div>
+              )}
+
               {/* A4 Sheet settings */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-lg border border-border p-2.5">
                 <MeasurementSelect label="الأعمدة (A4)" min={1} max={12} value={a4.distribution==='auto'?layout?.cols||1:a4.columns} whole onChange={columns=>setA4({...a4,columns,distribution:'manual'})}/>
                 <MeasurementSelect label="الصفوف (A4)" min={1} max={30} value={a4.distribution==='auto'?layout?.rows||1:a4.rows} whole onChange={rows=>setA4({...a4,rows,distribution:'manual'})}/>
-                <MeasurementSelect label="الهوامش (mm)" min={0} max={30} value={a4.marginMm} onChange={marginMm=>setA4({...a4,marginMm})}/>
-                <MeasurementSelect label="المسافة (mm)" min={0} max={20} value={a4.gapMm} onChange={gapMm=>setA4({...a4,gapMm})}/>
+                {!a4.advanced&&<MeasurementSelect label="الهوامش (mm)" min={0} max={30} value={a4.marginMm} onChange={marginMm=>setA4({...a4,marginMm})}/>}
+                {!a4.advanced&&<MeasurementSelect label="المسافة (mm)" min={0} max={20} value={a4.gapMm} onChange={gapMm=>setA4({...a4,gapMm})}/>}
               </div>
 
               <SheetCapacity value={a4} size={size} change={setA4}/>
@@ -812,7 +887,7 @@ export default function VoucherVisualEditor({
                   style={{ width: '100%', maxWidth: Math.min(700, size.width * 8), aspectRatio: `${size.width}/${size.height}` }}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {image && <img src={image} alt="خلفية الكرت" className="pointer-events-none absolute inset-0 h-full w-full" style={{ objectFit: fit }} />}
+                  {image && <img ref={raster} src={image} onLoad={event=>inspectBackground(event.currentTarget)} alt="خلفية الكرت" className="pointer-events-none absolute inset-0 h-full w-full" style={{ objectFit: fit }} />}
                   {visibleItems.map((item) => (
                     <button
                       key={item.id}
@@ -915,6 +990,9 @@ export default function VoucherVisualEditor({
                   <label className="block text-sm">
                     نوع الخط
                     <select className={input} value={active.fontFamily || 'Cairo, sans-serif'} onChange={(e) => patch(active.id, { fontFamily: e.target.value })}>
+                      {active.fontFamily && !CARD_FONTS.some(f=>f.value===active.fontFamily) && (
+                        <option value={active.fontFamily} disabled>خط قديم غير مضمّن · اختر خطًا متاحًا قبل اعتماد الطباعة</option>
+                      )}
                       {CARD_FONTS.map((f) => (
                         <option key={f.value} value={f.value}>
                           {f.label}

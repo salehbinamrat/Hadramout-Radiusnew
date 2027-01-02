@@ -1,0 +1,15 @@
+c00c1bfcb5cd93d31cc4e1f33ee5c13fc9365b5a
+2027-01-02 UTC | ephemeral MariaDB | agent-quote.lab.cjs and store-editions.lab.cjs | frontend/scripts/quota-units.test.mjs
+# PASS L08 one private cash sale 500, share 35, wallet debit 465, forced PDF failure, revoked authorization, lost response, identical credentials recovered, one preparation, closed handoff denied
+# PASS E04 single agent + point + batch, two sales 1000, returned 500, retained fee 35, cost 300, margin 165, duplicate blocks totals
+# PASS C07 M25 owner list, store API, paid stock, live balance, 60 previews, actual two-card PDF, 500 YER, 7 days, 1M/4M, username_only, 3000 MB = 3000000000
+# PASS E04 store, two cards, one payment, exactly 1000 income after concurrent settlement retry and activation
+# PASS C07 M25 owner list, store API, paid stock, live balance, 60 previews, actual two-card PDF, 500 YER, 7 days, 1M/4M, username_only, 3000 MiB = 3145728000
+# PASS E04 store, two cards, one payment, exactly 1000 income after concurrent settlement retry and activation
+# pass 16
+# fail 0
+# skipped 0
+PASS agent-quote
+PASS E06 phase2_agent full post-event restore into empty sibling schema, ordered inserts, auto-increment counters and trigger inventory match
+✔ M25 M27 exact decimal and IEC quotas and lossless edits (2.746403ms)
+✔ C07 M25 store and network manager use identical paid edition quotas (0.760066ms)

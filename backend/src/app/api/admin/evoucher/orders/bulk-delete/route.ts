@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
     const result = await prisma.$transaction(async tx => {
       const selected = await tx.voucherOrder.findMany({
         where: { id: { in: orderIds } },
-        select: { id: true, orderNumber: true, status: true, paidAt: true, vouchers: { select: { id: true }, take: 1 } },
+        select: { id: true, profileId:true, orderNumber: true, status: true, paidAt: true, vouchers: { select: { id: true }, take: 1 } },
       });
       const eligible = await removableOrderIds(tx, selected);
       if (orderIds.some(id => !eligible.has(id))) throw new Error('ORDER_SET_CHANGED');

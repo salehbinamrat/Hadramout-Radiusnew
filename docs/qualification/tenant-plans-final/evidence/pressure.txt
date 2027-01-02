@@ -1,0 +1,18 @@
+2027-01-02 UTC | b2439e4b24cccb264c249b640ba07fab76b95d4b
+V24_CONCURRENT=yes LAB_SCENARIO=plan-pressure bash scripts/central-failover.lab.sh
+
+PASS D01 unregistered central NAS and registered out-of-scope NAS denied without activation or sale, known NAS accepted
+PASS D04 one Access-Accept before Start, other authorized NAS rejected, third NAS denied
+MEASURE concurrent issue 1000 + replay ms 4039
+PASS E03 1000 issued once across concurrent replay and dual Start
+MEASURE 1000 PDF concurrent with dual Interim ms 963 bytes 174307
+PASS 1000 private PDF, 167 sheets of six, each original code once, concurrent dual Interim acknowledged
+PASS L01 L09 private single NAS PDF and archived reprint retain code, no sale from output, second NAS denied, first allowed and one sale
+PASS D02 immutable private edition, 1000 -> 700 -> 500 MiB, two sessions, one sale, expiry unchanged, new price 400 old 500
+PASS D06 private 5 GiB limit, 4100 MiB accounting across 32 bits, 1020 MiB on second NAS, unlimited has no data cap on either
+PASS D07 data exhausted first, time exhausted first, simulated calendar expiry first, distinct rejections and one sale each
+UDP auth ms including cold starts | n=18 | p50,p95,p99=139,1201,1201
+UDP Start ms including cold starts | n=7 | p50,p95,p99=71,89,89
+UDP Interim-Update ms including cold starts | n=1 | p50,p95,p99=68,68,68
+UDP Stop ms including cold starts | n=9 | p50,p95,p99=60,137,137
+Observed SQL 1020 diagnostic lines: 1

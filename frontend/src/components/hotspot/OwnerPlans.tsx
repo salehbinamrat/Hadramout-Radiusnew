@@ -1,5 +1,9 @@
 'use client';
-import { useEffect, useState } from 'react';
+import {PlanLibrary,savePlanData} from './PlanLibrary';
+import {EditionLedger} from './EditionLedger';
+import {AdminEditionIssue} from './AdminEditionIssue';
+import { useEffect, useRef, useState } from 'react';
+import {quotaBytes,exactQuota,units} from '@/lib/quota-units';
 import { readVoucherFile } from '@/lib/voucher-print-preview';
 
 type Site = { id: string; name: string; networkId: string; network: string; linked: boolean };
@@ -19,12 +23,20 @@ type Plan = {
   fee?: number;
   targets: string[];
   template?: string;
+  hasDesign?:boolean; store?:boolean; allowImport?:boolean; agentIds?:string[];
+  points?:{routerId:string;name:string;capacity:number}[];
+  cost?:number|null;
+  unitMargin?:number|null;
+  mayReconcile?:boolean;
+  mode?:string;
+  unit?:string|null;
   speed: string;
   startsAt: string | null;
   endsAt: string | null;
   capacity?: number;
   cards?: number;
   mayPreview?: boolean;
+  mayHistory?:boolean;
   actions: string[];
   counts?: { status: string; count: number }[];
 };
@@ -39,9 +51,13 @@ const defaults = {
   allowUnlimited: false,
 };
 type Results = {
+  shared?:{id:string;name:string;updatedAt:string;granted:boolean}[];
+  importEnabled?:boolean;
+  storeEnabled?:boolean;
+  agents?:{id:string;routerId:string;name:string}[];
   sites: Site[];
   plans: Plan[];
-  more: boolean;
+  more: boolean; templateMore?:boolean;
   policy?: { revision: number; rules: typeof defaults };
   templates: { id: string; name: string; routerId: string; updatedAt: string }[];
 };
@@ -72,7 +88,7 @@ const bounds = {
   maxPrice: 'أعلى سعر',
   maxFee: 'أعلى عمولة',
 };
-const units = { MB: 1000000, MiB: 1048576, GB: 1000000000, GiB: 1073741824, B: 1 };
+
 const digits = (s: string) => s.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632));
 const aden = (v?: string | null) => (v ? new Date(Date.parse(v) + 10800000).toISOString().slice(0, 16) : '');
 const init = (p?: Plan) => ({
@@ -83,14 +99,21 @@ const init = (p?: Plan) => ({
   fee: String(p?.fee ?? 0),
   days: String(p?.days ?? 7),
   minutes: p?.minutes?.toString() ?? '',
-  quota: p ? (p.quota ?? '') : '3000',
-  unit: p ? 'B' : 'MB',
+  quota: p ? (p.quota ? exactQuota(p.quota,p.unit).value:'') : '3000',
+  unit: p?.quota?exactQuota(p.quota,p.unit).unit:'MB',
+  cost:p?.cost?.toString()??'',
+  mode:p?.mode??'',
+  prepareUnlinked:false,
   up: p?.speed.split('/')[0].replace('M', '') ?? '1',
   down: p?.speed.split('/')[1].replace('M', '') ?? '4',
   kind: 'routers',
   ids: p?.targets ?? ([] as string[]),
   startsAt: aden(p?.startsAt),
   endsAt: aden(p?.endsAt),
+  allowImport:!!p?.allowImport,
+  store:!!p?.store,
+  selectedAgents:p?.agentIds??([] as string[]),
+  pointChoices: [] as {routerId:string; templateId:string; templateVersion:string}[],
   templateId: '',
 });
 const primary = 'rounded-lg bg-teal-700 px-4 py-2 text-white disabled:opacity-50';
@@ -99,8 +122,9 @@ const stages = ['البيانات الأساسية', 'شروط الخدمة', '�
 export function OwnerPlans({
   send,
   preview,
-  rights,
+  rights, rootOrg,
 }: {
+  rootOrg?:string;
   preview?: (command: unknown) => Promise<Response>;
   send: (command: unknown) => Promise<unknown>;
   rights?: Record<string, string[]>;
@@ -116,6 +140,17 @@ export function OwnerPlans({
     [draft, update] = useState(init());
   const [router, filter] = useState(''),
     [status, show] = useState('');
+  const [tplQuery,findArt]=useState(''),[tplPage,setTplPage]=useState(1);
+  async function loadArt(index:number){
+    lock(true);
+    try{
+      const results=await send({op:'list',templatePage:index,templateSearch:tplQuery}) as Results;
+      set(old=>old&&({...old,templates:results.templates,shared:results.shared,templateMore:results.templateMore}));
+      setTplPage(index);
+      update(d=>({...d,templateId:''}));
+    }catch{say('تعذّر التحقق من صلاحية القوالب.');set(undefined);move(-1);}
+    finally{lock(false)}
+  }
   const [file, setFile] = useState<{ url: string; id: string }>();
   useEffect(
     () => () => {
@@ -123,8 +158,11 @@ export function OwnerPlans({
     },
     [file],
   );
-  async function showPdf(p: Plan) {
+  const scope=useRef(0);
+  useEffect(()=>()=>{scope.current++;},[]);
+  async function showPdf(p: Plan,pointId?:string) {
     if (!preview || busy) return;
+    const generation=scope.current;
     say('');
     lock(true);
     setFile(undefined);
@@ -137,9 +175,10 @@ export function OwnerPlans({
         tab = null;
       }
       const blob = await readVoucherFile(
-        await preview({ op: 'preview_pdf', profileId: p.profileId, revision: p.revision }),
+        await preview({ op: 'preview_pdf', pointId,profileId: p.profileId, revision: p.revision }),
         'pdf',
       );
+      if(scope.current!==generation){tab?.close();return;}
       const url = URL.createObjectURL(blob);
       setFile({ url, id: p.profileId });
       if (tab && !tab.closed) tab.location.replace(url);
@@ -153,11 +192,15 @@ export function OwnerPlans({
   const sites = data?.sites ?? [],
     targets = sites.filter(
       (s) =>
-        s.linked &&
+        (s.linked || (draft.prepareUnlinked && draft.kind!=='owner')) &&
         (draft.kind === 'owner' || draft.ids.includes(draft.kind === 'routers' ? s.id : s.networkId)),
     );
   const can = (key: string) =>
     !rights || (!!rights[key]?.length && targets.every((s) => rights[key].includes(s.id)));
+  const moved = base && (targets.length !== base.targets.length || targets.some(s => !base.targets.includes(s.id)));
+  const canTransfer = (key: string) => can(key) && (!rights || !base || base.targets.every(id => rights[key]?.includes(id)));
+  const blockedMove = moved && (!canTransfer('plans.view_cost') || !canTransfer('plans.manage_commission'));
+  const moveWarning = 'نقل الشروط المالية يحتاج إلى صلاحية عرض التكلفة وإدارة العمولة في الوجهات القديمة والجديدة.';
   const choices =
     draft.kind === 'routers'
       ? sites
@@ -173,8 +216,10 @@ export function OwnerPlans({
             ]),
           ).values(),
         ];
-  async function run(command?: unknown, index = page) {
+  const [historyId,history]=useState('');
+  async function run(command?: unknown, index = page, family=historyId, exportPage=false) {
     if (busy) return;
+    const generation=scope.current;
     setFile(undefined);
     lock(true);
     say('');
@@ -185,8 +230,15 @@ export function OwnerPlans({
         update(init());
         select(undefined);
       }
-      const result = (await send({ op: 'list', page: index, search: query })) as Results;
-      set(result);
+      const result = (await send({ op:'list', page:index, search:family?'':query, routerId:family?undefined:router||undefined,status:family?undefined:status||undefined,historyId:family||undefined,exportPage })) as Results;
+      if(generation!==scope.current)return;
+      if(exportPage){
+        savePlanData(result.plans.map(({title,edition,status,price,quota,minutes,days,speed,targets,mode,unit,cost,fee,unitMargin})=>
+          ({title,edition,status,price,quota,minutes,days,speed,targets,mode,unit,cost,fee,unitMargin})),'plans-'+index+'.json');
+        return;
+      }
+      history(family);
+      set(result);setTplPage(1);findArt('');
       go(index);
     } catch {
       say('تعذّر التحقق. راجع التفويض والوجهات وإصدار الباقة، ثم حدّث القائمة قبل المحاولة.');
@@ -199,41 +251,65 @@ export function OwnerPlans({
     }
   }
   function start(key: string, p?: Plan) {
-    update(init(p));
+    update({...init(p),allowImport:key==='edit'&&!!p?.allowImport,store:key==='edit'&&!!p?.store,selectedAgents:key==='edit'?p?.agentIds??[]:[]});
     move(0);
     select(p);
     action(key);
     say('');
   }
   function save() {
+    if (blockedMove) return say(moveWarning);
     const d = draft,
       t = data?.templates.find((t) => t.id === d.templateId);
     if (
       !d.title.trim() ||
-      ![d.up, d.down, d.days, d.price, d.fee, d.minutes || '1', d.quota || '1'].every((x) =>
+      ![d.up, d.down, d.days, d.price, d.fee, d.minutes || '1', d.cost||'0'].every((x) =>
         /^\d{1,19}$/.test(x),
       ) ||
-      ![d.up, d.down, d.days, d.minutes || 1, d.quota || 1].every((x) => Number(x) > 0) ||
-      Number(d.fee) > Number(d.price)
+      ![d.up, d.down, d.days, d.minutes || 1].every((x) => Number(x) > 0) ||
+      (d.quota!==''&&!quotaBytes(d.quota,d.unit)) || Number(d.fee) > Number(d.price)
     )
       return say('تحقق من الاسم والقيم الموجبة والعمولة. لا يمثل الصفر حصة غير محدودة.');
     const time = (v: string) => (v ? new Date(v + '+03:00').toISOString() : null);
-    const { unit, ...fields } = d;
+    const remove=d.templateId==='@remove';
+    if(remove&&!window.confirm('إزالة تصميم الإصدار الجديد؟ لن تتاح طباعة كروته دون قالب معتمد. تبقى التصاميم السابقة محفوظة.'))return;
+    if(!remove&&d.templateId&&!t)return say('أعد اختيار القالب من النتائج المتاحة.');
+    const {unit,pointChoices,selectedAgents,store,allowImport,...fields}=d;
+    if(store&&(remove||(!t&&!base?.hasDesign)||+d.fee!==0||+d.price<=0||d.mode==='different'))
+      return say('يتطلب المتجر قالبًا وسعرًا موجبًا وعمولة صفرًا ورقمًا فقط أو كلمة مطابقة.');
+    const hadAgents=op==='edit'&&!!base?.agentIds?.length;
+    if(hadAgents&&!selectedAgents.length&&!window.confirm('إغلاق قناة الموزعين في الإصدار الجديد؟'))return;
+    if(selectedAgents.some(a=>!data?.agents?.some(item=>item.id===a&&targets.some(s=>s.id===item.routerId))))
+      return say('ألغِ إسناد الموزع غير المتاح أو أعد اختيار الوجهات.');
+    if(selectedAgents.length&&(remove||(!t&&!base?.hasDesign)))
+      return say('تحتاج قناة الموزعين إلى قالب مثبت.');
+    if(!remove && pointChoices.some(p=>p.templateId==='@remove') &&
+      !window.confirm('إزالة التخصيص المحدد والعودة إلى القالب الافتراضي في الإصدار الجديد؟'))return;
+    const pointChanges=remove||!pointChoices.length?undefined:pointChoices.map(p=>p.templateId==='@remove'
+      ?{routerId:p.routerId,action:'remove',confirm:true}:{...p,action:'replace'});
     void run(
       {
         op,
         ...(base ? { profileId: base.profileId, revision: base.revision } : {}),
         input: {
-          ...fields,
+          ...fields,pointChanges,
+          ...(allowImport||(op==='edit'&&base?.allowImport)?{allowImport}:{}),
+          ...(store||(op==='edit'&&base?.store)?{store}:{}),
+          ...(hadAgents||selectedAgents.length?{agentChannel:!!selectedAgents.length,agentIds:selectedAgents}:{}),
+          templateAction:remove?'REMOVE_TEMPLATE':t?'REPLACE_TEMPLATE':'KEEP_EXISTING',
+          confirmRemove:remove,
           templateId: t?.id,
+          cost:can('plans.view_cost')&&can('plans.manage_pricing')?(d.cost===''?null:Number(d.cost)):undefined,
+          mode:d.mode||undefined,
+          unit:d.quota?unit:undefined,
           templateVersion: t?.updatedAt,
-          quota: d.quota ? String(BigInt(d.quota) * BigInt(units[unit as keyof typeof units])) : null,
+          quota: d.quota ? quotaBytes(d.quota,unit) : null,
           minutes: d.minutes ? Number(d.minutes) : null,
           days: +d.days,
           up: +d.up,
           down: +d.down,
           price: +d.price,
-          fee: +d.fee,
+          fee: can('plans.manage_commission')?+d.fee:undefined,
           startsAt: time(d.startsAt),
           endsAt: time(d.endsAt),
         },
@@ -241,7 +317,7 @@ export function OwnerPlans({
       1,
     );
   }
-  const field = (key: Exclude<keyof typeof draft, 'ids'>, label: string, type = 'text') => (
+  const field = (key: Exclude<keyof typeof draft, 'ids'|'prepareUnlinked'|'pointChoices'|'selectedAgents'|'store'|'allowImport'>, label: string, type = 'text') => (
     <label className="grid min-w-0 gap-1">
       {label}
       <input
@@ -258,9 +334,7 @@ export function OwnerPlans({
     </label>
   );
   const rules = data?.policy?.rules ?? defaults;
-  const rows = data?.plans.filter(
-    (p) => (!router || p.targets.includes(router)) && (!status || p.status === status),
-  );
+  const rows = data?.plans;
   return (
     <section dir="rtl" id="owner-plans" className="my-4 space-y-4 rounded-2xl border p-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -281,6 +355,17 @@ export function OwnerPlans({
       )}
       {data && (
         <fieldset className="min-w-0 space-y-4" disabled={busy}>
+          {step<0&&<>
+            <PlanLibrary shared={data.shared} sites={sites} templates={data.templates} rights={rights} send={send} update={run}/>
+            {can('templates.view')&&<div className="flex flex-wrap gap-2">
+              <input value={tplQuery} onChange={e=>findArt(e.target.value)} placeholder="بحث في المكتبة"/>
+              <button onClick={()=>loadArt(1)}>تصفية المكتبة</button>
+              {tplPage>1&&<button onClick={()=>loadArt(tplPage-1)}>السابق في المكتبة</button>}
+              {data.templateMore&&<button onClick={()=>loadArt(tplPage+1)}>التالي في المكتبة</button>}
+            </div>}
+            {historyId&&<button onClick={()=>run(undefined,1,'')}>الخروج من سجل الإصدارات</button>}
+            {can('plans.export')&&<button onClick={()=>run(undefined,page,historyId,true)}>تصدير صفحة الباقات المصرح بها</button>}
+          </>}
           {!rights && step < 0 && (
             <details key={data.policy?.revision}>
               <summary>حدود النشر المباشر لهذه الجهة</summary>
@@ -356,7 +441,15 @@ export function OwnerPlans({
                     {field('down', 'التنزيل Mbps')}
                     {field('days', 'أيام الصلاحية بعد التفعيل')}
                     {field('minutes', 'وقت الاستخدام بالدقائق · فارغ لغير المحدود')}
-                    <p>جلسة واحدة متزامنة</p>
+                    <p>{draft.quota? (quotaBytes(draft.quota,draft.unit)??'قيمة غير صالحة')+' بايت':'بيانات غير محدودة'} · جلسة واحدة متزامنة</p>
+                    <label>نمط الدخول
+                      <select value={draft.mode} onChange={e=>update({...draft,mode:e.target.value})}>
+                        <option value="">حسب القالب، أو كلمة مرور مطابقة عند غيابه</option>
+                        <option value="username_only">رقم الكرت فقط</option>
+                        <option value="same">كلمة مرور مطابقة</option>
+                        <option value="different">كلمة مرور مستقلة</option>
+                      </select>
+                    </label>
                   </>
                 )}
                 {step === 2 && (
@@ -374,12 +467,14 @@ export function OwnerPlans({
                         )}
                       </select>
                     </label>
+                    {draft.kind!=='owner'&&<label><input type="checkbox" checked={draft.prepareUnlinked}
+                      onChange={e=>update({...draft,ids:[],prepareUnlinked:e.target.checked})}/> تحضير مسودة للوجهات المنتظرة للربط. النشر بعد الربط فقط.</label>}
                     {draft.kind !== 'owner' &&
                       choices.map((s) => (
                         <label key={s.id}>
                           <input
                             type="checkbox"
-                            disabled={!s.linked}
+                            disabled={!s.linked&&!draft.prepareUnlinked}
                             checked={draft.ids.includes(s.id)}
                             onChange={(e) =>
                               update({
@@ -394,12 +489,14 @@ export function OwnerPlans({
                           {!s.linked && ' · بانتظار الربط'}
                         </label>
                       ))}
+                    {blockedMove && targets.length > 0 && <p role="alert">{moveWarning}</p>}
                     <p>النطاق الفعلي · {targets.map((s) => s.name).join('، ') || 'لم تختر وجهة'}</p>
                   </>
                 )}
                 {step === 3 && (
                   <>
                     {field('price', 'سعر البيع بالريال')}
+                    {can('plans.view_cost')&&can('plans.manage_pricing')&&field('cost','التكلفة الحقيقية بالريال · فارغ إذا لم تثبت')}
                     {can('plans.manage_commission') && field('fee', 'العمولة بالريال')}
                     {can('plans.manage_schedules') && (
                       <>
@@ -407,19 +504,53 @@ export function OwnerPlans({
                         {field('endsAt', 'نهاية العرض بتوقيت عدن', 'datetime-local')}
                       </>
                     )}
-                    <p>إصدار داخلي فقط. المتجر والموزع غير متاحين لهذه الباقة.</p>
+                    <p>المتجر العام مغلق للباقات الخاصة.</p>
+                    {(data.importEnabled||base?.allowImport)&&can('plans.manage_channels')&&
+                      <label className="flex gap-2 items-start text-sm">
+                        <input type="checkbox" checked={draft.allowImport} disabled={!data.importEnabled&&!draft.allowImport}
+                          onChange={e=>update({...draft,allowImport:e.target.checked})}/>
+                        السماح للمدير العام باستيراد أرقام جديدة لهذه الباقة ضمن وجهاتها وبنمط القالب المثبت
+                      </label>}
+                    {(data.storeEnabled||base?.store)&&can('plans.manage_channels')&&
+                      <label className="flex gap-2 items-start text-sm">
+                        <input type="checkbox" checked={draft.store} disabled={!data.storeEnabled&&!draft.store}
+                          onChange={e=>update({...draft,store:e.target.checked})}/>
+                        عرض الباقة ووجهاتها علنًا في متجر الجهة. يلزم قالب وسعر موجب وعمولة صفر ونمط رقم فقط أو كلمة مطابقة.
+                      </label>}
+                    {data.agents&&can('plans.manage_channels')&&can('plans.manage_agents')&&
+                      <fieldset className="rounded-lg border p-3">
+                        <legend>قناة الموزعين · مغلقة ما لم تحدد حسابًا</legend>
+                        <p>يصدر الموزع لراوتره فقط. راجع صافي الخصم والعمولة واعتماد حسابات التوزيع قبل النشر.</p>
+                        {data.agents.filter(a=>targets.some(t=>t.id===a.routerId)).map(a=>
+                          <label key={a.id} className="block">
+                            <input type="checkbox" checked={draft.selectedAgents.includes(a.id)}
+                              onChange={e=>update({...draft,selectedAgents:e.target.checked
+                                ?[...draft.selectedAgents,a.id]:draft.selectedAgents.filter(id=>id!==a.id)})}/>
+                            {a.name} · {sites.find(s=>s.id===a.routerId)?.name}
+                          </label>)}
+                        {!data.agents.length&&<p>لم يُسنِد المدير العام حسابات موزعين لهذه الجهة.</p>}
+                        {!!draft.selectedAgents.length&&<button type="button" className={secondary}
+                          onClick={()=>update({...draft,selectedAgents:[]})}>إغلاق قناة الموزعين</button>}
+                      </fieldset>}
                   </>
                 )}
                 {step === 4 && (
                   <>
+                    {can('templates.view')&&can('templates.assign')&&<div className="flex flex-wrap gap-2">
+                    <input aria-label="البحث عن قالب" value={tplQuery} onChange={e=>findArt(e.target.value)} placeholder="اسم القالب"/>
+                    <button type="button" disabled={busy} onClick={()=>loadArt(1)}>بحث القوالب</button>
+                    {tplPage>1&&<button disabled={busy} onClick={()=>loadArt(tplPage-1)}>قوالب سابقة</button>}
+                    {data.templateMore&&<button disabled={busy} onClick={()=>loadArt(tplPage+1)}>قوالب تالية</button>}</div>}
                     {can('plans.manage_templates') && can('templates.assign') && (
                       <label>
                         قالب الإصدار{' '}
                         <select
+                          aria-label="قالب الإصدار"
                           value={draft.templateId}
                           onChange={(e) => update({ ...draft, templateId: e.target.value })}
                         >
-                          <option value="">بدون قالب مثبت</option>
+                          <option value="">{base?.hasDesign||base?.template?'الاحتفاظ بالتصميم المثبت · '+(base.template??'الحالي'):'بدون قالب مثبت'}</option>
+                          {(base?.hasDesign||base?.template)&&<option value="@remove">إزالة القالب من الإصدار الجديد</option>}
                           {data.templates
                             .filter((t) => targets.some((s) => s.id === t.routerId))
                             .map((t) => (
@@ -430,6 +561,32 @@ export function OwnerPlans({
                         </select>
                       </label>
                     )}
+                    {can('plans.manage_templates')&&can('templates.assign')&&can('templates.view')&&
+                      draft.templateId!=='@remove'&&(draft.templateId||base?.hasDesign)&&
+                      <details className="grid gap-2">
+                        <summary>تخصيص قالب نقطة البيع ضمن الوجهات المختارة</summary>
+                        <p>اختر قالبًا محليًا بنفس نمط الدخول. لا يغيّر الاختيار رصيد الكرت أو نطاق استخدامه.</p>
+                        {sites.filter(s=>targets.includes(s)||base?.points?.some(p=>p.routerId===s.id)).map(s=>{
+                          const saved=base?.points?.find(p=>p.routerId===s.id);
+                          const choice=draft.pointChoices.find(p=>p.routerId===s.id);
+                          return <label key={s.id} className="block">{s.name}
+                            <select value={choice?.templateId??''} onChange={e=>{
+                              const templateId=e.target.value;
+                              const rest=draft.pointChoices.filter(p=>p.routerId!==s.id);
+                              if(templateId)rest.push({routerId:s.id,templateId,
+                                templateVersion:data.templates.find(t=>t.id===templateId)?.updatedAt??''});
+                              update({...draft,pointChoices:rest});
+                            }}>
+                              <option value="">{saved?'الاحتفاظ · '+saved.name:'قالب الإصدار'}</option>
+                              {saved&&<option value="@remove">إلغاء التخصيص</option>}
+                              {choice&&choice.templateId!=='@remove'&&!data.templates.some(t=>t.id===choice.templateId)&&
+                                <option value={choice.templateId}>قالب مختار من صفحة أخرى</option>}
+                              {targets.includes(s)&&data.templates.filter(t=>t.routerId===s.id).map(t=>
+                                <option key={t.id} value={t.id}>{t.name}</option>)}
+                            </select>
+                          </label>;
+                        })}
+                      </details>}
                     <p>
                       {draft.title} · {draft.price} ر.ي ·{' '}
                       {draft.quota ? draft.quota + ' ' + draft.unit : 'بيانات غير محدودة'} · {draft.days} أيام ·{' '}
@@ -472,15 +629,15 @@ export function OwnerPlans({
                   value={query}
                   onChange={(e) => search(e.target.value)}
                 />
-                <button className={secondary} onClick={() => run(undefined, 1)}>
+                <button className={secondary} onClick={() => run(undefined, 1,'')}>
                   بحث
                 </button>
                 <select
-                  aria-label="تصفية الوجهات في الصفحة"
+                  aria-label="تصفية الوجهات قبل الترقيم"
                   value={router}
                   onChange={(e) => filter(e.target.value)}
                 >
-                  <option value="">كل وجهات الصفحة</option>
+                  <option value="">كل الوجهات</option>
                   {sites.map((s) => (
                     <option value={s.id} key={s.id}>
                       {s.name}
@@ -517,18 +674,27 @@ export function OwnerPlans({
                         .map((s) => s.network + ' / ' + s.name)
                         .join('، ')}
                     </p>
-                    <p>{p.template ? p.template + ' · ' + p.capacity + ' كرتًا في الصفحة' : 'دون قالب مثبت'}</p>
+                    {p.cost!==undefined&&<p>التكلفة المثبتة {p.cost??'غير معروفة'} · هامش الوحدة المتوقع {p.unitMargin??'غير متاح'}</p>}
+                    <p>{p.template ? p.template + ' · ' + p.capacity + ' كرتًا في الصفحة' : p.hasDesign?'تصميم مثبت':'دون قالب مثبت'}</p>
+                    {p.mayReconcile && <EditionLedger key={p.profileId+':'+p.revision} profileId={p.profileId} send={send}
+                      agents={(data.agents??[]).filter(a=>p.agentIds?.includes(a.id))}
+                      points={sites.filter(s=>p.targets.includes(s.id))}/>}
                     {p.cards != null && (
                       <p>
                         الكروت المسجلة {p.cards} · {p.counts?.map((c) => c.status + ' ' + c.count).join(' · ')}
                       </p>
                     )}
                     <div className="flex flex-wrap gap-2">
+                      {!rights && rootOrg && p.status==="PUBLISHED" && <AdminEditionIssue key={p.revision} org={rootOrg} plan={p} sites={sites}/>}
                       {p.mayPreview && preview && (
                         <button className={secondary} onClick={() => showPdf(p)}>
                           معاينة PDF
                         </button>
                       )}
+                      {p.mayPreview&&preview&&p.points?.map(point=>
+                        <button className={secondary} key={point.routerId} onClick={()=>showPdf(p,point.routerId)}>
+                          معاينة {sites.find(s=>s.id===point.routerId)?.name} · {point.name} · {point.capacity} في الورقة
+                        </button>)}
                       {file?.id === p.profileId && (
                         <>
                           <a className={secondary} href={file.url} download="plan-preview.pdf">
@@ -539,6 +705,7 @@ export function OwnerPlans({
                           </a>
                         </>
                       )}
+                      {p.mayHistory&&<button onClick={()=>run(undefined,1,p.profileId)}>تاريخ الإصدارات</button>}
                       {p.actions.map((k) => (
                         <button
                           className={secondary}

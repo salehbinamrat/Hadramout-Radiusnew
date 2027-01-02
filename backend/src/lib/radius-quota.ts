@@ -154,19 +154,25 @@ export function toNonNegativeInt(value: number | string | null | undefined): num
  * Format 64-bit byte count using unified binary IEC units (GiB/MiB/TiB) with English digits 0-9.
  */
 export function formatQuotaBytes(bytes: bigint | number | null | undefined, standard: 'IEC' | 'SI' = 'IEC'): string {
-  if (bytes === null || bytes === undefined) return 'غير محدود';
+  if (bytes === null) return 'غير محدود';
+  if (bytes === undefined || bytes < 0 || (typeof bytes === 'number' && !Number.isSafeInteger(bytes))) {
+    return 'غير موثق';
+  }
   const b = toNonNegativeBigInt(bytes);
   if (b === 0n) return '0 B';
-  const divisor = standard === 'IEC' ? 1024 : 1000;
+  const divisor = standard === 'IEC' ? 1024n : 1000n;
   const units = standard === 'IEC' ? ['B', 'KiB', 'MiB', 'GiB', 'TiB'] : ['B', 'KB', 'MB', 'GB', 'TB'];
-  let val = Number(b);
+  let scale = 1n;
   let idx = 0;
-  while (val >= divisor && idx < units.length - 1) {
-    val /= divisor;
+  while (b >= scale * divisor && idx < units.length - 1) {
+    scale *= divisor;
     idx++;
   }
-  const formatted = val >= 100 ? val.toFixed(0) : val >= 10 ? val.toFixed(1) : val.toFixed(2);
-  return `${formatted.replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')} ${units[idx]}`;
+  const digits = b >= scale * 100n ? 0 : b >= scale * 10n ? 1 : 2;
+  const base = 10n ** BigInt(digits);
+  const rounded = (b * base + scale / 2n) / scale;
+  const decimal = String(rounded % base).padStart(digits, '0').replace(/0+$/, '');
+  return String(rounded / base) + (decimal ? '.' + decimal : '') + ' ' + units[idx];
 }
 
 /**

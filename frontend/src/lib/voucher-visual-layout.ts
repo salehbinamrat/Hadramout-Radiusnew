@@ -33,6 +33,7 @@ export type CardElement = {
 };
 
 export interface A4PrintSettings {
+  advanced?:import('./voucher-sheet').Sheet['advanced'];
   distribution?: 'manual' | 'auto';
   columns: number;
   rows: number;
@@ -49,9 +50,7 @@ export const DEFAULT_A4_SETTINGS: A4PrintSettings = {
 
 export const CARD_FONTS: ReadonlyArray<{ value: string; label: string }> = [
   { value: 'Cairo, sans-serif', label: 'Cairo (عربي حديث)' },
-  { value: 'Tajawal, sans-serif', label: 'Tajawal (تجوال)' },
   { value: 'monospace', label: 'Monospace (أكواد)' },
-  { value: 'Arial, sans-serif', label: 'Arial' },
 ];
 
 export const CARD_FIELDS: ReadonlyArray<{ key: CardField; label: string; sample: string; token: string }> = [
@@ -223,4 +222,76 @@ export function compileVisualDesignToHtml(params: {
   ${bgHtml}
   ${elementsHtml}
 </div>`;
+}
+
+/**
+ * Read only the exact inert grammar emitted by our old A4 compiler. Never
+ * construct a DOM, evaluate attributes or fetch an embedded image. The
+ * original did not store login mode, so the operator must review the draft.
+ */
+export function recoverLegacyLayout(html: string) {
+  if (typeof html !== 'string' || html.length > 65535) return null;
+  const lines = html.split('\n');
+  if (lines.length < 5 || lines.length > 36) return null;
+  const card = /data-cols="(\d+)" data-rows="(\d+)" data-margin="([\d.]+)" data-gap="([\d.]+)" style="position:relative;width:([\d.]+)mm;height:([\d.]+)mm;/.exec(lines[1]);
+  const fit = /object-fit:(contain|cover|fill);/.exec(lines[2])?.[1];
+  if (!card || (fit !== 'contain' && fit !== 'cover' && fit !== 'fill')) return null;
+  const [, columns, rows, marginMm, gapMm, width, height] = card.map(Number);
+  const items: CardElement[] = [];
+  for (const line of lines.slice(3, -1)) {
+    const parts = /^  <div dir="(?:ltr|rtl)" style="position:absolute;left:([\d.]+)mm;top:([\d.]+)mm;width:([\d.]+)mm;height:([\d.]+)mm;font-size:([\d.]+)pt;font-family:([^;"]+);font-weight:(400|700);text-align:(left|center|right);color:(#[0-9a-fA-F]{6});line-height:1.1;overflow:hidden;box-sizing:border-box">([^<>]+)<\/div>$/.exec(line);
+    if (!parts) return null;
+    const [, x, y, w, h, pt, fontFamily, weight, align, color, value] = parts;
+    const field = CARD_FIELDS.find(f => f.token === value);
+    if (!CARD_FONTS.some(f => f.value === fontFamily) || (!field && /[{}]/.test(value))) return null;
+    const text = field?.sample ?? value.replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+    items.push({
+      id: 'legacy-' + items.length, field: field?.key ?? 'custom', text,
+      x: Number(x), y: Number(y), width: Number(w), height: Number(h), fontPt: Number(pt),
+      fontFamily, bold: weight === '700', align: align as CardElement['align'], color,
+    });
+  }
+  if (!items.some(i => i.field === 'username')) return null;
+  const draft = {
+    size: { width, height }, fit, items,
+    mode: items.some(i => i.field === 'password') ? 'different' : 'username-only',
+    a4: { columns, rows, marginMm, gapMm, distribution: 'manual' },
+  } as const;
+  const roundTrip = compileVisualDesignToHtml({ ...draft, backgroundDataUrl: 'placeholder', backgroundPlaceholder: true });
+  return roundTrip === html ? draft : null;
+}
+
+// Inspect only the original raster. Never capture the editor, text or QR.
+// Scan in strips so detection does not allocate another full-size bitmap.
+export function innerRasterBounds(image: HTMLImageElement) {
+  const w=image.naturalWidth,h=image.naturalHeight;
+  if (!cardImageDimensionsAllowed(w,h)) return null;
+  const strip=document.createElement('canvas');
+  strip.width=w;
+  strip.height=Math.min(64,h);
+  const ctx=strip.getContext('2d',{willReadFrequently:true});
+  if (!ctx) return null;
+  let left=w,right=-1,top=h,bottom=-1;
+  for(let y=0;y<h;y+=strip.height){
+    const height=Math.min(strip.height,h-y);
+    ctx.clearRect(0,0,w,height);
+    ctx.drawImage(image,0,y,w,height,0,0,w,height);
+    const pixels=ctx.getImageData(0,0,w,height).data;
+    for(let row=0;row<height;row++){
+      const white=(x:number)=>{
+        const start=4*(row*w+x);
+        return pixels[start]===255 && pixels[start+1]===255 && pixels[start+2]===255 && pixels[start+3]===255;
+      };
+      let first=0,last=w-1;
+      while(first<w && white(first))first++;
+      if(first===w)continue;
+      while(last>first && white(last))last--;
+      if(top===h)top=y+row;
+      bottom=y+row;
+      left=Math.min(left,first);
+      right=Math.max(right,last);
+    }
+  }
+  if(right<left || (!left&&!top&&right===w-1&&bottom===h-1))return null;
+  return {left,top,width:right-left+1,height:bottom-top+1};
 }

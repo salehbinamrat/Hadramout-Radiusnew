@@ -1,0 +1,85 @@
+cff2ff84f86866db3478b25f3482876fd47948f4 | 2027-01-02 UTC | synthetic fixtures only
+LAB_SCENARIO=plans PLAN_FULL_LIMITS=yes, PLAN_SHOTS enabled, isolated browser
+PASS cross-organization transfer with bound artwork denied
+PASS A01 A04 B01 B02 B05 two owners, three 500 editions, no empty or extra target, scoped approval
+PASS F02 F04 F06 F07 private edition PDF, rejected wrong owner and partial grant, unchanged card, ledger, RADIUS, batch counts
+PASS M01 M02 M03 M04 price 500 to 650 clone, scope denial, retained 60-up PDF and explicit removal
+PASS F07 J01 PDF disabled after issue preserved inventory and zero preparations, same batch recovered, preview did not increment one
+PASS L03 same title and price, disjoint owner credentials, codes and PDF results, capacities 60 and 2
+PASS M37 actual stock, grants and PDF policy 1999
+PASS M37 actual stock, grants and PDF policy 2000
+PASS M38 authorized web and app sessions in parallel per part, 2000+1 unique rows and bindings, delegated PDF denied
+PASS H11 {"total":5000,"files":10,"pages":90,"bytes":257889,"elapsedMs":2505,"rssBefore":610807808,"rssAfter":609533952,"processPeakKiB":597004,"generationMs":{"p50":156,"p95":181,"p99":181}}
+PASS M37 actual stock, grants and PDF policy 5000
+PASS H11 {"total":10000,"files":20,"pages":180,"bytes":515506,"elapsedMs":4802,"rssBefore":713039872,"rssAfter":748802048,"processPeakKiB":737392,"generationMs":{"p50":155,"p95":175,"p99":230}}
+PASS M37 actual stock, grants and PDF policy 10000
+PASS M37 actual stock, grants and PDF policy 25000
+PASS M37 limits 1999 2000 2001 5000 10000 25000 25001, summaries and stock-only preconditions
+PASS manager split server references, mismatched batch refused, original receipts replayed
+PASS B03 B04 scoped batch and two independent profile IDs, quantities and replay
+PASS H08 L06 independent PDF per NAS, two editions, two templates, preview and actual page counts 1 and 2, matched all 7 codes
+PASS A02 manager browser 360, verified action visibility after server policy change initial
+PASS A02 manager browser 360, verified action visibility after server policy change plans.view
+PASS A02 manager browser 360, verified action visibility after server policy change plans.create
+PASS A02 manager browser 360, verified action visibility after server policy change plans.edit
+PASS A02 manager browser 360, verified action visibility after server policy change plans.publish
+PASS A02 manager browser 360, verified action visibility after server policy change restored
+PASS manager browser ready one confirmation, stock 2, files 2 real web session, scoped PDF and recovery
+PASS manager browser mixed one confirmation, stock 2, files 1 real web session, scoped PDF and recovery
+PASS manager browser closed one confirmation, stock 2, files 2 real web session, scoped PDF and recovery
+PASS manager browser blocked one confirmation, stock 2, files 2 real web session, scoped PDF and recovery
+PASS M37 M38 Chromium 360 through real API, bounds 1999..25001, explicit stock 2001, first receipt lost, parts 1/1/2, one batch, no PDF
+PASS manager browser revoked one confirmation, stock 2, files 2 real web session, scoped PDF and recovery
+PASS L02 one shared edition, two authorized point designs, restricted lookup, wrong point denied, 5+5 cards and 3+2 pages, immutable reprints and price edit
+PASS E04 activation ledger 3 original sales, no invented profit; manager lacking finance permission and other owner denied
+PASS C02 real activation, freeze, stop, new edition, archive and resume; original terms, dates and sale count intact
+PASS C03 old price 500 and fee 0 preserved on 10000 cards, new price 650 and fee 35, distinct pinned artworks
+PASS C01 C02 L04 original 10000 x 3000MB 7 days 4M, new 2000MB 5 days 2M, pinned reprint
+PASS scheduled successor preserves active sales until exact exclusive cutover
+PASS C04 scheduled offer suppressed, draft deleted, archived edition retained, full owner excludes never linked
+PASS A05 real switch after preview: old and new credentials denied previous issue, PDF and preview
+PASS cached access needs exact issue, user session and current generation; download request does not increment preparation count
+PASS J05 session expired in PDFKit, 403 JSON, no claim; another authorized session recovered the one original card
+PASS A02 L05 revoked manager cannot list, issue or print; read-only cannot access cost, commission or management
+PASS M03 Chromium explicit loss-of-print warning and cancelled removal
+PASS scoped saved edition PDF, blocked popup and verified downloadable blob
+PASS Chromium RTL 360/1280 delegated draft, Arabic digits, no-link exclusion and scoped template persisted
+PASS M22 unlinked draft allowed and even root cannot publish before linkage
+PASS B06 B07 previously linked silent NAS retained, new link only in new all-owner edition, cross-owner move refused
+PASS M11 original PDF, selected PDF, CSV, XLSX match positions 30/3/12, credentials, price and title username_only
+PASS M09 M10 M12 selected PDF original serial, title, order and matching central credentials username_only
+PASS private mode, serial 30/3/12, title, price and hidden cost username_only
+PASS M11 original PDF, selected PDF, CSV, XLSX match positions 30/3/12, credentials, price and title same
+PASS M09 M10 M12 selected PDF original serial, title, order and matching central credentials same
+PASS private mode, serial 30/3/12, title, price and hidden cost same
+PASS M11 original PDF, selected PDF, CSV, XLSX match positions 30/3/12, credentials, price and title different
+PASS M09 M10 M12 selected PDF original serial, title, order and matching central credentials different
+PASS private mode, serial 30/3/12, title, price and hidden cost different
+PASS M21 H01 J02 J03 Chromium 360 scoped administrator issue, popup, re-open blocked and one stock receipt
+PASS root scoped issue API, M15 M16 M39 recorded APP and server BATCH, changed payload and stale edition denied
+PASS A06 no implicit sharing, grant per organization and version, independent private copy and revocation
+PASS server library create, clone, edit, layout, export, import, retire, deny foreign and reader, family history and export
+PASS M19 live policy revoke, old session denied, app/web export redacted, supplied hidden fields denied, unchanged values preserved
+PASS scoped action, revocation and fresh denial/redaction for web and app plans.view
+PASS scoped action, revocation and fresh denial/redaction for web and app plans.create
+PASS scoped action, revocation and fresh denial/redaction for web and app plans.edit
+PASS scoped action, revocation and fresh denial/redaction for web and app plans.publish
+PASS scoped action, revocation and fresh denial/redaction for web and app plans.view_profit
+PASS scoped action, revocation and fresh denial/redaction for web and app plans.manage_agents
+PASS scoped action, revocation and fresh denial/redaction for web and app plans.manage_channels
+PASS scoped action, revocation and fresh denial/redaction for web and app plans.export
+PASS scoped action, revocation and fresh denial/redaction for web and app plans.view_history
+PASS scoped action, revocation and fresh denial/redaction for web and app templates.create
+PASS scoped action, revocation and fresh denial/redaction for web and app templates.edit
+PASS scoped action, revocation and fresh denial/redaction for web and app templates.clone
+PASS scoped action, revocation and fresh denial/redaction for web and app templates.delete
+PASS scoped action, revocation and fresh denial/redaction for web and app templates.import
+PASS scoped action, revocation and fresh denial/redaction for web and app templates.export
+PASS scoped action, revocation and fresh denial/redaction for web and app templates.manage_layout
+PASS M20 A02 single-grant withdrawals for 12 operations and 4 plan lifecycle actions, root and two channels
+PASS M23 M24 edition 41, template 301 and search before pagination
+PASS B07 reviewed transfer after issuance: immutable right kept, stale approval and original sessions denied, no commercial grant transferred
+PASS C05 edition, price and coverage changed, two stale attempts produced no cards, new reviewed batch issued once
+PASS C05 stale preview denied, publication kill switch preserves stock
+PASS E06 phase_radsql full post-event restore into empty sibling schema, ordered inserts, auto-increment counters and trigger inventory match
+plans plans49 exit 0

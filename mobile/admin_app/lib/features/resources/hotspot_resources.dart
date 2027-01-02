@@ -1,3 +1,4 @@
+import 'package:salfanet_shared_ui/quota_units.dart';
 import '../../core/push/push_service.dart';
 import 'dart:math' as math;
 
@@ -18,6 +19,7 @@ import '../../core/widgets/dialogs.dart';
 import '../../core/widgets/entity_tile.dart';
 import '../../core/guides/guides.dart';
 import '../print/voucher_print.dart';
+import '../print/issued_batches.dart';
 
 final _api = ApiClient.instance;
 
@@ -27,23 +29,25 @@ Widget _activePill(Json i) =>
 const _units = {'MINUTES': 'دقيقة', 'HOURS': 'ساعة', 'DAYS': 'يوم', 'MONTHS': 'شهر'};
 String validityText(Json? p) => p == null ? '-' : '${p['validityValue'] ?? '-'} ${_units[p['validityUnit']] ?? p['validityUnit'] ?? ''}';
 
-String _bytes(num b) {
-  if (b >= 1 << 30) return '${(b / (1 << 30)).toStringAsFixed(b % (1 << 30) == 0 ? 0 : 1)} GB';
-  return '${(b / (1 << 20)).round()} MB';
+String? profileQuota(Object? input, String unit) {
+  final text = input?.toString().trim() ?? '';
+  if (text.isEmpty) return null;
+  final bytes = quotaBytes(text, unit);
+  if (bytes == null) throw const FormatException('حصة غير صالحة');
+  return bytes;
 }
 
 /// Profil Hotspot — mirrors /admin/hotspot/profile.
 CrudConfig hotspotProfilesConfig() {
   Json payload(Json v) {
-    final quota = v.remove('usageQuotaValue') as num?;
-    final unit = v.remove('usageQuotaUnit') ?? 'MB';
+    final quota = profileQuota(v.remove('usageQuotaValue'), v.remove('usageQuotaUnit') ?? 'MB');
     final dl = v.remove('speedDownload') ?? 0;
     final ul = v.remove('speedUpload') ?? 0;
     final burst = (v.remove('speedBurst') as String?)?.trim();
     return {
       ...v,
       'speed': burst != null && burst.isNotEmpty ? burst : '${dl}M/${ul}M',
-      'usageQuota': quota == null || quota <= 0 ? null : (quota * (unit == 'GB' ? 1 << 30 : 1 << 20)).floor(),
+      'usageQuota': quota,
       'usageDuration': (v['usageDuration'] as num?) == null || (v['usageDuration'] as num) <= 0 ? null : v['usageDuration'],
     };
   }
@@ -58,16 +62,15 @@ CrudConfig hotspotProfilesConfig() {
       return s.toLowerCase().endsWith('k') ? n / 1024 : n;
     }
 
-    final quota = p['usageQuota'] is num ? p['usageQuota'] as num : num.tryParse('${p['usageQuota'] ?? ''}');
-    final gb = quota != null && quota >= (1 << 30) && quota % (1 << 30) == 0;
+    final quota = p['usageQuota'] == null ? ('', 'MB') : legacyQuota(p['usageQuota']);
     return {
       ...p,
       'commissionPercent': p['commissionBps'] == null ? null : numOf(p,'commissionBps') / 100,
       'speedDownload': simple.isNotEmpty ? mbps(simple[0]) : null,
       'speedUpload': simple.length > 1 ? mbps(simple[1]) : null,
       'speedBurst': parts.length >= 3 ? speed : null,
-      'usageQuotaValue': quota == null ? null : (gb ? quota / (1 << 30) : quota / (1 << 20)).round(),
-      'usageQuotaUnit': gb ? 'GB' : 'MB',
+      'usageQuotaValue': quota.$1,
+      'usageQuotaUnit': quota.$2,
     };
   }
 
@@ -81,10 +84,10 @@ CrudConfig hotspotProfilesConfig() {
     titleOf: (p) => str(p, 'name') ?? '-',
     subtitleOf: (p) => '${p['speed'] ?? '-'} · ${validityText(p)}',
     metaOf: (p) => [
-      'سعر التكلفة ${formatCurrency(numOf(p, 'costPrice'))}',
+      'الصافي بعد العمولة ${formatCurrency(numOf(p, 'costPrice'))}',
       if (p['commissionBps'] != null) "عمولة ${numOf(p,'commissionBps') / 100}%",
       if (numOf(p, 'resellerFee') > 0) 'عمولة الوكيل ${formatCurrency(numOf(p, 'resellerFee'))}',
-      if (p['usageQuota'] != null) 'حجم البيانات ${_bytes(numOf(p, 'usageQuota'))}',
+      if (p['usageQuota'] != null) 'حجم البيانات ${quotaLabel(p['usageQuota'])}',
     ].join(' · '),
     trailingOf: (context, p) => AmountTrailing(amount: formatCurrency(numOf(p, 'sellingPrice')), pill: p['isActive'] == false ? _activePill(p) : null),
     sectionsOf: (context, p) => [
@@ -92,7 +95,7 @@ CrudConfig hotspotProfilesConfig() {
         title: 'السعر',
         rows: [
           InfoRow('سعر البيع', formatCurrency(numOf(p, 'sellingPrice'))),
-          InfoRow('سعر التكلفة', formatCurrency(numOf(p, 'costPrice'))),
+          InfoRow('الصافي بعد العمولة', formatCurrency(numOf(p, 'costPrice'))),
           InfoRow('عمولة الوكيل', formatCurrency(numOf(p, 'resellerFee'))),
         ],
       ),
@@ -101,7 +104,7 @@ CrudConfig hotspotProfilesConfig() {
         rows: [
           InfoRow('السرعة', str(p, 'speed'), copyable: true),
           InfoRow('مدة الصلاحية', validityText(p)),
-          InfoRow('حجم البيانات', p['usageQuota'] == null ? 'غير محدود' : _bytes(numOf(p, 'usageQuota'))),
+          InfoRow('حجم البيانات', p['usageQuota'] == null ? 'غير محدود' : quotaLabel(p['usageQuota'])),
           InfoRow('زمن الاستخدام', p['usageDuration'] == null ? 'غير محدود' : '${p['usageDuration']} ${_units[p['usageDurationUnit']] ?? ''}'),
           InfoRow('الأجهزة المتزامنة', str(p, 'sharedUsers')),
           InfoRow('مجموعة الباقة', str(p, 'groupProfile'), copyable: true),
@@ -116,7 +119,7 @@ CrudConfig hotspotProfilesConfig() {
       const FieldSpec('sellingPrice', 'سعر بيع الكرت', type: FieldType.integer, required: true, min: 0),
       FieldSpec('commissionPercent', 'عمولة الوكيل من سعر البيع %', type: FieldType.decimal,
         required: true, initial: p == null ? 0 : null, min: 0, max: 100, hint: '10',
-        helper: 'مثال 10% من 1000 ر.ي تساوي 100 ر.ي وصافي التكلفة 900 ر.ي. حتى منزلتين عشريتين.'),
+        helper: 'مثال 10% من 1000 ر.ي تساوي 100 ر.ي والصافي 900 ر.ي. حتى منزلتين عشريتين.'),
       const FieldSpec.section('السرعة'),
       const FieldSpec('speedDownload', 'سرعة التنزيل (Mbps)', type: FieldType.decimal, initial: 5, required: true),
       const FieldSpec('speedUpload', 'سرعة الرفع (Mbps)', type: FieldType.decimal, initial: 5, required: true),
@@ -131,8 +134,14 @@ CrudConfig hotspotProfilesConfig() {
         initial: 'HOURS',
         options: [('MINUTES', 'دقائق'), ('HOURS', 'ساعات'), ('DAYS', 'أيام'), ('MONTHS', 'أشهر')],
       ),
-      const FieldSpec('usageQuotaValue', 'حجم البيانات', type: FieldType.integer, min: 0, helper: 'اتركه فارغًا لعدم تحديد حد.'),
-      const FieldSpec('usageQuotaUnit', 'وحدة البيانات', type: FieldType.select, initial: 'MB', options: [('MB', 'MB'), ('GB', 'GB')]),
+      FieldSpec('usageQuotaValue', 'حجم البيانات', helper: 'اتركه فارغًا لعدم تحديد حد. أدخل حصة موجبة فقط.',
+        validator: (value, fields) {
+          final text = value?.toString().trim() ?? '';
+          return text.isEmpty || quotaBytes(text, fields['usageQuotaUnit'] ?? 'MB') != null
+              ? null : 'أدخل حصة موجبة تعادل عددًا صحيحًا من البايتات';
+        }),
+      FieldSpec('usageQuotaUnit', 'وحدة البيانات', type: FieldType.select, initial: 'MB',
+        options: [for (final u in quotaScales.keys) (u,u)]),
       const FieldSpec('usageDuration', 'حد زمن الاستخدام', type: FieldType.integer, min: 0, helper: 'إجمالي زمن الاتصال الفعلي. اتركه فارغًا لعدم تحديد حد.'),
       const FieldSpec(
         'usageDurationUnit',
@@ -744,7 +753,9 @@ CrudConfig vouchersConfig({
     fields: (_) => [
       FieldSpec('profileId', 'الباقة', type: FieldType.select, required: true, loadOptions: Lookups.hotspotProfiles),
       // The form retains this value when a request times out and the operator retries.
-      FieldSpec('batchCode', 'رقم الدفعة', readOnly: true,
+      if (canOpenIssuedPdf())
+        const FieldSpec('stockOnly', 'إصدار المخزون فقط دون فتح PDF',type:FieldType.toggle,initial:false),
+      FieldSpec('issueKey', 'مرجع إعادة الطلب', readOnly: true,
         initial: 'APP-${DateTime.now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(1 << 30)}',
         helper: 'عند انقطاع الاتصال أعد الإرسال من هذا النموذج حتى لا يتكرر الإصدار.'),
       const FieldSpec('quantity', 'عدد الكروت', type: FieldType.integer, required: true, initial: 10, min: 1, max: 25000),
@@ -790,6 +801,14 @@ CrudConfig vouchersConfig({
     createLabel: 'إنشاء كروت',
     create: (v) async {
       if (v['lockMac'] == true) throw ApiException('ربط الكرت بأول جهاز غير مدعوم في خدمة الإصدار الحالية.');
+      final generation = _api.uploads.generation;
+      final pdf = v['stockOnly'] == false;
+      void checkSession() {
+        if (generation != _api.uploads.generation || (pdf && !canOpenIssuedPdf())) {
+          throw ApiException('تغيّرت الجلسة. راجع سجل الدفعات قبل المتابعة.');
+        }
+      }
+      checkSession();
       final choices = v['destinations'];
       if (choices is! List || choices.isEmpty) throw ApiException('حدّد نطاق استخدام الكروت.');
       final parts = choices.cast<String>();
@@ -798,7 +817,7 @@ CrudConfig vouchersConfig({
         throw ApiException('اختر نوع نطاق واحدًا.');
       }
       final proposed = v['quantity'];
-      final batchCode = v['batchCode'];
+      final batchCode = v['issueKey'];
       if (proposed is! int || proposed < 1 || proposed > 25000 ||
           batchCode is! String || batchCode.isEmpty || parts.toSet().length != parts.length ||
           !['routers','networks','owner','system'].contains(kind)) {
@@ -808,6 +827,8 @@ CrudConfig vouchersConfig({
       if (independent && parts.length < 2) throw ApiException('حدّد وجهتين على الأقل للدفعات المستقلة.');
       final ids = parts.map((s) => s.substring(kind.length + 1)).toList()..sort();
       final selections = independent ? ids.map((id) => [id]).toList() : [ids];
+      final layouts = <String, Json>{};
+      final ready = <IssuedBatch>[];
       final jobs = <({Json intent, Json preview, int total, String batch})>[];
       final lines = <String>[];
       var sum = 0;
@@ -816,7 +837,9 @@ CrudConfig vouchersConfig({
           'kind':kind, 'ids': ['owner','system'].contains(kind) ? <String>[] : selected,
           if (kind == 'owner') 'ownerId':selected.single,
         };
+        checkSession();
         final preview = await _api.post('/api/hotspot/voucher/scope', data:intent);
+        checkSession();
         if (preview is! Json || preview['digest'] is! String || preview['label'] is! String ||
             preview['pending'] is! List || preview['extra'] is! List) {
           throw ApiException('تعذّرت مراجعة النطاق.');
@@ -829,37 +852,94 @@ CrudConfig vouchersConfig({
         sum += total;
         final pending = (preview['pending'] as List).join('، ');
         lines.add('$total كرت · $label${pending.isEmpty?'':' · بانتظار الربط $pending'}');
-        jobs.add((intent:intent,preview:preview,total:total,
-          batch:independent ? '$batchCode-${jobs.length+1}' : batchCode));
+        final key = independent ? '$batchCode-${jobs.length+1}' : batchCode;
+        if (pdf) {
+          checkSession();
+          final layout = await _api.post('/api/hotspot/voucher/issue/pdf',data:{
+            'action':'layout','profileId':v['profileId'],'quantity':total,
+            'routerId':preview['primaryRouter'],'voucherType':v['voucherType'],
+          });
+          checkSession();
+          if (layout is! Json || layout['pages'] is! int || layout['capacity'] is! int ||
+              layout['capacity'] < 1 || layout['pages'] != (total+layout['capacity']-1) ~/ layout['capacity'] ||
+              layout['stamp'] is! String || layout['template'] is! String || layout['price'] is! int) {
+            throw ApiException('راجع جاهزية القالب قبل الإصدار.');
+          }
+          layouts[key] = layout;
+          lines.add("${layout['profile']} · ${layout['price']} ر.ي · ${layout['template']} · ${layout['capacity']} كرتًا في الصفحة · ${layout['pages']} صفحة");
+        }
+        jobs.add((intent:intent,preview:preview,total:total,batch:key));
       }
-      if (!await review('مراجعة نطاق $sum كرت', lines.join('\n'))) throw ApiException('أُلغي الإصدار.');
-      final fields = Map<String,dynamic>.of(v)..remove('independent')..remove('destinations');
+      checkSession();
+      if (!await review(pdf ? 'إصدار $sum كرت وفتح أول PDF' : 'مراجعة نطاق $sum كرت', lines.join('\n'))) throw ApiException('أُلغي الإصدار.');
+      final fields = Map<String,dynamic>.of(v)..remove('stockOnly')..remove('independent')..remove('destinations');
       for (final job in jobs) {
         final (:intent, :preview, :total, :batch) = job;
         // The first replay returns the last committed count, even after a lost response.
         var issued = 0;
+        String? savedBatch;
         while (issued < total) {
           final part = issued ~/ 2000 + 1;
           final quantity = math.min(2000, total - issued);
+          checkSession();
           final data = await _api.postLong('/api/hotspot/voucher/issue/part', data: {
-            ...fields, 'batchCode': batch, 'routerId': preview['primaryRouter'] ?? '', 'allRadius':kind == 'system',
+            if (pdf) 'printLayout':{'stamp':layouts[batch]!['stamp'],'templateId':null},
+            ...fields, 'issueKey': batch, 'routerId': preview['primaryRouter'] ?? '', 'allRadius':kind == 'system',
             'extraRouterIds':preview['extra'], 'scopeDigest':preview['digest'],
             'scopeIntent':{...intent, 'confirmSystem':kind == 'system'},
             'part': part, 'quantity': quantity, 'totalQuantity': total,
           });
           final next = data is Map ? data['issued'] : null;
-          if (data is! Map || data['batchCode'] != batch || data['part'] != part ||
+          final serverBatch = data is Map ? data['batchCode'] : null;
+          if (data is! Map || serverBatch is! String || !RegExp(r'^BATCH-[a-f0-9]{24}$').hasMatch(serverBatch) ||
+              (savedBatch != null && serverBatch != savedBatch) || data['part'] != part ||
               data['count'] != quantity || data['totalQuantity'] != total || next is! int ||
               next < issued + quantity || next > total || (next < total && next % 2000 != 0) ||
               data['remaining'] != total - next) {
             throw ApiException('تعذّر تأكيد العدد. أعد الإرسال من نفس النموذج.');
           }
+          savedBatch = serverBatch;
           issued = next;
+        }
+        if (pdf && savedBatch != null) {
+          ready.add((batch:savedBatch,profile:v['profileId'] as String,total:total,
+            label:"${preview['label']} · ${layouts[batch]!['template']}",pages:layouts[batch]!['pages'] as int));
+        }
+      }
+      // Never propagate a viewer failure back into the issue form.
+      if (ready.isNotEmpty) {
+        try {
+          await openIssuedBatches(ready,generation);
+        } catch (_) {
+          final ctx = PushService.instance.navigatorKey.currentState?.overlay?.context;
+          if (ctx != null && ctx.mounted && generation == _api.uploads.generation) {
+            ScaffoldMessenger.maybeOf(ctx)?.showSnackBar(const SnackBar(content:Text('حُفظت الكروت. تعذر فتح العارض، راجع المخزون.')));
+          }
         }
       }
     },
     canEdit: (_) => false,
     itemActions: [
+      CrudAction('استرجاع PDF للدفعة', Icons.restore_page_outlined, (ctx, v) async {
+        final generation = _api.uploads.generation;
+        final batch = str(v, 'batchCode') ?? '';
+        try {
+          final receipt = await _api.recoverBatch(batch);
+          if (!ctx.mounted || generation != _api.uploads.generation || !canOpenIssuedPdf()) return false;
+          final confirmed = await confirmAction(ctx, title: 'تجهيز الدفعة الأصلية',
+            message: '$batch · ${receipt.total} كرت · ${receipt.pages} صفحة. راجع النسخ السابقة. لن تُصدر كروت جديدة.',
+            confirmLabel: receipt.reprint ? 'إعادة تجهيز PDF' : 'فتح PDF');
+          if (!confirmed || !ctx.mounted || generation != _api.uploads.generation) return false;
+          await openIssuedBatches([(batch:batch, profile:receipt.profile, total:receipt.total,
+            pages:receipt.pages,label:'التصميم المثبت')], generation, reprint:receipt.reprint);
+        } catch (_) {
+          if (ctx.mounted && generation == _api.uploads.generation) {
+            ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('تعذر استرجاع الدفعة. راجع المخزون والتصميم والصلاحية.')));
+          }
+        }
+        return false;
+      }, anyPermission:const ['vouchers.print'], visible:(v) =>
+        v['pausedAt']==null && v['status']=='WAITING' && ApiClient.knownBatch(str(v,'batchCode')??'')),
       CrudAction('إزالة الكرت', Icons.delete_outline_rounded,
         (ctx,v)=>removeStock(ctx,'selected',{},[v['id']]),kind:ActionKind.danger,anyPermission:const ['global']),
       control('pause', 'تعليق وتجميد المدة', Icons.pause_circle_outline),

@@ -1,0 +1,13 @@
+c3abd67fa481699544a4cef2a1abd3685851fe2b
+2027-01-02 UTC | disposable phase2_issue; two independent node processes with fresh Prisma connections
+backend/tests/cross-client-pdf.lab.cjs, first --self-test then V24_BRIDGE_REOPEN=yes --self-test, reference-only checkpoint
+PASS
+Repeated on a fresh fixture via stdin JSON frames using an independent protocol driver, not a device or Flutter
+PASS issue by part key, scope fields, whole-batch web verification
+PASS fresh authorized receipt has quantity 2 and pages 1
+PASS issued PDF response headers and signature
+PASS stock, number of preparations, rejection after suspension and transaction count
+PASS fresh authorized receipt has quantity 2 and pages 1
+PASS issued PDF response headers and signature
+PASS stock, number of preparations, rejection after suspension and transaction count
+PASS

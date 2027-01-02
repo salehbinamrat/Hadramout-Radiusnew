@@ -1,0 +1,16 @@
+2027-01-02 UTC | b2439e4b24cccb264c249b640ba07fab76b95d4b
+frontend/scripts/voucher-issuance-browser.mjs + voucher-editor-browser.mjs | Chromium, fixture transport
+
+PASS: 393px import review, edit and confirm.
+PASS J01-J03 J05 J06 393px recovery, blocked/closed popup, session expiry and false PDF without additional issue
+PASS: 393px required reason, stored frozen balance and resume.
+PASS: 393px pre-activation cutoff remains fixed.
+PASS: 393px RTL, lost part 2 acknowledgement, refresh, identical retry, completion and local draft removal.
+PASS: 1440px import review, edit and confirm.
+PASS J01-J03 J05 J06 1440px recovery, blocked/closed popup, session expiry and false PDF without additional issue
+PASS J04 two same-frame confirmations, one batch, only the unacknowledged part replayed
+PASS: 1440px required reason, stored frozen balance and resume.
+PASS: 1440px pre-activation cutoff remains fixed.
+PASS: 1440px RTL, lost part 2 acknowledgement, refresh, identical retry, completion and local draft removal.
+PASS G11 immediate capacity, overflow correction and auto layout for all six controls in Chromium
+PASS: real Chromium image editor: local raster, width and mode, export, rejection preserving preview, import and password-field visibility.

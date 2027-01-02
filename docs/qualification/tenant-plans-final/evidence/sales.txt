@@ -1,0 +1,15 @@
+2027-01-02 UTC | 2a3a78572ff0ffdd339bd91ac3d1891984ef760f
+Disposable MariaDB 11.8.9 | tsx node:test | lab session and notification stubs
+
+agent-quote tests 16, pass 16, fail 0, skipped 0
+# PASS agent PDF disabled then grant revoked then original and reprint, one exact credential, 1 debit, 1 commission
+# PASS private unused reversal, one AGENT_VOID, commission cancelled, duplicate blocked, original sale intact
+# PASS private import restricted to root and opted edition, mode mismatch and revocation denied, 2 concurrent retries, 2 original rows and design retained
+# PASS private store authorized edition, wrong tenant denied, payment after offer close, 2 cards, 3 callbacks, 1 income 1000, 1 failed notification, exact token recovery, no duplicate on activation
+# PASS private wallet: owner proof, channel, mode, replay, pinned batch, debit 465 once, income 500 commission 35 once, unpublish
+import-stock tests 7, pass 7, fail 0, skipped 0
+evoucher-number tests 1, pass 1, fail 0, skipped 0
+agent-stock tests 8, pass 8, fail 0, skipped 0
+print-stock tests 1, pass 1, fail 0, skipped 0
+voucher-pdf tests 1, pass 1, fail 0, skipped 0
+voucher-access tests 11, pass 11, fail 0, skipped 0

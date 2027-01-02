@@ -1,0 +1,3 @@
+d6cf50809614cc4a9c669132c40d30490af96082
+2027-01-02 UTC | LAB_SCENARIO=plans | temporary MariaDB | synthetic session identities
+PASS A03 actual owner search, filter, history and export; independent scoped job handlers deny other actor and same actor after reassignment, GET status/chunk and PATCH cancel/retry for PDF CSV XLSX, original recipient succeeds

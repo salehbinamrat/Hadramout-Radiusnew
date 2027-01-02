@@ -42,3 +42,49 @@ test('J09 J10 v1 stays manual, v2 keeps zero margins, fill and no imported grant
   assert.throws(()=>parseCardDesign({...d,a4:{...d.a4,routerId:'foreign'}}));
  }
 });
+
+test('M43 M44 independent enumeration of 20000 A4 layouts, asymmetric margins, RTL extremes',()=>{
+  let seed=42;
+  const integer=n=>(seed=(Math.imul(1664525,seed)+1013904223)>>>0)%n;
+  for(let i=0;i<20000;i++){
+    const w=2000+integer(19001),h=1000+integer(28701);
+    const left=integer(3001),right=integer(3001),top=integer(3001),bottom=integer(3001);
+    const gx=integer(2001),gy=integer(2001);
+    const cols=1+integer(12),rows=1+integer(30);
+    const advanced={left:left/100,right:right/100,top:top/100,bottom:bottom/100,gapX:gx/100,gapY:gy/100};
+    const g=sheetLayout(w/100,h/100,{columns:cols,rows,distribution:i%2?'auto':'manual',advanced});
+    let x=left+w,y=top+h,c=0,r=0;
+    while(x<=21000-right){c++;x+=gx+w}
+    while(y<=29700-bottom){r++;y+=gy+h}
+    assert.equal(g.maxCapacity,c*r);
+    assert.equal(g.capacity,i%2?c*r:c>=cols&&r>=rows?cols*rows:0);
+    if(g.valid){
+      const first=g.position(0),last=g.position(g.capacity-1);
+      assert.ok(first.x>=last.x&&first.y===top/100&&first.x*100+w<=21000-right+1e-6&&last.x*100>=left-1e-6&&last.y*100+h<=29700-bottom+1e-6);
+    }
+    assert.equal(sheetLayout(w/100,h/100,{advanced:{...advanced,gapY:-1}}),null);
+  }
+  assert.equal([480,480,40].reduce((s,q)=>s+sheetPages(q,60).pages,0),17);
+});
+
+import {compileVisualDesignToHtml, recoverLegacyLayout, sampleCardElement} from '../src/lib/voucher-visual-layout.ts';
+test('J10 recover only the legacy A4 compiler grammar, retaining content, alignment, fill and zero gaps',()=>{
+  const size={width:52.5,height:19.8};
+  const items=[sampleCardElement('username','u',size),{
+    ...sampleCardElement('custom','c',size),y:11,text:'نسخة & "تجريبية" <أ>'
+  }];
+  const params={size,items,mode:'username-only',fit:'fill',backgroundDataUrl:'placeholder',backgroundPlaceholder:true,
+    a4:{columns:4,rows:15,marginMm:0,gapMm:0,distribution:'manual'}};
+  const html=compileVisualDesignToHtml(params);
+  const layout=recoverLegacyLayout(html);
+  assert.ok(layout);
+  const recovered=parseCardDesign({...layout,version:2,name:'تجريبي',background:null});
+  assert.deepEqual(recovered.size,size);
+  assert.deepEqual(recovered.a4,params.a4);
+  assert.equal(recovered.items[1].text,items[1].text);
+  assert.equal(recovered.fit,'fill');
+  assert.equal(compileVisualDesignToHtml({...params,...recovered}),html);
+  for(const invalid of [html.replace('{{username}}','{{untrusted}}'),html.replace('monospace','unknown'),
+    html.replace('src=', 'onerror="alert(1)" src='),html+'<script></script>',html.replace('{{backgroundImage}}','https://example.invalid/x'),
+    '<table><tr></tr></table>'])assert.equal(recoverLegacyLayout(invalid),null);
+});

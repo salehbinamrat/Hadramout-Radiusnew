@@ -1,4 +1,5 @@
 'use client';
+import {CashJournal} from '@/components/hotspot/CashJournal';
 import {OwnerPlans} from '@/components/hotspot/OwnerPlans';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -21,11 +22,12 @@ type Directory = {
   people: (Item & { username: string; lastLogin?: string })[];
   members: Member[];
   plansEnabled?:boolean;
+  cashReview?:boolean;
   operations: string[];
   templates: Record<string, string[]>;
   sessions: { id: string; membershipId: string; channel: string; expiresAt: string }[];
   events: { id: string; action: string; createdAt: string; actorId: string; organizationId: string }[];
-  profiles: Item[];
+  profiles: Item[];agents?:Item[];
   antennas: Item[];
   terminals: (Item & {digest?:string;linkedFiles?:number;routerId?:string})[];
   resources: { offered?: boolean; routerId?: string | null; resourceId: string; organizationId: string; kind: string }[];
@@ -358,7 +360,9 @@ function Workspace() {
             </p>
           </section>
           <UnassignedLedger />
-          {selected?.active&&data.plansEnabled&&<OwnerPlans key={org+':plans:'+epoch} send={command=>api({action:'plans',organizationId:org,data:command})}
+          {selected?.active&&data.cashReview&&<CashJournal key={org+':cash:'+epoch} organizationId={org}
+            send={data=>api({action:'cashJournal',data})}/>}
+          {selected?.active&&data.plansEnabled&&<OwnerPlans rootOrg={org} key={org+':plans:'+epoch} send={command=>api({action:'plans',organizationId:org,data:command})}
           preview={command=>fetch('/api/admin/owners',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'plans',organizationId:org,data:command})})}/>}
           {selected && <HistoricalLedger key={org+':history:'+epoch} org={org} />}
           {selected && data.terminals.filter(t=>t.digest && t.routerId && data.resources.some(
@@ -408,7 +412,7 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
   const current = data.members.find((m) => m.organizationId === org && m.userId === user);
   const [start] = useState(() => new Date().toISOString());
   const available = (
-    kind === 'profile' ? data.profiles : kind === 'antenna' ? data.antennas : data.terminals
+    kind === 'agent' ? data.agents??[] : kind === 'profile' ? data.profiles : kind === 'antenna' ? data.antennas : data.terminals
   ).filter((r) => !data.resources.some((b) => b.resourceId === r.id && b.kind === kind));
   function invalidate() {
     generation.current++;
@@ -563,6 +567,7 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
             }}
           >
             <option value="profile">باقة كروت</option>
+            {!!data.agents?.length&&<option value="agent">موزع باقات خاصة</option>}
             <option value="antenna">انتينا</option>
             <option value="terminal">صحن ستارلينك</option>
           </select>

@@ -1,3 +1,5 @@
+import {privateProfile} from '../../owners/plan-access';
+import {importEditions} from '../../owners/import-editions';
 import { previewScope } from '../voucher-scope';
 import { categoryHealth, voucherCategoryFilter } from '../../finance/voucher-categories';
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -39,7 +41,11 @@ export async function importStock(scope: OperatorScope, options: RequestOptions,
     if (!router?.isActive || router.authMode !== 'radius')
       throw new ImportFormatError('اختر راوترًا نشطًا يعمل بنظام RADIUS.');
     const profile = await tx.hotspotProfile.findUnique({ where: { id: profileId } });
-    if (!profile?.isActive) throw new ImportFormatError('اختر باقة نشطة.');
+    const scoped=privateProfile(profileId);
+    const edition=scoped?(await importEditions(tx,scope,routerId,profileId))[0]:undefined;
+    if(scoped&&(!edition||!/^IMPORT-[0-9a-f-]{36}$/.test(batchCode)||source.cards.some(c=>c.voucherType!==edition.mode)))
+      throw new ImportFormatError('راجع تفويض الاستيراد ونمط دخول الإصدار، واترك رمز الدفعة فارغًا.');
+    if (!profile||(!profile.isActive&&!edition)) throw new ImportFormatError('اختر باقة نشطة.');
     const prior = await tx.voucherIssueBatch.findUnique({ where: { batchCode } });
     if (commit && prior?.fingerprint === fingerprint && prior.issued === prior.total) {
       return { saved: true, replayed: true, batchCode, count: prior.issued };
@@ -62,19 +68,28 @@ export async function importStock(scope: OperatorScope, options: RequestOptions,
     await excludeOccupiedCodes(tx, choices, [...choices.values()], prefix);
     const available = source.cards.filter(c => choices.has(c.code.toLowerCase()));
     const count = available.length;
-    const profileSnapshot = voucherProfileSnapshot(profile);
+    const base=voucherProfileSnapshot(profile);
+    const profileSnapshot = edition?JSON.stringify({...JSON.parse(base),profileId,ownerId:edition.ownerId,
+      edition:edition.edition,name:edition.name,mode:edition.mode,unit:edition.unit,channel:'import',
+      designId:edition.designId,pointId:routerId}):base;
     // Existing unmanaged imports stay router-restricted. For an assigned
     // network freeze the proven commercial origin, not just a movable NAS.
     const member = await tx.radiusMember.findUnique({where:{routerId},select:{networkId:true,assignedAt:true}});
     const pinned = member ? await previewScope(tx,scope,{kind:'routers',ids:[routerId]})
-      .catch(()=>{throw new ImportFormatError('تعذر إثبات ملكية الراوتر وربطه. راجع النطاق قبل الاستيراد.');}) : null;
+      .catch((error: unknown) => {
+        // Preserve DB error identity for the bounded whole-transaction retry.
+        // A genuine scope denial must never be reinterpreted as contention.
+        if ((error as {code?: string} | null)?.code !== 'VALIDATION') throw error;
+        throw new ImportFormatError('تعذر إثبات ملكية الراوتر وربطه. راجع النطاق قبل الاستيراد.');
+      }) : null;
+    if(edition&&(!pinned||pinned.ownerId!==edition.ownerId))throw new ImportFormatError('تغيّر مالك الوجهة.');
     const review = sign([fingerprint, router.updatedAt, profile.updatedAt, profileSnapshot, [...choices.keys()],
-      member,pinned?.digest]);
+      member,pinned?.digest,...(edition?[edition.revision]:[])]);
     if (!commit) {
       const passwords = available.filter(c => c.voucherType === 'different').length;
       const usernameOnly = available.filter(c => c.voucherType === 'username_only').length;
       return {
-        saved: false, batchCode, count, snapshot: review, profile: profile.name, router: router.name,
+        saved: false, batchCode, count, snapshot: review, profile: edition?edition.name+" · "+edition.owner+" · الإصدار "+edition.edition:profile.name, router: router.name,
         total: source.cards.length + source.repeated.length, repeated: source.repeated.length,
         occupied: source.cards.length - count, ignored: source.ignored, passwords, usernameOnly,
         skippedLines: [...source.repeated, ...source.cards.filter(c => !choices.has(c.code.toLowerCase())).map(c => c.line)].sort((a,b) => a-b),
@@ -85,14 +100,16 @@ export async function importStock(scope: OperatorScope, options: RequestOptions,
     }
     if (!count || !/^[0-9a-f]{64}$/.test(snapshot) || !timingSafeEqual(Buffer.from(snapshot), Buffer.from(review)))
       throw new ImportFormatError('تغيّرت البيانات أو الباقة أو الكروت المتاحة. أعد المعاينة قبل الحفظ.');
+    const rowIds=available.map(()=>crypto.randomUUID());
     await tx.voucherIssueBatch.create({ data: {
+      ...(edition&&{printDesignId:edition.designId}),
       batchCode, fingerprint, total: count, issued: count, profileSnapshot,
-      parts: [{ number: 1, count, issuedAt: new Date().toISOString() }],
+      parts: [{ number: 1, count, rowIds, issuedAt: new Date().toISOString() }],
     } });
     await claimCodes(tx, [...choices.values()]);
     const prices = snapshotVoucherPrices(profile);
-    const imported = available.map(({ code, password, voucherType }) => ({
-      id: crypto.randomUUID(), batchCode, profileId, routerId, code, password, voucherType,
+    const imported = available.map(({ code, password, voucherType },index) => ({
+      id: rowIds[index], batchCode, profileId, routerId, code, password, voucherType,
       status: 'WAITING' as const, ...prices,
     }));
     await insertVoucherStock(tx, profile, imported);
