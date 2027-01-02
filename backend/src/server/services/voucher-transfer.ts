@@ -78,11 +78,33 @@ async function transferInTransaction(tx: Prisma.TransactionClient, ids: string[]
       await tx.pppoeUser.count({where:{username:{in:names}}})) throw invalid('الاختيار يتضمن كرتًا موقوفًا أو اسمًا مشتركًا.');
   const target = typeof changes.profileId === 'string' ? await tx.hotspotProfile.findUnique({where:{id:changes.profileId}}) : null;
   if (changes.profileId && !target?.isActive) throw invalid('الباقة الجديدة موقوفة أو غير موجودة.');
-  if(await tx.managementResource.findFirst({where:{kind:'profile',resourceId:{in:[...new Set([
-    ...stock.map(v=>v.profileId),...(target?[target.id]:[]),
-  ])]}},select:{resourceId:true}}))throw invalid('لا يمكن نقل كروت الباقات المسندة من مسار المخزون العام.');
   const nextRouter = changes.routerId as string | null | undefined;
   const nextAgent = changes.agentId as string | null | undefined;
+  const managed=await tx.managementResource.findMany({where:{kind:'profile',resourceId:{in:[...new Set([
+    ...stock.map(v=>v.profileId),...(target?[target.id]:[]),
+  ])]}},select:{resourceId:true}});
+  if(managed.length){
+    // Legacy local allocation is distinct from changing a profile or its NAS.
+    // Every card must retain the original issuing organization, primary NAS
+    // and profile creation proof. Re-read live membership on preview and commit.
+    if (!nextAgent || Object.keys(changes).some(key=>key!=='agentId') || stock.some(v=>v.agentId))
+      throw invalid('لا يمكن تغيير نطاق أو باقة المخزون المسند.');
+    const eligible=await tx.$queryRaw<{id:string;proof:string;createdAt:Date}[]>`
+      SELECT v.id,m.proof,p.createdAt FROM hotspot_vouchers v
+      JOIN hotspot_profiles p ON p.id=v.profileId AND p.agentAccess=1 AND p.isActive=1
+      JOIN management_resources m ON m.kind='profile' AND m.resourceId=p.id
+        AND (m.routerId IS NULL OR m.routerId=v.routerId)
+      JOIN management_organizations o ON o.id=m.organizationId AND o.active=1
+      JOIN voucher_usage_bindings b ON b.voucherId=v.id AND b.batchCode=v.batchCode
+      JOIN voucher_usage_scopes s ON s.batchCode=b.batchCode AND s.ownerId=o.id AND s.primaryRouter=v.routerId
+      JOIN radius_members r ON r.routerId=v.routerId
+      JOIN radius_networks n ON n.id=r.networkId AND n.organizationId=o.id
+      LEFT JOIN radius_adoptions a ON a.networkId=n.id AND a.legacyOwner=n.ownerId AND a.organizationId=o.id
+      WHERE v.id IN (${Prisma.join(ids)}) AND (n.ownerId=o.id OR a.networkId IS NOT NULL)
+        AND NOT EXISTS(SELECT 1 FROM plan_editions e WHERE e.profileId=p.id)`;
+    if (eligible.length!==ids.length || eligible.some(v=>!ids.includes(v.id)||v.proof!==v.createdAt.toISOString()))
+      throw invalid('تعذّر إثبات ملكية المخزون ووجهة الموزع.');
+  }
   if (nextRouter && !await tx.router.findFirst({where:{id:nextRouter,isActive:true,authMode:'radius'}}))
     throw invalid('حدّد راوتر RADIUS نشطًا.');
   const extra = changes.extraRouterIds as string[] | undefined;
