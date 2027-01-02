@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { delegatedRows } from '@/server/antennas/sites'
+import { alive, fault } from '@/server/antennas/health'
 import { evidence } from '@/server/antennas/cards'
 import { storedConfig } from '@/server/antennas/policy'
 import { prisma } from '@/server/db/client'
@@ -134,6 +136,7 @@ export async function GET(request: NextRequest) {
         name: true,
         address: true,
         config: true,
+        routerId: true,
         latest: true,
         state: true,
         rebootSchedule: true,
@@ -142,16 +145,16 @@ export async function GET(request: NextRequest) {
     })
     const now = Date.now()
     const h = await prisma.appFlag.findUnique({ where: { key: 'antennas.heartbeat' } })
-    const online = !!h && now - Date.parse(h.value ?? '') < 45000
+    const online = !!h && alive(Date.parse(h.value ?? ''), now)
     return NextResponse.json(
       {
         serverTime: now,
         online,
         grants: ['view'],
-        items: nodes.map((n) => {
+        items: (await delegatedRows(prisma, nodes)).map((n) => {
           const m = (n.latest ?? {}) as Parameters<typeof evidence>[0] & { checkedAt?: number }
           const at = m.checkedAt ?? m.collectedAt
-          const fresh = online && at && now - at < 95000
+          const fresh = online && at && at <= now && now - at < 95000
           const c = storedConfig.parse(n.config)
           const s = n.rebootSchedule
           return {
@@ -161,14 +164,26 @@ export async function GET(request: NextRequest) {
             area: c.areaLabel ?? c.site,
             at,
             next: s?.rule && s.enabled ? s.nextRebootAt : null,
-            state: !fresh
-              ? 'UNKNOWN'
-              : n.state === 'UNREACHABLE'
-                ? 'OFFLINE'
-                : m.reach || m.ssh
-                  ? 'ONLINE'
-                  : 'UNKNOWN',
-            ...(fresh ? evidence(m, now, c.poll * 1500) : {}),
+            detail: fault(m.issue),
+            state:
+              n.state === 'BLOCKED'
+                ? 'BLOCKED'
+                : !fresh
+                  ? 'UNKNOWN'
+                  : n.state === 'UNREACHABLE'
+                    ? 'OFFLINE'
+                    : m.issue
+                      ? 'DEGRADED'
+                      : m.reach ||
+                          (m.ssh &&
+                            m.collectedAt &&
+                            m.collectedAt <= now &&
+                            now - m.collectedAt <= c.poll * 1500)
+                        ? 'ONLINE'
+                        : 'UNKNOWN',
+            ...(fresh && n.state !== 'BLOCKED' && n.state !== 'UNREACHABLE' && (!m.issue || m.snmpFallback)
+              ? evidence(m, now, c.poll * 1500)
+              : {}),
           }
         }),
       },

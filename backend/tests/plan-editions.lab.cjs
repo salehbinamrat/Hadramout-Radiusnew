@@ -320,7 +320,7 @@ async function run(){
     const candidate=total=>({intent:one,profileId:solo.profileId,total});
     assert.equal(previewRequest.safeParse(candidate(25001)).success,false);
     await assert.rejects(review(db,ctx,one,solo.profileId,25001));
-    for(const total of [1999,2000,2001,5000,10000,25000]){
+    for(const total of [1999,2000,2001,2500,5000,10000,25000]){
       const input=previewRequest.parse(candidate(total));
       const check=await review(db,ctx,one,solo.profileId,total);
       const ref=issueReference(ctx,false);
@@ -334,7 +334,25 @@ async function run(){
         assert.equal(check.print.pages,Math.ceil(total/60));
         assert.equal(check.print.last,1+(total-1)%60);
       }
-      if(total===2001){
+      if(total===2500){
+        const sales=await db.transaction.count();
+        // Lose the first HTTP response and the original client's local state.
+        await issue(ctx,cred,issueRequest.parse({...data,stockOnly:true}));
+        const web={channel:'web',token:await db.$transaction(tx=>newSession(tx,ctx.member.userId,ctx.member.id,'web'))};
+        const fresh=await authority(db,web);
+        const stored=(await options(fresh)).unfinished.find(x=>x.payload.batchCode===ref.batchCode);
+        assert.equal(stored.issued,2000);
+        assert.equal(stored.payload.issueKey,ref.issueKey);
+        assert.equal(stored.payload.part,2);
+        assert.ok(!JSON.stringify(stored).includes('rowIds'));
+        const complete=await issue(fresh,web,stored.payload);
+        assert.equal(complete.issued,2500);
+        assert.ok((await issue(fresh,web,stored.payload)).replayed);
+        assert.equal((await options(fresh)).unfinished.some(x=>x.payload.batchCode===ref.batchCode),false);
+        assert.equal(await db.hotspotVoucher.count({where:{batchCode:ref.batchCode}}),2500);
+        assert.equal(await db.transaction.count(),sales);
+        console.log('PASS HRN-12 lost receipt at 2000, fresh web session recovered original app key, 500 once, no stock sale');
+      }else if(total===2001){
         const web={channel:'web',token:await db.$transaction(tx=>newSession(tx,ctx.member.userId,ctx.member.id,'web'))};
         const alternate=await authority(db,web);
         assert.notEqual(ctx.sessionId,alternate.sessionId);

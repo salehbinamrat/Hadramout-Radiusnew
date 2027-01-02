@@ -2,7 +2,8 @@ import { z } from 'zod'
 import { Prisma, type antennaRebootSchedule, type antennaNode } from '@prisma/client'
 import { fromZonedTime, formatInTimeZone } from 'date-fns-tz'
 import { ensure, scopeFilter, storedConfig, id, enabled } from './policy.ts'
-import { json, audit, guard, withWorkerCredentials, type Db, type Tx } from './store.ts'
+import { alive, managementReady } from './health.ts'
+import { digest, json, audit, guard, withWorkerCredentials, type Db, type Tx } from './store.ts'
 import { ssh } from './transport.ts'
 import type { Access } from './service.ts'
 
@@ -65,6 +66,25 @@ const action = z.strictObject({
 const busy = ['CLAIMED', 'SENT']
 const locked = (tx: Tx, nodeId: string) =>
   tx.$queryRaw`SELECT id FROM antenna_nodes WHERE id=${nodeId} FOR UPDATE`
+async function checkEvidence(tx: Tx, node: antennaNode) {
+  const heartbeat = await tx.appFlag.findUnique({ where: { key: 'antennas.heartbeat' } })
+  const now = Date.now()
+  ensure(alive(Date.parse(heartbeat?.value ?? ''), now), 'عامل المراقبة غير جاهز. تحقق من آخر نبضة.', 409)
+  const cfg = storedConfig.parse(node.config)
+  ensure(
+    node.vault && managementReady(node, cfg, (node.latest ?? {}) as import('./worker.ts').Last, now),
+    'يلزم فحص SSH حديث وموثّق قبل التحكم.',
+    409,
+  )
+}
+function receipt(node: antennaNode, attempt: Date, sent: Date) {
+  return (
+    'dispatch:' +
+    digest(
+      JSON.stringify([node.id, node.routerId, node.address, node.mac, node.fingerprint, +attempt, +sent]),
+    )
+  )
+}
 export async function timerAction(db: Db, a: Access, input: unknown) {
   const v = action.parse(input)
   const actor = a.scope.userId
@@ -74,6 +94,7 @@ export async function timerAction(db: Db, a: Access, input: unknown) {
       where: { ...scopeFilter(a.scope), id: v.id, state: { not: 'ARCHIVED' } },
     })
     ensure(node)
+    await checkEvidence(db, node)
     return { result: await attempt(db, node, actor, null, v.version) }
   }
   await db.$transaction(async (tx) => {
@@ -90,7 +111,7 @@ export async function timerAction(db: Db, a: Access, input: unknown) {
       409,
     )
     const active = ['save', 'resume'].includes(v.mode)
-    if (active) ensure(node.mac && node.vault && node.state !== 'BLOCKED', 'تحقق من اتصال SSH أولًا', 409)
+    if (active) await checkEvidence(tx, node)
     const rule = v.mode === 'cancel' ? null : v.mode === 'save' ? v.rule : timerRule.parse(old?.rule)
     ensure(rule || !active, 'حدّد الموعد', 400)
     let next: Date | null = null
@@ -196,24 +217,36 @@ async function attempt(
         node.mac &&
         (await authorized(db, node, actor, !!due)),
     )
+    await checkEvidence(db, node)
     const config = storedConfig.parse(node.config)
-    await guard(db, node, config)
+    const source = await guard(db, node, config)
     await withWorkerCredentials(async (read) => {
       await ssh(
-        { address: node.address, config, fingerprint: node.fingerprint, credentials: await read(node) },
+        {
+          address: node.address,
+          source,
+          config,
+          fingerprint: node.fingerprint,
+          credentials: await read(node),
+        },
         false,
         node.mac,
         async (uptime) => {
           ensure(await authorized(db, node, actor, !!due))
-          await guard(db, node, config)
+          ensure(source === (await guard(db, node, config)))
           await db.$transaction(async (tx) => {
+            const current = await tx.antennaNode.findFirst({ where: { id: nodeId, revision: node.revision } })
+            ensure(current)
+            await checkEvidence(tx, current)
             const sentAt = new Date()
             ensure(+sentAt - +stamp < 30000)
             const saved = await tx.antennaNode.updateMany({
               where: {
                 id: nodeId,
                 revision: node.revision,
-                state: { notIn: ['ARCHIVED', 'BLOCKED'] },
+                state: 'ONLINE',
+                request: null,
+                lease: null,
                 OR: [{ maintenanceTo: null }, { maintenanceTo: { lt: sentAt } }],
               },
               data: {
@@ -235,7 +268,16 @@ async function attempt(
                 })
               ).count,
             )
-            await audit(tx, nodeId, actor, 'REBOOT_DISPATCH')
+            await tx.antennaEvent.create({
+              data: {
+                nodeId,
+                kind: 'AUDIT',
+                actor,
+                code: 'REBOOT_DISPATCH',
+                at: sentAt,
+                activeKey: receipt(node, stamp, sentAt),
+              },
+            })
           })
           issued = true
         },
@@ -275,6 +317,12 @@ export function bootConfirmed(
   if (
     !latest.ssh ||
     !collectedAt ||
+    !Number.isFinite(collectedAt) ||
+    !Number.isFinite(+now) ||
+    !Number.isFinite(+sent) ||
+    !Number.isFinite(prior) ||
+    !Number.isFinite(uptime) ||
+    collectedAt > +sent + 5 * minute ||
     collectedAt > +now ||
     collectedAt <= +sent ||
     prior == null ||
@@ -282,19 +330,40 @@ export function bootConfirmed(
     uptime < 0
   )
     return false
-  return uptime < prior && uptime * 1000 <= collectedAt - +sent + 1000
+  return uptime < prior && uptime * 1000 <= collectedAt - +sent
 }
 async function reconcile(db: Db, s: Schedule & { node: antennaNode }, now: Date) {
   const sent = s.sentAt
-  const confirmed =
-    !!sent &&
+  const match =
+    sent &&
+    s.attemptAt &&
+    s.lastRebootStatus === 'SENT' &&
+    +s.attemptAt <= +sent &&
+    +sent - +s.attemptAt < 30000 &&
+    s.node.state === 'ONLINE' &&
+    Number(s.node.maintenanceFrom) === +sent &&
     bootConfirmed(sent, s.priorUptime, (s.node.latest ?? {}) as Parameters<typeof bootConfirmed>[2], now)
-  if (!confirmed && +now - Number(sent ?? s.attemptAt) < (sent ? 5 * minute : minute)) return
-  const status = confirmed ? 'CONFIRMED' : sent ? 'UNKNOWN' : 'FAILED'
+  if (!match && +now - Number(sent ?? s.attemptAt) < (sent ? 5 * minute : minute)) return
   await db.$transaction(async (tx) => {
     await locked(tx, s.nodeId)
+    const confirmed = !!(
+      match &&
+      sent &&
+      s.attemptAt &&
+      (await tx.antennaEvent.findFirst({
+        where: {
+          activeKey: receipt(s.node, s.attemptAt, sent),
+          nodeId: s.nodeId,
+          code: 'REBOOT_DISPATCH',
+          node: { revision: s.node.revision, state: 'ONLINE', maintenanceFrom: sent },
+        },
+        select: { id: true },
+      }))
+    )
+    if (!confirmed && sent && +now - +sent < 5 * minute) return
+    const status = confirmed ? 'CONFIRMED' : sent ? 'UNKNOWN' : 'FAILED'
     const updated = await tx.antennaRebootSchedule.updateMany({
-      where: { id: s.id, attemptAt: s.attemptAt, lastRebootStatus: s.lastRebootStatus },
+      where: { id: s.id, attemptAt: s.attemptAt, sentAt: sent, lastRebootStatus: s.lastRebootStatus },
       data: {
         lastRebootStatus: status,
         ...(confirmed ? { confirmedAt: now, confirmedCount: { increment: 1 }, lastRebootAt: sent } : {}),

@@ -76,6 +76,7 @@ CrudConfig hotspotProfilesConfig() {
 
   return CrudConfig(
     title: 'باقات Hotspot',
+    writePermission: 'global',
     noun: 'الباقة',
     icon: Icons.wifi_rounded,
     tone: Tone.accent,
@@ -84,7 +85,7 @@ CrudConfig hotspotProfilesConfig() {
     titleOf: (p) => str(p, 'name') ?? '-',
     subtitleOf: (p) => '${p['speed'] ?? '-'} · ${validityText(p)}',
     metaOf: (p) => [
-      'الصافي بعد العمولة ${formatCurrency(numOf(p, 'costPrice'))}',
+      if (p['costPrice'] != null) 'الصافي بعد العمولة ${formatCurrency(numOf(p, 'costPrice'))}',
       if (p['commissionBps'] != null) "عمولة ${numOf(p,'commissionBps') / 100}%",
       if (numOf(p, 'resellerFee') > 0) 'عمولة الوكيل ${formatCurrency(numOf(p, 'resellerFee'))}',
       if (p['usageQuota'] != null) 'حجم البيانات ${quotaLabel(p['usageQuota'])}',
@@ -95,8 +96,8 @@ CrudConfig hotspotProfilesConfig() {
         title: 'السعر',
         rows: [
           InfoRow('سعر البيع', formatCurrency(numOf(p, 'sellingPrice'))),
-          InfoRow('الصافي بعد العمولة', formatCurrency(numOf(p, 'costPrice'))),
-          InfoRow('عمولة الوكيل', formatCurrency(numOf(p, 'resellerFee'))),
+          if (p['costPrice'] != null) InfoRow('الصافي بعد العمولة', formatCurrency(numOf(p, 'costPrice'))),
+          if (p['resellerFee'] != null) InfoRow('عمولة الوكيل', formatCurrency(numOf(p, 'resellerFee'))),
         ],
       ),
       DetailSection(
@@ -107,7 +108,7 @@ CrudConfig hotspotProfilesConfig() {
           InfoRow('حجم البيانات', p['usageQuota'] == null ? 'غير محدود' : quotaLabel(p['usageQuota'])),
           InfoRow('زمن الاستخدام', p['usageDuration'] == null ? 'غير محدود' : '${p['usageDuration']} ${_units[p['usageDurationUnit']] ?? ''}'),
           InfoRow('الأجهزة المتزامنة', str(p, 'sharedUsers')),
-          InfoRow('مجموعة الباقة', str(p, 'groupProfile'), copyable: true),
+          if (p['groupProfile'] != null) InfoRow('مجموعة الباقة', str(p, 'groupProfile'), copyable: true),
           InfoRow('متاح للبيع للوكيل', p['agentAccess'] == true ? 'نعم' : 'لا'),
           InfoRow('متاح في الكروت الإلكترونية', p['eVoucherAccess'] == true ? 'نعم' : 'لا'),
         ],
@@ -163,13 +164,15 @@ CrudConfig hotspotProfilesConfig() {
     delete: CrudRoutes.deleteWithQueryId('/api/hotspot/profiles'),
     deleteMessage: (p) => 'سيتم حذف الباقة "${p['name']}" وفق سياسة النظام.',
     itemActions: [
-      CommonActions.confirmPost('مزامنة إعدادات الباقة', Icons.sync_rounded, (_) => '/api/hotspot/profiles/sync', body: (p) => {'profileId': p['id']}, long: true),
+      CommonActions.confirmPost('مزامنة إعدادات الباقة', Icons.sync_rounded, (_) => '/api/hotspot/profiles/sync',
+        body: (p) => {'profileId': p['id']}, visible: (p) => p['canSync'] == true, long: true),
     ],
     toolbar: [
       CommonActions.confirmPost(
-        'مزامنة جميع الباقات',
+        'مزامنة الباقات العامة النشطة',
         Icons.sync_rounded,
         (_) => '/api/hotspot/profiles/sync',
+        body: (_) => <String, dynamic>{},
         confirm: 'تُزامن إعدادات الباقات مع RADIUS والراوترات المحلية المعنية.',
         long: true,
       ),

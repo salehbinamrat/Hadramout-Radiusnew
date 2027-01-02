@@ -6,6 +6,12 @@ SessionRow row(String id, String router, String session) => {
 };
 
 void main() {
+  test('disconnect requires the server to allow a visible identity', () {
+    final data = row('1','r','s');
+    expect(canDisconnect({...data,'disconnectAllowed':false}),isFalse);
+    expect(canDisconnect({...data,'username':'كرت مشترك'}),isFalse);
+    expect(canDisconnect({...data,'disconnectAllowed':true}),isTrue);
+  });
   test('the server provides the total and traffic, including sessions on other pages', () {
     final data = SessionPage.fromJson({
       'sessions': List.generate(100, (i) => row('$i', 'a', '$i')),

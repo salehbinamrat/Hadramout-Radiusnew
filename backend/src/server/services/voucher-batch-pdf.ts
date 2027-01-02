@@ -1,4 +1,4 @@
-import { pdfGrid } from '../../lib/print-sheet';
+import { batchSource, checkPdfLayout } from './voucher-batch-readiness';
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import PDFDocument from 'pdfkit';
@@ -9,7 +9,7 @@ import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { prisma } from '@/server/db/client';
 import type { OperatorScope } from '@/server/auth/tenant-scope';
 import { recognizedBatch,outputEvidence,printFields } from './voucher-output';
-import { designImageFromDataUrl, parseCardDesign } from '@/lib/voucher-design-file';
+import type { CardDesign } from '@/lib/voucher-design-file';
 import { resolveVoucherPrintPassword } from '@/lib/voucher-print-policy';
 import {protectOutput} from './voucher-protection';
 import { readPrintStock } from './voucher-print-stock';
@@ -50,12 +50,11 @@ export async function recoverBatchLayout(scope:OperatorScope,batchCode:unknown) 
     batch.total!==stock.rows.length || batch.total!==stock.stockVersions.size ||
     stock.rows.some(v=>v.profileId!==profileId||v.batchCode!==batchCode||v.agentId))throw blocked();
   const s=JSON.parse(batch.profileSnapshot);
-  if(s.transferred||(s.profileId&&s.profileId!==profileId)||(s.designId&&s.designId!==batch.printDesignId)||
-    (profileId.startsWith('plan-')&&!s.designId))throw blocked();
-  const design=await prisma.voucherPrintDesign.findUnique({where:{id:batch.printDesignId},select:{visualConfig:true}});
-  const config=design?.visualConfig as {size?:{width:number;height:number};a4?:Parameters<typeof pdfGrid>[2]}|null;
-  const grid=config?.size&&pdfGrid(config.size.width,config.size.height,config.a4??{},false);
-  if(!grid)throw blocked();
+  batchSource(batch,profileId,s,true);
+  const design=await prisma.voucherPrintDesign.findUnique({where:{id:batch.printDesignId},select:{visualConfig:true,backgroundImage:true}});
+  if(!design?.backgroundImage||process.env.VOUCHER_PDF_ENABLED==='false')throw blocked();
+  const {grid,fields}=checkPdfLayout(design);
+  if(!fields.has('password')&&stock.rows.some(v=>v.voucherType==='different'))throw blocked();
   return {batchCode,profileId,totalQuantity:batch.total,pages:Math.ceil(batch.total/(grid.cols*grid.rows)),reprint:batch.printCount>0};
 }
 
@@ -79,21 +78,18 @@ export async function createBatchPdf(scope: OperatorScope, body: Record<string, 
     throw voucherInputError('سبق تجهيز الدفعة. استخدم إعادة الإخراج لنفس الكروت بعد مراجعة النسخ السابقة.', 'CONFLICT');
   }
   const snapshot = JSON.parse(batch.profileSnapshot);
-  if (snapshot.transferred) throw voucherInputError('نُقلت كروت من الدفعة. استخدم الطباعة حسب الباقة الحالية من قائمة المخزون.');
+  const original=batchSource(batch,profileId,snapshot,templateId==='@original');
   const profile = await prisma.hotspotProfile.findUniqueOrThrow({ where: { id: profileId } });
   const routerId = first.rows[0].routerId;
   const { resolvePrintTemplate } = await import('./voucher-issue-layout');
   const explicit = typeof templateId === 'string' ? templateId : null;
-  if(profileId.startsWith('plan-')&&!snapshot.designId)throw voucherInputError('لم يُثبت تصميم لهذا الإصدار.');
-  const original = templateId === '@original' || !!snapshot.designId || batch.printCount > 0;
   if(original&&templateId&&templateId!=='@original'){
     // Explicit reprint requests must refer to an accessible current template.
     // The immutable design still wins, including after a template revision.
     await resolvePrintTemplate(prisma, profile, routerId, explicit);
   }
-  if (snapshot.designId && snapshot.designId!==batch.printDesignId) throw changed();
   const template = original
-    ? batch.printDesignId ? await prisma.voucherPrintDesign.findUnique({ where: { id: batch.printDesignId } }) : null
+    ? await prisma.voucherPrintDesign.findUnique({ where: { id: original } })
     : await resolvePrintTemplate(prisma, profile, routerId, explicit);
   // A default from a different NAS must not supply another owner's artwork.
   if (!scope.isGlobal && template && 'routerId' in template && template.routerId &&
@@ -163,26 +159,11 @@ type PdfCard = {
 };
 
 async function prepareLayout(doc: PDFKit.PDFDocument, template: PdfCard['template'], paper: string) {
-  if (!template.visualConfig) throw voucherInputError('احتفظ بقالب HTML الأصلي وأنشئ نسخة مرئية لمعاينتها واعتمادها بصيغة PDF.');
-  const config = template.visualConfig as Record<string, unknown>;
-  let design;
-  try {
-    const { size, items, mode, fit } = config;
-    design = parseCardDesign({ version: 1, name: 'PDF', size, items, mode, fit,
-      background: designImageFromDataUrl(template.backgroundImage) });
-  } catch { throw voucherInputError('راجع مواضع العناصر وصورة الخلفية في المصمم ثم احفظ القالب.'); }
-  const fields = new Set(design.items.map(i => i.field));
-  if (!fields.has('username')) {
-    throw voucherInputError('أضف رقم الكرت وكلمة المرور المستقلة عند الحاجة إلى القالب.');
-  }
-  const { width, height } = design.size;
-  const a4 = (config.a4 || {}) as Record<string, number>;
   const roll = paper === '58' || paper === '80';
+  const {design,fields,width,height,grid}=checkPdfLayout(template,roll);
   const pageWidth = roll ? Number(paper) : 210;
   const scale = roll ? Math.min(1, (pageWidth - 4) / width) : 1;
   const pageHeight = roll ? height * scale + 4 : 297;
-  const grid = pdfGrid(width,height,a4,roll);
-  if (!grid) throw voucherInputError('راجع أبعاد الكرت وهوامش A4.');
   const {gap,cols,rows}=grid;
   const margin = roll ? 2 / scale : grid.margin;
   const image = design.background && await sharp(Buffer.from(design.background.base64, 'base64'), { limitInputPixels: 16000000 })
@@ -268,7 +249,7 @@ function drawArabicLabel(doc: PDFKit.PDFDocument, text: string, x: number, y: nu
 export async function renderCardPdf(cards: PdfCard[], paper: string) {
   if (process.env.VOUCHER_PDF_ENABLED==='false') throw voucherInputError('تجهيز PDF متوقف مؤقتًا. تبقى الكروت الصادرة محفوظة.');
   if (!cards.length) throw changed();
-  let firstDesign: ReturnType<typeof parseCardDesign>;
+  let firstDesign: CardDesign;
   const font = await readFile('public/fonts/Cairo-Regular.ttf').catch(() => readFile('backend/public/fonts/Cairo-Regular.ttf'));
   const doc = new PDFDocument({ autoFirstPage: false, margin: 0 });
   doc.registerFont('Arabic', font);

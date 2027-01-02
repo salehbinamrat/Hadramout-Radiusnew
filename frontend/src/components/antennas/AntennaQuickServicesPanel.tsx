@@ -1,15 +1,25 @@
 'use client'
 import { useState, useEffect, useRef, type FormEvent } from 'react'
 import { RadioTower, RefreshCw, Timer, Power, Plus, Pencil } from 'lucide-react'
+import { FieldComparison } from './FieldComparison'
 import { ApiError, apiAdmin } from '@/lib/api'
 
 const states = {
   ONLINE: 'متصل',
+  BLOCKED: 'محظور',
+  DEGRADED: 'إدارة غير مؤكدة',
   OFFLINE: 'غير متصل',
   UNKNOWN: 'تعذر التحقق',
   REBOOTING: 'جارٍ إعادة التشغيل',
 }
-const colors = { ONLINE: '#047857', OFFLINE: '#b91c1c', UNKNOWN: '#475569', REBOOTING: '#1d4ed8' }
+const colors = {
+  BLOCKED: '#9f1239',
+  DEGRADED: '#b45309',
+  ONLINE: '#047857',
+  OFFLINE: '#b91c1c',
+  UNKNOWN: '#475569',
+  REBOOTING: '#1d4ed8',
+}
 const modes = {
   minutes: 'بعد دقائق',
   hours: 'بعد ساعات',
@@ -28,6 +38,18 @@ const messages: Record<string, string> = {
 type NodeCard = {
   id: string
   name: string
+  routerId: string
+  link: string
+  fingerprint?: string
+  model?: string
+  firmware?: string
+  build?: string
+  assignable?: boolean
+  detail?: string
+  ping?: boolean | null
+  pingOnly?: boolean
+  mode?: string
+  stations?: { mac: string; signal: number | null }[]
   area: string
   address: string
   port: number
@@ -50,6 +72,8 @@ type NodeCard = {
   rule?: { mode: keyof typeof modes; time: string; day: number; date?: string; every: number; zone: string }
 }
 type Dashboard = {
+  sites: { id: string; name: string; stamp: string | null }[]
+  heartbeat?: number
   items: NodeCard[]
   online: boolean
   serverTime: number
@@ -58,7 +82,11 @@ type Dashboard = {
   alerts: { external: boolean; networks: string[] }
   management?: {
     external: boolean
-    policies: { revision: string; policy?: { ssh: number[]; cidrs: string[] } }[]
+    policies: {
+      routerId: string
+      revision: string
+      policy?: { ssh: number[]; cidrs: string[]; https: number[]; snmp: number[]; isolatedV2: boolean }
+    }[]
   }
 }
 const date = (t: string | number, zone = 'Asia/Aden') =>
@@ -73,14 +101,17 @@ function duration(s: number) {
   )
 }
 const url = '/api/antennas'
-const network = 'airOS-local'
+const local = 'airOS-local'
 type Editor = { kind: 'device'; row?: NodeCard; credentials: boolean } | { kind: 'timer'; row: NodeCard }
 function stillAllowed(editor: Editor, next: Dashboard) {
   const can = (grant: string) => next.grants.includes(grant)
-  if (!can('view') || (editor.row && !next.items.some(n => n.id === editor.row?.id))) return false
+  if (!can('view') || (editor.row && !next.items.some((n) => n.id === editor.row?.id))) return false
   if (editor.kind === 'timer') return can('schedule')
-  return can('monitor') && (editor.row ? can('update') : next.global && can('create')) &&
+  return (
+    can('monitor') &&
+    (editor.row ? can('update') : next.global && can('create')) &&
     (!editor.credentials || can('manage_credentials'))
+  )
 }
 export function AntennaQuickServicesPanel() {
   const [data, set] = useState<Dashboard>(),
@@ -100,7 +131,7 @@ export function AntennaQuickServicesPanel() {
       const next = await apiAdmin<Dashboard>(url + '?cards=1', { cache: 'no-store' })
       if (request !== sequence.current) return
       if (!Array.isArray(next?.grants) || !Array.isArray(next.items)) throw new Error('Invalid dashboard')
-      open(editor => editor && stillAllowed(editor, next) ? editor : undefined)
+      open((editor) => (editor && stillAllowed(editor, next) ? editor : undefined))
       offset.current = next.serverTime - Date.now()
       clock(next.serverTime)
       set(next)
@@ -130,7 +161,14 @@ export function AntennaQuickServicesPanel() {
   }, [dialog])
   const row = dialog?.row
   const can = (key: string) => data?.grants.includes(key)
-  const policy = data?.management?.policies[0]
+  const [network, chooseNetwork] = useState(local)
+  const sites = data?.sites ?? []
+  const policy = data?.management?.policies.find((p) => p.routerId === network)
+  const trusted = !!data && typeof window !== 'undefined' && window.isSecureContext
+  const https =
+    typeof window !== 'undefined' && location.protocol === 'http:'
+      ? 'https://' + location.hostname + location.pathname
+      : ''
   const alerts = data?.alerts.networks.includes(network)
   async function send(action: string, body: object) {
     if (busy) return
@@ -138,7 +176,7 @@ export function AntennaQuickServicesPanel() {
     say('')
     try {
       const call = (payload: object) =>
-        apiAdmin<{ verify?: string; result?: string }>(url, {
+        apiAdmin<{ verify?: string; changed?: boolean; result?: string }>(url, {
           method: 'POST',
           body: JSON.stringify({ action, data: payload }),
         })
@@ -146,7 +184,10 @@ export function AntennaQuickServicesPanel() {
       if (result.verify) {
         if (
           !confirm(
-            'تأكد من مطابقة هوية الجهاز مع سجل موثوق قبل الاعتماد\n' + result.verify + '\nهل تحققت منها؟',
+            (result.changed ? 'هذه إعادة اعتماد لهوية تغيّرت أو حُظرت.\n' : 'تسجيل أول لهوية SSH.\n') +
+              'تأكد من مطابقة هوية الجهاز مع سجل موثوق قبل الاعتماد\n' +
+              result.verify +
+              '\nهل تحققت منها؟',
           )
         )
           return
@@ -177,7 +218,29 @@ export function AntennaQuickServicesPanel() {
         every: v.every ? Number(v.every) : 1,
         day: Number(v.day ?? 0),
       })
-    } else void send('enroll', { ...v, id: row?.id, revision: row?.revision, port: Number(v.port) })
+    } else {
+      const { siteId, ...values } = v
+      const site = sites.find((s) => s.id === siteId)
+      if (!row && !site?.stamp) return say('اختر موقعًا له مسار إدارة مثبت.')
+      if (site && !site.stamp) return say('مسار هذا الموقع غير متاح.')
+      if (
+        site &&
+        !confirm(
+          'اعتماد الموقع «' +
+            site.name +
+            '» لهذا الجهاز؟ ' +
+            (row ? 'سيُثبّت الإسناد ويُوقف المؤقت القديم.' : 'لن تتغير مسارات الشبكة.'),
+        )
+      )
+        return
+      void send('enroll', {
+        ...values,
+        ...(site ? { siteId: site.id, siteStamp: site.stamp, assign: !!row } : {}),
+        id: row?.id,
+        revision: row?.revision,
+        port: Number(v.port),
+      })
+    }
   }
   const list = data?.items ?? []
   const shown = list.filter((n) =>
@@ -190,7 +253,7 @@ export function AntennaQuickServicesPanel() {
           <h1>إدارة الانتينات</h1>
           <p>مراقبة الوصول والربط اللاسلكي</p>
         </div>
-        {can('create') && data?.global && can('monitor') && (
+        {trusted && can('create') && data?.global && can('monitor') && (
           <button
             className="ant-primary"
             onClick={() => {
@@ -217,6 +280,27 @@ export function AntennaQuickServicesPanel() {
               </div>
             ))}
           </div>
+          {!trusted && (
+            <div role="alert">
+              العرض متاح. افتح قناة موثوقة قبل إدخال بيانات الإدارة أو إرسال أوامر.
+              {https && <a href={https}>فتح العنوان عبر HTTPS</a>}
+            </div>
+          )}
+          <div className="ant-row">
+            <small>آخر نبضة للعامل {data.heartbeat ? date(data.heartbeat) : 'غير متاحة'}</small>
+            {sites.length > 0 && (
+              <label>
+                موقع الإدارة للنطاق والتنبيهات
+                <select className="w-full" value={network} onChange={(e) => chooseNetwork(e.target.value)}>
+                  {sites.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
           {!data.online && (
             <div role="alert">عامل المراقبة لا يرسل تحديثات. تحقق من تشغيل الخدمة على الخادم.</div>
           )}
@@ -229,7 +313,7 @@ export function AntennaQuickServicesPanel() {
               value={search}
               onChange={(e) => find(e.target.value)}
             />
-            {data.global && !data.alerts.external && (
+            {trusted && data.global && !data.alerts.external && (
               <button
                 disabled={busy}
                 onClick={() => send('subscribe', { routerId: network, subscribed: !alerts })}
@@ -238,23 +322,48 @@ export function AntennaQuickServicesPanel() {
               </button>
             )}
           </div>
-          {data.management && !data.management.external && (
+          {data.management?.external && <p>سياسة الخادم هي المعتمدة. تعيين النطاق لا يضيف مسارًا.</p>}
+          {trusted && data.management && !data.management.external && (
             <details className="ant-box">
               <summary>نطاق الإدارة المسموح {policy ? '' : '· حدده قبل إضافة أول جهاز'}</summary>
+              <p>
+                للسماح بجهاز واحد مثل <bdi>192.168.2.13</bdi> اكتب <bdi>192.168.2.13/32</bdi>. يلزم مسار إدارة
+                وعودة مستقلان مسبقًا.
+              </p>
               <form
+                key={network + '-' + (policy?.revision ?? 'new')}
                 className="ant-row"
                 onSubmit={(e) => {
                   e.preventDefault()
                   const f = new FormData(e.currentTarget)
+                  const next = String(f.get('nets')).trim()
+                  const ports = String(f.get('ports')).trim()
+                  const old = policy?.policy
+                  if (
+                    !confirm(
+                      'نطاق ' +
+                        (sites.find((s) => s.id === network)?.name ?? network) +
+                        '\n' +
+                        (old?.cidrs.join(' ') ?? 'غير مهيأ') +
+                        ' ← ' +
+                        next +
+                        '\nSSH ' +
+                        (old?.ssh.join(' ') ?? '—') +
+                        ' ← ' +
+                        ports +
+                        '\nلن تتغيّر إعدادات HTTPS وSNMP والعزل.',
+                    )
+                  )
+                    return
                   void send('management', {
                     routerId: network,
                     revision: policy?.revision ?? null,
                     policy: {
                       cidrs: String(f.get('nets')).trim().split(/[ ,]+/),
                       ssh: String(f.get('ports')).trim().split(/[ ,]+/).map(Number),
-                      https: [],
-                      snmp: [],
-                      isolatedV2: false,
+                      https: old?.https ?? [],
+                      snmp: old?.snmp ?? [],
+                      isolatedV2: old?.isolatedV2 ?? false,
                     },
                   })
                 }}
@@ -272,7 +381,7 @@ export function AntennaQuickServicesPanel() {
                     defaultValue={policy?.policy?.ssh.join(' ') ?? '22'}
                   />
                 </label>
-                <button disabled={busy}>حفظ النطاق</button>
+                <button disabled={busy || (!!policy && !policy.policy)}>حفظ النطاق</button>
               </form>
             </details>
           )}
@@ -297,12 +406,68 @@ export function AntennaQuickServicesPanel() {
                   </span>
                 </div>
                 <div className="ant-row justify-between">
-                  <bdi dir="ltr">{n.address}</bdi>
+                  <bdi dir="ltr">
+                    {n.address}:{n.port}
+                  </bdi>
                   {n.area && <span>{n.area}</span>}
                 </div>
+                {n.assignable && <small>سجل محلي سابق، راجع الموقع من التعديل.</small>}
+                <small>
+                  {sites.find((s) => s.id === n.routerId)?.name} ·{' '}
+                  {n.link === 'unknown' ? 'نمط غير معروف' : n.link}
+                </small>
+                <small>
+                  وصول IP {n.ping == null ? 'غير مرصود' : n.ping ? 'استجاب' : 'لم يستجب'} ·{' '}
+                  {n.pingOnly ? 'مراقبة فقط' : n.managed ? 'إدارة موثّقة' : 'لم تثبت الإدارة'}
+                </small>
+                {n.model && (
+                  <bdi>
+                    {n.model} · {n.firmware} {n.build} {n.mode}
+                  </bdi>
+                )}
+                {n.detail && <small>{n.detail}</small>}
+                {n.fingerprint && (
+                  <details>
+                    <summary>بصمة SSH المحفوظة</summary>
+                    <bdi className="select-all break-all">{n.fingerprint}</bdi>
+                    {trusted && (
+                      <button
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(n.fingerprint!)
+                            say('نُسخت البصمة')
+                          } catch {
+                            say('حدّد البصمة وانسخها يدويًا')
+                          }
+                        }}
+                      >
+                        نسخ البصمة
+                      </button>
+                    )}
+                  </details>
+                )}
+                {n.stations && n.stations.length > 0 && (
+                  <details>
+                    <summary>محطات نقطة الوصول ({n.stations.length})</summary>
+                    {n.stations.map((s) => (
+                      <div key={s.mac}>
+                        <bdi>
+                          {s.mac} · {s.signal == null ? 'غير متاحة' : s.signal + ' dBm'}
+                        </bdi>
+                      </div>
+                    ))}
+                  </details>
+                )}
+                {can('diagnostics') && n.managed && <FieldComparison id={n.id} />}
                 {(n.linked != null || n.signal != null) && (
                   <div className="ant-row justify-between">
-                    <span>{n.linked == null ? 'الإشارة' : n.linked ? 'الربط اللاسلكي قائم' : 'الربط اللاسلكي منقطع'}</span>
+                    <span>
+                      {n.linked == null
+                        ? 'الإشارة'
+                        : n.linked
+                          ? 'الربط اللاسلكي قائم'
+                          : 'الربط اللاسلكي منقطع'}
+                    </span>
                     {n.signal != null && <bdi dir="ltr">{n.signal} dBm</bdi>}
                   </div>
                 )}
@@ -354,7 +519,7 @@ export function AntennaQuickServicesPanel() {
                 )}
                 {messages[n.status] && <small>{messages[n.status]}</small>}
                 <small>{n.pending ? 'جارٍ الفحص' : n.at ? 'آخر فحص ' + date(n.at) : 'بانتظار أول فحص'}</small>
-                <fieldset disabled={busy} className="grid grid-cols-2 gap-2">
+                <fieldset disabled={busy || !trusted} className="grid grid-cols-2 gap-2">
                   {can('reboot') && n.managed && (
                     <button
                       disabled={n.state === 'REBOOTING'}
@@ -383,7 +548,7 @@ export function AntennaQuickServicesPanel() {
                   )}
                   {can('monitor') && (
                     <button
-                      disabled={n.pending}
+                      disabled={n.pending || (n.state === 'BLOCKED' && n.issue !== 'POLICY')}
                       onClick={() => send('probe', { id: n.id, revision: n.revision })}
                     >
                       <RefreshCw className="inline" size={15} /> تحديث
@@ -400,7 +565,7 @@ export function AntennaQuickServicesPanel() {
                     </button>
                   )}
                 </fieldset>
-                {can('delete') && (
+                {trusted && can('delete') && (
                   <details>
                     <summary>خيارات</summary>
                     <button
@@ -426,15 +591,42 @@ export function AntennaQuickServicesPanel() {
           className="m-auto max-h-[90dvh] w-[min(94%,420px)] overflow-auto rounded-2xl bg-background p-5 text-foreground backdrop:bg-black/60"
         >
           <form onSubmit={submit}>
-            {error && <div role="alert">
-              تعذّر تحديث بيانات الانتينا. بقيت مدخلاتك في هذه النافذة. أعد التحقق قبل الحفظ.
-              <button type="button" disabled={busy} onClick={load}>إعادة التحقق</button>
-              <button type="button" disabled={busy} onClick={() => open(undefined)}>إغلاق دون حفظ</button>
-            </div>}
+            {error && (
+              <div role="alert">
+                تعذّر تحديث بيانات الانتينا. بقيت مدخلاتك في هذه النافذة. أعد التحقق قبل الحفظ.
+                <button type="button" disabled={busy} onClick={load}>
+                  إعادة التحقق
+                </button>
+                <button type="button" disabled={busy} onClick={() => open(undefined)}>
+                  إغلاق دون حفظ
+                </button>
+              </div>
+            )}
             <fieldset disabled={busy || !data} className="grid gap-3 [&_input]:w-full">
               {dialog.kind === 'device' ? (
                 <>
                   <h2>{row ? 'تعديل الانتينا' : 'إضافة انتينا'}</h2>
+                  {(!row || row.assignable) && (
+                    <label>
+                      المالك والشبكة والراوتر أو موقع الإدارة
+                      <select required={!row} name="siteId" defaultValue="" className="w-full">
+                        <option value="">{row ? 'احتفظ بالموقع الحالي' : 'اختر الموقع'}</option>
+                        {sites.map((site) => (
+                          <option key={site.id} value={site.id} disabled={!site.stamp}>
+                            {site.name} {!site.stamp ? '· يلزم تثبيت مسار العامل' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <label>
+                    نمط الربط
+                    <select name="link" defaultValue={row?.link ?? 'unknown'} className="w-full">
+                      <option value="unknown">غير معروف</option>
+                      <option value="PtP">PtP</option>
+                      <option value="PtMP">PtMP</option>
+                    </select>
+                  </label>
                   <label>
                     اسم الانتينا
                     <input name="name" required maxLength={100} defaultValue={row?.name} />
@@ -456,7 +648,7 @@ export function AntennaQuickServicesPanel() {
                   {dialog.credentials && (
                     <>
                       <small>
-                        {row?.managed
+                        {row && !row.pingOnly
                           ? 'اترك الاعتماد فارغًا للاحتفاظ به. تغييره يوقف المؤقت.'
                           : 'اترك بيانات SSH فارغة للمراقبة بواسطة Ping فقط.'}
                       </small>
@@ -537,7 +729,11 @@ export function AntennaQuickServicesPanel() {
                   </label>
                   <small>ستتوقف الخدمة مؤقتًا عند الموعد. تُتخطى المواعيد الفائتة.</small>
                   {row?.rule && (
-                    <button type="button" onClick={() => timer(row, row.next ? 'pause' : 'resume')}>
+                    <button
+                      type="button"
+                      disabled={!row.next && !row.managed}
+                      onClick={() => timer(row, row.next ? 'pause' : 'resume')}
+                    >
                       {row.next ? 'إيقاف مؤقت' : 'إعادة تفعيل'}
                     </button>
                   )}
@@ -549,7 +745,7 @@ export function AntennaQuickServicesPanel() {
                 </>
               )}
               {note && <p role="status">{note}</p>}
-              <button className="ant-primary">
+              <button disabled={dialog.kind === 'timer' && !row?.managed} className="ant-primary">
                 {busy
                   ? 'جارٍ التنفيذ…'
                   : dialog.kind === 'timer'

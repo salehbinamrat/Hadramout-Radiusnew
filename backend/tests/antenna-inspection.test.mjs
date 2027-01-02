@@ -217,3 +217,39 @@ test('approved authPriv readings can recover reachability without relying on an 
   for (const extra of [{ mac: null }, { fingerprint: '' }, { config: { ...node.config, snmp: 'off' } }])
     assert.equal((await read('SSH', extra)).reads, 0)
 })
+
+test('HRN 7 lengthless JSON is measured in bytes, cross-origin and forged lengths are rejected', async () => {
+  const request=async(body,extra={})=> api.POST(new Request('https://panel.test/api/antennas', {
+    method:'POST',body,headers:{'sec-fetch-site':'same-origin','content-type':'application/json',...extra},
+  }))
+  const raw=JSON.stringify({action:'discover',data:registration})
+  inspect=snapshot(good)
+  assert.equal((await request(raw,{'sec-fetch-site':'cross-site','x-hadramout-client':'admin-app',origin:'https://other.test'})).status,403)
+  assert.equal((await request(raw,{'content-length':'5'})).status,400)
+  assert.equal((await request('ن'.repeat(17000))).status,413)
+  assert.equal((await request('{')).status,400)
+  assert.equal(writes,0)
+  assert.equal((await request(raw)).status,200)
+  assert.equal(writes,2)
+})
+
+test('HRN 6 isolated site cannot be bypassed via legacy discovery or browser handoff', async () => {
+  const routes = process.env.ANTENNA_SITE_ROUTES
+  const config = node.config
+  try {
+    process.env.ANTENNA_SITE_ROUTES = JSON.stringify({west:{source:'10.21.1.5',device:'lab1'}})
+    scope.isGlobal=true
+    assert.equal((await post('discover', registration)).status,409)
+    node.config = {...config,routeStamp:'a'.repeat(64)}
+    const intent = {id:node.id,revision:node.revision,operation:'reboot',recoveryConfirmed:true,snapshot:'copy',mac:'test'}
+    const response = await post('native',intent)
+    assert.equal(response.status,409)
+    assert.doesNotMatch(JSON.stringify(await response.json()),/10\.5|fixture/)
+    assert.equal(writes,0)
+    assert.equal(lookups,0)
+  } finally {
+    node.config = config
+    if (routes === undefined) delete process.env.ANTENNA_SITE_ROUTES
+    else process.env.ANTENNA_SITE_ROUTES = routes
+  }
+})

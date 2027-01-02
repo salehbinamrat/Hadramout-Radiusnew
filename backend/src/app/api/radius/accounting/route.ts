@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
         select: {
           id: true,
           code: true, routerId:true, createdAt:true,
-          status: true, retiredAt:true, pausedAt: true, pauseRevision: true,
+          status: true, cancelledAt: true, retiredAt:true, pausedAt: true, pauseRevision: true,
           updatedAt: true,
           profile: {
             select: {
@@ -119,7 +119,10 @@ export async function POST(request: NextRequest) {
         await checkPause();
         return new NextResponse(null, {status:204});
       }
-      if (voucher) {
+      // A late Stop may finish a pause receipt above. It cannot change
+      // a withdrawn, cancelled, disabled or frozen card to EXPIRED.
+      if (voucher && !voucher.pausedAt && !voucher.retiredAt && !voucher.cancelledAt &&
+          ['WAITING','ACTIVE','SOLD','EXPIRED'].includes(voucher.status)) {
         const quotaLimit =
           voucher.profile.usageQuota !== null && voucher.profile.usageQuota !== undefined
             ? toNonNegativeBigInt(voucher.profile.usageQuota)
@@ -156,21 +159,23 @@ export async function POST(request: NextRequest) {
               if (updated.count !== 1) return NextResponse.json({ error: 'Voucher changed; retry accounting' }, { status: 503 });
             }
 
-            // Actively disconnect ongoing session on Interim-Update / Alive and log verified NAS ACK/NAK
-            if (normalizedStatus === "interim-update" || normalizedStatus === "alive") {
+            // EXPIRED plus an open accounting row is a persistent job. Stop
+            // can consume the last byte while another seat is still live.
+            // The minute worker recovers the same job if this callback dies.
+            {
               const enforceExpiry = async () => {
                 const sessions = await prisma.radacct.findMany({
                   where: { username: voucher.code, acctstoptime: null },
                   orderBy: { radacctid: 'asc' }, select: sessionFields,
                 });
                 const acknowledged = await disconnectSessions({
-                  voucherId: voucher.id, username: voucher.code, routerId: voucher.routerId, createdAt: voucher.createdAt,
+                  expiry: true, voucherId: voucher.id, username: voucher.code, routerId: voucher.routerId, createdAt: voucher.createdAt,
                 }, sendDisconnectRequest, async () => {
                   if (await prisma.pppoeUser.findUnique({ where: { username: voucher.code }, select: { id: true } }))
                     return false;
                   const current = await prisma.hotspotVoucher.findFirst({
                     where: { id: voucher.id, code: voucher.code, routerId: voucher.routerId,
-                      status: 'EXPIRED', pausedAt: null, profile: { updatedAt: voucher.profile.updatedAt } },
+                      status: 'EXPIRED', pausedAt: null, retiredAt:null, createdAt:voucher.createdAt, pauseRevision:voucher.pauseRevision, profile: { updatedAt: voucher.profile.updatedAt } },
                     select: { code: true },
                   });
                   return current?.code === voucher.code;

@@ -98,3 +98,92 @@ test('authPriv recovery accepts fresh station evidence only and never confirms a
   assert.deepEqual(evidence({ ...m, snmp: false }, 160, 20), {})
   await assert.rejects(snmp({ config: { snmp: 'v2c' } }, pinned), /SNMP_IDENTITY/)
 })
+
+test('HRN 8 reboot evidence belongs to the dispatch window, never a later unrelated boot', () => {
+  const sent = new Date(100000)
+  for (const [elapsed, expected] of [[299999,true],[300000,true],[300001,false],[1800000,false]]) {
+    const now = new Date(+sent + elapsed)
+    assert.equal(bootConfirmed(sent,86400,{ssh:true,collectedAt:+now,uptime:5},now),expected)
+  }
+  assert.equal(bootConfirmed(sent,86400,{ssh:true,collectedAt:100500,uptime:1},new Date(101000)),false)
+})
+test('HRN 8 exact association encodings only; no AP, disconnected or missing link signal', () => {
+  for (const [v,flag] of [[1,true],['1',true],['true',true],[true,true],[false,false],['false',false],[0,false],['0',false],['yes',null],[2,null],[null,null]]) {
+    for(const raw of [JSON.stringify({wireless:{mode:'sta',associated:v,signal:-58}}),'mode=sta,associated='+v+',signal=-58']) {
+      const m = status(raw)
+      assert.equal(m.associated,flag)
+      assert.equal(evidence({...m,ssh:true,collectedAt:100},105,10).signal,flag===true?-58:null)
+    }
+  }
+})
+
+test('HRN 6 source route isolation and enrollment cannot be asserted by the client', async () => {
+  const {routeFor}=await import('../src/server/antennas/sites.ts')
+  const west={source:'10.1.0.2',device:'west'}
+  const east={source:'10.2.0.2',device:'east'}
+  for(const raw of ['{','[]','{}',JSON.stringify({west,east:{...east,source:west.source}}),
+    JSON.stringify({west,east:{...east,device:west.device}})]) assert.throws(()=>routeFor('west',raw))
+  assert.deepEqual(routeFor('west',JSON.stringify({west,east})),west)
+})
+test('HRN 7 and 8 blocked state and stale management proof override successful IP reach', async () => {
+  const {alive,managementReady,failedConnection}=await import('../src/server/antennas/health.ts')
+  const n={state:'ONLINE',mac:'AA:BB:CC:DD:EE:01',fingerprint:'SHA256:'+'a'.repeat(43)}
+  const m={ssh:true,reach:true,collectedAt:10000}
+  const c={poll:60}
+  assert.ok(managementReady(n,c,m,12000))
+  assert.ok(!managementReady({...n,state:'BLOCKED'},c,m,12000))
+  for(const issue of ['FINGERPRINT','TIMEOUT','SSH','STATUS','AUTH','UNSUPPORTED','IDENTITY']) {
+    assert.equal(managementReady(n,c,{...m,issue},12000),false)
+  }
+  assert.ok(!managementReady(n,c,m,100001))
+  assert.ok(!managementReady(n,c,m,9999))
+  assert.ok(!managementReady(n,{...c,pingOnly:true},m,12000))
+  assert.ok(!alive(12001,12000))
+  assert.ok(!alive(1,45001))
+  const messages=new Set()
+  for(const issue of ['AUTH','IDENTITY','UNSUPPORTED','STATUS','TIMEOUT','REFUSED','ROUTE']) {
+    assert.throws(()=>failedConnection(Error(issue)),(e)=>{messages.add(e.message);return e.status===409})
+  }
+  assert.equal(messages.size,7)
+  assert.throws(()=>failedConnection(Error('sensitive fixture')),(e)=>!e.message.includes('sensitive'))
+})
+
+test('HRN 6 owner telemetry expires with the binding, sample or heartbeat and suppresses AP and blocked RSSI', async () => {
+  const {ownerReading}=await import('../src/server/antennas/health.ts')
+  const now=12_000_000
+  const m={mode:'Station',associated:true,signal:-58,ssh:true,collectedAt:now,raw:'never-return'}
+  const read=({changes={},state='ONLINE',since=now,beat=now,time=now}={})=>
+    ownerReading({...m,...changes},new Date(since),state,{poll:60},beat,time)
+  assert.deepEqual(read(),{at:new Date(now),metrics:{signal:-58}})
+  assert.deepEqual(read({changes:{mode:'AP'}}).metrics,{})
+  assert.deepEqual(read({changes:{associated:false}}).metrics,{})
+  assert.equal(read({since:now+1}),null)
+  assert.equal(read({beat:now-45000}),null)
+  assert.equal(read({beat:now+90001,time:now+90001}),null)
+  assert.equal(read({state:'BLOCKED'}),null)
+})
+
+test('HRN 6 transfer and route removal hide a sealed site from delegated users without adding legacy grants', async () => {
+  const {delegatedRows,routeStamp}=await import('../src/server/antennas/sites.ts')
+  const original=process.env.ANTENNA_SITE_ROUTES
+  try {
+    process.env.ANTENNA_SITE_ROUTES=JSON.stringify({r1:{source:'10.21.1.5',device:'lab1'}})
+    const assignedAt=new Date('2027-01-01T00:00:00Z')
+    const live={routerId:'r1',networkId:'n1',network:{organizationId:'o1'},assignedAt}
+    const db={radiusMember:{findMany:async()=>[live]}}
+    const item={routerId:'r1',config:{routeStamp:routeStamp('r1','n1','o1',assignedAt)}}
+    assert.deepEqual(await delegatedRows(db,[item]),[item])
+    live.network.organizationId='o2'
+    assert.deepEqual(await delegatedRows(db,[item]),[])
+    live.network.organizationId='o1'
+    live.assignedAt=new Date(0)
+    assert.deepEqual(await delegatedRows(db,[item]),[])
+    live.assignedAt=assignedAt
+    delete process.env.ANTENNA_SITE_ROUTES
+    assert.deepEqual(await delegatedRows(db,[item]),[])
+    assert.deepEqual(await delegatedRows(db,[]),[])
+  } finally {
+    if(original===undefined) delete process.env.ANTENNA_SITE_ROUTES
+    else process.env.ANTENNA_SITE_ROUTES=original
+  }
+})

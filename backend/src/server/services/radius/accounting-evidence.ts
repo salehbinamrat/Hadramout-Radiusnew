@@ -8,6 +8,9 @@ export type AccountingEvidence = {
   sessionKey: string | null;
   started: Date | null;
   updated: Date | null;
+  receivedAt?: Date | null;
+  windowSeconds?: number | bigint | null;
+  interrupted?: number | bigint | boolean;
   closed: Date | null;
   cause: string | null;
   inputBytes: bigint | null;
@@ -50,7 +53,13 @@ export function accountingState(row: AccountingEvidence, now: Date, duplicate: b
       +row.closed <= +now
       ? 'ended'
       : 'mismatch';
-  return +now - +(row.updated ?? row.started) >= 900_000 ? 'stale' : 'active';
+  // Only a server-stamped receipt can show a live connection. A clock reported
+  // by a NAS, or a receipt from a previous link generation, cannot refresh it.
+  if (!row.receivedAt || row.interrupted) return 'stale';
+  if (row.receivedAt > now || row.receivedAt < row.time) return 'mismatch';
+  const seconds = Number(row.windowSeconds);
+  return Number.isSafeInteger(seconds) && seconds > 0 && +now - +row.receivedAt < seconds * 1000
+    ? 'active' : 'stale';
 }
 
 export type StoredAck = number | bigint | boolean | null;

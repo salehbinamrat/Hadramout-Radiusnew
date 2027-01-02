@@ -29,6 +29,35 @@ async function run(){
    voucher:{code:values[index+offset]??String(index+offset).padStart(10,'0'),password:null,voucherType:'same',snapshotSellingPrice:500},
    serial:String(index+offset+1),common:{agentContact:'',network:'شبكة الاختبار',profile:'500',quota:'3 GB',validity:'7 أيام',duration:'120 دقيقة'}
  }));
+ {
+   const {batchPdfReasons}=require('../src/server/services/voucher-batch-readiness.ts');
+   const image=cards(versions[4],1)[0].template;
+   const createdAt=new Date();
+   const batches=['blank','mismatch','ok','password','invalidSheet','transferred'];
+   const rows=batches.map(batchCode=>({
+     batchCode,printCount:0,printDesignId:batchCode==='invalidSheet'?'broken':'fixture',
+     profileSnapshot:JSON.stringify({profileId:'plan-demo',validity:[1,'DAYS'],usage:[null,null,'HOURS'],
+       transferred:batchCode==='transferred',designId:batchCode==='blank'?null:
+         batchCode==='mismatch'?'changed':batchCode==='invalidSheet'?'broken':'fixture'}),
+   }));
+   const broken={...image,id:'broken',visualConfig:{...image.visualConfig,a4:{...image.visualConfig.a4,columns:10}}};
+   const db={
+     voucherIssueBatch:{findMany:async()=>rows},
+     voucherUsageScope:{findMany:async()=>batches.map(batchCode=>({batchCode,primaryRouter:'r',ownerId:'o'}))},
+     hotspotVoucher:{groupBy:async()=>batches.map(batchCode=>({batchCode,routerId:'r',profileId:'plan-demo',
+       voucherType:batchCode==='password'?'different':'same'}))},
+     hotspotProfile:{findMany:async()=>[{id:'plan-demo',createdAt}]},
+     managementResource:{findMany:async()=>[{organizationId:'o',resourceId:'plan-demo',proof:createdAt.toISOString()}]},
+     voucherPrintDesign:{findMany:async()=>[image,broken]},
+   };
+   const reasons=await batchPdfReasons(db,batches);
+   assert.deepEqual([...reasons.keys()].sort(),batches.filter(b=>b!=='ok').sort());
+   assert.match(reasons.get('blank'),/تصميم/);
+   assert.match(reasons.get('password'),/كلمة المرور/);
+   assert.match(reasons.get('invalidSheet'),/A4/);
+   await assert.rejects(renderCardPdf([{...cards(versions[4],1)[0],template:broken}],'a4'),/A4/);
+   console.log('PASS HRN-13 scoped history rejects missing, transferred, conflicting, invalid layout or password field; renderer rejects same invalid grid');
+ }
  async function confirm(label,input,pages,output=true){
    const start=performance.now();
    const {bytes}=await renderCardPdf(input,'a4');

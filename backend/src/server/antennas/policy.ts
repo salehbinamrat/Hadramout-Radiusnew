@@ -80,6 +80,7 @@ export const storedConfig = z
     site: text(100).min(1),
     areaLabel: text(100).optional(),
     pingOnly: z.boolean().optional(),
+    routeStamp: z.union([z.literal('local'),z.string().regex(/^[a-f0-9]{64}$/)]).optional(),
     tower: text(100).default(''),
     sector: text(100).default(''),
     group: text(80).default(''),

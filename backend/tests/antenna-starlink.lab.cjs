@@ -49,8 +49,10 @@ mock('@/server/auth/permissions', {
 let fingerprint = 'SHA256:' + 'a'.repeat(43),
   up = true,
   dispatched = 0
+const sources=[]
+mock(base+'source-route',{verifySourceRoute:async (path)=>path.source})
 const transport = {
-  ping: async () => ({ ok: up, latency: null }),
+  ping: async (ip,source) => {sources.push(source);return {ok:up,latency:null}},
   observeKey: async () => fingerprint,
   ssh: async (target, backup, mac, authorize) => {
     if (!up) throw Error('SSH')
@@ -206,7 +208,7 @@ test('isolated A B C A C B, operator and install boundaries, mismatch, duplicate
   permitted = true
 })
 test('ping-only registration, down x3, one recovery, no key entry or credentials sent on untrusted identity', async () => {
-  const p = { name: 'airOS', address: '192.168.236.7' }
+  const p = { siteId:'airOS-local',siteStamp:'local',name: 'airOS', address: '192.168.236.7' }
   await assert.rejects(() => enroll(db, access, { ...p, address: '127.0.0.1' }))
   const { id } = await enroll(db, access, p)
   up = false
@@ -226,6 +228,18 @@ test('ping-only registration, down x3, one recovery, no key entry or credentials
   assert.notEqual(await cycle(), 'UNREACHABLE')
   assert.equal(await db.antennaEvent.count({ where: { nodeId: id, code: 'UNREACHABLE' } }), 2)
   const { execute } = require(base + 'service')
+  const policy=process.env.ANTENNA_MANAGEMENT_NETWORKS
+  process.env.ANTENNA_MANAGEMENT_NETWORKS='{}'
+  assert.equal(await cycle(),'BLOCKED')
+  const blocked=await db.antennaNode.findUniqueOrThrow({where:{id}})
+  assert.equal(blocked.latest.issue,'POLICY')
+  const pair={id,revision:blocked.revision}
+  await assert.rejects(execute(db,access,'probe',pair))
+  process.env.ANTENNA_MANAGEMENT_NETWORKS=policy
+  await execute(db,access,'probe',pair)
+  assert.notEqual(await cycle(),'BLOCKED')
+  assert.equal((await db.antennaNode.findUniqueOrThrow({where:{id}})).vault,'')
+  console.log('PASS HRN 7 restored Ping-only after POLICY, without SSH or unblocking before authorization')
   const n = await db.antennaNode.findUniqueOrThrow({ where: { id } })
   await assert.rejects(() => execute(db, access, 'edit', { id, revision: n.revision }))
   await execute(db, access, 'archive', { id, revision: n.revision })
@@ -258,22 +272,28 @@ test('ping-only registration, down x3, one recovery, no key entry or credentials
   assert.equal((await db.antennaNode.findUniqueOrThrow({ where: { id } })).state, 'ARCHIVED')
 })
 test('simultaneous manual requests, loss after dispatch, confirmed count, missed and revoked timers', async () => {
-  const p = { name: 'station', address: '192.168.236.8', username: 'fixture', password: randomUUID() }
+  const p = { siteId:'airOS-local',siteStamp:'local',name: 'station', address: '192.168.236.8', username: 'fixture', password: randomUUID() }
   const { verify } = await enroll(db, access, p)
   assert.equal(verify, fingerprint)
   const { id } = await enroll(db, access, { ...p, approval: verify })
   const where = { nodeId: id }
   const schedule = () => db.antennaRebootSchedule.findUniqueOrThrow({ where })
   const immediate = () => timerAction(db, access, { id, mode: 'now', version: null })
+  await assert.rejects(immediate, /المراقبة|حديث/)
+  const key='antennas.heartbeat', value=new Date().toISOString()
+  await db.appFlag.upsert({where:{key},create:{key,value},update:{value}})
+  const poll=async (uptime)=>{
+    const n=await db.antennaNode.update({where:{id},data:{lease:randomUUID(),leaseUntil:new Date(Date.now()+30000)}})
+    assert.ok(await sample(db,n,{...transport,ssh:async(...args)=>({...await transport.ssh(...args),radio:{uptime}})}))
+  }
+  await poll(3600)
+  assert.equal((await cards(db,access)).items.find(n=>n.id===id).managed,true)
   const results = await Promise.allSettled([immediate(), immediate()])
   assert.equal(dispatched, 1, JSON.stringify(results))
   const sent = await schedule()
   assert.equal(sent.lastRebootStatus, 'SENT')
   assert.equal(sent.confirmedCount, 0)
-  await db.antennaNode.update({
-    where: { id },
-    data: { latest: { collectedAt: Date.now(), ssh: true, uptime: 0 } },
-  })
+  await poll(0)
   await runDueAntennaReboots(db)
   assert.equal((await schedule()).confirmedCount, 1)
   async function save(mode, rule) {
@@ -309,7 +329,7 @@ test('simultaneous manual requests, loss after dispatch, confirmed count, missed
   assert.ok(!JSON.stringify(await cards(db, access)).includes(p.password))
   fingerprint = 'SHA256:' + 'b'.repeat(43)
   const current = await db.antennaNode.findUnique({ where: { id } })
-  await assert.rejects(() => enroll(db, access, { ...p, id, revision: current.revision }), /هوية/)
+  await assert.rejects(() => enroll(db, access, { ...p, siteId:undefined, siteStamp:undefined,id, revision: current.revision }), /هوية/)
   assert.equal((await db.antennaNode.findUnique({ where: { id } })).state, 'BLOCKED')
 })
 after(() => db.$disconnect())
@@ -447,4 +467,54 @@ test('durable scoped batches: two dishes, one revoked credential, isolated retry
   assert.equal((await call('GET')).confirmed.minorUnits.USD, 20000)
   await call('PATCH', profile.id, { action: 'revoke', version: stale.version })
   assert.equal((await call('GET', clone.id)).profile.enterprise, false)
+})
+
+
+test('HRN 6 identical private addresses must have distinct sealed routes, sites and owners', async () => {
+  // Only the OS route probe and device calls are simulated. Membership, grant,
+  // route stamp, policy, enrollment and inspection run against disposable SQL.
+  const originalPolicy=process.env.ANTENNA_MANAGEMENT_NETWORKS
+  try {
+    const routers=['site-one','site-two']
+    const paths={}
+    for(const [i,id] of routers.entries()) {
+      const ip='10.21.20.'+(i+1)
+      paths[id]={source:'10.23.1.'+(i+1),device:'site'+i}
+      await db.router.create({data:{id,name:id,nasname:ip,ipAddress:ip,shortname:id,secret:randomUUID(),isActive:true}})
+      await db.managementOrganization.create({data:{id,name:id}})
+      await db.radiusNetwork.create({data:{id,name:id,createdBy:session.id,organizationId:id,ownerId:id}})
+      await db.radiusMember.create({data:{routerId:id,networkId:id,assignedBy:session.id}})
+    }
+    process.env.ANTENNA_MANAGEMENT_NETWORKS=JSON.stringify(Object.fromEntries(routers.map(id=>[id,{cidrs:['192.168.22.13/32']}])))
+    const config={address:'192.168.22.13',name:'Site fixture',link:'PtP'}
+    await assert.rejects(enroll(db,access,config),{status:400})
+    process.env.ANTENNA_SITE_ROUTES=JSON.stringify(paths)
+    const panel=await cards(db,access,true)
+    const refs=routers.map(id=>({...config,siteId:id,siteStamp:panel.sites.find(s=>s.id===id).stamp}))
+    await assert.rejects(enroll(db,access,{...refs[0],siteId:refs[1].siteId}),{status:409})
+    const scoped={...access,scope:{...scope(),isGlobal:false,allowedRouterIds:[routers[0]],role:'TECHNICIAN'}}
+    await assert.rejects(enroll(db,scoped,refs[1]),{status:403})
+    const items=[]
+    for(const [i,ref] of refs.entries()) {
+      const {id}=await enroll(db,access,ref)
+      items.push(id)
+      assert.equal(sources.at(-1),paths[ref.siteId].source)
+      const ownership=await db.managementResource.findUniqueOrThrow({where:{kind_resourceId:{kind:'antenna',resourceId:id}}})
+      assert.equal(ownership.organizationId,routers[i])
+      assert.equal(ownership.routerId,routers[i])
+    }
+    assert.deepEqual((await cards(db,scoped,true)).items.map(x=>x.id),items.slice(0,1))
+    const before=sources.length
+    const first=await db.antennaNode.findUniqueOrThrow({where:{id:items[0]}})
+    await db.radiusMember.update({where:{routerId:routers[0]},data:{assignedAt:new Date(0)}})
+    assert.deepEqual((await cards(db,scoped,true)).items,[])
+    const {guard}=require(base+'store')
+    await assert.rejects(guard(db,first,first.config),{status:409})
+    process.env.ANTENNA_SITE_ROUTES=JSON.stringify({...paths,[routers[1]]:paths[routers[0]]})
+    await assert.rejects(enroll(db,access,refs[1]),{status:409})
+    assert.equal(sources.length,before)
+  } finally {
+    process.env.ANTENNA_MANAGEMENT_NETWORKS=originalPolicy
+    delete process.env.ANTENNA_SITE_ROUTES
+  }
 })

@@ -111,6 +111,7 @@ export async function sample(
   const fast = alignmentAvailable() && (n.fastUntil?.getTime() ?? 0) > start && !t.errors
   const confirm = c.ping && (t.failures ?? 0) === c.limits.down - 1
   const pull = !!n.request || fast || !t.nextPoll || start >= t.nextPoll || confirm
+  let source: string | undefined
   let radio: Raw | null = null,
     issue: string | null = null
   let probe: Awaited<ReturnType<typeof ping>> | null = null
@@ -122,17 +123,18 @@ export async function sample(
   // An unavailable database must defer this attempt before any I/O. Only
   // an actual policy denial may persist a BLOCKED state.
   try {
-    await guard(db, n, c)
+    source = await guard(db, n, c)
   } catch (err) {
     if (!(err instanceof Denied)) throw err
     issue = 'POLICY'
   }
   if (!issue) {
     try {
-      const reach = c.ping ? transport.ping(n.address).catch(() => null) : Promise.resolve(null)
+      const reach = c.ping ? transport.ping(n.address,source).catch(() => null) : Promise.resolve(null)
       if (authHeld) issue = 'AUTH'
       if (pull && !c.pingOnly && !authHeld) {
         const target = {
+          source,
           address: n.address,
           fingerprint: n.fingerprint,
           credentials: await readCredentials(n),
@@ -144,12 +146,12 @@ export async function sample(
           const code = (e as Error).message
           fallback = (code === 'SSH' || code === 'TIMEOUT') && c.snmp === 'v3' && !!n.mac &&
             n.state !== 'BLOCKED' && pin.safeParse(n.fingerprint).success
-          issue = [...fatal, 'SSH', 'STATUS', 'TIMEOUT'].includes(code) ? code : 'SSH'
+          issue = [...fatal, 'SSH', 'STATUS', 'TIMEOUT', 'REFUSED', 'ROUTE'].includes(code) ? code : 'SSH'
         }
         // A changed key or rejected identity must never trigger fallback authentication.
         if ((radio || fallback) && !fast) {
           const https = radio && c.https
-            ? transport.httpsStatus(n.address, c.httpsPort).then(
+            ? transport.httpsStatus(n.address, c.httpsPort,source).then(
                 (data) => {
                   if (data.mac && data.mac !== radio?.identity.mac) return false
                   verifiedWebPort = c.httpsPort
@@ -247,7 +249,7 @@ export async function sample(
         UNREACHABLE: d.unreachable === true && !pull && !c.pingOnly ? undefined : d.unreachable,
       }
       if (pull || stop) {
-        for (const k of [...fatal, 'SSH', 'STATUS', 'TIMEOUT']) rules[k] = issue === k
+        for (const k of [...fatal, 'SSH', 'STATUS', 'TIMEOUT', 'REFUSED', 'ROUTE']) rules[k] = issue === k
         rules.NO_DATA = !!observed && m.signal == null && !observed.wireless
       }
       if (observed && backup) {

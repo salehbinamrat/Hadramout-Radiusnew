@@ -67,6 +67,8 @@ class _TechnicianAntennasTabState extends State<TechnicianAntennasTab>
     super.build(context);
     const states = {
       'ONLINE': 'متصل',
+      'BLOCKED': 'محظور',
+      'DEGRADED': 'إدارة غير مؤكدة',
       'OFFLINE': 'غير متصل',
       'UNKNOWN': 'تعذر التحقق',
       'REBOOTING': 'جارٍ إعادة التشغيل',
@@ -103,6 +105,7 @@ class _TechnicianAntennasTabState extends State<TechnicianAntennasTab>
                     n['address'],
                     n['area'],
                     states[n['state']],
+                    n['detail'],
                     if (n['linked'] != null)
                       n['linked'] == true ? 'الربط قائم' : 'الربط منقطع',
                     if (n['signal'] != null) "${n['signal']} dBm",

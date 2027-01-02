@@ -1,4 +1,5 @@
 'use client';
+import { requestId } from '@/lib/request-id';
 
 import { yemenMobile } from '@/lib/yemen-phone';
 import { useRef, useState, use } from 'react';
@@ -148,7 +149,7 @@ function SubscriberDetail({ id, access }: { id: string; access: ReturnType<typeo
     try {
       if (!(await showConfirm(`إرسال تذكير إلى ${user.name} بالفاتورة ${oldest.invoiceNumber}؟`, 'تأكيد الإرسال'))) return;
       if (reminder.current?.invoiceId !== oldest.id) {
-        reminder.current = { invoiceId: oldest.id, requestId: crypto.randomUUID() };
+        reminder.current = { invoiceId: oldest.id, requestId: requestId() };
       }
       const result = await apiAdmin<{ success: boolean; message: string; details: { success: number; failed: number; partial: number } }>(
         '/api/pppoe/users/send-notification', {

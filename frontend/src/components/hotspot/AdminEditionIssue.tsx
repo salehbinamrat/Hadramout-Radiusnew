@@ -1,6 +1,7 @@
 'use client';
 
 import {useEffect, useRef, useState} from 'react';
+import {requestId} from '@/lib/request-id';
 import {readVoucherFile} from '@/lib/voucher-print-preview';
 
 type Edition = {
@@ -37,12 +38,19 @@ export function AdminEditionIssue({org,plan,sites}:{org:string;plan:Edition;site
   const [link,show]=useState('');
   const request=useRef(''), working=useRef(false), alive=useRef(true);
   const quantity=Number(count);
-  const valid=Number.isInteger(quantity)&&quantity>0&&quantity<=2000&&ids.length>0;
+  const selected=sites.filter(s=>ids.includes(s.id)&&plan.targets.includes(s.id)&&s.linked);
+  const pending=ids.length-selected.length;
+  const excluded=plan.targets.length-ids.length;
+  const valid=Number.isInteger(quantity)&&quantity>0&&quantity<=2000&&ids.length>0&&!pending;
   useEffect(()=>{alive.current=true;return ()=>{alive.current=false}},[]);
   useEffect(()=>()=>{if(link) URL.revokeObjectURL(link)},[link]);
   async function run(){
     if(!valid||working.current||(!stockOnly&&!capacity))return;
-    if(!receipt&&!request.current&&!window.confirm('تأكيد إصدار '+quantity+' كرت من '+plan.title+' للوجهات المحددة بقيمة '+quantity*plan.price+' ر.ي؟')) return;
+    if(!receipt&&!request.current&&!window.confirm(
+      'تأكيد إصدار '+quantity+' كرت من '+plan.title+' بقيمة '+quantity*plan.price+' ر.ي؟\n'+
+      selected.map(s=>s.network+' · '+s.name).join('، ')+
+      (excluded?'\nاستبعاد '+excluded+' من وجهات الباقة لهذه الدفعة فقط.':''),
+    )) return;
     working.current=true;lock(true);say('');
     let tab:Window|null=null;
     let result=receipt;
@@ -52,7 +60,7 @@ export function AdminEditionIssue({org,plan,sites}:{org:string;plan:Edition;site
         const scopeIntent={kind:'routers',ids,ownerId:org};
         const q=await json<Scope>('scope',scopeIntent);
         if(q.ownerId!==org||!q.primaryRouter||!q.digest||!alive.current)throw new Error();
-        request.current ||= crypto.randomUUID();
+        request.current ||= requestId();
         const reply=await json<Receipt>('issue/part',{
           scopeIntent,scopeDigest:q.digest,routerId:q.primaryRouter,extraRouterIds:q.extra,
           pointId:point?.routerId,issueKey:request.current,editionRevision:plan.revision,profileId:plan.profileId,
@@ -78,10 +86,16 @@ export function AdminEditionIssue({org,plan,sites}:{org:string;plan:Edition;site
   return <details className="rounded-lg border p-2">
     <summary>إصدار كروت هذا الإصدار</summary>
     <fieldset disabled={busy||!!request.current} className="grid gap-2 py-2">
+      {!!pending&&<div role="alert">
+        {pending} من الوجهات المحددة غير متاحة. راجع النطاق قبل الإصدار.
+        <button type="button" onClick={()=>select(ids.filter(id=>selected.some(s=>s.id===id)))}>
+          استبعاد الوجهات غير المتاحة من هذه الدفعة
+        </button>
+      </div>}
       {sites.filter(s=>plan.targets.includes(s.id)).map(s=><label key={s.id}>
-        <input type="checkbox" checked={ids.includes(s.id)} disabled={!s.linked}
+        <input type="checkbox" checked={ids.includes(s.id)} disabled={!s.linked&&!ids.includes(s.id)}
           onChange={e=>select(e.target.checked?[...ids,s.id]:ids.filter(id=>id!==s.id))}/>
-        {s.network} · {s.name}</label>)}
+        {s.network} · {s.name}{!s.linked&&' · غير مرتبطة'}</label>)}
       {points.length>0&&<label>تصميم نقطة البيع
         <select value={point?.routerId??''} onChange={e=>pickPoint(e.target.value)}>
           <option value="">قالب الإصدار</option>

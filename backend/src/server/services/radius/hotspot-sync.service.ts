@@ -1,5 +1,5 @@
 import { logError } from '@/server/logger';
-import { activateVoucher } from './voucher-activation';
+import { activateVoucher, type RecoveryProof, recoveryRows } from './voucher-activation';
 import type { Prisma } from '@prisma/client';
 import 'server-only'
 import { prisma } from '@/server/db/client'
@@ -255,24 +255,17 @@ export async function syncVoucherStatusFromRadius(): Promise<{
   try {
     // Recovery for missed post-auth calls. Only actual accounting starts on
     // the assigned RADIUS NAS are eligible. No synthetic session is created.
-    const candidates = await prisma.$queryRaw<Array<{ code: string; started: Date }>>`
-      SELECT v.code, MIN(a.acctstarttime) AS started
-      FROM radacct a JOIN hotspot_vouchers v ON v.code = a.username
-      JOIN nas n ON n.isActive = 1 AND n.authMode = 'radius'
-        AND (n.nasname = a.nasipaddress OR n.ipAddress = a.nasipaddress)
-        AND (v.routerId IS NULL OR v.routerId = n.id OR EXISTS (
-          SELECT 1 FROM voucher_radius_grants g WHERE g.voucher_id=v.id AND g.owner_id=v.routerId AND g.router_id=n.id))
-        AND NOT EXISTS (SELECT 1 FROM nas other WHERE other.id<>n.id
-          AND (other.nasname=a.nasipaddress OR other.ipAddress=a.nasipaddress))
-      WHERE a.acctstoptime IS NULL AND a.acctstarttime IS NOT NULL
-        AND a.acctstarttime <= ${now} AND a.acctstarttime >= v.createdAt
-        AND a.acctsessionid NOT LIKE 'hs-sync-%' AND a.acctsessionid NOT LIKE 'mt-sync-%'
-        AND v.pausedAt IS NULL AND v.firstLoginAt IS NULL AND v.status IN ('WAITING','ACTIVE','SOLD')
-      GROUP BY v.code ORDER BY started, v.code LIMIT 500`;
+    // Only the first provable start per card is a candidate. The query
+    // runs again for that exact row inside the transaction which books income.
+    const candidates = await prisma.$queryRaw<RecoveryProof[]>`
+      SELECT * FROM (
+        SELECT eligible.*, ROW_NUMBER() OVER (PARTITION BY eligible.id ORDER BY started, rowId) AS sequenceNo
+        FROM (${recoveryRows(now)}) eligible
+      ) ranked WHERE sequenceNo=1 ORDER BY started,id LIMIT 500`;
     total = candidates.length;
     for (const row of candidates) {
       try {
-        if (await activateVoucher(prisma, row.code, row.started, now) === 'activated') activated++;
+        if (await activateVoucher(prisma, row.code, row.started, now, row, row) === 'activated') activated++;
       } catch { errors.push('تعذر تثبيت أول استخدام لأحد الكروت'); }
     }
     const expired = await prisma.hotspotVoucher.updateMany({

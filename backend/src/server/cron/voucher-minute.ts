@@ -109,10 +109,15 @@ export async function runHotspotSync() {
   const start = Date.now();
   const stats = { ...counters(), timeoutChunks: 0 };
   const result = await withVoucherSync(async owner => {
-    const { retryRetiredVouchers } = await import('@/server/services/voucher-access');
+    const { retryRetiredVouchers, disconnectExpiredVoucherSessions } = await import('@/server/services/voucher-access');
     try { await retryRetiredVouchers(); } catch { logError('[Voucher] retirement queue unavailable'); }
     const { mikrotik, radius } = await syncStatus();
     const errors = [...radius.errors, ...mikrotik.results.flatMap(r => r.errors)];
+    // Reconstruct pending work from durable expiry and open SQL sessions.
+    // ACKs are deduplicated by the existing per-session lease, not Stops.
+    let expiryAcks = 0;
+    try { expiryAcks = (await disconnectExpiredVoucherSessions()).disconnected; }
+    catch { errors.push('تعذّر استكمال فصل جلسات الكروت المنتهية، ستُراجع مجددًا'); }
     try {
       const {purgeAttempts}=await import('@/server/services/voucher-protection');
       await prisma.$transaction(purgeAttempts);
@@ -153,7 +158,7 @@ export async function runHotspotSync() {
     // voucher does not imply a disconnect or authorize synthetic accounting.
     return {
       expired: radius.expired, activated: radius.activated, total,
-      expiredSessionsClosed: 0, syntheticCreated: 0, syntheticClosed: 0,
+      expiryAcks, expiredSessionsClosed: 0, syntheticCreated: 0, syntheticClosed: 0,
       mikrotikUpdated: mikrotik.results.reduce((sum, r) => sum + r.updated, 0),
       ...stats, timeoutDurationMs, errors,
       note: `تحديث المدة لعدد ${stats.timeoutUpdated}، ردود مفقودة ${stats.timeoutMissing}، مجموعات ملتبسة ${stats.timeoutAmbiguous}`,

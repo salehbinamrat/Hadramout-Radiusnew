@@ -507,8 +507,11 @@ export function evaluateVoucherAuthorization(
       calendarRemainingSeconds,effectiveSessionTimeoutSeconds:0,mikrotikByteLimits:null};
   }
 
-  // 5. Simultaneous-Use limit
-  const maxSessions = input.sharedUsers && input.sharedUsers > 0 ? input.sharedUsers : null;
+  // Reserve all unspent units for a single seat until reimbursement can
+  // be proven. Neither the receipt nor the reservation consumes bytes/time.
+  // Keep the configured device count for calendar-only cards.
+  const maxSessions = remainingBytes !== null || remainingDurationSeconds !== null
+    ? 1 : input.sharedUsers && input.sharedUsers > 0 ? input.sharedUsers : null;
   if (
     maxSessions !== null &&
     typeof input.activeSessionCount === 'number' &&

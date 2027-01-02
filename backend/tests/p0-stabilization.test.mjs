@@ -48,6 +48,14 @@ test('M25 distinguish missing quota, explicit unlimited, exhausted and exact his
     name:'edition', usage:[limit, 10, 'MINUTES'], validity:[7,'DAYS'], unit,
   });
   assert.equal(fields(null).quota,'غير محدود');
+  for(const [limit,expected] of [[null,'غير محدود'],[0,'غير محدود'],[1,'1 ساعة'],[undefined,'غير موثق']]){
+    const card=output.printFields({name:'edition',usage:['0',limit,'HOURS'],validity:[3,'DAYS']});
+    assert.equal(card.quota,'0 B');
+    assert.equal(card.duration,expected);
+    assert.equal(card.validity,'3 يوم');
+  }
+  assert.equal(fields('500000','KB').quota,'500 KB');
+  assert.equal(fields('1610612736','GiB').quota,'1.5 GiB');
   assert.equal(fields('0').quota,'0 B');
   for (const invalid of [undefined,'','-1','NaN',1.2,Number.MAX_SAFE_INTEGER+1]) {
     assert.equal(fields(invalid).quota,'غير موثق');

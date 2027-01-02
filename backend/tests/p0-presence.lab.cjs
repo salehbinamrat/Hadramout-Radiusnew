@@ -34,7 +34,7 @@ async function main(){
   assert.deepEqual(result,{selected:id||'all',accounts:74*linked,sessions:80*linked,reads:0,failed:0,linked,ready:linked,waiting:id?1-linked:2,state:linked?'complete':'waiting'})
 
  }
- const {checkAccountingHealthByNasIps}=req('server/services/network/vpn-watchdog.service')
+ const {checkAccountingHealthByNasIps,accountingRecovered}=req('server/services/network/vpn-watchdog.service')
  const peers=[ip,'192.0.2.22','192.0.2.23']
  const live=await checkAccountingHealthByNasIps(peers,Date.now())
  assert.equal(live.size,1)
@@ -45,6 +45,9 @@ async function main(){
  assert.equal(silent.get(ip).activeSessions,0)
  assert.equal(silent.get(ip).unconfirmed,80)
  assert.equal(silent.get(ip).lagDetected,true)
+ assert.equal(accountingRecovered(silent.get(ip),silent.get(ip).lastReceipt-1),false)
+ assert.equal(accountingRecovered(live.get(ip),live.get(ip).lastReceipt),false)
+ assert.equal(accountingRecovered(live.get(ip),live.get(ip).lastReceipt-1),true)
  console.log('PASS accounting alert evidence excludes pending networks and separates stale records')
  // Simulate only the already-authenticated NextAuth boundary. Directory,
  // operator rights, queries, response serialization and pagination are real.
@@ -81,6 +84,7 @@ async function main(){
    assert.ok(series.slice(0,23).every(bin=>bin.hotspot===null&&bin.pppoe===null))
    const list=await (await get('sessions',id)).json()
    assert.equal(list.stats?.total,80)
+   assert.equal(list.stats.uniqueAccounts,74)
    assert.equal(list.sessions.length,80)
  }
  await db.adminUser.update({where:{id:actor.id},data:{collectorRouterIds:['r1']}})

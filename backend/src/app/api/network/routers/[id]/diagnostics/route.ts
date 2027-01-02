@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { localProbeBlock, supportsLocalApiChange } from '@/lib/router-api-management';
 import { fieldCheck } from '@/server/services/radius/field-check';
-import { readNasReceipts, receiptWindowMinutes } from '@/server/services/session-freshness';
+import { readNasReceipts } from '@/server/services/session-freshness';
 import { pathIssue, directConnection } from '@/server/services/network/direct-radius';
 import net from 'node:net';
 import { requirePermission } from '@/server/middleware/api-auth';
@@ -125,6 +125,7 @@ export async function GET(
     isRadclientAvailable().catch(() => null),
   ]);
   const receipt = receipts?.get(router.nasname);
+  const receiptWindowMinutes = receipt?.windowMinutes ?? null;
   const activeSessionsCount = receipts ? receipt?.recent ?? 0 : null;
   const staleSessionsCount = receipts ? receipt?.unconfirmed ?? 0 : null;
   const lastAccountingPacketAt = history
@@ -210,7 +211,7 @@ export async function GET(
         stale ? 'وقت الحزمة خارج نافذة آخر 30 دقيقة.' : '',
         activeSessionsCount == null ? 'تعذّر عدّ الجلسات.' : `جلسات بتحديث حديث ${activeSessionsCount}.`,
         staleSessionsCount == null ? 'تعذّر عدّ الجلسات غير المؤكدة.' :
-          staleSessionsCount ? `استُبعدت ${staleSessionsCount} جلسة بلا تحديث مؤكّد خلال آخر ${receiptWindowMinutes} دقيقة.` : '',
+          staleSessionsCount ? `استُبعدت ${staleSessionsCount} جلسة بلا إيصال حديث من الخادم ضمن مهلة الخدمة (${receipt?.minWindowSeconds}–${receipt?.maxWindowSeconds} ثانية).` : '',
       ].filter(Boolean).join(' '),
     },
     {
@@ -331,6 +332,7 @@ export async function GET(
         accountingTime:sample?.lastReading??null, lastNasAccountingAt:lastAccountingPacketAt,
         attemptStatus:sample?.status??null, sessions:activeSessionsCount,stale:staleSessionsCount,
         lastReceipt:receipt?.lastReceipt??null, receiptWindowMinutes,
+        minWindowSeconds:receipt?.minWindowSeconds??null,maxWindowSeconds:receipt?.maxWindowSeconds??null,
         managementHint:manual?'لا يلزم حساب إدارة لاختبار الكروت.':blocked||(!supported?apiProbe.error:
           !apiProbe.ok?'تحقق من مسار الإدارة والمنفذ المسموح لخادم اللوحة. افحص الراديوس بشكل مستقل.':
           !deep?'استجاب المنفذ فقط. استخدم الفحص الشامل للتحقق من دخول الإدارة.':

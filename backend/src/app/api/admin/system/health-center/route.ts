@@ -10,7 +10,7 @@ import { freshness, freshnessMs, probeHistory } from '@/server/network/router-ob
 import { workloadGuard } from '@/server/runtime/workload-guard';
 import { isDedicatedBackupKeyConfigured } from '@/server/crypto/backup-crypto';
 import { getAppVersion } from '@/server/app-version';
-import { readNasReceipts, receiptWindowMinutes } from '@/server/services/session-freshness';
+import { readNasReceipts } from '@/server/services/session-freshness';
 
 export const dynamic = 'force-dynamic';
 
@@ -190,8 +190,8 @@ export async function GET() {
     const unconfirmedSessions = activeSessions == null ? null : receipts?.unconfirmed ?? 0;
     const interrupted = !!unconfirmedSessions && !activeSessions && !!receipts?.lastReceipt;
     if (unconfirmedSessions) reasons.push(interrupted
-      ? `انقطعت تحديثات جلسات RADIUS منذ ${receiptWindowMinutes} دقيقة أو أكثر. راجع وصول حزم المحاسبة.`
-      : `جلسات بلا تحديث محاسبة مؤكّد خلال آخر ${receiptWindowMinutes} دقيقة (${unconfirmedSessions}).`);
+      ? `انقطعت تحديثات جلسات RADIUS وفق مهلة كل خدمة. راجع وصول حزم المحاسبة.`
+      : `جلسات بلا تحديث محاسبة مؤكّد ضمن مهلة كل خدمة (${unconfirmedSessions}).`);
     const cached = freshness(lastSuccessfulAt, now);
     const observed = local ? cached : sample;
     const incomplete = !matched || !active || !accounting;
@@ -211,6 +211,8 @@ export async function GET() {
     return {
       ...device, connectionMode: vpnClientId ? 'VPN' : 'LAN', severity, reasons, source, reachable,
       activeSessions, unconfirmedSessions, lastReceipt: receipts?.lastReceipt ?? null,
+      receiptWindowMinutes: receipts?.windowMinutes ?? null,
+      minWindowSeconds: receipts?.minWindowSeconds ?? null, maxWindowSeconds: receipts?.maxWindowSeconds ?? null,
       lastAccountingAt, lastSuccessfulAt, lastProbeAt: last?.checkedAt ?? null,
       probeState: last?.state ?? null, latencyMs: null, packetLossPct: null,
       freshness: failed ? 'failed' : interrupted ? 'stale' : observed.freshness, ageMs: observed.ageMs,
@@ -218,6 +220,8 @@ export async function GET() {
   });
 
   const radiusRouters = routersReport.filter(r => r.authMode !== 'local' && r.isActive);
+  const windows = new Set(radiusRouters.flatMap(r=>[r.minWindowSeconds,r.maxWindowSeconds]).filter((v):v is number => v!=null));
+  const receiptWindowMinutes = windows.size===1 ? [...windows][0]/60 : null;
   const unavailable = !inventory || !assignment || (radiusRouters.length > 0 &&
     (!active || !accounting || radiusRouters.some(r => !unique.has(r.nasname))));
   const latestAcctAt = radiusRouters.map(r => r.lastAccountingAt).filter((d): d is string => !!d).sort().at(-1) ?? null;
@@ -248,7 +252,7 @@ export async function GET() {
         status: !dbHealthy ? 'unreachable' : radiusFresh ? 'healthy' : 'degraded',
         labelAr: unavailable ? 'تعذّر استكمال قراءة المحاسبة أو تحديد الراوتر.'
           : !radiusRouters.length ? 'لا يوجد راوتر محاسبة مفعّل ضمن النطاق.'
-          : unconfirmedSessionsTotal ? `توجد جلسات مفتوحة بلا تحديث مؤكّد خلال آخر ${receiptWindowMinutes} دقيقة. استُبعدت من عدد المتصلين.`
+          : unconfirmedSessionsTotal ? `توجد جلسات مفتوحة بلا تحديث مؤكّد ضمن مهلة كل خدمة. استُبعدت من عدد المتصلين.`
           : radiusFresh ? 'توجد حزم محاسبة حديثة لكل الراوترات المفعّلة.'
           : latestAcctAt ? 'توجد أجهزة بلا حزم حديثة خلال 30 دقيقة.' : 'لم تُسجَّل حزم محاسبة بعد.',
       },

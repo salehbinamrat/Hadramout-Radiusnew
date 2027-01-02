@@ -99,11 +99,10 @@ export async function uncertainSlot(db:Pick<PrismaClient,'$queryRaw'>,code:strin
 }
 
 // A row lock serializes competing post-auth callbacks across application workers.
-// The 15s missing-receipt alert is diagnostic. Keep the SQL reservation
-// through a delayed first 60s interim plus 30s for retransmission. If neither
-// Start nor interim arrived, only the lease expires. Never close a radacct
-// row, clear consumption or infer a Stop from the lease timeout.
-const admissionLeaseSeconds = 90;
+// The 15 s alert is diagnostic, not a lease. The installed HotSpot
+// template requests 300 s. Protect a longer observed interval on the
+// *first* NAS and its retransmit allowance. Open accounting always owns
+// its seat even after a worker restart. A timeout never writes a Stop.
 export async function reserveAdmission(
   db: PrismaClient,
   a: Attempt,
@@ -112,24 +111,30 @@ export async function reserveAdmission(
 ) {
   return db.$transaction(
     async (tx) => {
-      const rows = await tx.$queryRaw<{ sharedUsers: number | null }[]>`
-      SELECT (SELECT p.sharedUsers FROM hotspot_profiles p WHERE p.id=v.profileId) AS sharedUsers FROM hotspot_vouchers v
+      const rows = await tx.$queryRaw<{ sharedUsers: number | null; limited: number | bigint }[]>`
+      SELECT (SELECT p.sharedUsers FROM hotspot_profiles p WHERE p.id=v.profileId) AS sharedUsers,
+        EXISTS (SELECT 1 FROM hotspot_profiles p WHERE p.id=v.profileId AND
+          (p.usageQuota>0 OR p.usageDuration>0)) AS limited FROM hotspot_vouchers v
       WHERE v.id=${card.id} AND v.code=${code} AND v.routerId <=> ${card.routerId}
         AND v.pausedAt IS NULL AND v.cancelledAt IS NULL AND v.status IN ('ACTIVE','WAITING','SOLD')
         AND EXISTS (SELECT 1 FROM voucher_nas_access av WHERE av.voucherId=v.id AND av.routerId=${a.routerId})
       FOR UPDATE`;
       if (rows.length !== 1 || rows[0].sharedUsers === null) return 'CHANGED';
-      const max = Number(rows[0].sharedUsers);
-      if (!Number.isSafeInteger(max) || max < 0) return 'CHANGED';
+      const configured = Number(rows[0].sharedUsers);
+      const max = rows[0].limited ? 1 : configured;
+      if (!Number.isSafeInteger(configured) || configured < 0) return 'CHANGED';
       if (max > 0) {
         // One statement snapshot: Start may move a slot from pending to active
         // between separate reads even while we hold the voucher row lock.
         const [slots] = await tx.$queryRaw<{ n: bigint }[]>`
         SELECT
           (SELECT COUNT(*) FROM radacct WHERE username=${code} AND acctstoptime IS NULL) +
-          (SELECT COUNT(*) FROM radius_attempts WHERE voucher_id=${card.id}
-           AND created_at > TIMESTAMPADD(SECOND, ${-admissionLeaseSeconds}, UTC_TIMESTAMP(3))
-           AND outcome IN ('PENDING','ACCEPT') AND accounted_at IS NULL) AS n`;
+          (SELECT COUNT(*) FROM radius_attempts t
+           LEFT JOIN radius_service_intervals i ON i.routerId=t.router_id AND i.service='hotspot'
+           WHERE t.voucher_id=${card.id}
+             AND TIMESTAMPADD(SECOND, GREATEST(300,COALESCE(i.seconds,300)) +
+                  GREATEST(30,COALESCE(i.margin,0)), t.created_at) > UTC_TIMESTAMP(3)
+             AND t.outcome IN ('PENDING','ACCEPT') AND t.accounted_at IS NULL) AS n`;
         if (Number(slots.n) >= max) return await uncertainSlot(tx,code)?'STALE_SESSION':'SIMULTANEOUS_LIMIT';
       }
       await save(tx, a, 'PENDING', card.id);

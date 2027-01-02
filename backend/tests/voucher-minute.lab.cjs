@@ -16,7 +16,7 @@ assert.strictEqual(url.host, '127.0.0.1:3306');
 assert.strictEqual(url.pathname, '/phase3_job');
 assert.ok(!url.search && !url.hash);
 const before = process.argv.includes('--before');
-const db = new PrismaClient({log:[{emit:'event',level:'query'}]});
+const db = new PrismaClient({...fromBackend('./prisma/lab-driver.ts').labDriver(),log:[{emit:'event',level:'query'}]});
 let metrics;
 db.$on('query', event => {
   if (!metrics) return;
@@ -213,7 +213,7 @@ async function partialFailure(){
 }
 
 async function accountingReplay(){
-  await seed(2);
+  await seed(4);
   const ip='192.0.2.88';
   const category='cat-income-hotspot';
   const reference='VOUCHER-'+user(0);
@@ -225,12 +225,15 @@ async function accountingReplay(){
     await db.hotspotVoucher.updateMany({where:{profileId:prefix},data:{
       status:'WAITING',routerId:prefix,firstLoginAt:null,expiresAt:null,snapshotSellingPrice:200,
     }});
+    await db.hotspotVoucher.update({where:{id:user(2)},data:{routerId:null}});
+    await db.hotspotVoucher.update({where:{id:user(3)},data:{createdAt:new Date(+opened+30000)}});
     const base={nasipaddress:ip,acctstarttime:opened,acctupdatetime:opened,acctterminatecause:'',
       calledstationid:'',callingstationid:'',framedipaddress:'192.0.2.99',acctsessiontime:30};
     await db.radacct.createMany({data:[
       {...base,username:user(0),acctsessionid:user(0),acctuniqueid:user(0)},
       {...base,username:user(1),acctsessionid:'hs-sync-'+user(1),acctuniqueid:user(1)},
     ]});
+    await db.radacct.createMany({data:[2,3].map(i=>({...base,username:user(i),acctsessionid:user(i),acctuniqueid:user(i)}))});
     const first=await cron.runHotspotSync();
     assert.deepEqual(first.errors,[]);
     assert.equal(first.activated,1);
@@ -245,12 +248,19 @@ async function accountingReplay(){
     const sales=await db.transaction.findMany({where:{reference}});
     assert.equal(sales.length,1);
     assert.equal(sales[0].amount,200);
-    assert.equal(await db.radacct.count({where:{nasipaddress:ip,acctstoptime:null}}),2);
+    assert.equal(await db.radacct.count({where:{nasipaddress:ip,acctstoptime:null}}),4);
+    for(const i of [2,3]){
+      const excluded=await db.hotspotVoucher.findUniqueOrThrow({where:{id:user(i)}});
+      assert.equal(excluded.status,'WAITING');
+      assert.equal(excluded.firstLoginAt,null);
+      assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user(i)}}),0);
+    }
+    console.log('PASS HRN-01 no global right inferred from null primary or session older than voucher');
     console.log(JSON.stringify({case:'repeated accounting',activated:first.activated,replayed:second.activated,
       sales:sales.length,firstLoginPreserved:true,syntheticIgnored:true,sessionStops:0}));
   } finally {
     await db.transaction.deleteMany({where:{reference}});
-    await db.radacct.deleteMany({where:{acctuniqueid:{in:[user(0),user(1)]}}});
+    await db.radacct.deleteMany({where:{acctuniqueid:{in:[user(0),user(1),user(2),user(3)]}}});
     await clean();
     await db.router.deleteMany({where:{id:prefix}});
     if(fixtureCategory)await db.transactionCategory.deleteMany({where:{id:category}});

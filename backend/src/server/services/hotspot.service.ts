@@ -161,6 +161,8 @@ export async function listVouchers(params: ListVouchersParams) {
 // ─── Generate ─────────────────────────────────────────────────────────────────
 
 export interface GenerateVouchersInput extends RequestedScope {
+  // Only the delegated manager service supplies this opaque idempotency key.
+  managerKey?: string;
   editionRevision?: number;
   keyedIssue?: boolean;
   printLayout?:{templateId:string|null;stamp:string};
@@ -439,7 +441,13 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
       where: { batchCode },
       data: {
         issued, profileSnapshot, ...(designId?{printDesignId:designId}:{}),
-        parts: [...parts, { number: part, count: result.count, rowIds:voucherData.map(v=>v.id!), issuedAt: new Date().toISOString() }],
+        parts: [...parts, { number: part, count: result.count,
+          ...(delegation && !independent && part===1 && total>2000 && data.managerKey && data.scopeIntent ? {
+            resume: { issueKey:data.managerKey, profileId, digest:data.scopeDigest!,
+              intent:{kind:data.scopeIntent.kind,ids:data.scopeIntent.ids},
+              ...(data.pointId ? {pointId:data.pointId} : {}) },
+          } : {}),
+          rowIds:voucherData.map(v=>v.id!), issuedAt: new Date().toISOString() }],
       },
     });
     if (agentId) {

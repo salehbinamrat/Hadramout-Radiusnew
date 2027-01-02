@@ -25,6 +25,8 @@ interface Sample {
   inputBytes: string | null;
   outputBytes: string | null;
   lastReading: string | null;
+  windowSeconds?: number;
+  windowVerified?: boolean;
 }
 interface Report {
   start: string;
@@ -49,6 +51,8 @@ function exportReport(report: Report, expected: number | null) {
     inputBytes: row.inputBytes,
     outputBytes: row.outputBytes,
     lastReading: row.lastReading,
+    windowSeconds: row.windowSeconds,
+    windowVerified: row.windowVerified,
   }));
   const body = JSON.stringify(
     {
@@ -244,6 +248,11 @@ export function RadiusFieldCheck({ routerId }: { routerId: string }) {
                     المصدر <bdi>{r.source}</bdi>
                     {r.differentAddress && ' · يختلف عن عنوان NAS المعلن'}
                   </p>
+                  {r.windowSeconds && (
+                    <p>
+                      مهلة استلام المحاسبة <bdi>{r.windowSeconds}</bdi> ث · {r.windowVerified ? 'موثّقة' : 'افتراضية'}
+                    </p>
+                  )}
                   {r.lastReading && (
                     <>
                       <p>

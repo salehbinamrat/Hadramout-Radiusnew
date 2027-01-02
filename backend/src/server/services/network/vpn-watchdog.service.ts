@@ -2,7 +2,7 @@ import 'server-only';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { Prisma } from '@prisma/client';
-import { recentReceipt, receiptWindowMinutes } from '../session-freshness';
+import { recentReceipt } from '../session-freshness';
 import { prisma } from '@/server/db/client';
 import { logger } from '@/server/logger';
 import { getErrorMessage } from '@/lib/error-utils';
@@ -13,7 +13,6 @@ const PRIMARY_STATE_PATH = '/var/lib/salfanet/vpn-watchdog-state.json';
 const FALLBACK_STATE_PATH = '/tmp/hadramout-vpn-watchdog-state.json';
 const WINDOW_24H_MS = 24 * 60 * 60 * 1000;
 const ALERT_COOLDOWN_MS = 15 * 60 * 1000;
-const ACCOUNTING_LAG_THRESHOLD_MIN = receiptWindowMinutes;
 const DB_SLA_SNAPSHOT_INTERVAL_MS = 60 * 60 * 1000; // persist 1 durable SLA snapshot/hour in activityLog
 const MAX_SAMPLES_PER_PEER = 480; // 3-minute cadence over 24h
 const MAX_PROBED_PEERS = 40;
@@ -219,7 +218,7 @@ async function dispatchDualChannelAlert(
     kind === 'down'
       ? `الراوتر ${peerName} (${vpnIp}) غير متصل منذ أكثر من 3 دقائق (آخر مصافحة: ${ageText}).`
       : kind === 'accounting_lag'
-        ? `نفق ${peerName} (${vpnIp}) متصل، لكن توقفت حزم RADIUS Accounting منذ ${extra?.lagMinutes ?? ACCOUNTING_LAG_THRESHOLD_MIN} دقيقة مع بقاء ${extra?.unconfirmed ?? 0} جلسة غير مؤكدة.`
+        ? `نفق ${peerName} (${vpnIp}) متصل، لكن توقفت حزم RADIUS Accounting منذ ${extra?.lagMinutes ?? '—'} دقيقة مع بقاء ${extra?.unconfirmed ?? 0} جلسة غير مؤكدة.`
         : `عاد الراوتر ${peerName} (${vpnIp}) للاتصال بنجاح (الاستجابة: ${latText}).`;
 
   const telegramHtml =
@@ -238,7 +237,7 @@ async function dispatchDualChannelAlert(
             `<b>الراوتر:</b> ${safeName}`,
             `<b>عنوان النفق:</b> <code>${safeIp}</code>`,
             `<b>الجلسات غير المؤكدة:</b> ${extra?.unconfirmed ?? 0}`,
-            `<b>آخر تحديث محاسبة:</b> قبل ${extra?.lagMinutes ?? ACCOUNTING_LAG_THRESHOLD_MIN} دقيقة`,
+            `<b>آخر تحديث محاسبة:</b> قبل ${extra?.lagMinutes ?? '—'} دقيقة`,
             `النفق متصل لكن حزم Accounting-Interim-Update متوقفة — تحقق من FreeRADIUS ومنفذ 1813 وإعداد interim-update في MikroTik.`,
           ].join('\n')
         : [
@@ -286,6 +285,12 @@ async function dispatchDualChannelAlert(
   } catch (err) {
     logger.warn({ err: getErrorMessage(err), vpnIp }, 'vpn-watchdog web-push alert failed');
   }
+}
+
+// One fresh service must not clear a lag alert for another service on the
+// same peer. The SQL count already applies the window of each open row.
+export function accountingRecovered(acct: { lastReceipt:number; unconfirmed:number }, alertAt:number) {
+  return acct.lastReceipt > alertAt && acct.unconfirmed === 0;
 }
 
 // Only a new accounting receipt can clear an alert. Absence of open
@@ -646,13 +651,13 @@ export async function runVpnTunnelWatchdog(options?: {
       !lastAcctLagAlertAt
     ) {
       await dispatchDualChannelAlert('accounting_lag', peer.name, peer.vpnIp, peer.handshakeAgeSec, latencyMs, {
-        lagMinutes: acct?.lagMinutes ?? ACCOUNTING_LAG_THRESHOLD_MIN,
+        lagMinutes: acct?.lagMinutes,
         unconfirmed: acct?.unconfirmed ?? 0,
       });
       lastAcctLagAlertAt = nowMs;
       accountingAlertsSent += 1;
-    } else if (sendAlerts && lastAcctLagAlertAt && acct && acct.lastReceipt > lastAcctLagAlertAt &&
-               acct.lagMinutes < ACCOUNTING_LAG_THRESHOLD_MIN) {
+    } else if (sendAlerts && isOnline && lastAcctLagAlertAt && acct &&
+               accountingRecovered(acct, lastAcctLagAlertAt)) {
       await dispatchDualChannelAlert('accounting_recovered',peer.name,peer.vpnIp,peer.handshakeAgeSec,latencyMs,{
         lagMinutes: Math.floor((acct.lastReceipt - lastAcctLagAlertAt) / 60_000),
       });

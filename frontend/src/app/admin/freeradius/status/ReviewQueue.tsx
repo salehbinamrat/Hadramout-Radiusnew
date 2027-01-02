@@ -32,6 +32,8 @@ const date = (time: string | null) =>
   time ? new Date(time).toLocaleString('ar-YE', { timeZone: 'Asia/Aden' }) : 'غير متاح';
 export function ReviewQueue({ edit }: { edit: boolean }) {
   const [page, set] = useState<Review>();
+  type Filters = {routerId:string; staleMinutes:number; through?:string};
+  const [retry, setRetry] = useState<Filters>();
   const [message, say] = useState('');
   const [busy, lock] = useState(false);
   const sequence = useRef(0);
@@ -45,21 +47,31 @@ export function ReviewQueue({ edit }: { edit: boolean }) {
     const seq = ++sequence.current;
     lock(true);
     say('');
+    let saved = '';
     try {
+      if (body && 'routerId' in body) {
+        const review = await apiAdmin<Filters & {preview:boolean; message:string}>(url,{
+          method:'POST', body:JSON.stringify({...body,preview:true}),
+        });
+        if (sequence.current !== seq || !review.preview || !window.confirm(review.message+' هل تتابع مطابقة سجلات هذا الراوتر؟')) return;
+        body = { ...body, through: review.through };
+      }
       if (body) {
-        const result = await apiAdmin<{ message?: string; windowSeconds?: number }>(url, {
+        const result = await apiAdmin<{ message?: string; windowSeconds?: number; retry?: Filters }>(url, {
           method: 'POST',
           body: JSON.stringify(body),
         });
         if (sequence.current !== seq) return;
-        say(result.message ?? 'حُفظت مهلة الرصد للخدمة بالثواني ' + result.windowSeconds);
+        if ('routerId' in body) setRetry(result.retry);
+        saved = result.message ?? 'حُفظت مهلة الرصد للخدمة بالثواني ' + result.windowSeconds;
+        say(saved);
       }
       const latest = await apiAdmin<Review>(url + '?after=' + after);
       if (sequence.current === seq) set(latest);
     } catch {
       if (sequence.current === seq) {
         set(undefined);
-        say('تعذّر التحقق. راجع التفويض وهوية الجهاز ثم أعد المحاولة.');
+        say(saved ? saved+' تعذّر تحديث القائمة.' : 'تعذّر التحقق. راجع التفويض وهوية الجهاز ثم أعد المحاولة.');
       }
     } finally {
       if (sequence.current === seq) lock(false);
@@ -75,6 +87,9 @@ export function ReviewQueue({ edit }: { edit: boolean }) {
         إعادة فحص الجلسات
       </button>
       <div role="status">{busy ? 'جارٍ التحقق…' : message}</div>
+      {edit && retry && <button disabled={busy} className="text-primary underline" onClick={() => run('0',retry)}>
+        استئناف مطابقة السجلات المتبقية
+      </button>}
       {page && (
         <>
           <p>القراءة بتوقيت عدن · {date(page.measuredAt)}</p>
@@ -97,14 +112,11 @@ export function ReviewQueue({ edit }: { edit: boolean }) {
                 الاستهلاك المثبت · رفع {r.input ?? '—'} بايت · تنزيل {r.output ?? '—'} بايت · {r.seconds ?? '—'}{' '}
                 ثانية
               </p>
-              {edit && r.reviewable && (
+              {edit && r.routerId && r.reviewable && (
                 <button
                   disabled={busy}
                   className="font-semibold text-primary underline"
-                  onClick={() => {
-                    if (window.confirm('مطابقة جميع السجلات القديمة المؤهلة لهذا الراوتر بعد مهلة الأمان؟'))
-                      run('0', { routerId: r.routerId, staleMinutes: 15 });
-                  }}
+                  onClick={() => run('0', { routerId: r.routerId, staleMinutes: 15 })}
                 >
                   مطابقة سجلات هذا الراوتر
                 </button>

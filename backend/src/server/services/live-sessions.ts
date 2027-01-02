@@ -36,9 +36,11 @@ export async function readLiveSessionPage(db: PrismaClient, scope: OperatorScope
   const joins = sessionSource(scope, routerId, ips, type, search);
   const fresh = recentReceipt(now);
   return db.$transaction(async tx => {
-    const [t] = await tx.$queryRaw<Array<ReceiptCounts & { ppp:bigint; up:bigint; down:bigint }>>`
+    const [t] = await tx.$queryRaw<Array<ReceiptCounts & { ppp:bigint; pppUsers:bigint; hotspotUsers:bigint; up:bigint; down:bigint }>>`
       SELECT ${receiptColumns(now)},
         COUNT(CASE WHEN ${fresh} THEN u.id END) AS ppp,
+        COUNT(DISTINCT CASE WHEN ${fresh} THEN u.id END) AS pppUsers,
+        COUNT(DISTINCT CASE WHEN ${fresh} AND u.id IS NULL THEN v.id END) AS hotspotUsers,
         SUM(CASE WHEN ${fresh} THEN a.acctinputoctets END) AS up,
         SUM(CASE WHEN ${fresh} THEN a.acctoutputoctets END) AS down ${joins}`;
     const total = Number(t.recent);
@@ -48,6 +50,6 @@ export async function readLiveSessionPage(db: PrismaClient, scope: OperatorScope
       where:{radacctid:{in:page.map(p=>p.radacctid)}},
       orderBy:[{acctstarttime:'desc'},{radacctid:'desc'}],take:limit,
     }) : [];
-    return { rows,total,receipts:receiptSummary(t),pppoe:Number(t.ppp),hotspot:total-Number(t.ppp),upload:Number(t.up??0),download:Number(t.down??0) };
+    return { rows,total,uniqueAccounts:Number(t.pppUsers)+Number(t.hotspotUsers),receipts:receiptSummary(t),pppoe:Number(t.ppp),hotspot:total-Number(t.ppp),upload:Number(t.up??0),download:Number(t.down??0) };
   }, { isolationLevel:'RepeatableRead' });
 }

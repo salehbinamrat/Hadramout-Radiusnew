@@ -9,6 +9,7 @@ import {git} from './publisher-repository.mjs';
 import {UNIFIED45} from './dell42-maintenance-permit.mjs';
 
 const release50='7fc99f05ede7aeb2f23cdc305352144afb9ed9a1';
+const auditBase='89ad15ce0d60259458e57b491b74785d452b0e67';
 export const control = 'c45221113e0d653cb1bd027f7307bec41bd06634';
 export function checkDelegationBoundary(target) {
   assert.match(target, /^[0-9a-f]{40}$/);
@@ -27,18 +28,42 @@ export function checkDelegationBoundary(target) {
   git(['merge-base','--is-ancestor',release50,target]);
   const parents=git(['show','-s','--format=%P',target]).split(' ');
   if(parents.length===2){
-    assert.equal(parents[0],release50);
+    assert.equal(parents[0],auditBase);
     assert.equal(git(['rev-parse',parents[1]+'^{tree}']),git(['rev-parse',target+'^{tree}']));
-    git(['merge-base','--is-ancestor',release50,parents[1]]);
+    git(['merge-base','--is-ancestor',auditBase,parents[1]]);
   } else assert.equal(parents.length,1);
   // The signed control is still pinned to #38. Explicitly allow only this
   // reviewed protected delta in the *lab*. Never authorize the new tree.
   const next=new Map(finalRoots);
   next.set('backend/src/server/services/radius','8d9b283cac40e5084844f663cef7a9062b4cac93');
-  checkStep(release50,target,[...next],[
+  git(['merge-base','--is-ancestor',auditBase,target]);
+  assert.equal(git(['show','-s','--format=%P',auditBase]),release50);
+  checkStep(release50,auditBase,[...next],[
     ['backend/src/server/services/radius/attempts.ts','c7dc10e7af586694dbc816d71fc376978402dc70','3c2311741562ad76cadefdfd64d2371be73df3f0'],
     ['backend/src/server/services/radius/import-stock.ts','1c26ad41c8b314e1675bd47fb2d7defa27ddd146','37815e8394536cb27922fb6f60f730ef88f863f2'],
     ['scripts/dell42-worker-guest.sh','6355a038bedc3b430512926e71946bff0527a412','04d21f809537865246caa39b800dfebc3a757b82'],
+  ],[...maintenanceChanges.map(([path])=>path),'scripts/dell42-supervisor-exchange.py','scripts/dell42-radius-site.py']);
+  // The audit may only change these pinned inputs. No new update authority.
+  next.set('backend/src/server/services/radius','76440a0ddf97ff9fa228fd7b3ce477139219064a');
+  next.set('backend/src/app/api/radius','b8e3cf4448c254524eee7f2d2477c6de27ca93cc');
+  next.set('backend/src/server/services/voucher-access.ts','6617db900bba3389863fae7c8225ff10ad81bc13');
+  checkStep(auditBase,target,[...next],[
+    ['backend/src/app/api/network/routers/[id]/diagnostics/route.ts','eea692afe6bc43d3117e7a61463eb2475dd4c261','d19370fdbaf041a2b12ebd2e3ed4e4a4b35f37f6'],
+    ['backend/src/app/api/radius/accounting/route.ts','cdc49f11663cd8758901d629d0ca9365aed5112c','11453603434f790c322ae85665821d51cc1b2770'],
+    ['backend/src/app/api/radius/post-auth/route.ts','8013337cd79ae4814eb233233ebb36a5f9070483','4491089b96c61a881d1da2a6bf5a6cc3f0cff8d5'],
+    ['backend/src/server/services/mikrotik/hotspot-profile.service.ts','ef50699c2bc7c032cfdd46e57e2269beb9e3056b','067e4c13c9a3772577a7330f4478eb4334242b1d'],
+    ['backend/src/server/services/network/vpn-watchdog.service.ts','d4c4e8252c2407d521ba3b627b21a00f67af7aa0','b060f9d17d3ba3459d7de58161ca04e597c4ae3b'],
+    ['backend/src/server/services/radius/accounting-evidence.ts','1de6bbc332355996e5ad88782ff53946381891e9','edba9bf6150bf0ba4f15557510cc4a0134dad3cd'],
+    ['backend/src/server/services/radius/attempts.ts','3c2311741562ad76cadefdfd64d2371be73df3f0','acaf19569a4503aac50ebe822c8e25ef6d0149b1'],
+    ['backend/src/server/services/radius/field-check.ts','88e21a7a2224621aac2c0136e07bcc8a03a0c05d','0f8b7cb7407371be8ab8b06c831f12487405d8cb'],
+    ['backend/src/server/services/radius/hotspot-sync.service.ts','abdb09d7a7318bf7b1285db7eb3d349b03fe5610','d8198bbc95696679c6319260623e08de8636c72e'],
+    ['backend/src/server/services/radius/intervals.ts','163924a57b79a28518cada53a41db2c04dbc9d42','df7e60981a1cadf3e4950cf6130eb3f7c1b6fb66'],
+    ['backend/src/server/services/radius/pppoe-session-sync.ts','7a926d73f005a2981679e8c1d5c53fdd7efacc20','00a6e827ffb1b60e82862f8d3ffdfa785dcdb2bc'],
+    ['backend/src/server/services/radius/stale-sessions.ts','0e1fd7523bd25e797b62475c0d11681ffa8072ff','36d11600108df6c534cbb6283ae0064d1108f565'],
+    ['backend/src/server/services/radius/target.ts','c1fb9fab2362703dff810115cda177fa02b4b34a','81170f3be42e57de71422cf6f4bb34880b1d9e69'],
+    ['backend/src/server/services/radius/verified-disconnect.ts','cd56c093c5af0b6581f7f8c0a74353141e6f996d','6efe64dd761bb8ecb38d9f3ccb4ce3a4afd085f5'],
+    ['backend/src/server/services/radius/voucher-activation.ts','a022400348c2b492499c553c20d5008cea58ad5b','090724afe66467bb54b212c444e8d42664d55447'],
+    ['backend/src/server/services/voucher-access.ts','206d0ef5d7b500d162abfbe5bbb048d11d222000','6617db900bba3389863fae7c8225ff10ad81bc13'],
   ],[...maintenanceChanges.map(([path])=>path),'scripts/dell42-supervisor-exchange.py','scripts/dell42-radius-site.py']);
   const hold=spawnSync(process.execPath,[
     'scripts/verify-dell42-maintenance.mjs','transition50',UNIFIED45.baseline,target,

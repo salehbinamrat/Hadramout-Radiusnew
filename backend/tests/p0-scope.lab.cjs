@@ -83,17 +83,36 @@ async function main(){
  assert.deepEqual([...slots].sort(),['OK','SIMULTANEOUS_LIMIT'])
  // Move only the synthetic receipt clock. A second NAS must not get the
  // same quota before the first delayed Start, even after a worker restart.
- for(const seconds of [14,16,30,60]){
+ for(const seconds of [14,15,16,30,60,89,90,91,150,299,300,329]){
    assert.equal(await db.$executeRaw`UPDATE radius_attempts SET created_at=TIMESTAMPADD(SECOND,${-seconds},UTC_TIMESTAMP(3)), outcome='ACCEPT' WHERE voucher_id=${card.id}`,1)
    assert.equal(await reserve(slots[0]==='OK'?3:1),'SIMULTANEOUS_LIMIT','delayed start '+seconds)
  }
- await db.$executeRaw`UPDATE radius_attempts SET created_at=UTC_TIMESTAMP(3)-INTERVAL 91 SECOND WHERE voucher_id=${card.id}`
+ await db.$executeRaw`UPDATE radius_attempts SET created_at=UTC_TIMESTAMP(3)-INTERVAL 331 SECOND WHERE voucher_id=${card.id}`
  assert.deepEqual((await Promise.all([reserve(3),reserve(1)])).sort(),['OK','SIMULTANEOUS_LIMIT'])
+ const {recordInterval}=require('../src/server/services/radius/intervals.ts')
+ const [holder]=await db.$queryRaw`SELECT router_id AS nas FROM radius_attempts WHERE voucher_id=${card.id} AND outcome='PENDING'`
+ const change=seconds=>recordInterval(db,'s',{routerId:holder.nas,service:'hotspot',seconds,margin:45,missed:3,confirmed:true})
+ await change(600)
+ await db.$executeRaw`UPDATE radius_attempts SET created_at=UTC_TIMESTAMP(3)-INTERVAL 600 SECOND WHERE voucher_id=${card.id}`
+ await assert.rejects(change(120),/Pending HotSpot admission/)
+ assert.equal(await reserve(holder.nas==='r1'?3:1),'SIMULTANEOUS_LIMIT')
+ const live={username:card.code,nasipaddress:ipa(Number(holder.nas.slice(1))),acctsessionid:'delayed',acctuniqueid:'d'.repeat(32),
+   acctstarttime:new Date(),acctupdatetime:new Date(),acctterminatecause:'',calledstationid:'',callingstationid:'',framedipaddress:'192.0.2.99'}
+ await db.radacct.create({data:live})
+ await db.$executeRaw`UPDATE radius_attempts SET created_at=UTC_TIMESTAMP(3)-INTERVAL 646 SECOND WHERE voucher_id=${card.id}`
+ assert.equal(await reserve(holder.nas==='r1'?3:1),'SIMULTANEOUS_LIMIT')
+ await db.radacct.updateMany({where:{acctuniqueid:live.acctuniqueid},data:{acctstoptime:new Date()}})
+ await change(120)
+ assert.equal(await reserve(holder.nas==='r1'?3:1),'OK')
+ console.log('PASS HRN-02 attested 600+45, no premature shortening, live SQL session outlasts lease, Stop frees seat')
  console.log('PASS M28 M29 delayed Start, expiry, one replacement slot across two NAS')
  await db.hotspotProfile.update({where:{id:'prof'},data:{sharedUsers:2}})
  const multi=i=>reserveAdmission(db,attempt('r'+i,ipa(i),ipa(i),Date.now()),{id:owner.card.id,routerId:owner.card.routerId},owner.card.code)
- assert.deepEqual(await Promise.all([multi(1),multi(3)]),['OK','OK'])
- await db.hotspotProfile.update({where:{id:'prof'},data:{sharedUsers:1}})
+ assert.deepEqual((await Promise.all([multi(1),multi(3)])).sort(),['OK','SIMULTANEOUS_LIMIT'])
+ await db.hotspotProfile.update({where:{id:'prof'},data:{usageQuota:null}})
+ assert.equal(await multi(1),'OK')
+ assert.equal(await multi(3),'SIMULTANEOUS_LIMIT')
+ await db.hotspotProfile.update({where:{id:'prof'},data:{sharedUsers:1,usageQuota:1048576000n}})
  console.log('PASS concurrent single and double device slots')
  const start=performance.now()
  const first={...data,batchCode:'BATCH-'+randomUUID().replaceAll('-','').slice(0,24),part:1,quantity:2000,totalQuantity:2001}

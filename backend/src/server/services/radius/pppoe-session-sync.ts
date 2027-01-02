@@ -29,7 +29,8 @@ const MAX_READERS = 4;
 const READ_MARGIN = 35_000;
 const PAGE_MARGIN = 18_000;
 type Reviewer = { id:string; role:string };
-export type PppoeSyncOptions = { routerIds?: readonly string[]; deadlineMs?: number; reviewer?:Reviewer };
+export type ReviewBounds = { previewOnly?: boolean; through?: bigint };
+export type PppoeSyncOptions = ReviewBounds & { routerIds?: readonly string[]; deadlineMs?: number; reviewer?:Reviewer };
 const routerFields = {
   id: true, name: true, nasname: true, ipAddress: true, authMode: true,
   isActive: true, updatedAt: true, connection:{select:{service:true, revision:true, source:true}},
@@ -47,6 +48,8 @@ export type PppoeRouterObservation = {
   id: string; name: string; ok: boolean; readAt: string | null; active: number | null;
   total: number; synced: number; closed: number; orphaned: number; skipped: number;
   issue?: string;
+  candidates: number;
+  remaining: number | null;
 };
 
 const normalize = (name: string) => name.trim().toLowerCase();
@@ -195,11 +198,11 @@ async function reconcilePage(
  * also excludes backdated starts inserted while an earlier NAS is polled. */
 async function observeRouter(
   db: PrismaClient, router: Nas, targets: ReadonlyMap<string, Nas>, readActive: ReadActive,
-  deadlineMs: number, ceiling: bigint, staleMinutes?: number, reviewer?:Reviewer,
+  deadlineMs: number, ceiling: bigint, staleMinutes?: number, reviewer?:Reviewer, previewOnly=false,
 ) {
   const sample: PppoeRouterObservation = {
     id: router.id, name: router.name, ok: false, readAt: null, active: null,
-    total: 0, synced: 0, closed: 0, skipped: 0, orphaned: 0,
+    total: 0, synced: 0, closed: 0, skipped: 0, orphaned: 0, candidates: 0, remaining: null,
   };
   if (deadlineMs - Date.now() < READ_MARGIN * (staleMinutes ? 2 : 1)) {
     sample.issue = 'لم يتبقّ وقت كافٍ لقراءة الجهاز. بقيت السجلات دون إغلاق.';
@@ -261,19 +264,26 @@ async function observeRouter(
       return rows;
     }
 
-    // RouterOS .id is unrelated to Acct-Session-Id. Preserve every matching
-    // identity seen on either read. A failed confirmation prevents all writes.
-    if (includeCards && !candidates.length) { sample.total = inspected; sample.orphaned = unknown; sample.ok = true; return sample; }
-    const active = await poll();
-    const names = new Set(active.map(s => normalize(s.username)));
-    const missing = candidates.filter(row => {
-      if (names.has(normalize(row.username))) return false;
-      // A local UTC receipt protects backdated packets. An older installation
-      // may lack it. Even then, age only selects candidates for two NAS reads.
+    // Preview uses this same selection, including ownership and the verified
+    // receipt window. It never contacts the NAS or enters a write transaction.
+    const aged = candidates.filter(row => {
       const interval = Math.max(0, row.acctinterval ?? 0);
       const last = Math.max(+(row.receivedAt ?? 0), +(row.acctupdatetime ?? 0), +(row.acctstarttime ?? 0));
       return last > 0 && +observed - last > Math.max(grace, interval * 3_000);
     });
+    sample.candidates = aged.length;
+    if (previewOnly || (includeCards && !aged.length)) {
+      sample.total = inspected;
+      sample.orphaned = unknown;
+      sample.ok = true;
+      sample.remaining = sample.issue ? null : aged.length;
+      return sample;
+    }
+    // RouterOS .id is unrelated to Acct-Session-Id. Preserve every matching
+    // identity seen on either read. A failed confirmation prevents all writes.
+    const active = await poll();
+    const names = new Set(active.map(s => normalize(s.username)));
+    const missing = aged.filter(row => !names.has(normalize(row.username)));
     if (missing.length) {
       // Separate connections and read rounds. Never retain a transaction
       // during the transport calls or the settling period.
@@ -289,12 +299,17 @@ async function observeRouter(
     sample.ok = true;
     sample.synced = candidates.filter(row => names.has(normalize(row.username))).length;
     const absent = missing.filter(row => !names.has(normalize(row.username)));
+    sample.remaining = sample.issue ? null : absent.length;
     for (let i = 0; i < absent.length; i += PAGE_SIZE) {
       if (deadlineMs - Date.now() < PAGE_MARGIN) {
         sample.issue = 'انتهت مهلة المطابقة. بقيت الصفحات غير المفحوصة دون تغيير.';
         break;
       }
-      sample.closed += await reconcilePage(db, router, ips, absent.slice(i, i + PAGE_SIZE), observed, includeCards,reviewer);
+      const group = absent.slice(i, i + PAGE_SIZE);
+      sample.closed += await reconcilePage(db, router, ips, group, observed, includeCards,reviewer);
+      // Move the cursor only after commit. An Interim/Stop that beat us to a
+      // row is not a failed page and must not be retried from the old snapshot.
+      if (sample.remaining !== null) sample.remaining -= group.length;
     }
   } catch {
     sample.issue = sample.ok ? 'تعذّر استكمال مطابقة الجلسات. راجع سجل الجلسات قبل إعادة المحاولة.'
@@ -334,7 +349,7 @@ async function reconcile(
   const selected = options?.routerIds ? new Set(options.routerIds) : null;
   const totals = {
     total: 0, synced: 0, closed: 0, orphaned: 0, skipped: 0, created: 0,
-    succeeded: 0, failed: 0, errors, routers,
+    succeeded: 0, failed: 0, errors, routers, through: "0", candidates: 0, remaining: 0 as number | null,
   };
   if (selected && !selected.size) return totals;
 
@@ -356,15 +371,20 @@ async function reconcile(
   const last = await db.radacct.findFirst({
     where: { acctstoptime: null }, orderBy: { radacctid: 'desc' }, select: { radacctid: true },
   });
+  const maximum = last?.radacctid ?? 0n;
+  const ceiling = options?.through !== undefined && options.through < maximum ? options.through : maximum;
+  totals.through = ceiling.toString();
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(MAX_READERS, devices.length) }, async () => {
     while (next < devices.length) {
       const index = next++;
-      routers[index] = await observeRouter(db, devices[index], targets, readActive, deadlineMs, last?.radacctid ?? 0n, staleMinutes, options?.reviewer);
+      routers[index] = await observeRouter(db, devices[index], targets, readActive, deadlineMs, ceiling, staleMinutes, options?.reviewer, options?.previewOnly);
     }
   }));
   for (const sample of routers) {
     totals.total += sample.total;
+    totals.candidates += sample.candidates;
+    totals.remaining = sample.remaining === null || totals.remaining === null ? null : totals.remaining + sample.remaining;
     totals.synced += sample.synced;
     totals.closed += sample.closed;
     totals.skipped += sample.skipped;

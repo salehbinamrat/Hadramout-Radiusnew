@@ -1,4 +1,5 @@
 'use client'
+import { requestId } from '@/lib/request-id';
 
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {ShieldCheck, RefreshCw} from 'lucide-react'
@@ -131,7 +132,7 @@ export function MobileCertificate(){
     if(location.protocol!=='https:'||!crypto.randomUUID){
       setMessage('افتح لوحة الإدارة عبر قناة HTTPS موثوقة قبل إدخال بيانات التحقق.');return
     }
-    const id=crypto.randomUUID()
+    const id=requestId()
     const form=new FormData(e.currentTarget)
     e.currentTarget.reset()
     setRole(undefined);clearPairings();setConfirm(undefined);setTrusted(false)

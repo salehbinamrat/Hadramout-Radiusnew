@@ -40,6 +40,20 @@ export async function recordInterval(db: PrismaClient, actorId: string, input: u
       const service = nas.connection?.service;
       if (service && service !== 'both' && service !== (x.service === 'hotspot' ? 'hotspot' : 'ppp'))
         throw Error('Service mismatch');
+      if (x.service === 'hotspot') {
+        // A newly measured, shorter interval cannot retroactively release a
+        // seat granted under a longer one. SERIALIZABLE keeps this decision
+        // and the parameter change in a single ordered transaction.
+        const lease = Math.max(x.seconds, 300) + Math.max(x.margin, 30);
+        const pending = await tx.$queryRaw<Array<{id:string}>>`
+          SELECT t.id FROM radius_service_intervals i JOIN radius_attempts t ON t.router_id=i.routerId
+          WHERE i.routerId=${x.routerId} AND i.service='hotspot'
+            AND GREATEST(300,i.seconds)+GREATEST(30,i.margin)>${lease}
+            AND t.outcome IN ('PENDING','ACCEPT') AND t.accounted_at IS NULL AND t.voucher_id IS NOT NULL
+            AND TIMESTAMPADD(SECOND,GREATEST(300,i.seconds)+GREATEST(30,i.margin),t.created_at)>UTC_TIMESTAMP(3)
+          LIMIT 1`;
+        if (pending.length) throw Error('Pending HotSpot admission');
+      }
       await tx.$executeRaw`INSERT INTO radius_service_intervals(routerId,service,seconds,missed,margin,verifiedAt,actorId)
       VALUES (${x.routerId},${x.service},${x.seconds},${x.missed},${x.margin},UTC_TIMESTAMP(3),${user.id})
       ON DUPLICATE KEY UPDATE seconds=VALUES(seconds),missed=VALUES(missed),margin=VALUES(margin),

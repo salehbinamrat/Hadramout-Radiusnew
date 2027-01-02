@@ -303,24 +303,6 @@ async function main() {
   assert.equal((await issue(ctx, app, body)).replayed, true);
   const outputReceipt = async (token, reprint) => call('pdf', { batchCode: body.batchCode, reprint }, token);
   await db.voucherTemplate.update({where:{id:'p'},data:{routerId:'r4'}});
-  const foreignPdf = await outputReceipt(token,false);
-  assert.equal(foreignPdf.status,403);
-  assert.equal(foreignPdf.headers.has('content-disposition'),false);
-  assert.equal((await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:body.batchCode}})).printCount,0);
-  await db.voucherTemplate.update({where:{id:'p'},data:{routerId:null}});
-  console.log('PASS T11 foreign template refused before first PDF or print claim');
-  for (const reprint of [false, true]) {
-    const reply = await outputReceipt(token, reprint);
-    assert.equal(reply.status, 200);
-    assert.equal(reply.headers.get('content-type'), 'application/pdf');
-    assert.equal(
-      Buffer.from(await reply.arrayBuffer())
-        .subarray(0, 4)
-        .toString(),
-      '%PDF',
-    );
-  }
-  assert.equal((await db.voucherIssueBatch.findUnique({ where: { batchCode: body.batchCode } })).printCount, 2);
   const staff = async (username, grants) => {
     const entry = await admin({ ...data, person: { ...person, username }, policy: { ...policy, grants } });
     return db.$transaction((tx) => newSession(tx, entry.userId, entry.id, 'app'));
@@ -336,6 +318,44 @@ async function main() {
     'printonly',
     printing.map((op) => rule(op, ['r1', 'r2', 'r3'])),
   );
+  const checkHistory = async () => {
+    const res = await call('batches', { page: 1 }, printer);
+    assert.equal(res.status, 200);
+    return (await res.json()).batches.find(b=>b.batchCode===body.batchCode);
+  };
+  const wrongTemplate=await checkHistory();
+  assert.equal(wrongTemplate.printable,false);
+  assert.ok(wrongTemplate.reason);
+  const foreignPdf = await outputReceipt(token,false);
+  assert.equal(foreignPdf.status,403);
+  assert.equal(foreignPdf.headers.has('content-disposition'),false);
+  assert.equal((await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:body.batchCode}})).printCount,0);
+  await db.voucherTemplate.update({where:{id:'p'},data:{routerId:null}});
+  const previousPdf=process.env.VOUCHER_PDF_ENABLED;
+  try{
+    process.env.VOUCHER_PDF_ENABLED='false';
+    const disabled=await checkHistory();
+    assert.equal(disabled.printable,false);
+    assert.match(disabled.reason,/PDF/);
+  }finally{
+    if(previousPdf===undefined)delete process.env.VOUCHER_PDF_ENABLED;
+    else process.env.VOUCHER_PDF_ENABLED=previousPdf;
+  }
+  assert.equal((await checkHistory()).printable,true);
+  console.log('PASS HRN-13 disabled PDF or foreign template not offered in delegated history; restored on correct scope');
+  console.log('PASS T11 foreign template refused before first PDF or print claim');
+  for (const reprint of [false, true]) {
+    const reply = await outputReceipt(token, reprint);
+    assert.equal(reply.status, 200);
+    assert.equal(reply.headers.get('content-type'), 'application/pdf');
+    assert.equal(
+      Buffer.from(await reply.arrayBuffer())
+        .subarray(0, 4)
+        .toString(),
+      '%PDF',
+    );
+  }
+  assert.equal((await db.voucherIssueBatch.findUnique({ where: { batchCode: body.batchCode } })).printCount, 2);
   const narrow = await staff(
     'limitedprinter',
     printing.map((op) => rule(op, ['r1'])),

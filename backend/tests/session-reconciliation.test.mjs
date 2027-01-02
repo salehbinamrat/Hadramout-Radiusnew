@@ -201,13 +201,14 @@ test('hotspot preserves completed batches if a later batch and the final count f
       acquireCronLock: async () => 'fixture', startHeartbeat: () => null, releaseCronLock: async () => {},
     },
     '@/server/services/mikrotik/hotspot-voucher.service': { fetchAllVoucherStatusesFromMikrotik: async () => ({ results: [] }) },
-    '@/server/services/voucher-access': { retryRetiredVouchers: async () => {} },
+    '@/server/services/voucher-access': { retryRetiredVouchers: async () => {}, disconnectExpiredVoucherSessions: async () => ({disconnected:2}) },
     '@/server/services/voucher-protection': {purgeAttempts: async () => cleanup.push('attempts protected and purged')},
     '@/server/services/radius/hotspot-sync.service': {
       syncVoucherStatusFromRadius: async () => ({ activated: 3, expired: 6, errors: [] }),
     },
   });
   const hotspot = await jobs.runHotspotSync();
+  assert.equal(hotspot.expiryAcks,2);
   assert.equal(cleanup.length,2);
   assert.equal(cleanup[0],'attempts protected and purged');
   assert.match(cleanup[1],/DELETE FROM cron_lock WHERE job_key LIKE 'card!_dc!_%' ESCAPE '!'\s+AND expires_at <= UTC_TIMESTAMP\(3\) ORDER BY job_key LIMIT 5000/);
@@ -394,4 +395,68 @@ test('an identity boundary before or during double reads protects earlier sessio
     assert.equal(rows[0].acctstoptime,null);
     if (!before) assert.equal(result.failed,1);
   }
+});
+
+test('router-scoped preview excludes unrelated and fresh rows, returns the committed prefix on a page fault and retries only open rows', async () => {
+  const rows = Array.from({length:501}, (_,i) => row(i+1));
+  rows.push(row(502,{receivedAt:clock()}),row(503,{nasipaddress:other.addresses[0]}));
+  const {db,writes}=fixture(rows);
+  let calls=0,tx=0;
+  const read=async id=>{assert.equal(id,nas.id); calls++; return []};
+  db.$transaction=async fn=>{ if(++tx===2) throw Error('injected rollback'); return fn(db); };
+  const {reconcileStaleSessions}=load('../src/server/services/radius/pppoe-session-sync.ts',{'./target':target});
+  const {POST}=load('../src/app/api/freeradius/cleanup-stale/route.ts',{
+    '@/server/services/radius/review-queue':{},'@/server/services/radius/intervals':{},
+    '@/server/db/client':{prisma:db},'@/server/services/radius/pppoe-session-sync':{},
+    'next/server':{NextResponse:Response},
+    '@/server/middleware/api-auth':{requirePermission:async()=>({authorized:true,userId:'a',session:{user:{role:'SUPER_ADMIN'}}})},
+    '@/server/middleware/operation-access':{requireGlobalOperation:x=>x},
+    '@/server/services/radius/stale-sessions':{configuredGrace:()=>15,
+      inspectStaleSessions:(minutes,reviewer,routerId,options)=>reconcileStaleSessions(db,read,read,minutes,{...options,routerIds:[routerId],reviewer})},
+  });
+  const call=body=>POST({text:async()=>JSON.stringify({routerId:nas.id,staleMinutes:15,...body})});
+  const preview=await (await call({preview:true})).json();
+  assert.equal(preview.opened,502);
+  assert.equal(preview.candidates,501);
+  assert.equal(calls,0);
+  assert.equal(writes.length,0);
+  rows.push(row(504));
+  const partial=await call({through:preview.through});
+  assert.equal(partial.status,207);
+  const result=await partial.json();
+  assert.equal(result.cleanedStale,500);
+  assert.equal(result.partial,true);
+  assert.equal(result.remaining,1);
+  assert.equal(result.skipped,2);
+  assert.equal(calls,4);
+  const retry=await (await call(result.retry)).json();
+  assert.equal(retry.cleanedStale,1);
+  assert.equal(retry.remaining,0);
+  assert.equal(calls,8);
+  assert.deepEqual(rows.filter(r=>!r.acctstoptime).map(r=>r.username),['u502','u503','u504']);
+});
+
+test('session list eligibility is stricter than presence, and never grants control over a roaming or system card', () => {
+  const card={routerId:'nas',createdAt:new Date(+clock()-120000)};
+  const base={username:'TEST',acctsessionid:'S1',acctuniqueid:'U1',acctstarttime:clock()};
+  const reason=(voucher,ppp=null,control=true,unique=true,session=base)=>
+    target.sessionDisconnectReason(control,unique,'nas',session,ppp,voucher);
+  assert.equal(reason(card),null);
+  assert.equal(reason(null,card),null);
+  for(const denied of [reason({...card,routerId:null}),reason({...card,routerId:'other'}),reason(null),
+    reason(card,card),reason(card,null,false),reason(card,null,true,false),reason(card,null,true,true,{...base,acctstarttime:null})]){
+    assert.ok(denied && !denied.includes('TEST'));
+  }
+});
+
+test('VPN recovery requires a new trusted receipt and no unresolved service, independent of the old 15 minute default', () => {
+  const { accountingRecovered } = load('../src/server/services/network/vpn-watchdog.service.ts',{
+    'server-only':{},'node:fs/promises':{},'node:path':{},'@prisma/client':{},'../session-freshness':{},
+    '@/server/db/client':{},'@/server/crypto/secret-vault':{},'./vpn-ctl.service':{},
+  });
+  const reported={lastReceipt:1200000,unconfirmed:0};
+  assert.equal(accountingRecovered(reported,1200000),false);
+  assert.equal(accountingRecovered({...reported,unconfirmed:1},1190000),false);
+  assert.equal(accountingRecovered(reported,1190000),true);
+  assert.equal(accountingRecovered(reported,0),true);
 });

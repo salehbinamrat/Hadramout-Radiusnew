@@ -1,0 +1,62 @@
+89ad15c / baseline + regression cases before repair
+✖ HRN 8 reboot evidence belongs to the dispatch window, never a later unrelated boot (4.717764ms)
+✖ HRN 8 exact association encodings only; no AP, disconnected or missing link signal (0.731099ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 6
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 730.495593
+bootConfirmed true
+written status after 30min, new uptime 5s CONFIRMED
+web same-origin missing Content-Length 413 { error: 'حجم طلب غير مقبول' }
+mode=sta,associated=1,signal=-58 -58 null { linked: null, signal: null, uptime: null }
+mode=sta,associated=true,signal=-58 -58 null { linked: null, signal: null, uptime: null }
+
+Isolated handler and timer probes after repairs
+bootConfirmed false
+written status after 30min, new uptime 5s UNKNOWN
+web same-origin missing Content-Length 200 { success: true, stage: 'verified' }
+mode=sta,associated=1,signal=-58 -58 true { linked: true, signal: -58, uptime: null }
+mode=sta,associated=true,signal=-58 -58 true { linked: true, signal: -58, uptime: null }
+
+Chromium • synthetic API • previous stylesheet
+PASS device panel, grants, confirmation, isolated fallback, RTL 180
+PASS device panel, grants, confirmation, isolated fallback, RTL 360
+PASS device panel, grants, confirmation, isolated fallback, RTL 390
+PASS device panel, grants, confirmation, isolated fallback, RTL 768
+PASS device panel, grants, confirmation, isolated fallback, RTL 1280
+PASS device panel, grants, confirmation, isolated fallback, RTL 1440
+
+Devices • isolated transport + MariaDB before final scope addition
+11.8.9-MariaDB-0+deb13u1 from Debian
+PASS HRN 7 restored Ping-only after POLICY, without SSH or unblocking before authorization
+✔ HRN 6 identical private addresses must have distinct sealed routes, sites and owners (129.645444ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4692.97979
+
+Node tests • antenna-* and device-operations after scope addition
+✔ HRN 7 lengthless JSON is measured in bytes, cross-origin and forged lengths are rejected (48.066142ms)
+✔ HRN 6 isolated site cannot be bypassed via legacy discovery or browser handoff (4.128176ms)
+✔ HRN 8 reboot evidence belongs to the dispatch window, never a later unrelated boot (0.281938ms)
+✔ HRN 8 exact association encodings only; no AP, disconnected or missing link signal (0.866667ms)
+✔ HRN 6 source route isolation and enrollment cannot be asserted by the client (2.105029ms)
+✔ HRN 7 and 8 blocked state and stale management proof override successful IP reach (1.377657ms)
+✔ HRN 6 owner telemetry expires with the binding, sample or heartbeat and suppresses AP and blocked RSSI (0.623354ms)
+✔ HRN 6 transfer and route removal hide a sealed site from delegated users without adding legacy grants (1.540064ms)
+ℹ tests 44
+ℹ suites 0
+ℹ pass 44
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4215.288152

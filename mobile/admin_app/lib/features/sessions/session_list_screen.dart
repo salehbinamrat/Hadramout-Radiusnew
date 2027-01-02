@@ -248,6 +248,7 @@ class _SessionListScreenState extends State<SessionListScreen> {
             InfoRow('MAC', str(s, 'macAddress'), copyable: true),
             InfoRow('الراوتر', str(mapOf(s, 'router'), 'name')),
             InfoRow('NAS IP', str(s, 'nasIpAddress')),
+            if (s['disconnectReason'] != null) InfoRow('الفصل', str(s, 'disconnectReason')),
             InfoRow('البدء', formatDateTimeOrNull(dateOf(s, 'startTime'))),
             InfoRow('معرّف الجلسة', str(s, 'sessionId'), copyable: true),
           ],
@@ -290,9 +291,9 @@ class _SessionListScreenState extends State<SessionListScreen> {
   }
 
   String _bytes(num b) {
-    if (b >= 1 << 30) return '${(b / (1 << 30)).toStringAsFixed(1)} GB';
-    if (b >= 1 << 20) return '${(b / (1 << 20)).toStringAsFixed(1)} MB';
-    if (b >= 1 << 10) return '${(b / (1 << 10)).toStringAsFixed(0)} KB';
+    if (b >= 1 << 30) return '${(b / (1 << 30)).toStringAsFixed(1)} GiB';
+    if (b >= 1 << 20) return '${(b / (1 << 20)).toStringAsFixed(1)} MiB';
+    if (b >= 1 << 10) return '${(b / (1 << 10)).toStringAsFixed(0)} KiB';
     return '$b B';
   }
 
@@ -305,7 +306,14 @@ class _SessionListScreenState extends State<SessionListScreen> {
         child: Row(
           children: [
             Expanded(
-              child: LabeledFigure(label: 'الجلسات النشطة', value: _unconfirmed ? '—' : _coverage?['state']=='disconnected' ? '0 مؤكد' : _partial ? '${_data.total} (جزئي)' : '${_data.total}', valueSize: 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  LabeledFigure(label: 'الجلسات النشطة', value: _unconfirmed ? '—' : _coverage?['state']=='disconnected' ? '0 مؤكد' : _partial ? '${_data.total} (جزئي)' : '${_data.total}', valueSize: 18),
+                  if (!_partial && !_unconfirmed && _data.uniqueAccounts != null)
+                    Text('الحسابات الفريدة · ${_data.uniqueAccounts}'),
+                ],
+              ),
             ),
             Container(width: 1, height: 36, color: context.colors.outlineVariant),
             const SizedBox(width: Gap.lg),

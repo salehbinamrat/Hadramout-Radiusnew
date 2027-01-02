@@ -68,6 +68,26 @@ try{
  const rows=page.getByLabel('الصفوف (A4)',{exact:true});
  const margin=page.getByLabel('الهوامش (mm)',{exact:true});
  const gap=page.getByLabel('المسافة (mm)',{exact:true});
+ // A hidden manual grid must not replace the displayed automatic axis.
+ await width.selectOption('custom');
+ const widthEntry=page.getByRole('textbox',{name:'القيمة المخصّصة'});
+ await widthEntry.fill('٤٢');await widthEntry.press('Enter');
+ await height.selectOption('33');
+ await columns.selectOption('3'); await rows.selectOption('7');
+ await margin.selectOption('0'); await gap.selectOption('0');
+ const auto=()=>capacity.getByRole('button',{name:'تلقائي',exact:true}).click();
+ await auto(); await readings(45,45);
+ await columns.selectOption('4');
+ await readings(36,45);
+ assert.equal(await rows.inputValue(),'9');
+ assert.match(await capacity.textContent(),/صفحات 28 /);
+ await auto();await rows.selectOption('7');
+ assert.equal(await columns.inputValue(),'5');
+ await readings(35,45);
+ await auto();await capacity.getByRole('button',{name:'يدوي',exact:true}).click();
+ await readings(45,45);
+ console.log('PASS HRN-13 auto 5x9 to 4x9 (28 pages per 1000), then 5x7 and explicit manual 5x9');
+ await height.selectOption('19');
  await width.selectOption('60');
  await margin.selectOption('1');
  await gap.selectOption('0');

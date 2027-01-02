@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
       'reply:Reply-Message': admission==='CHANGED'?'HR17':admission==='STALE_SESSION'?'HR11':'HR10',
     });
     const now = new Date();
-    const result = await activateVoucher(prisma, code, now, now, login.voucher);
+    const result = await activateVoucher(prisma, code, now, now, { ...login.voucher, source, nasId:evidence.nasId });
     const failed=result==='expired'||result==='changed'||result==='other';
     if (failed) {
       await prisma.$executeRaw`DELETE FROM radius_attempts WHERE id=${record.id} AND outcome='PENDING'`;
