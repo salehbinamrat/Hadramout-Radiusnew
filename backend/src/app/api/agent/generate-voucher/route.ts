@@ -1,3 +1,6 @@
+import {privateProfile} from '@/server/owners/plan-access';
+import {agentEditions} from '@/server/owners/agent-editions';
+import {fingerprint} from '@/server/owners/authority';
 import { resolvePrintTemplate } from '@/server/services/voucher-issue-layout';
 import { logError, logWarn } from '@/server/logger';
 import { delayed, commissionRows } from '@/server/finance/agent-accrual';
@@ -87,6 +90,8 @@ export async function POST(request: NextRequest) {
             !isDeepStrictEqual(info.options, options)) {
           throw new AgentQuoteError(409, 'استُخدم هذا العرض مسبقًا لطلب مختلف.');
         }
+        if(privateProfile(profileId)&&!(await agentEditions(tx,agent,profileId)).length)
+          throw new AgentQuoteError(403,'تغيّر التفويض. راجع سجل الدفعة.');
         const vouchers = await tx.hotspotVoucher.findMany({
           where: {
             agentId, routerId: agent.routerId, profileId, batchCode, status: 'WAITING',
@@ -99,11 +104,13 @@ export async function POST(request: NextRequest) {
         return { agent, vouchers, quote: accepted, profile: info.profile, replayed: true };
       }
 
-      const { profile, quote } = await quoteAgentVouchers(tx, agent, profileId, quantity, accepted.id, !!accepted.credit);
+      const { profile, quote,edition } = await quoteAgentVouchers(tx, agent, profileId, quantity, accepted.id, !!accepted.credit);
       if (!isDeepStrictEqual(quote, accepted)) {
         throw new AgentQuoteError(409, 'تغيّر الرصيد أو شروط الباقة. راجع العرض الجديد قبل الإصدار.');
       }
       if (!quote.eligible) throw new AgentQuoteError(409, quote.credit ? 'تجاوز حد الائتمان.' : 'الرصيد بعد الخصم أقل من الحد الأدنى.');
+      if(edition&&voucherType!==edition.mode)
+        throw new AgentQuoteError(409,'نمط الدخول لا يطابق الباقة الخاصة.');
       const reserve = delayed(quote.accrualPoint);
       if (!quote.credit && reserve && agent.balanceReserved + quote.totalCost > 2147483647)
         throw new AgentQuoteError(409,'تجاوزت حدود المبالغ المحجوزة.');
@@ -138,14 +145,30 @@ export async function POST(request: NextRequest) {
             ...snapshotVoucherPrices({...profile,resellerFee:quote.resellerFee}),
           },
         });
-        await tx.agentSale.createMany({data:commissionRows(agent,voucher,profile.name,quote.resellerFee,reserve,nowAden())});
-        await syncVoucherToRadius(voucher.id, undefined, profile.groupProfile || profile.name, undefined, tx);
+        await tx.agentSale.createMany({data:commissionRows(agent,voucher,quote.profileName,quote.resellerFee,reserve,nowAden())});
+        await syncVoucherToRadius(voucher.id, undefined, profile.groupProfile || (edition?undefined:profile.name), undefined, tx);
         vouchers.push(voucher);
       }
 
       // A stock purchase need not have printable artwork. Never record a
       // different NAS's default or latest template as this receipt's design.
-      const template = distributionAccess(agent).canPrint
+      if(edition){
+        const {voucherProfileSnapshot}=await import('@/server/services/hotspot.service');
+        const {kind,ownerId,primaryRouter,label,snapshot,digest,issuedBy}=edition.scope;
+        const rowIds=vouchers.map(v=>v.id).sort();
+        await tx.voucherIssueBatch.create({data:{
+          batchCode,fingerprint:fingerprint(JSON.stringify([agentId,quote,options])),
+          profileSnapshot:JSON.stringify({...JSON.parse(voucherProfileSnapshot(profile)),
+            name:edition.title,profileId,edition:edition.edition,ownerId,agentId,channel:'agent',
+            unit:edition.unit,mode:edition.mode,designId:edition.designId,pointId:primaryRouter}),
+          printDesignId:edition.designId,total:quantity,issued:quantity,
+          parts:[{number:1,count:quantity,rowIds,issuedAt:new Date().toISOString()}],
+        }});
+        await tx.voucherUsageScope.create({data:{batchCode,kind,ownerId,primaryRouter,label,snapshot,digest,issuedBy}});
+        const saved=await tx.voucherUsageBinding.createMany({data:rowIds.map(voucherId=>({voucherId,batchCode}))});
+        if(saved.count!==quantity)throw new AgentQuoteError(409,'تعذّر تثبيت نطاق الباقة.');
+      }
+      const template = !edition&&distributionAccess(agent).canPrint
         ? await resolvePrintTemplate({routerProfileTemplate:tx.routerProfileTemplate,
             voucherTemplate:tx.voucherTemplate}, profile, agent.routerId, null).catch((error: unknown) => {
             if ((error as {code?:string}|null)?.code !== 'VALIDATION') throw error;
@@ -153,7 +176,7 @@ export async function POST(request: NextRequest) {
           })
         : null;
       const issuedProfile = {
-        name: profile.name, sellingPrice: quote.sellingPrice, costPrice: quote.costPrice,
+        name: quote.profileName, sellingPrice: quote.sellingPrice, costPrice: quote.costPrice,
         resellerFee: quote.resellerFee, validityValue: profile.validityValue,
         validityUnit: profile.validityUnit, speed: profile.speed,
         usageQuota: profile.usageQuota == null ? null : profile.usageQuota > BigInt(Number.MAX_SAFE_INTEGER)
@@ -163,14 +186,15 @@ export async function POST(request: NextRequest) {
       const { role, principal, distributor } = distributionAccess(agent);
       await tx.activityLog.create({ data: {
         id: receiptId, userId: agentId, username: agent.name, userRole: 'AGENT', action: 'AGENT_GENERATE_VOUCHER',
-        description: `أصدر الوكيل ${quantity} كرت من باقة ${profile.name}`, module: 'agent',
+        description: `أصدر الوكيل ${quantity} كرت من باقة ${quote.profileName}`, module: 'agent',
         metadata: JSON.stringify({
+          ...(edition?{organizationId:edition.org,planEdition:edition.edition,designId:edition.designId}:{}),
           issuanceTemplate: template ? { id: template.id, version: template.updatedAt.toISOString() } : null,
           principal: {id: principal.id, name: principal.name},
           distributor: distributor && {id: distributor.id, name: distributor.name},
           creator: { id: agentId, name: agent.name, role }, voucherIds: vouchers.map(v => v.id),
           agentId, batchCode, quantity, costPrice: quote.totalCost, newBalance: quote.remaining,
-          profileName: profile.name, quote, options, profile: issuedProfile,
+          profileName: quote.profileName, quote, options, profile: issuedProfile,
           scope: { routerId: agent.routerId },
         }),
       } });
@@ -183,11 +207,11 @@ export async function POST(request: NextRequest) {
           userId:recipient.id, username:recipient.name, userRole:'AGENT', module:'agent',
           action:'AGENT_COMMISSION_SHARE', description:'حصة من عمولة إصدار تابع',
           metadata:JSON.stringify({routerId:agent.routerId, creatorId:agent.id, quantity,
-            amount:share*quantity, batchCode, profileName:profile.name}),
+            amount:share*quantity, batchCode, profileName:quote.profileName}),
         }});
       }
       return { agent, vouchers, quote, profile: issuedProfile, replayed: false };
-    }, { isolationLevel: 'ReadCommitted', timeout: 30000 });
+    }, { isolationLevel: privateProfile(profileId)?'Serializable':'ReadCommitted', timeout: 30000 });
 
     const { agent, profile, vouchers, quote, replayed } = await retryVoucherIssue(issue);
     const totalCost = quote.totalCost;

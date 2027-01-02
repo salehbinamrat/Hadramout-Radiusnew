@@ -552,6 +552,9 @@ test('M15 | one reviewed agent quote, charge and batch', async t => {
         for (const id of [distributor,principal]) await db.agent.deleteMany({where:{id}});
       }
     });
+    await t.test('explicitly bound private agent edition and wallet ledger',async()=>{
+      await require('./agent-editions.lab.cjs')(db,api,stubs,history);
+    });
   } finally {
     await db.radgroupreply.deleteMany({where:{groupname:{startsWith:'hotspot-'+key+'-'+key}}});
     await db.radcheck.deleteMany({where:{username:{startsWith:key}}});

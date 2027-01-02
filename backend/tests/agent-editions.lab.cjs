@@ -1,0 +1,125 @@
+// Only imported by the disposable agent-quote lab. No outgoing notifications.
+const assert=require('node:assert/strict');
+const {randomUUID}=require('node:crypto');
+module.exports=async function privateSale(db,api,stubs,history){
+  assert.equal(process.env.V24_DISPOSABLE_DB,'yes');
+  assert.equal(new URL(process.env.DATABASE_URL).pathname,'/phase2_agent');
+  process.env.NETWORK_MANAGER_ENABLED='true';
+  process.env.TENANT_PLANS_ENABLED='true';
+  process.env.TENANT_AGENT_SALES_ENABLED='true';
+  const {administer}=require('../src/server/owners/directory.ts');
+  const {managePlans}=require('../src/server/owners/plans.ts');
+  const {registerCashSale}=require('../src/server/finance/agent-cash-sale.ts');
+  const {agentEditions}=require('../src/server/owners/agent-editions.ts');
+  const {tree}=require('../src/server/auth/agent-distribution.ts');
+  const root=randomUUID(), agentId=randomUUID(),routerId='a-local';
+  const auth=stubs['@/server/middleware/agent-auth'];
+  const old=auth.requireAgentAuth;
+  auth.requireAgentAuth=()=>({authorized:true,agentId,sessionVersion:0});
+  try{
+    await db.adminUser.create({data:{id:root,username:root,name:'مختبر',role:'SUPER_ADMIN',password:randomUUID()}});
+    const admin=x=>administer(root,x);
+    const organizationId=(await admin({action:'createOrg',name:'مختبر الموزع'})).id;
+    const stranger=(await admin({action:'createOrg',name:'مالك آخر'})).id;
+    const actor={root,organizationId};
+    await db.router.create({data:{id:routerId,name:'تريم',shortname:routerId,nasname:'192.0.2.72',
+      ipAddress:'192.0.2.72',secret:randomUUID(),authMode:'radius'}});
+    await admin({action:'network',organizationId,name:'تريم',routerIds:[routerId],confirm:true});
+    await db.sessionObservation.create({data:{routerId,kind:'acct-insert',readAt:new Date()}});
+    await db.agent.create({data:{id:agentId,routerId,name:'موزع',phone:agentId,balance:1000,canSell:true}});
+    const img=await require('sharp')({create:{width:24,height:16,channels:3,background:'#ffffff'}}).png().toBuffer();
+    const template=await db.voucherTemplate.create({data:{id:randomUUID(),routerId,name:'نقطة التوزيع',htmlTemplate:'fixture',
+      backgroundImage:'data:image/png;base64,'+img.toString('base64'),
+      visualConfig:{size:{width:50,height:19},mode:'username-only',fit:'fill',a4:{columns:4,rows:15,marginMm:5,gapMm:0},
+        items:[{id:'n',field:'username',x:1,y:3,width:48,height:10,fontPt:12,color:'#112233',bold:true,align:'center',text:''}]}}});
+    const input={title:'باقة 500',price:500,fee:35,cost:300,quota:'3000000000',unit:'MB',
+      days:7,minutes:null,up:1,down:4,kind:'routers',ids:[routerId],agentIds:[agentId],agentChannel:true,
+      templateId:template.id,templateVersion:template.updatedAt.toISOString()};
+    const make=()=>managePlans(actor,{op:'create',input});
+    await assert.rejects(make(),/MANAGEMENT_DENIED/);
+    const bind={action:'bind',kind:'agent',organizationId,resourceId:agentId,routerId,confirm:true};
+    await assert.rejects(admin({...bind,organizationId:stranger}),/MANAGEMENT_DENIED/);
+    await admin(bind);
+    const {profileId}=await make();
+    const quote=()=>api.GET(new Request('http://localhost/api/agent/generate-voucher?quantity=1&profileId='+profileId));
+    const listed=async()=>agentEditions(db,await db.agent.findUniqueOrThrow({where:{id:agentId},include:tree}));
+    assert.equal((await quote()).status,403);
+    assert.equal((await listed()).length,0);
+    await managePlans(actor,{op:'publish',profileId,revision:1,reason:'للتجربة'});
+    assert.equal((await listed()).length,1);
+    const result=await quote();
+    assert.equal(result.status,200);
+    const q=(await result.json()).quote;
+    assert.deepEqual([q.sellingPrice,q.costPrice,q.resellerFee,q.profileName],[500,465,35,input.title]);
+    const order=async(voucherType='username_only')=>api.POST({json:async()=>({
+      profileId,agentId,quote:q,quantity:1,voucherType,codeLength:12,
+    })});
+    const account=async()=>(await db.agent.findUniqueOrThrow({where:{id:agentId}})).balance;
+    assert.equal((await order('same')).status,409);
+    process.env.TENANT_AGENT_SALES_ENABLED='false';
+    assert.equal((await order()).status,403);
+    assert.equal(await account(),1000);
+    process.env.TENANT_AGENT_SALES_ENABLED='true';
+    const replies=await Promise.all([order(),order()]);
+    assert.deepEqual(replies.map(v=>v.status),[200,200]);
+    const receipts=await Promise.all(replies.map(r=>r.json()));
+    assert.equal(receipts.filter(v=>v.replayed).length,1);
+    const {vouchers:[v],batchCode}=receipts[0];
+    assert.equal(v.id,receipts[1].vouchers[0].id);
+    assert.equal(v.profileName,input.title);
+    assert.equal(await account(),535);
+    assert.equal(await db.voucherUsageBinding.count({where:{batchCode,snapshot:{ownerId:organizationId,primaryRouter:routerId}}}),1);
+    const batch=await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode}});
+    assert.equal(batch.issued,1);
+    assert.ok(batch.printDesignId);
+    assert.equal(JSON.parse(batch.profileSnapshot).channel,'agent');
+    assert.equal(await db.agentSale.count({where:{agentId,amount:35}}),1);
+    assert.equal(await db.transaction.count({where:{reference:'cash-'+v.id}}),0);
+    await db.transactionCategory.createMany({data:[
+      {id:'cat-income-hotspot',type:'INCOME',name:'دخل مختبر الوكيل'},
+      {id:'cat-expense-komisi',type:'EXPENSE',name:'عمولة مختبر الوكيل'}],skipDuplicates:true});
+    const print=(reprint=false)=>history.POST(new Request('http://localhost/api/agent/voucher-batches',
+      {method:'POST',body:JSON.stringify({batchCode,reprint})}));
+    const count=async()=>(await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode}})).printCount;
+    process.env.VOUCHER_PDF_ENABLED='false';
+    assert.equal((await print()).status,409);
+    delete process.env.VOUCHER_PDF_ENABLED;
+    assert.equal(await count(),0);
+    await db.agent.update({where:{id:agentId},data:{canPrint:false}});
+    assert.equal((await print()).status,403);
+    await db.agent.update({where:{id:agentId},data:{canPrint:true}});
+    for(const reprint of [false,true]){
+      const response=await print(reprint);
+      assert.equal(response.status,200);
+      assert.equal(response.headers.get('content-type'),'application/pdf');
+      assert.match(response.headers.get('cache-control'),/no-store/);
+      const file=Buffer.from(await response.arrayBuffer());
+      assert.equal(file.subarray(0,5).toString(),'%PDF-');
+      const {extractText}=await import('unpdf');
+      const extracted=await extractText(new Uint8Array(file));
+      assert.ok(extracted.totalPages===1&&extracted.text.join('').includes(v.code));
+      assert.equal(await account(),535);
+      assert.equal(await db.hotspotVoucher.count({where:{batchCode}}),1);
+      assert.equal(await db.agentSale.count({where:{agentId}}),1);
+    }
+    assert.equal(await count(),2);
+    console.log('PASS agent PDF disabled then grant revoked then original and reprint, one exact credential, 1 debit, 1 commission');
+    const sell=()=>registerCashSale(db,agentId,v.id,500);
+    const sold=await Promise.all([sell(),sell()]);
+    assert.equal(sold.filter(v=>v.replayed).length,1);
+    const {activateVoucher}=require('@/server/services/radius/voucher-activation');
+    assert.equal(await activateVoucher(db,v.code,new Date()),'activated');
+    const ledger=await db.transaction.findMany({where:{reference:{in:['cash-'+v.id,'VOUCHER-'+v.code,'COMMISSION-'+v.code]}},select:{amount:true,type:true}});
+    assert.deepEqual(ledger.map(r=>[r.type,r.amount]).sort(),[['EXPENSE',35],['INCOME',500]]);
+    assert.equal(await account(),535);
+    await managePlans(actor,{op:'unpublish',profileId,revision:2,reason:'انتهاء العرض'});
+    assert.equal((await quote()).status,403);
+    assert.equal((await listed()).length,0);
+    console.log('PASS private wallet: owner proof, channel, mode, replay, pinned batch, debit 465 once, income 500 commission 35 once, unpublish');
+  }finally{
+    auth.requireAgentAuth=old;
+    delete process.env.TENANT_AGENT_SALES_ENABLED;
+    delete process.env.TENANT_PLANS_ENABLED;
+    delete process.env.NETWORK_MANAGER_ENABLED;
+  }
+};

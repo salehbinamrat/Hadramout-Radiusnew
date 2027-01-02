@@ -22,7 +22,7 @@ type Plan = {
   fee?: number;
   targets: string[];
   template?: string;
-  hasDesign?:boolean;
+  hasDesign?:boolean; agentIds?:string[];
   points?:{routerId:string;name:string;capacity:number}[];
   cost?:number|null;
   unitMargin?:number|null;
@@ -49,6 +49,7 @@ const defaults = {
   allowUnlimited: false,
 };
 type Results = {
+  agents?:{id:string;routerId:string;name:string}[];
   sites: Site[];
   plans: Plan[];
   more: boolean; templateMore?:boolean;
@@ -104,6 +105,7 @@ const init = (p?: Plan) => ({
   ids: p?.targets ?? ([] as string[]),
   startsAt: aden(p?.startsAt),
   endsAt: aden(p?.endsAt),
+  selectedAgents:p?.agentIds??([] as string[]),
   pointChoices: [] as {routerId:string; templateId:string; templateVersion:string}[],
   templateId: '',
 });
@@ -232,7 +234,7 @@ export function OwnerPlans({
     }
   }
   function start(key: string, p?: Plan) {
-    update(init(p));
+    update({...init(p),selectedAgents:key==='edit'?p?.agentIds??[]:[]});
     move(0);
     select(p);
     action(key);
@@ -254,7 +256,13 @@ export function OwnerPlans({
     const remove=d.templateId==='@remove';
     if(remove&&!window.confirm('إزالة تصميم الإصدار الجديد؟ لن تتاح طباعة كروته دون قالب معتمد. تبقى التصاميم السابقة محفوظة.'))return;
     if(!remove&&d.templateId&&!t)return say('أعد اختيار القالب من النتائج المتاحة.');
-    const {unit,pointChoices,...fields}=d;
+    const {unit,pointChoices,selectedAgents,...fields}=d;
+    const hadAgents=op==='edit'&&!!base?.agentIds?.length;
+    if(hadAgents&&!selectedAgents.length&&!window.confirm('إغلاق قناة الموزعين في الإصدار الجديد؟'))return;
+    if(selectedAgents.some(a=>!data?.agents?.some(item=>item.id===a&&targets.some(s=>s.id===item.routerId))))
+      return say('ألغِ إسناد الموزع غير المتاح أو أعد اختيار الوجهات.');
+    if(selectedAgents.length&&(remove||(!t&&!base?.hasDesign)))
+      return say('تحتاج قناة الموزعين إلى قالب مثبت.');
     if(!remove && pointChoices.some(p=>p.templateId==='@remove') &&
       !window.confirm('إزالة التخصيص المحدد والعودة إلى القالب الافتراضي في الإصدار الجديد؟'))return;
     const pointChanges=remove||!pointChoices.length?undefined:pointChoices.map(p=>p.templateId==='@remove'
@@ -265,6 +273,7 @@ export function OwnerPlans({
         ...(base ? { profileId: base.profileId, revision: base.revision } : {}),
         input: {
           ...fields,pointChanges,
+          ...(hadAgents||selectedAgents.length?{agentChannel:!!selectedAgents.length,agentIds:selectedAgents}:{}),
           templateAction:remove?'REMOVE_TEMPLATE':t?'REPLACE_TEMPLATE':'KEEP_EXISTING',
           confirmRemove:remove,
           templateId: t?.id,
@@ -286,7 +295,7 @@ export function OwnerPlans({
       1,
     );
   }
-  const field = (key: Exclude<keyof typeof draft, 'ids'|'prepareUnlinked'|'pointChoices'>, label: string, type = 'text') => (
+  const field = (key: Exclude<keyof typeof draft, 'ids'|'prepareUnlinked'|'pointChoices'|'selectedAgents'>, label: string, type = 'text') => (
     <label className="grid min-w-0 gap-1">
       {label}
       <input
@@ -472,7 +481,22 @@ export function OwnerPlans({
                         {field('endsAt', 'نهاية العرض بتوقيت عدن', 'datetime-local')}
                       </>
                     )}
-                    <p>إصدار داخلي فقط. المتجر والموزع غير متاحين لهذه الباقة.</p>
+                    <p>المتجر العام مغلق للباقات الخاصة.</p>
+                    {data.agents&&can('plans.manage_channels')&&can('plans.manage_agents')&&
+                      <fieldset className="rounded-lg border p-3">
+                        <legend>قناة الموزعين · مغلقة ما لم تحدد حسابًا</legend>
+                        <p>يصدر الموزع لراوتره فقط. راجع صافي الخصم والعمولة واعتماد حسابات التوزيع قبل النشر.</p>
+                        {data.agents.filter(a=>targets.some(t=>t.id===a.routerId)).map(a=>
+                          <label key={a.id} className="block">
+                            <input type="checkbox" checked={draft.selectedAgents.includes(a.id)}
+                              onChange={e=>update({...draft,selectedAgents:e.target.checked
+                                ?[...draft.selectedAgents,a.id]:draft.selectedAgents.filter(id=>id!==a.id)})}/>
+                            {a.name} · {sites.find(s=>s.id===a.routerId)?.name}
+                          </label>)}
+                        {!data.agents.length&&<p>لم يُسنِد المدير العام حسابات موزعين لهذه الجهة.</p>}
+                        {!!draft.selectedAgents.length&&<button type="button" className={secondary}
+                          onClick={()=>update({...draft,selectedAgents:[]})}>إغلاق قناة الموزعين</button>}
+                      </fieldset>}
                   </>
                 )}
                 {step === 4 && (

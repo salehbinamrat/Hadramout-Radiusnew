@@ -1,3 +1,4 @@
+import {agentChannel,boundAgents} from './agent-editions';
 import {library,templateRequest,validateImport} from './template-library';
 import {artworkMode, editionTerms, loginModes, quotaUnits, termsId} from './edition-terms';
 import { randomUUID, createHash } from 'node:crypto';
@@ -60,6 +61,8 @@ const draft = z
     unit: quotaUnits.optional(),
     cost: money.nullable().optional(),
     mode: loginModes.optional(),
+    agentChannel:z.boolean().optional(),
+    agentIds:z.array(id).max(128).optional(),
     prepareUnlinked: z.boolean().optional(),
     templateAction: z.enum(['KEEP_EXISTING','REPLACE_TEMPLATE','REMOVE_TEMPLATE']).optional(),
     confirmRemove: z.boolean().optional(),
@@ -277,7 +280,10 @@ export async function managePlans(
           take: 301, skip:(x.templatePage-1)*300,
           orderBy: { id: 'asc' },
         });
+        const authorized=ids.filter(t=>can('plans.manage_agents',[t])&&can('plans.manage_channels',[t]));
+        const agents=await boundAgents(db,org,authorized);
         return {
+          ...(agentChannel()&&authorized.length?{agents}:{}),
           sites,
           templates:templates.slice(0,300), templateMore:templates.length>300,
           more: found.length > 40,
@@ -329,6 +335,8 @@ export async function managePlans(
               minutes: p.usageDuration,
               days: p.validityValue,
               speed: p.speed,
+              ...(agentChannel()&&targets.every(t=>authorized.includes(t))
+                ? {agentIds:extra?.agentIds??[]}:{}),
               hasDesign:!!v.designId,
               ...(extra?.points.length && can('templates.view',targets)
                 ? {points:extra.points.map(({routerId,name,capacity})=>({routerId,name,capacity}))}:{}),
@@ -460,6 +468,24 @@ export async function managePlans(
         // A change to the default login mode cannot invalidate a retained override.
         if(old?.points.length&&points.size&&old.mode!==mode&&old.points.some(p=>
           points.get(p.routerId)?.designId===p.designId))deny();
+        // A new commercial identity never inherits a distribution grant.
+        // A successor cannot silently drop, expand or reprice an authorized channel.
+        const activeAgents=x.op==='edit'?old?.agentIds??[]:[];
+        const agentIds=b.agentIds??activeAgents;
+        if(b.agentChannel!==undefined||b.agentIds!==undefined||activeAgents.length){
+          if((b.agentChannel!==undefined)!==(b.agentIds!==undefined)||
+            (b.agentChannel!==undefined&&b.agentChannel!==!!agentIds.length)||
+            new Set(agentIds).size!==agentIds.length)deny();
+          for(const permission of ['plans.manage_channels','plans.manage_agents'] as const){
+            requireRight(permission,targets);
+            if(prior)requireRight(permission,previous);
+          }
+          if(agentIds.length){
+            if(!designId||!agentChannel())deny();
+            const bound=await boundAgents(db,org,targets,agentIds);
+            if(!agentIds.every(id=>bound.some(a=>a.id===id)))deny();
+          }
+        }
         const unit=b.quota==null?null:b.unit??(prior?.profile.usageQuota?.toString()===b.quota?old?.unit??null:null);
         const family = x.op === 'edit' ? prior!.family : randomUUID();
         const latest = await db.planEdition.findFirst({ where: { family }, orderBy: { edition: 'desc' } });
@@ -526,7 +552,7 @@ export async function managePlans(
           family,
           edition,
           targets,
-          previous: prior?.profileId ?? null, artRouter, mode, unit, cost, templateAction:action, points:Array.from(points.values()),
+          previous: prior?.profileId ?? null, artRouter, mode, unit, cost, agentIds,templateAction:action, points:Array.from(points.values()),
         },termsId(profileId));
         return { profileId, edition, revision: 1, targets };
       }

@@ -39,13 +39,15 @@ function drawQr(doc: PDFKit.PDFDocument, value: string, x: number, y: number, w:
 
 export async function createBatchPdf(scope: OperatorScope, body: Record<string, unknown> | null, revalidate?: (db:import('@prisma/client').Prisma.TransactionClient)=>Promise<void>) {
   const { batchCode, totalQuantity, profileId, templateId } = body ?? {};
-  if (typeof batchCode !== 'string' || !recognizedBatch.test(batchCode) ||
+  const agent=scope.role==='AGENT';
+  if (typeof batchCode !== 'string' ||
+      (agent?(!revalidate||scope.isGlobal||!/^AGENT-[0-9a-f-]{36}$/.test(batchCode)):!recognizedBatch.test(batchCode)) ||
       typeof profileId !== 'string' || !profileId.trim() || profileId === 'all' || profileId.length > 191 ||
       typeof totalQuantity !== 'number' || !Number.isInteger(totalQuantity) || totalQuantity < 1 || totalQuantity > 25000 ||
       (templateId != null && (typeof templateId !== 'string' || !templateId.trim() || templateId.length > 191))) {
     throw voucherInputError('بيانات الدفعة غير صالحة.');
   }
-  const stock = () => readPrintStock({ batchCode, profileId }, scope, null);
+  const stock = () => readPrintStock({ batchCode, profileId,...(agent?{agentId:scope.userId}:{}) }, scope, null);
   const first = await stock();
   if (first.rows.length !== totalQuantity || first.stockVersions.size !== totalQuantity ||
       first.rows.some(v => v.batchCode !== batchCode || v.profileId !== profileId)) throw changed();

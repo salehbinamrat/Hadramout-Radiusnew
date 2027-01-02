@@ -573,6 +573,12 @@ class _GenerateSheetState extends State<_GenerateSheet> {
   String? _profileId;
   String _codeType = 'alphanumeric-upper';
   String _voucherType = 'same';
+  String? get _fixedMode {
+    for (final profile in widget.profiles) {
+      if (str(profile, 'id') == _profileId) return str(profile, 'mode');
+    }
+    return null;
+  }
   final _qty = TextEditingController(text: '1');
   final _len = TextEditingController(text: '6');
   final _prefix = TextEditingController();
@@ -723,7 +729,7 @@ class _GenerateSheetState extends State<_GenerateSheet> {
       'quote': quote.data,
       'codeLength': len,
       'codeType': _codeType,
-      'voucherType': _voucherType,
+      'voucherType': _fixedMode ?? _voucherType,
       'prefix': _prefix.text.trim(),
     }, quote);
   }
@@ -832,15 +838,16 @@ class _GenerateSheetState extends State<_GenerateSheet> {
                 ),
               const SizedBox(height: Gap.md),
               DropdownButtonFormField<String>(
-                key: ValueKey(_voucherType),
-                initialValue: _voucherType,
+                key: ValueKey(_fixedMode ?? _voucherType),
+                initialValue: _fixedMode ?? _voucherType,
                 isExpanded: true,
                 decoration: const InputDecoration(labelText: 'نوع الكرت'),
                 items: const [
+                  DropdownMenuItem(value: 'username_only', child: Text('رقم الكرت فقط')),
                   DropdownMenuItem(value: 'same', child: Text('Username = Password')),
                   DropdownMenuItem(value: 'different', child: Text('Username ≠ Password')),
                 ],
-                onChanged: _busy ? null : (v) => setState(() => _voucherType = v ?? _voucherType),
+                onChanged: _busy || _fixedMode != null ? null : (v) => setState(() => _voucherType = v ?? _voucherType),
               ),
               const SizedBox(height: Gap.md),
               Row(

@@ -78,3 +78,39 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'تعذر التحقق من سجل الإصدار' }, { status: 503, headers });
   }
 }
+
+// Separate from GET recovery. A PDF preparation never enters the issue/debit path.
+export async function POST(request: Request) {
+  const auth=await requireAgentAuth(request,'print');
+  if(!auth.authorized)return auth.response;
+  const input=z.object({batchCode:z.string().regex(/^AGENT-[0-9a-f-]{36}$/),reprint:z.boolean()})
+    .strict().safeParse(await request.json().catch(()=>null));
+  if(!input.success)return NextResponse.json({error:'تحقق من مرجع الدفعة.'},{status:400,headers});
+  const {batchCode,reprint}=input.data;
+  const {agentId,sessionVersion}=auth;
+  const {workloadGuard}=await import('@/server/runtime/workload-guard');
+  const slot=workloadGuard.acquire('voucher_print',agentId);
+  if(!slot.acquired)return NextResponse.json({error:slot.messageAr},{status:429,headers});
+  const refused=()=>NextResponse.json({error:'الدفعة غير متاحة لهذا الحساب أو تغيّر تفويض الطباعة.'},{status:403,headers});
+  try{
+    const {agentBatchAccess}=await import('@/server/owners/agent-editions');
+    const proof=await agentBatchAccess(prisma,agentId,sessionVersion,batchCode);
+    if(!proof)return refused();
+    const {createBatchPdf}=await import('@/server/services/voucher-batch-pdf');
+    const bytes=await createBatchPdf(proof.scope,{
+      batchCode,profileId:proof.profileId,totalQuantity:proof.total,reprint,
+    },async tx=>{
+      const latest=await agentBatchAccess(tx,agentId,sessionVersion,batchCode);
+      if(!latest||latest.stamp!==proof.stamp)throw Object.assign(new Error(),{code:'FORBIDDEN'});
+    });
+    const live=await requireAgentAuth(request);
+    if(!live.authorized||live.agentId!==agentId||live.sessionVersion!==sessionVersion)return refused();
+    return new Response(new Uint8Array(bytes),{headers:{...headers,
+      'Content-Type':'application/pdf','X-Content-Type-Options':'nosniff',
+      'Content-Disposition':'inline; filename="'+batchCode+'.pdf"'}});
+  }catch(error){
+    if((error as {code?:string})?.code==='FORBIDDEN')return refused();
+    return NextResponse.json({error:'تعذر تجهيز ملف الدفعة. راجع المخزون وأعد تجهيز نفس الدفعة.'},
+      {status:409,headers});
+  }finally{slot.release?.();}
+}

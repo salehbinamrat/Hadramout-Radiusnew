@@ -1,3 +1,4 @@
+import {agentEditions} from '@/server/owners/agent-editions';
 import { routerPresence, currentSessionWhere } from '@/server/services/presence';
 import { logError } from '@/server/logger';
 import { distributionAccess, tree } from '@/server/auth/agent-distribution';
@@ -99,7 +100,7 @@ export async function GET(request: NextRequest) {
     const allVouchers = await prisma.hotspotVoucher.findMany({
       where: voucherWhere,
       include: {
-        profile: true,
+        profile: {include:{edition:{select:{title:true}}}},
         router: { select: { name: true } },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -178,7 +179,7 @@ export async function GET(request: NextRequest) {
     })();
 
     const reserved=await prisma.managementResource.findMany({where:{kind:'profile'},select:{resourceId:true}});
-    const profiles = await prisma.hotspotProfile.findMany({
+    const publicProfiles = await prisma.hotspotProfile.findMany({
       where: {
         agentAccess: true,
         edition:null,id:{notIn:reserved.map(p=>p.resourceId),...(access.profileIds && {in:access.profileIds})},
@@ -189,6 +190,12 @@ export async function GET(request: NextRequest) {
       orderBy: { name: 'asc' },
     });
 
+    const privateProfiles=(await agentEditions(prisma,agent)).map(({profile:p,title,mode,edition})=>({
+      id:p.id,name:title,mode,edition,sellingPrice:p.sellingPrice,resellerFee:p.resellerFee,speed:p.speed,
+      validityValue:p.validityValue,validityUnit:p.validityUnit,usageQuota:p.usageQuota,
+      usageDuration:p.usageDuration,usageDurationUnit:p.usageDurationUnit,sharedUsers:p.sharedUsers,
+    }));
+    const profiles=[...publicProfiles,...privateProfiles];
     const deposits = listOnly ? [] : await prisma.agentDeposit.findMany({
       where: { agentId },
       orderBy: { createdAt: 'desc' },
@@ -275,7 +282,7 @@ export async function GET(request: NextRequest) {
         remainingSeconds:v.pauseFreeze && v.pausedAt && v.pauseDeadline
           ? Math.max(0,Math.floor((v.pauseDeadline.getTime()-(v.firstLoginAt?v.pausedAt:now).getTime())/1000))
           : v.expiresAt ? Math.max(0,Math.floor((v.expiresAt.getTime()-now.getTime())/1000)) : null,
-        profileName: v.profile?.name || 'Unknown',
+        profileName: v.profile?.edition?.title || v.profile?.name || 'Unknown',
         sellingPrice: v.snapshotSellingPrice,
         resellerFee: v.snapshotResellerFee,
         routerName: v.router?.name || null,
@@ -283,7 +290,8 @@ export async function GET(request: NextRequest) {
         voucherType: v.voucherType,
         validity: v.profile ? `${v.profile.validityValue} ${v.profile.validityUnit}` : null,
         speed: v.profile?.speed ?? null,
-        usageQuota: v.profile?.usageQuota != null ? Number(v.profile.usageQuota) : null,
+        usageQuota: v.profile?.usageQuota == null ? null : v.profile.usageQuota > BigInt(Number.MAX_SAFE_INTEGER)
+          ? v.profile.usageQuota.toString() : Number(v.profile.usageQuota),
         usageDuration: v.profile?.usageDuration ?? null,
         firstLoginAt: v.firstLoginAt ? v.firstLoginAt.toISOString() : null,
         expiresAt: v.expiresAt ? v.expiresAt.toISOString() : null,

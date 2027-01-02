@@ -1,3 +1,4 @@
+import {agentChannel,agencyProof} from './agent-editions';
 import { originTotals } from './history';
 import { terminalReview, detachRequest, detachTerminal } from './terminal-review';
 import { transferRequest, transferRouters } from './transfer';
@@ -64,7 +65,7 @@ const command = z.discriminatedUnion('action', [
     .object({
       action: z.literal('bind'),
       ...organization,
-      kind: z.enum(['profile', 'antenna', 'terminal']),
+      kind: z.enum(['profile', 'antenna', 'terminal','agent']),
       resourceId: id,
       enrollment: z.enum(['offer','cancel']).optional(),
       routerId: id.optional(),
@@ -127,6 +128,7 @@ export async function directory(actor: string) {
     events,
     review,
     profiles,
+    agents,
     antennas,
     terminals,
     resources,
@@ -157,15 +159,16 @@ export async function directory(actor: string) {
     prisma.managementEvent.findMany({ orderBy: { createdAt: 'desc' }, take: 100 }),
     prisma.managementOrigin.groupBy({ by: ['kind'], where: { organizationId: null }, _count: true }),
     prisma.hotspotProfile.findMany({ where: { isActive: true }, select: { id: true, name: true } }),
+    agentChannel()?prisma.agent.findMany({where:{isActive:true,routerId:{not:null}},select:{id:true,name:true}}):[],
     prisma.antennaNode.findMany({ where: { state: { not: 'ARCHIVED' } }, select: { id: true, name: true } }),
     prisma.starlinkTerminal.findMany({ select: terminalReview }),
     prisma.managementResource.findMany({
-      where: { kind: { in: ['profile', 'antenna', 'terminal'] } },
+      where: { kind: { in: ['profile', 'antenna', 'terminal', 'agent'] } },
       select: { kind: true, resourceId: true, organizationId: true, routerId: true, proof: true },
     }),
   ]);
   return {
-    profiles,
+    agents, profiles,
     antennas,
     terminals:terminals.map(t=>({id:t.id,name:t.name,routerId:t.routerId,
       ...(t.profiles.length?{digest:fingerprint(JSON.stringify(t)),linkedFiles:t.profiles.length}:{})})),
@@ -298,6 +301,12 @@ export async function administer(actor: string, input: unknown) {
           if (routerId && !await db.radiusMember.findFirst({where:{routerId,network:{organizationId:org}}})) deny();
           const row = await db.hotspotProfile.findUniqueOrThrow({ where: { id: resourceId, isActive: true } });
           proof = row.createdAt.toISOString();
+        } else if (x.kind === 'agent') {
+          if(!routerId||!agentChannel())deny();
+          const row=await db.agent.findUniqueOrThrow({where:{id:resourceId,isActive:true},
+            select:{id:true,routerId:true,createdAt:true,router:{select:{membership:{select:{assignedAt:true}}}}}});
+          if(!row.router?.membership||row.id!==resourceId||row.routerId!==routerId)deny();
+          proof=agencyProof(row.createdAt,row.router.membership.assignedAt);
         } else if (x.kind === 'antenna') {
           const row = await db.antennaNode.findUniqueOrThrow({ where: { id: resourceId } });
           if (row.state === 'ARCHIVED' || (row.routerId !== routerId && row.routerId !== 'airOS-local')) deny();

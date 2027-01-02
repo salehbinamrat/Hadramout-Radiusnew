@@ -25,7 +25,7 @@ type Directory = {
   templates: Record<string, string[]>;
   sessions: { id: string; membershipId: string; channel: string; expiresAt: string }[];
   events: { id: string; action: string; createdAt: string; actorId: string; organizationId: string }[];
-  profiles: Item[];
+  profiles: Item[];agents?:Item[];
   antennas: Item[];
   terminals: (Item & {digest?:string;linkedFiles?:number;routerId?:string})[];
   resources: { offered?: boolean; routerId?: string | null; resourceId: string; organizationId: string; kind: string }[];
@@ -408,7 +408,7 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
   const current = data.members.find((m) => m.organizationId === org && m.userId === user);
   const [start] = useState(() => new Date().toISOString());
   const available = (
-    kind === 'profile' ? data.profiles : kind === 'antenna' ? data.antennas : data.terminals
+    kind === 'agent' ? data.agents??[] : kind === 'profile' ? data.profiles : kind === 'antenna' ? data.antennas : data.terminals
   ).filter((r) => !data.resources.some((b) => b.resourceId === r.id && b.kind === kind));
   function invalidate() {
     generation.current++;
@@ -563,6 +563,7 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
             }}
           >
             <option value="profile">باقة كروت</option>
+            {!!data.agents?.length&&<option value="agent">موزع باقات خاصة</option>}
             <option value="antenna">انتينا</option>
             <option value="terminal">صحن ستارلينك</option>
           </select>

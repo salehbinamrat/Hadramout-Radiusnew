@@ -1,3 +1,5 @@
+import { agentEditions } from '../owners/agent-editions';
+import { privateProfile } from '../owners/plan-access';
 import { allocateCommission } from './distribution-terms';
 import { distributionAccess, tree } from '@/server/auth/agent-distribution';
 import { parseAdenMonthRange, startOfAdenDayUtc } from './aden-period';
@@ -50,11 +52,13 @@ export async function quoteAgentVouchers(
   if (acceptedId) {
     await tx.$queryRaw`SELECT id FROM hotspot_profiles WHERE id = ${profileId} LOCK IN SHARE MODE`;
   }
-  const profile = await tx.hotspotProfile.findUnique({ where: { id: profileId } });
+  const isPrivate=privateProfile(profileId);
+  const edition=isPrivate?(await agentEditions(tx,agent,profileId))[0]:undefined;
+  const profile=edition?.profile??(!isPrivate?await tx.hotspotProfile.findUnique({where:{id:profileId}}):null);
   const {profileIds} = distributionAccess(agent);
-  if (!profile?.isActive || !profile.agentAccess || profile.id !== profileId ||
-      (profileIds && !profileIds.includes(profileId)) || await tx.managementResource.findUnique({
-        where:{kind_resourceId:{kind:'profile',resourceId:profileId}},select:{resourceId:true}})) {
+  if (!profile || (!edition && (!profile.isActive||!profile.agentAccess)) || profile.id !== profileId ||
+      (profileIds && !profileIds.includes(profileId)) || (!edition && await tx.managementResource.findUnique({
+        where:{kind_resourceId:{kind:'profile',resourceId:profileId}},select:{resourceId:true}}))) {
     throw new AgentQuoteError(403, 'الباقة غير متاحة للوكيل حاليًا.');
   }
   if (agent.dailyIssueLimit !== null || agent.monthlyIssueLimit !== null) {
@@ -72,6 +76,7 @@ export async function quoteAgentVouchers(
     }
   }
   const { costPrice, sellingPrice, resellerFee, commissionBps } = profile;
+  if(edition&&sellingPrice-resellerFee!==costPrice) throw new AgentQuoteError(409,'راجع صافي سعر الإصدار.');
   if (commissionBps != null && (Math.floor(sellingPrice * commissionBps / 10000) !== resellerFee ||
       sellingPrice - resellerFee !== costPrice)) throw new AgentQuoteError(409, 'راجع تسعير الباقة.');
   const allocation = allocateCommission(agent, resellerFee);
@@ -90,8 +95,9 @@ export async function quoteAgentVouchers(
   // Gross margin and the booked commission can differ in older profiles.
   const quote = agentVoucherQuoteSchema.parse({
     id: acceptedId ?? crypto.randomUUID(),
-    agentId: agent.id, routerId: agent.routerId, profileId: profile.id, profileName: profile.name,
-    version: profile.updatedAt.toISOString(), quantity, sellingPrice, costPrice, resellerFee,
+    agentId: agent.id, routerId: agent.routerId, profileId: profile.id, profileName: edition?.title??profile.name,
+    version: edition?[profile.updatedAt.toISOString(),edition.revision,edition.scope.digest,edition.designId,edition.mode].join('/')
+      :profile.updatedAt.toISOString(), quantity, sellingPrice, costPrice, resellerFee,
     margin: sellingPrice - costPrice, totalCost, balance, minBalance, remaining, deficit,
     eligible: deficit === 0,
     ...(agent.accrualPoint !== 'ISSUE' ? {accrualPoint:agent.accrualPoint} : {}),
@@ -100,5 +106,5 @@ export async function quoteAgentVouchers(
     ...(commissionBps != null ? {commissionBps} : {}),
     ...(allocation.own !== resellerFee ? {allocation} : {}),
   });
-  return { quote, profile };
+  return { quote, profile,edition };
 }
