@@ -1,0 +1,22 @@
+68d41fdb276b047ce56356bed51fdbac867d7d7a | 2027-01-02 UTC | synthetic fixtures only
+MariaDB private disposable socket, agent-quote.lab.cjs then verify_tenant_restore phase2_agent, voucher-access.lab.cjs
+# PASS M42 point preview uses authorized label, no private contact, frozen point after rename, live contact off/on/revoked
+# PASS agent PDF disabled then grant revoked then original and reprint, one exact credential, 1 debit, 1 commission
+# PASS J08 issue replay and wallet debit, commission, PDF recovery, sale replay, sold stock reprint blocked, activation, one 500/35 journal pair
+# PASS private unused reversal, one AGENT_VOID, commission cancelled, duplicate blocked, original sale intact
+# PASS E04 single agent + point + batch, two sales 1000, returned 500, retained fee 35, cost 300, margin 165, duplicate blocks totals
+# PASS M47 C03 cash 500, retained 35, cost 300, wallet 535/70/535, two concurrent offsets and returns, four immutable entries net zero, stale/unauthorized/active admission blocked
+# PASS private import restricted to root and opted edition, mode mismatch and revocation denied, 2 concurrent retries, 2 original rows and design retained
+# PASS E04 store, two cards, one payment, exactly 1000 income after concurrent settlement retry and activation
+# PASS private store authorized edition, wrong tenant denied, payment after offer close, 2 cards, lost HTTP acknowledgement followed by 2 concurrent retries and a post-activation replay, 1 income 1000, 1 failed notification, exact token recovery, no duplicate on activation
+# PASS private wallet: owner proof, channel, mode, replay, pinned batch, debit 465 once, income 500 commission 35 once, unpublish
+# pass 16
+# fail 0
+# skipped 0
+PASS agent-quote
+PASS E06 phase2_agent full post-event restore into empty sibling schema, ordered inserts, auto-increment counters and trigger inventory match
+PASS voucher-access
+# PASS scoped reject, two sessions, partial ACK, pending retry, stale/concurrent resume, freeze, unused credential, independent ban, foreign NAS.
+# pass 11
+# fail 0
+# skipped 0

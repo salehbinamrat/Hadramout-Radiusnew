@@ -5,10 +5,12 @@ backend/src/app/api/admin/evoucher/orders/[id]/cancel/route.ts	M	تثبيت تف
 backend/src/app/api/admin/evoucher/orders/[id]/resend/route.ts	M	تثبيت تفويض المتجر والطلب والحقوق والإيراد والتحقق عند التسليم
 backend/src/app/api/admin/evoucher/orders/bulk-delete/route.ts	M	تثبيت تفويض المتجر والطلب والحقوق والإيراد والتحقق عند التسليم
 backend/src/app/api/admin/evoucher/orders/route.ts	M	تثبيت تفويض المتجر والطلب والحقوق والإيراد والتحقق عند التسليم
+backend/src/app/api/admin/owners/route.ts	M	إدارة المالك والباقة والتفويض والوجهات
 backend/src/app/api/agent/dashboard/route.ts	M	التحقق من هوية الموزع وإيصال الإصدار والتسوية والطباعة
 backend/src/app/api/agent/generate-voucher/route.ts	M	التحقق من هوية الموزع وإيصال الإصدار والتسوية والطباعة
 backend/src/app/api/agent/voucher-batches/route.ts	M	التحقق من هوية الموزع وإيصال الإصدار والتسوية والطباعة
 backend/src/app/api/agent/voucher-templates/route.ts	M	التحقق من هوية الموزع وإيصال الإصدار والتسوية والطباعة
+backend/src/app/api/agent/vouchers/sell/route.ts	M	حصر التسليم الأول بإيصال بيع مصرح به ضمن جلسة واحدة
 backend/src/app/api/evoucher/order/[token]/route.ts	M	تثبيت تفويض المتجر والطلب والحقوق والإيراد والتحقق عند التسليم
 backend/src/app/api/evoucher/profiles/route.ts	M	تثبيت تفويض المتجر والطلب والحقوق والإيراد والتحقق عند التسليم
 backend/src/app/api/hotspot/profiles/route.ts	M	إدارة المالك والباقة والتفويض والوجهات
@@ -20,15 +22,19 @@ backend/src/app/api/hotspot/voucher/print-jobs/[id]/route.ts	M	تثبيت الإ
 backend/src/app/api/network-manager/route.ts	M	إدارة المالك والباقة والتفويض والوجهات
 backend/src/app/api/payment/create/route.ts	M	تثبيت تفويض المتجر والطلب والحقوق والإيراد والتحقق عند التسليم
 backend/src/lib/radius-quota.ts	M	تحويل دقيق لوحدات الحصة دون إعادة تسمية القيمة المخزنة
+backend/src/lib/utils/templateRenderer.ts	M	مطابقة الحصة الدقيقة في عقود المنصات والقالب التاريخي
 backend/src/lib/voucher-design-file.ts	M	تخطيط الورقة والتصميم والخط المثبت
 backend/src/lib/voucher-list-row.ts	M	العنوان التجاري للصفحة المأذونة
 backend/src/lib/voucher-sheet.ts	M	تخطيط الورقة والتصميم والخط المثبت
 backend/src/lib/voucher-template-save.ts	M	تثبيت الإصدار وبيانات الترتيب والطباعة واستعادة الدفعة
 backend/src/server/finance/agent-cash-sale.ts	M	التحقق من هوية الموزع وإيصال الإصدار والتسوية والطباعة
 backend/src/server/finance/agent-voucher-quote.ts	M	التحقق من هوية الموزع وإيصال الإصدار والتسوية والطباعة
+backend/src/server/finance/cash-delivery.ts	A	حصر التسليم الأول بإيصال بيع مصرح به ضمن جلسة واحدة
+backend/src/server/finance/private-cash-journal.ts	A	تسوية احتجاز العمولة والاسترداد الموثق لموزع واحد
 backend/src/server/owners/agent-editions.ts	A	التحقق من هوية الموزع وإيصال الإصدار والتسوية والطباعة
 backend/src/server/owners/authority.ts	M	إدارة المالك والباقة والتفويض والوجهات
 backend/src/server/owners/directory.ts	M	إدارة المالك والباقة والتفويض والوجهات
+backend/src/server/owners/edition-ledger.ts	A	تجميع الدفتر المالي بحسب الإصدار والقناة والإيصال والتحقق من الفجوات
 backend/src/server/owners/edition-terms.ts	A	إدارة المالك والباقة والتفويض والوجهات
 backend/src/server/owners/import-editions.ts	A	إدارة المالك والباقة والتفويض والوجهات
 backend/src/server/owners/issuance.ts	M	إدارة المالك والباقة والتفويض والوجهات
@@ -56,13 +62,18 @@ backend/src/server/services/voucher-transaction.ts	M	تثبيت الإصدار �
 backend/src/server/services/voucher-workbook.ts	M	تثبيت الإصدار وبيانات الترتيب والطباعة واستعادة الدفعة
 backend/tests/agent-editions.lab.cjs	A	التحقق من هوية الموزع وإيصال الإصدار والتسوية والطباعة
 backend/tests/agent-quote.lab.cjs	M	التحقق من هوية الموزع وإيصال الإصدار والتسوية والطباعة
-backend/tests/central-failover.lab.cjs	M	اختبار انحدار أو تكامل للمسار المعدل
+backend/tests/central-failover.lab.cjs	M	استعادة قاعدة المختبر والتحقق من ثبات الحقوق والمحاسبة
+backend/tests/cross-client-pdf.lab.cjs	A	مطابقة دفعات الويب والهاتف قبل استعادة مرجع أصلية وبعدها
+backend/tests/edition-permissions.lab.cjs	A	اختبار انحدار أو تكامل للمسار المعدل
 backend/tests/evoucher-number.lab.cjs	M	تثبيت تفويض المتجر والطلب والحقوق والإيراد والتحقق عند التسليم
+backend/tests/loopback-nas.lab.cjs	A	فقد عداد NAS تجريبي وإعادة تشغيله مع بقاء الحقوق المركزية
 backend/tests/p0-scope.lab.cjs	M	اختبار انحدار أو تكامل للمسار المعدل
 backend/tests/p0-stabilization.test.mjs	M	اختبار انحدار أو تكامل للمسار المعدل
+backend/tests/p0-upgrade.lab.cjs	M	اختبار انحدار أو تكامل للمسار المعدل
 backend/tests/plan-editions.lab.cjs	M	اختبار انحدار أو تكامل للمسار المعدل
 backend/tests/plan-sustained.lab.cjs	A	اختبار انحدار أو تكامل للمسار المعدل
 backend/tests/store-editions.lab.cjs	A	تثبيت تفويض المتجر والطلب والحقوق والإيراد والتحقق عند التسليم
+backend/tests/verify-printed-qr.py	A	اختبار انحدار أو تكامل للمسار المعدل
 backend/tests/voucher-design-validation.test.ts	M	اختبار انحدار أو تكامل للمسار المعدل
 backend/tests/voucher-removal.lab.cjs	M	اختبار انحدار أو تكامل للمسار المعدل
 backend/tests/voucher-sheet-pdf.lab.cjs	M	اختبار انحدار أو تكامل للمسار المعدل
@@ -90,10 +101,20 @@ docs/qualification/tenant-plans-final/REQUIREMENTS-MATRIX.tsv	A	تتبع اخت�
 docs/qualification/tenant-plans-final/SECURITY-AND-ISOLATION-AR.md	A	فحص العزل
 docs/qualification/tenant-plans-final/VOUCHER-PDF-VERIFICATION-AR.md	A	دليل التصميم والطباعة والاستعادة
 docs/qualification/tenant-plans-final/evidence/browser.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/cash-49.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/ci-49.tsv	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/ci-channels.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/contract-49.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/cross-client-49.txt	A	مطابقة دفعات الويب والهاتف قبل استعادة مرجع أصلية وبعدها
+docs/qualification/tenant-plans-final/evidence/flutter-49.tsv	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/flutter-contract-49.tsv	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/flutter.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/followup-49.tsv	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/handoff-49.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/inventory.json	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/isolation-49.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/latest.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/legacy-quota-49.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/legacy.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/library.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/local.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
@@ -101,6 +122,7 @@ docs/qualification/tenant-plans-final/evidence/measure.txt	A	نتيجة اختب
 docs/qualification/tenant-plans-final/evidence/outage.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/owners.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/panel.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/pdf-49.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/pdf.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/pdf/batch-1.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
 docs/qualification/tenant-plans-final/evidence/pdf/batch-1000.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
@@ -134,18 +156,27 @@ docs/qualification/tenant-plans-final/evidence/pdf/sheet-36.pdf	A	ملف اصط�
 docs/qualification/tenant-plans-final/evidence/pdf/sheet-45.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
 docs/qualification/tenant-plans-final/evidence/pdf/sheet-56.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
 docs/qualification/tenant-plans-final/evidence/pdf/sheet-60.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/pdf/typography.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
+docs/qualification/tenant-plans-final/evidence/plans-49.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/plans.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/platforms-49.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/points/point-1.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
 docs/qualification/tenant-plans-final/evidence/points/point-2.pdf	A	ملف اصطناعي لفحص الإخراج والتحديد
 docs/qualification/tenant-plans-final/evidence/pressure.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/quota.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/radius-49.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/radius-live.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/recovery-49.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/regression-49.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/regressions.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/removal.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/restart-49.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/sales.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/scope.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/stock.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/subscriber-49.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/sustained-initial.json	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/sustained-paired.json	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/sustained.json	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/ui/auto.png	A	دليل واجهة المختبر في Chromium
 docs/qualification/tenant-plans-final/evidence/ui/batches-blocked.png	A	دليل واجهة المختبر في Chromium
@@ -165,13 +196,18 @@ docs/qualification/tenant-plans-final/evidence/ui/saved-preview.png	A	دليل �
 docs/qualification/tenant-plans-final/evidence/ui/targets.png	A	دليل واجهة المختبر في Chromium
 docs/qualification/tenant-plans-final/evidence/ui/template.png	A	دليل واجهة المختبر في Chromium
 docs/qualification/tenant-plans-final/evidence/upgrade.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
+docs/qualification/tenant-plans-final/evidence/viewer-49.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/evidence/worker.txt	A	نتيجة اختبار منزوعة بيانات التشغيل
 docs/qualification/tenant-plans-final/measure.py	A	قياس مستقل للحجوم والمواضع وفك QR
+docs/qualification/tenant-plans-final/verification/cairo-weight.py	A	قياس مستقل للحجوم والمواضع وفك QR
+frontend/public/fonts/Cairo-Bold.ttf	M	نسخة القاهرة العريضة وفق الترخيص المحلي
 frontend/scripts/admin-edition-browser.cjs	A	اختبار انحدار أو تكامل للمسار المعدل
 frontend/scripts/manager-batch-browser.cjs	A	اختبار انحدار أو تكامل للمسار المعدل
+frontend/scripts/manager-issue-parts.test.mjs	A	اختبار انحدار أو تكامل للمسار المعدل
 frontend/scripts/quota-units.test.mjs	A	اختبار انحدار أو تكامل للمسار المعدل
 frontend/scripts/tenant-plans-browser.cjs	M	اختبار انحدار أو تكامل للمسار المعدل
 frontend/scripts/voucher-editor-browser.mjs	M	اختبار انحدار أو تكامل للمسار المعدل
+frontend/scripts/voucher-native-viewer.mjs	A	اختبار انحدار أو تكامل للمسار المعدل
 frontend/scripts/voucher-sheet.test.mjs	M	اختبار انحدار أو تكامل للمسار المعدل
 frontend/src/app/admin/hotspot/profile/page.tsx	M	تحويل دقيق لوحدات الحصة دون إعادة تسمية القيمة المخزنة
 frontend/src/app/admin/hotspot/voucher/_components/VoucherImport.tsx	M	تثبيت الإصدار وبيانات الترتيب والطباعة واستعادة الدفعة
@@ -180,28 +216,55 @@ frontend/src/app/admin/owners/page.tsx	M	إدارة المالك والباقة 
 frontend/src/app/agent/dashboard/page.tsx	M	التحقق من هوية الموزع وإيصال الإصدار والتسوية والطباعة
 frontend/src/app/evoucher/page.tsx	M	تثبيت تفويض المتجر والطلب والحقوق والإيراد والتحقق عند التسليم
 frontend/src/app/evoucher/pay/[token]/page.tsx	M	تثبيت تفويض المتجر والطلب والحقوق والإيراد والتحقق عند التسليم
+frontend/src/app/fonts/Cairo-Bold.ttf	M	نسخة القاهرة العريضة وفق الترخيص المحلي
 frontend/src/app/network-manager/page.tsx	M	إدارة المالك والباقة والتفويض والوجهات
 frontend/src/components/hotspot/AdminEditionIssue.tsx	A	إدارة المالك والباقة والتفويض والوجهات
+frontend/src/components/hotspot/CashJournal.tsx	A	تسوية احتجاز العمولة والاسترداد الموثق لموزع واحد
+frontend/src/components/hotspot/EditionLedger.tsx	A	تجميع الدفتر المالي بحسب الإصدار والقناة والإيصال والتحقق من الفجوات
 frontend/src/components/hotspot/OwnerPlans.tsx	M	إدارة المالك والباقة والتفويض والوجهات
 frontend/src/components/hotspot/PlanLibrary.tsx	A	إدارة المالك والباقة والتفويض والوجهات
 frontend/src/components/hotspot/SheetCapacity.tsx	M	تخطيط الورقة والتصميم والخط المثبت
 frontend/src/components/hotspot/VoucherVisualEditor.tsx	M	تخطيط الورقة والتصميم والخط المثبت
+frontend/src/lib/manager-issue-parts.ts	A	إدارة المالك والباقة والتفويض والوجهات
 frontend/src/lib/quota-units.ts	A	تحويل دقيق لوحدات الحصة دون إعادة تسمية القيمة المخزنة
 frontend/src/lib/voucher-design-file.ts	M	تخطيط الورقة والتصميم والخط المثبت
 frontend/src/lib/voucher-sheet.ts	M	تخطيط الورقة والتصميم والخط المثبت
 frontend/src/lib/voucher-visual-layout.ts	M	تخطيط الورقة والتصميم والخط المثبت
+mobile/admin_app/android/app/src/main/AndroidManifest.xml	M	إعادة استخدام مزود Android المؤقت وإبطال صلاحية القراءة عند تبديل الحساب
+mobile/admin_app/android/app/src/main/kotlin/com/salfanet/admin_app/MainActivity.kt	M	إعادة استخدام مزود Android المؤقت وإبطال صلاحية القراءة عند تبديل الحساب
 mobile/admin_app/lib/core/api/api_client.dart	M	استقبال PDF أصلي ومطابقة المرجع وإعادة المحاولة
+mobile/admin_app/lib/core/api/voucher_share.dart	A	إعادة استخدام مزود Android المؤقت وإبطال صلاحية القراءة عند تبديل الحساب
+mobile/admin_app/lib/features/print/issued_batches.dart	A	تسليم دفعات PDF المحفوظة بعد التحقق من الجلسة وربط المرجع
 mobile/admin_app/lib/features/print/voucher_print.dart	M	استقبال PDF أصلي ومطابقة المرجع وإعادة المحاولة
 mobile/admin_app/lib/features/resources/hotspot_resources.dart	M	استقبال PDF أصلي ومطابقة المرجع وإعادة المحاولة
+mobile/admin_app/test/issued_batch_delivery_test.dart	A	اختبار انحدار أو تكامل للمسار المعدل
+mobile/admin_app/test/lab/cross_client.dart	A	مطابقة دفعات الويب والهاتف قبل استعادة مرجع أصلية وبعدها
+mobile/admin_app/test/legacy_quota_test.dart	A	اختبار انحدار أو تكامل للمسار المعدل
 mobile/admin_app/test/voucher_issuance_test.dart	M	اختبار انحدار أو تكامل للمسار المعدل
+mobile/admin_app/test/voucher_share_test.dart	A	إعادة استخدام مزود Android المؤقت وإبطال صلاحية القراءة عند تبديل الحساب
+mobile/agent_app/android/app/src/main/AndroidManifest.xml	M	إعادة استخدام مزود Android المؤقت وإبطال صلاحية القراءة عند تبديل الحساب
+mobile/agent_app/android/app/src/main/java/com/salfanet/agent_app/VoucherShareProvider.java	D	إعادة استخدام مزود Android المؤقت وإبطال صلاحية القراءة عند تبديل الحساب
+mobile/agent_app/android/app/src/main/kotlin/com/salfanet/agent_app/LocalPrinter.kt	M	إعادة استخدام مزود Android المؤقت وإبطال صلاحية القراءة عند تبديل الحساب
+mobile/agent_app/lib/core/api/api_client.dart	M	التحقق من هوية الموزع وإيصال الإصدار والتسوية والطباعة
+mobile/agent_app/lib/features/vouchers/cash_delivery.dart	A	حصر التسليم الأول بإيصال بيع مصرح به ضمن جلسة واحدة
 mobile/agent_app/lib/features/vouchers/vouchers_screen.dart	M	التحقق من هوية الموزع وإيصال الإصدار والتسوية والطباعة
 mobile/collector_app/lib/core/api/api_client.dart	M	شروط الخطة والإصدار لكل وجهة والتحقق من الملف
 mobile/collector_app/lib/features/network/issue.dart	M	شروط الخطة والإصدار لكل وجهة والتحقق من الملف
+mobile/collector_app/lib/features/network/manager.dart	M	شروط الخطة والإصدار لكل وجهة والتحقق من الملف
+mobile/collector_app/lib/features/network/plan_form.dart	A	شروط الخطة والإصدار لكل وجهة والتحقق من الملف
 mobile/collector_app/lib/features/network/plans.dart	M	شروط الخطة والإصدار لكل وجهة والتحقق من الملف
+mobile/collector_app/lib/features/network/stock_parts.dart	A	شروط الخطة والإصدار لكل وجهة والتحقق من الملف
+mobile/collector_app/test/fixtures/store-rights.json	A	مطابقة الحصة الدقيقة في عقود المنصات والقالب التاريخي
 mobile/collector_app/test/network_manager_test.dart	M	اختبار انحدار أو تكامل للمسار المعدل
-scripts/central-failover.lab.sh	M	التمييز بين إذن 38 التاريخي ورفض الشجرة المعدلة في المختبر
+mobile/collector_app/test/plan_quota_test.dart	A	اختبار انحدار أو تكامل للمسار المعدل
+mobile/collector_app/test/stock_parts_test.dart	A	اختبار انحدار أو تكامل للمسار المعدل
+mobile/shared_ui/android/src/main/java/com/salfanet/print/VoucherShareProvider.java	A	إعادة استخدام مزود Android المؤقت وإبطال صلاحية القراءة عند تبديل الحساب
+mobile/shared_ui/lib/quota_units.dart	A	توحيد الوحدات الدقيقة في Flutter بلا تقريب حصص قديمة
+scripts/central-failover.lab.sh	M	استعادة قاعدة المختبر والتحقق من ثبات الحقوق والمحاسبة
 scripts/delegation-boundary-lab.mjs	M	التمييز بين إذن 38 التاريخي ورفض الشجرة المعدلة في المختبر
 scripts/dell42-evidence.test.mjs	M	التمييز بين إذن 38 التاريخي ورفض الشجرة المعدلة في المختبر
 scripts/dell42-worker-guest.sh	M	التمييز بين إذن 38 التاريخي ورفض الشجرة المعدلة في المختبر
+scripts/plan-inventory-audit.sql	M	إحصاء التعارضات واللقطات المالية المفقودة بلا تعديل للبيانات
 scripts/prepare-dell42-maintenance.test.mjs	M	التمييز بين إذن 38 التاريخي ورفض الشجرة المعدلة في المختبر
 scripts/tenant-plans-ci.sh	A	تأهيل الخطط والطباعة والتأخر في مختبر مستقل
+scripts/tenant-restore.lab.sh	A	استعادة بيانات المختبر بعد المعاملات ومقارنة جميع السجلات

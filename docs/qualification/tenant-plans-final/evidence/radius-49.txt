@@ -1,0 +1,25 @@
+789c3e3d7955b2a80ddf935fb1aeade1f0974437 | 2027-01-02 UTC | synthetic fixtures only
+LAB_SCENARIO=plan-pressure V24_CONCURRENT=yes LAB_QR=yes LAB_DELAYED_START=yes
+PASS D01 unregistered central NAS and registered out-of-scope NAS denied without activation or sale, known NAS accepted
+PASS D04 one Access-Accept before Start, other authorized NAS rejected, third NAS denied
+PASS E03 1000 issued once across concurrent replay and dual Start
+PASS 1000 private PDF, 167 sheets of six, each original code once, concurrent dual Interim acknowledged
+PASS M28 real delayed Start seconds 14 overrun ms 1059 second NAS denied before and after Start, 1 MiB, 1 sale
+PASS M28 real delayed Start seconds 16 overrun ms 1160 second NAS denied before and after Start, 1 MiB, 1 sale
+PASS M28 real delayed Start seconds 30 overrun ms 1063 second NAS denied before and after Start, 1 MiB, 1 sale
+PASS M28 real delayed Start seconds 60 overrun ms 1056 second NAS denied before and after Start, 1 MiB, 1 sale
+PASS M36 real PDF denial during active session, unchanged output count and acknowledged 100 MiB Interim
+PASS L01 L09 private single NAS PDF and archived reprint retain code, no sale from output, second NAS denied, first allowed and one sale
+PASS D02 immutable private edition, 1000 -> 700 -> 500 MiB, two sessions, one sale, expiry unchanged, new price 400 old 500
+PASS M35 no new edition or stock with plans disabled, prior 500 MiB authorization, Start and Stop retained, 501 MiB consumption and one sale
+PASS D06 private 5 GiB limit, 4100 MiB accounting across 32 bits, 1020 MiB on second NAS, unlimited has no data cap on either
+PASS D07 data exhausted first, time exhausted first, simulated calendar expiry first, distinct rejections and one sale each
+PASS D05 Accounting-Off without Stop, same port and reused ID, new Class, old Stop, 300 + 80 MiB, one receipt
+PASS D05 Accounting-On without Stop, same port and reused ID, new Class, old Stop, 300 + 80 MiB, one receipt
+PASS M33 late Stop and Interim after expiry and administrative retirement: no access, no reopening or second sale
+PASS D07 combined data/time HR02, calendar/data/time HR04, one ledger row per denied account
+PASS M33 hard removal of pristine stock, unsolicited Stop creates no card, access or revenue
+PASS M48 point Mukalla, first use Tarim 12 MiB then Mukalla 5 MiB, one 500 sale, mode username_only preview, issue, reprint, central login, QR decoded: true
+PASS M48 point Mukalla, first use Tarim 12 MiB then Mukalla 5 MiB, one 500 sale, mode same preview, issue, reprint, central login, QR decoded: true
+PASS M48 point Mukalla, first use Tarim 12 MiB then Mukalla 5 MiB, one 500 sale, mode different preview, issue, reprint, central login, QR decoded: true
+plan-pressure exit 0

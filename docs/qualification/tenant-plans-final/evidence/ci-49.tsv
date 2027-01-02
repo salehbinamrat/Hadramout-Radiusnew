@@ -1,0 +1,85 @@
+commit	name	conclusion	required	url
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	Debian 12 offline boot	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198234/job/165020849659
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	Debian 12 signed dashboard	success	0	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198234/job/165020849681
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	Debian 13 offline boot	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198234/job/165020849354
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	Debian 13 signed dashboard	success	0	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198234/job/165020849614
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	Flutter (admin_app)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198288/job/165020110748
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	Flutter (agent_app)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198288/job/165020110722
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	Flutter (collector_app)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198288/job/165020110541
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	Flutter (customer_app)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198288/job/165020110786
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	Flutter (technician_app)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198288/job/165020110723
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	Phases 21-26 Static & Migration Gates	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198244/job/165020752221
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	Verify Production Dockerfiles (Node 22 + pnpm) (backend)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198244/job/165022540070
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	Verify Production Dockerfiles (Node 22 + pnpm) (frontend)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198244/job/165022540083
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase1_admin, settlement-admin)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110440
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase2_agent, agent-quote)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110458
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase2_collect, collector-selection)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110378
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase2_issue, voucher-issue)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110598
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase2_login, agent-login)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110350
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase2_print, print-stock)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110552
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase2_print, profile-impact)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110481
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase2_print, voucher-access)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110417
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase3_export, voucher-export)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110463
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase3_job, voucher-minute)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110369
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase3_sessions, pppoe-session-sync)	success	0	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110273
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase4_audit, sector-delivery)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110635
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase4_radius, subscriber-billing-load)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110355
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase4_radius, subscriber-holds)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110518
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase4_reconcile, audit-finance)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110464
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase4_stock, agent-stock)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110532
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase5b_b02, payment-receipts)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110426
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase5b_b05, agent-dashboard)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110336
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase_agent_sessions, agent-sessions)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110250
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase_antenna_access, antenna-access)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110439
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase_antenna_retention, antenna-retention)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110256
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase_login_scope, radius-login)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110194
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase_radsql, admin-assignment)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110468
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase_radsql, p0-presence)	success	0	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110485
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase_radsql, p0-scope)	success	0	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110395
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase_radsql, panel-repair)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110225
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent (phase_voucher_import, import-stock)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110308
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	agent-session-browser	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110185
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	backend-build	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198285/job/165022251531
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	build	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198285/job/165022251523
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	build (mobile/admin_app, hadramout-admin)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198249/job/165021193677
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	build (mobile/agent_app, hadramout-agent)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198249/job/165021193709
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	build (mobile/collector_app, hadramout-collector)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198249/job/165021193692
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	build (mobile/customer_app, hadramout-customer)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198249/job/165021193753
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	build (mobile/technician_app, hadramout-technician)	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198249/job/165021193698
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	config	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198249/job/165020110813
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	customer-backend	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198253/job/165020109966
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	debian-independent-runtime-lab	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198285/job/165020813342
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	debian-runtime-lab	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198285/job/165020813205
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	debian-update-lab	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198285/job/165020812873
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	exact-baseline (bookworm)	success	0	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198258/job/165020778603
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	exact-baseline (trixie)	success	0	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198258/job/165020778556
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	invoice-browser	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198301/job/165020110208
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	local-regressions	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198285/job/165020813348
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	p0-hardening-suite	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198238/job/165020110414
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	publish	skipped	0	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198249/job/165024513287
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	qualify-agent-vouchers	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165026106611
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	qualify-build-apk	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198249/job/165024511340
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	qualify-canonical-main-qualification	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198258/job/165029895580
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	qualify-ci-workflow-validation	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198246/job/165020317402
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	qualify-customer-native-backend-lab	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198253/job/165021119661
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	qualify-flutter-ci	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198288/job/165020937443
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	qualify-invoice-arabic-browser	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198301/job/165021632898
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	qualify-phase21-26-governance-gates	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198244/job/165023939491
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	qualify-phase5a	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198234/job/165026661010
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	qualify-radius-p0-checks	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198238/job/165020557717
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	radiusplus-main	skipped	0	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198258/job/165020779685
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	radiusplus-panel-switch	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198258/job/165020778221
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	radiusplus-summary	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198285/job/165025450669
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	schema-baseline-lab	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198285/job/165020813126
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	security-contracts	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198285/job/165020813288
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	shared_ui	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198249/job/165020429617
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	signed-maintenance-worker (bookworm)	success	0	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198258/job/165020778584
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	signed-maintenance-worker (trixie)	success	0	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198258/job/165020778469
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	systemd-request-lab	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198285/job/165020813401
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	tenant-plans	success	0	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110129
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	update-panel-browser	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198285/job/165023224659
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	update-source	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198285/job/165020813312
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	validate-workflows	success	1	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198246/job/165020110205
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	voucher-viewer (chrome)	success	0	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110175
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	voucher-viewer (firefox)	success	0	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110321
+789c3e3d7955b2a80ddf935fb1aeade1f0974437	voucher-viewer (msedge)	success	0	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53286198247/job/165020110012

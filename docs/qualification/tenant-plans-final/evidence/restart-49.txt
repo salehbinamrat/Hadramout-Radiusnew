@@ -1,0 +1,14 @@
+611b5bcd0af97dee868b9e2891ef0e2a13c81e63
+2027-01-02 UTC | LAB_SCENARIO=plan-pressure V24_CONCURRENT=yes LAB_QR=yes LAB_DELAYED_START=yes | FreeRADIUS 3 + loopback only
+PASS M28 real delayed Start seconds 14 overrun ms 1081 second NAS denied before and after Start, 1 MiB, 1 sale
+PASS M28 real delayed Start seconds 16 overrun ms 1246 second NAS denied before and after Start, 1 MiB, 1 sale
+PASS M28 real delayed Start seconds 30 overrun ms 1087 second NAS denied before and after Start, 1 MiB, 1 sale
+PASS M28 real delayed Start seconds 60 overrun ms 1131 second NAS denied before and after Start, 1 MiB, 1 sale
+PASS D02 immutable private edition, 1000 -> 700 -> 500 MiB, two sessions, one sale, expiry unchanged, new price 400 old 500
+PASS D05 virtual NAS process killed and restarted, Accounting-Off without Stop, same port and reused ID, new Class, old Stop, 300 + 80 MiB, one receipt
+PASS D05 virtual NAS process killed and restarted, Accounting-On without Stop, same port and reused ID, new Class, old Stop, 300 + 80 MiB, one receipt
+PASS M33 late Stop and Interim after expiry and administrative retirement: no access, no reopening or second sale
+PASS M33 hard removal of pristine stock, unsolicited Stop creates no card, access or revenue
+PASS M48 point Mukalla, first use Tarim 12 MiB then Mukalla 5 MiB, one 500 sale, mode username_only preview, issue, reprint, central login, QR decoded: true
+PASS M48 point Mukalla, first use Tarim 12 MiB then Mukalla 5 MiB, one 500 sale, mode same preview, issue, reprint, central login, QR decoded: true
+PASS M48 point Mukalla, first use Tarim 12 MiB then Mukalla 5 MiB, one 500 sale, mode different preview, issue, reprint, central login, QR decoded: true

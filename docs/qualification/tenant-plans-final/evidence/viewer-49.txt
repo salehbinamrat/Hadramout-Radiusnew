@@ -1,0 +1,8 @@
+ece9f50bf2d365b63398a479ba437a0ac0937a59 | 2027-01-02 UTC | synthetic fixtures only
+Windows hosted VM. Native viewer smoke, no physical printer.
+PASS firefox 146.0.1 native viewer painted fixture, exact download, fake PDF rejected
+PASS msedge 159.0.4402.55 native viewer painted fixture, exact download, fake PDF rejected
+PASS chrome 159.0.8154.59 native viewer painted fixture, exact download, fake PDF rejected
+voucher-viewer (firefox)	success	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53281093754/job/165003774634
+voucher-viewer (msedge)	success	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53281093754/job/165003774618
+voucher-viewer (chrome)	success	https://github.com/salehbinamrat/Hadramout-Radiusnew/actions/runs/53281093754/job/165003774397

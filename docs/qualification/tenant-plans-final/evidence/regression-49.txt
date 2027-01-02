@@ -1,0 +1,64 @@
+c00c1bfcb5cd93d31cc4e1f33ee5c13fc9365b5a
+pnpm test | pnpm lint | frontend/backend typecheck | delegation-boundary
+status:0
+ℹ pass 1081
+ℹ pass 115
+ℹ pass 1
+ℹ pass 37
+      Tests  228 passed (228)
+lint:0
+typecheck backend:0
+typecheck frontend:0
+boundary:0
+cc9a60f0dadf78c71dadea0ef67b9fab5836a630
+pnpm build then frontend voucher-issuance-browser and voucher-editor-browser
+packages/shared-types build: Done
+frontend build: Done
+backend build: Done
+PASS: 393px import review, edit and confirm.
+PASS J01-J03 J05 J06 393px recovery, blocked/closed popup, session expiry and false PDF without additional issue
+PASS: 393px required reason, stored frozen balance and resume.
+PASS: 393px pre-activation cutoff remains fixed.
+PASS: 393px RTL, lost part 2 acknowledgement, refresh, identical retry, completion and local draft removal.
+PASS: 1440px import review, edit and confirm.
+PASS J01-J03 J05 J06 1440px recovery, blocked/closed popup, session expiry and false PDF without additional issue
+PASS J04 two same-frame confirmations, one batch, only the unacknowledged part replayed
+PASS: 1440px required reason, stored frozen balance and resume.
+PASS: 1440px pre-activation cutoff remains fixed.
+PASS: 1440px RTL, lost part 2 acknowledgement, refresh, identical retry, completion and local draft removal.
+PASS G11 immediate capacity, overflow correction and auto layout for all six controls in Chromium
+PASS original raster untouched until explicit trim, undo restores pixels without changing size or fill
+PASS J10 unsupported table and script inert, original locked, empty rebuild cannot be saved
+PASS: real Chromium image editor: local raster, width and mode, export, rejection preserving preview, import and password-field visibility.
+cc7b27973230a41aac81596dc9f6fa12636cd2ea
+Local repeat pnpm test, lint, typechecks and delegation
+status:0
+ℹ pass 1081
+ℹ pass 115
+ℹ pass 1
+ℹ pass 37
+      Tests  228 passed (228)
+lint:0
+typecheck backend:0
+typecheck frontend:0
+boundary:0
+ESLint 0 errors. Existing warning backend/src/app/api/network/remote-sites/[id]/route.ts:106 unused username.
+Migration history 50, tracked source
+اكتمل فحص 327 ملفًا أساسيًا للإصدار 24.0.15 وتطبيقات الجوال الخمسة.
+Isolated panel-switch-lab baseline 9be538d, temporary publisher only
+Switch and repeatable recovery passed 24.0.12 24.0.15 {
+  archiveSize: 56504320,
+  archiveSha256: '052c0cc689997ec33647e97e894736cd4dc2e77320e6c7fa310f3986681ca5f2'
+}
+c3abd67fa481699544a4cef2a1abd3685851fe2b
+Repeat after A4 receipt recovery: pnpm test, pnpm lint, backend/frontend typecheck and delegation-boundary-lab
+status:0
+ℹ pass 1081
+ℹ pass 115
+ℹ pass 1
+ℹ pass 37
+      Tests  228 passed (228)
+lint:0
+typecheck backend:0
+typecheck frontend:0
+boundary:0

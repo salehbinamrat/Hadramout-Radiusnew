@@ -1,0 +1,7 @@
+c7608d6bb4607d4cab9b5e6e1bfbefd47f12bae2 | 2027-01-02 UTC | synthetic fixtures only
+Chromium, synthetic RouterOS tag expansion, styled web balance component
+Voucher balance, exact usage, errors, keyboard and refresh passed 360 styled
+Voucher balance, exact usage, errors, keyboard and refresh passed 768 styled
+Voucher balance, exact usage, errors, keyboard and refresh passed 1440 styled
+PASS T53 generic HR05 becomes HR01 in username-only mode
+PASS 19 messages via 20 allowlisted codes, escaped fallback, 3 input errors, focus, Arabic and Persian digits, unchanged password, themes and offline rendering

@@ -1,0 +1,29 @@
+68d41fdb276b047ce56356bed51fdbac867d7d7a | 2027-01-02 UTC | synthetic fixtures only
+voucher-sheet-pdf.lab.cjs and independent measure.py on archived PDF proofs
+PASS batch-500 pages 9 codes 500 bytes 32333 generation ms 137.0
+PASS part-two pages 9 codes 500 bytes 32300 generation ms 121.3
+PASS mixed-templates pages 3 codes 39 bytes 13112 generation ms 51.5
+PASS preview-equivalent pages 1 codes 60 bytes 42609 generation ms 88.9
+PASS QR fixture and text length username-only 29
+PASS QR fixture and text length same 29
+PASS QR fixture and text length different 29
+PASS preview same text and positions, initial zeroes and QR, invalid dimensions and extra data rejected
+PASS 29 case-sensitive codes 4..32 with two matching editor font binaries and adjacent mixed labels, logo, date, price and QR
+Decoded 60 of 60 QR
+PASS search, selection, word bounds and no overlap 21
+PASS search, selection, word bounds and no overlap 36
+PASS search, selection, word bounds and no overlap 45
+PASS search, selection, word bounds and no overlap 56
+PASS search, selection, word bounds and no overlap 60
+PASS QRx60 decoded at 300 DPI from PDF by ZXing. No physical printer.
+PASS QR payload and searchable code different 10
+PASS QR payload and searchable code different 32
+PASS QR payload and searchable code different 4
+PASS QR payload and searchable code same 10
+PASS QR payload and searchable code same 32
+PASS QR payload and searchable code same 4
+PASS QR payload and searchable code username-only 10
+PASS QR payload and searchable code username-only 32
+PASS QR payload and searchable code username-only 4
+PASS I05 I06 M40 Cairo-Regular and Cairo-Bold mixed Arabic, Latin and symbols, 29 isolated codes, adjacent price, date, logo and QR
+PASS all A4 pages, RTL original background coordinates within 0.02 mm, page split and selected serial 30
