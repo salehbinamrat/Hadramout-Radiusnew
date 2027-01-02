@@ -58,7 +58,16 @@ module.exports=async function storeCase(db,managePlans,actor,input,foreign,right
     assert.equal(replies[1].order.id,saved.id);
     assert.equal(saved.profile.name,'متجر تريم');
     await assert.rejects(order({...client,quantity:1}),e=>e.status===409);
-    assert.ok(await storeReceipt(db,saved,'payment'));
+    const original=await storeReceipt(db,saved,'payment');
+    assert.ok(original);
+    const site=original.scope.snapshot[0];
+    const renameRouter=name=>db.router.update({where:{id:site.id},data:{name}});
+    const renameNetwork=name=>db.radiusNetwork.update({where:{id:site.networkId},data:{name}});
+    await renameRouter('اختبار إعادة التسمية قبل الدفع');
+    assert.deepEqual((await storeReceipt(db,saved,'payment')).scope,original.scope);
+    assert.equal((await order()).order.id,saved.id);
+    await renameNetwork('اختبار إعادة التسمية قبل التسوية');
+    assert.deepEqual((await storeReceipt(db,saved,'settlement')).scope,original.scope);
     await managePlans(actor,{op:'unpublish',profileId,revision:2,reason:'إغلاق العرض بعد الدفع'});
     assert.equal(await storeReceipt(db,saved,'payment'),null);
     const path=resolve('src/server/services/payment/order-settlement.service.ts');
@@ -116,6 +125,9 @@ module.exports=async function storeCase(db,managePlans,actor,input,foreign,right
       await new Promise(resolve=>endpoint.close(resolve));
     }
     assert.equal(notifications,1);
+    await renameRouter('اختبار إعادة التسمية بعد السداد');
+    await renameNetwork('اختبار إعادة التسمية قبل إعادة التسليم');
+    assert.deepEqual((await storeReceipt(db,saved,'delivery')).scope,original.scope);
     const ordersPath=resolve('src/app/api/evoucher/order/[token]/route.ts');
     const api={};
     const route=ts.transpileModule(readFileSync(ordersPath,'utf8'),{compilerOptions:{
@@ -134,6 +146,10 @@ module.exports=async function storeCase(db,managePlans,actor,input,foreign,right
       include:{usageBinding:{include:{snapshot:true}}}});
     assert.equal(cards.length,2);
     assert.equal(cards.length,quantity);
+    for(const card of cards)assert.deepEqual(card.usageBinding.snapshot.snapshot,original.scope.snapshot);
+    await renameNetwork(site.network);
+    await renameRouter(site.name);
+    console.log('PASS HRN-04 router and network renames before and after payment; original usage labels on both cards');
     const {readVoucherBalance}=require('../src/server/services/radius/voucher-balance');
     const {outputEvidence}=require('../src/server/services/voucher-output');
     const {renderCardPdf}=require('../src/server/services/voucher-batch-pdf');
