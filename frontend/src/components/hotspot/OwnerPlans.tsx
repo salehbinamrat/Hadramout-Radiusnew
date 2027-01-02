@@ -2,7 +2,7 @@
 import {PlanLibrary,savePlanData} from './PlanLibrary';
 import {EditionLedger} from './EditionLedger';
 import {AdminEditionIssue} from './AdminEditionIssue';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {quotaBytes,exactQuota,units} from '@/lib/quota-units';
 import { readVoucherFile } from '@/lib/voucher-print-preview';
 
@@ -158,8 +158,11 @@ export function OwnerPlans({
     },
     [file],
   );
+  const scope=useRef(0);
+  useEffect(()=>()=>{scope.current++;},[]);
   async function showPdf(p: Plan,pointId?:string) {
     if (!preview || busy) return;
+    const generation=scope.current;
     say('');
     lock(true);
     setFile(undefined);
@@ -175,6 +178,7 @@ export function OwnerPlans({
         await preview({ op: 'preview_pdf', pointId,profileId: p.profileId, revision: p.revision }),
         'pdf',
       );
+      if(scope.current!==generation){tab?.close();return;}
       const url = URL.createObjectURL(blob);
       setFile({ url, id: p.profileId });
       if (tab && !tab.closed) tab.location.replace(url);
@@ -215,6 +219,7 @@ export function OwnerPlans({
   const [historyId,history]=useState('');
   async function run(command?: unknown, index = page, family=historyId, exportPage=false) {
     if (busy) return;
+    const generation=scope.current;
     setFile(undefined);
     lock(true);
     say('');
@@ -226,6 +231,7 @@ export function OwnerPlans({
         select(undefined);
       }
       const result = (await send({ op:'list', page:index, search:family?'':query, routerId:family?undefined:router||undefined,status:family?undefined:status||undefined,historyId:family||undefined,exportPage })) as Results;
+      if(generation!==scope.current)return;
       if(exportPage){
         savePlanData(result.plans.map(({title,edition,status,price,quota,minutes,days,speed,targets,mode,unit,cost,fee,unitMargin})=>
           ({title,edition,status,price,quota,minutes,days,speed,targets,mode,unit,cost,fee,unitMargin})),'plans-'+index+'.json');

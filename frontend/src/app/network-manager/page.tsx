@@ -107,6 +107,7 @@ async function download(action: string, data: unknown, name: string, signal?: Ab
 }
 // An interrupted logout can leave a valid HttpOnly cookie. This flag only
 // blocks automatic reads. It is never an authentication credential.
+const changeKey = 'hr-network-manager-session-changed';
 const reauthKey = 'hr-network-manager-relogin';
 function mustAuthenticate() {
   try {
@@ -160,6 +161,10 @@ export default function NetworkManager() {
     try {
       const receipt = action !== 'read' ? await json<{diagnostic?:string}>(action, payload, signal) : undefined;
       if (signal.aborted) return;
+      if (action==='login' || action==='switch') {
+        // No identity or credential is shared. Other tabs must discard old files.
+        try { localStorage.setItem(changeKey, crypto.randomUUID()); } catch { /* storage unavailable */ }
+      }
       if (action === 'logout') {
         mode('login');
         return;
@@ -199,7 +204,7 @@ export default function NetworkManager() {
   }, [lock]);
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key === reauthKey || event.key === null) lock();
+      if (event.key === changeKey || event.key === reauthKey || event.key === null) lock();
     };
     const reload = () => {
       if (!document.hidden && !blocked.current) void refresh(filter);
@@ -838,7 +843,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
   const separate = split && kind !== 'owner';
   const [selectedPlans,pick]=useState<Record<string,string>>({});
   const [stockOnly,stock]=useState(false);
-  const [ready,files]=useState<Record<string,string>>({});
+  const [ready,files]=useState<Record<string,{url:string;deliveryId:string}>>({});
   const links=useRef(new Set<string>());
   useEffect(()=>{const all=links.current;return ()=>{for(const link of all)URL.revokeObjectURL(link);all.clear();};},[]);
   const eligible=(id:string)=>options?.profiles.filter(p=>!p.targets||options.sites.filter(s=>s.linked&&id===(kind==='routers'?s.id:s.networkId)).every(t=>p.targets!.includes(t.id)))??[];
@@ -861,12 +866,43 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
     const blob=await readVoucherFile(res,'pdf');
     if(signal.aborted)return;
     const url=URL.createObjectURL(blob);links.current.add(url);
-    files(prev=>({...prev,[batchCode]:url}));
+    const deliveryId=res.headers.get('X-Print-Delivery');
+    if(!deliveryId){URL.revokeObjectURL(url);links.current.delete(url);throw Error('تعذر مطابقة إيصال الملف');}
+    files(prev=>({...prev,[batchCode]:{url,deliveryId}}));
     mark(prev=>[...prev,batchCode]);
     try { if(tab&&!tab.closed)tab.location.replace(url); }
     catch { tab?.close(); }
   }
   const total = separate ? lines.reduce((sum, line) => sum + line.total, 0) : quantity;
+  async function useReadyFile(batchCode:string,purpose:'open'|'download'){
+    const file=ready[batchCode];
+    if(!file||processing.current)return;
+    processing.current=true;
+    lock(true);
+    say('');
+    let tab:Window|null=null;
+    if(purpose==='open'){
+      try{tab=window.open('','_blank');if(tab)tab.opener=null;}catch{tab=null;}
+    }
+    const ctl=(controller.current=new AbortController());
+    try{
+      const proof=await json<{allowed:boolean}>('pdfAccess',{batchCode,purpose,deliveryId:file.deliveryId},ctl.signal);
+      if(ctl.signal.aborted||!proof.allowed||!links.current.has(file.url))throw Error();
+      if(purpose==='download'){
+        const a=document.createElement('a');
+        a.href=file.url;
+        a.download=batchCode+'.pdf';
+        a.click();
+      }else if(tab&&!tab.closed){tab.location.replace(file.url);}
+      else say('تعذّر فتح العارض. استخدم تنزيل الملف.');
+    }catch{
+      tab?.close();
+      files({});
+      for(const url of links.current)URL.revokeObjectURL(url);
+      links.current.clear();
+      say('تعذّر التحقق من التفويض. راجع سجل الدفعات لاستعادة الملف دون إصدار جديد.');
+    }finally{processing.current=false;lock(false);}
+  }
   const processing=useRef(false);
   async function run(action: string, batch?: Batch) {
     if(processing.current)return;
@@ -950,8 +986,8 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
                   <p className="text-sm">الكمية {batch.total}</p>
                   <bdi dir="ltr" className="block font-mono text-xs break-all">{batch.batchCode}</bdi>
                   <div className="flex flex-wrap items-center gap-3">
-                  {ready[batch.batchCode]&&<a className="underline whitespace-nowrap" href={ready[batch.batchCode]} target="_blank" rel="noopener">فتح PDF</a>}
-                  {ready[batch.batchCode]&&<a className="underline whitespace-nowrap" href={ready[batch.batchCode]} download={batch.batchCode+'.pdf'}>تنزيل الملف</a>}
+                  {ready[batch.batchCode]&&<button type="button" className="underline whitespace-nowrap" onClick={()=>useReadyFile(batch.batchCode,'open')}>فتح PDF</button>}
+                  {ready[batch.batchCode]&&<button type="button" className="underline whitespace-nowrap" onClick={()=>useReadyFile(batch.batchCode,'download')}>تنزيل الملف</button>}
                   {!batch.print&&<span className="text-sm">مخزون فقط · {batch.unavailable}</span>}
                   {batch.print && rights['vouchers.print'] &&
                     rights['vouchers.qr'] &&

@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import {editionTerms,effectiveMode,selectedArtwork} from './edition-terms';
 import { plansEnabled, privateProfile, destinationProof, pinned, publication, issuanceEdition } from './plan-access';
 import { Prisma } from '@prisma/client';
@@ -345,7 +345,7 @@ export async function batchHistory(ctx: Authority, data: unknown) {
   return { page, batches, more: rows.length > 20 };
 }
 
-async function mayPrint(db: DB, ctx: Authority, batchCode: string, reprint: boolean) {
+async function mayPrint(db: DB, ctx: Authority, batchCode: string, reprint: boolean, deliveryCount?: number) {
   checkBatch(ctx, batchCode);
   const saved = await db.voucherUsageScope.findFirst({ where: { batchCode, ownerId: ctx.member.organizationId } });
   if (!saved?.primaryRouter || !['owner','routers','networks'].includes(saved.kind)) deny();
@@ -355,7 +355,8 @@ async function mayPrint(db: DB, ctx: Authority, batchCode: string, reprint: bool
   scoped(ctx, 'vouchers.codes', targets);
   scoped(ctx, 'vouchers.qr', targets);
   const batch = await db.voucherIssueBatch.findUniqueOrThrow({ where: { batchCode } });
-  if (batch.printCount > 0 || reprint) scoped(ctx, 'vouchers.reprint', targets);
+  if (deliveryCount !== undefined && batch.printCount !== deliveryCount) deny();
+  if ((deliveryCount === undefined && batch.printCount > 0) || reprint) scoped(ctx, 'vouchers.reprint', targets);
   const first = await db.hotspotVoucher.findFirstOrThrow({ where: { batchCode, routerId: saved.primaryRouter } });
   const profile = await db.hotspotProfile.findUniqueOrThrow({
     where: { id: first.profileId },
@@ -382,22 +383,49 @@ async function mayPrint(db: DB, ctx: Authority, batchCode: string, reprint: bool
     },
   });
   if (matching !== batch.total || !batchReady(batch,(await batchStock(db,[batchCode])).get(batchCode)?.eligible ?? 0)) deny();
-  return { scope, profileId: first.profileId, totalQuantity: batch.total };
+  return { scope, profileId: first.profileId, totalQuantity: batch.total, printCount: batch.printCount };
 }
-export async function pdf(ctx: Authority, credentials: Credential, request: z.infer<typeof printRequest>) {
+export async function pdf(ctx: Authority, credentials: Credential, request: z.infer<typeof printRequest>, deliveryId = randomUUID()) {
   const { createBatchPdf } = await import('@/server/services/voucher-batch-pdf');
   const { batchCode, reprint } = request;
   const { scope, profileId, totalQuantity } = await mayPrint(prisma, ctx, batchCode, reprint);
   return createBatchPdf(scope, { batchCode, profileId, totalQuantity, reprint }, async (tx) => {
     const latest = await authority(tx, credentials, true);
-    await mayPrint(tx, latest, batchCode, reprint);
+    const {printCount} = await mayPrint(tx, latest, batchCode, reprint);
+    if (latest.sessionId !== ctx.sessionId) deny();
     await audit(
       tx,
       latest.member.userId,
-      reprint ? 'PDF_REPRINT' : 'PDF',
+      reprint || printCount ? 'PDF_REPRINT' : 'PDF',
       latest.member.organizationId,
       latest.member,
       batchCode,
+      { session:latest.sessionId, printCount:printCount+1 },
+      deliveryId,
     );
   });
+}
+
+// This authorizes access to an already delivered document only. Never use
+// this proof for regeneration, initial issue, or access from another session.
+const fileAccess = z.object({ batchCode: printRequest.shape.batchCode, deliveryId: z.string().uuid(),
+  purpose:z.enum(['open','download']) }).strict();
+
+export async function verifyFileAccess(credentials:Credential, input:unknown) {
+  const {batchCode,deliveryId,purpose} = fileAccess.parse(input);
+  return prisma.$transaction(async tx => {
+    const ctx = await authority(tx,credentials,true);
+    const member = ctx.member;
+    const receipt = await tx.managementEvent.findUnique({where:{id:deliveryId}});
+    if(!receipt || receipt.id!==deliveryId || receipt.actorId!==member.userId ||
+      receipt.organizationId!==member.organizationId || receipt.membershipId!==member.id ||
+      receipt.version!==member.version || receipt.resource!==batchCode ||
+      !['PDF','PDF_REPRINT'].includes(receipt.action)) deny();
+    const proof=receipt.evidence as {session?:string;printCount?:number};
+    if(proof?.session!==ctx.sessionId || !Number.isSafeInteger(proof.printCount) || !proof.printCount) deny();
+    await mayPrint(tx,ctx,batchCode,receipt.action==='PDF_REPRINT',proof.printCount);
+    await audit(tx,member.userId,purpose==='open'?'PDF_OPEN_REQUEST':'PDF_DOWNLOAD_REQUEST',
+      member.organizationId,member,batchCode,{deliveryId});
+    return { allowed:true };
+  },{isolationLevel:'Serializable'});
 }

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/server/db/client';
@@ -29,7 +30,7 @@ import {
   issueReference,
   issue,
   review,
-  printRequest,
+  printRequest, verifyFileAccess,
   pdf,
 } from '@/server/owners/issuance';
 
@@ -108,7 +109,7 @@ export async function POST(req: NextRequest) {
           'removeDevice', 'editDevice',
           'transition',
           'batches',
-          'pdf',
+          'pdf', 'pdfAccess',
           'export',
         ]),
         data: z.unknown().optional(),
@@ -212,12 +213,18 @@ export async function POST(req: NextRequest) {
       case 'issue':
         result = await issue(ctx, credentials, issueRequest.parse(body.data));
         break;
+      case 'pdfAccess':
+        result = await verifyFileAccess(credentials, body.data);
+        break;
       case 'pdf': {
-        const bytes = await pdf(ctx, credentials, printRequest.parse(body.data));
+        const deliveryId = randomUUID();
+        const bytes = await pdf(ctx, credentials, printRequest.parse(body.data),deliveryId);
         file = new Response(new Uint8Array(bytes), {
           headers: {
             ...headers,
             'Content-Type': 'application/pdf',
+            'X-Content-Type-Options': 'nosniff',
+            'X-Print-Delivery': deliveryId,
             'Content-Disposition': 'inline; filename="cards.pdf"',
           },
         });

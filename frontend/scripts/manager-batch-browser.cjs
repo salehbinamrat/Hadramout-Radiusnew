@@ -5,7 +5,7 @@ const {chromium}=require('playwright');
 const path=require('node:path');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
-module.exports=async function check({handler,checkStock,first,second,unprinted}){
+module.exports=async function check({handler,revoke,checkStock,first,second,unprinted}){
   const frontend=path.resolve(__dirname,'..');
   const bundle=await build({
     stdin:{contents:`import {createRoot} from 'react-dom/client';
@@ -17,11 +17,11 @@ module.exports=async function check({handler,checkStock,first,second,unprinted})
   const css=fs.readFileSync(process.env.OWNERS_CSS,'utf8');
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
   try{
-    for(const mode of ['ready','mixed','closed','blocked']){
+    for(const mode of ['ready','mixed','closed','blocked','revoked']){
       const mixed=mode==='mixed';
       const page=await browser.newPage({viewport:{width:360,height:850}});
       page.setDefaultTimeout(9500);
-      const errors=[],pdfs=[],batches=[];
+      const errors=[],pdfs=[],batches=[],checks=[];
       let writes=0,resolvePopup;
       const opened=new Promise(resolve=>{resolvePopup=resolve;});
       page.once('popup',async child=>{
@@ -37,6 +37,7 @@ module.exports=async function check({handler,checkStock,first,second,unprinted})
           if(action==='issueSplit')writes++;
           if(mode==='closed'&&action==='pdf')await opened;
           const response=await handler(req);
+          if(action==='pdfAccess')checks.push([data.purpose,response.status]);
           if(!response.ok)errors.push([action,response.status]);
           if(action==='issueSplit'&&response.ok)batches.push(...(await response.clone().json()).batches);
           if(action==='pdf'&&response.ok)pdfs.push(data.batchCode);
@@ -49,6 +50,14 @@ module.exports=async function check({handler,checkStock,first,second,unprinted})
       await page.evaluate(blocked=>{
         const open=window.open.bind(window);
         window.opens=0;
+        window.permit=()=>{window.open=open;};
+        const make=URL.createObjectURL.bind(URL);
+        window.proofs=[];
+        URL.createObjectURL=blob=>{
+          const url=make(blob);
+          if(blob.type==='application/pdf')window.proofs.push(url);
+          return url;
+        };
         window.open=(...args)=>{window.opens++;return blocked?null:open(...args);};
       },mode==='blocked');
       await page.addScriptTag({content:bundle.outputFiles[0].text});
@@ -68,7 +77,7 @@ module.exports=async function check({handler,checkStock,first,second,unprinted})
         assert.equal(writes,0);
       }
       await click(mixed?'تأكيد إصدار الجميع وفتح الملفات المؤهلة فقط':'تأكيد الإصدار وفتح PDF');
-      const links=form.getByRole('link',{name:'فتح PDF',exact:true});
+      const links=form.getByRole('button',{name:'فتح PDF',exact:true});
       const expected=mixed?1:2;
       await links.nth(expected-1).waitFor();
       assert.deepEqual(errors,[]);
@@ -76,27 +85,49 @@ module.exports=async function check({handler,checkStock,first,second,unprinted})
       assert.equal(batches.length,2);
       assert.deepEqual(pdfs,batches.slice(mixed?1:0).map(b=>b.batchCode));
       assert.equal(await page.evaluate(()=>window.opens),1);
-      const downloads=form.getByRole('link',{name:'تنزيل الملف',exact:true});
-      for(let i=0;i<expected;i++){
-        const href=await links.nth(i).getAttribute('href');
-        assert.equal(href,await downloads.nth(i).getAttribute('href'));
+      const downloads=form.getByRole('button',{name:'تنزيل الملف',exact:true});
+      assert.equal(await form.locator('a[href^="blob:"]').count(),0);
+      const urls=await page.evaluate(()=>window.proofs);
+      assert.equal(urls.length,expected);
+      for(const href of urls){
         assert.equal(await page.evaluate(async url=>(await (await fetch(url)).text()).slice(0,5),href),'%PDF-');
       }
-      if(mode==='ready'||mixed){
+      if(mode==='ready'||mixed||mode==='revoked'){
         const child=await opened;
         await child.waitForURL(/^blob:/,{waitUntil:'commit',timeout:8000});
-        assert.equal(child.url(),await links.first().getAttribute('href'));
+        assert.equal(child.url(),urls[0]);
         await child.close();
       }else{
         const [download]=await Promise.all([page.waitForEvent('download'),downloads.first().click()]);
         assert.equal(fs.readFileSync(await download.path()).subarray(0,5).toString(),'%PDF-');
+        await page.evaluate(()=>window.permit());
         const [reopened]=await Promise.all([page.waitForEvent('popup'),links.first().click()]);
         await reopened.waitForURL(/^blob:/,{waitUntil:'commit',timeout:8000});
+        assert.equal(reopened.url(),urls[0]);
         await reopened.close();
+        assert.deepEqual(checks,[['download',200],['open',200]]);
       }
       assert.equal(writes,1);
       await checkStock(batches,mixed);
       await form.screenshot({path:path.join(process.env.PLAN_SHOTS,'batches-'+mode+'.png')});
+      if(mode==='revoked'){
+        await revoke();
+        await downloads.first().click();
+        await page.getByText(/تعذّر التحقق من التفويض/).first().waitFor();
+        assert.deepEqual(checks,[['download',403]]);
+        assert.equal(await downloads.count(),0);
+      }else{
+        // Use an actual second tab to signal a changed HttpOnly web session.
+        const other=await page.context().newPage();
+        await other.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<main></main>'}));
+        await other.goto('https://lab.invalid/switch');
+        await other.evaluate(()=>localStorage.setItem('hr-network-manager-session-changed','changed'));
+        await form.waitFor({state:'detached'});
+        await other.close();
+      }
+      await page.waitForFunction(async()=> (await Promise.all(window.proofs.map(
+        url=>fetch(url).then(()=>false,()=>true)))).every(Boolean));
+      assert.equal(writes,1);
       await page.close();
       console.log('PASS manager browser',mode,'one confirmation, stock 2, files',expected,'real web session, scoped PDF and recovery');
     }

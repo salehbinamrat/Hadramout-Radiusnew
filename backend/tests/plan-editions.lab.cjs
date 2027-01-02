@@ -352,6 +352,9 @@ async function run(){
       first:discount.profileId,second:separate.profileId,unprinted:noArt.profileId,
       handler:request=>POST(new NextRequest(request.url(),{method:'POST',body:request.postData(),
         headers:{...request.headers(),cookie:'__Host-hr-network='+token}})),
+      revoke:async()=>admin({action:'save',organizationId:a,userId:member.userId,version:member.version,
+        futureConfirmed:true,policy:{active:true,web:true,app:true,startsAt:'2020-01-01T00:00:00.000Z',endsAt:null,
+          grants:member.grants.filter(g=>g.operation!=='vouchers.print')}}),
       checkStock:async(batches,mixed)=>{
         for(const [i,{batchCode}] of batches.entries()){
           assert.equal(await db.hotspotVoucher.count({where:{batchCode,routerId:i?'r2':'r1'}}),1);
@@ -559,6 +562,17 @@ async function run(){
     const retrieved=await call(cred,'pdf',{batchCode,reprint:false});
     assert.equal(retrieved.status,200);
     assert.equal(Buffer.from(await retrieved.arrayBuffer()).subarray(0,5).toString(),'%PDF-');
+    const deliveryId=retrieved.headers.get('x-print-delivery');
+    assert.ok(deliveryId);
+    const handoff={batchCode,deliveryId,purpose:'download'};
+    assert.equal((await call(cred,'pdfAccess',handoff)).status,200);
+    assert.equal((await call(cred,'pdfAccess',{...handoff,batchCode:small.batchCode})).status,403);
+    const replacement={channel:'app',token:await db.$transaction(tx=>newSession(tx,ctx.member.userId,ctx.member.id,'app'))};
+    assert.equal((await call(replacement,'pdfAccess',handoff)).status,403);
+    assert.equal((await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode}})).printCount,1);
+    assert.equal((await call(cred,'pdf',{batchCode,reprint:true})).status,200);
+    assert.equal((await call(cred,'pdfAccess',handoff)).status,403);
+    console.log('PASS cached access needs exact issue, user session and current generation; download request does not increment preparation count');
     console.log('PASS J05 session expired in PDFKit, 403 JSON, no claim; another authorized session recovered the one original card');
   }
   const guarded=await review(db,ctx,one,solo.profileId,1);
