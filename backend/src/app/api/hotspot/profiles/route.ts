@@ -38,18 +38,38 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'ليس لديك صلاحية عرض باقات الهوتسبوت.' }, { status: 403 });
     }
 
-    const assigned=operatorScope.isGlobal?[]:await prisma.managementResource.findMany({where:{kind:'profile'},select:{resourceId:true}});
-    const visible={edition:null,id:{notIn:assigned.map(p=>p.resourceId)}};
-    if (new URL(request.url).searchParams.get('view') === 'picker') {
+    const picker = new URL(request.url).searchParams.get('view') === 'picker'
+    const assigned = operatorScope.isGlobal && picker ? [] : await prisma.managementResource.findMany({
+      where: { kind: 'profile' }, select: { resourceId: true },
+    })
+    const ownerProfiles = new Set(assigned.map(row => row.resourceId))
+    const visible = { edition: null, id: { notIn: operatorScope.isGlobal ? [] : [...ownerProfiles] } }
+    if (picker) {
       const profiles = await prisma.hotspotProfile.findMany({
         where:visible,
         select: {
           id: true, name: true, sellingPrice: true, isActive: true, agentAccess: true,
-          voucherTemplate: { select: { name: true } },
+          voucherTemplate: operatorScope.isGlobal ? { select: { name: true } } : false,
         },
         orderBy: { createdAt: 'desc' },
       })
       return NextResponse.json({ profiles }, { headers: { 'Cache-Control': 'private, no-store' } })
+    }
+
+    if (!operatorScope.isGlobal) {
+      // A global offer may be visible for selection without permission to
+      // inspect issuer terms, group names, commission or the design library.
+      const rows = await prisma.hotspotProfile.findMany({
+        where:visible,
+        select:{
+          id:true,name:true,speed:true,sellingPrice:true,sharedUsers:true,isActive:true,
+          agentAccess:true,eVoucherAccess:true,usageQuota:true,usageDuration:true,
+          usageDurationUnit:true,validityValue:true,validityUnit:true,
+        },
+        orderBy:{createdAt:'desc'},
+      })
+      return NextResponse.json({profiles:rows.map(p=>({...p,usageQuota:wireQuota(p.usageQuota)}))},
+        {headers:{'Cache-Control':'private, no-store'}})
     }
 
     const profiles = await prisma.hotspotProfile.findMany({
@@ -67,10 +87,11 @@ export async function GET(request: Request) {
     // Convert BigInt to number for JSON serialization
     const serializedProfiles = profiles.map(profile => ({
       ...profile,
+      canSync: profile.isActive && !ownerProfiles.has(profile.id),
       usageQuota: wireQuota(profile.usageQuota),
     }))
 
-    return NextResponse.json({ profiles: serializedProfiles })
+    return NextResponse.json({ profiles: serializedProfiles },{headers:{'Cache-Control':'private, no-store'}})
   } catch (error) {
     logError('Get profiles error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

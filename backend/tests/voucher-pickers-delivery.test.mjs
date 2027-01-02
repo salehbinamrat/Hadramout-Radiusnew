@@ -54,7 +54,10 @@ for(const [path,table,permission,fields] of [
     const [{select,where}]=queries;
     assert.deepEqual(Object.keys(select).sort(),fields.sort());
     if(table==='hotspotProfile'){
+      assert.equal(select.voucherTemplate,false);
       assert.equal(bindings.length,1);
+      assert.equal((await get({isGlobal:true,isDenied:false},[permission])).status,200);
+      assert.deepEqual(queries.at(-1).select.voucherTemplate,{select:{name:true}});
       assert.deepEqual(where,{edition:null,id:{notIn:['other-owner']}});
     }
     if(table==='router')assert.deepEqual(where,{id:{in:['A']}});
@@ -89,4 +92,28 @@ test('voucher delivery uses a complete, current selection, server prices and net
   assert.equal(sent[0].sensitive,true);
   assert.match(sent[0].message,/850/);
   assert.doesNotMatch(sent[0].message,/from-client/);
+});
+
+test('global profile terms are read-only and commercial internals are omitted from scoped accounts',async()=>{
+  const p={id:'shared',name:'500',sellingPrice:500,usageQuota:9007199254740993n,speed:'1M/4M',
+    costPrice:300,commissionBps:500,resellerFee:25,groupProfile:'lab-private',voucherTemplateId:'lab-design'};
+  const db={
+    managementResource:{findMany:async()=>[{resourceId:'owner-profile'}]},
+    hotspotProfile:{findMany:async({select,where})=>{
+      assert.equal(where.edition,null);
+      if(!select)return [p];
+      assert.equal(where.id.notIn[0],'owner-profile');
+      return [Object.fromEntries(Object.entries(p).filter(([k])=>select[k]))];
+    }},
+  };
+  const get=scope=>handler('hotspot/profiles',db,scope,['hotspot.view']).GET(new Request('https://test/api/hotspot/profiles'));
+  const res=await get(assigned);
+  assert.equal(res.status,200);
+  const [limited]=(await res.json()).profiles;
+  assert.deepEqual(limited,{id:'shared',name:'500',sellingPrice:500,usageQuota:'9007199254740993',speed:'1M/4M'});
+  assert.equal(res.headers.get('Cache-Control'),'private, no-store');
+  const [global]=(await (await get({...assigned,isGlobal:true})).json()).profiles;
+  assert.equal(global.commissionBps,500);
+  assert.equal(global.costPrice,300);
+  assert.equal(global.voucherTemplateId,'lab-design');
 });

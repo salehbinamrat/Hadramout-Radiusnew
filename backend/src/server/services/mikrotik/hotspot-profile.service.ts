@@ -424,18 +424,14 @@ export async function syncHotspotProfileToAllLocalRouters(
 }
 
 /**
- * Sync ALL hotspot profiles to ALL active local-only routers.
+ * Sync only the public profile set authorized by the bulk API.
  * Used for bulk sync operations.
  */
-export async function syncAllHotspotProfilesToLocalRouters(): Promise<{
+export async function syncAllHotspotProfilesToLocalRouters(profiles: ReadonlyArray<{ id: string; name: string }>): Promise<{
   totalProfiles: number
   totalRouters: number
   results: { profileName: string; syncResult: SyncAllResult }[]
 }> {
-  const profiles = await prisma.hotspotProfile.findMany({
-    where: { isActive: true },
-  })
-
   const routers = await getLocalRouters()
   const results: { profileName: string; syncResult: SyncAllResult }[] = []
 

@@ -14,15 +14,19 @@ test('Preview profile edits, reject stale counts and retain records on incomplet
   const {prisma:db} = require('@/server/db/client');
   const id = 'pre' + randomUUID().slice(0,10);
   const data = {id,name:id,costPrice:100,sellingPrice:100,speed:'1M/2M',validityValue:2,validityUnit:'DAYS'};
+  let expectedPermission = 'hotspot.manage';
   let allowed = false, cleanup = 0, fail = true, race = false;
+  const writes=[];
+  const actor = {id:'profile-lab',role:'SUPER_ADMIN'};
   const mocks = {
-    '@/server/middleware/api-auth': {requirePermission: async p=>{assert.equal(p,'hotspot.manage');return {authorized:true}}},
-    '@/server/auth/resolve-operator-scope': {resolveSessionOperatorScope:async()=>({isGlobal:allowed})},
+    '@/server/middleware/api-auth': {requirePermission: async p=>{assert.equal(p,expectedPermission);return {authorized:true,userId:actor.id,session:{user:actor}}}},
+    '@/server/auth/resolve-operator-scope': {resolveSessionOperatorScope:async()=>({userId:actor.id,role:actor.role,isGlobal:allowed})},
     '@/server/services/radius/hotspot-sync.service': {
-      syncProfileToRadius:async()=>({}), syncExistingHotspotVoucherRates:async()=>1,
+      syncProfileToRadius:async target=>{writes.push(['group',target]);return {}},
+      syncExistingHotspotVoucherRates:async target=>{writes.push(['legacy',target]);return 1},
     },
     '@/server/services/mikrotik/hotspot-profile.service': {
-      syncHotspotProfileToAllLocalRouters:async()=>({failed:0}),
+      syncHotspotProfileToAllLocalRouters:async target=>{writes.push(['local',target]);return {failed:0}},
       deleteHotspotProfileFromAllLocalRouters:async (p,stamp)=>{
         assert.equal(p,id);
         assert.ok(stamp instanceof Date);
@@ -41,7 +45,14 @@ test('Preview profile edits, reject stale counts and retain records on incomplet
     new Function('exports','require',code)(handler,k=>mocks[k]??require(k));
     return handler;
   }
-  const {GET}=route('impact/'), {PUT,DELETE}=route('');
+  const access=ts.transpileModule(fs.readFileSync('src/server/middleware/operation-access.ts','utf8'),{
+    compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS},
+  }).outputText;
+  const guard={};
+  new Function('exports','require',access)(guard,k=>mocks[k]??require(k));
+  mocks['@/server/middleware/operation-access']=guard;
+  const {POST:sync}=route('sync/');
+  const {GET}=route('impact/'), {GET:list,PUT,DELETE}=route('');
   const path='http://localhost/?id='+id;
   const read=()=>GET(new Request(path));
   const inspect=async()=>{const res=await read();assert.equal(res.status,200);return res.json()};
@@ -50,11 +61,31 @@ test('Preview profile edits, reject stale counts and retain records on incomplet
   try {
     await db.hotspotProfile.create({data});
     await db.router.create({data:{id,name:id,nasname:id,shortname:id,ipAddress:'192.0.2.78',secret:'fixture',isActive:true,authMode:'local'}});
+    const requestSync=()=>sync(new Request(path,{method:'POST',body:JSON.stringify({profileId:id})}));
     assert.equal((await read()).status,403);
+    assert.equal((await requestSync()).status,403);
+    assert.deepEqual(writes,[]);
+    expectedPermission='hotspot.view';
+    const load = async () => {
+      const response = await list(new Request(path));
+      assert.equal(response.status,200);
+      assert.equal(response.headers.get('cache-control'),'private, no-store');
+      return (await response.json()).profiles.find(profile=>profile.id===id);
+    };
+    const limited=await load();
+    assert.equal(limited.sellingPrice,100);
+    for(const k of ['costPrice','resellerFee','commissionBps','groupProfile','voucherTemplateId','canSync'])
+      assert.equal(Object.hasOwn(limited,k),false);
     allowed=true;
+    const global=await load();
+    assert.equal(global.costPrice,100);
+    assert.equal(global.canSync,true);
+    expectedPermission='hotspot.manage';
     const before=await inspect();
     assert.ok(before.local>0);
     await db.hotspotVoucher.create({data:{id,profileId:id,code:id,pausedAt:new Date(),pauseFreeze:true}});
+    assert.equal((await requestSync()).status,200);
+    assert.deepEqual(writes,[['group',id],['local',id]]);
     const current=await inspect();
     assert.deepEqual([current.total,current.waiting,current.paused],[1,1,1]);
     assert.equal((await update(before.snapshot)).status,409);

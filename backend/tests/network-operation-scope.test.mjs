@@ -784,3 +784,55 @@ test('database upload rechecks scope and capacity on every part and cannot publi
   assert.equal(active,0);
   assert.deepEqual(log.map(e=>e.action),['backup_upload','backup_restore_preview','backup_upload']);
 });
+
+test('global HotSpot sync rejects a stale scope, malformed target and non-public plan before any write', async () => {
+  const f = fixture();
+  const writes = [];
+  const profiles = [{id:'legacy',name:'legacy'}];
+  const db = f.deps['@/server/db/client'].prisma;
+  db.managementResource = {findMany:async ({where}) => {
+    assert.equal(where.kind,'profile');
+    return [{resourceId:'assigned'}];
+  }};
+  const reads = [];
+  db.hotspotProfile = {findMany:async ({where}) => {
+    reads.push(where);
+    return profiles.filter(p => !where.id?.equals || p.id===where.id.equals);
+  }};
+  f.deps['@/server/services/radius/hotspot-sync.service'] = {
+    syncProfileToRadius:async id => { writes.push(['radius',id]); return {sharedGroup:false}; },
+    syncExistingHotspotVoucherRates:async id => { writes.push(['historical',id]); return 1; },
+  };
+  f.deps['@/server/services/mikrotik/hotspot-profile.service'] = {
+    syncHotspotProfileToAllLocalRouters:async id => {
+      writes.push(['local',id]);
+      return {total:1,success:1,failed:0,results:[]};
+    },
+    syncAllHotspotProfilesToLocalRouters:async targets => {
+      writes.push(['all',targets]);
+      return {totalProfiles:1,totalRouters:1,results:[]};
+    },
+  };
+  const post = f.route('hotspot/profiles/sync').POST;
+  const send = body => post(new Request('https://example.test/api/hotspot/profiles/sync',{ method:'POST', body }));
+  f.session.user.role='SUPER_ADMIN';
+  assert.equal((await send('{}')).status,403);
+  f.actor.role='SUPER_ADMIN';
+  for (const body of ['','{','null','[]','{"profileId":null}','{"profileId":""}','{"id":"legacy"}'])
+    assert.equal((await send(body)).status,400,body);
+  for(const profileId of ['edition','assigned'])
+    assert.equal((await send(JSON.stringify({profileId}))).status,404);
+  assert.deepEqual(writes,[]);
+  assert.equal((await send('{"profileId":"legacy"}')).status,200);
+  assert.equal((await send('{}')).status,200);
+  assert.deepEqual(writes,[['radius','legacy'],['local','legacy'],['radius','legacy'],['all',profiles]]);
+  assert.equal(reads.length,4);
+  for (const where of reads) {
+    assert.equal(where.edition,null);
+    assert.equal(where.isActive,true);
+    assert.deepEqual(where.id.notIn,['assigned']);
+  }
+  f.actor.isActive=false;
+  assert.equal((await send('{}')).status,403);
+  assert.equal(writes.length,4);
+});

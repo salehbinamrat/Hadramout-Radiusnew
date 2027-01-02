@@ -41,6 +41,7 @@ const counts = (i: Impact) => [
 
 interface HotspotProfile {
   updatedAt: string
+  canSync?: boolean
   id: string
   name: string
   costPrice: number
@@ -63,7 +64,15 @@ interface HotspotProfile {
 }
 
 export default function HotspotProfilePage() {
-  const {isSuperAdmin}=usePermissions()
+  const {isSuperAdmin,loading,hasPermission,cacheScope,operatorKey}=usePermissions()
+  if (loading) return <div role="status">جارٍ التحقق من صلاحيات الباقات…</div>
+  if (!operatorKey || (!isSuperAdmin && !hasPermission('hotspot.view')))
+    return <div dir="rtl" role="alert">لا تملك صلاحية عرض الباقات.</div>
+  return <ProfileList key={operatorKey} isSuperAdmin={isSuperAdmin} cacheScope={cacheScope || operatorKey} />
+}
+
+// Remount on an account switch to discard open forms and template choices.
+function ProfileList({isSuperAdmin,cacheScope}:{isSuperAdmin:boolean; cacheScope:string}) {
   const { t } = useTranslation()
   const [view,setView] = useState<HotspotView>('table')
   const queryClient = useQueryClient()
@@ -77,14 +86,17 @@ export default function HotspotProfilePage() {
   const [syncingProfileId, setSyncingProfileId] = useState<string | null>(null)
   const [voucherTemplates, setVoucherTemplates] = useState<Array<{ id: string; name: string; isDefault?: boolean }>>([])
   useEffect(() => {
-    fetch('/api/voucher-templates')
+    if (!isSuperAdmin) return
+    const controller = new AbortController()
+    fetch('/api/voucher-templates',{signal:controller.signal,cache:'no-store'})
       .then((r) => (r.ok ? r.json() : []))
       .then((list) => { if (Array.isArray(list)) setVoucherTemplates(list.filter(t => t.isActive !== false)); })
       .catch(() => {});
-  }, [])
+    return () => controller.abort()
+  }, [isSuperAdmin,cacheScope])
 
   // ─── React Query: Profiles list ──────────────────────────────────────────────
-  const { data: profilesData, isLoading: loading } = useApiQuery<{ profiles?: HotspotProfile[] }>('/api/hotspot/profiles', { staleTime: 30000 })
+  const { data: profilesData, isLoading: loading } = useApiQuery<{ profiles?: HotspotProfile[] }>('/api/hotspot/profiles', { staleTime: 30000, cacheScope })
   const profiles = profilesData?.profiles || []
 
   const [formData, setFormData] = useState({
@@ -409,13 +421,14 @@ export default function HotspotProfilePage() {
               <span aria-hidden className="ao-gradient-primary hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-sm sm:inline-flex"><Ticket className="h-5 w-5" /></span>
               إدارة الباقات ({profiles.length})
             </h1>
+            {!isSuperAdmin && <p>الباقات متاحة للعرض فقط ضمن صلاحياتك.</p>}
             {isSuperAdmin&&<Link className="text-sm font-bold text-primary underline" href="/admin/owners#owner-plans">إدارة الباقات الخاصة · اختر المالك أولًا</Link>}
             <p className="text-xs sm:text-sm text-muted-foreground mt-1">الباقات، حدود الرصيد، وقوالب الكروت</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <HotspotDisplayMode value={view} onChange={setView} />
-            <Link href="/admin/hotspot/template" className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium text-foreground hover:bg-muted">القوالب</Link>
-            <Link href="/admin/hotspot/template#voucher-visual-editor" className="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground">تصميم قالب</Link>
+            {isSuperAdmin && <><Link href="/admin/hotspot/template" className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium text-foreground hover:bg-muted">القوالب</Link>
+            <Link href="/admin/hotspot/template#voucher-visual-editor" className="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground">تصميم قالب</Link></>}
             <button
               onClick={() => queryClient.invalidateQueries({ queryKey: buildQueryKey('/api/hotspot/profiles') })}
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-card border border-border rounded-md hover:bg-muted"
@@ -423,14 +436,14 @@ export default function HotspotProfilePage() {
             >
               <RefreshCw className="w-3.5 h-3.5" />
             </button>
-            <button
+            {isSuperAdmin && <><button
               onClick={handleSyncAll}
-              disabled={syncing || profiles.length === 0}
+              disabled={syncing || !profiles.some(p => p.canSync)}
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-card border border-border rounded-md hover:bg-muted disabled:opacity-50"
               title="مزامنة الباقات إلى الراوترات المحلية"
             >
               {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UploadCloud className="w-3.5 h-3.5" />}
-              مزامنة الراوترات
+              مزامنة الباقات العامة النشطة
             </button>
             <button
               onClick={() => { resetForm(); setIsDialogOpen(true) }}
@@ -438,7 +451,7 @@ export default function HotspotProfilePage() {
             >
               <Plus className="w-3.5 h-3.5" />
               {t('hotspot.addProfile')}
-            </button>
+            </button></>}
           </div>
         </div>
 
@@ -485,7 +498,7 @@ export default function HotspotProfilePage() {
                 <div className="flex items-start justify-between mb-2 min-w-0">
                   <div>
                     <div className="font-medium text-sm text-foreground">{profile.name}</div>
-                    {profile.groupProfile && (
+                    {isSuperAdmin && profile.groupProfile && (
                       <div className="text-[11px] text-muted-foreground">({profile.groupProfile})</div>
                     )}
                   </div>
@@ -510,17 +523,17 @@ export default function HotspotProfilePage() {
                     <div className="text-[11px] text-muted-foreground">مدة الاستخدام</div>
                     <div>{formatDuration(profile.usageDuration, profile.usageDurationUnit)}</div>
                   </div>
-                  <div>
+                  {isSuperAdmin && <div>
                     <div className="text-[11px] text-muted-foreground">{t('hotspot.costPrice')}</div>
                     <div>{formatCurrency(profile.costPrice)} {profile.commissionBps != null && <small> · عمولة {profile.commissionBps / 100}%</small>}</div>
-                  </div>
+                  </div>}
                   <div>
                     <div className="text-[11px] text-muted-foreground">{t('hotspot.sellingPrice')}</div>
                     <div className="font-medium text-success">{formatCurrency(profile.sellingPrice)}</div>
                   </div>
                 </div>
-                <div className="flex justify-end gap-1 border-t border-border pt-2">
-                  <button onClick={() => handleSyncProfile(profile.id)} disabled={syncingProfileId === profile.id} className="p-2 text-info hover:bg-info/10 rounded disabled:opacity-50" title="مزامنة الراوتر المحلي">
+                {isSuperAdmin && <div className="flex justify-end gap-1 border-t border-border pt-2">
+                  <button onClick={() => handleSyncProfile(profile.id)} disabled={!profile.canSync || syncingProfileId === profile.id} className="p-2 text-info hover:bg-info/10 rounded disabled:opacity-50" title={profile.canSync ? 'مزامنة الراوتر المحلي' : 'المزامنة للباقات العامة النشطة فقط'}>
                     {syncingProfileId === profile.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <UploadCloud className="w-4 h-4" />}
                   </button>
                   <button onClick={() => handleEdit(profile)} className="p-2 text-muted-foreground hover:bg-muted rounded" title="تعديل الباقة">
@@ -529,7 +542,7 @@ export default function HotspotProfilePage() {
                   <button disabled={deleting} onClick={() => handleDelete(profile)} className="p-2 text-destructive hover:bg-destructive/10 rounded" title="حذف الباقة">
                     <Trash2 className="w-4 h-4" />
                   </button>
-                </div>
+                </div>}
               </div>
             ))
           )}
@@ -547,15 +560,15 @@ export default function HotspotProfilePage() {
                   <th className="px-3 py-2 text-start text-[11px] font-semibold text-muted-foreground">الوقت الكلي المسموح</th>
                   <th className="px-3 py-2 text-start text-[11px] font-semibold text-muted-foreground">حصة البيانات</th>
                   <th className="px-3 py-2 text-start text-[11px] font-semibold text-muted-foreground">{t('hotspot.speed')}</th>
-                  <th className="px-3 py-2 text-start text-[11px] font-semibold text-muted-foreground">{t('hotspot.costPrice')}</th>
+                  {isSuperAdmin && <th className="px-3 py-2 text-start text-[11px] font-semibold text-muted-foreground">{t('hotspot.costPrice')}</th>}
                   <th className="px-3 py-2 text-start text-[11px] font-semibold text-muted-foreground">{t('common.status')}</th>
-                  <th className="px-3 py-2 text-end text-[11px] font-semibold text-muted-foreground">{t('common.actions')}</th>
+                  {isSuperAdmin && <th className="px-3 py-2 text-end text-[11px] font-semibold text-muted-foreground">{t('common.actions')}</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {profiles.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="px-3 py-8 text-center text-muted-foreground text-xs">
+                    <td colSpan={isSuperAdmin ? 9 : 7} className="px-3 py-8 text-center text-muted-foreground text-xs">
                       {t('hotspot.noProfiles')}
                     </td>
                   </tr>
@@ -564,7 +577,7 @@ export default function HotspotProfilePage() {
                     <tr key={profile.id} className="hover:bg-muted">
                       <td className="px-3 py-2">
                         <span className="font-medium text-xs text-foreground">{profile.name}</span>
-                        {profile.groupProfile && (
+                        {isSuperAdmin && profile.groupProfile && (
                           <span className="ml-1 text-[11px] text-muted-foreground">({profile.groupProfile})</span>
                         )}
                       </td>
@@ -573,7 +586,7 @@ export default function HotspotProfilePage() {
                       <td className="px-3 py-2 text-[11px] text-muted-foreground">{formatDuration(profile.usageDuration, profile.usageDurationUnit)}</td>
                       <td className="px-3 py-2 text-[11px] text-muted-foreground">{formatQuota(profile.usageQuota)}</td>
                       <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">{profile.speed.trim() || 'مفتوحة'}</td>
-                      <td className="px-3 py-2 text-[11px] text-muted-foreground">{formatCurrency(profile.costPrice)} {profile.commissionBps != null && <small> · عمولة {profile.commissionBps / 100}%</small>}</td>
+                      {isSuperAdmin && <td className="px-3 py-2 text-[11px] text-muted-foreground">{formatCurrency(profile.costPrice)} {profile.commissionBps != null && <small> · عمولة {profile.commissionBps / 100}%</small>}</td>}
                       <td className="px-3 py-2">
                         <span className={`px-1.5 py-0.5 rounded text-[11px] font-medium ${profile.isActive
                             ? 'bg-success/10 text-success'
@@ -582,13 +595,13 @@ export default function HotspotProfilePage() {
                           {profile.isActive ? t('common.active') : t('common.inactive')}
                         </span>
                       </td>
-                      <td className="px-3 py-2 text-end">
+                      {isSuperAdmin && <td className="px-3 py-2 text-end">
                         <div className="flex justify-end gap-1">
                           <button
                             onClick={() => handleSyncProfile(profile.id)}
-                            disabled={syncingProfileId === profile.id}
+                            disabled={!profile.canSync || syncingProfileId === profile.id}
                             className="p-1 text-info hover:bg-info/10 rounded disabled:opacity-50"
-                            title="مزامنة الراوتر المحلي"
+                            title={profile.canSync ? 'مزامنة الراوتر المحلي' : 'المزامنة للباقات العامة النشطة فقط'}
                           >
                             {syncingProfileId === profile.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UploadCloud className="w-3.5 h-3.5" />}
                           </button>
@@ -607,7 +620,7 @@ export default function HotspotProfilePage() {
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                      </td>
+                      </td>}
                     </tr>
                   ))
                 )}
@@ -617,7 +630,7 @@ export default function HotspotProfilePage() {
         </div>
 
         {/* Add/Edit Dialog */}
-        <SimpleModal isOpen={isDialogOpen} onClose={() => { setIsDialogOpen(false); resetForm(); }} size="xl">
+        <SimpleModal isOpen={isSuperAdmin && isDialogOpen} onClose={() => { setIsDialogOpen(false); resetForm(); }} size="xl">
           <ModalHeader>
             <ModalTitle>{editingProfile ? t('hotspot.editProfile') : t('hotspot.addProfile')}</ModalTitle>
             <ModalDescription>{editingProfile ? t('common.update') : t('common.create')}</ModalDescription>
