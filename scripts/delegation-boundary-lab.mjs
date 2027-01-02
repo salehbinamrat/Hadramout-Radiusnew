@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {resolve} from 'node:path';
+import {join, resolve} from 'node:path';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import {git} from './publisher-repository.mjs';
 import {UNIFIED45} from './dell42-maintenance-permit.mjs';
 
@@ -20,8 +22,7 @@ export function checkDelegationBoundary(target) {
   assert.equal(denied.status, 1);
   assert.equal(denied.stderr.trim(), 'DELL42_MAINTENANCE_HOLD');
   git(['merge-base', '--is-ancestor', reviewed49, target]);
-  git(['merge-base', '--is-ancestor', qualified49, target]);
-  checkReviewedInputs(target);
+  checkIntegrationHistory(target);
 }
 
 // First re-validate the entire #36 boundary against the schema-45 control.
@@ -52,21 +53,71 @@ const editionChanges = [
   ['scripts/dell42-switch-lab.sh','3c5ab81e6ea561d5a8e090ae9945ebc66c59d3fa','2128edda8e07b4f5cc40a1a25d8b970fef5b6209'],
 ];
 
-export function checkReviewedInputs(target) {
-  assert.match(target, /^[0-9a-f]{40}$/);
-  checkSchema49(reviewed49);
-  const roots = [
+const roots = [
     ['backend/prisma', '14fb88a8f4142e50c88ae6fea8913e304d38de47'],
     ['backend/src/server/services/radius', '703ae2ec40590e26e9db3cbedef0690f58dfbb07'],
     ['backend/src/app/api/radius', '2294bd868196a85ee792ef9d1337964649833cdd'],
     ['backend/src/server/services/voucher-access.ts', '206d0ef5d7b500d162abfbe5bbb048d11d222000'],
     ['backend/src/server/services/retirement-queue.ts', '10a10a9a7edc0abe27fe45344506b29ab84f1cf6'],
-  ];
-  checkStep(reviewed49,qualified49,roots,protectedChanges);
-  const updated = new Map(roots);
-  updated.set('backend/prisma','b55c2714c4f8fc6f95f18e5380b9871ce194bfdd');
-  updated.set('backend/src/server/services/radius','24984c219d9907c55bd4c539006c9e4da72ae34f');
-  checkStep(qualified49,target,[...updated],editionChanges);
+];
+const finalRoots = new Map(roots);
+finalRoots.set('backend/prisma','b55c2714c4f8fc6f95f18e5380b9871ce194bfdd');
+finalRoots.set('backend/src/server/services/radius','24984c219d9907c55bd4c539006c9e4da72ae34f');
+
+// Every checkout must match the entire two-stage delta from the reviewed
+// main commit, including old and new blob identities and modes.
+export function checkReviewedInputs(target) {
+  assert.match(target, /^[0-9a-f]{40}$/);
+  checkSchema49(reviewed49);
+  checkStep(reviewed49, target, [...finalRoots], [...protectedChanges, ...editionChanges]);
+}
+
+function checkStages(checkpoint, target) {
+  checkStep(reviewed49, checkpoint, roots, protectedChanges);
+  checkStep(checkpoint, target, [...finalRoots], editionChanges);
+}
+
+export function checkIntegrationHistory(target) {
+  checkReviewedInputs(target);
+  const history = git(['rev-list', reviewed49 + '..' + target]).split('\n');
+  if (history.includes(qualified49)) {
+    git(['merge-base', '--is-ancestor', qualified49, target]);
+    return checkStages(qualified49, target);
+  }
+
+  // main requires squash. Pin its first integrated commit directly to #36,
+  // not to a mutable branch, and validate it as well as today's HEAD.
+  const integrated = git(['rev-list', '--first-parent', '--reverse',
+    reviewed49 + '..' + target]).split('\n')[0];
+  assert.match(integrated, /^[0-9a-f]{40}$/);
+  assert.equal(git(['show', '-s', '--format=%P', integrated]), reviewed49);
+  checkReviewedInputs(integrated);
+
+  // Reconstruct the intermediate protected trees from #36 and the nine
+  // reviewed entries of the integration commit. All are disjoint from the
+  // six edition changes. No fetch, checkout, repo writes or permit changes.
+  const old = {GIT_INDEX_FILE: process.env.GIT_INDEX_FILE,
+    GIT_OBJECT_DIRECTORY: process.env.GIT_OBJECT_DIRECTORY,
+    GIT_ALTERNATE_OBJECT_DIRECTORIES: process.env.GIT_ALTERNATE_OBJECT_DIRECTORIES};
+  const objects = resolve(git(['rev-parse', '--git-path', 'objects']));
+  const temp = mkdtempSync(join(tmpdir(), 'protected-trees-'));
+  try {
+    process.env.GIT_INDEX_FILE = join(temp, 'index');
+    process.env.GIT_OBJECT_DIRECTORY = temp;
+    process.env.GIT_ALTERNATE_OBJECT_DIRECTORIES = [objects, old.GIT_ALTERNATE_OBJECT_DIRECTORIES].filter(Boolean).join(':');
+    git(['read-tree', reviewed49]);
+    for (const [path] of protectedChanges) {
+      const blob = git(['rev-parse', integrated + ':' + path]);
+      git(['update-index', '--add', '--cacheinfo', '100644', blob, path]);
+    }
+    checkStages(git(['write-tree']), target);
+  } finally {
+    for (const [key, value] of Object.entries(old)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    rmSync(temp, {recursive:true, force:true});
+  }
 }
 
 function checkStep(base,target,roots,changes) {
@@ -107,5 +158,5 @@ function checkSchema49(target) {
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   checkDelegationBoundary(process.argv[2]);
-  console.log('Verified schema 49 lab inputs. Production schema 45 permit refused for this candidate.');
+  console.log('Verified schema 49 and 50 lab inputs. Production schema 45 permit refused for this candidate.');
 }

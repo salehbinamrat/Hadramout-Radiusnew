@@ -5,7 +5,7 @@ import {mkdtempSync, rmSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {git} from './publisher-repository.mjs';
-import {checkDelegationBoundary, checkReviewedInputs, control} from './delegation-boundary-lab.mjs';
+import {checkDelegationBoundary, checkReviewedInputs, checkIntegrationHistory, control} from './delegation-boundary-lab.mjs';
 
 const head = git(['rev-parse', 'HEAD']);
 checkDelegationBoundary(head);
@@ -22,7 +22,20 @@ try {
   const access = 'backend/src/server/services/voucher-access.ts';
   const blob = git(['rev-parse', 'HEAD:' + access]);
   git(['read-tree', head]);
-  checkReviewedInputs(git(['write-tree']));
+  const tree = git(['write-tree']);
+  checkReviewedInputs(tree);
+  const base = '013925a9af84ba382a09c82d35008035d280a904';
+  const commit = (snapshot, parent) => git(['-c','user.name=lab','-c','user.email=lab@example.invalid',
+    'commit-tree',snapshot,'-p',parent,'-m','isolated protected tree rehearsal']);
+  const squash = commit(tree, base);
+  checkIntegrationHistory(squash);
+  checkIntegrationHistory(commit(tree, squash));
+  assert.throws(() => checkIntegrationHistory(commit(tree, control)), assert.AssertionError);
+  console.log('PASS protected squash and descendant, reject wrong parent');
+  git(['update-index','--add','--cacheinfo','100755',blob,access]);
+  const drift = commit(git(['write-tree']),base);
+  assert.throws(() => checkIntegrationHistory(commit(tree, drift)), assert.AssertionError);
+  console.log('PASS reject changed protected mode in first integration even if reverted later');
   for (const [path, mode, oid] of [
     [queue, '100755', git(['rev-parse', 'HEAD:' + queue])],
     [access, '100644', git(['rev-parse', '013925a9af84ba382a09c82d35008035d280a904:' + access])],
