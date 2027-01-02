@@ -141,13 +141,15 @@ export function OwnerPlans({
   const [router, filter] = useState(''),
     [status, show] = useState('');
   const [tplQuery,findArt]=useState(''),[tplPage,setTplPage]=useState(1);
+  const [pickedArt,pickArt]=useState<Results['templates'][number]>();
   async function loadArt(index:number){
     lock(true);
     try{
       const results=await send({op:'list',templatePage:index,templateSearch:tplQuery}) as Results;
       set(old=>old&&({...old,templates:results.templates,shared:results.shared,templateMore:results.templateMore}));
       setTplPage(index);
-      update(d=>({...d,templateId:''}));
+      // Search replaces the catalogue page only. The chosen id and its
+      // reviewed revision stay pinned until the operator selects again.
     }catch{say('تعذّر التحقق من صلاحية القوالب.');set(undefined);move(-1);}
     finally{lock(false)}
   }
@@ -251,6 +253,7 @@ export function OwnerPlans({
     }
   }
   function start(key: string, p?: Plan) {
+    pickArt(undefined);
     update({...init(p),allowImport:key==='edit'&&!!p?.allowImport,store:key==='edit'&&!!p?.store,selectedAgents:key==='edit'?p?.agentIds??[]:[]});
     move(0);
     select(p);
@@ -260,7 +263,12 @@ export function OwnerPlans({
   function save() {
     if (blockedMove) return say(moveWarning);
     const d = draft,
-      t = data?.templates.find((t) => t.id === d.templateId);
+      t = pickedArt?.id===d.templateId?pickedArt:undefined;
+    const current=data?.templates.find(a=>a.id===d.templateId);
+    if(t&&(!targets.some(s=>s.id===t.routerId)||current&&current.updatedAt!==t.updatedAt))
+      return say('تغيّر القالب أو خرج عن الوجهات المختارة. راجع التصميم وأعد الاختيار.');
+    if(d.kind!=='owner'&&!d.prepareUnlinked&&d.ids.some(id=>!choices.some(s=>s.id===id&&s.linked)))
+      return say('ألغِ تحديد الوجهات غير المرتبطة أو حضّر مسودة قبل الربط.');
     if (
       !d.title.trim() ||
       ![d.up, d.down, d.days, d.price, d.fee, d.minutes || '1', d.cost||'0'].every((x) =>
@@ -285,6 +293,8 @@ export function OwnerPlans({
       return say('تحتاج قناة الموزعين إلى قالب مثبت.');
     if(!remove && pointChoices.some(p=>p.templateId==='@remove') &&
       !window.confirm('إزالة التخصيص المحدد والعودة إلى القالب الافتراضي في الإصدار الجديد؟'))return;
+    if(base?.targets.some(id=>!targets.some(s=>s.id===id))&&
+       !window.confirm('تأكيد استبعاد بعض وجهات الإصدار السابق؟ الوجهات الجديدة فقط: '+targets.map(s=>s.name).join('، ')))return;
     const pointChanges=remove||!pointChoices.length?undefined:pointChoices.map(p=>p.templateId==='@remove'
       ?{routerId:p.routerId,action:'remove',confirm:true}:{...p,action:'replace'});
     void run(
@@ -474,7 +484,7 @@ export function OwnerPlans({
                         <label key={s.id}>
                           <input
                             type="checkbox"
-                            disabled={!s.linked&&!draft.prepareUnlinked}
+                            disabled={!s.linked&&!draft.prepareUnlinked&&!draft.ids.includes(s.id)}
                             checked={draft.ids.includes(s.id)}
                             onChange={(e) =>
                               update({
@@ -547,10 +557,15 @@ export function OwnerPlans({
                         <select
                           aria-label="قالب الإصدار"
                           value={draft.templateId}
-                          onChange={(e) => update({ ...draft, templateId: e.target.value })}
+                          onChange={(e) => {
+                            pickArt(data.templates.find(t=>t.id===e.target.value));
+                            update({ ...draft, templateId: e.target.value });
+                          }}
                         >
                           <option value="">{base?.hasDesign||base?.template?'الاحتفاظ بالتصميم المثبت · '+(base.template??'الحالي'):'بدون قالب مثبت'}</option>
                           {(base?.hasDesign||base?.template)&&<option value="@remove">إزالة القالب من الإصدار الجديد</option>}
+                          {pickedArt&&(!targets.some(s=>s.id===pickedArt.routerId)||!data.templates.some(t=>t.id===pickedArt.id))&&
+                            <option value={pickedArt.id}>{pickedArt.name} · اختيار سابق</option>}
                           {data.templates
                             .filter((t) => targets.some((s) => s.id === t.routerId))
                             .map((t) => (

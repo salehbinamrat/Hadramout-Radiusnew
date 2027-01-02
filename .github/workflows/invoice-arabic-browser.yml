@@ -34,6 +34,9 @@ jobs:
           node frontend/scripts/admin-form-renewal-browser.mjs "$GITHUB_WORKSPACE"
           node frontend/scripts/ledger-browser.cjs
           node frontend/scripts/voucher-issuance-browser.mjs "$GITHUB_WORKSPACE"
+          node frontend/scripts/voucher-editor-browser.mjs "$GITHUB_WORKSPACE"
+          node frontend/scripts/owner-choice-browser.mjs
+          node frontend/scripts/profile-impact-browser.mjs "$GITHUB_WORKSPACE"
           node frontend/scripts/radius-central-browser.mjs "$GITHUB_WORKSPACE"
           node frontend/scripts/session-sync-browser.mjs
           node frontend/scripts/lightsail-pair-browser.mjs "$GITHUB_WORKSPACE"
