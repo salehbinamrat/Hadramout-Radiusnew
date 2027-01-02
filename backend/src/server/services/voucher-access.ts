@@ -74,7 +74,7 @@ export async function disconnectExpiredVoucherSessions(send: Send = sendDisconne
       cursor = page[page.length - 1].radacctid;
       const codes = [...new Set(page.map(row => row.username))];
       const candidates = await prisma.hotspotVoucher.findMany({
-        where: { code: { in: codes }, pausedAt: null, OR: [{ status: 'EXPIRED' }, { expiresAt: { lte: cutoff } }] },
+        where: { code: { in: codes }, pausedAt: null, retiredAt: null, cancelledAt: null, OR: [{ status: 'EXPIRED' }, { status: { in: ["WAITING","SOLD","ACTIVE"] }, expiresAt: { lte: cutoff } }] },
         select: { id: true, code: true, createdAt: true, routerId: true, status: true, expiresAt: true, updatedAt: true },
       });
       const byCode = new Map(candidates.map(v => [v.code, v]));
@@ -93,7 +93,7 @@ export async function disconnectExpiredVoucherSessions(send: Send = sendDisconne
           if (!expired.count) { byCode.delete(v.code); continue; }
           v.status = 'EXPIRED';
         }
-        disconnected += await disconnectSessions({ voucherId: v.id, username: v.code, routerId: v.routerId, createdAt: v.createdAt }, send, async () => {
+        disconnected += await disconnectSessions({ expiry: true, voucherId: v.id, username: v.code, routerId: v.routerId, createdAt: v.createdAt }, send, async () => {
           if (await collision()) return false;
           const current = await prisma.hotspotVoucher.findFirst({
             where: { ...identity, status: 'EXPIRED', expiresAt: v.expiresAt }, select: { code: true },

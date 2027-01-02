@@ -99,6 +99,10 @@ function fixture(rows) {
         return {count:0};
       },
     },
+    $queryRaw:async query=>{
+      assert.match(query.join('?'),/voucher_nas_access/);
+      return [{id:voucher.id}];
+    },
     router:{findMany:async ()=>[router]},
     voucherRadiusGrant:{findFirst:async ()=>null},
     pppoeUser:{findUnique:async ()=>null},
@@ -215,6 +219,7 @@ test('synthetic, old, ambiguous, conflicting, changed or unassigned sessions sta
     (db,s)=>{s.acctsessionid='hs-sync-1';}, (db,s)=>{s.acctsessionid='mt-sync-1';},
     (db,s)=>{s.nasipaddress='999.0.0.1';}, (db,s)=>{s.acctuniqueid='';},
     (db,s)=>{s.acctstarttime=null;}, (db,s)=>{s.acctstarttime=new Date(500);}, (db,s,rows)=>rows.push({...row(2),acctsessionid:s.acctsessionid}),
+    db=>{db.$queryRaw=async ()=>[];}, // scope revoked while queued
     db=>{db.router.findMany=async ()=>[router,router];},
     db=>{db.router.findMany=async ()=>[{...router,id:'another'}];},
     db=>{db.router.findMany=async ()=>[{...router,isActive:false}];},

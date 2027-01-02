@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
         select: {
           id: true,
           code: true, routerId:true, createdAt:true,
-          status: true, retiredAt:true, pausedAt: true, pauseRevision: true,
+          status: true, cancelledAt: true, retiredAt:true, pausedAt: true, pauseRevision: true,
           updatedAt: true,
           profile: {
             select: {
@@ -119,7 +119,10 @@ export async function POST(request: NextRequest) {
         await checkPause();
         return new NextResponse(null, {status:204});
       }
-      if (voucher) {
+      // A late Stop may finish a pause receipt above. It cannot change
+      // a withdrawn, cancelled, disabled or frozen card to EXPIRED.
+      if (voucher && !voucher.pausedAt && !voucher.retiredAt && !voucher.cancelledAt &&
+          ['WAITING','ACTIVE','SOLD','EXPIRED'].includes(voucher.status)) {
         const quotaLimit =
           voucher.profile.usageQuota !== null && voucher.profile.usageQuota !== undefined
             ? toNonNegativeBigInt(voucher.profile.usageQuota)
@@ -166,7 +169,7 @@ export async function POST(request: NextRequest) {
                   orderBy: { radacctid: 'asc' }, select: sessionFields,
                 });
                 const acknowledged = await disconnectSessions({
-                  voucherId: voucher.id, username: voucher.code, routerId: voucher.routerId, createdAt: voucher.createdAt,
+                  expiry: true, voucherId: voucher.id, username: voucher.code, routerId: voucher.routerId, createdAt: voucher.createdAt,
                 }, sendDisconnectRequest, async () => {
                   if (await prisma.pppoeUser.findUnique({ where: { username: voucher.code }, select: { id: true } }))
                     return false;

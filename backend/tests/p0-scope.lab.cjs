@@ -89,6 +89,22 @@ async function main(){
  }
  await db.$executeRaw`UPDATE radius_attempts SET created_at=UTC_TIMESTAMP(3)-INTERVAL 331 SECOND WHERE voucher_id=${card.id}`
  assert.deepEqual((await Promise.all([reserve(3),reserve(1)])).sort(),['OK','SIMULTANEOUS_LIMIT'])
+ const {recordInterval}=require('../src/server/services/radius/intervals.ts')
+ const [holder]=await db.$queryRaw`SELECT router_id AS nas FROM radius_attempts WHERE voucher_id=${card.id} AND outcome='PENDING'`
+ const change=seconds=>recordInterval(db,'s',{routerId:holder.nas,service:'hotspot',seconds,margin:45,missed:3,confirmed:true})
+ await change(600)
+ await db.$executeRaw`UPDATE radius_attempts SET created_at=UTC_TIMESTAMP(3)-INTERVAL 600 SECOND WHERE voucher_id=${card.id}`
+ await assert.rejects(change(120),/Pending HotSpot admission/)
+ assert.equal(await reserve(holder.nas==='r1'?3:1),'SIMULTANEOUS_LIMIT')
+ const live={username:card.code,nasipaddress:ipa(Number(holder.nas.slice(1))),acctsessionid:'delayed',acctuniqueid:'d'.repeat(32),
+   acctstarttime:new Date(),acctupdatetime:new Date(),acctterminatecause:'',calledstationid:'',callingstationid:'',framedipaddress:'192.0.2.99'}
+ await db.radacct.create({data:live})
+ await db.$executeRaw`UPDATE radius_attempts SET created_at=UTC_TIMESTAMP(3)-INTERVAL 646 SECOND WHERE voucher_id=${card.id}`
+ assert.equal(await reserve(holder.nas==='r1'?3:1),'SIMULTANEOUS_LIMIT')
+ await db.radacct.updateMany({where:{acctuniqueid:live.acctuniqueid},data:{acctstoptime:new Date()}})
+ await change(120)
+ assert.equal(await reserve(holder.nas==='r1'?3:1),'OK')
+ console.log('PASS HRN-02 attested 600+45, no premature shortening, live SQL session outlasts lease, Stop frees seat')
  console.log('PASS M28 M29 delayed Start, expiry, one replacement slot across two NAS')
  await db.hotspotProfile.update({where:{id:'prof'},data:{sharedUsers:2}})
  const multi=i=>reserveAdmission(db,attempt('r'+i,ipa(i),ipa(i),Date.now()),{id:owner.card.id,routerId:owner.card.routerId},owner.card.code)
