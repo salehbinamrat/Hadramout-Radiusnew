@@ -106,6 +106,9 @@ void main() {
       ]))));
       await tester.tap(find.text('باقاتي'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('تحديث الباقات'));
+      await tester.pumpAndSettle();
+      expect(portal.calls,['plans']);
       expect(find.textContaining('متجر تريم · v1'),findsOneWidget);
       expect(find.text('500 ر.ي · 7 أيام · 1M/4M'),findsOneWidget);
       expect(find.text('الدخول برقم الكرت فقط'),findsOneWidget);
