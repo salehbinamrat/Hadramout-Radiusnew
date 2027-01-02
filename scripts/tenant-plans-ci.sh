@@ -22,7 +22,7 @@ chown -R planfixture:planfixture "$work"
 mkdir -p node_modules/.hr-check
 for scenario in plans plan-pressure; do
   transcript="$work/$scenario.log"
-  if ! runuser -u planfixture -- env -i HOME=/home/planfixture PATH="$PATH" FR_TEMPLATE="$template" \
+  if ! runuser -u planfixture -- env -i USER=planfixture LOGNAME=planfixture HOME=/home/planfixture PATH="$PATH" FR_TEMPLATE="$template" \
       V24_DISPOSABLE_DB=yes LAB_TMPDIR="$work" V24_CONCURRENT=yes LAB_DELAYED_START=yes \
       LAB_SCENARIO="$scenario" bash scripts/central-failover.lab.sh >"$transcript" 2>&1; then
     grep -E '^(configured|handlers_ready|PASS |LAB_FAILED )' "$transcript" | tail -4 || :

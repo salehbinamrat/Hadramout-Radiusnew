@@ -51,7 +51,7 @@ sed -e 's/localhost/127.0.0.1/g;s/3306/33953/g;s/salfanet_user/lab_aaa/g;s/salfa
 sed -e 's/localhost:3001/127.0.0.1:33153/g' "$C/mods-available/rest" > "$FR/mods-enabled/rest"
 sed -e 's/ipaddr = \*/ipaddr = 127.0.0.1/;5s/port = 0/port = 38152/;11s/port = 0/port = 38153/' "$C/sites-enabled/default" > "$FR/sites-enabled/default"
 if [[ ! -d "$DB/mysql" ]]; then
-mariadb-install-db --no-defaults --basedir="$P/usr" --datadir="$DB" --auth-root-authentication-method=socket --skip-test-db >"$T/init.log" 2>&1
+mariadb-install-db --no-defaults --basedir="$P/usr" --datadir="$DB" --auth-root-authentication-method=socket --auth-root-socket-user="$(id -un)" --skip-test-db >"$T/init.log" 2>&1
 fi
 function start_db {
 mariadbd --no-defaults --basedir="$P/usr" --datadir="$DB" --socket="$DB/lab.sock" --pid-file="$DB/lab.pid" --bind-address=127.0.0.1 --port=33953 --innodb-buffer-pool-size=96M --log-error="$DB/error" &
