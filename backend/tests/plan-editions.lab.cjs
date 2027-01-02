@@ -283,16 +283,19 @@ async function run(){
         assert.equal(check.print.last,1+(total-1)%60);
       }
       if(total===2001){
-        const send=part=>issue(ctx,cred,issueRequest.parse({...data,stockOnly:true,part}));
+        const web={channel:'web',token:await db.$transaction(tx=>newSession(tx,ctx.member.userId,ctx.member.id,'web'))};
+        const alternate=await authority(db,web);
+        assert.notEqual(ctx.sessionId,alternate.sessionId);
         for(const part of [1,2]){
-          const pair=await Promise.all([send(part),send(part)]);
+          const body=issueRequest.parse({...data,stockOnly:true,part});
+          const pair=await Promise.all([issue(ctx,cred,body),issue(alternate,web,body)]);
           assert.equal(pair.filter(r=>r.replayed).length,1);
         }
         const where={batchCode:ref.batchCode};
         assert.equal(await db.hotspotVoucher.count({where}),2001);
         assert.equal(await db.voucherUsageBinding.count({where}),2001);
         await assert.rejects(pdf(ctx,cred,{...where,reprint:false}));
-        console.log('PASS M38 manager authorized parallel requests per part, 2000+1 unique rows and bindings, delegated PDF denied');
+        console.log('PASS M38 authorized web and app sessions in parallel per part, 2000+1 unique rows and bindings, delegated PDF denied');
       }else if(process.env.PLAN_FULL_LIMITS==='yes'){
         const {batchCode}=await create(solo,total,one);
         const where={batchCode};
