@@ -744,7 +744,7 @@ CrudConfig vouchersConfig({
     fields: (_) => [
       FieldSpec('profileId', 'الباقة', type: FieldType.select, required: true, loadOptions: Lookups.hotspotProfiles),
       // The form retains this value when a request times out and the operator retries.
-      FieldSpec('batchCode', 'رقم الدفعة', readOnly: true,
+      FieldSpec('issueKey', 'مرجع إعادة الطلب', readOnly: true,
         initial: 'APP-${DateTime.now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(1 << 30)}',
         helper: 'عند انقطاع الاتصال أعد الإرسال من هذا النموذج حتى لا يتكرر الإصدار.'),
       const FieldSpec('quantity', 'عدد الكروت', type: FieldType.integer, required: true, initial: 10, min: 1, max: 25000),
@@ -798,7 +798,7 @@ CrudConfig vouchersConfig({
         throw ApiException('اختر نوع نطاق واحدًا.');
       }
       final proposed = v['quantity'];
-      final batchCode = v['batchCode'];
+      final batchCode = v['issueKey'];
       if (proposed is! int || proposed < 1 || proposed > 25000 ||
           batchCode is! String || batchCode.isEmpty || parts.toSet().length != parts.length ||
           !['routers','networks','owner','system'].contains(kind)) {
@@ -838,22 +838,26 @@ CrudConfig vouchersConfig({
         final (:intent, :preview, :total, :batch) = job;
         // The first replay returns the last committed count, even after a lost response.
         var issued = 0;
+        String? savedBatch;
         while (issued < total) {
           final part = issued ~/ 2000 + 1;
           final quantity = math.min(2000, total - issued);
           final data = await _api.postLong('/api/hotspot/voucher/issue/part', data: {
-            ...fields, 'batchCode': batch, 'routerId': preview['primaryRouter'] ?? '', 'allRadius':kind == 'system',
+            ...fields, 'issueKey': batch, 'routerId': preview['primaryRouter'] ?? '', 'allRadius':kind == 'system',
             'extraRouterIds':preview['extra'], 'scopeDigest':preview['digest'],
             'scopeIntent':{...intent, 'confirmSystem':kind == 'system'},
             'part': part, 'quantity': quantity, 'totalQuantity': total,
           });
           final next = data is Map ? data['issued'] : null;
-          if (data is! Map || data['batchCode'] != batch || data['part'] != part ||
+          final serverBatch = data is Map ? data['batchCode'] : null;
+          if (data is! Map || serverBatch is! String || !RegExp(r'^BATCH-[a-f0-9]{24}$').hasMatch(serverBatch) ||
+              (savedBatch != null && serverBatch != savedBatch) || data['part'] != part ||
               data['count'] != quantity || data['totalQuantity'] != total || next is! int ||
               next < issued + quantity || next > total || (next < total && next % 2000 != 0) ||
               data['remaining'] != total - next) {
             throw ApiException('تعذّر تأكيد العدد. أعد الإرسال من نفس النموذج.');
           }
+          savedBatch = serverBatch;
           issued = next;
         }
       }

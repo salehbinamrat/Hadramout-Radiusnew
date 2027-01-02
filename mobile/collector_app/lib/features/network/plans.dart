@@ -53,8 +53,12 @@ class _PlansState extends State<PlansPanel> {
     final token = widget.token;
     final form = GlobalKey<FormState>();
     final selected = <String>{};
+    var unit = 'MB';
+    var mode = 'same';
+    const scales = {'KB':1000,'MB':1000000,'GB':1000000000,'TB':1000000000000,
+      'KiB':1024,'MiB':1048576,'GiB':1073741824,'TiB':1099511627776};
     const fields = {
-      'title':'اسم الباقة','price':'السعر بالريال','quota':'حصة البيانات MB',
+      'title':'اسم الباقة','price':'السعر بالريال','quota':'حصة البيانات','minutes':'وقت الاستخدام بالدقائق (اختياري)','fee':'عمولة بالريال (اختياري)',
       'up':'الرفع Mbps','down':'التنزيل Mbps','days':'الصلاحية بالأيام',
     };
     final values = <String,String>{};
@@ -62,17 +66,27 @@ class _PlansState extends State<PlansPanel> {
       context:context,builder:(context)=>StatefulBuilder(builder:(context,refresh)=>AlertDialog(
         title:const Text('إنشاء باقة خاصة'),
         content:SingleChildScrollView(child:Form(key:form,child:Column(mainAxisSize:MainAxisSize.min,children:[
-          for(final key in fields.keys) TextFormField(
+          DropdownButton<String>(value:unit,items:[for(final u in scales.keys) DropdownMenuItem(value:u,child:Text(u))],
+            onChanged:(v)=>refresh(()=>unit=v??unit)),
+          DropdownButton<String>(value:mode,items:const [
+            DropdownMenuItem(value:'same',child:Text('كلمة المرور مطابقة')),
+            DropdownMenuItem(value:'different',child:Text('كلمة مرور مستقلة')),
+            DropdownMenuItem(value:'username_only',child:Text('رقم الكرت فقط'))],
+            onChanged:(v)=>refresh(()=>mode=v??mode)),
+          for(final key in fields.keys)
+            if(key!='fee'||sites.any((s)=>allowed('manage_commission',s['id']))) TextFormField(
             decoration:InputDecoration(labelText:fields[key]),
             keyboardType:key=='title'?TextInputType.text:TextInputType.number,
             onSaved:(s)=>values[key]=s!.trim(),
             validator:(s){
+              if((key=='fee'||key=='minutes') && (s??'').trim().isEmpty)return null;
               if(s==null||s.trim().isEmpty)return 'مطلوب';
+              if(key=='fee'&&s=='0')return null;
               if(key!='title' && !RegExp(r'^[1-9][0-9]{0,8}$').hasMatch(s))return 'أدخل عددًا موجبًا';
               return null;
             },
           ),
-          const Text('جلسة واحدة · بدون عمولة أو حد تراكمي للوقت. للتصميم والجدولة استخدم باقاتي في بوابة الويب.'),
+          const Text('جلسة واحدة · اترك الوقت فارغًا للاستخدام دون حد تراكمي. للتصميم والجدولة استخدم باقاتي في بوابة الويب.'),
           for(final s in sites) CheckboxListTile(
             value:selected.contains(s['id']),title:Text("${s['network']} · ${s['name']}"),
             onChanged:(on)=>refresh((){
@@ -85,10 +99,15 @@ class _PlansState extends State<PlansPanel> {
           FilledButton(onPressed:selected.isEmpty?null:(){
             if(!form.currentState!.validate())return;
             form.currentState!.save();
+            if((values['fee']??'').isNotEmpty && !selected.every((r)=>allowed('manage_commission',r))){
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('صلاحية إدارة العمولة مطلوبة لكل وجهة.')));
+              return;
+            }
             Navigator.pop(context,{
-              'title':values['title'],'quota':(BigInt.parse(values['quota']!)*BigInt.from(1000000)).toString(),
+              'title':values['title'],'quota':(BigInt.parse(values['quota']!)*BigInt.from(scales[unit]!)).toString(),'unit':unit,'mode':mode,
               for(final k in ['price','days','up','down'])k:int.parse(values[k]!),
-              'minutes':null,'kind':'routers','ids':selected.toList(),'fee':0,
+              'minutes':int.tryParse(values['minutes']??''),'kind':'routers','ids':selected.toList(),
+              if((values['fee']??'').isNotEmpty && selected.every((r)=>allowed('manage_commission',r))) 'fee':int.parse(values['fee']!),
             });
           },child:const Text('حفظ مسودة')),
         ],

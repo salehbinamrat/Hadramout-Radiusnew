@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:salfanet_shared_ui/salfanet_shared_ui.dart' show PrivateUploadSession, hadramoutApiError, hadramoutTransportAllowed, HadramoutEndpoint, HadramoutPathMonitor, HadramoutPaths;
 import 'dart:convert';
 import 'dart:io' show Directory, File, FileSystemException;
@@ -298,6 +299,20 @@ class ApiClient {
         }
       }
     }
+  }
+
+  Future<({Uint8List bytes,int pages})> voucherPdf(String job, int index) async {
+    if (!RegExp(r'^pj_[0-9a-f]{16}$').hasMatch(job) || index < 0) throw const FormatException();
+    final res = await _dio.get<List<int>>('/api/hotspot/voucher/print-jobs/$job?chunk=$index',
+      options: Options(responseType: ResponseType.bytes, followRedirects: false));
+    final data = res.data;
+    final pages = int.tryParse(res.headers.value('x-pdf-pages') ?? '');
+    if (res.statusCode == 401 || res.statusCode == 403) throw ApiException('راجع جلسة الدخول وصلاحية الطباعة.');
+    if (res.statusCode != 200 || res.headers.value('content-type')?.split(';').first.trim() != 'application/pdf' ||
+        res.headers.value('x-print-job') != job || res.headers.value('x-print-part') != (index+1).toString() ||
+        pages == null || pages < 1 || pages > 500 || data == null || data.length < 8 ||
+        String.fromCharCodes(data.take(5)) != '%PDF-') throw const FormatException();
+    return (bytes:Uint8List.fromList(data), pages:pages);
   }
 
   /// Raw bytes through the session (images behind auth, e.g. WhatsApp QR);
