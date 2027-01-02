@@ -267,6 +267,51 @@ async function run(){
   const left=await verifyFile(small.batchCode,file,1,3),right=await verifyFile(otherBatch,otherPdf,2,3);
   assert.equal(new Set([...left,...right]).size,6);
   console.log('PASS L03 same title and price, disjoint owner credentials, codes and PDF results, capacities 60 and 2');
+  {
+    // Exact same names and prices, real memberships and session data.
+    const owner={credential:secondCred};
+    const own=await managePlans(owner,{op:'list',search:'500',routerId:'r4',exportPage:true});
+    assert.ok(own.plans.some(v=>v.profileId===foreign.profileId));
+    assert.ok(own.plans.every(v=>!v.targets.some(r=>['r1','r2','r3'].includes(r))));
+    for(const exportPage of [false,true]){
+      const listed=await managePlans(actor,{op:'list',search:'500',exportPage});
+      assert.ok(listed.plans.some(v=>v.profileId===first.profileId));
+      assert.ok(listed.plans.every(v=>!v.targets.includes('r4')&&v.profileId!==foreign.profileId));
+    }
+    await assert.rejects(managePlans(actor,{op:'list',historyId:foreign.profileId}));
+    const scope=(userId,routers)=>({userId,username:'fixture',role:'NETWORK_ADMIN',isGlobal:false,
+      isDenied:false,allowedAreaId:null,allowedRouterIds:routers});
+    const recipient=stockHandlers(scope(second.member.userId,['r4']));
+    const crossed=stockHandlers(scope(ctx.member.userId,['r1','r2','r3']));
+    const reassigned=stockHandlers(scope(second.member.userId,['r1']));
+    for(const format of ['pdf','csv','xlsx']){
+      const createJob=target=>target.parent.POST({headers:new Headers(),json:async()=>({batchCode:otherBatch,format,chunkSize:500})});
+      const original=await createJob(recipient);
+      assert.equal(original.status,201);
+      const {job:{id}}=await original.json();
+      const foreignRequest=await createJob(crossed);
+      assert.ok([400,403,409].includes(foreignRequest.status),'other tenant cannot issue export '+format);
+      const path={params:Promise.resolve({id})};
+      const get=(client,query='')=>client.child.GET({url:'http://localhost/'+query},path);
+      for(const foreignClient of [crossed,reassigned]){
+        for(const query of ['','?chunk=0']){
+          const res=await get(foreignClient,query);
+          assert.equal(res.status,403);
+          assert.ok((res.headers.get('content-type')??'').includes('application/json'));
+          const text=await res.text();
+          assert.ok(![...right,otherBatch].some(value=>text.includes(value)));
+        }
+        for(const action of ['cancel','retry']){
+          const response=await foreignClient.child.PATCH({json:async()=>({action})},path);
+          assert.equal(response.status,403);
+        }
+      }
+      const genuine=await get(recipient,'?chunk=0');
+      assert.equal(genuine.status,200);
+      assert.ok((await genuine.arrayBuffer()).byteLength>0);
+    }
+    console.log('PASS A03 actual owner search, filter, history and export; independent scoped job handlers deny other actor and same actor after reassignment, GET status/chunk and PATCH cancel/retry for PDF CSV XLSX, original recipient succeeds');
+  }
   const start=Date.now();
   const lot=await create(first,10000,both);
   console.log('MEASURE 10000 cards, five parts plus replay ms',Date.now()-start);
