@@ -33,7 +33,8 @@ function historicalQuota(value:unknown,unit?:string){
 export function printFields(snapshot:Snapshot){
   return {profile:snapshot.name,validity:interval(...snapshot.validity),
     quota:historicalQuota(snapshot.usage[0],snapshot.unit),
-    duration:interval(snapshot.usage[1],snapshot.usage[2])};
+    // Legacy zero is unlimited for connected time only (storedUsageDurationToSeconds).
+    duration:interval(snapshot.usage[1]===0?null:snapshot.usage[1],snapshot.usage[2])};
 }
 // Caller supplies already authorized rows. New parts persist original row IDs,
 // never codes. A historical position can be recovered only from a complete

@@ -40,7 +40,11 @@ export function SheetCapacity({
             key={mode}
             aria-pressed={(value.distribution ?? 'manual') === mode}
             className="min-h-11 rounded-lg border px-4 text-sm aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-            onClick={() => change({ ...value, distribution: mode })}
+            onClick={() => change({
+              ...value,
+              ...(mode==='manual'&&value.distribution==='auto'&&grid.valid?{columns:grid.cols,rows:grid.rows}:{}),
+              distribution: mode,
+            })}
           >
             {mode === 'auto' ? 'تلقائي' : 'يدوي'}
           </button>

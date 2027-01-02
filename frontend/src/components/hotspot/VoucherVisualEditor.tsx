@@ -523,6 +523,9 @@ export default function VoucherVisualEditor({
   const [previewUrl,setPreviewUrl]=useState('');
   useEffect(()=>()=>{if(previewUrl)URL.revokeObjectURL(previewUrl)},[previewUrl]);
   const layout=sheetLayout(size.width,size.height,a4);
+  const visibleGrid=a4.distribution==='auto'
+    ? {...a4,columns:layout?.cols||1,rows:layout?.rows||1}
+    : a4;
   async function previewPdf() {
     if(fileLock.current || !layout?.valid)return;
     if(isLegacyHtmlTemplate && !backgroundDataUrl){setError('احتفظ بقالب HTML الأصلي وأضف خلفية وعناصر لنسخة مرئية قبل المعاينة.');return;}
@@ -864,8 +867,8 @@ export default function VoucherVisualEditor({
 
               {/* A4 Sheet settings */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-lg border border-border p-2.5">
-                <MeasurementSelect label="الأعمدة (A4)" min={1} max={12} value={a4.distribution==='auto'?layout?.cols||1:a4.columns} whole onChange={columns=>setA4({...a4,columns,distribution:'manual'})}/>
-                <MeasurementSelect label="الصفوف (A4)" min={1} max={30} value={a4.distribution==='auto'?layout?.rows||1:a4.rows} whole onChange={rows=>setA4({...a4,rows,distribution:'manual'})}/>
+                <MeasurementSelect label="الأعمدة (A4)" min={1} max={12} value={visibleGrid.columns} whole onChange={columns=>setA4({...visibleGrid,columns,distribution:'manual'})}/>
+                <MeasurementSelect label="الصفوف (A4)" min={1} max={30} value={visibleGrid.rows} whole onChange={rows=>setA4({...visibleGrid,rows,distribution:'manual'})}/>
                 {!a4.advanced&&<MeasurementSelect label="الهوامش (mm)" min={0} max={30} value={a4.marginMm} onChange={marginMm=>setA4({...a4,marginMm})}/>}
                 {!a4.advanced&&<MeasurementSelect label="المسافة (mm)" min={0} max={20} value={a4.gapMm} onChange={gapMm=>setA4({...a4,gapMm})}/>}
               </div>
