@@ -1,3 +1,4 @@
+import 'stock_parts.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
@@ -25,6 +26,7 @@ class _IssueState extends State<IssuePanel> {
 
   final perDestination = <String,String>{};
   bool stockOnly = false;
+  int acknowledged = 0;
 
   @override
   void didUpdateWidget(IssuePanel oldWidget) {
@@ -32,6 +34,7 @@ class _IssueState extends State<IssuePanel> {
     if (oldWidget.token == widget.token) return;
     options = preview = request = null;
     done = split = stockOnly = false;
+    acknowledged = 0;
     error = profile = null;
     ids.clear();
     quantities.clear();
@@ -89,11 +92,12 @@ class _IssueState extends State<IssuePanel> {
         final total = int.tryParse(count);
         if (total == null ||
             total < 1 ||
-            total > 2000 ||
+            total > (independent ? 2000 : 25000) ||
             (!independent && (profile == null ||
             !options!['profiles'].any((p)=>p['id']==profile && matches(p)))) ||
             (kind != 'owner' && ids.isEmpty)) {
-          error = 'اختر الباقة والوجهات وحدد كمية من 1 إلى 2000.';
+          error = independent ? 'اختر الوجهات وحدد كمية من 1 إلى 2000.'
+              : 'حدد الباقة والوجهات وكمية حتى 25000. الطباعة المفوضة حتى 2000 كرت.';
           return;
         }
         final lines = [
@@ -131,8 +135,13 @@ class _IssueState extends State<IssuePanel> {
           error = 'تعذر التحقق من مرجع الدفعة. تأكد من توافق إصدار الخادم.';
           return;
         }
+        if (total > 2000 && (quote['stockOnlyRequired'] != true || quote['print'] != null)) {
+          error = 'تعذّر التحقق من حد المخزون.';
+          return;
+        }
         preview = quote;
-        stockOnly = false;
+        acknowledged = 0;
+        stockOnly = total > 2000;
         request = {
           ...data,
           'digest': quote['digest'],
@@ -141,11 +150,24 @@ class _IssueState extends State<IssuePanel> {
           if (!independent) 'part': 1,
         };
       } else if (action == 'issue') {
-        final output = await ApiClient.instance.manager(
-          independent ? 'issueSplit' : 'issue',
-          request!,
-          token,
-        );
+        dynamic output;
+        if (!independent && request!['total'] > 2000) {
+          if (!stockOnly) throw StateError('مخزون فقط');
+          await issueStockParts(
+            order: request!, acknowledged: acknowledged,
+            send: (body) async {
+              if (!mounted || widget.token != token) throw StateError('تغيرت الجلسة');
+              return ApiClient.instance.manager('issue', body, token);
+            },
+            progress: (n) {
+              if (mounted && widget.token == token) setState(() => acknowledged = n);
+            },
+          );
+        } else {
+          output = await ApiClient.instance.manager(
+            independent ? 'issueSplit' : 'issue', request!, token,
+          );
+        }
         if (!mounted || widget.token != token) return;
         batches = independent
             ? output['batches']
@@ -325,7 +347,9 @@ class _IssueState extends State<IssuePanel> {
             if (!done) ...[
               for (final line in reviewed)
                 if (line['print'] == null)
-                  Text("${line['label']} · مخزون فقط، تحقق من القالب وصلاحيات الطباعة."),
+                  Text("${line['label']} · مخزون فقط · ${line['unavailable'] ?? 'راجع جاهزية القالب وصلاحية الطباعة'}"),
+              if (!independent && request!['total'] > 2000)
+                Text("دفعة مخزون فقط · تأكد حفظ $acknowledged من ${request!['total']} · ${request!['batchCode']}"),
               if (canPrepare) SwitchListTile(
                 title: const Text('إصدار المخزون فقط دون تجهيز PDF'),
                 value: stockOnly,
@@ -333,13 +357,13 @@ class _IssueState extends State<IssuePanel> {
               ),
               FilledButton(
                 onPressed: () => run('issue'),
-                child: Text(stockOnly || !canPrepare ? 'تأكيد إصدار المخزون فقط'
+                child: Text(acknowledged > 0 ? 'استكمال الدفعة نفسها' : stockOnly || !canPrepare ? 'تأكيد إصدار المخزون فقط'
                   : 'تأكيد الإصدار وفتح أول ملف PDF مؤهل'),
               ),
             ] else ...[
               for (final b in batches) ...[
                 Text("${b['label']} · ${b['batchCode']}"),
-                if ([
+                if (reviewed[batches.indexOf(b)]['print'] != null && [
                   'vouchers.print',
                   'vouchers.codes',
                   'vouchers.qr',
@@ -358,6 +382,7 @@ class _IssueState extends State<IssuePanel> {
             TextButton(
               onPressed: () => setState(() {
                 done = false;
+                acknowledged = 0;
                 printed.clear();
                 batches = [];
                 request = null;

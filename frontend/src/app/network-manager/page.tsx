@@ -1,4 +1,5 @@
 'use client';
+import {issueStockParts} from '@/lib/manager-issue-parts';
 import {readVoucherFile} from '@/lib/voucher-print-preview';
 import {OwnerPlans} from '@/components/hotspot/OwnerPlans';
 import { VoucherRemoval, type RemovalTarget, type RemovalResult } from '@/components/hotspot/VoucherRemoval';
@@ -843,6 +844,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
   const separate = split && kind !== 'owner';
   const [selectedPlans,pick]=useState<Record<string,string>>({});
   const [stockOnly,stock]=useState(false);
+  const [acknowledged,progress]=useState(0);
   const [ready,files]=useState<Record<string,{url:string;deliveryId:string}>>({});
   const links=useRef(new Set<string>());
   useEffect(()=>{const all=links.current;return ()=>{for(const link of all)URL.revokeObjectURL(link);all.clear();};},[]);
@@ -920,14 +922,16 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
         const input = separate
           ? { kind, profileId: lines[0].profileId, lines }
           : { intent: { ids, kind }, profileId: plan, pointId:pointId(plan),total };
-        const q = await json<{ issueKey:string;batchCode:string;unavailable?:string;print?:Batch['print'];lines?: Batch[]; pending?: string[]; label: string; digest: string }>(
+        const q = await json<{ stockOnlyRequired?:boolean;issueKey:string;batchCode:string;unavailable?:string;print?:Batch['print'];lines?: Batch[]; pending?: string[]; label: string; digest: string }>(
           separate ? 'previewSplit' : 'preview',
           input,
           ctl.signal,
         );
         const { batchCode, issueKey } = q;
         if(!/^BATCH-[0-9a-f]{24}$/.test(batchCode)||!/^[0-9a-f]{32}$/.test(issueKey))throw Error('مرجع الدفعة');
-        stock(false);
+        if(total>2000&&(separate||!q.stockOnlyRequired||q.print))throw Error('راجع حد الدفعة');
+        progress(0);
+        stock(total>2000);
         preview({
           payload: { ...input, digest: q.digest, batchCode, issueKey, ...(separate ? {} : { part: 1 }) },
           pending: q.pending,
@@ -938,11 +942,13 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
         });
       }
       if (action === 'issue' && draft) {
-        const result = await json<{ batches?: Batch[] }>(
-          draft.split ? 'issueSplit' : 'issue',
-          draft.payload,
-          ctl.signal,
-        );
+        let result:{batches?:Batch[]}={};
+        if(!draft.split&&draft.total>2000){
+          if(!stockOnly)throw Error('مخزون فقط');
+          await issueStockParts(draft,acknowledged,body=>json('issue',body,ctl.signal),progress);
+        }else{
+          result=await json(draft.split?'issueSplit':'issue',draft.payload,ctl.signal);
+        }
         const created=result.batches?.map((b,i)=>({...b,print:draft.lines[i]?.print,unavailable:draft.lines[i]?.unavailable}))??[{...draft.lines[0],batchCode:draft.batchCode}];
         save(created);issued(true);
         if(auto){
@@ -961,7 +967,9 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
       if(action==='pdf'&&batch)await openFile(batch.batchCode,ctl.signal,tab);
     } catch {
       tab?.close();
-      say('تعذّر إتمام العملية. راجع صلاحية الوجهات وربطها ثم أعد المحاولة.');
+      say(action==='issue' && draft && draft.total>2000
+        ? 'تعذر تأكيد اكتمال الدفعة. راجع التفويض ثم أعد المحاولة من هنا بنفس المرجع.'
+        : 'تعذّر إتمام العملية. راجع صلاحية الوجهات وربطها ثم أعد المحاولة.');
     } finally {
       processing.current=false;
       lock(false);
@@ -1008,10 +1016,12 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
                   {line.label} · {line.total} {!line.print&&(' · مخزون فقط · '+(line.unavailable??'تعذّرت معاينة تصميم مثبت ضمن صلاحيات الطباعة'))}
                 </p>
               ))}
+              {draft.total>2000&&<p role="status" className="break-all">دفعة مخزون فقط · {Math.ceil(draft.total/2000)} أجزاء إصدار.
+                تم تأكيد {acknowledged} من {draft.total} · <bdi>{draft.batchCode}</bdi></p>}
               {draft.lines.some(l=>!l.print)&&<p role="alert">لن يُجهز ملف للبنود المعلّمة بمخزون فقط. راجع القوالب والصلاحيات قبل المتابعة.</p>}
               {draft.lines.some(l=>l.print)&&<label><input type="checkbox" checked={stockOnly} onChange={e=>stock(e.target.checked)}/> إصدار الكروت دون تجهيز PDF</label>}
               <button className={button} onClick={() => run('issue')}>
-                {stockOnly||!draft.lines.some(l=>l.print)?'تأكيد إصدار المخزون فقط':draft.lines.some(l=>!l.print)?'تأكيد إصدار الجميع وفتح الملفات المؤهلة فقط':'تأكيد الإصدار وفتح PDF'}
+                {acknowledged>0?'استكمال الدفعة نفسها':stockOnly||!draft.lines.some(l=>l.print)?'تأكيد إصدار المخزون فقط':draft.lines.some(l=>!l.print)?'تأكيد إصدار الجميع وفتح الملفات المؤهلة فقط':'تأكيد الإصدار وفتح PDF'}
               </button>
             </>
           )}
@@ -1046,7 +1056,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
             <input
               type="number"
               min={1}
-              max={2000}
+              max={separate?2000:25000}
               value={quantity}
               onChange={(e) => amount(Number(e.target.value))}
             />
@@ -1123,7 +1133,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
             disabled={
               !valid ||
               total < 1 ||
-              total > 2000 ||
+              !Number.isInteger(total) || total > (separate?2000:25000) ||
               (separate && (ids.length < 2 || ids.length > 64 || lines.some((l) => l.total < 1))) ||
               (!ids.length && kind !== 'owner')
             }
