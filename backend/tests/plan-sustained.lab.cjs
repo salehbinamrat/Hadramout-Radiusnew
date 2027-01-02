@@ -20,7 +20,8 @@ module.exports = async function sustained({db,scope,actor,generate,print,request
   assert.equal(url.port,'33953');
   assert.equal(url.pathname,'/phase_radsql');
   const smoke=process.env.PLAN_SUSTAINED==='smoke';
-  assert.ok(smoke||process.env.PLAN_SUSTAINED==='yes');
+  const paired=process.env.PLAN_SUSTAINED==='paired';
+  assert.ok(paired||smoke||process.env.PLAN_SUSTAINED==='yes');
   const {importStock}=require('../src/server/services/radius/import-stock.ts');
   const {readVoucherFile}=require('../src/server/services/radius/voucher-file.ts');
   const status=async()=>Object.fromEntries((await db.$queryRawUnsafe(
@@ -34,7 +35,7 @@ module.exports = async function sustained({db,scope,actor,generate,print,request
   const budget={auth:1500,accounting:1200,cycle:5000,print:4500,errors:0};
   const reference=()=> 'BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
   const report=(v)=>console.log('SUSTAINED '+JSON.stringify(v));
-  report({smoke,period,budget,profile:'two NAS, two listeners, two issue requests, one replay, import five public cards, print 1000'});
+  report({smoke,paired,period,budget,profile:'two NAS, two listeners, two issue requests, one replay, import five public cards, print 1000'});
   const retries=require('node:diagnostics_channel').channel('hadramout.voucher.transaction.retry');
   let count=0, totalErrors=0;
   const phase=async(name,seconds,pdf)=>{
@@ -132,7 +133,7 @@ module.exports = async function sustained({db,scope,actor,generate,print,request
     return stats;
   };
   await phase('warmup',smoke?1:30,true);
-  const normal=await phase('baseline',smoke?1:180,false);
+  const normal=await phase('baseline',smoke?1:paired?1800:180,false);
   const loaded=await phase('with-pdf',smoke?1:1800,true);
   await phase('recovery',smoke?1:60,false);
   // Complete all measurement windows even on failed cycles. Losing a
@@ -145,6 +146,16 @@ module.exports = async function sustained({db,scope,actor,generate,print,request
     }
     assert.ok(loaded.print.p95<=budget.print);
     assert.ok(loaded.auth.n>=360);
+    if(paired) {
+      for(const side of [normal,loaded]){
+        assert.equal(side.auth.n,360);
+        assert.equal(side.accounting.n,1440);
+        assert.equal(side.issuance.n,60);
+        assert.equal(side.import.n,60);
+      }
+      assert.equal(normal.print,undefined);
+      assert.equal(loaded.print.n,60);
+    }
   }
   report({completed:true,smoke,count});
 };
