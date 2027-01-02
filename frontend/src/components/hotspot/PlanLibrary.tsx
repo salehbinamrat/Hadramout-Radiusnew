@@ -58,7 +58,7 @@ export function PlanLibrary({shared=[],sites,templates,rights,send,update}:Props
     }catch{say('تعذّر التحقق من القالب والصلاحيات. راجع البيانات وحدّث القائمة.')}
     finally{lock(false)}
   }
-  async function usePublicTemplate(task:'share'|'clone'){
+  async function applyPublicTemplate(task:'share'|'clone'){
     if(pending||!sourceArt||!router)return;
     const source={templateId:sourceArt.id,version:sourceArt.updatedAt};
     if(task==='share'&&!window.confirm(sourceArt.granted
@@ -89,10 +89,10 @@ export function PlanLibrary({shared=[],sites,templates,rights,send,update}:Props
             <option value="">اختر قالبًا عامًا</option>
             {shared.map(t=><option value={t.id} key={t.id}>{t.name}{t.granted?' · مسموح بالنسخ':''}</option>)}
           </select>
-          {sourceArt&&!rights&&<button type="button" onClick={()=>usePublicTemplate('share')}>
+          {sourceArt&&!rights&&<button type="button" onClick={()=>applyPublicTemplate('share')}>
             {sourceArt.granted?'إيقاف النسخ لهذه الجهة':'السماح لهذه الجهة بالنسخ'}
           </button>}
-          {sourceArt?.granted&&<button type="button" disabled={!name.trim()} onClick={()=>usePublicTemplate('clone')}>نسخ القالب العام باسم التصميم</button>}
+          {sourceArt?.granted&&<button type="button" disabled={!name.trim()} onClick={()=>applyPublicTemplate('clone')}>نسخ القالب العام باسم التصميم</button>}
         </div>}
         {can('create')&&<button disabled={!name.trim()} onClick={()=>run('create')}>إنشاء قالب رقم فقط · 60 كرتًا</button>}
         {can('create')&&can('import')&&can('manage_layout')&&<label>استيراد JSON
