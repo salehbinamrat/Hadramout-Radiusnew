@@ -76,6 +76,38 @@ async function run(){
  const actual=await confirm('preview-equivalent',expected,1,false);
  const text=await extractText(new Uint8Array(actual));
  assert.deepEqual(text.text,preview.text);
+ // Exercise real PDF text layers, not just the minimum-length validator.
+ const dimensions=async bytes=>{
+   const doc=await getDocumentProxy(new Uint8Array(bytes));
+   try{
+     const page=await doc.getPage(1);
+     const text=await page.getTextContent();
+     return text.items.filter(t=>t.str?.trim()).map(t=>[
+       t.str,t.transform,t.width,t.height,text.styles[t.fontName]?.fontFamily,
+     ]);
+   } finally { await doc.cleanup(); }
+ };
+ assert.deepEqual(await dimensions(actual),await dimensions(bytes));
+ for(const mode of ['username-only','same','different']){
+   const layout=design(96,34,1,1,5,true);
+   const entries=layout.items.map(item=>item.field==='qr'?{...item,x:2,y:10,width:21,height:21}:
+     item.field==='username'?{...item,x:25,y:11,width:69,height:8,fontPt:10}:
+     item.field==='price'?{...item,x:25,y:26,width:69,height:6}:item);
+   const name=entries.find(i=>i.field==='username');
+   if(mode==='different')entries.push({...name,id:'password',field:'password',y:19,bold:false});
+   const raw={version:2,name:'مختبر',fit:'fill',mode,items:entries,a4:layout.a4,size:layout.size,background};
+   const lengths=mode==='same'?Array.from({length:29},(_,i)=>4+i):[4,10,32];
+   for(const length of lengths){
+     const out=(await previewPdf(raw,length)).bytes;
+     const words=await dimensions(out);
+     const code='1'.padStart(length,'0');
+     assert.equal(words.filter(([word])=>word===code).length,1);
+     assert.equal(words.some(([word])=>word==='9000'.padStart(length,'0')),mode==='different');
+     if([4,10,32].includes(length))save('qr-'+mode+'-'+length,out);
+   }
+   for(const length of [3,33,6.2])await assert.rejects(previewPdf(raw,length));
+   console.log('PASS QR fixture and text length',mode,lengths.length);
+ }
  await assert.rejects(previewPdf({...d,a4:{...d.a4,columns:8}},10));
  await assert.rejects(previewPdf({...d,background:null},10));
  await assert.rejects(previewPdf({...d,routerId:'foreign'},10));
