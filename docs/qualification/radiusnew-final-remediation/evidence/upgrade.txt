@@ -1,0 +1,14 @@
+upgrade   2027-01-01 21:16 UTC
+62f1dfe8ba7d6d3b068753b803359deedde7db19 migration checkpoints 62f1dfe
+PASS populated pre-migration schema
+PASS restored checkpoint 45 to 49 without auto-retiring fixtures or changing usage, grants or inventory
+PASS restored checkpoint 46 to 49 without auto-retiring fixtures or changing usage, grants or inventory
+PASS restored checkpoint 47 to 49 without auto-retiring fixtures or changing usage, grants or inventory
+PASS interrupted DDL 49, duplicate column detected, fresh restore of 48
+PASS restored checkpoint 48 to 49 without auto-retiring fixtures or changing usage, grants or inventory
+PASS restored checkpoint 49 to 49 without auto-retiring fixtures or changing usage, grants or inventory
+PASS billing rows remain unverified through the 43 to 49 upgrade
+PASS isolated restore and comparison of accounting, receipts, stock and grants
+PASS preserved grants, unproven NULL denied, delete blocked, 850 -> 820 B, 90 -> 100 s
+PASS independent archive and current session counted once
+PASS freeze and resume 90 minutes after simulated two hours, no duplicate renewal

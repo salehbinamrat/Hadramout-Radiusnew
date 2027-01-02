@@ -22,15 +22,15 @@ readonly closure=backend/prisma/migrations/20261227000300_preserve_radacct_closu
 readonly receipt=backend/prisma/migrations/20261227000400_radacct_receipt/migration.sql
 changes=$(repo_git diff --no-renames --name-status "$baseline" "$GITHUB_SHA" -- \
   backend/prisma/migrations backend/prisma/schema.prisma deploy/migrations-v24.json)
-if [[ "$changes" != $'A\t'"$closure"$'\nA\t'"$receipt"$'\nA\tbackend/prisma/migrations/20261229000100_router_connections/migration.sql\nA\tbackend/prisma/migrations/20261229000200_site_prefix/migration.sql\nA\tbackend/prisma/migrations/20261230000100_antenna_starlink/migration.sql\nA\tbackend/prisma/migrations/20261231000100_starlink_billing/migration.sql\nA\tbackend/prisma/migrations/20270101000100_central_presence/migration.sql\nA\tbackend/prisma/migrations/20270101000200_network_delegation/migration.sql\nA\tbackend/prisma/migrations/20270101000300_radius_remediation/migration.sql\nA\tbackend/prisma/migrations/20270101000400_router_custody/migration.sql\nA\tbackend/prisma/migrations/20270101000500_voucher_retirement/migration.sql\nM\tbackend/prisma/schema.prisma\nM\tdeploy/migrations-v24.json' ]]; then
-  echo '::error::Unexpected schema or migration history for the 49-migration switch fixture'
+if [[ "$changes" != $'A\t'"$closure"$'\nA\t'"$receipt"$'\nA\tbackend/prisma/migrations/20261229000100_router_connections/migration.sql\nA\tbackend/prisma/migrations/20261229000200_site_prefix/migration.sql\nA\tbackend/prisma/migrations/20261230000100_antenna_starlink/migration.sql\nA\tbackend/prisma/migrations/20261231000100_starlink_billing/migration.sql\nA\tbackend/prisma/migrations/20270101000100_central_presence/migration.sql\nA\tbackend/prisma/migrations/20270101000200_network_delegation/migration.sql\nA\tbackend/prisma/migrations/20270101000300_radius_remediation/migration.sql\nA\tbackend/prisma/migrations/20270101000400_router_custody/migration.sql\nA\tbackend/prisma/migrations/20270101000500_voucher_retirement/migration.sql\nA\tbackend/prisma/migrations/20270101000600_plan_editions/migration.sql\nM\tbackend/prisma/schema.prisma\nM\tdeploy/migrations-v24.json' ]]; then
+  echo '::error::Unexpected schema or migration history for the 50-migration switch fixture'
   exit 1
 fi
 sha256sum --check - <<CHECKSUMS
 32003a9bf8b3dfb29a503c7d17615b8404c2eb20bcfaa98903d9e47e3c95d14c  $closure
 61fef7d907179605d1199e73f17c206064b44214899466a6ebd5b36cd925c756  $receipt
-629287ca666382829382ae1ffe427458227c22d774cdaa9208427a8ac5ca5e22  backend/prisma/schema.prisma
-b7bdcd0ba803bd1bf247dd89c55403c24158924b04e383ad73832c4283d7fc7a  deploy/migrations-v24.json
+638746ea68a33f6a1d9a2dd66d7611e797cb37c5195dde94749c3d84fc84204f  backend/prisma/schema.prisma
+5738c2623317789c2842ddfd750bcc0320b7db3909ac65b99a617e840dbc1d03  deploy/migrations-v24.json
 fd357fc2a809da93a71e390ebb9d6c17782081adc496c5a7592c609ec9519085  backend/prisma/migrations/20261229000100_router_connections/migration.sql
 0d1623a5a189ecb8613664092d0bb8875de8bf22172129d64a0f50259aa7d27c  backend/prisma/migrations/20261229000200_site_prefix/migration.sql
 f7b554280b8331331c4c74e5668be05b08e448841ca7172646e93943c627bfd2  backend/prisma/migrations/20261230000100_antenna_starlink/migration.sql
@@ -40,6 +40,7 @@ fda165a34658eb2a76cc9e777fdf30a1d054a21104850d969ab6d8d86b750730  backend/prisma
 dfb3a70a4a280ecd36ad8f7aecebc12c9549328878cdeec0bb9b61e38414f90a  backend/prisma/migrations/20270101000300_radius_remediation/migration.sql
 644f410992c03da4a43fb94dba9f104845b8dc04752054f50e2b111632593769  backend/prisma/migrations/20270101000400_router_custody/migration.sql
 866f256bc6bc70e05fa43093d0ecb4809afaa021c1c70aed0a07320f9a051060  backend/prisma/migrations/20270101000500_voucher_retirement/migration.sql
+9740970169c2411fa5353e1063537b8b1540d728a8de2fe0e656ac1045da9dab  backend/prisma/migrations/20270101000600_plan_editions/migration.sql
 CHECKSUMS
 node deploy/check-migration-history.mjs files
 source frontend/vps-install/safe-update/debian-runtime-test.sh independent-fresh

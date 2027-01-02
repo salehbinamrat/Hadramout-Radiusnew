@@ -12,7 +12,7 @@ const source = relative => readFileSync(new URL(relative, import.meta.url), 'utf
 
 // The fake transaction only publishes its log on commit. No calls to a live database or router.
 function fixture(rows = [row('1')]) {
-  const history = { sales: [], orders: [], ledger: [], sessions: [], archived: [] };
+  const history = { sales: [], orders: [], ledger: [], sessions: [], archived: [], detail: [] };
   const committed = [];
   const writes = [];
   const db = {
@@ -36,6 +36,7 @@ function fixture(rows = [row('1')]) {
     voucherOrder: { findMany: async () => history.orders },
     transaction: { groupBy: async () => history.ledger },
     radacct: { groupBy: async () => history.sessions },
+    radacctArchive: { groupBy: async () => history.detail },
     radacctUsageArchive: { findMany: async () => history.archived },
     pppoeUser: { findFirst: async () => null },
     radusergroup: { findMany: async ({ where }) => where.username ? [

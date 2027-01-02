@@ -65,7 +65,7 @@ export async function printVoucherHtml(
     }
 
     const vouchers = await prisma.hotspotVoucher.findMany({
-      where: { pausedAt: null, code: { in: codes }, ...(agentId ? { agentId } : {}), ...(scopeCheck.where as Record<string, unknown>) },
+      where: { retiredAt:null, pausedAt: null, code: { in: codes }, ...(agentId ? { agentId } : {}), ...(scopeCheck.where as Record<string, unknown>) },
       select: {
         usageBinding:{select:{snapshot:{select:{label:true}}}}, code: true, password: true, voucherType: true, updatedAt: true, batchCode: true, snapshotSellingPrice: true,
         routerId: true, profileId: true,
@@ -150,9 +150,7 @@ export async function printVoucherHtml(
 
     const fallback = explicit || vouchers.every(profileTemplate) ? null : (await prisma.voucherTemplate.findFirst({
       where: { isActive: true, isDefault: true, routerId: null }, orderBy: { id: 'asc' },
-    })) ?? (await prisma.voucherTemplate.findFirst({
-      where: { isActive: true, isDefault: true, routerId: { in: routerIds } }, orderBy: { id: 'asc' },
-    })) ?? (await prisma.voucherTemplate.findFirst({ where: { isActive: true, OR:[{routerId:null},{routerId:{in:routerIds}}] }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] }));
+    }));
     const company = await prisma.company.findFirst({ select: { name: true } });
     const issuer = agentId && vouchers.some(v=>profileTemplate(v)?.htmlTemplate.includes('{{agentContact}}') ||
       explicit?.htmlTemplate.includes('{{agentContact}}') || fallback?.htmlTemplate.includes('{{agentContact}}'))
@@ -161,9 +159,12 @@ export async function printVoucherHtml(
     }) : null;
     const unitAr: Record<string, string> = { MINUTES: 'دقيقة', HOURS: 'ساعة', DAYS: 'يوم', MONTHS: 'شهر' };
     const usedTemplates = new Map<string, { id: string; name: string }>();
+    const originals=jobSlice?.pdf&&vouchers.some(v=>v.batchCode)
+      ? await (await import('./voucher-issue-layout')).pinnedStockDesigns(prisma,vouchers,true):null;
+    if(originals?.size&&explicit)return NextResponse.json({error:'استخدم التصميم الأصلي للدفعة.'},{status:409});
     const resolved = vouchers.map((v, idx) => {
       const own = profileTemplate(v);
-      const template = agentId && own?.isActive ? own : chooseVoucherTemplate(explicit, own, fallback);
+      const template = originals?.get(v.batchCode??'') ?? (agentId && own?.isActive ? own : chooseVoucherTemplate(explicit, own, fallback));
       const cred = resolveVoucherPrintPassword(v.voucherType, v.code, v.password);
       return { v, idx, template, cred };
     });
@@ -196,7 +197,7 @@ export async function printVoucherHtml(
       await prisma.$transaction(tx=>protectOutput(tx,vouchers));
       return new NextResponse(new Uint8Array(pdf.bytes), { headers: {
         'Content-Type': 'application/pdf', 'Cache-Control': 'private, no-store',
-        'Content-Disposition': 'attachment; filename="vouchers-' + jobSlice.jobId + '-part-' + jobSlice.part + '.pdf"',
+        'Content-Disposition': 'inline; filename="vouchers-' + jobSlice.jobId + '-part-' + jobSlice.part + '.pdf"',
       } });
     }
 

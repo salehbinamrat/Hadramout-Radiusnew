@@ -1,0 +1,143 @@
+type-final   2027-01-01 21:19 UTC
+frontend typecheck: Done
+backend typecheck: Done
+
+lint-final   2027-01-01 21:15 UTC
+frontend lint: Done
+backend lint: /workspace/Hadramout-Radiusnew/backend/src/app/api/network/remote-sites/[id]/route.ts
+backend lint:   106:10  warning  'username' is assigned a value but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+backend lint: ✖ 1 problem (0 errors, 1 warning)
+backend lint: Done
+
+build2   2027-01-01 21:15 UTC
+backend build: ✓ Running next.config.ts took 134ms
+packages/shared-types build: Done
+frontend build: ✓ Running next.config.ts took 70ms
+frontend build: ✓ Compiled successfully in 6.1s
+backend build: ✓ Compiled successfully in 10.1s
+backend build: ✓ Generating static pages using 1 worker (347/347) in 433ms
+backend build: Done
+frontend build: ✓ Generating static pages using 1 worker (3/3) in 149ms
+frontend build: Done
+frontend postbuild: Done
+
+tests-final   2027-01-01 21:15 UTC
+ℹ tests 1045
+ℹ pass 1045
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ tests 115
+ℹ pass 115
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ tests 36
+ℹ pass 36
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+      Tests  228 passed (228)
+All local groups passed. External integration checks are separate.
+
+all   2027-01-01 21:20 UTC
+ℹ tests 1045
+ℹ pass 1045
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ tests 115
+ℹ pass 115
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ tests 36
+ℹ pass 36
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+      Tests  228 passed (228)
+All local groups passed. External integration checks are separate.
+
+contract   2027-01-01 21:19 UTC
+ℹ tests 39
+ℹ pass 39
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+
+wasm   2027-01-01 21:07 UTC
+PASS @prisma+prisma-schema-wasm@7.1.1-3.c2990dca591cba766e3b7ef5d9e8a84796e47ab7 schema.prisma
+
+mig   2027-01-01 21:03 UTC
+ملفات الهجرات مطابقة 49
+
+dart-check   2027-01-01 21:16 UTC
+mobile/admin_app Dart files parsed 132
+mobile/agent_app Dart files parsed 55
+mobile/collector_app Dart files parsed 50
+mobile/customer_app Dart files parsed 81
+mobile/technician_app Dart files parsed 46
+Syntax errors 0
+
+boundary   2027-01-01 21:13 UTC
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
++ 'ad650805e60ff65513c76772daacf2a0e4318ac2'
+- '2308f0aa498b41543e317fb4ffb36417ba4a9994'
+
+gate   2027-01-01 21:20 UTC
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
++ 'ad650805e60ff65513c76772daacf2a0e4318ac2'
+- '2308f0aa498b41543e317fb4ffb36417ba4a9994'
+
+on-head   2027-01-01 21:35 UTC
+ℹ tests 1045
+ℹ pass 1045
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ tests 115
+ℹ pass 115
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ tests 36
+ℹ pass 36
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+      Tests  228 passed (228)
+All local groups passed. External integration checks are separate.
+
+gate-final   2027-01-01 21:36 UTC
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
++ 'ad650805e60ff65513c76772daacf2a0e4318ac2'
+- '2308f0aa498b41543e317fb4ffb36417ba4a9994'

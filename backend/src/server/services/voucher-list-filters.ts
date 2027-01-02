@@ -1,3 +1,4 @@
+import { hasUsage, stockAvailable } from './voucher-evidence';
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { intersectRouterScope, type OperatorScope } from '@/server/auth/tenant-scope';
@@ -114,12 +115,8 @@ export async function voucherRows(
   const subset = ids?.length ? Prisma.sql`AND v.id IN (${Prisma.join(ids)})` : Prisma.empty;
   const rows = await tx.$queryRaw<Record<string, unknown>[]>`
     SELECT v.*,
-      (v.status='WAITING' AND v.pausedAt IS NULL AND v.cancelledAt IS NULL AND v.soldAt IS NULL AND v.settledAt IS NULL
-        AND v.firstLoginAt IS NULL AND v.lastUsedBy IS NULL AND v.orderId IS NULL
-        AND (v.expiresAt IS NULL OR v.expiresAt > UTC_TIMESTAMP(3))
-        AND NOT EXISTS (SELECT 1 FROM radcheck rc WHERE rc.username=v.code AND rc.attribute='Auth-Type' AND rc.value='Reject')
-        AND NOT EXISTS (SELECT 1 FROM radacct ra WHERE ra.username=v.code)
-        AND NOT EXISTS (SELECT 1 FROM radacct_usage_archive ar WHERE ar.username=v.code)) AS available,
+      ${stockAvailable} AS available,
+      (v.status='WAITING' AND ${hasUsage}) AS historicalUsage,
       (SELECT s.label FROM voucher_usage_bindings b JOIN voucher_usage_scopes s
          ON b.batchCode=s.batchCode WHERE b.voucherId=v.id) AS scopeLabel,
       p.name as \`profile.name\`, v.snapshot_selling_price as \`profile.sellingPrice\`,

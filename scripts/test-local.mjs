@@ -25,6 +25,7 @@ function run(label, cwd, ...args) {
 }
 run('Node','.', '--import', './scripts/test-paths.mjs', '--test', ...files('backend/tests'), ...files('frontend/scripts'), ...files('scripts'), ...files('scripts/phase5a'), ...files('mobile/scripts'));
 run('Branding','.', '--import', './scripts/test-paths.mjs', 'frontend/scripts/check-hadramout-branding.mjs');
+run('Native A4 PDF','backend','--conditions=react-server','--import','tsx','tests/voucher-sheet-pdf.lab.cjs');
 run('FreeRADIUS archive lab','backend','--conditions=react-server','--import','tsx','--test','tests/radiusplus-backup.lab.mjs');
 run('TypeScript','backend','--import','tsx','--test',
   ...['starlink-diagnostics','voucher-list-row','voucher-design-validation','radtest-response',

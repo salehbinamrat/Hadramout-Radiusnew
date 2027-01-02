@@ -1,3 +1,6 @@
+import { plansEnabled, privateProfile, destinationProof, pinned, publication, issuanceEdition } from './plan-access';
+import { Prisma } from '@prisma/client';
+import { stockAvailable } from '@/server/services/voucher-evidence';
 import { z } from 'zod';
 import { prisma } from '@/server/db/client';
 import { catalogue, previewScope, type Intent } from '@/server/services/voucher-scope';
@@ -37,11 +40,20 @@ export async function options(ctx: Authority) {
     select: { id: true, name: true, createdAt: true },
   });
   const sites = await catalogue(prisma, scope);
+  const org=ctx.member.organizationId;
+  const visible=sites.filter(s=>s.ownerId===org);
+  const editions=plansEnabled()?await prisma.planEdition.findMany({where:{resource:{organizationId:org},status:'PUBLISHED'},
+    include:{destinations:destinationProof,profile:{select:{sellingPrice:true}}}}):[];
   return {
     profiles: profiles
       .filter((p) => bindings.some((b) => b.resourceId === p.id && b.proof === p.createdAt.toISOString()))
-      .map(({ id, name }) => ({ id, name })),
-    sites: sites.filter((r) => r.ownerId === ctx.member.organizationId),
+      .map(({ id, name }) => ({ id, name,targets:bindings.find(b=>b.resourceId===id)?.routerId ? [bindings.find(b=>b.resourceId===id)!.routerId!] : undefined }))
+      .filter(p=>!p.targets||visible.some(s=>p.targets!.includes(s.id)))
+      .concat(editions.filter(v=>publication(v)==='PUBLISHED'&&pinned(v.destinations,org)).map(v=>({
+        id:v.profileId,name:v.title+' · v'+v.edition+' · '+v.profile.sellingPrice+' ر.ي',
+        targets:v.destinations.map(d=>d.routerId).filter(t=>visible.some(s=>s.id===t&&s.linked)),
+      })).filter(p=>p.targets.length>0)),
+    sites: visible,
   };
 }
 
@@ -58,8 +70,9 @@ export async function review(db: DB, ctx: Authority, input: Intent, profileId: s
   const binding = await db.managementResource.findFirst({
     where: { organizationId: org, kind: 'profile', resourceId: profileId },
   });
-  if (!binding) deny();
-  const profile = await db.hotspotProfile.findUniqueOrThrow({ where: { id: profileId, isActive: true } });
+  if (!binding || (binding.routerId && (targets.length!==1||binding.routerId!==targets[0]))) deny();
+  const edition=privateProfile(profileId)?await issuanceEdition(db,profileId,org,targets):null;
+  const profile = edition?.profile ?? await db.hotspotProfile.findUniqueOrThrow({ where: { id: profileId, isActive: true } });
   if (profile.createdAt.toISOString() !== binding.proof) deny();
   const digest = fingerprint(
     JSON.stringify([
@@ -69,10 +82,22 @@ export async function review(db: DB, ctx: Authority, input: Intent, profileId: s
       ctx.member.organization.version,
       profileId,
       profile.updatedAt,
+      ...(edition?[edition.revision,edition.designId]:[]),
       total,
     ]),
   );
-  return { ...q, digest };
+  const design=edition?.designId?await db.voucherPrintDesign.findUnique({where:{id:edition.designId},
+    select:{name:true,visualConfig:true}}):null;
+  const config=design?.visualConfig as {size:{width:number;height:number};a4?:Record<string,number>}|undefined;
+  const grid=config&&(await import('@/lib/voucher-sheet')).sheetLayout(config.size.width,config.size.height,config.a4??{});
+  if(design&&!grid?.valid)deny();
+  const allowed=targets.every(r=>['vouchers.print','vouchers.codes','vouchers.qr'].every(k=>
+    ctx.rights.get(k as import('./authority').Operation)?.includes(r)));
+  const print=allowed&&design&&grid?.capacity?{template:design.name,capacity:grid.capacity,
+    pages:Math.ceil(total/grid.capacity),last:1+(total-1)%grid.capacity}:null;
+  return { ...q, digest,print, summary:edition?q.label+' · '+edition.title+' · v'+edition.edition+
+    ' · '+profile.sellingPrice+' × '+total+' = '+profile.sellingPrice*total+' ر.ي'+
+    (print?' · '+print.template+' · '+print.capacity+' كرتًا في الصفحة · '+print.pages+' صفحة · الأخيرة '+print.last:''):q.label };
 }
 
 export async function issue(ctx: Authority, credentials: Credential, request: z.infer<typeof issueRequest>) {
@@ -115,7 +140,7 @@ const splitInput = z
     kind: z.enum(['routers', 'networks']),
     profileId: id,
     lines: z
-      .array(z.object({ id, total: z.number().int().min(1).max(2000) }).strict())
+      .array(z.object({ id, profileId:id.optional(), total: z.number().int().min(1).max(2000) }).strict())
       .min(2)
       .max(64),
   })
@@ -141,14 +166,15 @@ async function planSplit(db: DB, ctx: Authority, request: z.infer<typeof splitIn
   const plans = [];
   for (const line of lines) {
     const intent = { kind, ids: [line.id] };
-    const q = await review(db, ctx, intent, profileId, line.total);
+    const q = await review(db, ctx, intent, line.profileId??profileId, line.total);
     if (!q.primaryRouter) deny();
     plans.push({
       intent,
+      profileId:line.profileId??profileId,
       total: line.total,
       routerId: q.primaryRouter,
       extra: q.extra,
-      label: q.label,
+      label: q.summary,print:q.print,
       digest: q.digest,
     });
   }
@@ -159,7 +185,7 @@ async function planSplit(db: DB, ctx: Authority, request: z.infer<typeof splitIn
 export async function split(ctx: Authority, credential: Credential, input: unknown, commit: boolean) {
   if (!commit) {
     const { plans, total, digest } = await planSplit(prisma, ctx, splitInput.parse(input));
-    return { total, digest, lines: plans.map(({ total, label }) => ({ total, label })) };
+    return { total, digest, lines: plans.map(({ total, label,print }) => ({ total, label,print })) };
   }
   const request = confirmedSplit.parse(input);
   const { generateVouchers } = await import('@/server/services/hotspot.service');
@@ -176,7 +202,7 @@ export async function split(ctx: Authority, credential: Credential, input: unkno
           {
             batchCode,
             part: 1,
-            profileId: request.profileId,
+            profileId: q.profileId,
             quantity: q.total,
             totalQuantity: q.total,
             scopeIntent: q.intent,
@@ -212,6 +238,24 @@ export async function split(ctx: Authority, credential: Credential, input: unkno
 
 // Paginate only after checking every destination of the immutable snapshot.
 // A history-only grant discloses no voucher credentials and cannot create a PDF.
+// One grouped read per history page. Never infer completeness from the
+// issuance counter after hard deletion or retirement.
+async function batchStock(db:DB, codes:string[]) {
+  if (!codes.length) return new Map<string,{remaining:number;eligible:number;printed:number}>();
+  const counts=await db.$queryRaw<{batchCode:string;remaining:bigint;eligible:bigint;printed:bigint}[]>`
+    SELECT v.batchCode,COUNT(IF(v.retired_at IS NULL,1,NULL)) AS remaining,
+      COUNT(IF(${stockAvailable} AND v.agentId IS NULL AND s.primaryRouter=v.routerId
+        AND NOT EXISTS(SELECT 1 FROM voucher_radius_grants g WHERE g.voucher_id=v.id
+          AND NOT JSON_CONTAINS(s.snapshot,JSON_OBJECT('id',g.router_id))),1,NULL)) AS eligible,
+      COUNT(IF(EXISTS(SELECT 1 FROM voucher_protection pr WHERE pr.voucher_id=v.id AND pr.kind='OUTPUT'),1,NULL)) AS printed
+    FROM hotspot_vouchers v LEFT JOIN voucher_usage_bindings vb ON vb.voucherId=v.id AND vb.batchCode=v.batchCode
+    LEFT JOIN voucher_usage_scopes s ON s.batchCode=vb.batchCode
+    WHERE v.batchCode IN (${Prisma.join(codes)}) GROUP BY v.batchCode`;
+  return new Map(counts.map(c=>[c.batchCode,{remaining:Number(c.remaining),eligible:Number(c.eligible),printed:Number(c.printed)}]));
+}
+function batchReady(batch:{total:number;issued:number},eligible:number) {
+  return batch.total>0 && batch.total<=2000 && batch.issued===batch.total && eligible===batch.total;
+}
 export async function batchHistory(ctx: Authority, data: unknown) {
   const { page } = z
     .object({ page: z.number().int().min(1).max(100000) })
@@ -243,6 +287,7 @@ export async function batchHistory(ctx: Authority, data: unknown) {
       AND JSON_CONTAINS(${allowed},JSON_EXTRACT(s.snapshot,'$[*].id'))
       AND JSON_CONTAINS(s.snapshot,JSON_OBJECT('id',s.primaryRouter))
     ORDER BY b.created_at DESC, b.batch_code DESC LIMIT 21 OFFSET ${(page - 1) * 20}`;
+  const counts = await batchStock(prisma,rows.slice(0,20).map(b=>b.batchCode));
   const batches = rows.slice(0, 20).map(({ targets, ...batch }) => {
     checkBatch(ctx, batch.batchCode);
     const ids = z.array(id).min(1).parse(JSON.parse(targets));
@@ -255,7 +300,11 @@ export async function batchHistory(ctx: Authority, data: unknown) {
         ctx.rights.get('vouchers.qr')?.includes(r) &&
         (!reprint || ctx.rights.get('vouchers.reprint')?.includes(r)),
     );
-    return { ...batch, reprint, printable: permitted && batch.issued === batch.total && batch.total <= 2000 };
+    const {remaining,eligible,printed}=counts.get(batch.batchCode) ?? {remaining:0,eligible:0,printed:0};
+    const complete=batchReady(batch,eligible);
+    const reason=batch.issued!==batch.total?'لم يكتمل الإصدار':remaining!==batch.total?'سُحبت كروت من الدفعة':
+      eligible!==batch.total?'توجد كروت غير مؤهلة للطباعة':batch.total>2000?'تجاوزت الدفعة حد الطباعة المفوضة':null;
+    return {...batch,remaining,removed:Math.max(0,batch.issued-remaining),printed,reason,reprint,printable:permitted && complete};
   });
   return { page, batches, more: rows.length > 20 };
 }
@@ -296,7 +345,7 @@ async function mayPrint(db: DB, ctx: Authority, batchCode: string, reprint: bool
       retiredAt: null, usageBinding: { batchCode },
     },
   });
-  if (matching !== batch.total || batch.total > 2000) deny();
+  if (matching !== batch.total || !batchReady(batch,(await batchStock(db,[batchCode])).get(batchCode)?.eligible ?? 0)) deny();
   return { scope, profileId: first.profileId, totalQuantity: batch.total };
 }
 export async function pdf(ctx: Authority, credentials: Credential, request: z.infer<typeof printRequest>) {

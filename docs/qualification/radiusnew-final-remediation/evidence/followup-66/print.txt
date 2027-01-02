@@ -1,0 +1,36 @@
+print-stock.log  2027-01-01 22:13 UTC  4c911ac7bff2ea87d1bea0c45bbef93824372870
+# PASS E21 E33 E34 E35 cancelled response and interrupted HTTP after 4 bytes, same job, PDF reopened with one scoped card and one output record
+# PASS E23-E27 exact ordered 1000, two PDF chunks, existing job replay, foreign network excluded, moved router denied, ms 1932
+# tests 1
+# pass 1
+# fail 0
+# skipped 0
+
+scope2.log  2027-01-01 22:12 UTC  42b90cb3c9fd899e936e67527ce65083b23184f9
+PASS R34 504 long Arabic PDF labels with digits, render ms 1472
+PASS R34 504 QR codes decoded on 84 pages at 240 dpi
+PASS R34 504 rendered scope labels compared by position
+
+voucher-pdf.log  2027-01-01 22:09 UTC  42b90cb3c9fd899e936e67527ce65083b23184f9
+# tests 1
+# pass 1
+# fail 0
+# skipped 0
+
+voucher-export.log  2027-01-01 22:09 UTC  42b90cb3c9fd899e936e67527ce65083b23184f9
+# tests 1
+# pass 1
+# fail 0
+# skipped 0
+
+voucher-issue.log  2027-01-01 22:09 UTC  42b90cb3c9fd899e936e67527ce65083b23184f9
+# tests 1
+# pass 1
+# fail 0
+# skipped 0
+
+agent-quote.log  2027-01-01 22:10 UTC  42b90cb3c9fd899e936e67527ce65083b23184f9
+# tests 14
+# pass 14
+# fail 0
+# skipped 0

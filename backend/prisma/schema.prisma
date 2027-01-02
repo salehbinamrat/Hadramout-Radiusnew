@@ -221,6 +221,7 @@ enum isolationTemplate_type {
 }
 
 model hotspotProfile {
+  edition planEdition?
   commissionBps     Int?
   id                String                        @id
   name              String                        @unique
@@ -489,6 +490,7 @@ model vpnClient {
 }
 
 model router {
+  planDestinations planDestination[]
   intervals radiusServiceInterval[]
   membership radiusMember?
   connection routerConnection?
@@ -1016,6 +1018,7 @@ model users {
 /// Each receipt describes the committed range of a resumable print-stock issue.
 // Store one immutable copy per image design, not one per voucher.
 model voucherPrintDesign {
+  editions planEdition[]
   id              String   @id @db.Char(64)
   name            String
   visualConfig    Json
@@ -4237,6 +4240,7 @@ model routerProvision {
 }
 
 model radiusNetwork {
+  planDestinations planDestination[]
   adoption radiusAdoption?
   organizationId String?
   organization managementOrganization? @relation(fields:[organizationId],references:[id],onDelete:Restrict,onUpdate:Restrict)
@@ -4357,6 +4361,7 @@ model starlinkAttachment {
 
 // No derivation from an administrative user, place name or legacy voucher grant.
 model managementOrganization {
+  planPolicy planPolicy?
   adoptions radiusAdoption[]
   id String @id
   name String
@@ -4438,6 +4443,7 @@ model managementOrigin {
 }
 
 model managementResource {
+  edition planEdition?
   kind String @db.VarChar(24)
   resourceId String
   organizationId String
@@ -4497,4 +4503,52 @@ model voucherTransferRight {
   @@index([routerId],map:"transfer_router")
   @@index([eventId],map:"transfer_event")
   @@map("voucher_transfer_rights")
+}
+
+model planEdition {
+  profileId String @id
+  kind String @default("profile") @db.VarChar(24)
+  family String @db.VarChar(36)
+  edition Int
+  title String @db.VarChar(80)
+  status String @db.VarChar(24)
+  startsAt DateTime?
+  endsAt DateTime?
+  revision Int @default(1)
+  createdBy String
+  createdAt DateTime @default(now())
+  designId String? @db.Char(64)
+  description String @default("") @db.VarChar(256)
+  category String @default("") @db.VarChar(48)
+  resource managementResource @relation(fields:[kind,profileId],references:[kind,resourceId],onDelete:Restrict,onUpdate:Restrict,map:"plan_owner_fk")
+  profile hotspotProfile @relation(fields:[profileId],references:[id],onDelete:Restrict,onUpdate:Restrict,map:"plan_profile_fk")
+  design voucherPrintDesign? @relation(fields:[designId],references:[id],onDelete:Restrict,onUpdate:Restrict,map:"plan_art_fk")
+  destinations planDestination[]
+  @@unique([family,edition],map:"plan_family_version")
+  @@unique([kind,profileId],map:"plan_binding")
+  @@index([status,startsAt,endsAt],map:"plan_visibility")
+  @@index([designId],map:"plan_design")
+  @@map("plan_editions")
+}
+
+model planDestination {
+  profileId String
+  routerId String
+  networkId String
+  assignedAt DateTime
+  plan planEdition @relation(fields:[profileId],references:[profileId],onDelete:Cascade,onUpdate:Restrict,map:"plan_version_fk")
+  router router @relation(fields:[routerId],references:[id],onDelete:Restrict,onUpdate:Restrict,map:"plan_nas_fk")
+  network radiusNetwork @relation(fields:[networkId],references:[id],onDelete:Restrict,onUpdate:Restrict,map:"plan_network_fk")
+  @@id([profileId,routerId])
+  @@index([routerId,profileId],map:"plan_router")
+  @@index([networkId,profileId],map:"plan_network")
+  @@map("plan_destinations")
+}
+
+model planPolicy {
+  organizationId String @id
+  rules Json
+  revision Int @default(1)
+  organization managementOrganization @relation(fields:[organizationId],references:[id],onDelete:Restrict,onUpdate:Restrict,map:"plan_org_fk")
+  @@map("plan_policies")
 }

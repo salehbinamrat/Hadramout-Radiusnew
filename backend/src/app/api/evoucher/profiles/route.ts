@@ -4,9 +4,11 @@ import { prisma } from '@/server/db/client';
 
 export async function GET(_request: NextRequest) {
   try {
+    // This route is the public store. No trusted tenant is bound to it.
+    const assigned=await prisma.managementResource.findMany({where:{kind:'profile'},select:{resourceId:true}});
     const profiles = await prisma.hotspotProfile.findMany({
       where: {
-        isActive: true,
+        isActive: true,edition:null,id:{notIn:assigned.map(p=>p.resourceId)},
         eVoucherAccess: true, // Only profiles with e-voucher access
       },
       select: {
@@ -23,7 +25,7 @@ export async function GET(_request: NextRequest) {
       },
     });
 
-    return NextResponse.json({ profiles });
+    return NextResponse.json({ profiles },{headers:{'Cache-Control':'private, no-store'}});
   } catch (error) {
     logError('Get e-voucher profiles error:', error);
     return NextResponse.json(

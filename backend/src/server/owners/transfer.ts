@@ -48,6 +48,9 @@ export async function transferRouters(db: DB, actor: string, x: z.infer<typeof t
   // Devices, service accounts and distributors need their own custody
   // review. Never make them follow a router by address or employee name.
   const bound = { routerId:selected };
+  // Router-bound artwork has no independent commercial owner. Require a
+  // reviewed reassignment before letting a new organization see the NAS.
+  if (await db.voucherTemplate.count({where:bound})) deny();
   if (await db.managementResource.count({where:{...bound,kind:{in:['antenna','terminal']}}}) ||
       await db.antennaNode.count({where:{...bound,state:{not:'ARCHIVED'}}}) ||
       await db.starlinkTerminal.count({where:bound}) || await db.agent.count({where:bound})) deny();
@@ -77,9 +80,11 @@ export async function transferRouters(db: DB, actor: string, x: z.infer<typeof t
       if (rows.some(b => b.issued !== b.total)) deny();
     }
   }
-  const affected = { from, to, source:source.id, target:target.id, routers:ids,
+  const plans=await db.planDestination.findMany({where:{routerId:{in:ids}},
+    select:{routerId:true,profileId:true,plan:{select:{revision:true}}},orderBy:[{routerId:'asc'},{profileId:'asc'}]});
+  const affected = { affectedPlans:new Set(plans.map(row=>row.profileId)).size, from, to, source:source.id, target:target.id, routers:ids,
     subscribers:customers.length, rights:existing.length, reason:x.reason };
-  const digest = fingerprint(JSON.stringify([actor, affected, source, target, members, customers, staff, existing]));
+  const digest = fingerprint(JSON.stringify([actor, affected, source, target, members, customers, staff, existing, plans]));
   if (!x.approval) {
     const event = await audit(db,actor,'TRANSFER_PREVIEW',from,null,source.id,{digest});
     return {previewId:event.id, ...affected, sourceName:source.name, targetName:target.name,

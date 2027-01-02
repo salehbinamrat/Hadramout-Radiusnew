@@ -9,6 +9,7 @@ import '../../core/update/app_updater.dart';
 import '../auth/server_settings_screen.dart';
 import '../splash/splash_screen.dart';
 import 'issue.dart';
+import 'plans.dart';
 
 typedef RecordMap = Map<String, dynamic>;
 
@@ -160,6 +161,7 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
     String? switchTo,
     bool background = false,
     Map? removal,
+    Map? deviceRequest,
     String? alert,
   }) async {
     if (busy || !visible) return;
@@ -201,6 +203,12 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
         section = 0;
         page = 1;
       }
+      String? diagnostic;
+      if (deviceRequest != null) {
+        final result = await api.manager('editDevice', {...deviceRequest, 'confirm': true}, bearer);
+        if (!current()) return;
+        diagnostic = result['diagnostic'] as String?;
+      }
       if (removal != null) {
         await api.manager('removeDevice', {...removal, 'confirm': true}, bearer);
         if (!current()) return;
@@ -211,10 +219,16 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
         if (router != null) 'routerId': router,
         'page': page,
       }, bearer);
-      if (current())
-        setState(() {
-          snapshot = response as RecordMap;
-        });
+      if (!mounted || !current()) return;
+      setState(() {
+        snapshot = response as RecordMap;
+      });
+      if (diagnostic != null) {
+        final message = diagnostic == 'verified'
+            ? 'تم التحقق من هوية الصحن وتسجيل القراءة.'
+            : diagnostic == 'busy' ? 'يوجد فحص جارٍ.' : 'تعذّر تأكيد قراءة الصحن.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
     } catch (e) {
       if (!current()) return;
       if (login ||
@@ -532,9 +546,14 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
                       )),
                       token: bearer!,
                     ),
+                  if (info['plansEnabled']==true && rights.containsKey('plans.view'))
+                    PlansPanel(
+                      key:ValueKey((info['membership'],info['version'],info['orgVersion'])),
+                      token:bearer!,rights:rights,
+                    ),
                   if (rights.containsKey('vouchers.issue'))
                     IssuePanel(
-                      key: ValueKey(info['membership']),
+                      key: ValueKey((info['membership'],info['version'],info['orgVersion'])),
                       token: bearer!,
                       rights: rights,
                     ),
@@ -557,17 +576,59 @@ class _ManagerState extends State<NetworkManager> with WidgetsBindingObserver {
                         child: const Text('فتح التنبيه'),
                       ),
                   ],
+                  for (final offer in values['antennas.create'] ?? [])
+                    TextButton(
+                      onPressed: busy ? null : () async {
+                        final attempt = epoch;
+                        final accept = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: Text("إضافة ${offer['name']} إلى الجرد؟"),
+                            content: const Text('لن تتغير إعدادات الهوائي.'),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
+                              TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إضافة')),
+                            ],
+                          ),
+                        );
+                        if (mounted && visible && attempt == epoch && accept == true) {
+                          await refresh(deviceRequest: offer['request'] as Map);
+                        }
+                      },
+                      child: Text("إضافة هوائي معتمد · ${offer['name']}"),
+                    ),
                   for (final a in values['antennas.view'] ?? []) ...[
                     line(
                       "انتينا · ${a['name']}",
                       "${_label(a['state'])} · ${_time(a['lastSeen'])}",
                     ),
+                    if (a.containsKey('reading')) line('آخر قياس موثق',a['reading']==null?'غير متاح':_time(a['reading']['at'])),
+                    if (a['checking'] == true) const Text('في انتظار نتيجة العامل'),
+                    if (a['diagnostic'] != null)
+                      line('نتيجة الفحص', const {
+                        'verified': 'قراءة إدارة موثقة',
+                        'unsupported': 'جهاز غير مدعوم',
+                        'reachOnly': 'استجاب المسار فقط',
+                      }[a['diagnostic']['state']] ?? 'تعذر تأكيد القراءة'),
+                    if (a['check'] != null)
+                      TextButton(
+                        onPressed: busy ? null : () => refresh(deviceRequest: a['check'] as Map),
+                        child: const Text('طلب فحص الاتصال للقراءة فقط'),
+                      ),
                     if (a['removal'] != null) removalButton(a as Map),
                   ],
                   for (final s in values['starlink.view'] ?? []) ...[
                     line('ستارلينك', s['name']),
+                    if (s.containsKey('reading')) line('آخر قياس موثق',s['reading']==null?'غير متاح':_time(s['reading']['at'])),
+                    if (s['check'] != null)
+                      TextButton(
+                        onPressed: busy ? null : () => refresh(deviceRequest: s['check'] as Map),
+                        child: const Text('فحص قراءة الصحن'),
+                      ),
                     if (s['removal'] != null) removalButton(s as Map),
                   ],
+                  if (values['starlink.view']!=null || values['antennas.view']!=null)
+                    const Text('لتسجيل صحن محلي أو تعديل أسماء الأجهزة، افتح بوابة مسؤول الشبكة من لوحة الويب المعتمدة وفق تفويضك.'),
                   const AppVersionFooter(appName: 'مسؤول الشبكة'),
                   TextButton(
                     onPressed: leave,

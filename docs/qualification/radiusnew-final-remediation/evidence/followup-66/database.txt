@@ -1,0 +1,22 @@
+upgrade.log  2027-01-01 21:57 UTC  8316ad482f1e90c1b81d2ffc50a5b3bd1fd12eb7
+PASS populated pre-migration schema
+PASS restored checkpoint 45 to 49 without auto-retiring fixtures or changing usage, grants or inventory
+PASS restored checkpoint 46 to 49 without auto-retiring fixtures or changing usage, grants or inventory
+PASS restored checkpoint 47 to 49 without auto-retiring fixtures or changing usage, grants or inventory
+PASS interrupted DDL 49, duplicate column detected, fresh restore of 48
+PASS restored checkpoint 48 to 49 without auto-retiring fixtures or changing usage, grants or inventory
+PASS restored checkpoint 49 to 49 without auto-retiring fixtures or changing usage, grants or inventory
+PASS billing rows remain unverified through the 43 to 49 upgrade
+PASS isolated restore and comparison of accounting, receipts, stock and grants
+PASS preserved grants, unproven NULL denied, delete blocked, 850 -> 820 B, 90 -> 100 s
+PASS independent archive and current session counted once
+PASS freeze and resume 90 minutes after simulated two hours, no duplicate renewal
+
+history6  2027-01-01 22:30 UTC  4882cd341c356efd34394d04e9417170156e4655
+ملفات الهجرات مطابقة 49
+
+prisma2  2027-01-01 22:17 UTC  03f914e604aae0aee3b10774ca041e8b668ec28b
+Error: Failed to fetch sha256 checksum at https://binaries.prisma.sh/all_commits/c2990dca591cba766e3b7ef5d9e8a84796e47ab7/debian-openssl-3.0.x/schema-engine.gz.sha256 - 403 Forbidden
+
+wasm6  2027-01-01 22:33 UTC  4882cd341c356efd34394d04e9417170156e4655
+PASS Prisma internals validate and getDMMF on prisma/schema.prisma. Models 195

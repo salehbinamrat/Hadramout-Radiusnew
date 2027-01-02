@@ -161,7 +161,15 @@ export async function disconnectSessions(target: DisconnectTarget, send: typeof 
         select: { voucherId: true },
       })) continue;
     }
-    const identity = { ...live, acctsessionid: row.acctsessionid, nasipaddress: ip };
+    // HotSpot can match the Framed-IP-Address. Refuse an ambiguous destination
+    // even if the other open session belongs to a different username. Keep the
+    // exact session check below and repeat both checks after acquiring the lease.
+    const exact = { username: target.username, acctsessionid: row.acctsessionid };
+    const identity: Prisma.radacctWhereInput = {
+      acctstoptime: null, nasipaddress: ip,
+      ...(target.voucherId && isIP(row.framedipaddress)
+        ? { OR: [exact, { framedipaddress: row.framedipaddress }] } : exact),
+    };
     // One fresh read proves both uniqueness and ownership, including case-sensitive identifiers.
     const matches = await prisma.radacct.findMany({ where: identity, take: 2, select: sessionFields });
     const fresh = matches[0];
@@ -184,6 +192,9 @@ export async function disconnectSessions(target: DisconnectTarget, send: typeof 
                 AND NOT EXISTS (SELECT 1 FROM pppoe_users p WHERE p.username=v.code)
               LIMIT 1`;
             if (!permitted.length) throw Error('Target no longer verified');
+            const {retirementTargetMatches}=await import('../retirement-queue');
+            if(!await retirementTargetMatches(target.voucherId,row.radacctid,router.id))
+              throw Error('Retirement target changed');
           }
           const latest = await prisma.radacct.findMany({ where:identity, take:2, select:sessionFields });
           if (latest.length !== 1 || !sameSession(row, latest[0])) throw Error('Session changed');
@@ -194,8 +205,17 @@ export async function disconnectSessions(target: DisconnectTarget, send: typeof 
         if (evidence) evidence.transport = reply.success ? 'ack' : reply.rejected ? 'rejected' : 'unavailable';
         return reply;
       };
-      const ack = target.voucherId ? await sendForVoucher(target.voucherId, router.id, row, dispatch)
-        : (await dispatch()).success;
+      const attempt = () => target.voucherId ? sendForVoucher(target.voucherId, router.id, row, dispatch)
+        : dispatch().then(reply=>reply.success);
+      let ack:boolean;
+      if (target.retired) {
+        const {acquireCronLock,releaseCronLock}=await import('../cron-lock.service');
+        const {createHash}=await import('node:crypto');
+        const key='retired:'+createHash('sha256').update(router.id).digest('hex').slice(0,48);
+        const owner=await acquireCronLock(key,120_000);
+        if(!owner) continue;
+        try { ack=await attempt(); } finally { await releaseCronLock(key,owner); }
+      } else ack=await attempt();
       if (!ack) {
         if (evidence && evidence.transport === 'submitted') evidence.transport = 'unavailable';
         continue;

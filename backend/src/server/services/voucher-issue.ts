@@ -33,6 +33,7 @@ export async function excludeOccupiedCodes(
       tx.radusergroup.groupBy({ by: ['username'], where }),
       tx.pppoeUser.findMany({ where, select: { username: true } }),
       tx.radacct.groupBy({ by: ['username'], where }),
+      tx.radacctArchive.groupBy({ by: ['username'], where }),
       tx.radacctUsageArchive.findMany({ where, select: { username: true } }),
     ]);
     for (const rows of conflicts) for (const row of rows) choices.delete(row.username.toLowerCase().trimEnd());

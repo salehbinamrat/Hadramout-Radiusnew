@@ -15,7 +15,14 @@ module.exports=async function run({list,execute,balance}) {
     'next/link':"import React from 'react';export default function Link({children,href}){return React.createElement('a',{href},children)}",
     '@/hooks/useTheme':"export const useTheme=()=>({theme:'light',setTheme:()=>{},resolvedTheme:'light'});",
     '@/hooks/useSSE':'export const useSSE=()=>{};',
-    '@/lib/api':`export const buildUrl=p=>p;export const apiAdmin=async(p,o)=>{const res=await fetch(p,o);if(!res.ok)throw Error("declined");return res.json()};`,
+    '@/lib/api':`export const buildUrl=p=>p;export const apiAdmin=async(p,o)=>{const res=await fetch(p,o);if(!res.ok)throw Error("declined");const data=await res.json();
+      // Simulate a completed network fetch whose parsed value is still queued.
+      if(window.holdBalance && p.endsWith('/v37')){
+        window.balanceQueued=true;
+        await new Promise(resolve=>{window.deliverBalance=resolve});
+        window.signalAborted=o.signal.aborted;
+      }
+      return data};`,
     '@/lib/api/hooks':`
       import {useState,useEffect} from 'react';
       export const useQueryClient=()=>({invalidateQueries:()=>{}});
@@ -28,7 +35,7 @@ module.exports=async function run({list,execute,balance}) {
           fetch(p+'?'+new URLSearchParams(JSON.parse(key)),{signal:ac.signal}).then(r=>r.json()).then(d=>{if(!ac.signal.aborted){set(d);wait(false)}}).catch(()=>{});
           return ()=>ac.abort();
         },[p,key,tick]);
-        return {data:p==='/api/hotspot/voucher'?data:p==='/api/voucher-templates'?[]:{},isLoading:!data&&p==='/api/hotspot/voucher',isFetching:busy,refetch:()=>inc(x=>x+1)};
+        return {data:p==='/api/hotspot/voucher'?data:p==='/api/voucher-templates'?[]:p==='/api/network/routers'?{routers:[{id:'r',name:'اختبار'}]}:{},isLoading:!data&&p==='/api/hotspot/voucher',isFetching:busy,refetch:()=>inc(x=>x+1)};
       }`
   };
   async function bundle(before) {
@@ -122,6 +129,22 @@ module.exports=async function run({list,execute,balance}) {
     await shot('balance');
     await p.keyboard.press('Escape');
     await dialog.waitFor({state:'hidden'});
+    // Resolve the first response only after the second card is visible.
+    await p.evaluate(()=>{window.holdBalance=true});
+    await first.getByRole('button',{name:'رصيد الكرت'}).click();
+    await p.waitForFunction(()=>window.balanceQueued);
+    await p.keyboard.press('Escape');
+    await dialog.waitFor({state:'hidden'});
+    await table.locator('tbody tr').nth(1).getByRole('button',{name:'رصيد الكرت'}).click();
+    await dialog.getByText('•••• v38',{exact:true}).waitFor();
+    await p.evaluate(()=>{window.holdBalance=false;window.deliverBalance()});
+    await p.waitForFunction(()=>window.signalAborted===true);
+    await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    assert.equal(await dialog.getByText('•••• v37',{exact:true}).count(),0);
+    assert.equal(await dialog.getByText('•••• v38',{exact:true}).count(),1);
+    await p.keyboard.press('Escape');
+    await dialog.waitFor({state:'hidden'});
+    console.log('PASS E08 delayed balance v37 after v38 ignored');
     for (const width of [360,390,412,768,1280,1920]){
       await p.setViewportSize({width,height:900});
       for(const dark of [false,true]){
@@ -135,6 +158,19 @@ module.exports=async function run({list,execute,balance}) {
             return {extra:document.documentElement.scrollWidth-width,clipped:controls.filter(e=>e.getBoundingClientRect().left<0||e.getBoundingClientRect().right>width).length};
           });
           assert.deepEqual(layout,{extra:0,clipped:0},JSON.stringify({width,dark,mode,layout}));
+          if(width===390&&!dark&&mode==='جدول'){
+            const result=await table.evaluate(t=>{
+              const box=t.parentElement;
+              const before=t.tHead.getBoundingClientRect().top;
+              box.scrollTo({left:-240,top:180,behavior:'instant'});
+              const measured=[box.scrollLeft<0,box.scrollTop>0,
+                Math.abs(t.tHead.getBoundingClientRect().top-before)<2,window.scrollX===0];
+              box.scrollTo({left:0,top:0,behavior:'instant'});
+              return measured;
+            });
+            assert.deepEqual(result,[true,true,true,true]);
+            console.log('PASS E09 E10 RTL horizontal scroll contained and header pinned after vertical scroll');
+          }
           if(width===390&&dark&&mode==='بطاقات')await shot('cards-phone');
           if(width===1920&&!dark&&mode==='جدول')await shot('after');
           if(width===390&&!dark&&mode==='جدول')await shot('table-phone');
@@ -150,9 +186,21 @@ module.exports=async function run({list,execute,balance}) {
     await button('تراجع').click();
     await dialog.waitFor({state:'hidden'});
     assert.equal(writes,0);
+    for(const [select,id] of [[p.locator('select[aria-label="الشبكة"]:visible'),'n'],
+      [p.locator('select:visible').filter({has:p.locator('option[value="r"]')}).first(),'r']]){
+      await button('تحديد الصفحة').click();
+      assert.notEqual(await stock.locator('[data-selected]').innerText(),'0');
+      await select.selectOption(id);
+      await p.waitForFunction(()=>document.querySelector('[data-selected]')?.innerText==='0' &&
+        document.querySelector('[data-voucher-stock]')?.ariaBusy==='false');
+    }
+    await button('تحديد الصفحة').click();
+    assert.notEqual(await stock.locator('[data-selected]').innerText(),'0');
     await p.locator('input[type="text"]:visible').first().fill('sim9500');
     await table.getByText('•••• v9500',{exact:true}).waitFor();
     await p.waitForFunction(()=>document.querySelectorAll('tbody tr').length===1 && document.querySelector('[data-voucher-stock]').ariaBusy==='false');
+    assert.equal(await stock.locator('[data-selected]').innerText(),'0');
+    console.log('PASS A12 A13 A14 selection reset by network, router and search');
     await button('تحديد الصفحة').click();
     await button('إزالة المحدد (1)').click();
     await button('تأكيد إزالة 1 كرت').click();
@@ -160,6 +208,23 @@ module.exports=async function run({list,execute,balance}) {
     assert.equal(writes,1);
     assert.equal((await list({search:'sim9500'})).total,0);
     console.log('PASS browser explicit single confirmation committed, refreshed and no longer in stock');
+    const testEmpty=async columns=>{
+      await p.locator('input[type="text"]:visible').first().fill('nomatch999none');
+      await table.locator('tbody td[colspan]').waitFor();
+      assert.equal(await table.locator('tbody td[colspan]').getAttribute('colspan'),String(columns));
+    };
+    await render(false);
+    await testEmpty(15);
+    // Isolate the read-only presentation. Backend role checks run in the owner lab.
+    fixtures['@/app/admin/admin-context']="export const useAdminPermissions=()=>['vouchers.view'];";
+    fixtures['next-auth/react']='export const useSession=()=>({data:{user:{id:"reader",role:"ADMIN"}}});';
+    await render(false);
+    assert.equal(await table.locator('thead th').count(),14);
+    assert.equal(await first.locator('td').count(),14);
+    assert.equal(await table.getByText('الإجراءات',{exact:true}).count(),0);
+    assert.equal(await table.getByRole('button',{name:'رصيد الكرت'}).count(),0);
+    await testEmpty(14);
+    console.log('PASS E04 E05 read-only table 14 columns, empty spans 15 and 14');
     assert.deepEqual(errors,[]);
     console.log('PASS browser 01, 18–25 15 cells, zero prefetch, one lazy lookup, no write, expired preview');
   }finally{await browser.close()}

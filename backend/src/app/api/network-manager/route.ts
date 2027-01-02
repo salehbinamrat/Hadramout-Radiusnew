@@ -16,9 +16,9 @@ import {
   type Channel,
   type Credential,
 } from '@/server/owners/authority';
-import { removeDevice } from '@/server/owners/devices';
+import { editDevice, removeDevice } from '@/server/owners/devices';
 import { voucherRemoval } from '@/server/services/voucher-removal';
-import { inventoryPage, transition } from '@/server/owners/vouchers';
+import { delegatedBalance, inventoryPage, transition } from '@/server/owners/vouchers';
 import { summary, receipts } from '@/server/owners/summary';
 import {
   split,
@@ -96,14 +96,15 @@ export async function POST(req: NextRequest) {
           'logout',
           'switch',
           'read',
+          'plans',
           'options',
           'preview',
           'issue',
           'previewSplit',
           'issueSplit',
           'removal',
-          'stock',
-          'removeDevice',
+          'stock', 'balance',
+          'removeDevice', 'editDevice',
           'transition',
           'batches',
           'pdf',
@@ -165,11 +166,17 @@ export async function POST(req: NextRequest) {
           memberships: await choices(m.userId, channel),
         };
         break;
+      case 'editDevice':
+        result = await editDevice(credentials, body.data);
+        break;
       case 'removeDevice':
         result = await removeDevice(credentials, body.data);
         break;
       case 'removal':
         result = await voucherRemoval(prisma, {manager:credentials}, body.data);
+        break;
+      case 'balance':
+        result = await delegatedBalance(ctx,body.data);
         break;
       case 'stock':
         result = await inventoryPage(ctx,body.data);
@@ -180,12 +187,20 @@ export async function POST(req: NextRequest) {
       case 'batches':
         result = await batchHistory(ctx, body.data);
         break;
+      case 'plans':
+        if((body.data as {op?:unknown}|undefined)?.op==='preview_pdf'){
+          file=await (await import('@/server/owners/plan-preview')).previewEdition({credential:credentials},body.data);
+          break;
+        }
+        result=await (await import('@/server/owners/plans')).managePlans({credential:credentials},body.data);
+        break;
       case 'options':
         result = await options(ctx);
         break;
       case 'preview': {
         const input = previewRequest.parse(body.data);
-        result = await review(prisma, ctx, input.intent, input.profileId, input.total);
+        const staged = await review(prisma, ctx, input.intent, input.profileId, input.total);
+        result = {...staged,label:staged.summary};
         break;
       }
       case 'previewSplit':
@@ -201,7 +216,7 @@ export async function POST(req: NextRequest) {
           headers: {
             ...headers,
             'Content-Type': 'application/pdf',
-            'Content-Disposition': 'attachment; filename="cards.pdf"',
+            'Content-Disposition': 'inline; filename="cards.pdf"',
           },
         });
         break;
@@ -263,7 +278,7 @@ export async function POST(req: NextRequest) {
         }).catch(() => null);
       // Retain only server-derived identifiers for an interrupted operation.
       // Never use the previous context to authorize work or return a payload.
-      else if (initial && ['pdf','export','removeDevice','issue','issueSplit','transition','removal'].includes(action)) {
+      else if (initial && ['pdf','export','removeDevice','editDevice','issue','issueSplit','transition','removal'].includes(action)) {
         const prior=initial.member;
         await audit(prisma, prior.userId, 'OPERATION_INTERRUPTED', prior.organizationId, prior, null, {
           action, channel:initial.channel, session:initial.sessionId,

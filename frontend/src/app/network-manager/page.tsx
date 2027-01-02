@@ -1,9 +1,18 @@
 'use client';
+import {readVoucherFile} from '@/lib/voucher-print-preview';
+import {OwnerPlans} from '@/components/hotspot/OwnerPlans';
 import { VoucherRemoval, type RemovalTarget, type RemovalResult } from '@/components/hotspot/VoucherRemoval';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 type Site = { id: string; name: string; networkId: string; network: string };
 type Removal = { kind: 'antenna' | 'terminal'; id: string; revision: number; updatedAt?: string };
+type Device = {name:string; diagnostic?:null|{at:string;state:'verified'|'unsupported'|'reachOnly'|'unconfirmed'};
+  checking?:boolean; check?:{kind:'checkAntenna'|'checkTerminal';updatedAt?:string;id:string;revision:number}; edit?:Removal; removal?:Removal; reading?:null|{
+  at:string; software?:string|null; hardware?:string|null; metrics?:Record<string,number>
+}};
+const quantities:Record<string,string>={signal:'الإشارة dBm',snmpSignal:'الإشارة dBm',noise:'الضوضاء dBm',
+  snmpNoise:'الضوضاء dBm',ccq:'CCQ %',quality:'AirMAX %',capacity:'السعة %',txRate:'TX',rxRate:'RX',
+  txMbps:'الإرسال Mbps',rxMbps:'الاستقبال Mbps',uptime:'التشغيل بالثواني'};
 type Count = { state: string; accounts: number | null; sessions: number | null; ready: number; linked: number };
 type Model = {
   info: {
@@ -11,6 +20,7 @@ type Model = {
     organization: string;
     membership: string;
     version: number;
+    plansEnabled?:boolean;
     orgVersion: number;
     history?: {id:string;name:string}[];
     routers: Site[];
@@ -48,8 +58,9 @@ type Model = {
       rows: { name: string; phone?: string; status: string; routerId: string }[];
     };
     'vouchers.count'?: { status: string; _count: number }[];
-    'antennas.view'?: { removal?: Removal; name: string; state: string; lastSeen: string | null }[];
-    'starlink.view'?: { removal?: Removal; name: string }[];
+    'antennas.create'?: {name:string; request:{id:string; revision:number; offeredAt:string; kind:'registerAntenna'}}[];
+    'antennas.view'?: (Device & {state:string;lastSeen:string|null})[];
+    'starlink.view'?: Device[];
   };
 };
 const states: Record<string, string> = {
@@ -147,7 +158,7 @@ export default function NetworkManager() {
     }
     say('');
     try {
-      if (action !== 'read') await json(action, payload, signal);
+      const receipt = action !== 'read' ? await json<{diagnostic?:string}>(action, payload, signal) : undefined;
       if (signal.aborted) return;
       if (action === 'logout') {
         mode('login');
@@ -160,6 +171,8 @@ export default function NetworkManager() {
       const next = await json<Model>('read', f, signal);
       if (!signal.aborted) {
         set(next);
+        if(receipt?.diagnostic) say(receipt.diagnostic==='verified'?'تم التحقق من هوية الصحن وتسجيل القراءة.':
+          receipt.diagnostic==='busy'?'يوجد فحص جارٍ.':'تعذّر تأكيد قراءة الصحن. لم يتم تحديث القياس.');
         mode('read');
       }
     } catch (e) {
@@ -276,6 +289,26 @@ export default function NetworkManager() {
     history = v?.['finance.history'],
     cash = v?.['finance.receipts'],
     customers = v?.['subscribers.list'];
+  function deviceDetails(item: Device) {
+    const r=item.reading;
+    return <>
+      {r===null && <span> · لا توجد قراءة موثقة لهذا الربط</span>}
+      {r && <span className="block text-sm">آخر قياس {date(r.at)} {r.hardware} {r.software}
+        {Object.entries(r.metrics??{}).map(([k,n])=><span className="mx-2 inline-block" key={k}>{quantities[k]} <bdi>{n}</bdi></span>)}</span>}
+      {item.diagnostic && <span> · {date(item.diagnostic.at)} · {{
+        verified:'قراءة إدارة موثقة', unsupported:'جهاز غير مدعوم',
+        reachOnly:'استجاب المسار ولم تتأكد قراءة الجهاز', unconfirmed:'تعذر تأكيد القراءة',
+      }[item.diagnostic.state]}</span>}
+      {item.checking && <span> · في انتظار نتيجة العامل</span>}
+      {item.check && <button className={button} onClick={()=>{
+        if(window.confirm('طلب فحص الجهاز للقراءة فقط؟')) void refresh(filter,'editDevice',{...item.check,confirm:true});
+      }}>طلب فحص الاتصال</button>}
+      {item.edit && <button className={button} onClick={()=>{
+        const name=window.prompt('اسم الجهاز في الجرد المحلي',item.name)?.trim();
+        if(name && name!==item.name) void refresh(filter,'editDevice',{...item.edit,name,confirm:true});
+      }}>تعديل الاسم</button>} {removalButton(item)}
+    </>;
+  }
   function removalButton(item: {name: string; removal?: Removal}) {
     const request = item.removal;
     if (!request) return null;
@@ -529,9 +562,14 @@ export default function NetworkManager() {
             {v['antennas.view'] && (
               <section className={panel}>
                 <h2>الانتينات المسندة</h2>
+                {v['antennas.create']?.map(({name,request})=>
+                  <button className={button} key={request.id} onClick={()=>{
+                    if(window.confirm('إضافة '+name+' إلى جرد الشبكة فقط؟ لا يغيّر هذا إعدادات الجهاز.'))
+                      void refresh(filter,'editDevice',{...request,confirm:true});
+                  }}>إضافة هوائي معتمد · {name}</button>)}
                 {v['antennas.view'].map((r, i) => (
                   <p key={i}>
-                    {r.name} · {r.state} · {date(r.lastSeen)} {removalButton(r)}
+                    {r.name} · {r.state} · {date(r.lastSeen)} {deviceDetails(r)}
                   </p>
                 ))}
               </section>
@@ -539,8 +577,28 @@ export default function NetworkManager() {
             {v['starlink.view'] && (
               <section className={panel}>
                 <h2>جرد ستارلينك المحلي</h2>
+                {info.rights['starlink.create']?.some(id=>info.rights['starlink.view']?.includes(id)) &&
+                  <details className="my-2"><summary>إضافة صحن للجرد المحلي</summary>
+                    <p>يلزم ربط مسار مراقبة معتمد قبل استلام القراءات. لن يتغير اشتراك المزود.</p>
+                    <form className="flex flex-wrap items-center gap-2" onSubmit={e=>{
+                      e.preventDefault();
+                      void refresh(filter,'editDevice',{...Object.fromEntries(new FormData(e.currentTarget)),
+                        kind:'registerTerminal',confirm:true});
+                    }}>
+                      <select name="routerId" required aria-label="راوتر الصحن">
+                        <option value="">اختر الراوتر</option>
+                        {info.routers.filter(r=>info.rights['starlink.create'].includes(r.id)&&info.rights['starlink.view'].includes(r.id)
+                          &&(!filter.networkId||filter.networkId===r.networkId)&&(!filter.routerId||filter.routerId===r.id))
+                          .map(r=><option value={r.id} key={r.id}>{r.network} · {r.name}</option>)}
+                      </select>
+                      <input required name="name" maxLength={100} placeholder="اسم الصحن"/>
+                      <input required name="site" maxLength={100} placeholder="الموقع"/>
+                      <input required name="wanPort" maxLength={64} dir="ltr" placeholder="WAN"/>
+                      <button className={button}>تسجيل محلي</button>
+                    </form>
+                  </details>}
                 {v['starlink.view'].map((r, i) => (
-                  <p key={i}>{r.name} {removalButton(r)}</p>
+                  <p key={i}>{r.name} {deviceDetails(r)}</p>
                 ))}
               </section>
             )}
@@ -550,6 +608,7 @@ export default function NetworkManager() {
                 key={[info.membership, info.version, info.orgVersion].join('/')}
               />
             )}
+            {info.plansEnabled&&info.rights['plans.view']&&<OwnerPlans key={[info.membership,info.version,info.orgVersion].join(':')} rights={info.rights} send={command=>json('plans',command)} preview={command=>request('plans',command)}/>}
             {info.rights['vouchers.issue'] && (
               <Issuance key={[info.membership, info.version, info.orgVersion].join('/')} rights={info.rights} />
             )}
@@ -560,8 +619,8 @@ export default function NetworkManager() {
   );
 }
 type Intent = { kind: 'routers' | 'networks' | 'owner'; ids: string[] };
-type Batch = { label: string; total: number; batchCode: string };
-type HistoryRow = Batch & { createdAt: string; issued: number; reprint: boolean; printable: boolean };
+type Batch = { print?:{pages:number}|null; label: string; total: number; batchCode: string };
+type HistoryRow = Batch & { remaining:number;removed:number;printed:number;reason?:string;createdAt: string; issued: number; reprint: boolean; printable: boolean };
 function BatchHistory({ showStock }: { showStock: boolean }) {
   const [data, set] = useState<{ page: number; more: boolean; batches: HistoryRow[] }>();
   const [busy, wait] = useState(false);
@@ -605,6 +664,7 @@ function BatchHistory({ showStock }: { showStock: boolean }) {
         <div className="border-t py-2" key={row.batchCode}>
           <p>
             {row.label} · {row.issued} من {row.total} · {date(row.createdAt)}
+            <p>المتبقي {row.remaining} · المسحوب {row.removed} · أُعدّ للإخراج {row.printed} {row.reason}</p>
           </p>
           {showStock && <Stock key={row.batchCode} batchCode={row.batchCode} />}
           <bdi>{row.batchCode}</bdi>{' '}
@@ -643,11 +703,14 @@ type StockCard = {
   state: string;
   disconnect?: string;
   actions: Command[];
+  balance?:boolean; bulkRetire?:boolean; bulkDelete?:boolean; bulkAuto?:boolean;
   revision: number;
 };
 function Stock({ batchCode }: { batchCode: string }) {
   const [target,setTarget] = useState<RemovalTarget>();
-  const [page, setPage] = useState<{ cards: StockCard[]; more: boolean; page: number }>();
+  const [selected,select] = useState<string[]>([]);
+  const [page, setPage] = useState<{ removeBatch:boolean;deleteBatch:boolean;removeExpired:boolean;
+    history?:{createdAt:string;evidence:{hard:number;retired:number}}[];cards: StockCard[]; more: boolean; page: number }>();
   const [busy, setBusy] = useState(false);
   const [message, say] = useState('');
   const ref = useRef<AbortController | null>(null);
@@ -665,6 +728,7 @@ function Stock({ batchCode }: { batchCode: string }) {
     ref.current = ctl;
     setBusy(true);
     say('');
+    select([]);
     try {
       if (card && action) {
         const result = await json<{ disconnectState?: string }>(
@@ -699,12 +763,30 @@ function Stock({ batchCode }: { batchCode: string }) {
         request={(data,signal)=>json<RemovalResult>('removal',data,signal)}
         refresh={()=>void load(page?.page ?? 1)} />}
       <p role="status">{message}</p>
+      {page?.history?.map((entry,i)=><p key={i}>إزالة {date(entry.createdAt)} · حذف {entry.evidence.hard} · حفظ {entry.evidence.retired}</p>)}
+      {page?.removeExpired && <button className={button} onClick={()=>setTarget({scope:'expired',mode:'RETIRE_ONLY',filters:{batchCode}})}>سحب المنتهية في الدفعة</button>}
+      {page?.removeBatch && <button className={button} onClick={()=>setTarget({scope:'batch',mode:'RETIRE_ONLY',filters:{batchCode}})}>سحب الدفعة مع الحفظ</button>}
+      {page?.deleteBatch && <button className={button} onClick={()=>setTarget({scope:'batch',mode:'AUTO',filters:{batchCode}})}>معاينة حذف الدفعة</button>}
+      {selected.length>1 && page?.cards.filter(c=>selected.includes(c.id)).every(c=>c.bulkRetire) &&
+        <button className={button} onClick={()=>setTarget({scope:'selected',mode:'RETIRE_ONLY',filters:{batchCode},ids:selected})}>سحب المحدد مع الحفظ</button>}
+      {selected.length>1 && page?.cards.some(c=>selected.includes(c.id)&&c.bulkDelete) &&
+        page.cards.filter(c=>selected.includes(c.id)).every(c=>c.bulkAuto) &&
+        <button className={button} onClick={()=>setTarget({scope:'selected',mode:'AUTO',filters:{batchCode},ids:selected})}>حذف المحدد</button>}
       {page?.cards.map((card) => (
         <div key={card.id}>
+          {(card.bulkDelete||card.bulkRetire) && <input type="checkbox" aria-label={'تحديد '+card.number} checked={selected.includes(card.id)}
+            onChange={e=>select(e.target.checked?[...selected,card.id]:selected.filter(x=>x!==card.id))}/>}
+          {card.balance && <button className={button} onClick={async()=>{
+            ref.current?.abort();const ctl=new AbortController();ref.current=ctl;say('');
+            try {
+              const b=await json<{remainingBytes:string|null;limitBytes:string|null;remainingSeconds:number|null;limitSeconds:number|null}>('balance',{card:card.id,batchCode},ctl.signal);
+              if(!ctl.signal.aborted)say('الكرت '+card.number+' · البايتات المتبقية '+(b.remainingBytes ?? (b.limitBytes===null?'غير محدود':'غير متاح'))+' · الثواني المتبقية '+(b.remainingSeconds ?? (b.limitSeconds===null?'غير محدود':'غير متاح')));
+            } catch { if(!ctl.signal.aborted)say('تعذر التحقق من الرصيد') }
+          }}>الرصيد</button>}
           كرت {card.number} · {label(card.state)}{' '}
           {card.actions.map((op) => (
             <button key={op} className={button} onClick={() => op==='delete'||op==='retire'
-              ? setTarget({scope:'selected',filters:{batchCode},ids:[card.id]}) : load(page.page,card,op)}>
+              ? setTarget({scope:'selected',mode:op==='retire'?'RETIRE_ONLY':'AUTO',filters:{batchCode},ids:[card.id]}) : load(page.page,card,op)}>
               {commandText[op]}
             </button>
           ))}
@@ -719,7 +801,7 @@ function Stock({ batchCode }: { batchCode: string }) {
 type Draft = {
   pending?: string[];
   payload: object;
-  lines: Pick<Batch, 'label' | 'total'>[];
+  lines: Pick<Batch, 'label' | 'total' | 'print'>[];
   batchCode: string;
   total: number;
   split: boolean;
@@ -727,7 +809,7 @@ type Draft = {
 function Issuance({ rights }: { rights: Model['info']['rights'] }) {
   const [options, set] = useState<{
     sites: (Site & { linked: boolean })[];
-    profiles: { id: string; name: string }[];
+    profiles: { id: string; name: string; targets?:string[] }[];
   }>();
   const [ids, select] = useState<string[]>([]),
     [kind, choose] = useState<Intent['kind']>('routers');
@@ -751,21 +833,43 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
           id: s.id,
           name: s.network + ' · ' + s.name + (!s.linked ? ' · بانتظار الربط' : ''),
         }));
+  const destinationIds=options?.sites.filter(s=>s.linked&&(kind==='owner'||ids.includes(kind==='routers'?s.id:s.networkId))).map(s=>s.id)??[];
+  const matching=options?.profiles.filter(p=>!p.targets||destinationIds.every(t=>p.targets?.includes(t)))??[];
   const separate = split && kind !== 'owner';
-  const lines = ids.map((id) => ({ id, total: amounts[id] ?? quantity }));
+  const [selectedPlans,pick]=useState<Record<string,string>>({});
+  const [stockOnly,stock]=useState(false);
+  const [ready,files]=useState<Record<string,string>>({});
+  const links=useRef(new Set<string>());
+  useEffect(()=>{const all=links.current;return ()=>{for(const link of all)URL.revokeObjectURL(link);all.clear();};},[]);
+  const eligible=(id:string)=>options?.profiles.filter(p=>!p.targets||options.sites.filter(s=>s.linked&&id===(kind==='routers'?s.id:s.networkId)).every(t=>p.targets!.includes(t.id)))??[];
+  const lines=ids.map(id=>({id,total:amounts[id]??quantity,profileId:selectedPlans[id]||plan}));
+  const valid=separate?lines.every(line=>eligible(line.id).some(p=>p.id===line.profileId)):matching.some(p=>p.id===plan);
+  async function openFile(batchCode:string,signal:AbortSignal,tab:Window|null){
+    const res=await request('pdf',{batchCode,reprint:printed.includes(batchCode)},signal);
+    const blob=await readVoucherFile(res,'pdf');
+    if(signal.aborted)return;
+    const url=URL.createObjectURL(blob);links.current.add(url);
+    files(prev=>({...prev,[batchCode]:url}));
+    mark(prev=>[...prev,batchCode]);
+    if(tab&&!tab.closed)tab.location.replace(url);
+  }
   const total = separate ? lines.reduce((sum, line) => sum + line.total, 0) : quantity;
   async function run(action: string, batch?: Batch) {
     lock(true);
     say('');
     const ctl = (controller.current = new AbortController());
+    const auto=action==='issue'&&!stockOnly&&draft?.lines.every(l=>l.print);
+    let tab:Window|null=null;
+    if(auto||action==='pdf'){try{tab=window.open('','_blank');if(tab)tab.opener=null;}catch{tab=null;}}
     try {
       if (action === 'options') set(await json('options', {}, ctl.signal));
       if (action === 'preview') {
+        if(!valid)throw Error('اختر باقة تغطي الوجهات الحالية');
         const batchCode = 'BATCH-' + crypto.randomUUID().replaceAll('-', '').slice(0, 24);
         const input = separate
-          ? { kind, profileId: plan, lines }
+          ? { kind, profileId: lines[0].profileId, lines }
           : { intent: { ids, kind }, profileId: plan, total };
-        const q = await json<{ lines?: Batch[]; pending?: string[]; label: string; digest: string }>(
+        const q = await json<{ print?:Batch['print'];lines?: Batch[]; pending?: string[]; label: string; digest: string }>(
           separate ? 'previewSplit' : 'preview',
           input,
           ctl.signal,
@@ -776,7 +880,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
           split: separate,
           total,
           batchCode,
-          lines: q.lines ?? [{ label: q.label, total }],
+          lines: q.lines ?? [{ label: q.label, total, print:q.print }],
         });
       }
       if (action === 'issue' && draft) {
@@ -785,15 +889,19 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
           draft.payload,
           ctl.signal,
         );
-        save(result.batches ?? [{ ...draft.lines[0], batchCode: draft.batchCode }]);
-        issued(true);
+        const created=result.batches??[{...draft.lines[0],batchCode:draft.batchCode}];
+        save(created);issued(true);
+        if(auto){
+          for(const [i,item] of created.entries()){
+            if(ctl.signal.aborted)break;
+            try{await openFile(item.batchCode,ctl.signal,i===0?tab:null);}
+            catch{if(i===0)tab?.close();say('حُفظت الكروت. تعذّر تجهيز بعض الملفات، أعد تجهيز الدفعة المعنية فقط.');}
+          }
+        }
       }
-      if (action === 'pdf' && batch) {
-        const { batchCode } = batch;
-        await download('pdf', { batchCode, reprint: printed.includes(batchCode) }, batchCode + '.pdf', ctl.signal);
-        mark((previous) => [...previous, batchCode]);
-      }
+      if(action==='pdf'&&batch)await openFile(batch.batchCode,ctl.signal,tab);
     } catch {
+      tab?.close();
       say('تعذّر إتمام العملية. راجع صلاحية الوجهات وربطها ثم أعد المحاولة.');
     } finally {
       lock(false);
@@ -815,6 +923,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
               {batches.map((batch) => (
                 <div key={batch.batchCode}>
                   {batch.label} · {batch.total} · <bdi>{batch.batchCode}</bdi>
+                  {ready[batch.batchCode]&&<a className="underline" href={ready[batch.batchCode]} download={batch.batchCode+'.pdf'}>تنزيل الملف</a>}
                   {rights['vouchers.print'] &&
                     rights['vouchers.qr'] &&
                     rights['vouchers.codes'] &&
@@ -833,6 +942,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
                   {line.label} · {line.total}
                 </p>
               ))}
+              {draft.lines.every(l=>l.print)&&<label><input type="checkbox" checked={stockOnly} onChange={e=>stock(e.target.checked)}/> إصدار الكروت دون تجهيز PDF</label>}
               <button className={button} onClick={() => run('issue')}>
                 تأكيد الإصدار
               </button>
@@ -852,14 +962,14 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
         </>
       ) : (
         <>
-          <select aria-label="الباقة" value={plan} onChange={(e) => profile(e.target.value)}>
+          {!separate&&<select aria-label="الباقة" value={matching.some(p=>p.id===plan)?plan:''} onChange={(e) => profile(e.target.value)}>
             <option value="">اختر باقة</option>
-            {options.profiles.map((p) => (
+            {matching.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
             ))}
-          </select>
+          </select>}
           <label>
             {' '}
             الكمية{' '}
@@ -920,6 +1030,10 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
               {lines.map((line) => (
                 <label className="block" key={line.id}>
                   {targets.find((r) => r.id === line.id)?.name}
+                  <select aria-label="باقة الوجهة" value={eligible(line.id).some(p=>p.id===line.profileId)?line.profileId:''}
+                    onChange={e=>pick({...selectedPlans,[line.id]:e.target.value})}>
+                    <option value="">اختر باقة</option>{eligible(line.id).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
                   <input
                     type="number"
                     min={1}
@@ -935,7 +1049,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
           <button
             className={button}
             disabled={
-              !plan ||
+              !valid ||
               total < 1 ||
               total > 2000 ||
               (separate && (ids.length < 2 || ids.length > 64 || lines.some((l) => l.total < 1))) ||

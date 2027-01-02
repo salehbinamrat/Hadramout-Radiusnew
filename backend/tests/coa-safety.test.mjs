@@ -50,6 +50,7 @@ test('only the actual expected ACK on a successful process confirms disconnect',
   assert.equal(f.writes.length,2);
   for(const w of f.writes){assert.equal(w[2].mode,0o600);assert.equal(w[2].flag,'wx');}
   assert.equal(f.writes[1][1],session.nasSecret+'\n');
+  assert.match(f.writes[0][1],/^Message-Authenticator = 0x00\n/);
   assert.match(f.writes[0][1],/Acct-Session-Id="session-1"/);
   assert.equal(f.removed.length,1);
   assert.doesNotMatch(JSON.stringify([r,f.logs]),/fixture-secret|card-A|session-1/);

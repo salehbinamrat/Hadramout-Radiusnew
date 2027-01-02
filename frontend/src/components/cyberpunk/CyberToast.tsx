@@ -213,7 +213,7 @@ function CyberConfirmModal({ options, onClose }: CyberConfirmModalProps) {
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[10000] flex items-center justify-center p-4"
+      className="fixed inset-0 z-[10000] pointer-events-auto flex items-center justify-center p-4"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(false); }}
     >
       {/* Backdrop */}
@@ -236,7 +236,7 @@ function CyberConfirmModal({ options, onClose }: CyberConfirmModalProps) {
         </div>
 
         {/* Message */}
-        <p className="text-sm text-muted-foreground dark:text-muted-foreground/80 mb-6 leading-relaxed">{message}</p>
+        <p className="max-h-[50dvh] overflow-y-auto whitespace-pre-line break-words text-sm text-muted-foreground dark:text-muted-foreground/80 mb-6 leading-relaxed">{message}</p>
 
         {/* Actions */}
         <div className="flex gap-3 justify-end">

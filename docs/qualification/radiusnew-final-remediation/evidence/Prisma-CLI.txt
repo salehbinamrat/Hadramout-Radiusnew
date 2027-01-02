@@ -1,0 +1,3 @@
+pnpm exec prisma validate --schema=prisma/schema.prisma
+HTTP 403 · binaries.prisma.sh · schema-engine.gz.sha256 / libquery_engine.so.node.gz.sha256
+No checksum suppression. Matching Prisma schema WASM validation recorded separately.

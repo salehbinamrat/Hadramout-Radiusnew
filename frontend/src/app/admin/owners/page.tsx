@@ -1,4 +1,5 @@
 'use client';
+import {OwnerPlans} from '@/components/hotspot/OwnerPlans';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePermissions } from '@/hooks/usePermissions';
 
@@ -19,6 +20,7 @@ type Directory = {
   routers: (Item & { membership: null | { networkId: string }; isActive: boolean; authMode: string })[];
   people: (Item & { username: string; lastLogin?: string })[];
   members: Member[];
+  plansEnabled?:boolean;
   operations: string[];
   templates: Record<string, string[]>;
   sessions: { id: string; membershipId: string; channel: string; expiresAt: string }[];
@@ -26,7 +28,7 @@ type Directory = {
   profiles: Item[];
   antennas: Item[];
   terminals: (Item & {digest?:string;linkedFiles?:number;routerId?:string})[];
-  resources: { resourceId: string; organizationId: string; kind: string }[];
+  resources: { offered?: boolean; routerId?: string | null; resourceId: string; organizationId: string; kind: string }[];
   review: { kind: string; _count: number }[];
 };
 type Preview = {
@@ -39,6 +41,40 @@ type Preview = {
   future: string[];
 };
 const labels: Record<string, string> = {
+  'plans.view': 'باقات · عرض الباقات',
+  'plans.create': 'باقات · إنشاء باقة',
+  'plans.edit': 'باقات · إصدار جديد',
+  'plans.clone': 'باقات · نسخ باقة',
+  'plans.publish': 'باقات · النشر',
+  'plans.unpublish': 'باقات · إيقاف البيع',
+  'plans.archive': 'باقات · أرشفة',
+  'plans.delete': 'باقات · حذف مسودة',
+  'plans.assign_routers': 'باقات · تعيين الراوترات',
+  'plans.assign_networks': 'باقات · تعيين الشبكات',
+  'plans.assign_all_owned': 'باقات · كل شبكات المالك',
+  'plans.manage_pricing': 'باقات · التسعير',
+  'plans.view_cost': 'باقات · عرض التكلفة',
+  'plans.view_profit': 'باقات · عرض الربح',
+  'plans.manage_commission': 'باقات · العمولات',
+  'plans.manage_agents': 'باقات · الموزعون',
+  'plans.manage_channels': 'باقات · قنوات التوزيع',
+  'plans.manage_limits': 'باقات · شروط الخدمة',
+  'plans.manage_templates': 'باقات · قوالب الباقة',
+  'plans.manage_schedules': 'باقات · جدولة العرض',
+  'plans.view_statistics': 'باقات · إحصاءات الباقة',
+  'plans.export': 'باقات · تصدير الباقة',
+  'plans.view_history': 'باقات · تاريخ الإصدارات',
+  'plans.request_approval': 'باقات · طلب الموافقة',
+  'templates.view': 'باقات · عرض القوالب',
+  'templates.create': 'باقات · إنشاء قالب',
+  'templates.edit': 'باقات · تحرير قالب',
+  'templates.clone': 'باقات · نسخ قالب',
+  'templates.delete': 'باقات · حذف قالب',
+  'templates.assign': 'باقات · تعيين القالب',
+  'templates.preview_pdf': 'باقات · معاينة PDF',
+  'templates.import': 'باقات · استيراد القالب',
+  'templates.export': 'باقات · تصدير القالب',
+  'templates.manage_layout': 'باقات · توزيع الورقة',
   presence: 'المتصلون والجلسات',
   routers: 'حالة الراوترات',
   'finance.history': 'مقبوضات ومبيعات الكروت بحسب شبكة الأصل، بما فيها الراوترات المنقولة',
@@ -56,6 +92,13 @@ const labels: Record<string, string> = {
   'vouchers.pause': 'إيقاف الكرت',
   'vouchers.resume': 'استئناف الكرت',
   'vouchers.disconnect': 'طلب فصل جلسات الكرت',
+  'vouchers.balance.view': 'عرض رصيد الكرت',
+  'vouchers.delete.bulk': 'حذف مجموعة مؤهلة',
+  'vouchers.retire.bulk': 'إزالة مجموعة مع الحفظ',
+  'vouchers.delete.batch': 'حذف المؤهل في دفعة',
+  'vouchers.retire.batch': 'سحب دفعة مع الحفظ',
+  'vouchers.retire.expired': 'سحب المنتهية مع الحفظ',
+  'vouchers.removal.history': 'مراجعة سجل الإزالة',
   'vouchers.retire': 'إزالة كرت مع حفظ السجل',
   'vouchers.delete': 'حذف كرت غير مستخدم وغير مطبوع',
   'vouchers.archive': 'أرشفة كرت منتهي',
@@ -67,8 +110,16 @@ const labels: Record<string, string> = {
   'notifications.receive': 'استلام تنبيهات الربط والمحاسبة',
   'notifications.view': 'فتح تفاصيل التنبيه',
   'antennas.view': 'جرد الانتينات',
+  'antennas.create': 'إضافة هوائي معتمد إلى جرد الشبكة',
+  'antennas.testConnection': 'طلب فحص قراءة للهوائي المعتمد',
+  'antennas.monitor': 'قراءات الهوائي الموثقة',
+  'antennas.update': 'تسمية الهوائي محليًا',
   'antennas.remove': 'إيقاف مراقبة الانتينا وأرشفتها',
   'starlink.view': 'جرد أطباق ستارلينك',
+  'starlink.testConnection': 'فحص الصحن المرتبط للقراءة فقط',
+  'starlink.monitor': 'قراءات الصحن الموثقة',
+  'starlink.create': 'تسجيل صحن محلي دون اتصال تجاري',
+  'starlink.update': 'تسمية الصحن محليًا',
   'starlink.remove': 'فك الربط المحلي لصحن مستقل',
   'reports.csv': 'تصدير المقبوضات',
 };
@@ -307,6 +358,8 @@ function Workspace() {
             </p>
           </section>
           <UnassignedLedger />
+          {selected?.active&&data.plansEnabled&&<OwnerPlans key={org+':plans:'+epoch} send={command=>api({action:'plans',organizationId:org,data:command})}
+          preview={command=>fetch('/api/admin/owners',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'plans',organizationId:org,data:command})})}/>}
           {selected && <HistoricalLedger key={org+':history:'+epoch} org={org} />}
           {selected && data.terminals.filter(t=>t.digest && t.routerId && data.resources.some(
             b=>b.organizationId===org && b.kind==='terminal' && b.resourceId===t.id
@@ -493,6 +546,7 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
             if (confirm('تأكيد ملكية الجهة لهذا المورد؟'))
               void save({
                 action: 'bind',
+                ...(kind==='antenna' && new FormData(e.currentTarget).has('offer') ? {enrollment:'offer'} : {}),
                 resourceId: resource,
                 organizationId: org,
                 kind,
@@ -522,8 +576,18 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
               {titled(routers)}
             </select>
           )}
+          {kind==='antenna' && <label><input name="offer" type="checkbox" /> انتظار إضافة الهوائي من مسؤول مخوّل على الراوتر نفسه</label>}
           <button className={btn}>إسناد المورد</button>
         </form>
+        {data.resources.filter(b=>b.organizationId===org && b.offered).map(b=>
+          <p key={b.resourceId}>
+            بانتظار الإضافة · {data.antennas.find(a=>a.id===b.resourceId)?.name ?? b.resourceId}{' '}
+            <button type="button" className={btn} onClick={()=>{
+              if(confirm('إلغاء دعوة الإضافة مع إبقاء الجهاز وسجله؟')) void save({action:'bind',
+                organizationId:org,kind:'antenna',routerId:b.routerId,resourceId:b.resourceId,
+                enrollment:'cancel',confirm:true});
+            }}>إلغاء الدعوة</button>
+          </p>)}
       </details>
       <section className={panel}>
         <h2 className="font-bold text-lg">تفويض مسؤول الشبكة</h2>
@@ -619,6 +683,7 @@ function Editor({ data, org, save }: { data: Directory; org: string; save: (v: u
             ترك القائمة فارغة.
           </p>
           <input placeholder="بحث عن شبكة أو راوتر" value={query} onChange={(e) => search(e.target.value)} />
+          <h3 className="font-semibold">صلاحيات إدارة الباقات والقوالب والطباعة وبقية الخدمات</h3>
           {data.operations.map((operation) => {
             const g = grantList.find((t) => t.operation === operation);
             return (

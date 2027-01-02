@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
         select: {
           id: true,
           code: true, routerId:true, createdAt:true,
-          status: true, pausedAt: true, pauseRevision: true,
+          status: true, retiredAt:true, pausedAt: true, pauseRevision: true,
           updatedAt: true,
           profile: {
             select: {
@@ -85,7 +85,8 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      if (voucher?.pausedAt && normalizedStatus === 'stop' && body.traceVersion === '1' &&
+      if(voucher?.retiredAt && normalizedStatus==='stop' && traced) await checkPause();
+      if (voucher?.pausedAt && !voucher.retiredAt && normalizedStatus === 'stop' && body.traceVersion === '1' &&
           typeof body.nasIp === 'string' && isIP(body.nasIp) === 4 &&
           typeof body.uniqueSessionId === 'string' && /^[0-9a-f]{32}$/i.test(body.uniqueSessionId)) {
         // Accounting timestamps from FreeRADIUS can have whole-second precision.
@@ -99,7 +100,7 @@ export async function POST(request: NextRequest) {
           SET v.disconnectState='confirmed'
           WHERE v.id=${voucher.id} AND BINARY v.code=BINARY ${username}
             AND v.pausedAt=${voucher.pausedAt} AND v.pauseRevision=${voucher.pauseRevision}
-            AND v.pauseAttempt IS NULL AND v.disconnectState IN ('pending','awaiting_stop')
+            AND v.retired_at IS NULL AND v.pauseAttempt IS NULL AND v.disconnectState IN ('pending','awaiting_stop')
             AND n.isActive=1 AND n.authMode='radius'
             AND NOT EXISTS (SELECT 1 FROM nas other WHERE other.id<>n.id
               AND (other.nasname=r.nasipaddress OR other.ipAddress=r.nasipaddress))

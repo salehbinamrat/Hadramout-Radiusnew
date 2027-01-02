@@ -1,0 +1,10 @@
+voucher-issuance-browser   2027-01-01 21:12 UTC
+c44ea7e29101651d2890a4cf0bdb33272888f3f8 component exercise before commit, UI sources as of c44ea7e
+PASS: 393px import review, edit and confirm.
+PASS: 393px required reason, stored frozen balance and resume.
+PASS: 393px pre-activation cutoff remains fixed.
+PASS: 393px RTL, lost part 2 acknowledgement, refresh, identical retry, completion and local draft removal.
+PASS: 1440px import review, edit and confirm.
+PASS: 1440px required reason, stored frozen balance and resume.
+PASS: 1440px pre-activation cutoff remains fixed.
+PASS: 1440px RTL, lost part 2 acknowledgement, refresh, identical retry, completion and local draft removal.

@@ -68,11 +68,14 @@ export async function importVoucherCsv(
         const existing = await tx.hotspotVoucher.findUnique({ where: { code } });
         if (existing) {
           // Reconcile only an exact, unused import. Never reissue or reprice a sold card.
-          if (existing.soldAt || existing.cancelledAt || existing.pausedAt || existing.code !== code || existing.batchCode !== batch.batchCode ||
+          if (existing.retiredAt || existing.soldAt || existing.cancelledAt || existing.pausedAt || existing.code !== code || existing.batchCode !== batch.batchCode ||
               existing.routerId !== batch.routerId || existing.profileId !== batch.profileId ||
               existing.status !== 'WAITING' || existing.firstLoginAt || existing.expiresAt ||
               existing.lastUsedBy || existing.agentId || existing.orderId ||
               existing.voucherType !== voucherType || existing.password !== password) return 'conflict';
+          if (await tx.radacctArchive.count({where:{username:code}}) ||
+              await tx.radacctUsageArchive.count({where:{username:code}}) ||
+              await tx.radacct.count({where:{username:code}})) return 'conflict';
           if (!(await sync(existing.id, tx)).success) throw new Error('sync');
           return 'reconciled';
         }
@@ -84,7 +87,7 @@ export async function importVoucherCsv(
         const occupied = await Promise.all([
           tx.pppoeUser.count({ where: username }), tx.radcheck.count({ where: username }),
           tx.radreply.count({ where: username }), tx.radusergroup.count({ where: username }),
-          tx.radacct.count({ where: username }), tx.radacctUsageArchive.count({ where: username }),
+          tx.radacctArchive.count({ where: username }), tx.radacct.count({ where: username }), tx.radacctUsageArchive.count({ where: username }),
         ]);
         if (occupied.some(Boolean)) return 'conflict';
         await claimCodes(tx, [code]);

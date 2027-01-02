@@ -73,7 +73,9 @@ GRANT ALL ON phase_radsql.* TO 'fixture'@'127.0.0.1';
 CREATE USER IF NOT EXISTS 'lab_aaa'@'127.0.0.1' IDENTIFIED BY '$(cat "$T/dbkey")';
 GRANT SELECT, INSERT, UPDATE, DELETE ON phase_radsql.* TO 'lab_aaa'@'127.0.0.1';
 SQL
-for x in backend/prisma/migrations/*/migration.sql; do
+migrations=(backend/prisma/migrations/*/migration.sql)
+step=0
+for x in "${migrations[@]}"; do
   if [[ ${LAB_SCENARIO:-} == upgrade && $x == */20261231000100_starlink_billing/migration.sql ]]; then
     local_sql phase_radsql < scripts/billing44-fixture.sql
     (cd backend && node --conditions=react-server --import tsx tests/p0-upgrade.lab.cjs seed)
@@ -84,13 +86,91 @@ for x in backend/prisma/migrations/*/migration.sql; do
     local_sql -N phase_restore -e "$audit" > "$T/restored"
   fi
   local_sql phase_radsql < "$x"
+  step=$((step+1))
+  if [[ ${LAB_SCENARIO:-} == upgrade && ${V24_CHECKPOINTS:-} == yes && $step -ge 45 && $step -le 50 ]]; then
+    # The socket belongs to this throw-away instance. Never restore a backup over
+    # the source. The checked-in migration files and production ledger stay intact.
+    mariadb-dump --no-defaults --socket="$DB/lab.sock" --user="$(id -un)" --single-transaction --triggers phase_radsql > "$T/step-$step.sql"
+    schema="phase_checkpoint_$step"
+    local_sql -e "CREATE DATABASE $schema CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+    local_sql "$schema" < "$T/step-$step.sql"
+    if [[ $step == 48 ]]; then
+      # Interrupt after the first committed DDL. Re-running it in place must
+      # fail. Recovery starts with the intact checkpoint, in another schema.
+      [[ ${migrations[48]} == */20270101000500_voucher_retirement/migration.sql ]]
+      sed -n '1,/;$/p' "${migrations[48]}" | local_sql "$schema"
+      if local_sql "$schema" < "${migrations[48]}" 2>"$T/partial.err"; then exit 1; fi
+      grep -q 'ERROR 1060' "$T/partial.err"
+      schema=phase_recover_48
+      local_sql -e "CREATE DATABASE $schema CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+      local_sql "$schema" < "$T/step-$step.sql"
+      echo 'PASS interrupted DDL 49, duplicate column detected, fresh restore of 48'
+    fi
+    if [[ "$step" == 49 ]]; then
+      [[ ${migrations[49]} == */20270101000600_plan_editions/migration.sql ]]
+      local_sql -NB "$schema" < scripts/plan-inventory-audit.sql > "$T/plan-before"
+      # Interrupt after the first committed DDL, then resume on the same copy.
+      sed '/^CREATE TABLE IF NOT EXISTS plan_destinations/,$d' "${migrations[49]}" | local_sql "$schema"
+      [[ $(local_sql -N "$schema" -e "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('plan_editions','plan_destinations','plan_policies')") == 1 ]]
+    fi
+    for ((i=step;i<${#migrations[@]};i++)); do local_sql "$schema" < "${migrations[i]}"; done
+    if [[ "$step" == 49 ]]; then
+      local_sql "$schema" < "${migrations[49]}"
+      local_sql -NB "$schema" < scripts/plan-inventory-audit.sql > "$T/plan-after"
+      cmp "$T/plan-before" "$T/plan-after"
+      [[ $(local_sql -N "$schema" -e "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME='immutable_plan_terms'") == 1 ]]
+      [[ $(local_sql -N "$schema" -e 'SELECT (SELECT COUNT(*) FROM plan_editions)+(SELECT COUNT(*) FROM plan_destinations)+(SELECT COUNT(*) FROM plan_policies)') == 0 ]]
+      echo 'PASS DDL 50 partial creation, resume, second replay, same legacy inventory and accounting totals, no automatic owner assignments'
+      cat "$T/plan-after"
+    fi
+    local_sql -N "$schema" -e "$audit" > "$T/at-$step"
+    cmp "$T/restored" "$T/at-$step"
+    [[ $(local_sql -N "$schema" -e "SELECT COUNT(*) FROM hotspot_vouchers WHERE retired_at IS NOT NULL") == 0 ]]
+    echo "PASS restored checkpoint $step to ${#migrations[@]} without auto-retiring fixtures or changing usage, grants or inventory"
+  fi
 done
 echo migrated
+if [[ ${LAB_SCENARIO:-} == coa ]]; then
+  # Disposable server only. Preserve the strict client configuration and
+  # substitute only dictionary locations for a non-system FreeRADIUS install.
+  cat > "$FR/sites-enabled/coa-lab" <<'SITE'
+listen {
+  type = coa
+  ipaddr = 127.0.0.1
+  port = 38353
+  virtual_server = coa_lab
+}
+server coa_lab {
+  recv-coa {
+    if (&Acct-Session-Id != "fixture-accepted" || &Framed-IP-Address != 192.0.2.17 || &NAS-IP-Address != 127.0.0.1) {
+      reject
+    }
+    ok
+  }
+  send-coa {
+    ok
+  }
+}
+SITE
+  export LAB_RADCLIENT=$(command -v radclient)
+  mkdir "$T/tools"
+  cat > "$T/tools/radclient" <<'TOOL'
+#!/bin/bash
+set -eu
+[[ $1 == -x && $2 == -d && $3 == /usr/share/freeradius ]] || exit 2
+shift 3
+exec "$LAB_RADCLIENT" -x -d "$FR" -D "$LAB_DICTIONARY" "$@"
+TOOL
+  chmod 700 "$T/tools/radclient"
+  export PATH="$T/tools:$PATH"
+fi
 freeradius -C -l stdout -d "$FR" -D "$LAB_DICTIONARY" > "$T/config.log" 2>&1
 echo configured
 runNode=(node --conditions=react-server --import tsx)
 cd backend
 case "${LAB_SCENARIO:-failover}" in
+  plans) "${runNode[@]}" tests/plan-editions.lab.cjs; exit ;;
+  coa) "${runNode[@]}" tests/coa-loopback.lab.cjs; exit ;;
   devices) "${runNode[@]}" --test tests/antenna-starlink.lab.cjs; exit ;;
   direct) "${runNode[@]}" --test tests/direct-enrollment.lab.cjs; exit ;;
   gateways) "${runNode[@]}" --test tests/gateway-flow.lab.cjs; exit ;;
@@ -99,7 +179,7 @@ case "${LAB_SCENARIO:-failover}" in
     cmp "$T/restored" "$T/current"
     [[ $(local_sql -N phase_radsql -e "SELECT COUNT(*) FROM starlink_bills WHERE accountId='prior' AND origin='LEGACY' AND review=1") == 1 ]]
     [[ $(local_sql -N phase_radsql -e "SELECT COUNT(*) FROM starlink_accounts WHERE id='prior' AND balances IS NULL AND verifiedAt IS NULL") == 1 ]]
-    echo 'PASS billing rows remain unverified through the 43 to 49 upgrade'
+    echo 'PASS billing rows remain unverified through the 43 to 50 upgrade'
     echo 'PASS isolated restore and comparison of accounting, receipts, stock and grants'
     "${runNode[@]}" tests/p0-upgrade.lab.cjs verify
     exit ;;
@@ -129,10 +209,12 @@ case "${LAB_SCENARIO:-failover}" in
     mkdir -m 700 "$UPLOAD_DIR" "$MANAGER_LAB_HOME"
     "${runNode[@]}" tests/manager-activation.lab.cjs
     exit ;;
-  removal) NETWORK_MANAGER_ENABLED=true "${runNode[@]}" tests/voucher-removal.lab.cjs; exit ;;
+  removal) NETWORK_MANAGER_ENABLED=true "${runNode[@]}" tests/voucher-removal.lab.cjs
+    local_sql -B phase_radsql < ../scripts/voucher-archive-audit.sql
+    exit ;;
   owners-ui) "${runNode[@]}" tests/p0-owners-ui.lab.cjs; exit ;;
   presence|scope|owners) "${runNode[@]}" "tests/p0-${LAB_SCENARIO}.lab.cjs"; exit ;;
-  failover|cohort|starlink-pressure|outage) ;;
+  failover|cohort|starlink-pressure|outage|plan-pressure) ;;
   *) exit 2 ;;
 esac
 "${runNode[@]}" tests/central-handlers.lab.cjs > "$T/api.log" 2>&1 &

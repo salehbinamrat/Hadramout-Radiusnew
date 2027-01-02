@@ -137,15 +137,21 @@ async function disconnect(v: hotspotVoucher, actor: Actor, send: Send) {
       where: { radacctid: { in: [...receipts] }, acctstoptime: { not: null } }, select: stopFields,
     }) : [];
     const confirmed = closed.filter(end => selected.some(row => measuredSessionEnd(row, end, pausedAt))).length;
-    const disconnectState = remaining
+    let disconnectState = remaining
       ? outstanding ? 'pending' : 'awaiting_stop'
       : !selected.length ? (v.retiredAt ? 'pending' : 'idle') : confirmed === selected.length ? 'confirmed' : 'pending';
     const changed = await tx.hotspotVoucher.updateMany({
       where: { id: v.id, pauseAttempt: token, pauseRevision: v.pauseRevision, pausedAt: { not: null } },
       data: { pauseAttempt: null, pauseLeaseUntil: null, disconnectState,
-        ...(v.retiredAt && {retirementRetryAt:disconnectState === 'confirmed' ? null : new Date(Date.now()+300_000)}) },
+        ...(v.retiredAt && {retirementRetryAt:null}) },
     });
     if (!changed.count) throw conflict();
+    if(v.retiredAt) {
+      const {advanceRetirement}=await import('./retirement-queue');
+      await advanceRetirement(tx,v.id,'finish');
+      const final=await tx.hotspotVoucher.findUniqueOrThrow({where:{id:v.id},select:{disconnectState:true}});
+      disconnectState=final.disconnectState ?? 'pending';
+    }
     await audit(tx, actor, v.id, 'VOUCHER_DISCONNECT', 'نتيجة فصل جلسات الكرت', { acknowledged, confirmed, remaining, disconnectState, revision: v.pauseRevision });
     return { paused: true, revision: v.pauseRevision, disconnectState, acknowledged, confirmed, remaining, outstanding };
   });
@@ -237,8 +243,12 @@ export async function changeVoucherAccess(scope: OperatorScope, input: unknown, 
 // An accounting Start can arrive after the administrator's first session scan.
 export async function retryPausedSession(username: string) {
   const v = await prisma.hotspotVoucher.findUnique({ where: { code: username },
-    select: { id: true, pausedAt: true, pauseRevision: true, pauseLeaseUntil: true } });
+    select: { id: true, retiredAt:true, pausedAt: true, pauseRevision: true, pauseLeaseUntil: true } });
   if (!v?.pausedAt) return;
+  if (v.retiredAt) {
+    const {observeRetirement}=await import('./retirement-queue');
+    return observeRetirement(v.id);
+  }
   if (v.pauseLeaseUntil && v.pauseLeaseUntil > new Date()) return;
   if (!await prisma.radacct.count({ where: openSessions(username) })) return;
   return changeVoucherAccess({ userId: 'system', username: 'RADIUS', role: 'SYSTEM', isGlobal: true,
@@ -249,25 +259,31 @@ export async function retryPausedSession(username: string) {
 
 // The queue is part of the inventory transaction. A worker crash only delays
 // the next lease. Neither a timeout nor an empty poll synthesizes a Stop.
-export async function retryRetiredVouchers() {
-  const now = new Date();
-  const due = await prisma.hotspotVoucher.findMany({
-    where: {retirementRetryAt:{lte:now},retiredAt:{not:null}},
-    select: {id:true,retirementRetryAt:true,code:true}, orderBy:{retirementRetryAt:'asc'},take:12,
+export async function retryRetiredVouchers(send:Send=sendDisconnectRequest) {
+  const {advanceRetirement}=await import('./retirement-queue');
+  const due=await prisma.hotspotVoucher.findMany({
+    where:{retirementRetryAt:{lte:new Date()},retiredAt:{not:null}},
+    select:{id:true,retirementRetryAt:true,pauseRevision:true},
+    orderBy:[{retirementRetryAt:'asc'},{id:'asc'}],take:12,
   });
-  await prisma.hotspotVoucher.updateMany({
-    where:{id:{in:due.map(v=>v.id)},disconnectState:'confirmed'},data:{retirementRetryAt:null},
-  });
-  for (const v of due) {
-    const claim = await prisma.hotspotVoucher.updateMany({
-      where:{id:v.id,retirementRetryAt:v.retirementRetryAt},
-      data:{retirementRetryAt:new Date(Date.now()+300_000)},
+  for(const v of due) {
+    if(!v.retirementRetryAt) continue;
+    const actor={userId:'system',username:'RADIUS',role:'SYSTEM',isGlobal:true,
+      isDenied:false,allowedRouterIds:null,allowedAreaId:null};
+    const claimed=await prisma.$transaction(async tx=>{
+      if(!await advanceRetirement(tx,v.id,'claim',v.retirementRetryAt!)) return null;
+      const lease=await tx.hotspotVoucher.findUniqueOrThrow({where:{id:v.id},select:{retirementRetryAt:true}});
+      return lease.retirementRetryAt;
     });
-    if (!claim.count) continue;
-    try { await retryPausedSession(v.code); }
-    catch {
-      await audit(prisma,{userId:'system',username:'RADIUS',role:'SYSTEM'},v.id,
-        'VOUCHER_DISCONNECT_PENDING','تعذر التحقق من الفصل، ستعاد المحاولة', {state:'pending'});
+    if(!claimed) continue;
+    try {
+      await changeVoucherAccess(actor,{id:v.id,revision:v.pauseRevision,action:'retry',
+        reason:'فصل جلسة كرت مسحوب'},send,async (_tx,current)=>{
+          if(!current.retirementRetryAt || +current.retirementRetryAt!==+claimed || +claimed<=Date.now()) throw conflict();
+        });
+    } catch {
+      await prisma.$transaction(tx=>advanceRetirement(tx,v.id,'failed',claimed));
+      await audit(prisma,actor,v.id,'VOUCHER_DISCONNECT_PENDING','تعذر التحقق من الفصل',{state:'unverified'});
     }
   }
 }

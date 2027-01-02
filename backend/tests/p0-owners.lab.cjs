@@ -102,6 +102,18 @@ async function main() {
   assert.equal(logged.status, 200);
   const { token } = await logged.json();
   const app = { token, channel: 'app' };
+  {
+    const {password}=await db.adminUser.findUniqueOrThrow({where:{id:member.userId},select:{password:true}});
+    await db.adminUser.update({where:{id:'old'},data:{password}});
+    for(const channel of ['web','app']){
+      const refused=await call('login',{username:'old',password:pass},null,channel);
+      assert.equal(refused.status,401);
+      assert.equal((await refused.json()).token,undefined);
+    }
+    assert.equal((await db.adminUser.findUniqueOrThrow({where:{id:'old'}})).role,'COLLECTOR');
+    assert.equal(await db.managementMembership.count({where:{userId:'old'}}),0);
+    console.log('PASS F10 existing collector using valid fixture credentials denied manager membership and login via web and app');
+  }
   const ctx = await authority(db, app);
   {
     // A synthetic administrative session with the current role cannot grant
@@ -452,6 +464,99 @@ async function main() {
   assert.equal(gone.cards.length,0);
   assert.equal((await loginPolicy(db,joint.code,'192.0.2.1')).kind,'deny');
   console.log('PASS removal 15–17 both networks required, no implicit grants or cross-session preview, withdrawal enforced');
+  const scopeFixtures=[];
+  {
+    const two={...disposable,total:2,digest:(await review(db,ctx,intent,'plan',2)).digest,
+      batchCode:'BATCH-'+randomUUID().replaceAll('-','').slice(0,24)};
+    assert.equal((await issue(ctx,app,two)).issued,2);
+    const pair=await db.hotspotVoucher.findMany({where:{batchCode:two.batchCode}});
+    scopeFixtures.push(...pair.map(x=>x.id));
+    const request={scope:'selected',filters:{batchCode:two.batchCode},action:'preview',ids:pair.map(x=>x.id)};
+    for(const who of [operator,live]) assert.equal((await call('removal',request,who)).status,403);
+    const adminFor=async (name,op)=>staff(name,['vouchers.view','vouchers.batch_history',op].map(x=>rule(x,['r1','r2','r3'])));
+    const deleteOnly=await adminFor('deleteonly','vouchers.delete');
+    const oneCard={...request,ids:[pair[0].id]};
+    assert.equal((await call('removal',oneCard,deleteOnly)).status,200);
+    await db.hotspotVoucher.update({where:{id:pair[0].id},data:{status:'ACTIVE'}});
+    assert.equal((await call('removal',oneCard,deleteOnly)).status,403);
+    assert.equal((await call('removal',{...oneCard,mode:'RETIRE_ONLY'},deleteOnly)).status,403);
+    assert.equal((await call('transition',{...command,card:pair[0].id,batchCode:two.batchCode,action:'retry'},deleteOnly)).status,403);
+    await db.hotspotVoucher.update({where:{id:pair[0].id},data:{status:'WAITING'}});
+    console.log('PASS C10 delete-only operator allowed eligible individual preview, no active removal or disconnect');
+    const many=await adminFor('bulkstaff','vouchers.delete.bulk');
+    assert.equal((await call('removal',request,many)).status,200);
+    const single={...request,mode:'RETIRE_ONLY',ids:[pair[0].id]};
+    assert.equal((await call('removal',single,operator)).status,403);
+    assert.equal((await call('removal',single,many)).status,403);
+    const quote=await (await call('removal',single,live)).json();
+    assert.equal(quote.hard,0);assert.equal(quote.retired,1);
+    const write={...single,token:quote.token,action:'confirm'};
+    assert.notEqual((await call('removal',{...write,mode:'AUTO'},live)).status,200);
+    assert.equal((await call('removal',write,live)).status,200);
+    const recovered=await (await call('removal',{...write,action:'result'},live)).json();
+    assert.equal(recovered.recovered,true);assert.equal(recovered.retired,1);
+    assert.ok((await db.hotspotVoucher.findUniqueOrThrow({where:{id:pair[0].id}})).retiredAt);
+    const history=await (await call('batches',{page:1},printer)).json();
+    const ledgerUser=await adminFor('auditonly','vouchers.removal.history');
+    const ledgerQuery={batchCode:two.batchCode,page:1};
+    const hidden=await (await call('stock',ledgerQuery,live)).json();
+    assert.equal(hidden.history,undefined);
+    const auditStock=await (await call('stock',ledgerQuery,ledgerUser)).json();
+    assert.equal(auditStock.history.length,1);
+    assert.equal(auditStock.history[0].evidence.retired,1);
+    assert.ok(!JSON.stringify(auditStock.history).includes(pair[0].code));
+    const narrowAudit=await staff('audittarim',['vouchers.view','vouchers.batch_history','vouchers.removal.history']
+      .map(op=>rule(op,['r1','r2'])));
+    assert.equal((await call('stock',ledgerQuery,narrowAudit)).status,403);
+    assert.notEqual((await call('stock',ledgerQuery,second,'web')).status,200);
+    console.log('PASS C25 no implicit history, explicit masked audit, shared destination and foreign membership refused');
+    const incomplete=history.batches.find(x=>x.batchCode===two.batchCode);
+    assert.equal(incomplete.remaining,1);assert.equal(incomplete.removed,1);
+    assert.equal(incomplete.printable,false);assert.ok(incomplete.reason);
+    const old=await adminFor('expiredstaff','vouchers.retire.expired');
+    await db.hotspotVoucher.update({where:{id:pair[1].id},data:{status:'EXPIRED'}});
+    const expired={action:'preview',scope:'expired',mode:'RETIRE_ONLY',filters:request.filters};
+    assert.equal((await call('removal',expired,live)).status,403);
+    assert.equal((await call('removal',expired,old)).status,200);
+    const batchUser=await adminFor('batchstaff','vouchers.retire.batch');
+    assert.equal((await call('removal',{...expired,scope:'batch'},batchUser)).status,200);
+    assert.equal((await call('balance',{card:pair[1].id,batchCode:two.batchCode},live)).status,403);
+    const reader=await adminFor('balanceop','vouchers.balance.view');
+    const read=await call('balance',{card:pair[1].id,batchCode:two.batchCode},reader);
+    assert.equal(read.status,200);assert.ok(!JSON.stringify(await read.json()).includes(pair[1].code));
+    const applyPlan = async (user, input, hard, retired) => {
+      const previewResponse = await call('removal',input,user);
+      assert.equal(previewResponse.status,200);
+      const result = await previewResponse.json();
+      assert.equal(result.hard,hard);
+      assert.equal(result.retired,retired);
+      const confirmed = await call('removal',{...input,action:'confirm',token:result.token},user);
+      assert.equal(confirmed.status,200);
+      const receipt=await confirmed.json();
+      assert.equal(receipt.hard,hard);
+      assert.equal(receipt.retired,retired);
+    };
+    await applyPlan(old,expired,0,1);
+    assert.ok((await db.hotspotVoucher.findUniqueOrThrow({where:{id:pair[1].id}})).retiredAt);
+    for(const scope of ['selected','batch']) {
+      const batchCode = 'BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
+      assert.equal((await issue(ctx,app,{...two,batchCode})).issued,2);
+      const ids=(await db.hotspotVoucher.findMany({where:{batchCode}})).map(row=>row.id);
+      assert.equal(ids.length,2);
+      if(scope==='selected'){
+        const disconnectOnly=await adminFor('disconnectonly','vouchers.disconnect');
+        assert.equal((await call('removal',{...single,ids:[ids[0]],filters:{batchCode}},disconnectOnly)).status,403);
+        await applyPlan(many,{...request,ids,filters:{batchCode}},2,0);
+        assert.equal(await db.hotspotVoucher.count({where:{batchCode}}),0);
+      }else{
+        await applyPlan(batchUser,{...expired,scope,filters:{batchCode}},0,2);
+        assert.equal(await db.hotspotVoucher.count({where:{batchCode,retiredAt:{not:null}}}),2);
+        scopeFixtures.push(...ids);
+      }
+    }
+    console.log('PASS C07 C08 C09 C11 separate grants confirmed bulk delete, expired and whole batch retire, disconnect alone denied');
+    console.log('PASS C04-C09 C27 A46 single/bulk/batch/expired, retained unused card, masked balance and lost-response receipt');
+  }
   const historyCard = { ...disposable, batchCode: 'BATCH-' + randomUUID().replaceAll('-', '').slice(0,24) };
   assert.equal((await issue(ctx,app,historyCard)).issued,1);
   const used = await db.hotspotVoucher.findFirstOrThrow({where:{batchCode:historyCard.batchCode}});
@@ -588,9 +693,11 @@ async function main() {
   await assert.rejects(admin(changed));
   await assert.rejects(authority(db, app));
   await assert.rejects(issue(ctx, app, body));
+  assert.equal(scopeFixtures.length,4);
+  assert.equal(await db.hotspotVoucher.count({where:{id:{in:scopeFixtures},retiredAt:{not:null}}}),4);
   // The additional archive fixture survives revocation and must remain protected.
   assert.equal(await db.hotspotVoucher.count({where:{id:joint.id,retiredAt:{not:null},status:'SOLD'}}),1);
-  assert.equal(await db.hotspotVoucher.count({where:{id:{notIn:[used.id,joint.id,...assignedIds]}}}),10);
+  assert.equal(await db.hotspotVoucher.count({where:{id:{notIn:[used.id,joint.id,...assignedIds,...scopeFixtures]}}}),10);
   assert.equal(await db.hotspotVoucher.count({where:{id:{in:assignedIds},agentId:'agent-r1'}}),1);
   assert.equal(await db.hotspotVoucher.count({where:{id:used.id,status:'EXPIRED'}}), 1);
   await assert.rejects(db.$transaction((tx) => newSession(tx, member.userId, member.id, 'web')));
@@ -828,6 +935,26 @@ async function main() {
   assert.deepEqual(await db.managementResource.findUniqueOrThrow({where:bindingKey}),terminalOrigin);
   assert.equal((await call('read',{},departing)).status,403);
   console.log('PASS R26 T58 pending local probe, revocation before response, new delegate reads dish, same ownership proof');
+  const maintainer=await staff('labInventory',[...actions,'starlink.monitor','starlink.update','starlink.create','antennas.monitor',
+    'antennas.update'].map(k=>rule(k,['r1'])));
+  const addDish={kind:'registerTerminal',name:'local',site:'lab',routerId:'r1',wanPort:'WAN2',confirm:true};
+  assert.equal((await call('editDevice',addDish,watcher)).status,403);
+  assert.equal((await call('editDevice',{...addDish,routerId:'r4'},maintainer)).status,403);
+  assert.equal((await call('editDevice',addDish,maintainer)).status,200);
+  assert.equal((await call('editDevice',addDish,maintainer)).status,403);
+  const monitored=(await read(maintainer)).values;
+  const localDish=monitored['starlink.view'].find(t=>t.name==='local');
+  assert.equal(localDish.reading,null);
+  assert.equal(monitored['antennas.view'][0].reading,null);
+  assert.equal((await read(watcher)).values['antennas.view'][0].reading,undefined);
+  const edit={...localDish.edit,name:'local-two',confirm:true};
+  assert.equal((await call('editDevice',edit,watcher)).status,403);
+  assert.equal((await call('editDevice',edit,maintainer)).status,200);
+  assert.equal((await call('editDevice',edit,maintainer)).status,403);
+  const updated=(await read(maintainer)).values['starlink.view'].find(t=>t.name==='local-two');
+  assert.equal((await call('removeDevice',{...updated.removal,confirm:true},maintainer)).status,200);
+  assert.equal((await db.starlinkTerminal.findUniqueOrThrow({where:{id:edit.id}})).routerId,null);
+  console.log('PASS F25 F27 F28 local register, duplicate and stale edits denied, monitor isolated, detach without provider');
   const stolen={action:'bind',organizationId:a,kind:'terminal',routerId:'r1',resourceId:'dish-r4',confirm:true};
   await assert.rejects(admin(stolen));
   const switchOwner={action:'assign',organizationId:a,networkId:tarim,routerIds:['r4'],confirm:true};
@@ -858,7 +985,147 @@ async function main() {
   assert.equal(oldNode.request,null);
   const dish = await db.starlinkTerminal.findUniqueOrThrow({where:{id:'dish-r1'}});
   assert.equal(dish.endpointKey,null); assert.equal(dish.routerId,null); assert.equal(dish.linkVersion,2);
-  assert.equal(await db.managementEvent.count({where:{action:{in:['ANTENNA_ARCHIVE','TERMINAL_DETACH']}}}),2);
+  const removals=await db.managementEvent.findMany({where:{action:{in:['ANTENNA_ARCHIVE','TERMINAL_DETACH']}},
+    select:{resource:true,action:true}});
+  assert.equal(removals.length,3);
+  assert.deepEqual(removals.filter(x=>x.action==='TERMINAL_DETACH').map(x=>x.resource).sort(),[edit.id,'dish-r1'].sort());
+  assert.deepEqual(removals.filter(x=>x.action==='ANTENNA_ARCHIVE').map(x=>x.resource),['node-r1']);
+  {
+    const registrar=await staff('enrollradio',['antennas.view','antennas.create','antennas.monitor'].map(k=>rule(k,['r1'])));
+    const hidden=randomUUID();
+    const node=await db.antennaNode.create({data:{id:'radio-approved',routerId:'r1',areaId:'area-r1',
+      name:'approved',address:'192.168.236.4',fingerprint:randomUUID(),vault:hidden,
+      config:{},latest:{collectedAt:Date.now(),ssh:false,issue:'UNSUPPORTED',raw:hidden,signal:0}}});
+    const binding={action:'bind',kind:'antenna',resourceId:node.id,routerId:'r1',organizationId:a,confirm:true};
+    const offer={...binding,enrollment:'offer'};
+    const cancel={...binding,enrollment:'cancel'};
+    await assert.rejects(admin({...offer,routerId:'r4'}));
+    await admin(offer);
+    const invitation=async()=> {
+      const view=(await read(registrar)).values;
+      assert.equal(view['antennas.view'].length,0);
+      assert.equal(view['antennas.create'].length,1);
+      assert.ok(!JSON.stringify(view).includes(hidden));
+      return {...view['antennas.create'][0].request,confirm:true};
+    };
+    assert.equal((await read(watcher)).values['antennas.create'],undefined);
+    const first=await invitation();
+    assert.equal((await call('editDevice',first,watcher)).status,403);
+    assert.equal((await call('editDevice',first,nt)).status,403);
+    await admin(cancel);
+    assert.equal((await call('editDevice',first,registrar)).status,403);
+    await admin(offer);
+    await db.antennaNode.update({where:{id:node.id},data:{revision:{increment:1}}});
+    assert.equal((await read(registrar)).values['antennas.create'].length,0);
+    await admin(cancel);
+    await admin(offer);
+    const request=await invitation();
+    assert.equal((await call('editDevice',{...request,address:node.address},registrar)).status,400);
+    assert.equal((await call('editDevice',request,registrar)).status,200);
+    assert.equal((await call('editDevice',request,registrar)).status,403);
+    await assert.rejects(admin(cancel));
+    const accepted=(await read(registrar)).values;
+    assert.equal(accepted['antennas.create'].length,0);
+    assert.equal(accepted['antennas.view'].length,1);
+    assert.equal(accepted['antennas.view'][0].reading,null);
+    assert.equal(accepted['antennas.view'][0].removal,undefined);
+    const events=await db.managementEvent.findMany({where:{resource:node.id}});
+    assert.equal(events.filter(e=>e.action==='ANTENNA_REGISTER').length,1);
+    for(const item of [hidden,node.fingerprint,node.address]) assert.ok(!JSON.stringify([accepted,events]).includes(item));
+    assert.equal((await db.antennaNode.findUniqueOrThrow({where:{id:node.id}})).request,null);
+    assert.equal(accepted['antennas.view'][0].check,undefined);
+    const operator=await staff('checkradio',['antennas.view','antennas.monitor','antennas.testConnection'].map(k=>rule(k,['r1'])));
+    const check={...(await read(operator)).values['antennas.view'][0].check,confirm:true};
+    assert.equal(check.kind,'checkAntenna');
+    assert.equal((await call('editDevice',check,registrar)).status,403);
+    assert.equal((await call('editDevice',{...check,host:node.address},operator)).status,400);
+    assert.equal((await call('editDevice',check,operator)).status,200);
+    assert.equal((await call('editDevice',check,operator)).status,403);
+    assert.equal((await read(operator)).values['antennas.view'][0].checking,true);
+    const queued=await db.antennaNode.findUniqueOrThrow({where:{id:node.id}});
+    const {probeActor}=require('../src/server/owners/authority.ts');
+    const current=await authority(db,{token:operator,channel:'app'});
+    assert.equal(await probeActor(db,queued),current.member.userId);
+    await db.managementSession.update({where:{id:current.sessionId},data:{revokedAt:new Date()}});
+    await assert.rejects(probeActor(db,queued),/MANAGEMENT_DENIED/);
+    await db.antennaNode.update({where:{id:node.id},data:{nextCheck:new Date(0)}});
+    let contacts=0;
+    const noIO=async()=>{contacts++;throw Error('unexpected read')};
+    const {tick}=require('../src/server/antennas/worker.ts');
+    await tick(db,1,{ping:noIO,ssh:noIO,snmp:noIO,httpsStatus:noIO});
+    const refused=await db.antennaNode.findUniqueOrThrow({where:{id:node.id}});
+    assert.equal(refused.request,null);
+    assert.equal(refused.lease,null);
+    assert.equal(contacts,0);
+    assert.equal(await db.antennaEvent.count({where:{nodeId:node.id,code:'PROBE_DENIED'}}),1);
+    await db.antennaNode.update({where:{id:node.id},data:{latest:{checkedAt:Date.now(),reach:true,ssh:false,issue:'UNSUPPORTED',raw:hidden}}});
+    const afterCheck=(await read(registrar)).values['antennas.view'][0];
+    assert.equal(afterCheck.diagnostic.state,'unsupported');
+    assert.equal(afterCheck.reading,null);
+    assert.ok(!JSON.stringify(afterCheck).includes(hidden));
+    console.log('PASS F20 queued scoped read, revoked before worker dispatch, audited denial with zero transport calls');
+    console.log('PASS F19 F22 F29 local approved enrollment, canceled, superseded, wrong owner and replay denied, unsupported has no metrics, no raw credentials in response or audit');
+  }
+  {
+    const config='HADRAMOUT_STARLINK_INVENTORY';
+    const route={key:'wan13',endpoint:'192.168.100.113',deviceId:'ut01000000-00000000-00000013'};
+    process.env[config]=JSON.stringify([route]);
+    const areaId='dish-test-area';
+    await db.pppoeArea.create({data:{id:areaId,name:areaId}});
+    const dish=await db.starlinkTerminal.create({data:{name:'dish-local',site:'test',routerId:'r1',areaId,
+      wanPort:'WAN13',endpointKey:route.key}});
+    await admin({action:'bind',kind:'terminal',resourceId:dish.id,routerId:'r1',organizationId:a,confirm:true});
+    const operator=await staff('checkdish',['starlink.view','starlink.monitor','starlink.testConnection'].map(k=>rule(k,['r1'])));
+    const visible=async key=>(await read(key)).values['starlink.view'].find(r=>r.name===dish.name);
+    assert.equal((await visible(maintainer)).check,undefined);
+    const cmd={...(await visible(operator)).check,confirm:true};
+    assert.equal(cmd.kind,'checkTerminal');
+    const {checkTerminal}=require('../src/server/owners/dish-check.ts');
+    const credential=token=>({channel:'app',token});
+    let calls=0;
+    // No real host is contacted. Exercise the same service with a bound test transport.
+    const respond=async (host,expected)=>{
+      assert.equal(host,route.endpoint);
+      assert.equal(expected,route.deviceId);
+      calls++;
+      return {state:'diagnostics-verified',diagnostics:{id:expected,softwareVersion:'test.sw',
+        hardwareVersion:'test.hw',disablementCode:null,activeAlerts:null}};
+    };
+    assert.equal((await call('editDevice',{...cmd,host:route.endpoint},operator)).status,400);
+    for(const key of [nt,watcher,maintainer]) await assert.rejects(checkTerminal(credential(key),cmd,respond));
+    assert.equal(calls,0);
+    const res=await checkTerminal(credential(operator),cmd,async (...args)=>{
+      const r=await respond(...args);
+      r.diagnostics.id='another-device';
+      return r;
+    });
+    assert.equal(res.diagnostic,'unconfirmed');
+    const n=()=>db.starlinkReading.count({where:{terminalId:dish.id}});
+    assert.equal(await n(),0);
+    assert.equal((await checkTerminal(credential(operator),cmd,respond)).diagnostic,'verified');
+    const shown=await visible(operator);
+    assert.equal(shown.reading.software,'test.sw');
+    assert.equal(await n(),1);
+    assert.ok(!JSON.stringify(shown).includes(route.deviceId));
+    assert.ok(!JSON.stringify(shown).includes(route.endpoint));
+    const current=await authority(db,credential(operator));
+    await assert.rejects(checkTerminal(credential(operator),cmd,async (...args)=>{
+      const r=await respond(...args);
+      await db.managementSession.update({where:{id:current.sessionId},data:{revokedAt:new Date()}});
+      return r;
+    }),/MANAGEMENT_DENIED/);
+    assert.equal(calls,3);
+    assert.equal(await n(),1);
+    // Finish this isolated fixture through the real local detach operation.
+    // The shared-invoice scenario below must start with its original inventory.
+    const removal=(await visible(dev)).removal;
+    assert.equal(removal.id,dish.id);
+    assert.equal((await call('removeDevice',{...removal,confirm:true},dev)).status,200);
+    assert.equal(await visible(dev),undefined);
+    assert.equal(await n(),1);
+    delete process.env[config];
+    console.log('PASS F26 synthetic dish transport, wrong role, endpoint injection, mismatched device and revoked in-flight read denied, one verified reading only');
+  }
   console.log('PASS T06 two local device commands denied to finance, device operators and observer refused financial export');
   console.log('PASS T04 T60 T61 similar names and identical IP, restricted local detach, audit retained, no change to neighboring devices');
   {
@@ -1044,6 +1311,26 @@ async function main() {
   timings.sort((a,b)=>a-b);
   console.log('MEASURE 2 tenants 4 readers 100 reads duration ms',Math.round(performance.now()-begin),
     'p50/p95/p99 ms',...[49,94,98].map(i=>timings[i].toFixed(2)));
+  {
+    const ghail=await create();
+    const authorized=['gh1','gh2','gh3'];
+    await db.router.createMany({data:authorized.map((id,i)=>({id,name:id,shortname:id,
+      nasname:'192.0.2.'+(221+i),ipAddress:'192.0.2.'+(221+i),authMode:'radius',secret:randomUUID()}))});
+    const site=await network(ghail,'غيل بن يمين',authorized);
+    const who=await admin({...data,organizationId:ghail,person:{...person,username:'ghailmanager'},
+      policy:{...policy,grants:[rule('routers',[],[site]),rule('presence',[],[site])]}});
+    const cred=await db.$transaction(tx=>newSession(tx,who.userId,who.id,'app'));
+    const reading=await call('read',{},cred);
+    assert.equal(reading.status,200);
+    const snapshot=await reading.json();
+    assert.deepEqual(snapshot.info.routers.map(r=>r.id).sort(),authorized);
+    for(const routerId of ['r1','r3','r4']){
+      const other=await call('read',{routerId},cred);
+      assert.equal(other.status,403);
+    }
+    assert.equal((await call('stock',{batchCode:body.batchCode,page:1},cred)).status,403);
+    console.log('PASS C13 Ghail site exact three routers, other tenant stock and foreign routers denied');
+  }
   process.env.NETWORK_MANAGER_ENABLED = 'false';
   await assert.rejects(authority(db, { token: second, channel: 'web' }));
   assert.equal((await loginPolicy(db, card.code, '192.0.2.1')).kind, 'voucher');

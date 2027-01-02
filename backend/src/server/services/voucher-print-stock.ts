@@ -32,7 +32,7 @@ function versions(rows: Row[]) {
 function scopedWhere(scope: OperatorScope, routerId: string | null): Prisma.hotspotVoucherWhereInput {
   const access = intersectRouterScope(scope, routerId, 'routerId');
   if (!access.allowed) throw voucherInputError('لا تملك صلاحية طباعة كروت هذه الشبكة.', 'FORBIDDEN');
-  return { ...access.where, status: 'WAITING', firstLoginAt: null, lastUsedBy: null, orderId: null,
+  return { ...access.where, retiredAt:null, status: 'WAITING', firstLoginAt: null, lastUsedBy: null, orderId: null,
     OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] };
 }
 
@@ -82,14 +82,16 @@ export async function preparePrintStock(body: Record<string, unknown>, scope: Op
     return linked.get(row.profile.voucherTemplateId ?? '') ?? null;
   };
   const fallback=explicit || rows.every(r=>Boolean(resolveRowTemplate(r))) ? null :
-    await prisma.voucherTemplate.findFirst({where:{isActive:true,isDefault:true,routerId:null}, orderBy:{id:'asc'}, select}) ??
-    await prisma.voucherTemplate.findFirst({where:{isActive:true,isDefault:true}, orderBy:{id:'asc'}, select}) ??
-    await prisma.voucherTemplate.findFirst({where:{isActive:true},orderBy:[{createdAt:'desc'},{id:'asc'}], select});
+    await prisma.voucherTemplate.findFirst({where:{isActive:true,isDefault:true,routerId:null}, orderBy:{id:'asc'}, select});
+  const originals=body.format==='pdf'&&rows.some(r=>r.batchCode)
+    ? await (await import('./voucher-issue-layout')).pinnedStockDesigns(prisma,rows,false):null;
   const designs = new Map<string,DesignVersion>();
   const cache = new Map<string,DesignVersion>();
   for(const row of rows) {
-    const t=resolveRowTemplate(row)??fallback;
-    if(!t)throw voucherInputError('حدّد قالبًا نشطًا للكروت.');
+    const pinned=originals?.get(row.batchCode??'');
+    if(pinned&&explicit)throw voucherInputError('هذه الدفعة لها تصميم مثبت. اختر القالب التلقائي لاستعادة الأصل.');
+    const t=pinned??resolveRowTemplate(row)??fallback;
+    if(!t || (t.routerId && t.routerId!==row.routerId))throw voucherInputError('حدّد قالبًا نشطًا للكروت.');
     if(!cache.has(t.id)){
       const config=t.visualConfig as {size?:{width:number;height:number};a4?:Record<string,number>}|null;
       const grid=config?.size && pdfGrid(config.size.width,config.size.height,config.a4??{},body.paper==='58'||body.paper==='80');
@@ -112,6 +114,18 @@ export async function preparePrintStock(body: Record<string, unknown>, scope: Op
 
 export async function readPrintStock(body: Record<string, unknown>, scope: OperatorScope, routerId: string | null) {
   const where = scopedWhere(scope, routerId);
+  const networkId = body.networkId;
+  if (networkId !== undefined) {
+    if (typeof networkId !== 'string' || !networkId || networkId.trim()!==networkId || networkId==='all' || networkId.length>191)
+      throw voucherInputError('معرّف شبكة الطباعة غير صالح.');
+    const members = await prisma.radiusMember.findMany({
+      where:{networkId,...(!scope.isGlobal && {routerId:{in:scope.allowedRouterIds ?? []}})},select:{routerId:true},
+    });
+    const routers=members.map(m=>m.routerId);
+    if (!routers.length || (routerId && !routers.includes(routerId)))
+      throw voucherInputError('الشبكة غير متاحة أو الراوتر لا ينتمي للشبكة المحددة.');
+    where.routerId=routerId ?? {in:routers};
+  }
   if (body.createdOn !== undefined) where.createdAt = voucherCreationRange(body.createdOn);
   if (body.status && body.status !== 'all' && body.status !== 'WAITING') {
     throw voucherInputError('تُطبع فقط الكروت المتاحة للبيع. استخدم التقارير لعرض الحالات الأخرى.');
@@ -130,6 +144,7 @@ export async function readPrintStock(body: Record<string, unknown>, scope: Opera
       throw voucherInputError('حدد كروتًا صالحة للطباعة من الصفحة.');
     }
     selection = [...new Set<string>(body.codes)];
+    if(selection.length!==body.codes.length) throw voucherInputError('لا تكرر كرتًا في مهمة الطباعة.');
     where.AND = [{ code: { in: selection } }];
   }
   const rows = await prisma.hotspotVoucher.findMany({
@@ -151,6 +166,7 @@ export async function readPrintStock(body: Record<string, unknown>, scope: Opera
     where: { batchCode }, select: { issued: true, total: true },
   }) : null;
   return {
+    networkId:typeof networkId==='string'?networkId:null, excluded:rows.length-ready.length,
     requiredRouterIds: [...new Set(ready.map(row => row.routerId))],
     rows: ready, voucherCodes: selection ?? ready.map(v => v.code), stockVersions,
     issueProgress: progress && progress.issued < progress.total ? progress : undefined, batchCode,
@@ -184,7 +200,14 @@ export async function currentPrintStock(scope: OperatorScope | { agentId: string
 }
 
 export async function verifyPrintPart(scope: OperatorScope, id: string, routerId: string | null, index: number, codes: string[]) {
+  const job=voucherPrintJobManager.getJob(id,scope.userId,scope);
   const rows = await currentPrintStock(scope, routerId, codes);
+  if(job.networkId) {
+    const ids=[...new Set(rows.map(r=>r.routerId))];
+    if(ids.includes(null) || await prisma.radiusMember.count({
+      where:{networkId:job.networkId,routerId:{in:ids.filter((x):x is string=>!!x)}},
+    })!==ids.length) throw changed();
+  }
   voucherPrintJobManager.verifyStock(id, index, codes, versions(rows));
   return rows;
 }

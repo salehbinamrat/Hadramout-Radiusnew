@@ -118,7 +118,7 @@ export async function sample(
   let verifiedWebPort: number | undefined
   let web: boolean | null = null,
     sn: Awaited<ReturnType<typeof snmp>> | null = null
-  const backup = backupWanted(c, t, start, n.request)
+  const backup = n.request !== 'owner-probe' && backupWanted(c, t, start, n.request)
   // An unavailable database must defer this attempt before any I/O. Only
   // an actual policy denial may persist a BLOCKED state.
   try {
@@ -406,6 +406,24 @@ export async function tick(db: Db, concurrency = 4, transport: Collector = io, w
       if (!claim.count) return false
       try {
         const n = await db.antennaNode.findFirstOrThrow({ where: { id: row.id, lease } })
+        if (n.request === 'owner-probe') {
+          const { probeActor } = await import('../owners/authority.ts')
+          let actor: string
+          try {
+            actor = await probeActor(db, n)
+          } catch (error) {
+            if (!(error instanceof Error) || error.message !== 'MANAGEMENT_DENIED') throw error
+            await db.$transaction(async tx => {
+              const cleared = await tx.antennaNode.updateMany({
+                where: { ...row, lease, leaseUntil: { gt: new Date() }, request:n.request, requestedBy:n.requestedBy },
+                data: { request:null, requestedBy:null, lease:null, leaseUntil:null, nextCheck:new Date(Date.now()+60000) },
+              })
+              if (cleared.count) await audit(tx,n.id,'worker','PROBE_DENIED')
+            })
+            return false
+          }
+          return await sample(db, { ...n, requestedBy:actor }, transport, readCredentials)
+        }
         return await sample(db, n, transport, readCredentials)
       } catch (e) {
         const release = { lease: null, leaseUntil: null, nextCheck: new Date(Date.now() + 60000) }

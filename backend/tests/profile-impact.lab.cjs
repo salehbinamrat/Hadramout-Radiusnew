@@ -60,7 +60,11 @@ test('Preview profile edits, reject stale counts and retain records on incomplet
     assert.equal((await update(before.snapshot)).status,409);
     assert.equal((await remove(before.snapshot)).status,409);
     assert.equal((await remove(current.snapshot)).status,400);
-    assert.equal((await update(current.snapshot)).status,200);
+    assert.equal((await update(current.snapshot)).status,409);
+    assert.equal((await inspect()).speed,data.speed);
+    await db.hotspotVoucher.delete({where:{id}});
+    const free=await inspect();
+    assert.equal((await update(free.snapshot)).status,200);
     assert.equal((await inspect()).speed,'3M/4M');
     assert.equal((await update(current.snapshot)).status,409);
     const reprice=commissionPercent=>PUT(new Request(path,{method:'PUT',body:JSON.stringify({
@@ -71,9 +75,9 @@ test('Preview profile edits, reject stale counts and retain records on incomplet
     const priced=await db.hotspotProfile.findUniqueOrThrow({where:{id}});
     assert.deepEqual([priced.sellingPrice,priced.commissionBps,priced.resellerFee,priced.costPrice],[1000,1000,100,900]);
     assert.equal((await update((await inspect()).snapshot)).status,409);
-    await db.hotspotVoucher.delete({where:{id}});
     await db.voucherOrder.create({data:{id,orderNumber:id,profileId:id,customerName:id,customerPhone:'0',totalAmount:100}});
     assert.equal((await remove((await inspect()).snapshot)).status,409);
+    assert.equal((await reprice('15')).status,409);
     assert.equal(cleanup,0);
     await db.voucherOrder.delete({where:{id}});
     assert.equal((await remove((await inspect()).snapshot)).status,409);

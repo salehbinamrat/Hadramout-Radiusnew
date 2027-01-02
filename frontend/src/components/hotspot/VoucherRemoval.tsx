@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 export type RemovalTarget = {
   scope: 'selected'|'expired'|'filtered'|'batch';
   ids?: string[];
+  mode?: 'RETIRE_ONLY'|'AUTO';
   filters: Record<string,string|undefined>;
 };
 export type RemovalResult = {
@@ -21,6 +22,8 @@ export function VoucherRemoval({target,request,close,refresh,disabled=false}:{
   target:RemovalTarget; request:(data:object, signal:AbortSignal)=>Promise<RemovalResult>;
   close:()=>void; refresh:()=>void; disabled?:boolean;
 }) {
+  const [retain,setRetain] = useState(target.mode==='RETIRE_ONLY');
+  const mode=retain?'RETIRE_ONLY':'AUTO';
   const [result,setResult] = useState<RemovalResult>();
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
@@ -32,19 +35,29 @@ export function VoucherRemoval({target,request,close,refresh,disabled=false}:{
   useEffect(()=>{
     const ctrl = new AbortController();
     controller.current=ctrl;
+    locked.current=false;
+    setExpired(false);
+    setError('');
+    setResult(undefined);
     const timer=setTimeout(()=>setExpired(true),300000);
-    send.current({...target,action:'preview'},ctrl.signal).then(preview=>{
+    send.current({...target,mode,action:'preview'},ctrl.signal).then(preview=>{
       if(!ctrl.signal.aborted)setResult(preview);
     }).catch(e=>{if(!ctrl.signal.aborted)setError(e.message || 'تعذرت المعاينة')});
     return ()=>{ctrl.abort();clearTimeout(timer)};
-  },[target]);
+  },[target,mode]);
   async function confirm(){
     const signal=controller.current?.signal;
     if (!signal || signal.aborted || locked.current || disabled || expired || !result?.token || result.blocked) return;
     locked.current=true;
     setBusy(true);
     try {
-      const applied=await request({...target,action:'confirm',token:result.token},signal);
+      const payload={...target,mode,token:result.token};
+      const applied=await request({...payload,action:'confirm'},signal).catch(async error=>{
+        if(signal.aborted) throw error;
+        const receipt=await request({...payload,action:'result'},signal).catch(()=>null);
+        if(!receipt) throw error;
+        return {...result,...receipt,token:undefined};
+      });
       if (signal.aborted) return;
       if(!applied.target || applied.target !== result.target || applied.hard+applied.retired!==applied.target || applied.remaining!==0)
         throw Error('تعذر التحقق من النتيجة. حدّث القائمة قبل إعادة المحاولة.');
@@ -60,6 +73,10 @@ export function VoucherRemoval({target,request,close,refresh,disabled=false}:{
         <DialogTitle>{done?'نتيجة الإزالة':'معاينة إزالة الكروت'}</DialogTitle>
         <DialogDescription>{labels[target.scope]} · {done?'تم تحديث المخزون':'تسري المعاينة لخمس دقائق ولمرة واحدة'}</DialogDescription>
       </DialogHeader>
+      {!done && target.mode===undefined && <label className="flex items-center gap-2">
+        <input type="checkbox" checked={retain} disabled={busy} onChange={e=>{setResult(undefined);setRetain(e.target.checked)}} />
+        إزالة مع حفظ جميع السجلات دون حذف نهائي
+      </label>}
       {!result && !error && <p role="status">جارٍ التحقق من السجلات والصلاحيات…</p>}
       {result && <>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-xl bg-muted/60 p-3 text-sm">

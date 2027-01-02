@@ -4,12 +4,16 @@ import { resolveSessionOperatorScope } from '@/server/auth/resolve-operator-scop
 import { intersectRouterScope } from '@/server/auth/tenant-scope'
 import { prisma } from '@/server/db/client'
 import { POST as sendVouchers } from '../send-whatsapp/route'
+import { ArchiveReviewRequired } from '@/server/services/radius/radacct-retention'
 import { readVoucherBalance } from '@/server/services/radius/voucher-balance'
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const headers = { 'Cache-Control': 'private, no-store' }
   const auth = await requirePermission('vouchers.view')
   if (!auth.authorized) return auth.response
+  const grant = await requirePermission('vouchers.balance.view')
+  if (!grant.authorized) return grant.response
+  if (auth.userId !== grant.userId) return NextResponse.json({ error: 'تغيّر الحساب' }, { status: 403, headers })
   try {
     const operatorScope = await resolveSessionOperatorScope(auth.session)
     if (operatorScope.isDenied || !intersectRouterScope(operatorScope).allowed)
@@ -21,7 +25,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     if (!balance)
       return NextResponse.json({ error: 'تعذّر العثور على الكرت ضمن شبكاتك.' }, { status: 404, headers })
     return NextResponse.json({ balance }, { headers })
-  } catch {
+  } catch (err) {
+    if (err instanceof ArchiveReviewRequired)
+      return NextResponse.json({error:'بيانات المحاسبة المؤرشفة غير مكتملة أو متعارضة. يلزم مراجعتها.'}, {status:409, headers})
     return NextResponse.json({ error: 'تعذّر التحقق من رصيد الكرت.' }, { status: 503, headers })
   }
 }

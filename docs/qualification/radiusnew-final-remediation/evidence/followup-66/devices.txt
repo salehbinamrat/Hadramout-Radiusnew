@@ -1,0 +1,11 @@
+devices2.log  2027-01-01 22:15 UTC  03f914e604aae0aee3b10774ca041e8b668ec28b
+✔ isolated A B C A C B, operator and install boundaries, mismatch, duplicate account approval and selective clearing (1303.786911ms)
+PASS T57 fresh worker ignored archived node, no network reads, audit retained
+PASS R27 address reused with a new identity, no sample, lease, old command or timer inherited
+✔ ping-only registration, down x3, one recovery, no key entry or credentials sent on untrusted identity (533.472463ms)
+✔ simultaneous manual requests, loss after dispatch, confirmed count, missed and revoked timers (653.27493ms)
+✔ durable scoped batches: two dishes, one revoked credential, isolated retry and invoice-only delegation (997.439881ms)
+ℹ tests 4
+ℹ pass 4
+ℹ fail 0
+ℹ skipped 0

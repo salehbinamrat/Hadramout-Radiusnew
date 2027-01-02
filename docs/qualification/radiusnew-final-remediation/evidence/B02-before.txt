@@ -1,0 +1,5 @@
+013925a9af84ba382a09c82d35008035d280a904
+backend/tests/voucher-removal.lab.cjs · synthetic detail without current or summary
+AssertionError [ERR_ASSERTION]: B02 detailed history alone must block hard delete
+  actual: 1,
+  expected: 0,

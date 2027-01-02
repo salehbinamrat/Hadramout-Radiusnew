@@ -1,0 +1,236 @@
+المعرف	المعيار	الأولوية	الحالة	النتيجة وحدودها	الدليل	مرشح المقارنة، بصمات التشغيل في RUNS
+A01	50 كرتًا	P0	LAB_VERIFIED	SQL مع 9950، عرض وتحديد 500 و453 في Chromium واختبار مستقل لـ1005	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A02	100 كرت	P0	LAB_VERIFIED	SQL مع 9950، عرض وتحديد 500 و453 في Chromium واختبار مستقل لـ1005	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A03	200 كرت	P0	LAB_VERIFIED	SQL مع 9950، عرض وتحديد 500 و453 في Chromium واختبار مستقل لـ1005	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A04	500 كرت	P0	LAB_VERIFIED	SQL مع 9950، عرض وتحديد 500 و453 في Chromium واختبار مستقل لـ1005	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A05	1000 كرت	P0	LAB_VERIFIED	SQL مع 9950، عرض وتحديد 500 و453 في Chromium واختبار مستقل لـ1005	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A06	تحديد الصفحة المختلطة	P0	LAB_VERIFIED	SQL مع 9950، عرض وتحديد 500 و453 في Chromium واختبار مستقل لـ1005	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A07	تحديد المتاح فقط	P0	LAB_VERIFIED	SQL مع 9950، عرض وتحديد 500 و453 في Chromium واختبار مستقل لـ1005	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A08	9950 كرتًا وعشر صفحات	P0	LAB_VERIFIED	SQL مع 9950، عرض وتحديد 500 و453 في Chromium واختبار مستقل لـ1005	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A09	950 في الأخيرة	P0	LAB_VERIFIED	SQL مع 9950، عرض وتحديد 500 و453 في Chromium واختبار مستقل لـ1005	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A10	صفحات دون تكرار	P0	LAB_VERIFIED	SQL مع 9950، عرض وتحديد 500 و453 في Chromium واختبار مستقل لـ1005	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A11	1005 بأوقات متساوية	P0	LAB_VERIFIED	SQL مع 9950، عرض وتحديد 500 و453 في Chromium واختبار مستقل لـ1005	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A12	تغيير الشبكة	P0	LAB_VERIFIED	تصفير الاختيار في Chrome وفحص الحماية وتغير الجلسة داخل MariaDB	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A13	تغيير الراوتر	P0	LAB_VERIFIED	تصفير الاختيار في Chrome وفحص الحماية وتغير الجلسة داخل MariaDB	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A14	تغيير البحث	P0	LAB_VERIFIED	تصفير الاختيار في Chrome وفحص الحماية وتغير الجلسة داخل MariaDB	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A15	تغيير حجم الصفحة	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A16	حذف نهائي	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A17	سحب المستخدم	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A18	سحب المباع	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A19	سحب المطبوع	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A20	سحب المنتهي	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A21	سحب الموقوف	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A22	سحب المجمد	P0	LAB_VERIFIED	تصفير الاختيار في Chrome وفحص الحماية وتغير الجلسة داخل MariaDB	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A23	سحب النشط	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A24	37 منتهية مرتبطة	P0	LAB_VERIFIED	تطابق 37 قيدًا فرديًا. رفض حجز الرقم المحذوف. مطابقة بصمة المعاينة والأثر	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A25	دفعة مختلطة 1000	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A26	أكثر من 1000	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A27	أكثر من 2000	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A28	دفعة مباعة جزئيًا	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A29	طلب سابق	P0	LAB_VERIFIED	تصفير الاختيار في Chrome وفحص الحماية وتغير الجلسة داخل MariaDB	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A30	عمولة	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A31	تحويل مخزون	P0	LAB_VERIFIED	تصفير الاختيار في Chrome وفحص الحماية وتغير الجلسة داخل MariaDB	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A32	تسوية	P0	LAB_VERIFIED	تصفير الاختيار في Chrome وفحص الحماية وتغير الجلسة داخل MariaDB	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A33	تشابه PPPoE	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A34	منع إعادة الإصدار	P0	LAB_VERIFIED	تطابق 37 قيدًا فرديًا. رفض حجز الرقم المحذوف. مطابقة بصمة المعاينة والأثر	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A35	منع الاستئناف	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A36	نطاق فارغ	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A37	معرفات مكررة	P0	UNIT_VERIFIED	عقد الإدخال يرفض تكرار المعرف	evidence/checks.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A38	انتهاء التأكيد	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A39	تكرار التأكيد	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A40	تزامن التأكيد	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A41	تغيير الحالة	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A42	جلسة بعد المعاينة	P0	LAB_VERIFIED	تصفير الاختيار في Chrome وفحص الحماية وتغير الجلسة داخل MariaDB	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A43	تغيير الوجهة	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A44	سحب التفويض	P0	LAB_VERIFIED	تغيير التفويض منع التنفيذ واسترجاع النتيجة دون كتابة ثانية	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A45	فشل منتصف الكتابة	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A46	فقد الرد	P0	LAB_VERIFIED	تغيير التفويض منع التنفيذ واسترجاع النتيجة دون كتابة ثانية	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A47	تحديث العدد	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A48	سجل العملية	P0	LAB_VERIFIED	تطابق 37 قيدًا فرديًا. رفض حجز الرقم المحذوف. مطابقة بصمة المعاينة والأثر	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+A49	جميع المرشحات	P0	LAB_VERIFIED	طبقت المرشحات معًا في المعاينة والتنفيذ بحدود يوم عدن وأثبتت القيود المضادة استبعاد غير المطابق.	evidence/followup-66/stock.txt	42348f893c8a412f784fbe0f7ce2598cc47a8c9a
+A50	منع النجاح الصفري	P0	LAB_VERIFIED	اختبارات المعاملة والمخزون في voucher-removal.lab.cjs، دون ادعاء فصل ميداني	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B01	الجلسة الحالية	P0	LAB_VERIFIED	حماية المخزون أو فحص الرصيد. سجل مفرد ومرايا ومجاميع غير متطابقة	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B02	تفصيلي فقط	P0	LAB_VERIFIED	حماية المخزون أو فحص الرصيد. سجل مفرد ومرايا ومجاميع غير متطابقة	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B03	ملخص فقط	P0	LAB_VERIFIED	حماية المخزون أو فحص الرصيد. سجل مفرد ومرايا ومجاميع غير متطابقة	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B04	نسخة حالية وتفصيلية	P0	LAB_VERIFIED	حماية المخزون أو فحص الرصيد. سجل مفرد ومرايا ومجاميع غير متطابقة	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B05	تفصيل وملخص	P0	LAB_VERIFIED	حماية المخزون أو فحص الرصيد. سجل مفرد ومرايا ومجاميع غير متطابقة	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B06	ملخص ناقص	P0	LAB_VERIFIED	حماية المخزون أو فحص الرصيد. سجل مفرد ومرايا ومجاميع غير متطابقة	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B07	تعارض	P0	LAB_VERIFIED	حماية المخزون أو فحص الرصيد. سجل مفرد ومرايا ومجاميع غير متطابقة	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B08	منتظر مع جلسة	P0	LAB_VERIFIED	حماية المخزون أو فحص الرصيد. سجل مفرد ومرايا ومجاميع غير متطابقة	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B09	دون أول دخول	P0	LAB_VERIFIED	حماية المخزون أو فحص الرصيد. سجل مفرد ومرايا ومجاميع غير متطابقة	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B10	مالي دون جلسة	P0	LAB_VERIFIED	حماية المخزون أو فحص الرصيد. سجل مفرد ومرايا ومجاميع غير متطابقة	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B11	محاولة مصادقة	P0	LAB_VERIFIED	حماية المخزون أو فحص الرصيد. سجل مفرد ومرايا ومجاميع غير متطابقة	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B12	صفر مؤكد	P0	LAB_VERIFIED	قياس صفري مثبت، غياب القياس، نقص أحد الاتجاهين، وباقة غير محدودة مع منع إظهار رصيد افتراضي.	evidence/followup-66/stock.txt	42348f893c8a412f784fbe0f7ce2598cc47a8c9a
+B13	بيانات غائبة	P0	LAB_VERIFIED	قياس صفري مثبت، غياب القياس، نقص أحد الاتجاهين، وباقة غير محدودة مع منع إظهار رصيد افتراضي.	evidence/followup-66/stock.txt	42348f893c8a412f784fbe0f7ce2598cc47a8c9a
+B14	غير محدود	P0	LAB_VERIFIED	قياس صفري مثبت، غياب القياس، نقص أحد الاتجاهين، وباقة غير محدودة مع منع إظهار رصيد افتراضي.	evidence/followup-66/stock.txt	42348f893c8a412f784fbe0f7ce2598cc47a8c9a
+B15	عداد 32 بت	P0	LAB_VERIFIED	حزم UDP فعلية وSQL وأرصدة ومبيعات اصطناعية	evidence/failover.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B16	Gigawords	P0	LAB_VERIFIED	حزم UDP فعلية وSQL وأرصدة ومبيعات اصطناعية	evidence/failover.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B17	أكبر من العدد الآمن	P0	LAB_VERIFIED	تراكم واتجاهات فوق 4 GiB ودقة أكبر من 2^53	evidence/presence.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B18	Interim مكرر	P0	LAB_VERIFIED	تراكم واتجاهات فوق 4 GiB ودقة أكبر من 2^53	evidence/presence.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B19	Interim قديم	P0	LAB_VERIFIED	تراكم واتجاهات فوق 4 GiB ودقة أكبر من 2^53	evidence/presence.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B20	Stop مكرر	P0	LAB_VERIFIED	حزم UDP فعلية وSQL وأرصدة ومبيعات اصطناعية	evidence/failover.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B21	Stop بعد السحب	P0	LAB_VERIFIED	حزم UDP فعلية وSQL وأرصدة ومبيعات اصطناعية	evidence/failover.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B22	Start متأخر	P0	LAB_VERIFIED	Start معاد بعد توقف نهائي بقيت الهوية والتوقيت والعدادات ثابتة	evidence/failover.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B23	بيع مكرر	P0	LAB_VERIFIED	معاملة نقدية مكررة وعمولات ثابتة	evidence/agent-stock.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B24	عمولة مكررة	P0	LAB_VERIFIED	معاملة نقدية مكررة وعمولات ثابتة	evidence/agent-stock.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B25	سعر جديد	P0	LAB_VERIFIED	السعر المثبت 200 بعد تغيير التعرفة إلى 400	evidence/print-stock.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B26	نقل الراوتر	P0	LAB_VERIFIED	نقل بعد البيع و100 ريال محفوظة للجهة الأصلية	evidence/outage.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B27	نقل المشترك	P0	LAB_VERIFIED	1000 و500 في الواجهتين وCSV	evidence/owners-ui.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B28	الإيراد قبل وبعد	P0	LAB_VERIFIED	تساوي مجاميع عينة السجل المالي والاستهلاك قبل السحب وبعده	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B29	الاستهلاك قبل وبعد الترحيل	P0	LAB_VERIFIED	مقارنة آلية بعد الاستعادة والترقية	evidence/upgrade.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+B30	180 بايت وبيع واحد	P0	LAB_VERIFIED	حزم UDP فعلية وSQL وأرصدة ومبيعات اصطناعية	evidence/failover.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C01	مدير عام	P0	LAB_VERIFIED	تحقق حي من المسؤول داخل المعاملة	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C02	تعطيل المدير	P0	LAB_VERIFIED	تحقق حي من المسؤول داخل المعاملة	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C03	مشاهدة فقط	P0	LAB_VERIFIED	عينة HTTP مع MariaDB ونطاق عضوية حقيقي. راجع assertions في p0-owners.lab.cjs	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C04	حذف فردي	P0	LAB_VERIFIED	عينة HTTP مع MariaDB ونطاق عضوية حقيقي. راجع assertions في p0-owners.lab.cjs	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C05	سحب فردي مع الحفظ	P0	LAB_VERIFIED	عينة HTTP مع MariaDB ونطاق عضوية حقيقي. راجع assertions في p0-owners.lab.cjs	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C06	معرفان بتفويض فردي	P0	LAB_VERIFIED	عينة HTTP مع MariaDB ونطاق عضوية حقيقي. راجع assertions في p0-owners.lab.cjs	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C07	حذف جماعي	P0	LAB_VERIFIED	عينة HTTP مع MariaDB ونطاق عضوية حقيقي. راجع assertions في p0-owners.lab.cjs	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C08	المنتهية فقط	P0	LAB_VERIFIED	عينة HTTP مع MariaDB ونطاق عضوية حقيقي. راجع assertions في p0-owners.lab.cjs	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C09	الدفعة فقط	P0	LAB_VERIFIED	عينة HTTP مع MariaDB ونطاق عضوية حقيقي. راجع assertions في p0-owners.lab.cjs	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C10	حذف دون فصل	P0	LAB_VERIFIED	حذف فردي لمؤهل فقط. رُفضت الإزالة النشطة والفصل دون المنح المستقلة.	evidence/followup-66/owners.txt	4882cd341c356efd34394d04e9417170156e4655
+C11	فصل دون حذف	P0	LAB_VERIFIED	رفض طلب الفصل وحده كحق سحب، ورفض سحب نشط بلا إيقاف وفصل	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C12	نشط دون الإيقاف والفصل	P0	LAB_VERIFIED	رفض طلب الفصل وحده كحق سحب، ورفض سحب نشط بلا إيقاف وفصل	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C13	غيل بن يمين	P0	LAB_VERIFIED	غيل بن يمين بثلاثة راوترات مصطنعة فقط، مع رفض الراوترات ومخزون الجهة الأخرى.	evidence/followup-66/owners.txt	4882cd341c356efd34394d04e9417170156e4655
+C14	تريم والمكلا	P0	LAB_VERIFIED	عينة HTTP مع MariaDB ونطاق عضوية حقيقي. راجع assertions في p0-owners.lab.cjs	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C15	تريم فقط وكرت مشترك	P0	LAB_VERIFIED	عينة HTTP مع MariaDB ونطاق عضوية حقيقي. راجع assertions في p0-owners.lab.cjs	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C16	مالك آخر	P0	LAB_VERIFIED	عينة HTTP مع MariaDB ونطاق عضوية حقيقي. راجع assertions في p0-owners.lab.cjs	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C17	طلب مباشر	P0	LAB_VERIFIED	عينة HTTP مع MariaDB ونطاق عضوية حقيقي. راجع assertions في p0-owners.lab.cjs	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C18	سحب في الويب	P0	LAB_VERIFIED	بعد السحب رفض الطلب السابق ومسحت واجهة الويب	evidence/manager-activation.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C19	سحب في التطبيق	P0	BLOCKED	يلزم جهازا اختبار وتبديل الحساب أثناء سحب التفويض والانقطاع. فحص الخادم لا يثبت خلو الشاشة أو المخزن السابق.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+C20	انتهاء	P0	LAB_VERIFIED	عينة HTTP مع MariaDB ونطاق عضوية حقيقي. راجع assertions في p0-owners.lab.cjs	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C21	تبديل الحساب بالهاتف	P0	BLOCKED	يلزم جهازا اختبار وتبديل الحساب أثناء سحب التفويض والانقطاع. فحص الخادم لا يثبت خلو الشاشة أو المخزن السابق.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+C22	إلغاء الدور	P0	LAB_VERIFIED	عينة HTTP مع MariaDB ونطاق عضوية حقيقي. راجع assertions في p0-owners.lab.cjs	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C23	نقل الراوتر	P0	LAB_VERIFIED	عينة HTTP مع MariaDB ونطاق عضوية حقيقي. راجع assertions في p0-owners.lab.cjs	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C24	ملفات	P0	LAB_VERIFIED	عينة HTTP مع MariaDB ونطاق عضوية حقيقي. راجع assertions في p0-owners.lab.cjs	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C25	سجل التدقيق	P0	LAB_VERIFIED	سجل إزالة مقنّع بعد تفويض صريح مع رفض نطاق مشترك غير مأذون وعضوية أجنبية.	evidence/followup-66/owners.txt	4882cd341c356efd34394d04e9417170156e4655
+C26	إشعارات	P0	LAB_VERIFIED	عينة HTTP مع MariaDB ونطاق عضوية حقيقي. راجع assertions في p0-owners.lab.cjs	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C27	رصيد أجنبي	P0	LAB_VERIFIED	عينة HTTP مع MariaDB ونطاق عضوية حقيقي. راجع assertions في p0-owners.lab.cjs	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C28	طباعة خارج التفويض	P0	LAB_VERIFIED	عينة HTTP مع MariaDB ونطاق عضوية حقيقي. راجع assertions في p0-owners.lab.cjs	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C29	دفعة ناقصة	P0	LAB_VERIFIED	عينة HTTP مع MariaDB ونطاق عضوية حقيقي. راجع assertions في p0-owners.lab.cjs	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+C30	منع التوريث	P0	LAB_VERIFIED	قارئ المخزون العادي 403 ثم 200 بعد منح الرصيد ثم 403 بعد السحب. لا دور يرث المنحة الجديدة.	evidence/followup-66/stock.txt	42348f893c8a412f784fbe0f7ce2598cc47a8c9a
+D01	دخول صحيح	P0	LAB_VERIFIED	اختبار FreeRADIUS فعلي على مضيف معزول. NAS محاكى	evidence/failover.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D02	بيانات خاطئة	P0	LAB_VERIFIED	رفض بيانات الاعتماد وفقد قاعدة محلية واستعادتها	evidence/outage.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D03	منتهي	P0	LAB_VERIFIED	رفض الحزم لكل من انتهاء الصلاحية HR04 ونفاد البيانات HR02 والوقت HR03 والإيقاف HR13 والتجميد HR12	evidence/failover.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D04	نفاد البيانات	P0	LAB_VERIFIED	رفض الحزم لكل من انتهاء الصلاحية HR04 ونفاد البيانات HR02 والوقت HR03 والإيقاف HR13 والتجميد HR12	evidence/failover.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D05	نفاد المدة	P0	LAB_VERIFIED	رفض الحزم لكل من انتهاء الصلاحية HR04 ونفاد البيانات HR02 والوقت HR03 والإيقاف HR13 والتجميد HR12	evidence/failover.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D06	إيقاف	P0	LAB_VERIFIED	رفض الحزم لكل من انتهاء الصلاحية HR04 ونفاد البيانات HR02 والوقت HR03 والإيقاف HR13 والتجميد HR12	evidence/failover.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D07	تجميد	P0	LAB_VERIFIED	رفض الحزم لكل من انتهاء الصلاحية HR04 ونفاد البيانات HR02 والوقت HR03 والإيقاف HR13 والتجميد HR12	evidence/failover.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D08	سحب	P0	LAB_VERIFIED	اختبار FreeRADIUS فعلي على مضيف معزول. NAS محاكى	evidence/failover.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D09	راوتر آخر	P0	LAB_VERIFIED	اختبار FreeRADIUS فعلي على مضيف معزول. NAS محاكى	evidence/failover.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D10	شبكة أخرى	P0	LAB_VERIFIED	اختبار FreeRADIUS فعلي على مضيف معزول. NAS محاكى	evidence/failover.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D11	كرت مشترك	P0	LAB_VERIFIED	اختبار FreeRADIUS فعلي على مضيف معزول. NAS محاكى	evidence/failover.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D12	تزامن الدخول	P0	LAB_VERIFIED	خمس جولات UDP لكل تشغيل على مستمعين حقيقيين، قبول واحد ورفض HR10 وبيع واحد و180 بايت للجولة.	evidence/followup-66/radius.txt	f41a8bb08432fccf5995115b31e3a759659be977
+D13	جلسة واحدة من عدة	P0	IN_PROGRESS	اختبار خدمة الفصل مع MariaDB وUDP. استهداف سجل واحد، منع NAS الخاطئ وتعارض العنوان. يحتاج إثبات أثر الأمر على جلستين في RouterOS.	evidence/followup-66/disconnect.txt	03f914e604aae0aee3b10774ca041e8b668ec28b
+D14	NAS خاطئ	P0	IN_PROGRESS	اختبار خدمة الفصل مع MariaDB وUDP. استهداف سجل واحد، منع NAS الخاطئ وتعارض العنوان. يحتاج إثبات أثر الأمر على جلستين في RouterOS.	evidence/followup-66/disconnect.txt	03f914e604aae0aee3b10774ca041e8b668ec28b
+D15	إعادة IP	P0	IN_PROGRESS	اختبار خدمة الفصل مع MariaDB وUDP. استهداف سجل واحد، منع NAS الخاطئ وتعارض العنوان. يحتاج إثبات أثر الأمر على جلستين في RouterOS.	evidence/followup-66/disconnect.txt	03f914e604aae0aee3b10774ca041e8b668ec28b
+D16	إعادة معرّف الجلسة	P0	LAB_VERIFIED	اختبار FreeRADIUS فعلي على مضيف معزول. NAS محاكى	evidence/failover.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D17	إعادة تشغيل الراوتر	P0	BLOCKED	يلزم راوتر مختبري مخوّل لإعادة التشغيل وإزالة إعدادات الراديوس وإعادتها والتقاط المحاسبة.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+D18	توقف FreeRADIUS وعودته	P0	LAB_VERIFIED	اختبار FreeRADIUS فعلي على مضيف معزول. NAS محاكى	evidence/failover.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D19	توقف SQL وعودته	P0	LAB_VERIFIED	رفض بيانات الاعتماد وفقد قاعدة محلية واستعادتها	evidence/outage.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D20	فصل شبكة دون غيرها	P0	LAB_VERIFIED	أدلة SQL واختبارات خدمة، دورة فصل محاكاة	evidence/presence.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D21	حذف إعدادات RouterOS	P0	BLOCKED	يلزم راوتر مختبري مخوّل لإعادة التشغيل وإزالة إعدادات الراديوس وإعادتها والتقاط المحاسبة.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+D22	إعادة الربط	P0	LAB_VERIFIED	أدلة SQL واختبارات خدمة، دورة فصل محاكاة	evidence/presence.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D23	عشر دورات	P0	LAB_VERIFIED	أدلة SQL واختبارات خدمة، دورة فصل محاكاة	evidence/presence.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D24	ACK	P0	IN_PROGRESS	ACK وNAK للفصل وCoA والمهلة مع طرف FreeRADIUS صارم. لم يتوفر RouterOS لتأكيد توافق إصدار الجهاز.	evidence/followup-66/disconnect.txt	03f914e604aae0aee3b10774ca041e8b668ec28b
+D25	NAK	P0	IN_PROGRESS	ACK وNAK للفصل وCoA والمهلة مع طرف FreeRADIUS صارم. لم يتوفر RouterOS لتأكيد توافق إصدار الجهاز.	evidence/followup-66/disconnect.txt	03f914e604aae0aee3b10774ca041e8b668ec28b
+D26	مهلة الفصل	P0	IN_PROGRESS	ACK وNAK للفصل وCoA والمهلة مع طرف FreeRADIUS صارم. لم يتوفر RouterOS لتأكيد توافق إصدار الجهاز.	evidence/followup-66/disconnect.txt	03f914e604aae0aee3b10774ca041e8b668ec28b
+D27	Stop بعد ACK	P0	LAB_VERIFIED	نقل ACK محاكى، تحقق من Stop في MariaDB ومنع اختلاقه	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D28	ACK دون Stop	P0	LAB_VERIFIED	نقل ACK محاكى، تحقق من Stop في MariaDB ومنع اختلاقه	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D29	غياب صف مفتوح	P0	LAB_VERIFIED	نقل ACK محاكى، تحقق من Stop في MariaDB ومنع اختلاقه	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D30	سقوط العامل	P0	LAB_VERIFIED	إيقاف عملية العامل بعد الحجز، انتظار 120 ثانية حقيقية، عاملان بديلان ومحاولة واحدة وثبات الحسابات. النقل محاكى.	evidence/followup-66/stock.txt	42348f893c8a412f784fbe0f7ce2598cc47a8c9a
+D31	استعادة الحجز	P0	LAB_VERIFIED	إيقاف عملية العامل بعد الحجز، انتظار 120 ثانية حقيقية، عاملان بديلان ومحاولة واحدة وثبات الحسابات. النقل محاكى.	evidence/followup-66/stock.txt	42348f893c8a412f784fbe0f7ce2598cc47a8c9a
+D32	تعدد العمال	P0	LAB_VERIFIED	نقل ACK محاكى، تحقق من Stop في MariaDB ومنع اختلاقه	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D33	تراكم الفصل	P0	LAB_VERIFIED	121 مهمة و120 محاولة NAK متميزة وحجز واحد، عمر الأقدم 7200 ثانية و100 صف ظاهر. نقل محاكى.	evidence/followup-66/stock.txt	42348f893c8a412f784fbe0f7ce2598cc47a8c9a
+D34	عمر الطلب	P0	LAB_VERIFIED	121 مهمة و120 محاولة NAK متميزة وحجز واحد، عمر الأقدم 7200 ثانية و100 صف ظاهر. نقل محاكى.	evidence/followup-66/stock.txt	42348f893c8a412f784fbe0f7ce2598cc47a8c9a
+D35	منع Stop الوهمي	P0	LAB_VERIFIED	نقل ACK محاكى، تحقق من Stop في MariaDB ومنع اختلاقه	evidence/bench.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D36	74 حسابًا و80 جلسة	P0	LAB_VERIFIED	74 و80 وتغطية 1 من 1 في العينة ضمن التفويض	evidence/manager-activation.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D37	شبكتان منتظرتان	P0	LAB_VERIFIED	74 و80 وتغطية 1 من 1 في العينة ضمن التفويض	evidence/manager-activation.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D38	تعدد الجلسات	P0	LAB_VERIFIED	أدلة SQL واختبارات خدمة، دورة فصل محاكاة	evidence/presence.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D39	جميع الشبكات	P0	LAB_VERIFIED	74 و80 وتغطية 1 من 1 في العينة ضمن التفويض	evidence/manager-activation.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+D40	عدم إحياء الجلسات	P0	LAB_VERIFIED	أدلة SQL واختبارات خدمة، دورة فصل محاكاة	evidence/presence.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E01	عمود الرصيد	P1	LAB_VERIFIED	Chromium مع API محلية وبيانات اختبار. صور ضمن evidence	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E02	عمود الحالة	P1	LAB_VERIFIED	Chromium مع API محلية وبيانات اختبار. صور ضمن evidence	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E03	15 عمودًا	P1	LAB_VERIFIED	Chromium مع API محلية وبيانات اختبار. صور ضمن evidence	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E04	إخفاء الإجراءات	P1	LAB_VERIFIED	14 عمودًا للعرض و15 بالكامل وcolSpan مطابق. تأخير الرصيد السابق، قياس التمرير وموضع الرأس	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E05	colSpan	P1	LAB_VERIFIED	14 عمودًا للعرض و15 بالكامل وcolSpan مطابق. تأخير الرصيد السابق، قياس التمرير وموضع الرأس	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E06	رصيد الكرت الصحيح	P1	LAB_VERIFIED	Chromium مع API محلية وبيانات اختبار. صور ضمن evidence	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E07	التحميل عند الطلب	P1	LAB_VERIFIED	Chromium مع API محلية وبيانات اختبار. صور ضمن evidence	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E08	تبديل الرصيد سريعًا	P1	LAB_VERIFIED	14 عمودًا للعرض و15 بالكامل وcolSpan مطابق. تأخير الرصيد السابق، قياس التمرير وموضع الرأس	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E09	تمرير أفقي	P1	LAB_VERIFIED	14 عمودًا للعرض و15 بالكامل وcolSpan مطابق. تأخير الرصيد السابق، قياس التمرير وموضع الرأس	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E10	تثبيت الرأس	P1	LAB_VERIFIED	14 عمودًا للعرض و15 بالكامل وcolSpan مطابق. تأخير الرصيد السابق، قياس التمرير وموضع الرأس	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E11	أزرار الهاتف	P1	LAB_VERIFIED	Chromium مع API محلية وبيانات اختبار. صور ضمن evidence	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E12	RTL	P1	LAB_VERIFIED	Chromium مع API محلية وبيانات اختبار. صور ضمن evidence	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E13	ليلي ونهاري	P1	LAB_VERIFIED	Chromium مع API محلية وبيانات اختبار. صور ضمن evidence	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E14	360	P1	LAB_VERIFIED	Chromium مع API محلية وبيانات اختبار. صور ضمن evidence	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E15	390	P1	LAB_VERIFIED	Chromium مع API محلية وبيانات اختبار. صور ضمن evidence	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E16	412	P1	LAB_VERIFIED	Chromium مع API محلية وبيانات اختبار. صور ضمن evidence	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E17	768	P1	LAB_VERIFIED	Chromium مع API محلية وبيانات اختبار. صور ضمن evidence	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E18	1280	P1	LAB_VERIFIED	Chromium مع API محلية وبيانات اختبار. صور ضمن evidence	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E19	1920	P1	LAB_VERIFIED	Chromium مع API محلية وبيانات اختبار. صور ضمن evidence	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E20	بطاقات	P1	LAB_VERIFIED	Chromium مع API محلية وبيانات اختبار. صور ضمن evidence	evidence/removal.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E21	كرت واحد	P1	LAB_VERIFIED	توليد مستند لبطاقة واحدة وفك PDF والتحقق من صفحة واحدة وهوية البطاقة وغياب الوجهة الأجنبية.	evidence/followup-66/print.txt	4c911ac7bff2ea87d1bea0c45bbef93824372870
+E22	500 كرت	P1	LAB_VERIFIED	ملفات رقمية ومهمة مجزأة بنطاق شبكة، دون طباعة ورقية	evidence/print-stock.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E23	1000 كرت	P1	LAB_VERIFIED	ملفات رقمية ومهمة مجزأة بنطاق شبكة، دون طباعة ورقية	evidence/print-stock.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E24	التقسيم	P1	LAB_VERIFIED	ملفات رقمية ومهمة مجزأة بنطاق شبكة، دون طباعة ورقية	evidence/print-stock.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E25	الترتيب والتفرد	P1	LAB_VERIFIED	ملفات رقمية ومهمة مجزأة بنطاق شبكة، دون طباعة ورقية	evidence/print-stock.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E26	عزل شبكة	P1	LAB_VERIFIED	ملفات رقمية ومهمة مجزأة بنطاق شبكة، دون طباعة ورقية	evidence/print-stock.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E27	راوتر بعينه	P1	LAB_VERIFIED	ملفات رقمية ومهمة مجزأة بنطاق شبكة، دون طباعة ورقية	evidence/print-stock.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E28	دفعة ناقصة	P1	LAB_VERIFIED	الدفعة الناقصة لا تعرض الطباعة الكاملة	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E29	كرت مسحوب	P1	LAB_VERIFIED	رفض المخزون عند التحضير والمراجعة النهائية لكرت انتظار بعد سحبه مع الحفظ.	evidence/followup-66/stock.txt	42348f893c8a412f784fbe0f7ce2598cc47a8c9a
+E30	قالب الباقة	P1	LAB_VERIFIED	ملفات رقمية ومهمة مجزأة بنطاق شبكة، دون طباعة ورقية	evidence/print-stock.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+E31	QR	P1	LAB_VERIFIED	فك 504 رموز QR من 84 صفحة بدرجة 240 dpi، دون طباعة ورقية.	evidence/followup-66/print.txt	42b90cb3c9fd899e936e67527ce65083b23184f9
+E32	قراءة ورقية	P1	BLOCKED	يلزم ورق مطبوع وطابعة وماسح أو كاميرا هاتف. لم يُستبدل هذا الشرط بفك الرمز الرقمي.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+E33	فتح PDF	P1	LAB_VERIFIED	توليد مستند لبطاقة واحدة وفك PDF والتحقق من صفحة واحدة وهوية البطاقة وغياب الوجهة الأجنبية.	evidence/followup-66/print.txt	4c911ac7bff2ea87d1bea0c45bbef93824372870
+E34	فقد الاتصال	P1	LAB_VERIFIED	قطع HTTP على loopback بعد أربعة بايتات ثم استعادة المهمة نفسها وفتح المستند مع قيد إخراج واحد.	evidence/followup-66/print.txt	4c911ac7bff2ea87d1bea0c45bbef93824372870
+E35	إعادة الطباعة	P1	LAB_VERIFIED	ملفات رقمية ومهمة مجزأة بنطاق شبكة، دون طباعة ورقية	evidence/print-stock.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+F01	Flutter analyze	P1	BLOCKED	Flutter وDart غير متاحين هنا. تحليل بنية الملفات وحده لا يحقق الشرط.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+F02	وحدات Flutter	P1	BLOCKED	Flutter وDart غير متاحين هنا. تحليل بنية الملفات وحده لا يحقق الشرط.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+F03	Widget	P1	BLOCKED	Flutter وDart غير متاحين هنا. تحليل بنية الملفات وحده لا يحقق الشرط.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+F04	أجهزة فعلية	P1	BLOCKED	يلزم Flutter وجهاز مؤهل واختبار الاقتران وتطابق وظائف الويب والتطبيق.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+F05	خمسة APK	P1	BLOCKED	يلزم Android SDK وحزم سابقة موثقة وتوقيع معتمد وهاتف اختبار مع طابور تحصيل مصطنع.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+F06	معرّفات التطبيقات	P1	UNIT_VERIFIED	تطابقت ملفات Gradle الخمسة بالكامل مع 24.0.12 بما يشمل معرّفات الإصدار وشرط preview. لا يثبت هوية حزمة موقعة.	evidence/followup-66/mobile.txt	4882cd341c356efd34394d04e9417170156e4655
+F07	سلسلة التوقيع	P1	BLOCKED	يلزم Android SDK وحزم سابقة موثقة وتوقيع معتمد وهاتف اختبار مع طابور تحصيل مصطنع.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+F08	ترقية المحصل	P1	BLOCKED	يلزم Android SDK وحزم سابقة موثقة وتوقيع معتمد وهاتف اختبار مع طابور تحصيل مصطنع.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+F09	طابور المعاملات	P1	BLOCKED	يلزم Android SDK وحزم سابقة موثقة وتوقيع معتمد وهاتف اختبار مع طابور تحصيل مصطنع.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+F10	عدم توريث الدور	P1	LAB_VERIFIED	رفض حساب COLLECTOR صالح البيانات برمز 401 عبر قناتي تطبيق وويب مسؤول الشبكة. لا عضوية أو رمز جديد. لم تُختبر ترقية هاتف.	evidence/followup-66/owners.txt	4882cd341c356efd34394d04e9417170156e4655
+F11	QR لخمسة تطبيقات	P1	BLOCKED	يلزم Flutter وجهاز مؤهل واختبار الاقتران وتطابق وظائف الويب والتطبيق.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+F12	شهادة صحيحة	P1	BLOCKED	يلزم اختبار عميل Flutter على جهاز ضد هوية مختبرية وشهادة سليمة وأخرى مرفوضة ثم تجديد. اختبارات واجهة الخادم لا تكفي.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+F13	شهادة غير موثوقة	P1	BLOCKED	يلزم اختبار عميل Flutter على جهاز ضد هوية مختبرية وشهادة سليمة وأخرى مرفوضة ثم تجديد. اختبارات واجهة الخادم لا تكفي.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+F14	تجديد الشهادة	P1	BLOCKED	يلزم اختبار عميل Flutter على جهاز ضد هوية مختبرية وشهادة سليمة وأخرى مرفوضة ثم تجديد. اختبارات واجهة الخادم لا تكفي.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+F15	سحب دون اتصال	P1	BLOCKED	يلزم جهازا اختبار وتبديل الحساب أثناء سحب التفويض والانقطاع. فحص الخادم لا يثبت خلو الشاشة أو المخزن السابق.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+F16	FCM بعد السحب	P1	BLOCKED	يلزم هاتف Android وقناة FCM مختبرية وتشغيل WorkManager قبل السحب وبعده.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+F17	تبديل الحساب	P1	BLOCKED	يلزم جهازا اختبار وتبديل الحساب أثناء سحب التفويض والانقطاع. فحص الخادم لا يثبت خلو الشاشة أو المخزن السابق.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+F18	مهام مؤجلة	P1	BLOCKED	يلزم هاتف Android وقناة FCM مختبرية وتشغيل WorkManager قبل السحب وبعده.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+F19	إضافة هوائي	P1	IN_PROGRESS	إضافة إلى الجرد بعد دعوة من المدير لهوائي مسجّل مسبقًا. اختُبر الإلغاء وتغيّر الإصدار والعزل. يلزم تسجيل جهاز فعلي وإثبات مساره.	evidence/followup-66/owners.txt	4882cd341c356efd34394d04e9417170156e4655
+F20	اختبار الهوائي	P1	IN_PROGRESS	منح مستقل، طلب قراءة على جهاز مسجل وإبطال الجلسة قبل العامل مع صفر اتصالات. يلزم تحقق إيجابي على جهاز حقيقي.	evidence/followup-66/owners.txt	4882cd341c356efd34394d04e9417170156e4655
+F21	قراءة جهاز فعلي	P1	BLOCKED	يلزم هوائي مدعوم فعلي ومسار إدارة مخوّل وبصمة مؤكدة.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+F22	غير مدعوم	P1	IN_PROGRESS	قراءة UNSUPPORTED مصطنعة لم تتحول إلى مقاييس صفرية أو نجاح. يلزم جهاز غير مدعوم فعلي.	evidence/followup-66/owners.txt	4882cd341c356efd34394d04e9417170156e4655
+F23	عنوان مشترك	P1	LAB_VERIFIED	جرد محلي وتفويض ورفض متقاطع وفكّ اتصال محلي وحسب	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+F24	هوائي أجنبي	P1	LAB_VERIFIED	جرد محلي وتفويض ورفض متقاطع وفكّ اتصال محلي وحسب	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+F25	تسجيل صحن	P1	LAB_VERIFIED	جرد محلي وتفويض ورفض متقاطع وفكّ اتصال محلي وحسب	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+F26	قياس الصحن	P1	IN_PROGRESS	نقل محاكى لاختبار قبول القراءة المطابقة فقط وحجب الرد بعد سحب التفويض. لا إثبات لاتصال صحن فعلي.	evidence/followup-66/owners.txt	4882cd341c356efd34394d04e9417170156e4655
+F27	فك محلي	P1	LAB_VERIFIED	جرد محلي وتفويض ورفض متقاطع وفكّ اتصال محلي وحسب	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+F28	حقوق الأجهزة	P1	LAB_VERIFIED	جرد محلي وتفويض ورفض متقاطع وفكّ اتصال محلي وحسب	evidence/owners.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+F29	أسرار الجهاز	P1	IN_PROGRESS	لا عنوان أو بصمة أو مادة اعتماد في عينة رد المسؤول وسجل الدعوة. يلزم فحص اعتمادات جهاز حقيقي وملفات الأعطال.	evidence/followup-66/owners.txt	4882cd341c356efd34394d04e9417170156e4655
+F30	تطابق الهاتف والويب	P1	BLOCKED	يلزم Flutter وجهاز مؤهل واختبار الاقتران وتطابق وظائف الويب والتطبيق.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+G01	Prisma Schema	P0	LAB_VERIFIED	تحقق WASM بنفس بصمة المحرك و49 بصمة ترحيل. تعذر أمر CLI المباشر	evidence/checks.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+G02	بصمات الترحيل	P0	LAB_VERIFIED	تحقق WASM بنفس بصمة المحرك و49 بصمة ترحيل. تعذر أمر CLI المباشر	evidence/checks.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+G03	تثبيت فارغ	P0	LAB_VERIFIED	قاعدة مختبر فقط. مسارات SQL وفق التقرير دون تجريب محدّث الإنتاج	evidence/upgrade.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+G04	مسارات الترقية	P0	LAB_VERIFIED	قاعدة مختبر فقط. مسارات SQL وفق التقرير دون تجريب محدّث الإنتاج	evidence/upgrade.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+G05	ترقية تاريخ	P0	LAB_VERIFIED	قاعدة مختبر فقط. مسارات SQL وفق التقرير دون تجريب محدّث الإنتاج	evidence/upgrade.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+G06	انقطاع DDL	P0	LAB_VERIFIED	قاعدة مختبر فقط. مسارات SQL وفق التقرير دون تجريب محدّث الإنتاج	evidence/upgrade.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+G07	استعادة	P0	LAB_VERIFIED	قاعدة مختبر فقط. مسارات SQL وفق التقرير دون تجريب محدّث الإنتاج	evidence/upgrade.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+G08	رجوع آمن	P0	BLOCKED	يلزم مرشح موقّع وبيئة تحديث واسترجاع منفصلة. ما زال تحقق تصريح الصيانة يرفض هذا المرشح.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+G09	إقلاع Debian	P0	BLOCKED	يلزم ضيف Debian مع systemd وPM2 وNginx وتفويض إعادة التشغيل. لا تتوفر بيئة الضيف في هذه الجلسة.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+G10	استرداد الخدمات	P0	LAB_VERIFIED	FreeRADIUS وMariaDB محليان فقط، بلا إعادة تشغيل لنظام التشغيل	evidence/outage.txt	84e72c3d2b941f5f4f000c181f2abe7d9938cc72
+G11	PM2 وNginx	P0	BLOCKED	يلزم ضيف Debian مع systemd وPM2 وNginx وتفويض إعادة التشغيل. لا تتوفر بيئة الضيف في هذه الجلسة.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+G12	الصحة بعد التحديث	P0	BLOCKED	يلزم مرشح موقّع وبيئة تحديث واسترجاع منفصلة. ما زال تحقق تصريح الصيانة يرفض هذا المرشح.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+G13	ضغط متزامن	P0	IN_PROGRESS	545 دورة ضغط متزامنة مع RADIUS ومئة قراءة لأربع جهات طلب ضمن مالكين، دون تجربة ممتدة تجمع كل العمال في وقت واحد.	evidence/followup-66/radius.txt	398571d382c23aa5f7130b6d8d4476834b9d9d22
+G14	زمن الاستجابة	P0	LAB_VERIFIED	زمن خدمة القراءة في مختبر القائمة حتى 100 ألف. لا يشمل كل مسارات الضغط ولا يقرّ حدود الإنتاج.	evidence/followup-66/service-samples.json	524b3a192416dd7654a8ac4d5ce50feb64117582
+G15	مقارنة الأداء	P0	LAB_VERIFIED	القياس المتناوب على المصدر السابق والمرشح في مختبر القائمة حتى 100 ألف. لا يشمل كل مسارات الضغط ولا يقرّ حدود الإنتاج.	evidence/followup-66/service-samples.json	524b3a192416dd7654a8ac4d5ce50feb64117582
+G16	الذاكرة	P0	LAB_VERIFIED	عينات RSS وCPU لعملية Node في مختبر القائمة حتى 100 ألف. لا يشمل كل مسارات الضغط ولا يقرّ حدود الإنتاج.	evidence/followup-66/service-samples.json	524b3a192416dd7654a8ac4d5ce50feb64117582
+G17	الأقفال والاستعلامات	P0	LAB_VERIFIED	فروق عدادات انتظار InnoDB والاستعلامات البطيئة أثناء القراءة وخطط EXPLAIN في مختبر القائمة حتى 100 ألف. لا يشمل كل مسارات الضغط ولا يقرّ حدود الإنتاج.	evidence/followup-66/service-samples.json	524b3a192416dd7654a8ac4d5ce50feb64117582
+G18	استقرار ممتد	P0	IN_PROGRESS	تشغيل محدود متزامن في المختبر. يحتاج دورة مراقبة ممتدة بقياس الأعطال والذاكرة والطوابير والأقفال.	evidence/followup-66/radius.txt	398571d382c23aa5f7130b6d8d4476834b9d9d22
+G19	التوقيع	P0	BLOCKED	يلزم مرشح موقّع وبيئة تحديث واسترجاع منفصلة. ما زال تحقق تصريح الصيانة يرفض هذا المرشح.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655
+G20	التحديث اليدوي	P0	BLOCKED	يلزم مرشح موقّع وبيئة تحديث واسترجاع منفصلة. ما زال تحقق تصريح الصيانة يرفض هذا المرشح.	FIELD-66-AR.md	4882cd341c356efd34394d04e9417170156e4655

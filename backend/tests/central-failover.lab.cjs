@@ -5,7 +5,15 @@ const {once}=require('node:events');
 const {setTimeout:sleep}=require('node:timers/promises');
 let primary,backup;
 async function start(dir){
- const child=spawn('freeradius',['-f','-l','stdout','-d',dir,'-D',process.env.LAB_DICTIONARY],{stdio:'ignore'});
+ const child=spawn('freeradius',['-f','-l','stdout','-d',dir,'-D',process.env.LAB_DICTIONARY],{stdio:['ignore','pipe','ignore']});
+ // Never include packet attributes, SQL arguments or credentials in diagnostics.
+ child.stdout.on('data',chunk=>{
+   for(const line of chunk.toString().split('\n')){
+     if(!/error|deadlock|lock wait/i.test(line))continue;
+     const kind=line.match(/deadlock|lock wait|Record has changed|duplicate entry|failed to execute|connection refused|timeout|SQLSTATE/i);
+     if(kind)console.log('RADIUS_EVENT',kind[0],line.match(/\b(1020|1062|1205|1213)\b/)?.[0]??'');
+   }
+ });
  await sleep(1000);
  assert.equal(child.exitCode,null);
  return child;
@@ -49,7 +57,9 @@ async function main(){
  await db.transactionCategory.create({data:{id:'cat-income-hotspot',name:'Hotspot',type:'INCOME'}});
  const {generateVouchers}=require(process.cwd()+'/src/server/services/hotspot.service.ts');
  await db.hotspotProfile.create({data:{id:'test-profile',name:'LabTest',sellingPrice:100,costPrice:50,speed:'2M/2M',validityValue:1,validityUnit:'DAYS',sharedUsers:1,usageQuota:720n}});
- for (const [id,n] of [['branch',2],['unassigned',3]])await db.router.create({data:{id,name:id,shortname:id,ipAddress:'127.0.0.'+n,nasname:'127.0.0.'+n,secret:randomUUID(),isActive:true,authMode:'radius'}});
+ const addLabNas=(id,n)=>db.router.create({data:{id,name:id,shortname:id,ipAddress:'127.0.0.'+n,nasname:'127.0.0.'+n,secret:randomUUID(),isActive:true,authMode:'radius'}});
+ await addLabNas('branch',2);
+ if(process.env.LAB_SCENARIO!=='plan-pressure')await addLabNas('unassigned',3);
  const actor=await db.adminUser.create({data:{id:'fixture',username:'fixture',password:randomUUID(),role:'SUPER_ADMIN',name:'lab'}})
  for(const [name,id] of [['تريم','loopback-lab'],['المكلا','branch']]){
    await db.radiusNetwork.create({data:{id,name,ownerId:actor.id,createdBy:actor.id,members:{create:{routerId:id,assignedBy:actor.id}}}})
@@ -78,18 +88,52 @@ async function main(){
      'Acct-Session-Time = '+(oneWay?Math.floor(n/1048576):n),'Acct-Input-Octets = '+(n%4294967296),'Acct-Input-Gigawords = '+Math.floor(n/4294967296),'Acct-Output-Octets = '+(oneWay?0:2*n),'Framed-IP-Address = 192.0.2.8');
   const args=port=>['-d',process.env.FR,'-D',process.env.LAB_DICTIONARY,'-r','1','-t','4','-x','-S',process.env.LAB_SECRET_FILE+peer,'127.0.0.1:'+(port+(auth?0:1)),auth?'auth':'acct'];
   const input=lines.join('\n')+'\n';
+  if(dual && auth){
+    return new Promise((resolve,reject)=>{
+      const child=require('node:child_process').execFile('radclient',args(peer===1?38152:38252),{timeout:11000},(error,out)=>{
+        const result=out.match(/Received (Access-Accept|Access-Reject)/)?.[1];
+        if(!result) return reject(Error('Concurrent access reply missing'));
+        resolve({peer,result,admission:out.match(/\bClass = (0x[0-9a-f]+)/i)?.[1],
+          reason:out.match(/Reply-Message\s*=\s*"(HR\d{2})"/)?.[1]});
+      });
+      child.stdin.on('error',()=>{});
+      child.stdin.end(input);
+    });
+  }
   if(dual){
     assert.ok(!auth && !deny);
     return Promise.all([38152,38252].map(port=>new Promise((resolve,reject)=>{
       const proc=require('node:child_process').execFile('radclient',args(port),{timeout:11000},(err,out)=>{
-        if(err||!out.includes('Received Accounting-Response'))reject(Error('missing dual accounting response'));
+        if(err||!out.includes('Received Accounting-Response')){
+          console.error('DUAL_RECEIPT_FAILURE',{stage,port,clientStatus:err?.code,timeout:/No reply|timeout/i.test(out),
+            sent:out.includes('Sent Accounting-Request'),received:out.includes('Received Accounting-Response')});
+          reject(Error('missing dual accounting response'));
+        }
         else resolve();
       });
       proc.stdin.on('error',()=>{});
       proc.stdin.end(input);
     })));
   }
-  const request=port=>spawnSync('radclient',args(port),{input,encoding:'utf8',timeout:11000});
+  const request=port=>{
+    // Keep the full transcript off the log and independent of the debug
+    // pipe's buffering. Unlink before launch, bound reads, and still require
+    // the actual reply type, not just a successful process status.
+    const fs=require('node:fs');
+    const file=require('node:path').join(process.env.FR,'.reply-'+randomUUID());
+    const fd=fs.openSync(file,'wx+',0o600);
+    try {
+      fs.unlinkSync(file);
+      const result=spawnSync('radclient',args(port),{
+        input,encoding:'utf8',timeout:11000,stdio:['pipe',fd,'pipe'],
+      });
+      const bytes=fs.fstatSync(fd).size;
+      assert.ok(bytes<=1024*1024);
+      const data=Buffer.alloc(bytes);
+      assert.equal(fs.readSync(fd,data,0,bytes,0),bytes);
+      return {...result,stdout:data.toString('utf8')};
+    } finally { fs.closeSync(fd); }
+  };
   const began=performance.now();let reply=request(38152);
   if(!/Received (Access-Accept|Access-Reject|Accounting-Response)/.test(reply.stdout) && (primary.signalCode!==null || primary.exitCode!==null)){
    console.log('primary unavailable; authorized secondary');
@@ -97,7 +141,21 @@ async function main(){
   }
   const text=reply.stdout+reply.stderr;
   console.log('round trip',stage,Math.round(performance.now()-began),'ms');
-  if(!auth&&deny){assert.ok(!text.includes("Received Accounting-Response"));return}
+  if(!auth&&deny){
+    if(!/No reply/i.test(text)||reply.error||reply.signal)console.error('Missing verified timeout',{
+      stage,peer,status:reply.status,signal:reply.signal,system:reply.error?.code,received:/Received Accounting-Response/.test(text),
+      stdout:reply.stdout.length,stderr:reply.stderr.length,sent:/Sent Accounting-Request/.test(text)
+    });
+    assert.ok(!text.includes("Received Accounting-Response"));
+    assert.ok(/No reply/i.test(text) && !reply.signal && !reply.error,'No validated accounting timeout');
+    return;
+  }
+  if(!/Received (Access-Accept|Access-Reject|Accounting-Response)/.test(text)){
+   console.error('RADIUS response missing',stage,{peer,status:reply.status,signal:reply.signal,
+     sent:/Sent Accounting-Request/.test(text),received:/Received/.test(text),
+     timeout:/No reply|timeout/i.test(text),invalid:/invalid|malformed|failed/i.test(text),
+     clientError:reply.error?.code,stdoutBytes:reply.stdout.length,stderrBytes:reply.stderr.length});
+  }
   assert.equal(text.match(/Received ([\w-]+)/)?.[1],auth?(deny?'Access-Reject':'Access-Accept'):'Accounting-Response');
   if(deny){
     const tags=Array.from(text.matchAll(/Reply-Message\s*=\s*"(HR\d\d)"/g),m=>m[1]);
@@ -108,11 +166,193 @@ async function main(){
   const cap=text.match(/Mikrotik-Total-Limit\s*=\s*(\d+)/i)?.[1];
   console.log('NAS',peer,'remaining',cap);
   const high=Number(text.match(/Mikrotik-Total-Limit-Gigawords\s*=\s*(\d+)/i)?.[1]||0)
-  assert.equal(Number(cap)+high*4294967296,expectedLimit??(peer===1?720:180));
+  if(expectedLimit==='unlimited'){
+    assert.equal(cap,undefined);
+    assert.doesNotMatch(text,/Mikrotik-Total-Limit-Gigawords\s*=/i);
+  }else assert.equal(Number(cap)+high*4294967296,expectedLimit??(peer===1?720:180));
  }
  return text.match(/\bClass = (0x[0-9a-f]+)/i)?.[1]
  };
 
+
+ // Same private issuance and accounting assertions as the full outage lab.
+ async function privateFlow(other,origin,destination,rootScope,design,image){
+   const MiB=1048576;
+   const intent={kind:'routers',ids:[origin]};
+   const {createBatchPdf}=require('../src/server/services/voucher-batch-pdf.ts');
+   const {getDocumentProxy}=await import('unpdf');
+   process.env.TENANT_PLANS_ENABLED='true';
+   const {managePlans}=require('../src/server/owners/plans.ts');
+   const plan=payload=>managePlans({root:actor.id,organizationId:other},payload);
+   const privateArt=await db.voucherTemplate.create({data:{id:'private-art',name:'نموذج الجهة',htmlTemplate:'test',
+     routerId:origin,backgroundImage:'data:image/png;base64,'+image.toString('base64'),visualConfig:design}});
+   const targets=[origin,destination];
+   const input={title:'مشترك',price:500,fee:0,quota:String(1000*MiB),minutes:null,days:7,up:1,down:4,
+     kind:'routers',ids:targets,templateId:privateArt.id,templateVersion:privateArt.updatedAt.toISOString()};
+   const draft=await plan({op:'create',input});
+   const publish=p=>plan({op:'publish',profileId:p.profileId,revision:1,reason:'اختبار مركزي'});
+   await publish(draft);
+   const shared={kind:'routers',ids:targets};
+   const accepted=await previewScope(db,rootScope,shared);
+   const batchCode='BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
+   const request={scopeIntent:shared,scopeDigest:accepted.digest,routerId:accepted.primaryRouter,
+     extraRouterIds:accepted.extra,profileId:draft.profileId,batchCode,quantity:1,codeLength:10,voucherType:'same'};
+   await generateVouchers(request,{user:actor});
+   user=(await db.hotspotVoucher.findFirstOrThrow({where:{batchCode}})).code;
+   expected=undefined;expectedLimit=1000*MiB;session=randomUUID();
+   if(process.env.LAB_SCENARIO==='plan-pressure'){
+     // A configured local FreeRADIUS client is not sufficient proof of
+     // a known central NAS. First withhold registration, then register
+     // the same client without a membership in this edition.
+     assert.equal(await db.router.count({where:{nasname:'127.0.0.3'}}),0);
+     packet(3,'auth',0,undefined,true);
+     await addLabNas('unassigned',3);
+   }
+   packet(3,'auth',0,undefined,true);
+   assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),0);
+   assert.equal((await db.hotspotVoucher.findUniqueOrThrow({where:{code:user}})).firstLoginAt,null);
+   let background;
+   const large={...request,batchCode:'BATCH-'+randomUUID().replaceAll('-','').slice(0,24),quantity:1000,totalQuantity:1000,part:1};
+   if(process.env.V24_CONCURRENT==='yes'){
+     const start=performance.now();
+     background=Promise.all([generateVouchers(large,{user:actor}),generateVouchers(large,{user:actor})])
+       .then(results=>{
+         assert.deepEqual(results.map(r=>!!r.replayed).sort(),[false,true]);
+         console.log('MEASURE concurrent issue 1000 + replay ms',Math.ceil(performance.now()-start));
+       });
+   }
+   const admitted=packet(1,'auth');
+   if(process.env.LAB_SCENARIO==='plan-pressure')console.log('PASS D01 unregistered central NAS and registered out-of-scope NAS denied without activation or sale, known NAS accepted');
+   packet(2,'auth',0,undefined,true);
+   console.log('PASS D04 one Access-Accept before Start, other authorized NAS rejected, third NAS denied');
+   const issued=await db.hotspotVoucher.findUniqueOrThrow({where:{code:user}});
+   if(background){
+     await Promise.all([background,packet(1,'Start',0,admitted,false,true)]);
+     assert.equal(await db.hotspotVoucher.count({where:{batchCode:large.batchCode}}),1000);
+     console.log('PASS E03 1000 issued once across concurrent replay and dual Start');
+   }else packet(1,'Start',0,admitted);
+   if(background){
+     const started=performance.now();
+     const [pdf]=await Promise.all([createBatchPdf(rootScope,{profileId:draft.profileId,batchCode:large.batchCode,
+       totalQuantity:1000,reprint:false}),packet(1,'Interim-Update',300*MiB,admitted,false,true)]);
+     console.log('MEASURE 1000 PDF concurrent with dual Interim ms',Math.ceil(performance.now()-started),'bytes',pdf.length);
+     const proof=await getDocumentProxy(new Uint8Array(pdf));
+     try{
+       assert.equal(proof.numPages,167);
+       const codes=new Set((await db.hotspotVoucher.findMany({where:{batchCode:large.batchCode},select:{code:true}})).map(v=>v.code));
+       assert.equal(codes.size,1000);
+       for(let n=1;n<=proof.numPages;n++){
+         const words=(await (await proof.getPage(n)).getTextContent()).items.map(i=>i.str?.trim()).filter(Boolean);
+         assert.equal(words.filter(w=>codes.delete(w)).length,n===167?4:6);
+       }
+       assert.equal(codes.size,0);
+     }finally{await proof.loadingTask.destroy();}
+     console.log('PASS 1000 private PDF, 167 sheets of six, each original code once, concurrent dual Interim acknowledged');
+   }else packet(1,'Interim-Update',300*MiB,admitted);
+   packet(1,'Stop',300*MiB,admitted);
+   const newPlan=await plan({op:'edit',profileId:draft.profileId,revision:2,input:{...input,days:5,down:2,price:400,quota:String(600*MiB)}});
+   await publish(newPlan);
+   expectedLimit=700*MiB;session=randomUUID();
+   const roaming=packet(2,'auth');
+   packet(2,'Start',0,roaming);
+   packet(2,'Interim-Update',200*MiB,roaming);
+   packet(2,'Stop',200*MiB,roaming);
+   packet(2,'Stop',200*MiB,roaming);
+   expectedLimit=500*MiB;session=randomUUID();
+   if(background){
+     const firstUser=user;
+     const restricted=await plan({op:'create',input:{...input,ids:[origin],title:'مخصصة لنقطة واحدة'}});
+     await publish(restricted);
+     const narrow=await previewScope(db,rootScope,intent);
+     const single={...request,profileId:restricted.profileId,batchCode:'BATCH-'+randomUUID().replaceAll('-','').slice(0,24),
+       scopeIntent:intent,scopeDigest:narrow.digest,routerId:origin,extraRouterIds:[]};
+     await generateVouchers(single,{user:actor});
+     user=(await db.hotspotVoucher.findFirstOrThrow({where:{batchCode:single.batchCode}})).code;
+     const prepare=reprint=>createBatchPdf(rootScope,{profileId:single.profileId,batchCode:single.batchCode,totalQuantity:1,reprint});
+     const read=async bytes=>{
+       const doc=await getDocumentProxy(new Uint8Array(bytes));
+       try{
+         assert.equal(doc.numPages,1);
+         const values=(await (await doc.getPage(1)).getTextContent()).items.map(t=>t.str);
+         assert.ok(values.includes(user));
+         return values;
+       }finally{await doc.loadingTask.destroy();}
+     };
+     const before=await read(await prepare(false));
+     await plan({op:'archive',profileId:single.profileId,revision:2,reason:'اختبار إيقاف البيع'});
+     assert.deepEqual(await read(await prepare(true)),before);
+     assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),0);
+     session=randomUUID();expectedLimit=1000*MiB;
+     packet(2,'auth',0,undefined,true);
+     const active=packet(1,'auth');
+     packet(1,'Start',0,active);packet(1,'Stop',MiB,active);
+     assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
+     console.log('PASS L01 L09 private single NAS PDF and archived reprint retain code, no sale from output, second NAS denied, first allowed and one sale');
+     user=firstUser;session=randomUUID();expectedLimit=500*MiB;
+   }
+   process.env.TENANT_PLANS_ENABLED='false';
+   packet(1,'auth');
+   const retained=await db.hotspotVoucher.findUniqueOrThrow({where:{code:user},include:{profile:true}});
+   assert.ok(issued.expiresAt);
+   assert.deepEqual([retained.firstLoginAt,retained.expiresAt,retained.profileId,retained.profile.speed,retained.snapshotSellingPrice],
+     [issued.firstLoginAt,issued.expiresAt,draft.profileId,'1M/4M',500]);
+   assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
+   const consumed=await db.radacct.aggregate({where:{username:user},_sum:{acctinputoctets:true},_count:true});
+   assert.equal(consumed._sum.acctinputoctets,BigInt(500*MiB));
+   assert.equal(consumed._count,2);
+   console.log('PASS D02 immutable private edition, 1000 -> 700 -> 500 MiB, two sessions, one sale, expiry unchanged, new price 400 old 500');
+   if(process.env.LAB_SCENARIO==='plan-pressure'){
+     process.env.TENANT_PLANS_ENABLED='true';
+     async function admit(quota,minutes){
+       const edition=await plan({op:'create',input:{...input,quota:quota===null?null:String(quota),minutes}});
+       await publish(edition);
+       const ref='BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
+       await generateVouchers({...request,profileId:edition.profileId,batchCode:ref},{user:actor});
+       user=(await db.hotspotVoucher.findFirstOrThrow({where:{batchCode:ref}})).code;
+       expected=undefined;session=randomUUID();expectedLimit=quota??'unlimited';
+       const tag=packet(1,'auth');
+       assert.ok(tag);
+       packet(1,'Start',0,tag);
+       return tag;
+     }
+     const size=5120*MiB;
+     const high=await admit(size,null);
+     packet(1,'Stop',4100*MiB,high);
+     expectedLimit=1020*MiB;session=randomUUID();
+     packet(2,'auth');
+     const uncapped=await admit(null,null);
+     packet(1,'Stop',100*MiB,uncapped);
+     session=randomUUID();packet(2,'auth');
+     console.log('PASS D06 private 5 GiB limit, 4100 MiB accounting across 32 bits, 1020 MiB on second NAS, unlimited has no data cap on either');
+     for(const [quota,minutes,used,reason] of [[2,60,2,'HR02'],[100,1,60,'HR03'],[100,60,1,'HR04']]){
+       const tag=await admit(quota*MiB,minutes);
+       packet(1,'Stop',used*MiB,tag);
+       if(reason==='HR04')await db.hotspotVoucher.update({where:{code:user},data:{expiresAt:new Date(Date.now()-60000)}});
+       expected=reason;session=randomUUID();
+       packet(2,'auth',0,undefined,true);
+       assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
+     }
+     console.log('PASS D07 data exhausted first, time exhausted first, simulated calendar expiry first, distinct rejections and one sale each');
+   }
+
+
+ }
+ if(process.env.LAB_SCENARIO==='plan-pressure'){
+   assert.equal(process.env.V24_CONCURRENT,'yes');
+   process.env.NETWORK_MANAGER_ENABLED='true';
+   oneWay=true;
+   const {administer}=require('../src/server/owners/directory.ts');
+   const admin=x=>administer(actor.id,x);
+   const org=(await admin({action:'createOrg',name:'جهة اختبار التزامن'})).id;
+   for(const networkId of scopeIntent.ids)await admin({action:'adopt',organizationId:org,
+     networkId,legacyOwnerId:actor.id,reason:'اختبار التزامن',confirm:true});
+   const image=await require('sharp')({create:{width:320,height:160,channels:3,background:'#deefff'}}).png().toBuffer();
+   const items=['username','usageScope'].map((field,i)=>({field,id:field,x:1,y:2+i*9,
+     width:78,height:8,fontPt:9,color:'#112233',bold:true,align:'center',text:''}));
+   await privateFlow(org,'loopback-lab','branch',buildOperatorScope(actor),
+     {size:{width:80,height:22},mode:'same',fit:'cover',items,a4:{columns:2,rows:3,marginMm:5,gapMm:2}},image);
+   return;
+ }
  expected='HR05';invalid=true;
  packet(1,'auth',0,undefined,true);
  invalid=false;expected='HR12';
@@ -427,13 +667,39 @@ async function main(){
  expected=undefined;
  packet(1,'auth',0,undefined,true);
  for(let replay=0;replay<2;replay++) packet(1,'Stop',180,lease);
+ const beforeReplay=await db.radacct.findFirstOrThrow({where:{username:user}});
+ assert.ok(beforeReplay.acctstoptime);
+ packet(1,'Start',0,lease);
  const retiredUsage=await db.radacct.findMany({where:{username:user}});
+ assert.equal(retiredUsage[0].radacctid,beforeReplay.radacctid);
+ assert.deepEqual(retiredUsage[0].acctstoptime,beforeReplay.acctstoptime);
+ assert.equal(retiredUsage[0].acctsessiontime,beforeReplay.acctsessiontime);
+ assert.equal(retiredUsage[0].acctoutputoctets,beforeReplay.acctoutputoctets);
+ console.log('PASS B22 late Start after Stop retained session identity, terminal timestamp, time and output counters');
  assert.equal(retiredUsage.length,1);
  assert.ok(retiredUsage[0].acctstoptime);
  assert.equal(retiredUsage[0].acctinputoctets,180n);
  assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
  packet(1,'auth',0,undefined,true);
  console.log('PASS removal 10 FreeRADIUS active retired, new login denied, two late Stops settled at 180 bytes and one sale');
+ if(process.env.V24_CONCURRENT==='yes'){
+   for(let round=0; round<5; round++){
+     await freshCard('one-slot-'+round,200*MiB);
+     const results=await Promise.all([1,2].map(peer=>packet(peer,'auth',0,undefined,false,true)));
+     assert.deepEqual(results.map(r=>r.result).sort(),['Access-Accept','Access-Reject']);
+     const winner=results.find(r=>r.result==='Access-Accept');
+     assert.ok(winner.admission);
+     assert.equal(results.find(r=>r.result==='Access-Reject').reason,'HR10');
+     packet(winner.peer,'Start',0,winner.admission);
+     packet(winner.peer,'Stop',180,winner.admission);
+     const settled=await db.radacct.findMany({where:{username:user}});
+     assert.equal(settled.length,1);
+     assert.ok(settled[0].acctstoptime);
+     assert.equal(settled[0].acctinputoctets,180n);
+     assert.equal(await db.transaction.count({where:{reference:'VOUCHER-'+user}}),1);
+   }
+   console.log('PASS D12 five concurrent UDP access pairs, two FreeRADIUS listeners, one admission, HR10, 180 bytes and one sale per pair');
+ }
  await require('../src/server/middleware/rate-limit.ts').disconnectRateLimitStore();
  if (process.env.LAB_SCENARIO==='outage') {
    await freshCard('probe-off',200*MiB);
@@ -508,6 +774,9 @@ async function main(){
    assert.equal(await historic(org,origin,'auditafter'),'100');
    assert.equal(await historic(other,destination,'auditother'),'0');
    console.log('PASS R19 T23 AAA after transfer, 3 MiB two sessions one sale, historical 100 YER before and after, new organization 0');
+   // The transferred NAS and the receiving organization's own NAS now
+   // share an owner. Exercise the real post-auth lock before the first Start.
+   await privateFlow(other,origin,destination,rootScope,design,image);
    await require('../src/server/middleware/rate-limit.ts').disconnectRateLimitStore();
  }
 
@@ -515,4 +784,7 @@ async function main(){
 main().catch(error=>{
  console.error('LAB_FAILED',error.name,error.code||'',error.stack.split('\n').filter(line=>line.includes('central-failover.lab')).join(' '));
  process.exitCode=1;
-}).finally(async()=>{await Promise.all([stop(primary),stop(backup),db?.$disconnect()])});
+}).finally(async()=>{
+  await Promise.all([stop(primary),stop(backup),db?.$disconnect()]);
+  if(db)await require('../src/server/middleware/rate-limit.ts').disconnectRateLimitStore();
+});

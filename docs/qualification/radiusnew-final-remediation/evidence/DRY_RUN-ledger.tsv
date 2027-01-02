@@ -1,0 +1,7 @@
+mode	examined	matched	human_review	automatic_repairs	detail_without_total	unbound_total	mirrored	ppp_conflict	waiting_with_usage	waiting_sold	waiting_printed	ledger_review	missing_origin	owner_review	transfer_review	removal_mismatch
+DRY_RUN	9975	9926	49	0	1	1	1	1	4	2	3	39	0	0	0	0
+source_table	sessions	incomplete	invalid
+current	49	0	0
+detail	2	1	0
+unmatched_summaries
+0

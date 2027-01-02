@@ -1,0 +1,78 @@
+presence2.log  2027-01-01 22:15 UTC  03f914e604aae0aee3b10774ca041e8b668ec28b
+{"selected":"r1","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":1,"ready":1,"waiting":0,"state":"complete"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":1,"ready":1,"waiting":2,"state":"complete"}
+PASS accounting alert evidence excludes pending networks and separates stale records
+PASS A08 same local name separated across routers and services, two devices on one account
+PASS local service coverage, failed sibling, multi-router partial, late reply
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"all","accounts":74,"sessions":81,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":1,"ready":1,"waiting":1,"state":"complete"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":1,"waiting":1,"state":"partial"}
+{"selected":"all","accounts":74,"sessions":81,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":1,"waiting":1,"state":"partial"}
+{"selected":"all","accounts":74,"sessions":81,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":1,"waiting":1,"state":"partial"}
+{"selected":"all","accounts":74,"sessions":81,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":1,"waiting":1,"state":"partial"}
+{"selected":"all","accounts":74,"sessions":81,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":1,"waiting":1,"state":"partial"}
+{"selected":"all","accounts":74,"sessions":81,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":1,"waiting":1,"state":"partial"}
+{"selected":"all","accounts":74,"sessions":81,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":1,"waiting":1,"state":"partial"}
+{"selected":"all","accounts":74,"sessions":81,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":1,"waiting":1,"state":"partial"}
+{"selected":"all","accounts":74,"sessions":81,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":1,"waiting":1,"state":"partial"}
+{"selected":"all","accounts":74,"sessions":81,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":1,"waiting":1,"state":"partial"}
+{"selected":"all","accounts":74,"sessions":81,"reads":0,"failed":0,"linked":2,"ready":2,"waiting":1,"state":"complete"}
+{"selected":"all","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":2,"ready":1,"waiting":1,"state":"partial"}
+PASS A07 T49 ten isolated recoveries 74/81, ten link-down transitions 74/80 partial
+{"selected":"r1","accounts":74,"sessions":80,"reads":0,"failed":0,"linked":1,"ready":1,"waiting":0,"state":"complete"}
+PASS SQL reconciliation, two simulated reads, concurrent update protected, late delta 30
+
+mixed.log  2027-01-01 22:20 UTC  398571d382c23aa5f7130b6d8d4476834b9d9d22
+PASS R32 simultaneous Start/Interim/Stop on two listeners, one session, one sale, 18874368 B
+PASS T77 active manager HTTP 200 then 403, live AAA accepted on second NAS, one sale 7340032 B
+PASS D12 five concurrent UDP access pairs, two FreeRADIUS listeners, one admission, HR10, 180 bytes and one sale per pair
+{"cycles":545,"discarded":545,"elapsedMs":103785}
+
+outage5.log  2027-01-01 22:25 UTC  f41a8bb08432fccf5995115b31e3a759659be977
+PASS single voucher, authorized roaming and denied overlap, denied unassigned NAS, one sale, 2 closed sessions, same session ID, 240+480=720 B
+PASS RADIUS Gigawords 4299161600 B
+PASS R32 simultaneous Start/Interim/Stop on two listeners, one session, one sale, 18874368 B
+PASS R12 R13 simulated 2h and two empty reads, real re-entry 95 MiB, reused ID distinct Class, duplicate late Stop, 91 MiB and one sale
+PASS R25 two Node workers, same session 200 enabled and 403 disabled on both, RADIUS still active
+PASS T77 active manager HTTP 200 then 403, live AAA accepted on second NAS, one sale 7340032 B
+PASS B22 late Start after Stop retained session identity, terminal timestamp, time and output counters
+PASS removal 10 FreeRADIUS active retired, new login denied, two late Stops settled at 180 bytes and one sale
+PASS D12 five concurrent UDP access pairs, two FreeRADIUS listeners, one admission, HR10, 180 bytes and one sale per pair
+PASS R33 SQL unavailable no Accounting-Response, retransmit after restart, one closed row 2097152 B
+PASS R19 T23 AAA after transfer, 3 MiB two sessions one sale, historical 100 YER before and after, new organization 0
+
+outage6.log  2027-01-01 22:28 UTC  f41a8bb08432fccf5995115b31e3a759659be977
+PASS single voucher, authorized roaming and denied overlap, denied unassigned NAS, one sale, 2 closed sessions, same session ID, 240+480=720 B
+PASS RADIUS Gigawords 4299161600 B
+PASS R32 simultaneous Start/Interim/Stop on two listeners, one session, one sale, 18874368 B
+PASS R12 R13 simulated 2h and two empty reads, real re-entry 95 MiB, reused ID distinct Class, duplicate late Stop, 91 MiB and one sale
+PASS R25 two Node workers, same session 200 enabled and 403 disabled on both, RADIUS still active
+PASS T77 active manager HTTP 200 then 403, live AAA accepted on second NAS, one sale 7340032 B
+PASS B22 late Start after Stop retained session identity, terminal timestamp, time and output counters
+PASS removal 10 FreeRADIUS active retired, new login denied, two late Stops settled at 180 bytes and one sale
+PASS D12 five concurrent UDP access pairs, two FreeRADIUS listeners, one admission, HR10, 180 bytes and one sale per pair
+PASS R33 SQL unavailable no Accounting-Response, retransmit after restart, one closed row 2097152 B
+PASS R19 T23 AAA after transfer, 3 MiB two sessions one sale, historical 100 YER before and after, new organization 0
+
+outage7.log  2027-01-01 22:36 UTC  4882cd341c356efd34394d04e9417170156e4655
+PASS single voucher, authorized roaming and denied overlap, denied unassigned NAS, one sale, 2 closed sessions, same session ID, 240+480=720 B
+PASS RADIUS Gigawords 4299161600 B
+PASS R32 simultaneous Start/Interim/Stop on two listeners, one session, one sale, 18874368 B
+PASS R12 R13 simulated 2h and two empty reads, real re-entry 95 MiB, reused ID distinct Class, duplicate late Stop, 91 MiB and one sale
+PASS R25 two Node workers, same session 200 enabled and 403 disabled on both, RADIUS still active
+PASS T77 active manager HTTP 200 then 403, live AAA accepted on second NAS, one sale 7340032 B
+PASS B22 late Start after Stop retained session identity, terminal timestamp, time and output counters
+PASS removal 10 FreeRADIUS active retired, new login denied, two late Stops settled at 180 bytes and one sale
+PASS R33 SQL unavailable no Accounting-Response, retransmit after restart, one closed row 2097152 B
+PASS R19 T23 AAA after transfer, 3 MiB two sessions one sale, historical 100 YER before and after, new organization 0
+PASS 1000 -> 700 -> 500 MiB, 524288000 B, 500 seconds, one sale and activation

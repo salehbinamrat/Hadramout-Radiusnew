@@ -1,11 +1,45 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import type { Prisma, managementMembership } from '@prisma/client';
+import type { Prisma, managementMembership, antennaNode } from '@prisma/client';
 import type { OperatorScope } from '@/server/auth/tenant-scope';
 
 export type DB = Prisma.TransactionClient;
 export type Channel = 'app' | 'web';
 export const operations = [
+  'plans.view',
+  'plans.create',
+  'plans.edit',
+  'plans.clone',
+  'plans.publish',
+  'plans.unpublish',
+  'plans.archive',
+  'plans.delete',
+  'plans.assign_routers',
+  'plans.assign_networks',
+  'plans.assign_all_owned',
+  'plans.manage_pricing',
+  'plans.view_cost',
+  'plans.view_profit',
+  'plans.manage_commission',
+  'plans.manage_agents',
+  'plans.manage_channels',
+  'plans.manage_limits',
+  'plans.manage_templates',
+  'plans.manage_schedules',
+  'plans.view_statistics',
+  'plans.export',
+  'plans.view_history',
+  'plans.request_approval',
+  'templates.view',
+  'templates.create',
+  'templates.edit',
+  'templates.clone',
+  'templates.delete',
+  'templates.assign',
+  'templates.preview_pdf',
+  'templates.import',
+  'templates.export',
+  'templates.manage_layout',
   'presence',
   'routers',
   'subscribers.count',
@@ -25,6 +59,14 @@ export const operations = [
   'vouchers.disconnect',
   'vouchers.delete',
   'vouchers.retire',
+  'vouchers.balance.view',
+  'vouchers.delete.bulk',
+  'vouchers.retire.bulk',
+  'vouchers.delete.batch',
+  'vouchers.retire.batch',
+  'vouchers.retire.expired',
+  'vouchers.removal.history',
+
   'vouchers.archive',
   'vouchers.batch_history',
   'vouchers.print',
@@ -32,8 +74,16 @@ export const operations = [
   'vouchers.codes',
   'vouchers.qr',
   'antennas.view',
+  'antennas.create',
+  'antennas.testConnection',
+  'antennas.monitor',
+  'antennas.update',
   'antennas.remove',
   'starlink.view',
+  'starlink.monitor',
+  'starlink.testConnection',
+  'starlink.create',
+  'starlink.update',
   'starlink.remove',
   'notifications.receive',
   'notifications.view',
@@ -232,7 +282,11 @@ export async function authority(db: DB, credential: Credential, lock = false) {
       JOIN admin_users u ON u.id=m.userId WHERE s.digest=${digest} FOR UPDATE`;
     if (!row) deny();
   }
-  const s = await db.managementSession.findUnique({ where: { digest }, include: { membership: { include } } });
+  return liveAuthority(db, { digest }, channel);
+}
+
+async function liveAuthority(db: DB, where: Prisma.managementSessionWhereUniqueInput, channel: Channel) {
+  const s = await db.managementSession.findUnique({ where, include: { membership: { include } } });
   const now = new Date();
   if (!s || s.channel !== channel || s.revokedAt || s.expiresAt <= now) deny();
   const m = s.membership;
@@ -250,6 +304,29 @@ export async function authority(db: DB, credential: Credential, lock = false) {
   return { member: m, sessionId: s.id, channel, ...resolveGrants(m.grants, networks) };
 }
 export type Authority = Awaited<ReturnType<typeof authority>>;
+
+// Worker only. A queued read carries a non-secret audit reference. Never
+// persist a bearer credential or accept an event/session ID for API login.
+export async function probeActor(db: DB, node: Pick<antennaNode,
+  'id'|'routerId'|'revision'|'createdAt'|'fingerprint'|'requestedBy'|'request'>) {
+  enabled();
+  if (node.request!=='owner-probe' || !node.requestedBy) deny();
+  const event=await db.managementEvent.findUnique({where:{id:node.requestedBy}});
+  if(!event || event.action!=='ANTENNA_CHECK' || event.resource!==node.id ||
+    Date.now()-event.createdAt.getTime()>=120_000) deny();
+  const detail=z.object({session:id,channel:z.enum(['app','web']),routerId:id,revision:z.number().int()})
+    .strict().safeParse(event.evidence);
+  if(!detail.success || detail.data.revision!==node.revision || detail.data.routerId!==node.routerId) deny();
+  const ctx=await liveAuthority(db,{id:detail.data.session},detail.data.channel);
+  if(ctx.member.id!==event.membershipId || ctx.member.userId!==event.actorId ||
+     ctx.member.organizationId!==event.organizationId || ctx.member.version!==event.version) deny();
+  const binding=await db.managementResource.findUnique({where:{kind_resourceId:{kind:'antenna',resourceId:node.id}}});
+  if(!binding || binding.organizationId!==event.organizationId || binding.routerId!==node.routerId ||
+     binding.proof!==node.fingerprint+'@'+node.createdAt.toISOString()) deny();
+  for(const op of ['antennas.view','antennas.monitor','antennas.testConnection'] as const)
+    scoped(ctx,op,[node.routerId]);
+  return ctx.member.userId;
+}
 // Restrictions follow all stock and print paths, including the final PDF transaction.
 export function checkBatch(ctx: Authority, batchCode: string) {
   if (ctx.batchLimit && !ctx.batchLimit.includes(batchCode)) deny();
@@ -283,6 +360,7 @@ export function describe(ctx: Authority) {
     membership: ctx.member.id,
     version: ctx.member.version,
     orgVersion: ctx.member.organization.version,
+    plansEnabled: process.env.TENANT_PLANS_ENABLED==='true',
     expires: ctx.member.endsAt,
     ...(ctx.history?.length ? {history:ctx.history} : {}),
     rights: Object.fromEntries(ctx.rights),

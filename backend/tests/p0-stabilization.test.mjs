@@ -81,7 +81,11 @@ test('live and archive use one parameterized RepeatableRead query; retention can
   const service = usageSnapshot(async (sql, ...args) => {
     calls++;
     assert.match(sql.join('?'), /FROM radacct WHERE username = \?\s+UNION ALL[\s\S]+FROM radacct_usage_archive WHERE username = \?/);
-    assert.deepEqual(args, ['voucher', 'voucher']);
+    assert.match(sql.join('?'), /FROM radacct_archive a LEFT JOIN radacct l ON l.acctuniqueid=a.acctuniqueid/);
+    assert.match(sql.join('?'), /BINARY a.username<>BINARY \?/);
+    assert.match(sql.join('?'), /BINARY l.acctsessionid=BINARY a.acctsessionid/);
+    assert.match(sql.join('?'), /WHERE a.username=\? HAVING COUNT/);
+    assert.deepEqual(args, ['voucher', 'voucher', 'voucher', 'voucher']);
     return [
       {kind:'archive', archived_total_bytes: 15n, archived_input_bytes: 7n, archived_output_bytes: 8n, archived_session_time: 60},
       {...noSessions, session_count:1n, identities:1n, input_count:1n, output_count:1n,
@@ -134,7 +138,7 @@ test('admin and agent print rendering use independent profile templates and loca
   const calls = [];
   let scope;
   const service = load('backend/src/server/services/voucher-print.service.ts', {
-    '../../lib/print-sheet': load('backend/src/lib/print-sheet.ts',{'node:crypto':require('node:crypto')}),
+    '../../lib/print-sheet': load('backend/src/lib/print-sheet.ts',{'node:crypto':require('node:crypto'),'./voucher-sheet.ts':load('backend/src/lib/voucher-sheet.ts')}),
     'node:path':path, 'node:fs/promises':fs.promises,
     'next/server': { NextResponse: reply }, '@/lib/voucher-print-policy': print, '@/lib/radius-quota': quota,
     'qrcode': { toDataURL: async value => { calls.push(value); return 'data:image/png;base64,AA=='; } },
@@ -558,11 +562,14 @@ test('MariaDB adapter maps only the admin email index to an email conflict', () 
 });
 
 test('only a scoped voucher viewer can read a balance, never cached or inferred from a missing row', async () => {
-  let allowed = false, denied = false, lookups = 0;
+  class ArchiveReviewRequired extends Error {}
+  let allowed = false, denied = false, lookups = 0, balanceRight = false;
   const operator = { isGlobal: false, allowedRouterIds: ['west'] };
   const adapters = {
     'next/server': { NextResponse: reply },
     '@/server/middleware/api-auth': { requirePermission: async permission => {
+      if (permission === 'vouchers.balance.view') return balanceRight
+        ? { authorized: true, session: {} } : { authorized: false, response: { status: 403 } };
       assert.equal(permission, 'vouchers.view');
       return allowed ? { authorized: true, session: {} } : { authorized: false, response: { status: 401 } };
     } },
@@ -570,10 +577,12 @@ test('only a scoped voucher viewer can read a balance, never cached or inferred 
     '@/server/auth/tenant-scope': { intersectRouterScope: s => ({ allowed: s === operator }) },
     '@/server/db/client': { prisma: {} }, '../send-whatsapp/route': {},
     '@/server/services/voucher-deletion': {}, '@/server/services/agent-notification.service': {},
+    '@/server/services/radius/radacct-retention': { ArchiveReviewRequired },
     '@/server/services/radius/voucher-balance': { readVoucherBalance: async (_, scope, id) => {
       lookups++;
       assert.equal(scope, operator);
       if (id === 'other') return null;
+      if (id === 'archive') throw new ArchiveReviewRequired('private data');
       if (id === 'broken') throw new Error('private data');
       return { remainingBytes: '9007199254740993' };
     } },
@@ -582,6 +591,9 @@ test('only a scoped voucher viewer can read a balance, never cached or inferred 
   const get = id => route.GET({}, { params: Promise.resolve({ id }) });
   assert.equal((await get('card')).status, 401);
   allowed = true;
+  assert.equal((await get('card')).status, 403);
+  assert.equal(lookups, 0);
+  balanceRight = true;
   denied = true;
   assert.equal((await get('card')).status, 403);
   denied = false;
@@ -596,6 +608,10 @@ test('only a scoped voucher viewer can read a balance, never cached or inferred 
   assert.match(ok.headers['Cache-Control'], /no-store/);
   assert.equal(ok.body.balance.remainingBytes, '9007199254740993');
   assert.equal(lookups, 3);
+  const incomplete = await get('archive');
+  assert.equal(incomplete.status, 409);
+  assert.match(incomplete.headers['Cache-Control'], /no-store/);
+  assert.doesNotMatch(JSON.stringify(incomplete.body), /private data/);
 });
 
 test('central stock deletion routes never enqueue or invoke RouterOS account cleanup', () => {

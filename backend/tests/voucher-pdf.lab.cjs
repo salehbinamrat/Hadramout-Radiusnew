@@ -26,11 +26,28 @@ test('Image PDF, credentials, eligibility and permanent code reservation', async
     fontPt:10, color:'#112233', bold:true, align:'center', text:''
   }));
   const visualConfig = {size:{width:60,height:26},mode:'different',fit:'cover',items,a4:{columns:3,rows:2,gapMm:2,marginMm:5}};
+  const legacyBatch = 'BATCH-' + crypto.randomUUID().replaceAll('-','').slice(0,24);
+  const artwork = id + '-router';
   let codes = [];
   try {
     await db.voucherTemplate.create({data:{id,name:id,htmlTemplate:'test',backgroundImage:'data:image/png;base64,' + image.toString('base64'),visualConfig}});
     await db.hotspotProfile.create({data:{id,name:'باقة '+id,costPrice:150,sellingPrice:200,resellerFee:50,speed:'1M/2M',validityUnit:'DAYS',validityValue:7,voucherTemplateId:id}});
-    await generateVouchers({...request,quantity:7,part:1,voucherType:'different',codeLength:10,codeType:'numeric'}, { user:{id,username:id,role:'ADMIN'} });
+    const {issueLayout}=require('../src/server/services/voucher-issue-layout.ts');
+    const profile=await db.hotspotProfile.findUniqueOrThrow({where:{id}});
+    const preview=()=>issueLayout(db,profile,null,null,7,'different');
+    const original=await preview();
+    assert.deepEqual([original.summary.capacity,original.summary.pages,original.summary.last],[6,2,1]);
+    const submit=stamp=>generateVouchers({...request,quantity:7,part:1,voucherType:'different',codeLength:10,codeType:'numeric',
+      printLayout:{templateId:null,stamp}}, {user:{id,username:id,role:'ADMIN'}});
+    await db.voucherTemplate.update({where:{id},data:{name:id+'-updated'}});
+    await assert.rejects(submit(original.summary.stamp),{code:'CONFLICT'});
+    assert.equal(await db.voucherIssueBatch.count({where:{batchCode}}),0);
+    const accepted=await preview();
+    await submit(accepted.summary.stamp);
+    assert.ok((await submit(accepted.summary.stamp)).replayed);
+    await db.voucherTemplate.update({where:{id},data:{name:id+'-later'}});
+    assert.equal((await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode}})).printDesignId,accepted.designId);
+    console.log('PASS L07 stale design rolled back, fresh layout and replay pinned exactly one batch');
     const stock = await db.hotspotVoucher.findMany({where:{batchCode}});
     codes = stock.map(v=>v.code);
     assert.equal(new Set(codes).size,7);
@@ -82,15 +99,47 @@ test('Image PDF, credentials, eligibility and permanent code reservation', async
     const result = await importVoucherCsv(db,async()=>({success:true}),'code\n'+codes[0],{batchCode:id,profileId:id,routerId:null});
     assert.equal(result.success,0);
     await assert.rejects(db.$transaction(tx=>reserveFreeCodes(tx,new Map(),1,'hotspot-',()=>codes[0])),{code:'VALIDATION'});
+    // The renderer must detect a change to the association, even when neither
+    // image has changed and the revoked association was the only override.
+    await db.router.create({data:{id,name:id,shortname:id,nasname:'192.0.2.37',ipAddress:'192.0.2.37',secret:crypto.randomUUID(),authMode:'radius'}});
+    await db.voucherTemplate.create({data:{id:artwork,name:artwork,routerId:id,htmlTemplate:'test',
+      backgroundImage:'data:image/png;base64,'+image.toString('base64'),visualConfig}});
+    await db.hotspotProfile.update({where:{id},data:{voucherTemplateId:id}});
+    const mapping=await db.routerProfileTemplate.create({data:{routerId:id,profileId:id,templateId:artwork}});
+    const legacy={batchCode:legacyBatch,profileId:id,totalQuantity:1};
+    await generateVouchers({...legacy,routerId:id,quantity:1,part:1,codeLength:10,codeType:'numeric',voucherType:'different'},
+      {user:{id,username:id,role:'ADMIN'}});
+    const card=await db.hotspotVoucher.findFirstOrThrow({where:{batchCode:legacyBatch}});
+    codes.push(card.code);
+    const read=()=>db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:legacyBatch}});
+    let called=false;
+    await assert.rejects(createBatchPdf(scope,legacy,async tx=>{
+      called=true;
+      await tx.routerProfileTemplate.delete({where:{id:mapping.id}});
+    }),{code:'CONFLICT'});
+    assert.ok(called);
+    assert.equal((await read()).printCount,0);
+    assert.equal((await read()).printDesignId,null);
+    assert.equal(await db.voucherProtection.count({where:{voucherId:card.id,kind:'OUTPUT'}}),0);
+    const printed=await createBatchPdf(scope,legacy);
+    assert.equal(printed.subarray(0,5).toString(),'%PDF-');
+    const saved=await read();
+    assert.equal(saved.printCount,1);
+    assert.equal((await db.voucherPrintDesign.findUniqueOrThrow({where:{id:saved.printDesignId}})).name,artwork);
+    await db.routerProfileTemplate.delete({where:{id:mapping.id}});
+    assert.ok((await createBatchPdf(scope,{...legacy,reprint:true})).length>1000);
+    assert.equal((await read()).printDesignId,saved.printDesignId);
+    console.log('PASS P37-6 router mapping changed during PDF, no output claim, original artwork pinned on retry and reprint');
   } finally {
     await db.voucherProtection.deleteMany({where:{voucher:{profileId:id},kind:'OUTPUT'}});
     await db.radcheck.deleteMany({where:{username:{in:codes}}});
     await db.radusergroup.deleteMany({where:{username:{in:codes}}});
     await db.radgroupreply.deleteMany({where:{groupname:{in:codes.map(code=>'hotspot-'+id+'-'+code)}}});
     await db.hotspotVoucher.deleteMany({where:{profileId:id}});
-    await db.voucherIssueBatch.deleteMany({where:{batchCode}});
+    await db.voucherIssueBatch.deleteMany({where:{batchCode:{in:[batchCode,legacyBatch]}}});
     await db.hotspotProfile.deleteMany({where:{id}});
-    await db.voucherTemplate.deleteMany({where:{id}});
+    await db.voucherTemplate.deleteMany({where:{id:{in:[id,artwork]}}});
+    await db.router.deleteMany({where:{id}});
     await db.activityLog.deleteMany({where:{userId:id}});
     await db.$disconnect();
   }

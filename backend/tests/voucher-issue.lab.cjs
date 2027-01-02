@@ -11,7 +11,7 @@ test('M07 | resumable 2 × 2,000 numeric vouchers with collisions and lost ackno
   assert.equal(url.host, '127.0.0.1:3306');
   assert.equal(url.pathname, '/phase2_issue');
   assert.equal(url.search, '');
-  const db = new PrismaClient();
+  const db = new PrismaClient(require('../prisma/lab-driver.ts').labDriver());
   const id = 'issue'+crypto.randomUUID().slice(0,8);
   const batchCode = id+'-batch';
   const largeBatch = 'BATCH-' + rng.randomBytes(12).toString('hex');

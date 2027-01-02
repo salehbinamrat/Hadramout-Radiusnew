@@ -1,0 +1,11 @@
+voucher-export   2027-01-01 20:58 UTC
+cd5aa9127043a6452de14e66750fa6dce3071470 print changes through 6bf4b7d (pre-commit working tree)
+# PASS M09 same-count membership exchange / missing -> 0 / agent rename / login time refused with 409. Snapshot stable across pages and after nonmatching change.
+# PASS frozen PDF row and 3600 seconds in Excel.
+# PASS M09 10001 cards: bounded list of 100 in 231 ms, both formats refused oversized scope with 413 before writing a file.
+# PASS M09 MariaDB: 7 records -> 2 matched in list / PDF data / parsed ExcelJS workbook. Router, agent, batch, profile, status, literal SE_%, IDs, disabled and SOLD stock, snapshot 200 vs current 900 and missing price, 400/403/409 responses.
+# Subtest: tests/voucher-export.lab.cjs
+# tests 1
+# pass 1
+# fail 0
+# skipped 0

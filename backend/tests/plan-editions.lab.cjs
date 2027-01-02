@@ -1,0 +1,279 @@
+// Only scripts/central-failover.lab.sh, with a fresh disposable database.
+const assert=require('node:assert/strict');
+const {randomUUID}=require('node:crypto');
+const url=new URL(process.env.DATABASE_URL);
+assert.equal(url.host,'127.0.0.1:33953');
+assert.equal(url.pathname,'/phase_radsql');
+assert.equal(process.env.V24_DISPOSABLE_DB,'yes');
+process.env.NETWORK_MANAGER_ENABLED='true';
+process.env.TENANT_PLANS_ENABLED='true';
+process.env.REDIS_URL='redis://127.0.0.1:1';
+process.env.NEXTAUTH_SECRET=randomUUID();
+const {prisma:db}=require('../src/server/db/client.ts');
+const {administer}=require('../src/server/owners/directory.ts');
+const {authority,newSession,operations}=require('../src/server/owners/authority.ts');
+const {managePlans}=require('../src/server/owners/plans.ts');
+const {options,review,issue,split,pdf}=require('../src/server/owners/issuance.ts');
+const batch=()=> 'BATCH-'+randomUUID().replaceAll('-','').slice(0,24);
+const admin=x=>administer('root',x);
+const root=organizationId=>({root:'root',organizationId});
+async function run(){
+  await db.adminUser.create({data:{id:'root',username:'root',name:'مختبر',role:'SUPER_ADMIN',password:randomUUID()}});
+  const org=async name=>(await admin({action:'createOrg',name})).id;
+  const a=await org('المكلا وتريم'),b=await org('غيل بن يمين');
+  const ids=['r1','r2','r3','r4','r5','r6'];
+  await db.router.createMany({data:ids.map((id,i)=>({id,shortname:id,name:'محطة '+id,nasname:'192.0.2.'+(i+1),
+    ipAddress:'192.0.2.'+(i+1),authMode:'radius',secret:randomUUID()}))});
+  const network=async(organizationId,routerIds,name)=>(await admin({action:'network',organizationId,name,routerIds,confirm:true})).id;
+  const tarim=await network(a,['r1'],'تريم'),mukalla=await network(a,['r2','r3'],'المكلا');
+  const away=await network(b,ids.slice(3),'غيل بن يمين');
+  await db.sessionObservation.createMany({data:ids.filter(i=>i!=='r3').map(routerId=>({routerId,kind:'acct-insert',readAt:new Date()}))});
+  async function staff(username,routers,rights=operations.filter(k=>k.startsWith('plans.')||k.startsWith('vouchers.')||k.startsWith('templates.')),organizationId=a){
+    const member=await admin({action:'save',organizationId,person:{username,name:'مشرف',password:randomUUID()},futureConfirmed:true,
+      policy:{web:true,app:true,active:true,startsAt:'2020-01-01T00:00:00.000Z',endsAt:null,
+        grants:rights.map(operation=>({operation,routers,networks:[],all:false}))}});
+    return {channel:'app',token:await db.$transaction(tx=>newSession(tx,member.userId,member.id,'app'))};
+  }
+  const cred=await staff('manager',['r1','r2','r3']),actor={credential:cred},ctx=await authority(db,cred);
+  const part={credential:await staff('limited',['r1'])};
+  const image=await require('sharp')({create:{width:30,height:12,channels:3,background:'#caefe6'}}).png().toBuffer();
+  const template=await db.voucherTemplate.create({data:{id:'art',name:'تصميم أصلي',htmlTemplate:'fixture',routerId:'r1',
+    backgroundImage:'data:image/png;base64,'+image.toString('base64'),
+    visualConfig:{size:{width:50,height:19},mode:'same',fit:'fill',a4:{columns:4,rows:15,marginMm:5,gapMm:0},
+      items:[{id:'n',field:'username',x:1,y:3,width:48,height:10,fontPt:12,color:'#112233',bold:true,align:'center',text:''}]}}});
+  const move={action:'transfer',organizationId:a,sourceNetworkId:tarim,targetNetworkId:away,routerIds:['r1'],reason:'مراجعة الملكية'};
+  await assert.rejects(admin(move));
+  assert.equal((await db.radiusMember.findFirstOrThrow({where:{routerId:'r1'}})).networkId,tarim);
+  console.log('PASS cross-organization transfer with bound artwork denied');
+  const input={title:'500',price:500,quota:'3000000000',minutes:null,days:7,up:1,down:4,fee:0,kind:'routers',ids:['r1','r2'],
+    templateId:template.id,templateVersion:template.updatedAt.toISOString()};
+  const make=(actor,input)=>managePlans(actor,{op:'create',input});
+  const change=(actor,plan,op,revision=1)=>managePlans(actor,{op,profileId:plan.profileId,revision,reason:'اختبار الإصدار'});
+  const first=await make(actor,input);
+  const solo=await make(actor,{...input,ids:['r1']});
+  const other={...input,ids:['r4'],templateId:undefined,templateVersion:undefined};
+  await assert.rejects(make(actor,other));
+  await assert.rejects(make(actor,{...input,ids:[]}));
+  await assert.rejects(make(actor,{...input,ids:['r3']}));
+  const variant=async(routerId,name,columns)=>{
+    const t=await db.voucherTemplate.create({data:{id:randomUUID(),routerId,name,htmlTemplate:'fixture',backgroundImage:template.backgroundImage,
+      visualConfig:{...template.visualConfig,a4:{columns,rows:1,marginMm:5,gapMm:0}}}});
+    return {templateId:t.id,templateVersion:t.updatedAt.toISOString()};
+  };
+  const artB=await variant('r4','غيل بن يمين',2);
+  await assert.rejects(make(actor,{...input,...artB}));
+  const foreign=await make(root(b),{...other,...artB});
+  assert.notEqual(foreign.profileId,first.profileId);
+  await change(root(b),foreign,'publish');
+  await assert.rejects(change(part,first,'publish'));
+  await assert.rejects(change(actor,first,'publish'));
+  await change(actor,first,'request_approval');
+  await change(root(a),first,'publish',2);
+  const rules={direct:true,maxMbps:8,maxDays:7,minPrice:100,maxPrice:1000,maxFee:100,maxBytes:'5000000000',allowUnlimited:false};
+  await managePlans(root(a),{op:'policy',revision:0,rules});
+  await change(actor,solo,'publish');
+  const list=await managePlans(part,{op:'list'});
+  assert.deepEqual(list.plans.map(p=>p.profileId),[solo.profileId]);
+  assert.equal(list.plans[0].capacity,60);
+  assert.equal((await managePlans(actor,{op:'list'})).plans.length,2);
+  assert.equal((await options(ctx)).profiles.length,2);
+  const one={kind:'routers',ids:['r1']},both={kind:'routers',ids:['r1','r2']};
+  await assert.rejects(review(db,ctx,both,solo.profileId,1));
+  await assert.rejects(review(db,ctx,one,foreign.profileId,1));
+  await assert.rejects(review(db,ctx,{kind:'routers',ids:[]},solo.profileId,1));
+  console.log('PASS A01 A04 B01 B02 B05 two owners, three 500 editions, no empty or extra target, scoped approval');
+  const create=async(p,total,intent,live=ctx,session=cred)=>{
+    const q=await review(db,live,intent,p.profileId,total);
+    const req={batchCode:batch(),intent,profileId:p.profileId,total,digest:q.digest};
+    for(let part=1;part<=Math.ceil(total/2000);part++)await issue(live,session,{...req,part});
+    assert.equal((await issue(live,session,{...req,part:1})).replayed,true);
+    return req;
+  };
+  const {previewEdition}=require('../src/server/owners/plan-preview.ts');
+  const requestPdf={op:'preview_pdf',profileId:solo.profileId,revision:2};
+  const inventory=()=>Promise.all([db.hotspotVoucher.count(),db.transaction.count(),db.radcheck.count(),db.radacct.count(),db.voucherIssueBatch.count()]);
+  const baseline=await inventory();
+  const proof=await previewEdition(part,requestPdf);
+  assert.equal(proof.headers.get('content-type'),'application/pdf');
+  assert.equal(proof.headers.get('cache-control'),'private, no-store');
+  const sample=Buffer.from(await proof.arrayBuffer());
+  assert.equal(sample.subarray(0,5).toString(),'%PDF-');
+  await assert.rejects(previewEdition(part,{...requestPdf,profileId:first.profileId,revision:3}));
+  await assert.rejects(previewEdition(root(b),requestPdf));
+  assert.deepEqual(await inventory(),baseline);
+  if(process.env.SHEET_PROOFS)require('node:fs').writeFileSync(require('node:path').join(process.env.SHEET_PROOFS,'edition-preview.pdf'),sample);
+  console.log('PASS F02 F04 F06 F07 private edition PDF, rejected wrong owner and partial grant, unchanged card, ledger, RADIUS, batch counts');
+  const small=await create(first,3,one);
+  const counter=async()=> (await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:small.batchCode}})).printCount;
+  const afterIssue=await inventory();
+  assert.equal(await counter(),0);
+  process.env.VOUCHER_PDF_ENABLED='false';
+  await assert.rejects(pdf(ctx,cred,{batchCode:small.batchCode,reprint:false}),/PDF/);
+  assert.deepEqual(await inventory(),afterIssue);
+  assert.equal(await counter(),0);
+  delete process.env.VOUCHER_PDF_ENABLED;
+  const file=await pdf(ctx,cred,{batchCode:small.batchCode,reprint:false});
+  assert.equal(await counter(),1);
+  await previewEdition(part,requestPdf);
+  assert.equal(await counter(),1);
+  assert.deepEqual(await inventory(),afterIssue);
+  console.log('PASS F07 J01 PDF disabled after issue preserved inventory and zero preparations, same batch recovered, preview did not increment one');
+  assert.equal(file.subarray(0,5).toString(),'%PDF-');
+  const {extractText,getDocumentProxy}=await import('unpdf');
+  async function verifyFile(batchCode,bytes,pages,count){
+    const result=await extractText(new Uint8Array(bytes));
+    assert.equal(result.totalPages,pages);
+    const codes=(await db.hotspotVoucher.findMany({where:{batchCode},select:{code:true}})).map(c=>c.code);
+    assert.equal(codes.length,count);
+    // extractText concatenates adjacent labels. Require one native text
+    // object per credential and match the DB, without logging any code.
+    const doc=await getDocumentProxy(new Uint8Array(bytes));
+    const found=[];
+    try{
+      for(let i=1;i<=doc.numPages;i++){
+        const page=await doc.getPage(i);
+        for(const item of (await page.getTextContent()).items)if(item.str?.trim())found.push(item.str);
+      }
+    }finally{await doc.loadingTask.destroy();}
+    assert.ok(found.length===count&&new Set(found).size===count&&codes.every(v=>found.includes(v)));
+    return codes;
+  }
+  const secondCred=await staff('other-manager',['r4'],undefined,b);
+  const second=await authority(db,secondCred);
+  const foreignIntent={kind:'routers',ids:['r4']};
+  const fq=await review(db,second,foreignIntent,foreign.profileId,3);
+  assert.equal(fq.print.capacity,2);
+  const otherBatch=batch();
+  await issue(second,secondCred,{batchCode:otherBatch,intent:foreignIntent,profileId:foreign.profileId,total:3,digest:fq.digest,part:1});
+  await assert.rejects(pdf(second,secondCred,{batchCode:small.batchCode,reprint:true}));
+  await assert.rejects(pdf(ctx,cred,{batchCode:otherBatch,reprint:false}));
+  const otherPdf=await pdf(second,secondCred,{batchCode:otherBatch,reprint:false});
+  const left=await verifyFile(small.batchCode,file,1,3),right=await verifyFile(otherBatch,otherPdf,2,3);
+  assert.equal(new Set([...left,...right]).size,6);
+  console.log('PASS L03 same title and price, disjoint owner credentials, codes and PDF results, capacities 60 and 2');
+  const start=Date.now();
+  const lot=await create(first,10000,both);
+  console.log('MEASURE 10000 cards, five parts plus replay ms',Date.now()-start);
+  const discount=await make(actor,{...input,title:'200',price:200,ids:['r1']});
+  await change(actor,discount,'publish');
+  const separate=await make(actor,{...input,ids:['r2'],...await variant('r2','المكلا',3)});
+  await change(actor,separate,'publish');
+  const lineInput={kind:'routers',profileId:discount.profileId,lines:[{id:'r1',total:3},{id:'r2',total:4,profileId:separate.profileId}]};
+  const quote=await split(ctx,cred,lineInput,false);
+  const receipt=await split(ctx,cred,{...lineInput,digest:quote.digest,batchCode:batch()},true);
+  for(const [i,b] of receipt.batches.entries())assert.equal(await db.hotspotVoucher.count({where:{batchCode:b.batchCode,profileId:i?separate.profileId:discount.profileId,snapshotSellingPrice:i?500:200}}),i?4:3);
+  console.log('PASS B03 B04 scoped batch and two independent profile IDs, quantities and replay');
+  assert.deepEqual(quote.lines.map(q=>q.print.pages),[1,2]);
+  for(const [i,b] of receipt.batches.entries()){
+    const out=await pdf(ctx,cred,{batchCode:b.batchCode,reprint:false});
+    await verifyFile(b.batchCode,out,quote.lines[i].print.pages,i?4:3);
+  }
+  console.log('PASS H08 L06 independent PDF per NAS, two editions, two templates, preview and actual page counts 1 and 2, matched all 7 codes');
+  const cards=await db.hotspotVoucher.findMany({where:{batchCode:lot.batchCode},select:{id:true},take:3});
+  await db.hotspotVoucher.update({where:{id:cards[0].id},data:{firstLoginAt:new Date(),status:'ACTIVE'}});
+  for(const [i,c] of cards.slice(1).entries())await db.hotspotVoucher.update({where:{id:c.id},data:{pausedAt:new Date(),pauseFreeze:!!i}});
+  await db.voucherTemplate.update({where:{id:'art'},data:{name:'معدل'}});
+  await assert.rejects(make(actor,input));
+  const next=await managePlans(actor,{op:'edit',profileId:first.profileId,revision:3,input:{...input,price:650,fee:35,quota:'2000000000',days:5,down:2,...await variant('r1','جديد',2)}});
+  await change(actor,next,'publish');
+  await assert.rejects(review(db,ctx,one,first.profileId,1));
+  await assert.rejects(db.hotspotProfile.update({where:{id:first.profileId},data:{speed:'1M/1M'}}));
+  assert.equal(await db.hotspotVoucher.count({where:{batchCode:lot.batchCode,snapshotSellingPrice:500,snapshotResellerFee:0,
+    profile:{id:first.profileId,sharedUsers:1,usageQuota:3000000000n,validityValue:7,speed:'1M/4M'}}}),10000);
+  const fresh=await create(next,1,both);
+  assert.equal(await db.hotspotVoucher.count({where:{batchCode:fresh.batchCode,snapshotSellingPrice:650,snapshotResellerFee:35,
+    profile:{id:next.profileId,usageQuota:2000000000n,validityValue:5,speed:'1M/2M'}}}),1);
+  await change(actor,first,'archive',4);
+  const again=await pdf(ctx,cred,{batchCode:small.batchCode,reprint:true});
+  assert.deepEqual((await extractText(new Uint8Array(file))).text,(await extractText(new Uint8Array(again))).text);
+  const old=await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:small.batchCode}});
+  assert.equal(old.printCount,2);
+  const newest=await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:fresh.batchCode}});
+  assert.ok(newest.printDesignId&&newest.printDesignId!==old.printDesignId);
+  assert.equal((await db.voucherPrintDesign.findUniqueOrThrow({where:{id:newest.printDesignId}})).name,'جديد');
+  console.log('PASS C03 old price 500 and fee 0 preserved on 10000 cards, new price 650 and fee 35, distinct pinned artworks');
+  assert.equal((await db.voucherPrintDesign.findUniqueOrThrow({where:{id:old.printDesignId}})).name,'تصميم أصلي');
+  if(process.env.SHEET_PROOFS)require('node:fs').writeFileSync(require('node:path').join(process.env.SHEET_PROOFS,'historic-reprint.pdf'),again);
+  console.log('PASS C01 C02 L04 original 10000 x 3000MB 7 days 4M, new 2000MB 5 days 2M, pinned reprint');
+  const later=await managePlans(actor,{op:'edit',profileId:discount.profileId,revision:2,input:{
+    ...input,price:300,ids:['r1'],templateId:undefined,templateVersion:undefined,startsAt:'2099-01-01T00:00:00.000Z'}});
+  await change(actor,later,'publish');
+  await review(db,ctx,one,discount.profileId,1);
+  await assert.rejects(review(db,ctx,one,later.profileId,1));
+  const {publication}=require('../src/server/owners/plan-access.ts');
+  const read=id=>db.planEdition.findUniqueOrThrow({where:{profileId:id}});
+  const at=new Date('2099-01-01T00:00:00.000Z');
+  assert.equal(publication(await read(discount.profileId),at),'UNPUBLISHED');
+  assert.equal(publication(await read(later.profileId),at),'PUBLISHED');
+  console.log('PASS scheduled successor preserves active sales until exact exclusive cutover');
+  const previous=await review(db,ctx,one,next.profileId,1);
+  await change(actor,next,'unpublish',2);
+  await assert.rejects(issue(ctx,cred,{intent:one,total:1,part:1,batchCode:batch(),profileId:next.profileId,digest:previous.digest}));
+  const scheduled=await make(actor,{...input,templateId:undefined,templateVersion:undefined,
+    startsAt:'2099-01-01T00:00:00.000Z',endsAt:'2099-02-01T00:00:00.000Z'});
+  await change(actor,scheduled,'publish');
+  assert.equal((await managePlans(actor,{op:'list'})).plans.find(p=>p.profileId===scheduled.profileId).status,'SCHEDULED');
+  await assert.rejects(review(db,ctx,one,scheduled.profileId,1));
+  const draft=await make(actor,{...other,kind:'networks',ids:[tarim]});
+  await change(actor,draft,'delete');
+  assert.equal(await db.hotspotProfile.count({where:{id:draft.profileId}}),0);
+  const wide=await make(actor,{...other,kind:'owner',ids:[]});
+  assert.deepEqual(wide.targets.sort(),['r1','r2']);
+  await assert.rejects(make(part,{...other,kind:'owner',ids:[]}));
+  console.log('PASS C04 scheduled offer suppressed, draft deleted, archived edition retained, full owner excludes never linked');
+  const {pinnedStockDesigns}=require('../src/server/services/voucher-issue-layout.ts');
+  assert.equal((await pinnedStockDesigns(db,[small],true)).get(small.batchCode).name,'تصميم أصلي');
+  const reader={credential:await staff('reader',['r1'],['plans.view'])};
+  assert.ok((await managePlans(reader,{op:'list'})).plans.every(p=>p.actions.length===0&&!('cost' in p)&&!('fee' in p)));
+  await assert.rejects(make(reader,{...other,ids:['r1']}));
+  await assert.rejects(change(reader,solo,'unpublish',2));
+  const guarded=await review(db,ctx,one,solo.profileId,1);
+  const beforeRevoke=await create(solo,1,one);
+  await db.adminUser.update({where:{id:ctx.member.userId},data:{isActive:false}});
+  await assert.rejects(managePlans(actor,{op:'list'}));
+  await assert.rejects(issue(ctx,cred,{batchCode:batch(),intent:one,total:1,part:1,profileId:solo.profileId,digest:guarded.digest}));
+  await assert.rejects(pdf(ctx,cred,{batchCode:beforeRevoke.batchCode,reprint:false}));
+  assert.equal(await db.hotspotVoucher.count({where:{batchCode:beforeRevoke.batchCode}}),1);
+  assert.equal((await db.voucherIssueBatch.findUniqueOrThrow({where:{batchCode:beforeRevoke.batchCode}})).printCount,0);
+  console.log('PASS A02 L05 revoked manager cannot list, issue or print; read-only cannot access cost, commission or management');
+  if(process.env.PLAN_SHOTS){
+    const ui={credential:await staff('ui-scope',['r1','r2','r3'])};
+    const live=await authority(db,ui.credential);
+    await require('../../frontend/scripts/tenant-plans-browser.cjs')(cmd=>managePlans(ui,cmd),Object.fromEntries(live.rights),cmd=>previewEdition(ui,cmd));
+    const saved=(await managePlans(ui,{op:'list'})).plans.find(p=>p.title==='أسبوع تريم');
+    assert.ok(saved&&saved.capacity===60&&saved.quota==='3000000000');
+  }
+  {
+    const cred=await staff('expanded',['r1','r2','r3']),actor={credential:cred},ctx=await authority(db,cred);
+    // A previously linked, silent NAS keeps its rights. A later first
+    // observation must never widen an existing all-owner edition.
+    await db.sessionObservation.updateMany({where:{routerId:'r2'},data:{readAt:new Date(Date.now()-86400000)}});
+    await change(actor,wide,'publish');
+    const priorReview=await review(db,ctx,both,wide.profileId,1);
+    const existing=await create(wide,1,both,ctx,cred);
+    await db.sessionObservation.create({data:{routerId:'r3',kind:'acct-insert',readAt:new Date()}});
+    const added={kind:'routers',ids:['r3']};
+    const expanded=await make(actor,{...other,kind:'owner',ids:[]});
+    assert.deepEqual(expanded.targets.sort(),['r1','r2','r3']);
+    await assert.rejects(review(db,ctx,added,wide.profileId,1));
+    await assert.rejects(admin(move));
+    assert.equal((await db.radiusMember.findFirstOrThrow({where:{routerId:'r1'}})).networkId,tarim);
+    console.log('PASS B06 B07 previously linked silent NAS retained, new link only in new all-owner edition, cross-owner move refused');
+    const replaced=await managePlans(actor,{op:'edit',profileId:wide.profileId,revision:2,input:{
+      ...other,ids:['r1'],price:750}});
+    await change(actor,replaced,'publish');
+    const stale={intent:both,total:1,part:1,batchCode:batch(),profileId:wide.profileId,digest:priorReview.digest};
+    for(let i=0;i<2;i++)await assert.rejects(issue(ctx,cred,stale));
+    await assert.rejects(review(db,ctx,both,replaced.profileId,1));
+    assert.equal(await db.hotspotVoucher.count({where:{batchCode:stale.batchCode}}),0);
+    assert.equal(await db.hotspotVoucher.count({where:{batchCode:existing.batchCode,snapshotSellingPrice:500}}),1);
+    const replacement=await create(replaced,1,one,ctx,cred);
+    assert.equal(await db.hotspotVoucher.count({where:{batchCode:replacement.batchCode,snapshotSellingPrice:750}}),1);
+    console.log('PASS C05 edition, price and coverage changed, two stale attempts produced no cards, new reviewed batch issued once');
+  }
+  process.env.TENANT_PLANS_ENABLED='false';
+  await assert.rejects(review(db,ctx,one,solo.profileId,1));
+  assert.equal(await db.hotspotVoucher.count({where:{batchCode:lot.batchCode}}),10000);
+  console.log('PASS C05 stale preview denied, publication kill switch preserves stock');
+}
+run().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>db.$disconnect());

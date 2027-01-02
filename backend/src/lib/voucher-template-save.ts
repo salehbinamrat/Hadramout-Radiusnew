@@ -1,3 +1,4 @@
+import {sheetLayout} from './voucher-sheet';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { designImageFromDataUrl, MAX_IMAGE_BYTES } from './voucher-design-file';
 import { inspectRasterDataUrlDimensions } from './voucher-print-policy';
@@ -28,6 +29,8 @@ function validateVisualConfigBounds(visualConfig: Record<string, unknown>) {
   if (visualConfig.a4 !== undefined) {
     const a4 = visualConfig.a4 as Record<string, unknown>;
     if (!a4 || typeof a4 !== 'object' || Array.isArray(a4)) return invalid('إعدادات طباعة A4 غير صالحة.');
+    const size=visualConfig.size as {width:number;height:number}|undefined;
+    if(size && !sheetLayout(size.width,size.height,a4)?.valid)return invalid('تجاوز توزيع الكروت أبعاد صفحة A4. صحح الأعمدة والصفوف أو اختر التوزيع التلقائي.');
     if (typeof a4.columns !== 'number' || !Number.isInteger(a4.columns) || a4.columns < 1 || a4.columns > 12) {
       return invalid('عدد الأعمدة في صفحة A4 يجب أن يكون بين 1 و12.');
     }

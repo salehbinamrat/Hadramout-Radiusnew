@@ -2284,7 +2284,8 @@ test('explicit open speed removes rate attributes and clears RouterOS limit with
 });
 test('hotspot rate policy is wired through profile save, existing vouchers, bulk creation and router updates', () => {
   const api = read('backend/src/app/api/hotspot/profiles/route.ts');
-  for (const term of ['parseHotspotSpeed(speedMode, requestedSpeed)', 'speed === null', 'syncExistingHotspotVoucherRates(profile.id, previous.name)', 'syncWarnings', "requirePermission('hotspot.manage')"]) assert.ok(api.includes(term), term);
+  for (const term of ['parseHotspotSpeed(speedMode, requestedSpeed)', 'speed === null', 'await tx.hotspotVoucher.findFirst({where:{profileId:id}', 'await tx.voucherOrder.findFirst({where:{profileId:id}', 'await tx.planEdition.findUnique({where:{profileId:id}', 'syncWarnings', "requirePermission('hotspot.manage')"]) assert.ok(api.includes(term), term);
+  assert.doesNotMatch(api,/syncExistingHotspotVoucherRates/,'publishing a profile may not edit issued vouchers');
   const radius = read('backend/src/server/services/radius/hotspot-sync.service.ts');
   for (const term of ['hotspotRateReply(groupName, profile.speed)', 'hotspotRateReply(uniqueGroupName, voucher.profile.speed)', 'if (otherHotspot || otherPppoe)', "attribute: 'Mikrotik-Rate-Limit'", 'foreign.has(group)', 'current.speed !== profile.speed', 'hotspotRateReply(group, current.speed)', 'Session-Timeout', 'Cleartext-Password']) assert.ok(radius.includes(term), term);
   assert.ok(read('backend/src/server/services/hotspot.service.ts').includes('...hotspotRateReply(uniqueGroup, profile.speed)'));

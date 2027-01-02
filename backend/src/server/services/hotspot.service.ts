@@ -160,6 +160,7 @@ export async function listVouchers(params: ListVouchersParams) {
 // ─── Generate ─────────────────────────────────────────────────────────────────
 
 export interface GenerateVouchersInput extends RequestedScope {
+  printLayout?:{templateId:string|null;stamp:string};
   quantity: number;
   profileId: string;
   routerId?: string;
@@ -311,21 +312,33 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
   const extra = [...(data.extraRouterIds ?? [])].sort();
   if (extra.length && (!routerId || agentId || extra.length>(data.scopeIntent?255:32) || new Set([routerId,...extra]).size!==extra.length+1))
     throw voucherInputError('راجع نطاق استخدام الكروت والشبكات المختارة.');
+  const layout=data.printLayout;
+  if(layout!==undefined&&(!layout||typeof layout.stamp!=='string'||!/^[0-9a-f]{64}$/.test(layout.stamp)||
+      (layout.templateId!==null&&typeof layout.templateId!=='string')||delegation))
+    throw voucherInputError('معاينة الطباعة غير صالحة.');
   const fingerprint = createHash('sha256').update(JSON.stringify([
     session?.user?.id, batchCode, total, perPart, profileId, routerId || null, agentId || null,
-    codeLength, normalizedPrefix, codeType, voucherType, _lockMac, ...extra, ...(data.scopeIntent?[data.scopeDigest]:[]), ...(independent?[independent.digest]:[]),
+    codeLength, normalizedPrefix, codeType, voucherType, _lockMac, ...extra, ...(data.scopeIntent?[data.scopeDigest]:[]), ...(independent?[independent.digest]:[]), ...(layout?[layout.stamp,layout.templateId]:[]),
   ])).digest('hex');
+  // Preflight is read-only, without locking the NAS receipt rows. Re-authorize
+  // again in the serializable transaction, including on a replay.
+  const checkScope=async (db:Prisma.TransactionClient,phase:'review'|'commit')=>data.scopeIntent
+    ? (await import('./voucher-scope')).verifyScope(db,session?.user?.id??'',data,delegation,phase)
+    : null;
+  if(data.scopeIntent&&!independent)await checkScope(prisma,'review');
   // Preserve unoccupied candidates even if a concurrent write forces a transaction retry.
   const choices = new Map<string, string>();
   const write = async (tx:Prisma.TransactionClient) => {
     if(delegation&&!data.scopeIntent)throw voucherInputError('يلزم نطاق مثبت.');
-    const scope=data.scopeIntent ? await (await import('./voucher-scope')).verifyScope(tx,session?.user?.id??'',data,delegation):null;
     // Acquire one row lock before inspecting progress. A failed first part leaves no row.
     await tx.$executeRaw`
       INSERT INTO voucher_issue_batches (batch_code, fingerprint, profile_snapshot, total, parts, updated_at)
       VALUES (${batchCode}, ${fingerprint}, '', ${total}, '[]', CURRENT_TIMESTAMP(3))
       ON DUPLICATE KEY UPDATE batch_code = batch_code
     `;
+    // Serialize identical requests *before* reading live NAS evidence. A replay
+    // waiting on another writer must not hold shared locks on the accounting
+    // observations. A rejected scope rolls back even the empty receipt row.
     const batch = await tx.voucherIssueBatch.findUniqueOrThrow({ where: { batchCode } });
     if (batch.fingerprint !== fingerprint || batch.total !== total) {
       throw voucherInputError('رقم الدفعة مستخدم لطلب آخر. راجع بيانات الإصدار الأصلية.');
@@ -336,6 +349,7 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
     }
     const prior = parts[part - 1];
     if (prior?.number === part && prior.count === quantity) {
+      await checkScope(tx,'commit');
       return { count: prior.count, issued: batch.issued, replayed: true, profileName: '' };
     }
     if (agentId && (!session?.user?.id || !routerId || !data.assignmentSnapshot || total !== quantity || total > 500)) {
@@ -346,20 +360,43 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
     }
 
     const profile = await tx.hotspotProfile.findUnique({ where: { id: profileId } });
-    if (!profile?.isActive) throw voucherInputError('الباقة غير موجودة أو موقوفة.', 'NOT_FOUND');
-    if (routerId && await tx.router.count({
-      where:{id:{in:[routerId,...extra]},isActive:true,authMode:'radius'},
-    }) !== extra.length+1) throw voucherInputError('اختر راوترات نشطة تعمل بنظام RADIUS.');
-    const prices = snapshotVoucherPrices(profile);
-    const profileSnapshot = voucherProfileSnapshot(profile);
-    if (batch.issued && batch.profileSnapshot !== profileSnapshot) {
-      throw voucherInputError('تغيّرت الباقة أو أسعارها. حُفظت الأجزاء السابقة. راجع الباقة قبل متابعة الإصدار.');
-    }
+    if (!profile) throw voucherInputError('الباقة غير موجودة أو موقوفة.', 'NOT_FOUND');
+    // MariaDB's receipt trigger locks radacct first, session_observations
+    // second. A serializable SELECT in the opposite order can deadlock a
+    // real Accounting-Start. Reserve candidates under the same lock order.
+    // Failed scope or tariff verification rolls back the reservation.
     const profileName = profile.name.toLowerCase().replace(/[^a-z0-9]/g, '');
     const groupPrefix = 'hotspot-' + profileName + '-';
     if (groupPrefix.length + codeLength > 64) throw voucherInputError('اسم مجموعة الباقة مع رقم الكرت يتجاوز 64 حرفًا.');
     await reserveFreeCodes(tx, choices, quantity, groupPrefix,
       () => generateVoucherCode(codeLength, normalizedPrefix, codeType));
+    const scope=await checkScope(tx,'commit');
+    const {privateProfile,issuanceEdition}=await import('../owners/plan-access');
+    const edition=privateProfile(profileId) && scope?.ownerId && !agentId && routerId &&
+      (delegation || session?.user?.role==='SUPER_ADMIN')
+      ? await issuanceEdition(tx,profileId,scope.ownerId,[routerId,...extra]) : null;
+    if (!profile.isActive && !edition) throw voucherInputError('الباقة غير موجودة أو موقوفة.', 'NOT_FOUND');
+    if (routerId && await tx.router.count({
+      where:{id:{in:[routerId,...extra]},isActive:true,authMode:'radius'},
+    }) !== extra.length+1) throw voucherInputError('اختر راوترات نشطة تعمل بنظام RADIUS.');
+    if(!edition){
+      const binding=await tx.managementResource.findUnique({where:{kind_resourceId:{kind:'profile',resourceId:profileId}}});
+      if(binding&&(!scope||scope.ownerId!==binding.organizationId||agentId||
+        binding.proof!==profile.createdAt.toISOString()||binding.routerId&&(binding.routerId!==routerId||extra.length)))
+        throw voucherInputError('نطاق الباقة لا يطابق المالك والوجهات المختارة.','FORBIDDEN');
+    }
+    const prices = snapshotVoucherPrices(profile);
+    const snapshot = voucherProfileSnapshot(profile);
+    if(edition&&layout)throw voucherInputError('يجب استخدام قالب الإصدار المثبت.');
+    const designId=layout ? (batch.issued?batch.printDesignId:
+      (await (await import('./voucher-issue-layout')).issueLayout(tx,profile,routerId||null,layout.templateId,total,voucherType,layout.stamp)).designId)
+      : edition?.designId;
+    if(layout&&!designId)throw voucherInputError('تعذر إثبات تصميم الدفعة.');
+    const profileSnapshot = edition ? JSON.stringify({...JSON.parse(snapshot),name:edition.title,
+      edition:edition.edition,profileId,designId}) : designId?JSON.stringify({...JSON.parse(snapshot),designId}):snapshot;
+    if (batch.issued && batch.profileSnapshot !== profileSnapshot) {
+      throw voucherInputError('تغيّرت الباقة أو أسعارها. حُفظت الأجزاء السابقة. راجع الباقة قبل متابعة الإصدار.');
+    }
     const voucherData: Prisma.hotspotVoucherCreateManyInput[] = Array.from(choices.values(), code => ({
       id: crypto.randomUUID(), code, password: voucherType === 'different' ? generatePassword(codeLength, codeType, code) : null,
       profileId, routerId: routerId || null, agentId: null, voucherType, codeType, batchCode,
@@ -387,7 +424,7 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
     await tx.voucherIssueBatch.update({
       where: { batchCode },
       data: {
-        issued, profileSnapshot,
+        issued, profileSnapshot, ...(designId?{printDesignId:designId}:{}),
         parts: [...parts, { number: part, count: result.count, issuedAt: new Date().toISOString() }],
       },
     });

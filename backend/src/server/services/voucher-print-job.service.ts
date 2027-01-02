@@ -76,6 +76,8 @@ export interface VoucherPrintJobRecord {
   ownerUserId: string;
   ownerIsGlobal: boolean;
   requiredRouterIds?: (string | null)[];
+  networkId?: string | null;
+  excluded?: number;
   routerId: string | null;
   batchCode: string | null;
   templateId: string | null;
@@ -108,6 +110,8 @@ export interface CreatePrintJobInput {
   operatorScope: OperatorScope;
   voucherCodes: string[];
   requiredRouterIds?: (string | null)[];
+  networkId?: string | null;
+  excluded?: number;
   stockVersions?: ReadonlyMap<string, string>;
   designs?: ReadonlyMap<string, DesignVersion>;
   issueProgress?: { issued: number; total: number };
@@ -138,6 +142,7 @@ function defaultStoreDir(): string {
 }
 
 function computeRequestFingerprint(params: {
+  networkId?: string | null;
   ownerUserId: string;
   operatorScope: OperatorScope;
   routerId: string | null;
@@ -164,6 +169,7 @@ function computeRequestFingerprint(params: {
       JSON.stringify({
         ownerUserId: params.ownerUserId,
         scopeSignature,
+        networkId: params.networkId ?? null,
         routerId: params.routerId,
         batchCode: params.batchCode,
         templateId: params.templateId,
@@ -341,6 +347,7 @@ export class VoucherPrintJobManager {
     const requestFingerprint = computeRequestFingerprint({
       ownerUserId: input.ownerUserId,
       operatorScope: input.operatorScope,
+      networkId: input.networkId ?? null,
       routerId: input.routerId ?? null,
       batchCode: input.batchCode ?? null,
       templateId: input.templateId ?? null,
@@ -398,6 +405,7 @@ export class VoucherPrintJobManager {
       ownerUserId: input.ownerUserId,
       ownerIsGlobal: input.operatorScope.isGlobal,
       requiredRouterIds: [...requiredRouterIds],
+      networkId: input.networkId ?? null,
       routerId: input.routerId ?? null,
       batchCode: input.batchCode ?? null,
       templateId: input.templateId ?? null,
@@ -408,6 +416,7 @@ export class VoucherPrintJobManager {
       totalVouchers: snapshotCodes.length,
       totalChunks: chunks.length,
       status: 'queued',
+      excluded:input.excluded ?? 0,
       createdAt: nowIso,
       updatedAt: nowIso,
       chunks,
