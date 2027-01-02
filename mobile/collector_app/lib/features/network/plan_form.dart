@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'quota_units.dart';
+import 'package:salfanet_shared_ui/quota_units.dart';
 
 /// The form lives in the session subtree, so changing memberships disposes
 /// even unsubmitted costs and draft terms. No persisted offline actions.

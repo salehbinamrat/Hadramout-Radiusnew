@@ -30,3 +30,21 @@ String? quotaBytes(String input, String unit) {
   final text = (bytes ~/ size).toString() + (fraction.isEmpty ? '' : '.$fraction');
   return quotaBytes(text, unit!) == value ? (text, unit) : (value, 'B');
 }
+
+/// Use a whole-unit hint only when the historical byte count is exactly
+/// divisible. An unknown original unit never authorizes changing the balance.
+(String, String) legacyQuota(Object value) {
+  final bytes = BigInt.tryParse(value.toString());
+  if (bytes == null || bytes <= BigInt.zero) return (value.toString(), 'B');
+  for (final unit in ['TiB','TB','GiB','GB','MiB','MB','KiB','KB','B']) {
+    final scale = BigInt.from(quotaScales[unit]!);
+    if (bytes % scale == BigInt.zero) return ((bytes ~/ scale).toString(), unit);
+  }
+  return (value.toString(), 'B');
+}
+
+String quotaLabel(Object? value, [String? unit]) {
+  if (value == null || !RegExp(r'^\d+$').hasMatch(value.toString())) return 'غير معروف';
+  final (n, name) = unit == null ? legacyQuota(value) : quotaField(value.toString(), unit);
+  return name == 'B' ? '$value بايت' : '$n $name · $value بايت';
+}

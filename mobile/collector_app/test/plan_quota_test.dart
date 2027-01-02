@@ -1,4 +1,4 @@
-import 'package:collector_app/features/network/quota_units.dart';
+import 'package:salfanet_shared_ui/quota_units.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

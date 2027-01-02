@@ -1,3 +1,4 @@
+import 'package:salfanet_shared_ui/quota_units.dart';
 import 'package:salfanet_shared_ui/salfanet_shared_ui.dart' show yemenMobile;
 import 'dart:async';
 import 'dart:convert';
@@ -297,7 +298,8 @@ class _VouchersScreenState extends State<VouchersScreen> {
               _kv(ctx, 'كلمة المرور', (str(v, 'password') != null && str(v, 'password') != code) ? str(v, 'password') : null),
               _kv(ctx, 'مدة الصلاحية', str(v, 'validity')),
               _kv(ctx, 'السرعة', str(v, 'speed')),
-              _kv(ctx, 'الحصة', str(v, 'usageQuota')),
+              _kv(ctx, 'الحصة', v.containsKey('usageQuota') && v['usageQuota'] == null
+                  ? 'غير محدود' : quotaLabel(v['usageQuota'], str(v,'unit'))),
               _kv(ctx, 'سعر البيع', formatCurrency(numOf(v, 'sellingPrice'))),
               _kv(ctx, 'عمولة الباقة قبل التوزيع', formatCurrency(numOf(v, 'resellerFee'))),
               _kv(ctx, 'الدفعة', str(v, 'batchCode')),
@@ -1019,7 +1021,9 @@ class GeneratedVouchersScreen extends StatelessWidget {
                 _row(context, 'سعر البيع', price > 0 ? formatCurrency(price) : null),
                 _row(context, 'مدة الصلاحية', pick('validity')),
                 _row(context, 'السرعة', pick('speed')),
-                _row(context, 'الحصة', pick('usageQuota')),
+                _row(context, 'الحصة', pick('usageQuota') == null &&
+                    (first.containsKey('usageQuota') || profileInfo.containsKey('usageQuota'))
+                    ? 'غير محدود' : quotaLabel(pick('usageQuota'),pick('unit'))),
                 _row(context, 'مدة الاستخدام', pick('usageDuration')),
                 _row(context, 'الراوتر', str(first, 'routerName')),
                 const Divider(height: Gap.lg),

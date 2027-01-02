@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 import 'package:printing/printing.dart';
 import 'plan_form.dart';
-import 'quota_units.dart';
+import 'package:salfanet_shared_ui/quota_units.dart';
 import 'package:flutter/material.dart';
 import '../../core/api/api_client.dart';
 

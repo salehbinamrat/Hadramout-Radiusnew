@@ -1,3 +1,4 @@
+import 'package:salfanet_shared_ui/quota_units.dart';
 import '../../core/push/push_service.dart';
 import 'dart:math' as math;
 
@@ -27,23 +28,25 @@ Widget _activePill(Json i) =>
 const _units = {'MINUTES': 'دقيقة', 'HOURS': 'ساعة', 'DAYS': 'يوم', 'MONTHS': 'شهر'};
 String validityText(Json? p) => p == null ? '-' : '${p['validityValue'] ?? '-'} ${_units[p['validityUnit']] ?? p['validityUnit'] ?? ''}';
 
-String _bytes(num b) {
-  if (b >= 1 << 30) return '${(b / (1 << 30)).toStringAsFixed(b % (1 << 30) == 0 ? 0 : 1)} GB';
-  return '${(b / (1 << 20)).round()} MB';
+String? profileQuota(Object? input, String unit) {
+  final text = input?.toString().trim() ?? '';
+  if (text.isEmpty) return null;
+  final bytes = quotaBytes(text, unit);
+  if (bytes == null) throw const FormatException('حصة غير صالحة');
+  return bytes;
 }
 
 /// Profil Hotspot — mirrors /admin/hotspot/profile.
 CrudConfig hotspotProfilesConfig() {
   Json payload(Json v) {
-    final quota = v.remove('usageQuotaValue') as num?;
-    final unit = v.remove('usageQuotaUnit') ?? 'MB';
+    final quota = profileQuota(v.remove('usageQuotaValue'), v.remove('usageQuotaUnit') ?? 'MB');
     final dl = v.remove('speedDownload') ?? 0;
     final ul = v.remove('speedUpload') ?? 0;
     final burst = (v.remove('speedBurst') as String?)?.trim();
     return {
       ...v,
       'speed': burst != null && burst.isNotEmpty ? burst : '${dl}M/${ul}M',
-      'usageQuota': quota == null || quota <= 0 ? null : (quota * (unit == 'GB' ? 1 << 30 : 1 << 20)).floor(),
+      'usageQuota': quota,
       'usageDuration': (v['usageDuration'] as num?) == null || (v['usageDuration'] as num) <= 0 ? null : v['usageDuration'],
     };
   }
@@ -58,16 +61,15 @@ CrudConfig hotspotProfilesConfig() {
       return s.toLowerCase().endsWith('k') ? n / 1024 : n;
     }
 
-    final quota = p['usageQuota'] is num ? p['usageQuota'] as num : num.tryParse('${p['usageQuota'] ?? ''}');
-    final gb = quota != null && quota >= (1 << 30) && quota % (1 << 30) == 0;
+    final quota = p['usageQuota'] == null ? ('', 'MB') : legacyQuota(p['usageQuota']);
     return {
       ...p,
       'commissionPercent': p['commissionBps'] == null ? null : numOf(p,'commissionBps') / 100,
       'speedDownload': simple.isNotEmpty ? mbps(simple[0]) : null,
       'speedUpload': simple.length > 1 ? mbps(simple[1]) : null,
       'speedBurst': parts.length >= 3 ? speed : null,
-      'usageQuotaValue': quota == null ? null : (gb ? quota / (1 << 30) : quota / (1 << 20)).round(),
-      'usageQuotaUnit': gb ? 'GB' : 'MB',
+      'usageQuotaValue': quota.$1,
+      'usageQuotaUnit': quota.$2,
     };
   }
 
@@ -81,10 +83,10 @@ CrudConfig hotspotProfilesConfig() {
     titleOf: (p) => str(p, 'name') ?? '-',
     subtitleOf: (p) => '${p['speed'] ?? '-'} · ${validityText(p)}',
     metaOf: (p) => [
-      'سعر التكلفة ${formatCurrency(numOf(p, 'costPrice'))}',
+      'الصافي بعد العمولة ${formatCurrency(numOf(p, 'costPrice'))}',
       if (p['commissionBps'] != null) "عمولة ${numOf(p,'commissionBps') / 100}%",
       if (numOf(p, 'resellerFee') > 0) 'عمولة الوكيل ${formatCurrency(numOf(p, 'resellerFee'))}',
-      if (p['usageQuota'] != null) 'حجم البيانات ${_bytes(numOf(p, 'usageQuota'))}',
+      if (p['usageQuota'] != null) 'حجم البيانات ${quotaLabel(p['usageQuota'])}',
     ].join(' · '),
     trailingOf: (context, p) => AmountTrailing(amount: formatCurrency(numOf(p, 'sellingPrice')), pill: p['isActive'] == false ? _activePill(p) : null),
     sectionsOf: (context, p) => [
@@ -92,7 +94,7 @@ CrudConfig hotspotProfilesConfig() {
         title: 'السعر',
         rows: [
           InfoRow('سعر البيع', formatCurrency(numOf(p, 'sellingPrice'))),
-          InfoRow('سعر التكلفة', formatCurrency(numOf(p, 'costPrice'))),
+          InfoRow('الصافي بعد العمولة', formatCurrency(numOf(p, 'costPrice'))),
           InfoRow('عمولة الوكيل', formatCurrency(numOf(p, 'resellerFee'))),
         ],
       ),
@@ -101,7 +103,7 @@ CrudConfig hotspotProfilesConfig() {
         rows: [
           InfoRow('السرعة', str(p, 'speed'), copyable: true),
           InfoRow('مدة الصلاحية', validityText(p)),
-          InfoRow('حجم البيانات', p['usageQuota'] == null ? 'غير محدود' : _bytes(numOf(p, 'usageQuota'))),
+          InfoRow('حجم البيانات', p['usageQuota'] == null ? 'غير محدود' : quotaLabel(p['usageQuota'])),
           InfoRow('زمن الاستخدام', p['usageDuration'] == null ? 'غير محدود' : '${p['usageDuration']} ${_units[p['usageDurationUnit']] ?? ''}'),
           InfoRow('الأجهزة المتزامنة', str(p, 'sharedUsers')),
           InfoRow('مجموعة الباقة', str(p, 'groupProfile'), copyable: true),
@@ -116,7 +118,7 @@ CrudConfig hotspotProfilesConfig() {
       const FieldSpec('sellingPrice', 'سعر بيع الكرت', type: FieldType.integer, required: true, min: 0),
       FieldSpec('commissionPercent', 'عمولة الوكيل من سعر البيع %', type: FieldType.decimal,
         required: true, initial: p == null ? 0 : null, min: 0, max: 100, hint: '10',
-        helper: 'مثال 10% من 1000 ر.ي تساوي 100 ر.ي وصافي التكلفة 900 ر.ي. حتى منزلتين عشريتين.'),
+        helper: 'مثال 10% من 1000 ر.ي تساوي 100 ر.ي والصافي 900 ر.ي. حتى منزلتين عشريتين.'),
       const FieldSpec.section('السرعة'),
       const FieldSpec('speedDownload', 'سرعة التنزيل (Mbps)', type: FieldType.decimal, initial: 5, required: true),
       const FieldSpec('speedUpload', 'سرعة الرفع (Mbps)', type: FieldType.decimal, initial: 5, required: true),
@@ -131,8 +133,14 @@ CrudConfig hotspotProfilesConfig() {
         initial: 'HOURS',
         options: [('MINUTES', 'دقائق'), ('HOURS', 'ساعات'), ('DAYS', 'أيام'), ('MONTHS', 'أشهر')],
       ),
-      const FieldSpec('usageQuotaValue', 'حجم البيانات', type: FieldType.integer, min: 0, helper: 'اتركه فارغًا لعدم تحديد حد.'),
-      const FieldSpec('usageQuotaUnit', 'وحدة البيانات', type: FieldType.select, initial: 'MB', options: [('MB', 'MB'), ('GB', 'GB')]),
+      FieldSpec('usageQuotaValue', 'حجم البيانات', helper: 'اتركه فارغًا لعدم تحديد حد. أدخل حصة موجبة فقط.',
+        validator: (value, fields) {
+          final text = value?.toString().trim() ?? '';
+          return text.isEmpty || quotaBytes(text, fields['usageQuotaUnit'] ?? 'MB') != null
+              ? null : 'أدخل حصة موجبة تعادل عددًا صحيحًا من البايتات';
+        }),
+      FieldSpec('usageQuotaUnit', 'وحدة البيانات', type: FieldType.select, initial: 'MB',
+        options: [for (final u in quotaScales.keys) (u,u)]),
       const FieldSpec('usageDuration', 'حد زمن الاستخدام', type: FieldType.integer, min: 0, helper: 'إجمالي زمن الاتصال الفعلي. اتركه فارغًا لعدم تحديد حد.'),
       const FieldSpec(
         'usageDurationUnit',

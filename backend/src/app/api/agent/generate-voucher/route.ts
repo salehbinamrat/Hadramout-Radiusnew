@@ -176,6 +176,7 @@ export async function POST(request: NextRequest) {
           })
         : null;
       const issuedProfile = {
+        ...(edition ? {unit:edition.unit} : {}),
         name: quote.profileName, sellingPrice: quote.sellingPrice, costPrice: quote.costPrice,
         resellerFee: quote.resellerFee, validityValue: profile.validityValue,
         validityUnit: profile.validityUnit, speed: profile.speed,
