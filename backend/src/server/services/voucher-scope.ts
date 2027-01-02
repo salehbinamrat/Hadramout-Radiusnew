@@ -45,7 +45,7 @@ export async function catalogue(db:DB, actor:OperatorScope) {
       ownerId:owner??null,owner:owner?names.get(owner)!:null,linked:seen.has(r.id)}];
   });
 }
-export async function previewScope(db:DB,actor:OperatorScope,input:Intent) {
+export async function previewScope(db:DB,actor:OperatorScope,input:Intent, draftOnly=false) {
   if(!input||actor.isDenied||!['routers','networks','owner','system'].includes(input.kind)||
     !Array.isArray(input.ids)||input.ids.length>256||input.ids.some(id=>typeof id!=='string'||!id||id.length>191)||
     new Set(input.ids).size!==input.ids.length)invalidScope();
@@ -59,8 +59,8 @@ export async function previewScope(db:DB,actor:OperatorScope,input:Intent) {
   // An owner-wide batch is a snapshot, including only already linked destinations.
   // Explicit partial selections must never be silently contracted.
   const excluded=requested.filter(r=>!r.linked);
-  if(excluded.length&&kind!=='owner')invalidScope();
-  const selected=requested.filter(r=>r.linked);
+  if(!draftOnly&&excluded.length&&kind!=='owner')invalidScope();
+  const selected=requested.filter(r=>r.linked || (draftOnly&&kind!=='owner'));
   const primary=selected.find(r=>kind==='routers'&&r.id===ids[0])??selected[0];
   const ownerId=primary?.ownerId??null;
   if(!global&&(!primary||selected.length>256||
@@ -93,7 +93,7 @@ export async function verifyScope(db:DB,userId:string,body:RequestedScope&{profi
     if(ctx.member.userId!==userId||!body.scopeIntent||!body.totalQuantity||!body.profileId||body.allRadius||body.agentId)return deny();
     const {review}=await import('../owners/issuance');
     const q=await review(db,ctx,body.scopeIntent,body.profileId,body.totalQuantity);
-    const {extra,pending:_pending,networks:_networks,summary:_summary,print:_print,...record}=q;
+    const {extra,pending:_pending,networks:_networks,summary:_summary,mode:_mode,print:_print,...record}=q;
     if(q.digest!==body.scopeDigest||q.primaryRouter!==body.routerId||JSON.stringify(extra)!==JSON.stringify(body.extraRouterIds))return deny();
     if(phase==='commit')await audit(db,userId,'ISSUE_PART',ctx.member.organizationId,ctx.member,body.batchCode,{part:body.part??1});
     return record;

@@ -1,3 +1,4 @@
+import {recognizedBatch} from './voucher-output';
 import type { RequestedScope } from './voucher-scope';
 import { logError as pinoLogError } from '@/server/logger';
 import { resolveVoucherFilters, voucherRows, voucherSummary, type ListVouchersParams } from '@/server/services/voucher-list-filters';
@@ -8,7 +9,7 @@ import { intersectRouterScope, canAccessRouter, type OperatorScope } from '@/ser
 import { normalizeVoucherCreationMode } from '@/lib/voucher-creation-mode';
 import { normalizeArabicNumerals } from '@/lib/voucher-login-policy';
 import 'server-only'
-import { randomInt, createHash } from 'node:crypto';
+import { randomInt, randomBytes, createHash } from 'node:crypto';
 /**
  * Hotspot Voucher service — business logic extracted from route handlers.
  */
@@ -125,7 +126,7 @@ export async function listVouchers(params: ListVouchersParams) {
   });
 
   const first = vouchers[0];
-  const pdfBatch = params.batchCode && first && first.batchCode === params.batchCode && /^BATCH-[a-f0-9]{24}$/.test(params.batchCode)
+  const pdfBatch = params.batchCode && first && first.batchCode === params.batchCode && recognizedBatch.test(params.batchCode)
     ? await prisma.voucherIssueBatch.findUnique({ where: { batchCode: params.batchCode },
         select: { batchCode: true, issued: true, total: true, printCount: true, lastPdfAt: true } })
     : null;
@@ -308,7 +309,7 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
   if (alphabetSize ** (codeLength - normalizedPrefix.length) < total) {
     throw voucherInputError('عدد الرموز الممكنة أقل من الكمية المطلوبة. زد طول الرمز أو قصّر البادئة.');
   }
-  const batchCode = normalizedBatchInput || 'BATCH-' + crypto.randomUUID();
+  const batchCode = normalizedBatchInput || 'BATCH-' + randomBytes(12).toString('hex');
   const extra = [...(data.extraRouterIds ?? [])].sort();
   if (extra.length && (!routerId || agentId || extra.length>(data.scopeIntent?255:32) || new Set([routerId,...extra]).size!==extra.length+1))
     throw voucherInputError('راجع نطاق استخدام الكروت والشبكات المختارة.');
@@ -385,6 +386,12 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
         binding.proof!==profile.createdAt.toISOString()||binding.routerId&&(binding.routerId!==routerId||extra.length)))
         throw voucherInputError('نطاق الباقة لا يطابق المالك والوجهات المختارة.','FORBIDDEN');
     }
+    const {editionTerms,effectiveMode}=await import('../owners/edition-terms');
+    const terms=edition?(await editionTerms(tx,edition.resource.organizationId,[profileId])).get(profileId):undefined;
+    if(edition){
+      const art=edition.designId?await tx.voucherPrintDesign.findUniqueOrThrow({where:{id:edition.designId},select:{visualConfig:true}}):null;
+      if(effectiveMode(terms,art?.visualConfig)!==voucherType)throw voucherInputError('نمط الدخول لا يطابق الإصدار المثبت.');
+    }
     const prices = snapshotVoucherPrices(profile);
     const snapshot = voucherProfileSnapshot(profile);
     if(edition&&layout)throw voucherInputError('يجب استخدام قالب الإصدار المثبت.');
@@ -393,7 +400,7 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
       : edition?.designId;
     if(layout&&!designId)throw voucherInputError('تعذر إثبات تصميم الدفعة.');
     const profileSnapshot = edition ? JSON.stringify({...JSON.parse(snapshot),name:edition.title,
-      edition:edition.edition,profileId,designId}) : designId?JSON.stringify({...JSON.parse(snapshot),designId}):snapshot;
+      edition:edition.edition,profileId,designId,...(terms?{unit:terms.unit,mode:terms.mode,ownerId:edition.resource.organizationId}:{} )}) : designId?JSON.stringify({...JSON.parse(snapshot),designId}):snapshot;
     if (batch.issued && batch.profileSnapshot !== profileSnapshot) {
       throw voucherInputError('تغيّرت الباقة أو أسعارها. حُفظت الأجزاء السابقة. راجع الباقة قبل متابعة الإصدار.');
     }
@@ -425,7 +432,7 @@ export async function generateVouchers(data: GenerateVouchersInput, session: Ses
       where: { batchCode },
       data: {
         issued, profileSnapshot, ...(designId?{printDesignId:designId}:{}),
-        parts: [...parts, { number: part, count: result.count, issuedAt: new Date().toISOString() }],
+        parts: [...parts, { number: part, count: result.count, rowIds:voucherData.map(v=>v.id!), issuedAt: new Date().toISOString() }],
       },
     });
     if (agentId) {

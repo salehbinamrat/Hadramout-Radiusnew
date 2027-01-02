@@ -61,9 +61,9 @@ async function run(){
  }
  const d=versions.at(-1);
  for(const n of [1,59,60,61,1000,500]){
-   await confirm('batch-'+n,cards(d,n),sheetPages(n,60).pages,n===1000);
+   await confirm('batch-'+n,cards(d,n),sheetPages(n,60).pages,true);
  }
- await confirm('part-two',cards(d,500,'fixture',500),9,false);
+ await confirm('part-two',cards(d,500,'fixture',500),9,true);
  await confirm('mixed-templates',[...cards(d,17),...cards(versions[0],22,'second',17)],3);
  const {bytes}=await previewPdf(design(50,19,4,15,5,true),10);
  save('draft-preview',bytes);

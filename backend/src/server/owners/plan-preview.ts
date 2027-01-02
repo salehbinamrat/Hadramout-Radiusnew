@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { prisma } from '@/server/db/client';
 import { workloadGuard } from '@/server/runtime/workload-guard';
 import { designImageFromDataUrl } from '@/lib/voucher-design-file';
-import { formatQuotaBytes } from '@/lib/radius-quota';
+import { printedQuota } from '../services/voucher-output';
+import { editionTerms } from './edition-terms';
 import { previewPdf } from '@/server/services/voucher-preview-pdf';
 import { authority, scoped, enabled, id, deny, type Credential } from './authority';
 import { plansEnabled, pinned, destinationProof } from './plan-access';
@@ -85,7 +86,7 @@ export async function previewEdition(actor: Actor, value: unknown) {
       {
         price: p.sellingPrice,
         profile: row.title,
-        quota: formatQuotaBytes(p.usageQuota),
+        quota: printedQuota(p.usageQuota,(await editionTerms(prisma,row.resource.organizationId,[profileId])).get(profileId)?.unit),
         validity: p.validityValue + ' أيام',
         duration: p.usageDuration ? p.usageDuration + ' دقيقة' : 'غير محدود',
         usageScope: 'معاينة فقط · ' + row.destinations.length + ' وجهات',

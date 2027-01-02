@@ -131,7 +131,7 @@ const ids = z
   .array(id)
   .max(1000)
   .refine((a) => a.length === new Set(a).size);
-export const batchId = z.string().regex(/^BATCH-[a-f0-9]{24}$/);
+export const batchId = z.string().regex(/^(?:BATCH-[a-f0-9]{24}|APP-\d{10,20}-\d{1,10}(?:-\d{1,5})?)$/);
 const batchList = z.array(batchId).min(1).max(100).refine(a => new Set(a).size === a.length);
 const grant = z
   .object({ operation: z.enum(operations), routers: ids, networks: ids, all: z.boolean(), batches: batchList.optional() })
@@ -169,10 +169,11 @@ export async function audit(
   member: Pick<managementMembership, 'id' | 'version'> | null,
   resource: string | null = null,
   evidence: Prisma.InputJsonObject = {},
+  eventId: string = randomUUID(),
 ) {
   return db.managementEvent.create({
     data: {
-      id: randomUUID(),
+      id: eventId,
       actorId,
       action,
       organizationId,

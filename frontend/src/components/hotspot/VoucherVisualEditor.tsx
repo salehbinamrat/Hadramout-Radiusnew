@@ -791,8 +791,8 @@ export default function VoucherVisualEditor({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-lg border border-border p-2.5">
                 <MeasurementSelect label="الأعمدة (A4)" min={1} max={12} value={a4.distribution==='auto'?layout?.cols||1:a4.columns} whole onChange={columns=>setA4({...a4,columns,distribution:'manual'})}/>
                 <MeasurementSelect label="الصفوف (A4)" min={1} max={30} value={a4.distribution==='auto'?layout?.rows||1:a4.rows} whole onChange={rows=>setA4({...a4,rows,distribution:'manual'})}/>
-                <MeasurementSelect label="الهوامش (mm)" min={0} max={30} value={a4.marginMm} onChange={marginMm=>setA4({...a4,marginMm})}/>
-                <MeasurementSelect label="المسافة (mm)" min={0} max={20} value={a4.gapMm} onChange={gapMm=>setA4({...a4,gapMm})}/>
+                {!a4.advanced&&<MeasurementSelect label="الهوامش (mm)" min={0} max={30} value={a4.marginMm} onChange={marginMm=>setA4({...a4,marginMm})}/>}
+                {!a4.advanced&&<MeasurementSelect label="المسافة (mm)" min={0} max={20} value={a4.gapMm} onChange={gapMm=>setA4({...a4,gapMm})}/>}
               </div>
 
               <SheetCapacity value={a4} size={size} change={setA4}/>
@@ -915,6 +915,9 @@ export default function VoucherVisualEditor({
                   <label className="block text-sm">
                     نوع الخط
                     <select className={input} value={active.fontFamily || 'Cairo, sans-serif'} onChange={(e) => patch(active.id, { fontFamily: e.target.value })}>
+                      {active.fontFamily && !CARD_FONTS.some(f=>f.value===active.fontFamily) && (
+                        <option value={active.fontFamily} disabled>خط قديم غير مضمّن · اختر خطًا متاحًا قبل اعتماد الطباعة</option>
+                      )}
                       {CARD_FONTS.map((f) => (
                         <option key={f.value} value={f.value}>
                           {f.label}

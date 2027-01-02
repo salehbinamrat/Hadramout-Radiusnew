@@ -1,3 +1,4 @@
+import {editionTerms,effectiveMode} from './edition-terms';
 import { plansEnabled, privateProfile, destinationProof, pinned, publication, issuanceEdition } from './plan-access';
 import { Prisma } from '@prisma/client';
 import { stockAvailable } from '@/server/services/voucher-evidence';
@@ -28,7 +29,7 @@ export const issueRequest = previewRequest.extend({
   batchCode: z.string().regex(/^BATCH-[a-f0-9]{24}$/),
 });
 export const printRequest = z
-  .object({ batchCode: z.string().regex(/^BATCH-[a-f0-9]{24}$/), reprint: z.boolean() })
+  .object({ batchCode: z.string().regex(/^(?:BATCH-[a-f0-9]{24}|APP-\d{10,20}-\d{1,10}(?:-\d{1,5})?)$/), reprint: z.boolean() })
   .strict();
 export async function options(ctx: Authority) {
   const scope = scoped(ctx, 'vouchers.issue');
@@ -89,13 +90,14 @@ export async function review(db: DB, ctx: Authority, input: Intent, profileId: s
   const design=edition?.designId?await db.voucherPrintDesign.findUnique({where:{id:edition.designId},
     select:{name:true,visualConfig:true}}):null;
   const config=design?.visualConfig as {size:{width:number;height:number};a4?:Record<string,number>}|undefined;
+  const mode=edition?effectiveMode((await editionTerms(db,org,[profileId])).get(profileId),config):'same';
   const grid=config&&(await import('@/lib/voucher-sheet')).sheetLayout(config.size.width,config.size.height,config.a4??{});
   if(design&&!grid?.valid)deny();
   const allowed=targets.every(r=>['vouchers.print','vouchers.codes','vouchers.qr'].every(k=>
     ctx.rights.get(k as import('./authority').Operation)?.includes(r)));
-  const print=allowed&&design&&grid?.capacity?{template:design.name,capacity:grid.capacity,
+  const print=total<=2000&&allowed&&design&&grid?.capacity?{template:design.name,capacity:grid.capacity,
     pages:Math.ceil(total/grid.capacity),last:1+(total-1)%grid.capacity}:null;
-  return { ...q, digest,print, summary:edition?q.label+' · '+edition.title+' · v'+edition.edition+
+  return { ...q, digest,mode,print, summary:edition?q.label+' · '+edition.title+' · v'+edition.edition+
     ' · '+profile.sellingPrice+' × '+total+' = '+profile.sellingPrice*total+' ر.ي'+
     (print?' · '+print.template+' · '+print.capacity+' كرتًا في الصفحة · '+print.pages+' صفحة · الأخيرة '+print.last:''):q.label };
 }
@@ -117,7 +119,7 @@ export async function issue(ctx: Authority, credentials: Credential, request: z.
       routerId: q.primaryRouter,
       extraRouterIds: q.extra,
       codeLength: 12,
-      voucherType: 'same',
+      voucherType: q.mode,
     },
     {
       user: {
@@ -174,7 +176,7 @@ async function planSplit(db: DB, ctx: Authority, request: z.infer<typeof splitIn
       total: line.total,
       routerId: q.primaryRouter,
       extra: q.extra,
-      label: q.summary,print:q.print,
+      label: q.summary,print:q.print,mode:q.mode,
       digest: q.digest,
     });
   }
@@ -210,7 +212,7 @@ export async function split(ctx: Authority, credential: Credential, input: unkno
             routerId: q.routerId,
             extraRouterIds: q.extra,
             codeLength: 12,
-            voucherType: 'same',
+            voucherType: q.mode,
           },
           {
             user: { id: live.member.userId, username: live.member.user.username, role: 'NETWORK_ADMIN' },
@@ -278,7 +280,7 @@ export async function batchHistory(ctx: Authority, data: unknown) {
       CAST(JSON_EXTRACT(s.snapshot,'$[*].id') AS CHAR) AS targets
     FROM voucher_usage_scopes s JOIN voucher_issue_batches b ON b.batch_code=s.batchCode
     WHERE s.ownerId=${ctx.member.organizationId} AND s.kind IN ('owner','networks','routers')
-      AND BINARY s.batchCode REGEXP '^BATCH-[a-f0-9]{24}$'
+      AND BINARY s.batchCode REGEXP '^(BATCH-[a-f0-9]{24}|APP-[0-9]{10,20}-[0-9]{1,10}(-[0-9]{1,5})?)$'
       AND NOT EXISTS (SELECT 1 FROM hotspot_vouchers v
         WHERE v.batchCode=s.batchCode AND v.agentId IS NOT NULL)
       AND (JSON_LENGTH(${limit})=0 OR JSON_CONTAINS(${limit},JSON_QUOTE(s.batchCode)))

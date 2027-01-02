@@ -12,10 +12,10 @@ export const dynamic = 'force-dynamic';
 
 function csvRows(rows: Awaited<ReturnType<typeof verifyPrintPart>>) {
   return rows.map(v => [v.code, v.password || '', v.voucherType || 'same', v.batchCode || '',
-    v.profile.name, v.status, v.snapshotSellingPrice?.toString() ?? '']
+    v.profile.name, v.status, v.snapshotSellingPrice?.toString() ?? '',v.serial]
     .map(cell => sanitizeCsvCell(cell)).join(',') + '\n').join('');
 }
-const csvHeader = '\uFEFFcode,password,voucherType,batchCode,profileName,status,sellingPrice\n';
+const csvHeader = '\uFEFFcode,password,voucherType,batchCode,profileName,status,sellingPrice,serial\n';
 function attachment(filename: string, csv: string) {
   return new NextResponse(csv, { headers: {
     'Content-Type': 'text/csv; charset=utf-8',

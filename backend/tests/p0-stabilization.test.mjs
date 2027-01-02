@@ -134,10 +134,14 @@ test('template selection is per voucher; replacements escape HTML and cannot exp
 });
 
 test('admin and agent print rendering use independent profile templates and local QR dependency; agent scope is passed to database', async () => {
-  const mk = (code, id, mode) => ({ code, updatedAt: new Date(code === 'v1' ? 10 : 20), password: 'secret', voucherType: mode, batchCode: 'b', profile: { name: id, sellingPrice: 100, usageQuota: 1000n, voucherTemplateId: id, validityValue: 1, validityUnit: 'DAYS', voucherTemplate: { id, name: id, isActive: true, htmlTemplate: `<div class="hr-voucher-card">${id} {{username}} {{password}} {{qr}}</div>` } }, router: null });
+  const mk = (code, id, mode) => ({ id:code,profileId:id,code, updatedAt: new Date(code === 'v1' ? 10 : 20), password: 'secret', voucherType: mode, batchCode: 'b', profile: { name: id, sellingPrice: 100, usageQuota: 1000n, voucherTemplateId: id, validityValue: 1, validityUnit: 'DAYS', voucherTemplate: { id, name: id, isActive: true, htmlTemplate: `<div class="hr-voucher-card">${id} {{username}} {{password}} {{qr}}</div>` } }, router: null });
   const calls = [];
   let scope;
   const service = load('backend/src/server/services/voucher-print.service.ts', {
+    './voucher-output':load('backend/src/server/services/voucher-output.ts',{
+      '@/server/db/client':{prisma:{voucherIssueBatch:{findMany:async()=>[]}}},
+      '@prisma/client':{Prisma:{}},'@/lib/radius-quota':quota,'./voucher-deletion':{voucherInputError:Error}
+    }),
     '../../lib/print-sheet': load('backend/src/lib/print-sheet.ts',{'node:crypto':require('node:crypto'),'./voucher-sheet.ts':load('backend/src/lib/voucher-sheet.ts')}),
     'node:path':path, 'node:fs/promises':fs.promises,
     'next/server': { NextResponse: reply }, '@/lib/voucher-print-policy': print, '@/lib/radius-quota': quota,

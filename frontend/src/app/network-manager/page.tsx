@@ -858,7 +858,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
     lock(true);
     say('');
     const ctl = (controller.current = new AbortController());
-    const auto=action==='issue'&&!stockOnly&&draft?.lines.every(l=>l.print);
+    const auto=action==='issue'&&!stockOnly&&draft?.lines.some(l=>l.print);
     let tab:Window|null=null;
     if(auto||action==='pdf'){try{tab=window.open('','_blank');if(tab)tab.opener=null;}catch{tab=null;}}
     try {
@@ -874,6 +874,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
           input,
           ctl.signal,
         );
+        stock(false);
         preview({
           payload: { ...input, digest: q.digest, batchCode, ...(separate ? {} : { part: 1 }) },
           pending: q.pending,
@@ -889,10 +890,10 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
           draft.payload,
           ctl.signal,
         );
-        const created=result.batches??[{...draft.lines[0],batchCode:draft.batchCode}];
+        const created=result.batches?.map((b,i)=>({...b,print:draft.lines[i]?.print}))??[{...draft.lines[0],batchCode:draft.batchCode}];
         save(created);issued(true);
         if(auto){
-          for(const [i,item] of created.entries()){
+          for(const [i,item] of created.filter(b=>b.print).entries()){
             if(ctl.signal.aborted)break;
             try{await openFile(item.batchCode,ctl.signal,i===0?tab:null);}
             catch{if(i===0)tab?.close();say('حُفظت الكروت. تعذّر تجهيز بعض الملفات، أعد تجهيز الدفعة المعنية فقط.');}
@@ -923,6 +924,7 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
               {batches.map((batch) => (
                 <div key={batch.batchCode}>
                   {batch.label} · {batch.total} · <bdi>{batch.batchCode}</bdi>
+                  {ready[batch.batchCode]&&<a className="underline mx-3" href={ready[batch.batchCode]} target="_blank" rel="noopener">فتح PDF</a>}
                   {ready[batch.batchCode]&&<a className="underline" href={ready[batch.batchCode]} download={batch.batchCode+'.pdf'}>تنزيل الملف</a>}
                   {rights['vouchers.print'] &&
                     rights['vouchers.qr'] &&
@@ -939,12 +941,13 @@ function Issuance({ rights }: { rights: Model['info']['rights'] }) {
             <>
               {draft.lines.map((line, i) => (
                 <p key={i}>
-                  {line.label} · {line.total}
+                  {line.label} · {line.total} {!line.print&&' · مخزون فقط، تعذّرت معاينة تصميم مثبت ضمن صلاحيات الطباعة'}
                 </p>
               ))}
-              {draft.lines.every(l=>l.print)&&<label><input type="checkbox" checked={stockOnly} onChange={e=>stock(e.target.checked)}/> إصدار الكروت دون تجهيز PDF</label>}
+              {draft.lines.some(l=>!l.print)&&<p role="alert">لن يُجهز ملف للبنود المعلّمة بمخزون فقط. راجع القوالب والصلاحيات قبل المتابعة.</p>}
+              {draft.lines.some(l=>l.print)&&<label><input type="checkbox" checked={stockOnly} onChange={e=>stock(e.target.checked)}/> إصدار الكروت دون تجهيز PDF</label>}
               <button className={button} onClick={() => run('issue')}>
-                تأكيد الإصدار
+                {stockOnly||!draft.lines.some(l=>l.print)?'تأكيد إصدار المخزون فقط':draft.lines.some(l=>!l.print)?'تأكيد إصدار الجميع وفتح الملفات المؤهلة فقط':'تأكيد الإصدار وفتح PDF'}
               </button>
             </>
           )}

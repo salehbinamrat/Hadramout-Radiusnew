@@ -33,6 +33,7 @@ export type CardElement = {
 };
 
 export interface A4PrintSettings {
+  advanced?:import('./voucher-sheet').Sheet['advanced'];
   distribution?: 'manual' | 'auto';
   columns: number;
   rows: number;
@@ -49,9 +50,7 @@ export const DEFAULT_A4_SETTINGS: A4PrintSettings = {
 
 export const CARD_FONTS: ReadonlyArray<{ value: string; label: string }> = [
   { value: 'Cairo, sans-serif', label: 'Cairo (عربي حديث)' },
-  { value: 'Tajawal, sans-serif', label: 'Tajawal (تجوال)' },
   { value: 'monospace', label: 'Monospace (أكواد)' },
-  { value: 'Arial, sans-serif', label: 'Arial' },
 ];
 
 export const CARD_FIELDS: ReadonlyArray<{ key: CardField; label: string; sample: string; token: string }> = [

@@ -42,3 +42,27 @@ test('J09 J10 v1 stays manual, v2 keeps zero margins, fill and no imported grant
   assert.throws(()=>parseCardDesign({...d,a4:{...d.a4,routerId:'foreign'}}));
  }
 });
+
+test('M43 M44 independent enumeration of 20000 A4 layouts, asymmetric margins, RTL extremes',()=>{
+  let seed=42;
+  const integer=n=>(seed=(Math.imul(1664525,seed)+1013904223)>>>0)%n;
+  for(let i=0;i<20000;i++){
+    const w=2000+integer(19001),h=1000+integer(28701);
+    const left=integer(3001),right=integer(3001),top=integer(3001),bottom=integer(3001);
+    const gx=integer(2001),gy=integer(2001);
+    const cols=1+integer(12),rows=1+integer(30);
+    const advanced={left:left/100,right:right/100,top:top/100,bottom:bottom/100,gapX:gx/100,gapY:gy/100};
+    const g=sheetLayout(w/100,h/100,{columns:cols,rows,distribution:i%2?'auto':'manual',advanced});
+    let x=left+w,y=top+h,c=0,r=0;
+    while(x<=21000-right){c++;x+=gx+w}
+    while(y<=29700-bottom){r++;y+=gy+h}
+    assert.equal(g.maxCapacity,c*r);
+    assert.equal(g.capacity,i%2?c*r:c>=cols&&r>=rows?cols*rows:0);
+    if(g.valid){
+      const first=g.position(0),last=g.position(g.capacity-1);
+      assert.ok(first.x>=last.x&&first.y===top/100&&first.x*100+w<=21000-right+1e-6&&last.x*100>=left-1e-6&&last.y*100+h<=29700-bottom+1e-6);
+    }
+    assert.equal(sheetLayout(w/100,h/100,{advanced:{...advanced,gapY:-1}}),null);
+  }
+  assert.equal([480,480,40].reduce((s,q)=>s+sheetPages(q,60).pages,0),17);
+});

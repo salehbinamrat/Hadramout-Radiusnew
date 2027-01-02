@@ -1,3 +1,4 @@
+import {artworkMode, editionTerms, loginModes, quotaUnits, termsId} from './edition-terms';
 import { randomUUID, createHash } from 'node:crypto';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
@@ -54,7 +55,13 @@ const draft = z
     up: integer.max(10000),
     down: integer.max(10000),
     price: money,
-    fee: money,
+    fee: money.optional(),
+    unit: quotaUnits.optional(),
+    cost: money.nullable().optional(),
+    mode: loginModes.optional(),
+    prepareUnlinked: z.boolean().optional(),
+    templateAction: z.enum(['KEEP_EXISTING','REPLACE_TEMPLATE','REMOVE_TEMPLATE']).optional(),
+    confirmRemove: z.boolean().optional(),
     startsAt: windowTime.default(null),
     endsAt: windowTime.default(null),
     templateId: id.optional(),
@@ -64,7 +71,7 @@ const draft = z
   })
   .strict()
   .refine(
-    (v) => v.fee <= v.price && (!v.startsAt || !v.endsAt || Date.parse(v.startsAt) < Date.parse(v.endsAt)),
+    (v) => (v.fee??0) <= v.price && (!v.startsAt || !v.endsAt || Date.parse(v.startsAt) < Date.parse(v.endsAt)),
   );
 const version = { profileId: id, revision: integer };
 const request = z.discriminatedUnion('op', [
@@ -72,6 +79,10 @@ const request = z.discriminatedUnion('op', [
     .object({
       op: z.literal('list'),
       page: integer.max(10000).default(1),
+      templatePage:integer.max(10000).default(1),
+      templateSearch:z.string().trim().max(80).default(''),
+      routerId: id.optional(),
+      status:z.enum(['PUBLISHED','UNPUBLISHED','SCHEDULED','DRAFT','PENDING_APPROVAL','ARCHIVED','REJECTED']).optional(),
       search: z.string().trim().max(80).default(''),
     })
     .strict(),
@@ -109,7 +120,7 @@ function within(plan: Edition, rule: unknown) {
   );
 }
 async function freezeDesign(db: DB, input: z.infer<typeof draft>, targets: string[], org: string) {
-  if (!input.templateId) return null;
+  if (!input.templateId) deny();
   const t = await db.voucherTemplate.findUnique({ where: { id: input.templateId } });
   if (
     !t?.isActive ||
@@ -148,7 +159,7 @@ async function freezeDesign(db: DB, input: z.infer<typeof draft>, targets: strin
     create: { id: designId, name: t.name, visualConfig, backgroundImage },
     update: {},
   });
-  return designId;
+  return {designId, artRouter:t.routerId,mode:artworkMode(visualConfig)};
 }
 
 export async function managePlans(
@@ -197,11 +208,18 @@ export async function managePlans(
         return { ok: true };
       }
       if (x.op === 'list') {
+        const now=new Date();
+        const state: Prisma.planEditionWhereInput=x.status==='SCHEDULED'
+          ? {status:'PUBLISHED',startsAt:{gt:now}}
+          :x.status==='PUBLISHED'?{status:'PUBLISHED',AND:[{OR:[{startsAt:null},{startsAt:{lte:now}}]},{OR:[{endsAt:null},{endsAt:{gt:now}}]}]}
+          :x.status==='UNPUBLISHED'?{OR:[{status:x.status},{status:'PUBLISHED',endsAt:{lte:now}}]}
+          :{status:x.status};
+        if(x.routerId&&!ids.includes(x.routerId))deny();
         const found = await db.planEdition.findMany({
           where: {
             resource: { organizationId: org },
-            title: { contains: x.search },
-            destinations: { some: {}, every: { routerId: { in: ids } } },
+            ...state, title: { contains: x.search },
+            destinations: { some: {routerId:x.routerId}, every: { routerId: { in: ids } } },
           },
           include: current,
           orderBy: [{ createdAt: 'desc' }, { profileId: 'desc' }],
@@ -209,6 +227,7 @@ export async function managePlans(
           skip: (x.page - 1) * 40,
         });
         const visible = found.slice(0, 40).filter((v) => pinned(v.destinations, org));
+        const stored=await editionTerms(db,org,visible.map(p=>p.profileId));
         const stats = await db.hotspotVoucher.groupBy({
           by: ['profileId', 'status'],
           where: {
@@ -227,22 +246,23 @@ export async function managePlans(
         });
         const templates = await db.voucherTemplate.findMany({
           where: {
-            isActive: true,
+            isActive: true, name:{contains:x.templateSearch},
             visualConfig: { not: Prisma.DbNull },
             routerId: { in: ids.filter((t) => can('templates.view', [t]) && can('templates.assign', [t])) },
           },
           select: { id: true, name: true, routerId: true, updatedAt: true },
-          take: 300,
+          take: 301, skip:(x.templatePage-1)*300,
           orderBy: { id: 'asc' },
         });
         return {
           sites,
-          templates,
+          templates:templates.slice(0,300), templateMore:templates.length>300,
           more: found.length > 40,
           ...(!ctx ? { policy } : {}),
           plans: visible.map((v) => {
             const p = v.profile,
               targets = v.destinations.map((t) => t.routerId);
+            const extra=stored.get(v.profileId);
             const counters = stats.filter((s) => s.profileId === v.profileId);
             const data = v.design?.visualConfig as
               | { size: { width: number; height: number }; a4?: Record<string, number> }
@@ -277,7 +297,7 @@ export async function managePlans(
               edition: v.edition,
               revision: v.revision,
               targets,
-              status: publication(v),
+              status: publication(v,now), mode:extra?.mode??'same',unit:extra?.unit??null,
               state: v.status,
               startsAt: v.startsAt,
               endsAt: v.endsAt,
@@ -286,11 +306,14 @@ export async function managePlans(
               minutes: p.usageDuration,
               days: p.validityValue,
               speed: p.speed,
-              template: v.design?.name,
+              hasDesign:!!v.designId,
+              template: can('templates.view',targets)?v.design?.name:undefined,
               mayPreview: !!grid && can('templates.view', targets) && can('templates.preview_pdf', targets),
               capacity: grid ? grid.rows * grid.cols : null,
               ...(can('plans.manage_commission', targets) ? { fee: p.resellerFee } : {}),
-              ...(can('plans.view_cost', targets) ? { cost: p.costPrice } : {}),
+              ...(can('plans.view_cost', targets) ? { cost: extra?.cost??null } : {}),
+              ...(can('plans.view_profit',targets) && can('plans.view_cost',targets) && can('plans.manage_commission',targets)
+                ? {unitMargin:extra?.cost==null?null:p.sellingPrice-p.resellerFee-extra.cost}:{}),
               ...(can('plans.view_statistics', targets)
                 ? {
                     cards: counters.reduce((a, b) => a + b._count, 0),
@@ -322,8 +345,10 @@ export async function managePlans(
         } else if (x.op !== 'create') requireRight(`plans.${x.op}`, previous);
       }
       if ('input' in x) {
-        const b = x.input;
-        const q = await previewScope(db, scope, { kind: b.kind, ids: b.ids, ownerId: org });
+        const old=prior?(await editionTerms(db,org,[prior.profileId])).get(prior.profileId):undefined;
+        const b={...x.input,fee:x.input.fee??prior?.profile.resellerFee??0};
+        if(b.fee>b.price)deny();
+        const q = await previewScope(db, scope, { kind: b.kind, ids: b.ids, ownerId: org },b.prepareUnlinked===true);
         const targets = q.snapshot.map((r) => r.id);
         if (q.ownerId !== org || !targets.length) deny();
         if (b.kind === 'owner' && ctx) {
@@ -350,18 +375,45 @@ export async function managePlans(
         requireRight(x.op === 'edit' ? 'plans.edit' : 'plans.create', targets);
         requireRight('plans.manage_pricing', targets);
         requireRight('plans.manage_limits', targets);
-        if (b.fee || prior?.profile.resellerFee) requireRight('plans.manage_commission', targets);
+        const cost=b.cost===undefined?old?.cost??null:b.cost;
+        if(b.cost!==undefined && cost!==(old?.cost??null)){
+          requireRight('plans.view_cost',targets);
+          if(prior)requireRight('plans.view_cost',previous);
+        }
+        if(b.fee!==(prior?.profile.resellerFee??0) || x.op==='clone' && b.fee) {
+          requireRight('plans.manage_commission', targets);
+          if(prior)requireRight('plans.manage_commission',previous);
+        }
         if (b.startsAt || b.endsAt) requireRight('plans.manage_schedules', targets);
         if (x.op === 'edit') {
           if (prior?.startsAt || prior?.endsAt) requireRight('plans.manage_schedules', previous);
-          if (prior?.designId) requireRight('plans.manage_templates', previous);
-          if (prior?.profile.resellerFee) requireRight('plans.manage_commission', previous);
         }
-        if (b.templateId) {
-          for (const op of ['plans.manage_templates', 'templates.view', 'templates.assign'] as const)
-            requireRight(op, targets);
+        const action=b.templateAction??(b.templateId?'REPLACE_TEMPLATE':'KEEP_EXISTING');
+        if((action==='REPLACE_TEMPLATE')!==!!b.templateId||(!b.templateId&&b.templateVersion))deny();
+        const keep=action==='KEEP_EXISTING';
+        if(action==='REMOVE_TEMPLATE'&&(!prior?.designId||!b.confirmRemove))deny();
+        if(!keep||prior?.designId&&x.op==='clone'){
+          requireRight('plans.manage_templates',targets);
+          if(prior)requireRight('plans.manage_templates',previous);
+          if(action!=='REMOVE_TEMPLATE'){
+            requireRight('templates.view',targets);
+            requireRight('templates.assign',targets);
+          }
         }
-        const designId = await freezeDesign(db, b, targets, org);
+        if(keep && prior?.designId) {
+          // Old designs without a provable source router may be retained only
+          // on the exact original scope. Never silently broaden their use.
+          if(old?.artRouter?!targets.includes(old.artRouter):targets.length!==previous.length)deny();
+          if(targets.some(t=>!previous.includes(t)))deny();
+          if(x.op==='clone')requireRight('templates.view',previous);
+        }
+        const selected=action==='REPLACE_TEMPLATE'?await freezeDesign(db,b,targets,org):null;
+        const designId=selected?.designId??(keep?prior?.designId??null:null);
+        const artRouter=selected?.artRouter??(keep?old?.artRouter??null:null);
+        const designMode=selected?.mode??(designId?artworkMode(prior!.design?.visualConfig):null);
+        const mode=b.mode??designMode??old?.mode??'same';
+        if(designMode&&mode!==designMode)deny();
+        const unit=b.quota==null?null:b.unit??(prior?.profile.usageQuota?.toString()===b.quota?old?.unit??null:null);
         const family = x.op === 'edit' ? prior!.family : randomUUID();
         const latest = await db.planEdition.findFirst({ where: { family }, orderBy: { edition: 'desc' } });
         if (latest && (latest.profileId !== prior?.profileId || latest.status === 'ARCHIVED')) deny();
@@ -427,8 +479,8 @@ export async function managePlans(
           family,
           edition,
           targets,
-          previous: prior?.profileId ?? null,
-        });
+          previous: prior?.profileId ?? null, artRouter, mode, unit, cost, templateAction:action,
+        },termsId(profileId));
         return { profileId, edition, revision: 1, targets };
       }
       if (!prior) deny();

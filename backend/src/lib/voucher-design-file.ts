@@ -59,12 +59,17 @@ export function parseCardDesign(v:unknown):CardDesign{
  let a4:CardDesign['a4'];
  if(v.version===2){
   const a=v.a4;
-  if(!record(a)||!exact(a,['columns','rows','marginMm','gapMm','distribution'])||
+  if(!record(a)||!exact(a,['columns','rows','marginMm','gapMm','distribution',...(Object.hasOwn(a,'advanced')?['advanced']:[])])||
     !number(a.columns,1,12)||!Number.isInteger(a.columns)||!number(a.rows,1,30)||!Number.isInteger(a.rows)||
     !number(a.marginMm,0,30)||!number(a.gapMm,0,20)||
     [a.marginMm,a.gapMm,size.width,size.height].some(n=>Math.abs(n*100-Math.round(n*100))>1e-8)||
     (a.distribution!=='auto'&&a.distribution!=='manual'))return bad();
-  a4={columns:a.columns,rows:a.rows,marginMm:a.marginMm,gapMm:a.gapMm,distribution:a.distribution};
+  if(Object.hasOwn(a,'advanced')){
+    const v=a.advanced;
+    if(!record(v)||!exact(v,['left','right','top','bottom','gapX','gapY'])||
+      !Object.entries(v).every(([key,n])=>number(n,0,key.startsWith('gap')?20:30)&&Math.abs(n*100-Math.round(n*100))<=1e-8))return bad();
+  }
+  a4={...(a.advanced?{advanced:a.advanced as NonNullable<CardDesign['a4']>['advanced']}:{}),columns:a.columns,rows:a.rows,marginMm:a.marginMm,gapMm:a.gapMm,distribution:a.distribution};
  }
  return {version:v.version,...(a4?{a4}:{}),name:v.name.trim(),size,mode,fit,items,background};
 }

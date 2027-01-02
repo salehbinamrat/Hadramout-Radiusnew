@@ -89,6 +89,7 @@ export async function preparePrintStock(body: Record<string, unknown>, scope: Op
   const cache = new Map<string,DesignVersion>();
   for(const row of rows) {
     const pinned=originals?.get(row.batchCode??'');
+    if(row.profileId.startsWith('plan-')&&!pinned)throw voucherInputError('يتطلب الإصدار الخاص قالباً مثبتاً وملف PDF.');
     if(pinned&&explicit)throw voucherInputError('هذه الدفعة لها تصميم مثبت. اختر القالب التلقائي لاستعادة الأصل.');
     const t=pinned??resolveRowTemplate(row)??fallback;
     if(!t || (t.routerId && t.routerId!==row.routerId))throw voucherInputError('حدّد قالبًا نشطًا للكروت.');
@@ -209,5 +210,7 @@ export async function verifyPrintPart(scope: OperatorScope, id: string, routerId
     })!==ids.length) throw changed();
   }
   voucherPrintJobManager.verifyStock(id, index, codes, versions(rows));
-  return rows;
+  if(job.format!=='xlsx'&&job.format!=='csv')return rows.map(v=>({...v,serial:''}));
+  const evidence=await (await import('./voucher-output')).outputEvidence(rows);
+  return rows.map(v=>({...v,serial:evidence(v).serial,profile:{...v.profile,name:evidence(v).fields?.profile??v.profile.name}}));
 }
