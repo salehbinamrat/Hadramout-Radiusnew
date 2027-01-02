@@ -1,3 +1,4 @@
+import { distributionAccess, parentSelection, tree } from '@/server/auth/agent-distribution';
 import { logError } from '@/server/logger';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/server/db/client';
@@ -20,9 +21,14 @@ export async function GET(request: NextRequest) {
   try {
     const agent = await prisma.agent.findUnique({
       where: { id: auth.agentId },
-      select: { routerId: true },
+      select: { ...parentSelection, ...tree, router: { select: {isActive:true, authMode:true} } },
     });
-    const agentRouterId = agent?.routerId ?? null;
+    if (!agent?.routerId || !agent.router?.isActive || agent.router.authMode !== 'radius' ||
+        !distributionAccess(agent).canPrint) {
+      return NextResponse.json({error:'لا تملك صلاحية الطباعة لهذه الوجهة.'},
+        {status:403, headers:{'Cache-Control':'private, no-store'}});
+    }
+    const agentRouterId = agent.routerId;
 
     const templates = await prisma.voucherTemplate.findMany({
       where: {

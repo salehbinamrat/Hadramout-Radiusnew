@@ -103,6 +103,11 @@ test('M15 | one reviewed agent quote, charge and batch', async t => {
       assert.deepEqual(await state(),empty);
       assert.equal(notices,0);
     });
+    const otherRouter = key+'-foreign';
+    await db.router.create({data:{id:otherRouter, name:otherRouter, nasname:'192.0.2.19',
+      ipAddress:'192.0.2.19',shortname:otherRouter,secret:crypto.randomUUID()}});
+    await db.voucherTemplate.create({data:{id:otherRouter,routerId:otherRouter,
+      name:otherRouter,htmlTemplate:'{{username}}',isDefault:true}});
     const otherQuote = await read();
     let original;
     await t.test('parallel retries produce 10 cards, one charge of 1500 and balance 200',async()=>{
@@ -120,6 +125,25 @@ test('M15 | one reviewed agent quote, charge and batch', async t => {
       assert.equal((await send(quote,{codeLength:17})).status,409);
       assert.deepEqual(await state(),[200,10,10,10,10,1]);
       assert.equal(notices,1);
+    });
+    await t.test('an unrelated default cannot be chosen or disclosed on issue or template lookup',async()=>{
+      const receipt=await db.activityLog.findUniqueOrThrow({where:{id:'agent_issue_'+quote.id}});
+      assert.equal(JSON.parse(receipt.metadata).issuanceTemplate,null);
+      assert.ok(original.vouchers.every(v=>!('pauseLeaseUntil' in v)&&!('pauseCheckId' in v)));
+      const templateApi={};
+      const route=readFileSync('src/app/api/agent/voucher-templates/route.ts','utf8');
+      const js=ts.transpileModule(route,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+      new Function('exports','require',js)(templateApi,k=>k==='@/server/middleware/rate-limit'
+        ? {rateLimit:()=>false,RateLimitPresets:{}} : stubs[k]??require(k));
+      const lookup=()=>templateApi.GET(new Request('http://localhost/api/agent/voucher-templates'));
+      const response=await lookup();
+      assert.equal(response.status,200);
+      assert.ok((await response.json()).templates.every(t=>!t.routerId||t.routerId===routerId));
+      await setAgent({canPrint:false});
+      assert.equal((await lookup()).status,403);
+      await setAgent({canPrint:true});
+      await db.voucherTemplate.delete({where:{id:otherRouter}});
+      await db.router.delete({where:{id:otherRouter}});
     });
     await t.test('read-only recovery preserves creator and excludes unavailable stock',async()=>{
       const before = await state();

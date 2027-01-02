@@ -1,3 +1,4 @@
+import { resolvePrintTemplate } from '@/server/services/voucher-issue-layout';
 import { logError, logWarn } from '@/server/logger';
 import { delayed, commissionRows } from '@/server/finance/agent-accrual';
 import { distributionAccess } from '@/server/auth/agent-distribution';
@@ -142,31 +143,20 @@ export async function POST(request: NextRequest) {
         vouchers.push(voucher);
       }
 
-      const fields = { id: true, updatedAt: true } as const;
-      const routerBinding = agent.routerId
-        ? await tx.routerProfileTemplate.findUnique({
-            where: { routerId_profileId: { routerId: agent.routerId, profileId } },
-            select: { templateId: true },
+      // A stock purchase need not have printable artwork. Never record a
+      // different NAS's default or latest template as this receipt's design.
+      const template = distributionAccess(agent).canPrint
+        ? await resolvePrintTemplate(tx, profile, agent.routerId, null).catch((error: unknown) => {
+            if ((error as {code?:string}|null)?.code !== 'VALIDATION') throw error;
+            return null;
           })
         : null;
-      const template = (routerBinding && await tx.voucherTemplate.findFirst({
-        where: { id: routerBinding.templateId, isActive: true }, select: fields,
-      })) || (agent.routerId && await tx.voucherTemplate.findFirst({
-        where: { routerId: agent.routerId, isActive: true, isDefault: true }, orderBy: { id: 'asc' }, select: fields,
-      })) || (profile.voucherTemplateId && await tx.voucherTemplate.findFirst({
-        where: { id: profile.voucherTemplateId, isActive: true }, select: fields,
-      })) || await tx.voucherTemplate.findFirst({
-        where: { isActive: true, isDefault: true, routerId: null }, orderBy: { id: 'asc' }, select: fields,
-      }) || await tx.voucherTemplate.findFirst({
-        where: { isActive: true, isDefault: true }, orderBy: { id: 'asc' }, select: fields,
-      }) || await tx.voucherTemplate.findFirst({
-        where: { isActive: true }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], select: fields,
-      });
       const issuedProfile = {
         name: profile.name, sellingPrice: quote.sellingPrice, costPrice: quote.costPrice,
         resellerFee: quote.resellerFee, validityValue: profile.validityValue,
         validityUnit: profile.validityUnit, speed: profile.speed,
-        usageQuota: profile.usageQuota != null ? Number(profile.usageQuota) : null,
+        usageQuota: profile.usageQuota == null ? null : profile.usageQuota > BigInt(Number.MAX_SAFE_INTEGER)
+          ? profile.usageQuota.toString() : Number(profile.usageQuota),
         usageDuration: profile.usageDuration,
       };
       const { role, principal, distributor } = distributionAccess(agent);
@@ -232,7 +222,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true, replayed, quote,
       vouchers: vouchers.sort((a, b) => a.id.localeCompare(b.id)).map((v) => ({
-        ...v,
+        id: v.id, code: v.code, profileId: v.profileId, routerId: v.routerId, agentId: v.agentId,
+        voucherType: v.voucherType, codeType: v.codeType, batchCode: v.batchCode,
+        status: v.status, createdAt: v.createdAt, expiresAt: v.expiresAt,
+        snapshotSellingPrice: v.snapshotSellingPrice, snapshotCostPrice: v.snapshotCostPrice,
+        snapshotResellerFee: v.snapshotResellerFee,
         password: ['username_only','username-only'].includes(v.voucherType) ? '' : v.voucherType === 'different' ? v.password : v.code,
         profileName: profile.name,
         sellingPrice: v.snapshotSellingPrice,
